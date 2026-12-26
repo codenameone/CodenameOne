@@ -1,0 +1,2865 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Chart.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart</a> &gt; <span class="el_source">Chart.java</span></div><h1>Chart.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Display;
+import com.codename1.ui.Font;
+import com.codename1.ui.Form;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
+import com.codename1.ui.animations.AnimationTime;
+import com.codename1.ui.chart.axis.Axis;
+import com.codename1.ui.chart.axis.CategoryAxis;
+import com.codename1.ui.chart.axis.NumberAxis;
+import com.codename1.ui.chart.layout.LabelLayout;
+import com.codename1.ui.chart.series.RangeBarSeries;
+import com.codename1.ui.chart.series.ScatterSeries;
+import com.codename1.ui.chart.series.XYSeries;
+import com.codename1.ui.events.WheelEvent;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.plaf.Style;
+import com.codename1.util.MathUtil;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// An interactive, animated chart.
+///
+/// ```java
+/// Form form = new Form(&quot;Revenue&quot;, new BorderLayout());
+/// Chart chart = new Chart()
+///         .setXAxis(new CategoryAxis(Axis.BOTTOM, &quot;Q1&quot;, &quot;Q2&quot;, &quot;Q3&quot;, &quot;Q4&quot;))
+///         .setTitle(&quot;Revenue&quot;);
+/// chart.addSeries(new BarSeries(&quot;2025&quot;).setValues(12, 18, 9, 22));
+/// chart.addSeries(new LineSeries(&quot;Target&quot;).setDashed(true).setValues(15, 15, 15, 15));
+/// form.add(BorderLayout.CENTER, chart);
+/// ```
+///
+/// Layout is automatic: the chart measures every label before it draws, picks as many
+/// round-number ticks as fit, thins and shortens category labels that would collide and
+/// sizes the plot to whatever space is left. Data labels go through a collision layout and
+/// are dropped rather than drawn over each other.
+///
+/// Interaction works the same with touch, mouse, trackpad and keyboard: drag to pan once
+/// zoomed, pinch or scroll to zoom (spreading the fingers horizontally zooms only the x
+/// axis), double tap to zoom in and double tap again to reset, tap or hover a point for its
+/// tooltip, and tap a legend entry to hide or show its series. Data changes animate.
+///
+/// Style the component with the `Chart` UIID; its padding surrounds the plot, its font is
+/// the label font and its background shows through. Colours come from `ChartTheme`.
+///
+/// ![The parts of a chart](https://www.codenameone.com/developer-guide/img/generated/chart-anatomy.png)
+public class Chart extends Component {
+    /// No legend.
+    public static final int LEGEND_NONE = 0;
+    /// Legend above the plot.
+    public static final int LEGEND_TOP = 1;
+    /// Legend below the plot.
+    public static final int LEGEND_BOTTOM = 2;
+    /// Legend right of the plot.
+    public static final int LEGEND_RIGHT = 3;
+
+    /// No tooltip.
+    public static final int TOOLTIP_NONE = 0;
+    /// Tooltip for the single point under the finger or pointer.
+    public static final int TOOLTIP_POINT = 1;
+    /// Tooltip listing every series at the x nearest the finger or pointer, with a crosshair.
+    public static final int TOOLTIP_SHARED = 2;
+
+<span class="fc" id="L91">    private final List&lt;Series&gt; series = new ArrayList&lt;Series&gt;();</span>
+<span class="fc" id="L92">    private final List&lt;Annotation&gt; annotations = new ArrayList&lt;Annotation&gt;();</span>
+<span class="fc" id="L93">    private final List&lt;SelectionListener&gt; selectionListeners = new ArrayList&lt;SelectionListener&gt;();</span>
+<span class="fc" id="L94">    private final List&lt;LegendListener&gt; legendListeners = new ArrayList&lt;LegendListener&gt;();</span>
+<span class="fc" id="L95">    private boolean legendToggles = true;</span>
+    private Series pendingSelection;
+    private int pendingSelectionIndex;
+<span class="fc" id="L98">    private final List&lt;RangeListener&gt; rangeListeners = new ArrayList&lt;RangeListener&gt;();</span>
+    private boolean brushEnabled;
+<span class="fc" id="L100">    private boolean brushZooms = true;</span>
+    // paint coordinates can be negative (a scrolled parent), so a flag says whether a brush is live
+    private boolean brushing;
+    private boolean brushMoved;
+    private int brushFrom;
+    private int brushTo;
+<span class="fc" id="L106">    private Axis xAxis = new NumberAxis(Axis.BOTTOM);</span>
+<span class="fc" id="L107">    private Axis yAxis = new NumberAxis(Axis.LEFT);</span>
+    private Axis secondaryYAxis;
+    private ChartTheme theme;
+    private boolean themeSet;
+    private String title;
+<span class="fc" id="L112">    private int legendPosition = LEGEND_BOTTOM;</span>
+<span class="fc" id="L113">    private int tooltipMode = TOOLTIP_POINT;</span>
+    private boolean rotated;
+<span class="fc" id="L115">    private boolean zoomEnabled = true;</span>
+<span class="fc" id="L116">    private int animationDuration = 450;</span>
+<span class="fc" id="L117">    private String emptyText = &quot;No data&quot;;</span>
+    private String loadingText;
+    private TooltipRenderer tooltipRenderer;
+
+    // transition state
+    private long transitionStart;
+    private int transitionLength;
+    private boolean inBatch;
+    private boolean captured;
+<span class="fc" id="L126">    private boolean entryPending = true;</span>
+    private double[] axisFrom;
+    private ChartContext lastContext;
+<span class="fc" id="L129">    private final LabelLayout labelLayout = new LabelLayout(0, 0, 0, 0);</span>
+
+    // interaction state
+    private ChartPoint selected;
+    private ChartPoint hover;
+    // the data x the shared tooltip shows, NaN when none; series are matched by x, not index
+<span class="fc" id="L135">    private double sharedX = Double.NaN;</span>
+    private int pressX;
+    private int pressY;
+    private int lastX;
+    private int lastY;
+    private long lastMoveTime;
+    private float velocityX;
+    private float velocityY;
+    private static final int DRAG_UNDECIDED = 0;
+    private static final int DRAG_PAN = 1;
+    private static final int DRAG_SCRUB = 2;
+    private static final int DRAG_PASS = 3;
+    private static final int DRAG_BRUSH = 4;
+    private int dragMode;
+    private boolean pinching;
+<span class="fc" id="L150">    private List&lt;Chart&gt; syncGroup = new ArrayList&lt;Chart&gt;();</span>
+    private boolean syncing;
+    private double pinchDistX;
+    private double pinchDistY;
+    private int pinchCenterX;
+    private int pinchCenterY;
+    private long lastTapTime;
+    private int lastTapX;
+    private int lastTapY;
+    private boolean flinging;
+    private long flingLast;
+    // package access: tests tap the legend through it
+<span class="fc" id="L162">    final List&lt;int[]&gt; legendHits = new ArrayList&lt;int[]&gt;();</span>
+    private double[] viewportFrom;
+    private double[] viewportTo;
+    private long viewportStart;
+    // the range one frame of a viewport animation shows, min and max per axis of allAxes();
+    // paint recomputes every axis's bounds from the data, which puts an unzoomed axis back at
+    // its full range, so the frame is applied again after that rather than only in animate()
+    private double[] viewportFrame;
+    // the same for a chart following another through syncWith: the leader's x range this frame
+    private double[] linkedFrame;
+
+    /// Creates an empty chart with numeric axes.
+<span class="fc" id="L174">    public Chart() {</span>
+<span class="fc" id="L175">        setUIID(&quot;Chart&quot;);</span>
+<span class="fc" id="L176">        setFocusable(true);</span>
+<span class="fc" id="L177">        syncGroup.add(this);</span>
+<span class="fc" id="L178">    }</span>
+
+    /// Converts millimetres to pixels.
+    static int mm(float mm) {
+<span class="fc" id="L182">        return CN.convertToPixels(mm);</span>
+    }
+
+    // ------------------------------------------------------------------ model
+
+    /// Adds a series, animating it in when the chart is showing.
+    public Chart addSeries(Series s) {
+<span class="pc bpc" id="L189" title="1 of 4 branches missed.">        if (s.chart == this &amp;&amp; series.contains(s)) { //NOPMD CompareObjectsWithEquals - identity of the owning chart is intended</span>
+<span class="fc" id="L190">            return this;</span>
+        }
+<span class="fc bfc" id="L192" title="All 2 branches covered.">        if (s.chart != null) {</span>
+            // a series paints into one chart; adding it here takes it from the other
+<span class="fc" id="L194">            s.chart.removeSeries(s);</span>
+        }
+<span class="fc" id="L196">        beginChange();</span>
+<span class="fc" id="L197">        s.chart = this;</span>
+<span class="fc" id="L198">        series.add(s);</span>
+<span class="fc" id="L199">        legendHits.clear();</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">        s.visibility = s.isVisible() ? 1 : 0;</span>
+<span class="fc" id="L201">        s.attached();</span>
+<span class="fc bfc" id="L202" title="All 2 branches covered.">        if (isInitialized()) {</span>
+<span class="fc" id="L203">            s.captureEntryStart();</span>
+        }
+<span class="pc bpc" id="L205" title="1 of 2 branches missed.">        if (!inBatch) {</span>
+<span class="fc" id="L206">            startTransition();</span>
+        }
+<span class="fc" id="L208">        return this;</span>
+    }
+
+    /// Removes a series.
+    public Chart removeSeries(Series s) {
+<span class="pc bpc" id="L213" title="1 of 4 branches missed.">        if (s == null || s.chart != this) { //NOPMD CompareObjectsWithEquals - identity of the owning chart is intended</span>
+            // a series this chart does not own belongs to another chart, which still paints it
+<span class="fc" id="L215">            return this;</span>
+        }
+<span class="fc" id="L217">        beginChange();</span>
+<span class="fc" id="L218">        series.remove(s);</span>
+<span class="fc" id="L219">        s.chart = null;</span>
+<span class="fc" id="L220">        s.detached();</span>
+        // the removed series no longer gets the finished transition's cleanup; drop its
+        // snapshot now so a re-add does not replay it
+<span class="fc" id="L223">        s.transitionEnded();</span>
+<span class="fc" id="L224">        dropPointsOf(s);</span>
+        // the legend hit boxes hold series indices, which no longer line up until the next paint
+<span class="fc" id="L226">        legendHits.clear();</span>
+<span class="pc bpc" id="L227" title="1 of 2 branches missed.">        if (pendingSelection == s) { //NOPMD CompareObjectsWithEquals - identity of the same series is intended</span>
+<span class="nc" id="L228">            pendingSelection = null;</span>
+        }
+<span class="pc bpc" id="L230" title="1 of 2 branches missed.">        if (!inBatch) {</span>
+<span class="fc" id="L231">            startTransition();</span>
+        }
+<span class="fc" id="L233">        return this;</span>
+    }
+
+    /// Removes every series.
+    public Chart clearSeries() {
+        // the same as removing each one: snapshot, drop each snapshot, then transition
+<span class="fc" id="L239">        beginChange();</span>
+<span class="fc bfc" id="L240" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc" id="L241">            s.chart = null;</span>
+<span class="fc" id="L242">            s.transitionEnded();</span>
+<span class="fc" id="L243">            s.detached();</span>
+<span class="fc" id="L244">        }</span>
+<span class="fc" id="L245">        series.clear();</span>
+<span class="fc" id="L246">        legendHits.clear();</span>
+<span class="fc" id="L247">        pendingSelection = null;</span>
+<span class="fc" id="L248">        selected = null;</span>
+<span class="fc" id="L249">        hover = null;</span>
+<span class="pc bpc" id="L250" title="1 of 2 branches missed.">        if (!inBatch) {</span>
+<span class="fc" id="L251">            startTransition();</span>
+        }
+<span class="fc" id="L253">        return this;</span>
+    }
+
+    /// The series, in paint order.
+    public List&lt;Series&gt; getSeries() {
+<span class="fc" id="L258">        return series;</span>
+    }
+
+    /// The position of a series, which also selects its default palette colour.
+    public int indexOf(Series s) {
+<span class="fc" id="L263">        return series.indexOf(s);</span>
+    }
+
+    /// Adds a reference line, band or marker.
+    public Chart addAnnotation(Annotation a) {
+<span class="fc" id="L268">        annotations.add(a);</span>
+<span class="fc" id="L269">        repaint();</span>
+<span class="fc" id="L270">        return this;</span>
+    }
+
+    /// Removes an annotation.
+    public Chart removeAnnotation(Annotation a) {
+<span class="nc" id="L275">        annotations.remove(a);</span>
+<span class="nc" id="L276">        repaint();</span>
+<span class="nc" id="L277">        return this;</span>
+    }
+
+    /// Runs several data changes as one animated transition.
+    public void update(Runnable changes) {
+<span class="nc" id="L282">        beginChange();</span>
+<span class="nc bnc" id="L283" title="All 2 branches missed.">        boolean outer = !inBatch;</span>
+<span class="nc" id="L284">        inBatch = true;</span>
+        try {
+<span class="nc" id="L286">            changes.run();</span>
+        } finally {
+<span class="nc bnc" id="L288" title="All 2 branches missed.">            if (outer) {</span>
+<span class="nc" id="L289">                inBatch = false;</span>
+<span class="nc" id="L290">                startTransition();</span>
+            }
+        }
+<span class="nc" id="L293">    }</span>
+
+    /// The x (category) axis.
+    public Axis getXAxis() {
+<span class="fc" id="L297">        return xAxis;</span>
+    }
+
+    /// Replaces the x axis, for example with a `CategoryAxis` or `TimeAxis`.
+    public Chart setXAxis(Axis a) {
+<span class="fc" id="L302">        xAxis = a;</span>
+<span class="fc" id="L303">        repaint();</span>
+<span class="fc" id="L304">        return this;</span>
+    }
+
+    /// The primary value axis.
+    public Axis getYAxis() {
+<span class="fc" id="L309">        return yAxis;</span>
+    }
+
+    /// Replaces the primary value axis, for example with a `LogAxis`.
+    public Chart setYAxis(Axis a) {
+<span class="fc" id="L314">        yAxis = a;</span>
+<span class="fc" id="L315">        repaint();</span>
+<span class="fc" id="L316">        return this;</span>
+    }
+
+    /// The secondary value axis on the right, or null.
+    public Axis getSecondaryYAxis() {
+<span class="fc" id="L321">        return secondaryYAxis;</span>
+    }
+
+    /// Adds a right hand value axis for series with `setSecondaryAxis(true)`.
+    ///
+    /// A rotated chart (`setRotated(true)`) has no room for a second horizontal value axis,
+    /// so while it is rotated the secondary axis is neither laid out nor painted and its series
+    /// and annotations are measured against the primary value axis instead.
+    public Chart setSecondaryYAxis(Axis a) {
+<span class="fc" id="L330">        secondaryYAxis = a;</span>
+<span class="fc bfc" id="L331" title="All 2 branches covered.">        if (a != null) {</span>
+<span class="fc" id="L332">            a.setPosition(Axis.RIGHT).setGridVisible(false);</span>
+        }
+<span class="fc" id="L334">        repaint();</span>
+<span class="fc" id="L335">        return this;</span>
+    }
+
+    /// The colour theme.
+    public ChartTheme getTheme() {
+<span class="fc bfc" id="L340" title="All 2 branches covered.">        if (theme == null) {</span>
+<span class="fc" id="L341">            theme = ChartTheme.fromStyle(getStyle()).applyUIIDs(getUIManager());</span>
+        }
+<span class="fc" id="L343">        return theme;</span>
+    }
+
+    @Override
+    protected void refreshTheme(String id, boolean merge) {
+<span class="nc" id="L348">        super.refreshTheme(id, merge);</span>
+        // a theme switch (light to dark, or a new theme) re-derives the palette from the style
+<span class="nc bnc" id="L350" title="All 2 branches missed.">        if (!themeSet) {</span>
+<span class="nc" id="L351">            theme = null;</span>
+<span class="nc" id="L352">            repaint();</span>
+        }
+<span class="nc" id="L354">    }</span>
+
+    @Override
+    public void styleChanged(String propertyName, Style source) {
+<span class="fc" id="L358">        super.styleChanged(propertyName, source);</span>
+<span class="pc bpc" id="L359" title="2 of 4 branches missed.">        if (!themeSet &amp;&amp; Style.FG_COLOR.equals(propertyName)) {</span>
+<span class="nc" id="L360">            theme = null;</span>
+        }
+<span class="fc" id="L362">    }</span>
+
+    /// Replaces the colour theme.
+    public Chart setTheme(ChartTheme theme) {
+<span class="nc" id="L366">        this.theme = theme;</span>
+<span class="nc bnc" id="L367" title="All 2 branches missed.">        themeSet = theme != null;</span>
+<span class="nc" id="L368">        repaint();</span>
+<span class="nc" id="L369">        return this;</span>
+    }
+
+    /// The chart title, or null.
+    public String getTitle() {
+<span class="nc" id="L374">        return title;</span>
+    }
+
+    /// Sets a title drawn above the plot.
+    public Chart setTitle(String title) {
+<span class="fc" id="L379">        this.title = title;</span>
+<span class="fc" id="L380">        repaint();</span>
+<span class="fc" id="L381">        return this;</span>
+    }
+
+    /// One of the `LEGEND_` constants. The default is below the plot; a chart with a single
+    /// series and no pie hides its legend automatically.
+    public Chart setLegendPosition(int pos) {
+<span class="fc" id="L387">        legendPosition = pos;</span>
+<span class="fc" id="L388">        repaint();</span>
+<span class="fc" id="L389">        return this;</span>
+    }
+
+    /// One of the `TOOLTIP_` constants.
+    public Chart setTooltipMode(int mode) {
+<span class="fc" id="L394">        tooltipMode = mode;</span>
+<span class="fc" id="L395">        updateFocusable();</span>
+<span class="fc" id="L396">        return this;</span>
+    }
+
+    /// Customizes the tooltip's rows.
+    public Chart setTooltipRenderer(TooltipRenderer r) {
+<span class="fc" id="L401">        tooltipRenderer = r;</span>
+<span class="fc" id="L402">        return this;</span>
+    }
+
+    /// True for a horizontal bar chart: the x (category) axis runs down the left side.
+    public boolean isRotated() {
+<span class="fc" id="L407">        return rotated;</span>
+    }
+
+    /// Swaps the axes so categories run vertically and values horizontally.
+    public Chart setRotated(boolean rotated) {
+<span class="fc" id="L412">        this.rotated = rotated;</span>
+<span class="fc" id="L413">        repaint();</span>
+<span class="fc" id="L414">        return this;</span>
+    }
+
+    /// Whether pinch, wheel, double tap and drag zoom and pan the chart.
+    public Chart setZoomEnabled(boolean zoomEnabled) {
+<span class="fc" id="L419">        this.zoomEnabled = zoomEnabled;</span>
+<span class="fc" id="L420">        updateFocusable();</span>
+<span class="fc" id="L421">        return this;</span>
+    }
+
+    /// Zoom gestures scale the value axis too unless the x axis is a category or time axis.
+    public static final int ZOOM_AUTO = 0;
+
+    /// Zoom gestures scale the x (category) axis only; values keep their scale.
+    public static final int ZOOM_X = 1;
+
+    /// Zoom gestures scale both axes, following the direction of a pinch.
+    public static final int ZOOM_XY = 2;
+
+<span class="fc" id="L433">    private int zoomMode = ZOOM_AUTO;</span>
+
+    /// Which axes pinch, wheel, double tap and keyboard zoom: `ZOOM_AUTO` (the default),
+    /// `ZOOM_X` or `ZOOM_XY`.
+    public Chart setZoomMode(int zoomMode) {
+<span class="nc" id="L438">        this.zoomMode = zoomMode;</span>
+<span class="nc" id="L439">        return this;</span>
+    }
+
+    /// One of the `ZOOM_` constants.
+    public int getZoomMode() {
+<span class="nc" id="L444">        return zoomMode;</span>
+    }
+
+    private boolean zoomsValues() {
+<span class="pc bpc" id="L448" title="1 of 2 branches missed.">        if (zoomMode == ZOOM_AUTO) {</span>
+<span class="pc bpc" id="L449" title="1 of 4 branches missed.">            return !(xAxis instanceof CategoryAxis) &amp;&amp; !isTimeLike(xAxis);</span>
+        }
+<span class="nc bnc" id="L451" title="All 2 branches missed.">        return zoomMode == ZOOM_XY;</span>
+    }
+
+    // a chart takes focus only when the keyboard can do something with it
+    private void updateFocusable() {
+<span class="pc bpc" id="L456" title="1 of 4 branches missed.">        setFocusable(zoomEnabled || tooltipMode != TOOLTIP_NONE);</span>
+<span class="fc" id="L457">    }</span>
+
+    /// Transition length in milliseconds; 0 applies data changes without animating.
+    public Chart setAnimationDuration(int ms) {
+<span class="fc" id="L461">        animationDuration = Math.max(0, ms);</span>
+<span class="fc" id="L462">        return this;</span>
+    }
+
+    /// Shows that data is on its way: with no data yet the text replaces the empty state, and over
+    /// existing data the chart is dimmed under it. It stays until `setLoading(null)`, so a caller
+    /// that loads in steps decides when the data is complete.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text to show, or null to stop showing it
+    ///
+    /// #### Returns
+    ///
+    /// this chart
+    public Chart setLoading(String text) {
+<span class="fc" id="L477">        loadingText = text;</span>
+<span class="fc" id="L478">        repaint();</span>
+<span class="fc" id="L479">        return this;</span>
+    }
+
+    /// Whether `setLoading` is showing a loading state.
+    public boolean isLoading() {
+<span class="fc bfc" id="L484" title="All 2 branches covered.">        return loadingText != null;</span>
+    }
+
+    /// Makes a drag inside the plot select a range of x values instead of scrubbing or panning;
+    /// pinch, the wheel and the keyboard still zoom and pan. The selection is reported to
+    /// `addRangeListener` and, unless `setBrushZooms(false)`, the chart zooms to it. While the
+    /// chart is zoomed a one finger drag pans instead, so a zoomed chart stays reachable by
+    /// touch; resetting the zoom brings the brush back.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: true to brush
+    ///
+    /// #### Returns
+    ///
+    /// this chart
+    public Chart setBrushEnabled(boolean enabled) {
+<span class="fc" id="L501">        brushEnabled = enabled;</span>
+<span class="fc" id="L502">        return this;</span>
+    }
+
+    /// Whether a brush selection also zooms the chart to it; true by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `zooms`: false to only report the selection
+    ///
+    /// #### Returns
+    ///
+    /// this chart
+    public Chart setBrushZooms(boolean zooms) {
+<span class="fc" id="L515">        brushZooms = zooms;</span>
+<span class="fc" id="L516">        return this;</span>
+    }
+
+    /// Adds a listener for brush selections.
+    public void addRangeListener(RangeListener l) {
+<span class="fc" id="L521">        rangeListeners.add(l);</span>
+<span class="fc" id="L522">    }</span>
+
+    /// Removes a brush selection listener.
+    public void removeRangeListener(RangeListener l) {
+<span class="nc" id="L526">        rangeListeners.remove(l);</span>
+<span class="nc" id="L527">    }</span>
+
+    /// Text shown when there is nothing to plot.
+    public Chart setEmptyText(String text) {
+<span class="nc" id="L531">        emptyText = text;</span>
+<span class="nc" id="L532">        repaint();</span>
+<span class="nc" id="L533">        return this;</span>
+    }
+
+    /// Listens for taps on data points.
+    public void addSelectionListener(SelectionListener l) {
+<span class="fc" id="L538">        selectionListeners.add(l);</span>
+<span class="fc" id="L539">    }</span>
+
+    /// Stops listening.
+    public void removeSelectionListener(SelectionListener l) {
+<span class="nc" id="L543">        selectionListeners.remove(l);</span>
+<span class="nc" id="L544">    }</span>
+
+    /// Selects point `index` of `s` and shows its tooltip, as a tap on it would; null
+    /// clears the selection. Arrow-key stepping continues from the point, and the screen
+    /// reader announces it. Selection listeners are not called: they report the user's
+    /// taps and keys, and the caller already knows what it selected. Before the chart is
+    /// first painted the selection is kept and applied by that paint.
+    public Chart setSelection(Series s, int index) {
+<span class="fc bfc" id="L552" title="All 2 branches covered.">        if (s == null) {</span>
+<span class="fc" id="L553">            pendingSelection = null;</span>
+<span class="fc" id="L554">            selected = null;</span>
+<span class="fc" id="L555">            repaint();</span>
+<span class="fc" id="L556">            return this;</span>
+        }
+        // One rule for every series type. A series of another chart or a negative index is
+        // ignored and the old selection kept. An index past the points of a series that is
+        // showing and whose point count is its model's (not a paint layout's) is ignored too.
+        // Otherwise the point is selected now when the series is showing and has it; if not,
+        // the old point is cleared (leaving it highlighted would show a selection the caller
+        // just replaced) and the new one waits for a paint in which the series is painted
+        // and visible. That paint gets exactly one attempt, so a selection never waits forever.
+<span class="pc bpc" id="L565" title="2 of 4 branches missed.">        if (s.chart != this || index &lt; 0) { //NOPMD CompareObjectsWithEquals - identity of the owning chart is intended</span>
+<span class="nc" id="L566">            repaint();</span>
+<span class="nc" id="L567">            return this;</span>
+        }
+<span class="pc bpc" id="L569" title="1 of 6 branches missed.">        boolean showing = lastContext != null &amp;&amp; s.isVisible() &amp;&amp; s.visibility &gt; 0;</span>
+<span class="pc bpc" id="L570" title="1 of 6 branches missed.">        if (showing &amp;&amp; !s.isPointCountFromLayout() &amp;&amp; index &gt;= s.getSelectablePointCount()) {</span>
+<span class="fc" id="L571">            repaint();</span>
+<span class="fc" id="L572">            return this;</span>
+        }
+<span class="fc bfc" id="L574" title="All 4 branches covered.">        if (!showing || !selectQuietly(s, index)) {</span>
+<span class="fc" id="L575">            selected = null;</span>
+<span class="fc" id="L576">            pendingSelection = s;</span>
+<span class="fc" id="L577">            pendingSelectionIndex = index;</span>
+        } else {
+<span class="fc" id="L579">            pendingSelection = null;</span>
+        }
+<span class="fc" id="L581">        repaint();</span>
+<span class="fc" id="L582">        return this;</span>
+    }
+
+    private boolean selectQuietly(Series s, int index) {
+        // a hidden series is never selected or announced, whatever its getPoint answers
+<span class="pc bpc" id="L587" title="4 of 8 branches missed.">        if (s.chart != this || !s.isVisible() || index &lt; 0 || index &gt;= s.getSelectablePointCount()) { //NOPMD CompareObjectsWithEquals - identity of the owning chart is intended</span>
+<span class="nc" id="L588">            return false;</span>
+        }
+<span class="fc" id="L590">        ChartPoint p = s.getPoint(lastContext, index);</span>
+<span class="fc bfc" id="L591" title="All 2 branches covered.">        if (p == null) {</span>
+<span class="fc" id="L592">            return false;</span>
+        }
+<span class="fc" id="L594">        selected = p;</span>
+<span class="fc" id="L595">        announceForAccessibility(describe(s, p));</span>
+<span class="fc" id="L596">        return true;</span>
+    }
+
+    private String describe(Series s, ChartPoint p) {
+<span class="fc" id="L600">        String text = s.formatTooltip(lastContext, p);</span>
+<span class="fc bfc" id="L601" title="All 2 branches covered.">        if (s.isCartesian()) {</span>
+<span class="fc" id="L602">            text = xAxis.format(p.getX(), 0) + &quot;, &quot; + text;</span>
+        }
+<span class="fc" id="L604">        return text;</span>
+    }
+
+    /// Shows the shared tooltip and crosshair at data x `x`, as a tap there would in
+    /// `TOOLTIP_SHARED` mode; linked charts follow. Does nothing in other modes.
+    public Chart showTooltipAtX(double x) {
+<span class="fc bfc" id="L610" title="All 2 branches covered.">        if (tooltipMode != TOOLTIP_SHARED) {</span>
+<span class="fc" id="L611">            return this;</span>
+        }
+<span class="pc bpc" id="L613" title="1 of 2 branches missed.">        if (!sameX(x, sharedX)) {</span>
+<span class="fc" id="L614">            sharedX = x;</span>
+<span class="fc" id="L615">            fireCrosshair();</span>
+        }
+<span class="fc" id="L617">        repaint();</span>
+<span class="fc" id="L618">        return this;</span>
+    }
+
+    /// The data x the shared tooltip shows, or NaN when it shows none.
+    public double getTooltipX() {
+<span class="fc" id="L623">        return sharedX;</span>
+    }
+
+    /// Whether tapping a legend entry hides and shows its series (the default). Legend
+    /// listeners are told of taps either way.
+    public Chart setLegendToggles(boolean toggles) {
+<span class="fc" id="L629">        legendToggles = toggles;</span>
+<span class="fc" id="L630">        return this;</span>
+    }
+
+    /// Whether tapping a legend entry hides and shows its series.
+    public boolean isLegendToggles() {
+<span class="nc" id="L635">        return legendToggles;</span>
+    }
+
+    /// Listens for taps on legend entries.
+    public void addLegendListener(LegendListener l) {
+<span class="fc" id="L640">        legendListeners.add(l);</span>
+<span class="fc" id="L641">    }</span>
+
+    /// Stops listening.
+    public void removeLegendListener(LegendListener l) {
+<span class="nc" id="L645">        legendListeners.remove(l);</span>
+<span class="nc" id="L646">    }</span>
+
+    /// The selected point, or null.
+    public ChartPoint getSelection() {
+<span class="fc" id="L650">        return selected;</span>
+    }
+
+    /// The frame last painted; hit testing and transitions read its geometry.
+    public ChartContext getLastContext() {
+<span class="fc" id="L655">        return lastContext;</span>
+    }
+
+    /// Renders the chart into an image, for sharing or export.
+    public Image toImage(int width, int height) {
+<span class="fc" id="L660">        Image img = Image.createImage(width, height, 0xff000000 | getStyle().getBgColor());</span>
+<span class="fc" id="L661">        Graphics g = img.getGraphics();</span>
+<span class="fc" id="L662">        ChartContext keepContext = lastContext;</span>
+<span class="fc" id="L663">        List&lt;int[]&gt; keepHits = new ArrayList&lt;int[]&gt;(legendHits);</span>
+<span class="fc" id="L664">        int ox = getX();</span>
+<span class="fc" id="L665">        int oy = getY();</span>
+<span class="fc" id="L666">        int ow = getWidth();</span>
+<span class="fc" id="L667">        int oh = getHeight();</span>
+<span class="fc" id="L668">        setX(0);</span>
+<span class="fc" id="L669">        setY(0);</span>
+<span class="fc" id="L670">        setWidth(width);</span>
+<span class="fc" id="L671">        setHeight(height);</span>
+        // the export shows the chart as it will settle: a transition still running on
+        // screen is drawn at its end, without being finished or restarted
+<span class="fc" id="L674">        exporting = true;</span>
+        // a viewport animation in flight is exported at its target, like any other transition;
+        // the on-screen tween resumes from the range it had
+<span class="fc bfc" id="L677" title="All 2 branches covered.">        Axis[] axes = viewportTo != null ? allAxes() : null;</span>
+<span class="fc" id="L678">        double[] keepViewport = null;</span>
+<span class="pc bpc" id="L679" title="1 of 4 branches missed.">        if (axes != null &amp;&amp; viewportTo.length == axes.length * 3) {</span>
+<span class="fc" id="L680">            keepViewport = snapshot(axes);</span>
+<span class="fc" id="L681">            restore(axes, viewportTo);</span>
+        }
+        try {
+<span class="fc" id="L684">            paintChart(g, 0, 0, width, height);</span>
+        } finally {
+<span class="fc bfc" id="L686" title="All 2 branches covered.">            if (keepViewport != null) {</span>
+                // mid-tween an axis shows a display range that is not its zoom state, which
+                // restore() would snap or clamp; put back exactly what was on screen
+<span class="fc" id="L689">                restoreExactly(axes, keepViewport);</span>
+            }
+<span class="fc" id="L691">            exporting = false;</span>
+<span class="fc" id="L692">            setX(ox);</span>
+<span class="fc" id="L693">            setY(oy);</span>
+<span class="fc" id="L694">            setWidth(ow);</span>
+<span class="fc" id="L695">            setHeight(oh);</span>
+<span class="fc" id="L696">            lastContext = keepContext;</span>
+<span class="fc" id="L697">            legendHits.clear();</span>
+<span class="fc" id="L698">            legendHits.addAll(keepHits);</span>
+        }
+        // painting at the export size rewrote the geometry series keep for hit testing
+        // (treemap cells, sunburst center, sankey layout...); lay the chart out again at
+        // its own size, into a scratch image that keeps nothing, so a tap before the next
+        // screen paint still hits what is on screen
+<span class="pc bpc" id="L704" title="1 of 4 branches missed.">        if (ow &gt; 0 &amp;&amp; oh &gt; 0) {</span>
+<span class="fc" id="L705">            paint(Image.createImage(1, 1).getGraphics());</span>
+            // that paint rescales an unzoomed axis to its data range; mid-tween the screen
+            // shows a frame of the animation instead, so put it back again
+<span class="fc" id="L708">            restoreExactly(axes, keepViewport);</span>
+<span class="fc" id="L709">            repaint();</span>
+        }
+<span class="fc" id="L711">        return img;</span>
+    }
+
+    // ------------------------------------------------------------------ transitions
+
+    /// Snapshots what is on screen as the start of the next transition. Called by series
+    /// before they mutate; applications use `update(Runnable)` instead.
+    public void beginChange() {
+<span class="fc bfc" id="L719" title="All 2 branches covered.">        if (captured) {</span>
+<span class="fc" id="L720">            return;</span>
+        }
+<span class="fc" id="L722">        captured = true;</span>
+<span class="pc bpc" id="L723" title="1 of 4 branches missed.">        if (!isInitialized() || entryPending) {</span>
+<span class="fc" id="L724">            return;</span>
+        }
+<span class="fc bfc" id="L726" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc" id="L727">            s.captureTransitionStart();</span>
+<span class="fc" id="L728">            s.visFrom = s.visibility;</span>
+<span class="fc" id="L729">        }</span>
+<span class="fc" id="L730">        Axis[] axes = valueAxes();</span>
+<span class="fc" id="L731">        axisFrom = new double[axes.length * 2 + 2];</span>
+<span class="fc" id="L732">        axisFrom[0] = xAxis.getVisibleMin();</span>
+<span class="fc" id="L733">        axisFrom[1] = xAxis.getVisibleMax();</span>
+<span class="fc bfc" id="L734" title="All 2 branches covered.">        for (int i = 0; i &lt; axes.length; i++) {</span>
+<span class="fc" id="L735">            axisFrom[2 + i * 2] = axes[i].getVisibleMin();</span>
+<span class="fc" id="L736">            axisFrom[3 + i * 2] = axes[i].getVisibleMax();</span>
+        }
+<span class="pc bpc" id="L738" title="2 of 4 branches missed.">        if (xAxis.isZoomed() || yAxis.isZoomed()) {</span>
+            // the user's viewport stays put; only the data tweens
+<span class="nc" id="L740">            axisFrom = null;</span>
+        }
+<span class="fc" id="L742">    }</span>
+
+    // a selection or hover on a removed series is a dead point; getSelection must not return it
+    private void dropPointsOf(Series s) {
+<span class="pc bpc" id="L746" title="1 of 4 branches missed.">        if (selected != null &amp;&amp; selected.getSeries() == s) { //NOPMD CompareObjectsWithEquals - identity of the same series is intended</span>
+<span class="fc" id="L747">            selected = null;</span>
+        }
+<span class="pc bpc" id="L749" title="3 of 4 branches missed.">        if (hover != null &amp;&amp; hover.getSeries() == s) { //NOPMD CompareObjectsWithEquals - identity of the same series is intended</span>
+<span class="nc" id="L750">            hover = null;</span>
+        }
+<span class="fc" id="L752">    }</span>
+
+    // finds a remembered point in the current data and frame: its screen position and value
+    // move with every pan, zoom, transition and sliding window, so a stored one goes stale.
+    // An x series is matched by x value, anything else by index; null when the point is gone.
+    private ChartPoint resolve(ChartPoint p, ChartContext ctx) {
+<span class="fc bfc" id="L758" title="All 2 branches covered.">        if (p == null) {</span>
+<span class="fc" id="L759">            return null;</span>
+        }
+<span class="fc" id="L761">        Series s = p.getSeries();</span>
+<span class="pc bpc" id="L762" title="2 of 4 branches missed.">        if (s.chart != this || !s.isVisible()) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="nc" id="L763">            return null;</span>
+        }
+<span class="fc" id="L765">        int i = p.getIndex();</span>
+<span class="fc bfc" id="L766" title="All 2 branches covered.">        if (s instanceof XYSeries) {</span>
+<span class="fc" id="L767">            XYSeries xs = (XYSeries) s;</span>
+<span class="pc bpc" id="L768" title="1 of 4 branches missed.">            if (i &gt;= xs.size() || xs.getX(i) != p.getX()) {</span>
+<span class="fc" id="L769">                i = indexAtX(xs, p.getX());</span>
+            }
+<span class="pc bpc" id="L771" title="1 of 4 branches missed.">            if (i &lt; 0 || xs.getY(i) != xs.getY(i)) {</span>
+<span class="fc" id="L772">                return null;</span>
+            }
+<span class="pc bpc" id="L774" title="1 of 2 branches missed.">        } else if (i &gt;= s.getPointCount()) {</span>
+<span class="nc" id="L775">            return null;</span>
+        }
+<span class="fc bfc" id="L777" title="All 2 branches covered.">        return ctx == null ? p : s.getPoint(ctx, i);</span>
+    }
+
+    void seriesDataChanged(Series s) {
+<span class="pc bpc" id="L781" title="1 of 4 branches missed.">        if (selected != null &amp;&amp; selected.getSeries() == s) { //NOPMD CompareObjectsWithEquals - identity of the same series is intended</span>
+<span class="fc" id="L782">            selected = resolve(selected, null);</span>
+        }
+<span class="pc bpc" id="L784" title="3 of 4 branches missed.">        if (hover != null &amp;&amp; hover.getSeries() == s) { //NOPMD CompareObjectsWithEquals - identity of the same series is intended</span>
+<span class="nc" id="L785">            hover = resolve(hover, null);</span>
+        }
+<span class="pc bpc" id="L787" title="1 of 2 branches missed.">        if (!inBatch) {</span>
+<span class="fc" id="L788">            startTransition();</span>
+        }
+<span class="fc" id="L790">    }</span>
+
+    void visibilityChanged(Series s) {
+<span class="fc" id="L793">        beginChange();</span>
+<span class="pc bpc" id="L794" title="1 of 2 branches missed.">        if (!inBatch) {</span>
+<span class="fc" id="L795">            startTransition();</span>
+        }
+<span class="fc" id="L797">    }</span>
+
+    private void startTransition() {
+<span class="fc" id="L800">        captured = false;</span>
+<span class="fc bfc" id="L801" title="All 4 branches covered.">        if (!isInitialized() || animationDuration == 0) {</span>
+<span class="fc" id="L802">            finishTransition();</span>
+<span class="fc" id="L803">            repaint();</span>
+<span class="fc" id="L804">            return;</span>
+        }
+<span class="fc" id="L806">        transitionStart = AnimationTime.now();</span>
+<span class="fc" id="L807">        transitionLength = animationDuration;</span>
+<span class="pc bpc" id="L808" title="1 of 2 branches missed.">        if (transitionLength &gt; 0) {</span>
+<span class="fc" id="L809">            startAnimating();</span>
+        }
+<span class="fc" id="L811">        repaint();</span>
+<span class="fc" id="L812">    }</span>
+
+    /// true while `toImage` paints, which renders every transition at its end
+    private boolean exporting;
+
+    private void finishTransition() {
+<span class="fc" id="L818">        transitionLength = 0;</span>
+<span class="fc" id="L819">        axisFrom = null;</span>
+<span class="fc bfc" id="L820" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc bfc" id="L821" title="All 2 branches covered.">            s.visibility = s.isVisible() ? 1 : 0;</span>
+<span class="fc" id="L822">            s.visFrom = s.visibility;</span>
+<span class="fc" id="L823">            s.transitionEnded();</span>
+<span class="fc" id="L824">        }</span>
+<span class="fc" id="L825">    }</span>
+
+    private float progress() {
+<span class="fc bfc" id="L828" title="All 4 branches covered.">        if (exporting || transitionLength &lt;= 0) {</span>
+<span class="fc" id="L829">            return 1;</span>
+        }
+<span class="fc" id="L831">        float t = (AnimationTime.now() - transitionStart) / (float) transitionLength;</span>
+<span class="fc bfc" id="L832" title="All 2 branches covered.">        if (t &gt;= 1) {</span>
+<span class="fc" id="L833">            return 1;</span>
+        }
+<span class="fc" id="L835">        float u = 1 - t;</span>
+<span class="fc" id="L836">        return 1 - u * u * u;</span>
+    }
+
+    @Override
+    protected void initComponent() {
+<span class="fc" id="L841">        super.initComponent();</span>
+<span class="fc bfc" id="L842" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc" id="L843">            s.attached();</span>
+<span class="fc" id="L844">        }</span>
+<span class="pc bpc" id="L845" title="1 of 2 branches missed.">        if (!themeSet) {</span>
+            // follow the style: the theme may have changed since the last time we showed
+<span class="fc" id="L847">            theme = ChartTheme.fromStyle(getStyle()).applyUIIDs(getUIManager());</span>
+        }
+<span class="pc bpc" id="L849" title="1 of 2 branches missed.">        if (entryPending) {</span>
+<span class="fc" id="L850">            entryPending = false;</span>
+<span class="fc bfc" id="L851" title="All 2 branches covered.">            for (Series s : series) {</span>
+<span class="fc" id="L852">                s.captureEntryStart();</span>
+<span class="fc" id="L853">            }</span>
+<span class="fc" id="L854">            axisFrom = null;</span>
+<span class="fc" id="L855">            captured = false;</span>
+<span class="fc" id="L856">            transitionStart = AnimationTime.now();</span>
+<span class="fc bfc" id="L857" title="All 2 branches covered.">            transitionLength = animationDuration &gt; 0 ? (int) (animationDuration * 1.6f) : 0;</span>
+        }
+<span class="pc bpc" id="L859" title="2 of 6 branches missed.">        if (transitionLength &gt; 0 || viewportTo != null || flinging) {</span>
+<span class="fc" id="L860">            startAnimating();</span>
+        }
+<span class="fc" id="L862">    }</span>
+
+    // the form the chart is registered with while something moves; an idle chart (a list of
+    // sparkline-sized charts) costs the animation loop nothing
+    private Form animationHost;
+
+    private void startAnimating() {
+<span class="fc" id="L869">        Form f = getComponentForm();</span>
+<span class="fc bfc" id="L870" title="All 4 branches covered.">        if (f != null &amp;&amp; animationHost != f) { //NOPMD CompareObjectsWithEquals - identity of the form is intended</span>
+<span class="pc bpc" id="L871" title="1 of 2 branches missed.">            if (animationHost != null) {</span>
+<span class="nc" id="L872">                animationHost.deregisterAnimated(this);</span>
+            }
+<span class="fc" id="L874">            f.registerAnimated(this);</span>
+<span class="fc" id="L875">            animationHost = f;</span>
+        }
+<span class="fc" id="L877">    }</span>
+
+    private boolean stopPending;
+<span class="fc" id="L880">    private final Runnable stopIfIdle = new Runnable() {</span>
+        @Override
+        public void run() {
+<span class="fc" id="L883">            stopPending = false;</span>
+<span class="fc bfc" id="L884" title="All 2 branches covered.">            if (isIdle()) {</span>
+<span class="fc" id="L885">                stopAnimating();</span>
+            }
+<span class="fc" id="L887">        }</span>
+    };
+
+    private boolean isIdle() {
+<span class="pc bpc" id="L891" title="1 of 6 branches missed.">        return transitionLength &lt;= 0 &amp;&amp; viewportTo == null &amp;&amp; !flinging;</span>
+    }
+
+    private void stopAnimating() {
+<span class="fc bfc" id="L895" title="All 2 branches covered.">        if (animationHost != null) {</span>
+<span class="fc" id="L896">            animationHost.deregisterAnimated(this);</span>
+<span class="fc" id="L897">            animationHost = null;</span>
+        }
+<span class="fc" id="L899">    }</span>
+
+    @Override
+    protected void deinitialize() {
+<span class="fc" id="L903">        stopAnimating();</span>
+        // the release of a drag in progress will not come back to this chart
+<span class="fc" id="L905">        brushing = false;</span>
+<span class="fc" id="L906">        brushMoved = false;</span>
+<span class="fc bfc" id="L907" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc" id="L908">            s.detached();</span>
+<span class="fc" id="L909">        }</span>
+<span class="fc" id="L910">        super.deinitialize();</span>
+<span class="fc" id="L911">    }</span>
+
+    @Override
+    public boolean animate() {
+<span class="fc" id="L915">        boolean changed = super.animate();</span>
+<span class="fc bfc" id="L916" title="All 2 branches covered.">        if (transitionLength &gt; 0) {</span>
+<span class="fc bfc" id="L917" title="All 2 branches covered.">            if (AnimationTime.now() - transitionStart &gt;= transitionLength) {</span>
+<span class="fc" id="L918">                finishTransition();</span>
+            }
+<span class="fc" id="L920">            changed = true;</span>
+        }
+<span class="fc bfc" id="L922" title="All 2 branches covered.">        if (viewportTo != null) {</span>
+<span class="fc" id="L923">            stepViewport();</span>
+<span class="fc" id="L924">            changed = true;</span>
+        }
+<span class="fc bfc" id="L926" title="All 2 branches covered.">        if (flinging) {</span>
+<span class="fc" id="L927">            stepFling();</span>
+<span class="fc" id="L928">            changed = true;</span>
+        }
+<span class="fc bfc" id="L930" title="All 6 branches covered.">        if (animationHost != null &amp;&amp; !stopPending &amp;&amp; isIdle()) {</span>
+            // Form.loopAnimations walks its list by index, so leaving it from inside animate()
+            // would skip the animation after this one for a frame; leave once the loop is done
+<span class="fc" id="L933">            stopPending = true;</span>
+<span class="fc" id="L934">            CN.callSerially(stopIfIdle);</span>
+        }
+<span class="fc" id="L936">        return changed;</span>
+    }
+
+    // ------------------------------------------------------------------ layout and paint
+
+    @Override
+    protected Dimension calcPreferredSize() {
+<span class="fc" id="L943">        return new Dimension(mm(60), mm(45));</span>
+    }
+
+    // the secondary value axis series are measured against: none while rotated, where only the
+    // primary value axis is laid out, so secondary series share it rather than map to an axis
+    // nobody can see
+    Axis effectiveSecondaryAxis() {
+<span class="fc bfc" id="L950" title="All 2 branches covered.">        return rotated ? null : secondaryYAxis;</span>
+    }
+
+    private Axis[] valueAxes() {
+<span class="fc bfc" id="L954" title="All 2 branches covered.">        if (secondaryYAxis != null) {</span>
+<span class="fc" id="L955">            return new Axis[]{yAxis, secondaryYAxis};</span>
+        }
+<span class="fc" id="L957">        return new Axis[]{yAxis};</span>
+    }
+
+    private boolean hasCartesian() {
+<span class="fc bfc" id="L961" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc bfc" id="L962" title="All 6 branches covered.">            if (s.isCartesian() &amp;&amp; (s.isVisible() || s.visibility &gt; 0)) {</span>
+<span class="fc" id="L963">                return true;</span>
+            }
+<span class="fc" id="L965">        }</span>
+<span class="fc" id="L966">        return false;</span>
+    }
+
+    private boolean hasData() {
+<span class="fc bfc" id="L970" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc bfc" id="L971" title="All 4 branches covered.">            if (s.isVisible() || s.visibility &gt; 0) {</span>
+<span class="fc" id="L972">                return true;</span>
+            }
+<span class="fc" id="L974">        }</span>
+<span class="fc" id="L975">        return false;</span>
+    }
+
+    private static boolean finite(double v) {
+<span class="pc bpc" id="L979" title="2 of 4 branches missed.">        return v == v &amp;&amp; !Double.isInfinite(v);</span>
+    }
+
+    private void prepareAxes() {
+<span class="fc" id="L983">        double xmin = Double.MAX_VALUE;</span>
+<span class="fc" id="L984">        double xmax = -Double.MAX_VALUE;</span>
+<span class="fc" id="L985">        double[] ymin = {Double.MAX_VALUE, Double.MAX_VALUE};</span>
+<span class="fc" id="L986">        double[] ymax = {-Double.MAX_VALUE, -Double.MAX_VALUE};</span>
+<span class="fc bfc" id="L987" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="pc bpc" id="L988" title="1 of 4 branches missed.">            if (!s.isCartesian() || !s.isVisible()) {</span>
+<span class="fc" id="L989">                continue;</span>
+            }
+<span class="fc" id="L991">            double[] xb = s.getXBounds();</span>
+<span class="fc" id="L992">            double[] yb = s.getYBounds();</span>
+            // A NaN or infinite bound would poison Math.min/max for every other series, so
+            // a series that reports one is left out of that axis rather than trusted.
+<span class="pc bpc" id="L995" title="3 of 6 branches missed.">            if (xb != null &amp;&amp; finite(xb[0]) &amp;&amp; finite(xb[1])) {</span>
+<span class="fc" id="L996">                xmin = Math.min(xmin, xb[0]);</span>
+<span class="fc" id="L997">                xmax = Math.max(xmax, xb[1]);</span>
+            }
+<span class="pc bpc" id="L999" title="3 of 6 branches missed.">            if (yb != null &amp;&amp; finite(yb[0]) &amp;&amp; finite(yb[1])) {</span>
+<span class="pc bpc" id="L1000" title="1 of 4 branches missed.">                int k = s.isSecondaryAxis() &amp;&amp; effectiveSecondaryAxis() != null ? 1 : 0;</span>
+<span class="fc" id="L1001">                ymin[k] = Math.min(ymin[k], yb[0]);</span>
+<span class="fc" id="L1002">                ymax[k] = Math.max(ymax[k], yb[1]);</span>
+            }
+<span class="fc" id="L1004">        }</span>
+<span class="fc bfc" id="L1005" title="All 2 branches covered.">        for (Annotation a : annotations) {</span>
+<span class="fc bfc" id="L1006" title="All 2 branches covered.">            if (!a.isOnValueAxis()) {</span>
+<span class="fc" id="L1007">                continue;</span>
+            }
+<span class="pc bpc" id="L1009" title="3 of 4 branches missed.">            int k = a.isSecondaryAxis() &amp;&amp; effectiveSecondaryAxis() != null ? 1 : 0;</span>
+            // each end counts on its own: a band to infinity widens the axis to its finite end
+            // only, never to infinity
+<span class="fc" id="L1012">            double v = a.getValueExtent();</span>
+<span class="fc" id="L1013">            double v2 = a.getValueExtentMax();</span>
+<span class="pc bpc" id="L1014" title="1 of 2 branches missed.">            if (finite(v)) {</span>
+<span class="fc" id="L1015">                ymin[k] = Math.min(ymin[k], v);</span>
+<span class="fc" id="L1016">                ymax[k] = Math.max(ymax[k], v);</span>
+            }
+<span class="pc bpc" id="L1018" title="1 of 2 branches missed.">            if (finite(v2)) {</span>
+<span class="fc" id="L1019">                ymin[k] = Math.min(ymin[k], v2);</span>
+<span class="fc" id="L1020">                ymax[k] = Math.max(ymax[k], v2);</span>
+            }
+<span class="fc" id="L1022">        }</span>
+<span class="pc bpc" id="L1023" title="1 of 2 branches missed.">        if (xmin &gt; xmax) {</span>
+<span class="nc" id="L1024">            xmin = 0;</span>
+<span class="nc" id="L1025">            xmax = 1;</span>
+        }
+<span class="fc bfc" id="L1027" title="All 4 branches covered.">        if (xAxis instanceof CategoryAxis &amp;&amp; xmax &gt; ((CategoryAxis) xAxis).getDataLimit()) {</span>
+            // a far outlier is ignored by the axis; the bands come from the points within reach
+<span class="fc" id="L1029">            double limit = ((CategoryAxis) xAxis).getDataLimit();</span>
+<span class="fc" id="L1030">            double within = -Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L1031" title="All 2 branches covered.">            for (Series s : series) {</span>
+<span class="pc bpc" id="L1032" title="2 of 4 branches missed.">                if (!s.isCartesian() || !s.isVisible()) {</span>
+<span class="nc" id="L1033">                    continue;</span>
+                }
+<span class="fc" id="L1035">                double[] xb = s.getXBoundsWithin(limit);</span>
+<span class="pc bpc" id="L1036" title="2 of 4 branches missed.">                if (xb != null &amp;&amp; finite(xb[1])) {</span>
+<span class="fc" id="L1037">                    within = Math.max(within, xb[1]);</span>
+                }
+<span class="fc" id="L1039">            }</span>
+<span class="pc bpc" id="L1040" title="1 of 2 branches missed.">            if (within &gt; -Double.MAX_VALUE) {</span>
+<span class="fc" id="L1041">                xmax = within;</span>
+            }
+        }
+<span class="fc" id="L1044">        xAxis.setDataBounds(xmin, xmax);</span>
+<span class="fc" id="L1045">        Axis[] va = valueAxes();</span>
+<span class="fc bfc" id="L1046" title="All 2 branches covered.">        for (int i = 0; i &lt; va.length; i++) {</span>
+<span class="fc bfc" id="L1047" title="All 2 branches covered.">            if (ymin[i] &gt; ymax[i]) {</span>
+<span class="fc" id="L1048">                ymin[i] = 0;</span>
+<span class="fc" id="L1049">                ymax[i] = 1;</span>
+            }
+<span class="fc" id="L1051">            va[i].setDataBounds(ymin[i], ymax[i]);</span>
+        }
+<span class="fc" id="L1053">    }</span>
+
+    @Override
+    public void paint(Graphics g) {
+<span class="fc" id="L1057">        Style st = getStyle();</span>
+<span class="fc" id="L1058">        int x = getX() + st.getPaddingLeftNoRTL();</span>
+<span class="fc" id="L1059">        int y = getY() + st.getPaddingTop();</span>
+<span class="fc" id="L1060">        int w = getWidth() - st.getHorizontalPadding();</span>
+<span class="fc" id="L1061">        int h = getHeight() - st.getVerticalPadding();</span>
+<span class="fc" id="L1062">        paintChart(g, x, y, w, h);</span>
+<span class="fc" id="L1063">    }</span>
+
+    private void paintChart(Graphics g, int x, int y, int w, int h) {
+<span class="pc bpc" id="L1066" title="2 of 4 branches missed.">        if (w &lt;= 0 || h &lt;= 0) {</span>
+<span class="nc" id="L1067">            return;</span>
+        }
+<span class="fc" id="L1069">        Font font = getStyle().getFont();</span>
+<span class="pc bpc" id="L1070" title="1 of 2 branches missed.">        if (font == null) {</span>
+<span class="nc" id="L1071">            font = Font.getDefaultFont();</span>
+        }
+<span class="fc" id="L1073">        boolean aa = g.isAntiAliased();</span>
+<span class="fc" id="L1074">        g.setAntiAliased(true);</span>
+<span class="fc" id="L1075">        g.setFont(font);</span>
+<span class="fc" id="L1076">        int fh = font.getHeight();</span>
+<span class="fc" id="L1077">        int gap = Math.max(2, mm(1));</span>
+<span class="fc" id="L1078">        float p = progress();</span>
+
+<span class="fc" id="L1080">        ChartContext ctx = new ChartContext();</span>
+<span class="fc" id="L1081">        ctx.graphics = g;</span>
+<span class="fc" id="L1082">        ctx.chart = this;</span>
+<span class="fc" id="L1083">        ctx.font = font;</span>
+<span class="fc" id="L1084">        ctx.progress = p;</span>
+<span class="fc" id="L1085">        ctx.originX = getX();</span>
+<span class="fc" id="L1086">        ctx.originY = getY();</span>
+<span class="fc bfc" id="L1087" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc bfc" id="L1088" title="All 2 branches covered.">            float target = s.isVisible() ? 1 : 0;</span>
+<span class="fc" id="L1089">            s.visibility = s.visFrom + (target - s.visFrom) * p;</span>
+<span class="fc" id="L1090">        }</span>
+
+<span class="pc bpc" id="L1092" title="1 of 4 branches missed.">        if (title != null &amp;&amp; title.length() &gt; 0) {</span>
+<span class="fc" id="L1093">            Font tf = titleFont(font);</span>
+<span class="fc" id="L1094">            g.setFont(tf);</span>
+<span class="fc" id="L1095">            g.setColor(getTheme().getTextColor());</span>
+<span class="fc" id="L1096">            String t = LabelLayout.ellipsize(tf, title, w);</span>
+<span class="fc" id="L1097">            g.drawString(t, x + (w - tf.stringWidth(t)) / 2, y);</span>
+<span class="fc" id="L1098">            y += tf.getHeight() + gap;</span>
+<span class="fc" id="L1099">            h -= tf.getHeight() + gap;</span>
+<span class="fc" id="L1100">            g.setFont(font);</span>
+        }
+
+<span class="fc bfc" id="L1103" title="All 2 branches covered.">        if (!hasData()) {</span>
+<span class="fc bfc" id="L1104" title="All 2 branches covered.">            String msg = loadingText != null ? loadingText : emptyText;</span>
+<span class="fc" id="L1105">            g.setColor(getTheme().getSecondaryTextColor());</span>
+<span class="fc" id="L1106">            g.drawString(msg, x + (w - font.stringWidth(msg)) / 2, y + (h - fh) / 2);</span>
+<span class="fc" id="L1107">            lastContext = ctx;</span>
+<span class="fc" id="L1108">            g.setAntiAliased(aa);</span>
+<span class="fc" id="L1109">            return;</span>
+        }
+
+        // legend
+<span class="fc" id="L1113">        legendHits.clear();</span>
+<span class="fc" id="L1114">        int legendPos = effectiveLegendPosition();</span>
+<span class="fc bfc" id="L1115" title="All 2 branches covered.">        if (legendPos != LEGEND_NONE) {</span>
+<span class="fc" id="L1116">            int[] used = paintLegend(g, ctx, x, y, w, legendPos, false, w, h);</span>
+<span class="pc bpc" id="L1117" title="1 of 2 branches missed.">            if (legendPos == LEGEND_TOP) {</span>
+<span class="nc" id="L1118">                paintLegend(g, ctx, x, y, w, legendPos, true, w, h);</span>
+<span class="nc" id="L1119">                y += used[1] + gap;</span>
+<span class="nc" id="L1120">                h -= used[1] + gap;</span>
+<span class="fc bfc" id="L1121" title="All 2 branches covered.">            } else if (legendPos == LEGEND_BOTTOM) {</span>
+<span class="fc" id="L1122">                paintLegend(g, ctx, x, y + h - used[1], w, legendPos, true, w, h);</span>
+<span class="fc" id="L1123">                h -= used[1] + gap;</span>
+            } else {
+<span class="fc" id="L1125">                paintLegend(g, ctx, x + w - used[0], y, used[0], legendPos, true, w, h);</span>
+<span class="fc" id="L1126">                w -= used[0] + gap;</span>
+            }
+        }
+
+<span class="fc" id="L1130">        int plotX = x;</span>
+<span class="fc" id="L1131">        int plotY = y;</span>
+<span class="fc" id="L1132">        int plotW = w;</span>
+<span class="fc" id="L1133">        int plotH = h;</span>
+<span class="fc" id="L1134">        AxisLabels xl = null;</span>
+<span class="fc" id="L1135">        AxisLabels yl = null;</span>
+<span class="fc" id="L1136">        AxisLabels y2l = null;</span>
+<span class="fc" id="L1137">        boolean cartesian = hasCartesian();</span>
+<span class="fc bfc" id="L1138" title="All 2 branches covered.">        if (cartesian) {</span>
+<span class="fc" id="L1139">            prepareAxes();</span>
+<span class="fc" id="L1140">            applyAxisTransition(p);</span>
+<span class="fc" id="L1141">            applyViewportFrame();</span>
+<span class="fc bfc" id="L1142" title="All 2 branches covered.">            Axis horizontal = rotated ? yAxis : xAxis;</span>
+<span class="fc bfc" id="L1143" title="All 2 branches covered.">            Axis vertical = rotated ? xAxis : yAxis;</span>
+<span class="fc bfc" id="L1144" title="All 2 branches covered.">            Axis secondary = rotated ? null : secondaryYAxis;</span>
+<span class="fc" id="L1145">            int titleRow = 0;</span>
+<span class="pc bpc" id="L1146" title="4 of 6 branches missed.">            if (vertical.getTitle() != null || secondary != null &amp;&amp; secondary.getTitle() != null) {</span>
+<span class="nc" id="L1147">                titleRow = fh + gap / 2;</span>
+            }
+<span class="pc bpc" id="L1149" title="1 of 2 branches missed.">            int bottomTitle = horizontal.getTitle() != null ? fh + gap / 2 : 0;</span>
+<span class="fc" id="L1150">            int estPlotH = h - fh - gap * 2 - titleRow - bottomTitle;</span>
+<span class="fc" id="L1151">            yl = layoutVertical(vertical, font, estPlotH, w);</span>
+<span class="pc bpc" id="L1152" title="1 of 2 branches missed.">            if (secondary != null) {</span>
+<span class="nc" id="L1153">                y2l = layoutVertical(secondary, font, estPlotH, w);</span>
+            }
+<span class="pc bpc" id="L1155" title="1 of 2 branches missed.">            int left = vertical.isVisible() ? yl.thickness + gap : 0;</span>
+<span class="pc bpc" id="L1156" title="3 of 4 branches missed.">            int right = y2l != null &amp;&amp; secondary.isVisible() ? y2l.thickness + gap : 0;</span>
+<span class="fc" id="L1157">            plotW = w - left - right;</span>
+<span class="fc" id="L1158">            xl = layoutHorizontal(horizontal, font, plotW);</span>
+<span class="pc bpc" id="L1159" title="1 of 2 branches missed.">            int bottom = horizontal.isVisible() ? xl.thickness + gap : 0;</span>
+<span class="fc" id="L1160">            plotX = x + left;</span>
+<span class="fc" id="L1161">            plotY = y + titleRow + fh / 2;</span>
+<span class="fc" id="L1162">            plotH = h - bottom - titleRow - bottomTitle - fh / 2;</span>
+<span class="pc bpc" id="L1163" title="1 of 4 branches missed.">            if (plotH &lt; fh * 2 || plotW &lt; fh * 2) {</span>
+                // too small for axes: drop them and plot what fits
+<span class="fc" id="L1165">                plotX = x;</span>
+<span class="fc" id="L1166">                plotY = y;</span>
+<span class="fc" id="L1167">                plotW = w;</span>
+<span class="fc" id="L1168">                plotH = h;</span>
+<span class="fc" id="L1169">                xl = null;</span>
+<span class="fc" id="L1170">                yl = null;</span>
+<span class="fc" id="L1171">                y2l = null;</span>
+<span class="fc bfc" id="L1172" title="All 2 branches covered.">            } else if (yl.tickCount() &gt; Math.max(2, plotH / (fh * 2))) {</span>
+<span class="fc" id="L1173">                yl = layoutVertical(vertical, font, plotH, w);</span>
+            }
+<span class="pc bpc" id="L1175" title="3 of 4 branches missed.">            if (titleRow &gt; 0 &amp;&amp; xl != null) {</span>
+<span class="nc" id="L1176">                g.setColor(getTheme().getSecondaryTextColor());</span>
+<span class="nc bnc" id="L1177" title="All 2 branches missed.">                if (vertical.getTitle() != null) {</span>
+<span class="nc" id="L1178">                    g.drawString(LabelLayout.ellipsize(font, vertical.getTitle(), w / 2), x, y);</span>
+                }
+<span class="nc bnc" id="L1180" title="All 4 branches missed.">                if (secondary != null &amp;&amp; secondary.getTitle() != null) {</span>
+<span class="nc" id="L1181">                    String t2 = LabelLayout.ellipsize(font, secondary.getTitle(), w / 2);</span>
+<span class="nc" id="L1182">                    g.drawString(t2, x + w - font.stringWidth(t2), y);</span>
+                }
+            }
+<span class="pc bpc" id="L1185" title="3 of 4 branches missed.">            if (bottomTitle &gt; 0 &amp;&amp; xl != null) {</span>
+<span class="nc" id="L1186">                g.setColor(getTheme().getSecondaryTextColor());</span>
+<span class="nc" id="L1187">                String bt = LabelLayout.ellipsize(font, horizontal.getTitle(), plotW);</span>
+<span class="nc" id="L1188">                g.drawString(bt, plotX + (plotW - font.stringWidth(bt)) / 2, y + h - fh);</span>
+            }
+        }
+<span class="fc" id="L1191">        ctx.plotX = plotX;</span>
+<span class="fc" id="L1192">        ctx.plotY = plotY;</span>
+<span class="fc" id="L1193">        ctx.plotW = Math.max(0, plotW);</span>
+<span class="fc" id="L1194">        ctx.plotH = Math.max(0, plotH);</span>
+        // one layout reused by every paint: setBounds forgets the last frame's labels
+<span class="fc" id="L1196">        labelLayout.setBounds(plotX, plotY - fh / 2, ctx.plotW, ctx.plotH + fh / 2);</span>
+<span class="fc" id="L1197">        ctx.labels = labelLayout;</span>
+<span class="fc" id="L1198">        lastContext = ctx;</span>
+<span class="pc bpc" id="L1199" title="1 of 4 branches missed.">        if (ctx.plotW &lt;= 0 || ctx.plotH &lt;= 0) {</span>
+            // the title and legend took the whole component: there is no plot to draw into,
+            // but a loading state must still show
+<span class="pc bpc" id="L1202" title="1 of 2 branches missed.">            if (loadingText != null) {</span>
+<span class="nc" id="L1203">                paintLoading(g, font, x, y, w, h);</span>
+            }
+<span class="fc" id="L1205">            g.setAntiAliased(aa);</span>
+<span class="fc" id="L1206">            return;</span>
+        }
+
+<span class="pc bpc" id="L1209" title="1 of 4 branches missed.">        if (cartesian &amp;&amp; xl != null) {</span>
+<span class="fc" id="L1210">            paintGrid(g, ctx, xl, yl);</span>
+        }
+        // every annotation label claims its place before any data label is laid out
+<span class="fc bfc" id="L1213" title="All 2 branches covered.">        for (Annotation a : annotations) {</span>
+<span class="fc" id="L1214">            a.layoutLabel(ctx);</span>
+<span class="fc" id="L1215">        }</span>
+<span class="fc bfc" id="L1216" title="All 2 branches covered.">        for (Annotation a : annotations) {</span>
+<span class="fc bfc" id="L1217" title="All 2 branches covered.">            if (a.isBehindSeries()) {</span>
+<span class="fc" id="L1218">                a.paint(ctx);</span>
+            }
+<span class="fc" id="L1220">        }</span>
+<span class="fc" id="L1221">        int[] clip = g.getClip();</span>
+<span class="fc bfc" id="L1222" title="All 2 branches covered.">        if (cartesian) {</span>
+<span class="fc" id="L1223">            g.clipRect(plotX, plotY - fh / 2, plotW, plotH + fh / 2);</span>
+        }
+<span class="fc bfc" id="L1225" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc bfc" id="L1226" title="All 2 branches covered.">            if (s.visibility &gt; 0) {</span>
+<span class="fc" id="L1227">                s.paint(ctx);</span>
+            }
+<span class="fc" id="L1229">        }</span>
+<span class="fc" id="L1230">        g.setClip(clip);</span>
+        // after the series paint, so a layout-driven series has laid out the point. A series
+        // not painted this time (hidden or faded out) keeps its selection waiting until it is;
+        // one that painted gets one attempt, and a point that still does not exist is dropped
+<span class="pc bpc" id="L1234" title="1 of 6 branches missed.">        if (pendingSelection != null &amp;&amp; pendingSelection.isVisible() &amp;&amp; pendingSelection.visibility &gt; 0) {</span>
+<span class="fc" id="L1235">            Series ps = pendingSelection;</span>
+<span class="fc" id="L1236">            pendingSelection = null;</span>
+<span class="fc" id="L1237">            selectQuietly(ps, pendingSelectionIndex);</span>
+        }
+<span class="fc bfc" id="L1239" title="All 2 branches covered.">        for (Annotation a : annotations) {</span>
+<span class="fc bfc" id="L1240" title="All 2 branches covered.">            if (!a.isBehindSeries()) {</span>
+<span class="fc" id="L1241">                a.paint(ctx);</span>
+            }
+<span class="fc" id="L1243">        }</span>
+<span class="pc bpc" id="L1244" title="1 of 4 branches missed.">        if (cartesian &amp;&amp; xl != null) {</span>
+<span class="fc" id="L1245">            paintAxes(g, ctx, xl, yl, y2l, font, gap);</span>
+        }
+        // the brush rectangle, the tooltip and its crosshair are pointer state, not the chart: an
+        // export shows the chart, never where the pointer happened to be when it was taken
+<span class="fc bfc" id="L1249" title="All 2 branches covered.">        if (!exporting) {</span>
+<span class="pc bpc" id="L1250" title="1 of 4 branches missed.">            if (brushing &amp;&amp; brushMoved) {</span>
+<span class="fc" id="L1251">                paintBrush(g, ctx);</span>
+            }
+<span class="fc" id="L1253">            paintTooltip(g, ctx, font);</span>
+        }
+<span class="pc bpc" id="L1255" title="1 of 2 branches missed.">        if (loadingText != null) {</span>
+<span class="nc" id="L1256">            paintLoading(g, font, x, y, w, h);</span>
+        }
+<span class="fc" id="L1258">        g.setAntiAliased(aa);</span>
+<span class="fc" id="L1259">    }</span>
+
+    // derived once per base font rather than on every frame
+    private Font titleFontBase;
+    private Font titleFontCached;
+
+    private Font titleFont(Font font) {
+<span class="pc bpc" id="L1266" title="1 of 4 branches missed.">        if (titleFontCached == null || titleFontBase != font) { //NOPMD CompareObjectsWithEquals - a different font instance is a different base</span>
+<span class="fc" id="L1267">            titleFontBase = font;</span>
+<span class="pc bpc" id="L1268" title="1 of 2 branches missed.">            titleFontCached = font.isTTFNativeFont() ? font.derive(font.getPixelSize() * 1.2f, Font.STYLE_BOLD)</span>
+<span class="fc" id="L1269">                    : Font.createSystemFont(font.getFace(), Font.STYLE_BOLD, Font.SIZE_LARGE);</span>
+        }
+<span class="fc" id="L1271">        return titleFontCached;</span>
+    }
+
+    private void paintLoading(Graphics g, Font font, int x, int y, int w, int h) {
+<span class="nc" id="L1275">        int alpha = g.getAlpha();</span>
+<span class="nc" id="L1276">        g.setAlpha(alpha * 160 / 255);</span>
+<span class="nc" id="L1277">        g.setColor(getStyle().getBgColor());</span>
+<span class="nc" id="L1278">        g.fillRect(x, y, w, h);</span>
+<span class="nc" id="L1279">        g.setAlpha(alpha);</span>
+<span class="nc" id="L1280">        g.setColor(getTheme().getTextColor());</span>
+<span class="nc" id="L1281">        g.drawString(loadingText, x + (w - font.stringWidth(loadingText)) / 2, y + (h - font.getHeight()) / 2);</span>
+<span class="nc" id="L1282">    }</span>
+
+    private void applyViewportFrame() {
+<span class="fc bfc" id="L1285" title="All 2 branches covered.">        if (viewportFrame != null) {</span>
+<span class="fc" id="L1286">            Axis[] axes = allAxes();</span>
+<span class="fc" id="L1287">            int n = Math.min(axes.length, viewportFrame.length / 2);</span>
+<span class="fc bfc" id="L1288" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L1289">                axes[i].setDisplayRange(viewportFrame[i * 2], viewportFrame[i * 2 + 1]);</span>
+            }
+        }
+<span class="fc bfc" id="L1292" title="All 2 branches covered.">        if (linkedFrame != null) {</span>
+<span class="fc" id="L1293">            xAxis.setDisplayRange(linkedFrame[0], linkedFrame[1]);</span>
+        }
+<span class="fc" id="L1295">    }</span>
+
+    private void applyAxisTransition(float p) {
+<span class="fc bfc" id="L1298" title="All 4 branches covered.">        if (axisFrom == null || p &gt;= 1) {</span>
+<span class="fc" id="L1299">            return;</span>
+        }
+<span class="fc" id="L1301">        Axis[] va = valueAxes();</span>
+<span class="fc" id="L1302">        lerpAxis(xAxis, axisFrom[0], axisFrom[1], p);</span>
+<span class="pc bpc" id="L1303" title="1 of 4 branches missed.">        for (int i = 0; i &lt; va.length &amp;&amp; 3 + i * 2 &lt; axisFrom.length; i++) {</span>
+<span class="fc" id="L1304">            lerpAxis(va[i], axisFrom[2 + i * 2], axisFrom[3 + i * 2], p);</span>
+        }
+<span class="fc" id="L1306">    }</span>
+
+    private static void lerpAxis(Axis a, double fromMin, double fromMax, float p) {
+<span class="fc" id="L1309">        double toMin = a.getDataMin();</span>
+<span class="fc" id="L1310">        double toMax = a.getDataMax();</span>
+<span class="fc" id="L1311">        a.setDisplayRange(fromMin + (toMin - fromMin) * p, fromMax + (toMax - fromMax) * p);</span>
+<span class="fc" id="L1312">    }</span>
+
+    private int effectiveLegendPosition() {
+<span class="fc bfc" id="L1315" title="All 2 branches covered.">        if (legendPosition == LEGEND_NONE) {</span>
+<span class="fc" id="L1316">            return LEGEND_NONE;</span>
+        }
+<span class="fc" id="L1318">        int entries = 0;</span>
+<span class="fc bfc" id="L1319" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc" id="L1320">            entries += s.getLegendEntryCount();</span>
+<span class="fc" id="L1321">        }</span>
+<span class="fc bfc" id="L1322" title="All 2 branches covered.">        return entries &lt; 2 ? LEGEND_NONE : legendPosition;</span>
+    }
+
+    /// Measures (and with `paint` draws) the legend; returns the `{width, height}` used. A
+    /// vertical legend is bounded by `maxH`: entries that do not fit are summed up in a final
+    /// &quot;+N&quot; row, and only the entries actually drawn record a hit area.
+    private int[] paintLegend(Graphics g, ChartContext ctx, int x, int y, int w, int pos, boolean paint,
+            int fullWidth, int maxH) {
+<span class="fc" id="L1330">        Font f = ctx.font;</span>
+<span class="fc" id="L1331">        int fh = f.getHeight();</span>
+<span class="fc" id="L1332">        int sw = Math.max(6, fh * 2 / 3);</span>
+<span class="fc" id="L1333">        int itemGap = mm(3);</span>
+<span class="fc" id="L1334">        int rowGap = mm(1);</span>
+<span class="fc bfc" id="L1335" title="All 2 branches covered.">        boolean vertical = pos == LEGEND_RIGHT;</span>
+<span class="fc" id="L1336">        boolean rtl = isRTL();</span>
+<span class="fc bfc" id="L1337" title="All 2 branches covered.">        int maxItemW = vertical ? Math.min(fullWidth / 3, mm(35)) : w;</span>
+<span class="fc" id="L1338">        int cx = x;</span>
+<span class="fc" id="L1339">        int cy = y;</span>
+<span class="fc" id="L1340">        int usedW = 0;</span>
+<span class="fc" id="L1341">        int rowH = Math.max(fh, sw);</span>
+<span class="fc" id="L1342">        int entryIndex = 0;</span>
+<span class="fc" id="L1343">        int total = 0;</span>
+<span class="fc" id="L1344">        int limit = Integer.MAX_VALUE;</span>
+<span class="fc bfc" id="L1345" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc" id="L1346">            total += s.getLegendEntryCount();</span>
+<span class="fc" id="L1347">        }</span>
+        // a horizontal legend takes at most about a third of the height; what does not fit is
+        // summed up in a final &quot;+N&quot; entry on its last row, as the vertical legend does
+<span class="fc" id="L1350">        int maxRows = Math.max(1, (maxH * 35 / 100 + rowGap) / (rowH + rowGap));</span>
+<span class="fc" id="L1351">        int moreW = f.stringWidth(&quot;+&quot; + total) + itemGap;</span>
+<span class="fc" id="L1352">        int row = 0;</span>
+<span class="fc bfc" id="L1353" title="All 4 branches covered.">        if (paint &amp;&amp; !vertical) {</span>
+            // centre each row: measure rows first
+<span class="fc bfc" id="L1355" title="All 2 branches covered.">            cx = x + (w - rowWidth(f, sw, itemGap, maxItemW, w, 0, maxRows == 1, total, moreW)) / 2;</span>
+        }
+<span class="fc bfc" id="L1357" title="All 2 branches covered.">        if (vertical) {</span>
+<span class="fc" id="L1358">            int capacity = Math.max(1, (maxH + rowGap) / (rowH + rowGap));</span>
+<span class="pc bpc" id="L1359" title="1 of 2 branches missed.">            if (total &gt; capacity) {</span>
+<span class="fc" id="L1360">                limit = capacity - 1;</span>
+            }
+        }
+        entries:
+<span class="fc bfc" id="L1364" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc" id="L1365">            int n = s.getLegendEntryCount();</span>
+<span class="fc bfc" id="L1366" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc bfc" id="L1367" title="All 2 branches covered.">                if (entryIndex &gt;= limit) {</span>
+<span class="fc" id="L1368">                    break entries;</span>
+                }
+<span class="fc" id="L1370">                String name = s.getLegendEntryName(i);</span>
+<span class="pc bpc" id="L1371" title="1 of 2 branches missed.">                if (name == null) {</span>
+<span class="nc" id="L1372">                    name = &quot;&quot;;</span>
+                }
+<span class="fc" id="L1374">                name = LabelLayout.ellipsize(f, name, maxItemW - sw - mm(1));</span>
+<span class="fc" id="L1375">                int iw = sw + mm(1) + f.stringWidth(name);</span>
+<span class="fc bfc" id="L1376" title="All 10 branches covered.">                if (!vertical &amp;&amp; row == maxRows - 1 &amp;&amp; cx &gt; x</span>
+                        &amp;&amp; cx + iw + (entryIndex &lt; total - 1 ? moreW : 0) &gt; x + w) {
+<span class="fc" id="L1378">                    limit = entryIndex;</span>
+<span class="fc" id="L1379">                    break entries;</span>
+                }
+<span class="pc bpc" id="L1381" title="1 of 6 branches missed.">                if (!vertical &amp;&amp; cx + iw &gt; x + w &amp;&amp; cx &gt; x) {</span>
+<span class="fc" id="L1382">                    cy += rowH + rowGap;</span>
+<span class="fc" id="L1383">                    row++;</span>
+<span class="fc bfc" id="L1384" title="All 4 branches covered.">                    cx = paint ? x + (w - rowWidth(f, sw, itemGap, maxItemW, w, entryIndex, row == maxRows - 1,</span>
+                            total, moreW)) / 2 : x;
+<span class="pc bpc" id="L1386" title="2 of 6 branches missed.">                    if (row == maxRows - 1 &amp;&amp; entryIndex &lt; total - 1 &amp;&amp; cx + iw + moreW &gt; x + w) {</span>
+<span class="nc" id="L1387">                        limit = entryIndex;</span>
+<span class="nc" id="L1388">                        break entries;</span>
+                    }
+                }
+<span class="fc bfc" id="L1391" title="All 2 branches covered.">                if (paint) {</span>
+<span class="fc" id="L1392">                    boolean on = s.isLegendEntryVisible(i);</span>
+<span class="fc" id="L1393">                    int alpha = g.getAlpha();</span>
+<span class="fc bfc" id="L1394" title="All 2 branches covered.">                    if (!on) {</span>
+<span class="fc" id="L1395">                        g.setAlpha(alpha * 2 / 5);</span>
+                    }
+                    // right to left: entries run from the right and each symbol follows its text
+<span class="pc bpc" id="L1398" title="1 of 4 branches missed.">                    int ix = rtl ? (vertical ? x + w - iw : 2 * x + w - cx - iw) : cx;</span>
+<span class="fc bfc" id="L1399" title="All 2 branches covered.">                    int symX = rtl ? ix + iw - sw : ix;</span>
+<span class="fc bfc" id="L1400" title="All 2 branches covered.">                    int textX = rtl ? ix : ix + sw + mm(1);</span>
+<span class="fc" id="L1401">                    s.paintLegendEntrySymbol(g, i, symX, cy + (rowH - sw) / 2, sw);</span>
+<span class="fc" id="L1402">                    g.setColor(getTheme().getLegendTextColor());</span>
+<span class="fc" id="L1403">                    g.drawString(name, textX, cy + (rowH - fh) / 2);</span>
+<span class="fc" id="L1404">                    g.setAlpha(alpha);</span>
+<span class="fc" id="L1405">                    legendHits.add(new int[]{ix - getX(), cy - getY(), iw, rowH, indexOf(s), i});</span>
+                }
+<span class="fc bfc" id="L1407" title="All 2 branches covered.">                usedW = Math.max(usedW, vertical ? iw : cx + iw - x);</span>
+<span class="fc bfc" id="L1408" title="All 2 branches covered.">                if (vertical) {</span>
+<span class="fc" id="L1409">                    cy += rowH + rowGap;</span>
+                } else {
+<span class="fc" id="L1411">                    cx += iw + itemGap;</span>
+                }
+<span class="fc" id="L1413">                entryIndex++;</span>
+            }
+<span class="fc" id="L1415">        }</span>
+<span class="pc bpc" id="L1416" title="1 of 4 branches missed.">        if (vertical &amp;&amp; limit &lt; total) {</span>
+<span class="fc" id="L1417">            String more = &quot;+&quot; + (total - limit);</span>
+<span class="fc" id="L1418">            int iw = f.stringWidth(more);</span>
+<span class="fc bfc" id="L1419" title="All 2 branches covered.">            if (paint) {</span>
+<span class="fc" id="L1420">                g.setColor(getTheme().getLegendTextColor());</span>
+<span class="pc bpc" id="L1421" title="1 of 2 branches missed.">                int tx = rtl ? x + w - iw : x + sw + mm(1);</span>
+<span class="fc" id="L1422">                g.drawString(more, tx, cy + (rowH - fh) / 2);</span>
+            }
+<span class="fc" id="L1424">            usedW = Math.max(usedW, sw + mm(1) + iw);</span>
+<span class="fc" id="L1425">            cy += rowH + rowGap;</span>
+<span class="fc bfc" id="L1426" title="All 2 branches covered.">        } else if (limit &lt; total) {</span>
+<span class="fc" id="L1427">            String more = &quot;+&quot; + (total - limit);</span>
+<span class="fc" id="L1428">            int iw = f.stringWidth(more);</span>
+<span class="fc bfc" id="L1429" title="All 2 branches covered.">            if (paint) {</span>
+<span class="fc" id="L1430">                g.setColor(getTheme().getLegendTextColor());</span>
+<span class="pc bpc" id="L1431" title="1 of 2 branches missed.">                g.drawString(more, rtl ? 2 * x + w - cx - iw : cx, cy + (rowH - fh) / 2);</span>
+            }
+<span class="fc" id="L1433">            usedW = Math.max(usedW, cx + iw - x);</span>
+        }
+<span class="fc bfc" id="L1435" title="All 2 branches covered.">        int usedH = vertical ? cy - y : cy - y + rowH;</span>
+<span class="fc" id="L1436">        return new int[]{usedW, usedH};</span>
+    }
+
+    // the width of the legend row that starts at entry `startEntry`, found by skipping whole
+    // series rather than rescanning every entry before it. The last row stops where the paint
+    // loop stops and makes room for the &quot;+N&quot; entry.
+    private int rowWidth(Font f, int sw, int itemGap, int maxItemW, int w, int startEntry, boolean lastRow,
+            int total, int moreW) {
+<span class="fc" id="L1444">        int idx = 0;</span>
+<span class="fc" id="L1445">        int rw = 0;</span>
+<span class="fc bfc" id="L1446" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc" id="L1447">            int n = s.getLegendEntryCount();</span>
+<span class="fc bfc" id="L1448" title="All 2 branches covered.">            if (idx + n &lt;= startEntry) {</span>
+<span class="fc" id="L1449">                idx += n;</span>
+<span class="fc" id="L1450">                continue;</span>
+            }
+<span class="fc bfc" id="L1452" title="All 2 branches covered.">            for (int i = Math.max(0, startEntry - idx); i &lt; n; i++) {</span>
+<span class="fc" id="L1453">                int entry = idx + i;</span>
+<span class="fc" id="L1454">                legendRowMeasures++;</span>
+<span class="fc" id="L1455">                String name = LabelLayout.ellipsize(f, s.getLegendEntryName(i), maxItemW - sw - mm(1));</span>
+<span class="fc" id="L1456">                int iw = sw + mm(1) + f.stringWidth(name);</span>
+<span class="fc bfc" id="L1457" title="All 4 branches covered.">                int need = lastRow &amp;&amp; entry &lt; total - 1 ? iw + moreW : iw;</span>
+<span class="fc bfc" id="L1458" title="All 4 branches covered.">                if (rw &gt; 0 &amp;&amp; rw + itemGap + need &gt; w) {</span>
+<span class="fc bfc" id="L1459" title="All 2 branches covered.">                    return lastRow ? rw + moreW : rw;</span>
+                }
+<span class="fc bfc" id="L1461" title="All 2 branches covered.">                rw += (rw &gt; 0 ? itemGap : 0) + iw;</span>
+            }
+<span class="fc" id="L1463">            idx += n;</span>
+<span class="fc" id="L1464">        }</span>
+<span class="fc" id="L1465">        return rw;</span>
+    }
+
+    // legend entries measured to centre rows; read by tests to hold it linear
+    int legendRowMeasures;
+
+    /// Tick values with their final label text and the thickness the axis needs.
+<span class="fc" id="L1472">    static final class AxisLabels {</span>
+        Axis axis;
+        double[] ticks;
+        String[] labels;
+        int thickness;
+        double step;
+
+        int tickCount() {
+<span class="pc bpc" id="L1480" title="1 of 2 branches missed.">            return ticks == null ? 0 : ticks.length;</span>
+        }
+    }
+
+    private AxisLabels layoutVertical(Axis a, Font f, int length, int chartWidth) {
+<span class="fc" id="L1485">        AxisLabels al = new AxisLabels();</span>
+<span class="fc" id="L1486">        al.axis = a;</span>
+<span class="fc" id="L1487">        int fh = f.getHeight();</span>
+<span class="fc" id="L1488">        int max = Math.max(2, length / Math.max(1, fh * 2));</span>
+<span class="fc" id="L1489">        al.ticks = a.ticks(max);</span>
+<span class="pc bpc" id="L1490" title="1 of 2 branches missed.">        al.step = al.ticks.length &gt; 1 ? Math.abs(al.ticks[1] - al.ticks[0]) : 0;</span>
+<span class="fc" id="L1491">        int cap = chartWidth * 2 / 5;</span>
+<span class="fc" id="L1492">        al.labels = new String[al.ticks.length];</span>
+<span class="fc" id="L1493">        int widest = 0;</span>
+<span class="fc bfc" id="L1494" title="All 2 branches covered.">        for (int i = 0; i &lt; al.ticks.length; i++) {</span>
+<span class="fc" id="L1495">            al.labels[i] = LabelLayout.ellipsize(f, a.format(al.ticks[i], al.step), cap);</span>
+<span class="fc" id="L1496">            widest = Math.max(widest, f.stringWidth(al.labels[i]));</span>
+        }
+<span class="pc bpc" id="L1498" title="1 of 2 branches missed.">        al.thickness = a.isVisible() ? widest : 0;</span>
+<span class="fc" id="L1499">        return al;</span>
+    }
+
+    private AxisLabels layoutHorizontal(Axis a, Font f, int length) {
+<span class="fc" id="L1503">        AxisLabels al = new AxisLabels();</span>
+<span class="fc" id="L1504">        al.axis = a;</span>
+<span class="fc" id="L1505">        int fh = f.getHeight();</span>
+<span class="fc" id="L1506">        int gap = mm(2);</span>
+<span class="fc" id="L1507">        int max = Math.max(2, length / Math.max(1, fh * 3));</span>
+        // shrink the tick count until the measured labels fit side by side
+<span class="pc bpc" id="L1509" title="1 of 2 branches missed.">        for (int attempt = 0; attempt &lt; 12; attempt++) {</span>
+<span class="fc" id="L1510">            double[] t = a.ticks(max);</span>
+<span class="fc bfc" id="L1511" title="All 2 branches covered.">            double step = t.length &gt; 1 ? Math.abs(t[1] - t[0]) : 0;</span>
+<span class="fc" id="L1512">            String[] l = new String[t.length];</span>
+<span class="fc" id="L1513">            int widest = 0;</span>
+<span class="fc bfc" id="L1514" title="All 2 branches covered.">            for (int i = 0; i &lt; t.length; i++) {</span>
+<span class="fc" id="L1515">                l[i] = a.format(t[i], step);</span>
+<span class="fc" id="L1516">                widest = Math.max(widest, f.stringWidth(l[i]));</span>
+            }
+<span class="fc" id="L1518">            al.ticks = t;</span>
+<span class="fc" id="L1519">            al.labels = l;</span>
+<span class="fc" id="L1520">            al.step = step;</span>
+<span class="pc bpc" id="L1521" title="1 of 2 branches missed.">            int slot = t.length &gt; 0 ? length / Math.max(1, t.length) : length;</span>
+<span class="pc bpc" id="L1522" title="4 of 8 branches missed.">            if (widest + gap &lt;= slot || t.length &lt;= 2 &amp;&amp; !(a instanceof CategoryAxis) || max &lt;= 1) {</span>
+<span class="nc" id="L1523">                break;</span>
+            }
+<span class="fc" id="L1525">            int fit = Math.max(1, length / (widest + gap));</span>
+<span class="fc" id="L1526">            max = Math.min(max - 1, fit);</span>
+<span class="pc bpc" id="L1527" title="1 of 4 branches missed.">            if (a instanceof CategoryAxis &amp;&amp; t.length &lt;= 1) {</span>
+<span class="nc" id="L1528">                break;</span>
+            }
+        }
+        // whatever still does not fit its slot is shortened, never overlapped
+<span class="fc" id="L1532">        int slot = length / Math.max(1, al.ticks.length) - gap;</span>
+<span class="fc bfc" id="L1533" title="All 2 branches covered.">        if (a instanceof CategoryAxis) {</span>
+            // a lone label has no step; it owns the whole visible range, not one band. Taking one
+            // band left a phone's single &quot;Department number 1&quot; a few pixels, which ellipsized
+            // to nothing and the axis drew no labels at all
+<span class="fc bfc" id="L1537" title="All 2 branches covered.">            double every = al.step &gt; 0 ? al.step : Math.max(1, a.getVisibleMax() - a.getVisibleMin());</span>
+<span class="fc" id="L1538">            slot = (int) (length * every / Math.max(1e-9, a.getVisibleMax() - a.getVisibleMin())) - gap;</span>
+        }
+<span class="fc bfc" id="L1540" title="All 2 branches covered.">        for (int i = 0; i &lt; al.labels.length; i++) {</span>
+<span class="fc" id="L1541">            al.labels[i] = LabelLayout.ellipsize(f, al.labels[i], Math.max(slot, f.stringWidth(&quot;...&quot;)));</span>
+        }
+<span class="pc bpc" id="L1543" title="1 of 2 branches missed.">        al.thickness = a.isVisible() ? fh : 0;</span>
+<span class="fc" id="L1544">        return al;</span>
+    }
+
+    private int verticalPixel(ChartContext ctx, Axis a, double v) {
+<span class="fc" id="L1548">        double n = a.toNormalized(v);</span>
+<span class="fc bfc" id="L1549" title="All 2 branches covered.">        if (isTopDown(a)) {</span>
+<span class="fc" id="L1550">            return ctx.plotY + (int) Math.round(n * ctx.plotH);</span>
+        }
+<span class="fc" id="L1552">        return ctx.plotY + ctx.plotH - (int) Math.round(n * ctx.plotH);</span>
+    }
+
+    private void paintGrid(Graphics g, ChartContext ctx, AxisLabels xl, AxisLabels yl) {
+<span class="fc" id="L1556">        g.setColor(getTheme().getGridColor());</span>
+<span class="fc" id="L1557">        Axis vertical = yl.axis;</span>
+<span class="pc bpc" id="L1558" title="1 of 2 branches missed.">        if (vertical.isGridVisible()) {</span>
+<span class="fc bfc" id="L1559" title="All 2 branches covered.">            for (double t : yl.ticks) {</span>
+<span class="fc" id="L1560">                int py = verticalPixel(ctx, vertical, t);</span>
+<span class="fc" id="L1561">                g.drawLine(ctx.plotX, py, ctx.plotX + ctx.plotW, py);</span>
+            }
+        }
+<span class="fc" id="L1564">        Axis horizontal = xl.axis;</span>
+<span class="fc bfc" id="L1565" title="All 2 branches covered.">        if (horizontal.isGridVisible()) {</span>
+<span class="fc bfc" id="L1566" title="All 2 branches covered.">            for (double t : xl.ticks) {</span>
+<span class="fc" id="L1567">                int px = ctx.plotX + (int) Math.round(horizontal.toNormalized(t) * ctx.plotW);</span>
+<span class="fc" id="L1568">                g.drawLine(px, ctx.plotY, px, ctx.plotY + ctx.plotH);</span>
+            }
+        }
+<span class="fc" id="L1571">    }</span>
+
+    private void paintAxes(Graphics g, ChartContext ctx, AxisLabels xl, AxisLabels yl, AxisLabels y2l, Font f, int gap) {
+<span class="fc" id="L1574">        int fh = f.getHeight();</span>
+<span class="fc" id="L1575">        g.setFont(f);</span>
+        // baseline at zero (or the bottom when zero is off screen)
+<span class="fc bfc" id="L1577" title="All 2 branches covered.">        Axis value = rotated ? xl.axis : yl.axis;</span>
+<span class="fc" id="L1578">        g.setColor(getTheme().getAxisColor());</span>
+        // rows of categories (a heatmap) have no zero to mark; draw the baseline at the edge
+<span class="fc" id="L1580">        boolean categorical = value instanceof CategoryAxis;</span>
+<span class="fc bfc" id="L1581" title="All 2 branches covered.">        if (!rotated) {</span>
+<span class="pc bpc" id="L1582" title="1 of 2 branches missed.">            double zn = categorical ? -1 : value.toNormalized(0);</span>
+<span class="pc bpc" id="L1583" title="1 of 4 branches missed.">            int py = zn &gt;= 0 &amp;&amp; zn &lt;= 1 ? ctx.plotY + ctx.plotH - (int) Math.round(zn * ctx.plotH) : ctx.plotY + ctx.plotH;</span>
+<span class="fc" id="L1584">            g.drawLine(ctx.plotX, py, ctx.plotX + ctx.plotW, py);</span>
+<span class="fc" id="L1585">        } else {</span>
+<span class="pc bpc" id="L1586" title="1 of 2 branches missed.">            double zn = categorical ? -1 : value.toNormalized(0);</span>
+<span class="pc bpc" id="L1587" title="1 of 4 branches missed.">            int px = zn &gt;= 0 &amp;&amp; zn &lt;= 1 ? ctx.plotX + (int) Math.round(zn * ctx.plotW) : ctx.plotX;</span>
+<span class="fc" id="L1588">            g.drawLine(px, ctx.plotY, px, ctx.plotY + ctx.plotH);</span>
+        }
+<span class="fc" id="L1590">        g.setColor(getTheme().getSecondaryTextColor());</span>
+<span class="pc bpc" id="L1591" title="1 of 2 branches missed.">        if (xl.axis.isVisible()) {</span>
+<span class="fc" id="L1592">            int prevRight = Integer.MIN_VALUE;</span>
+<span class="fc bfc" id="L1593" title="All 2 branches covered.">            for (int i = 0; i &lt; xl.ticks.length; i++) {</span>
+<span class="fc" id="L1594">                double n = xl.axis.toNormalized(xl.ticks[i]);</span>
+<span class="pc bpc" id="L1595" title="2 of 4 branches missed.">                if (n &lt; -0.001 || n &gt; 1.001) {</span>
+<span class="nc" id="L1596">                    continue;</span>
+                }
+<span class="fc" id="L1598">                int px = ctx.plotX + (int) Math.round(n * ctx.plotW);</span>
+<span class="fc" id="L1599">                String s = xl.labels[i];</span>
+<span class="fc" id="L1600">                int sw = f.stringWidth(s);</span>
+                // clamped inside the plot so the first label never runs into the y axis labels;
+                // the skip below drops any label the clamp pushed into its neighbour
+<span class="fc" id="L1603">                int lx = Math.max(ctx.plotX, Math.min(px - sw / 2, ctx.plotX + ctx.plotW - sw));</span>
+<span class="fc bfc" id="L1604" title="All 2 branches covered.">                if (lx &lt; prevRight + gap / 2) {</span>
+<span class="fc" id="L1605">                    continue;</span>
+                }
+<span class="fc" id="L1607">                g.drawString(s, lx, ctx.plotY + ctx.plotH + gap);</span>
+<span class="fc" id="L1608">                ctx.labels.reserve(lx, ctx.plotY + ctx.plotH + gap, sw, fh);</span>
+<span class="fc" id="L1609">                prevRight = lx + sw;</span>
+            }
+        }
+<span class="pc bpc" id="L1612" title="1 of 2 branches missed.">        if (yl.axis.isVisible()) {</span>
+<span class="fc" id="L1613">            paintVerticalLabels(g, ctx, yl, f, ctx.plotX - gap, true);</span>
+        }
+<span class="pc bpc" id="L1615" title="3 of 4 branches missed.">        if (y2l != null &amp;&amp; y2l.axis.isVisible()) {</span>
+<span class="nc" id="L1616">            paintVerticalLabels(g, ctx, y2l, f, ctx.plotX + ctx.plotW + gap, false);</span>
+        }
+<span class="fc" id="L1618">    }</span>
+
+    private void paintVerticalLabels(Graphics g, ChartContext ctx, AxisLabels al, Font f, int edge, boolean rightAligned) {
+<span class="fc" id="L1621">        int fh = f.getHeight();</span>
+<span class="fc bfc" id="L1622" title="All 2 branches covered.">        int prevTop = isTopDown(al.axis) ? Integer.MIN_VALUE : Integer.MAX_VALUE;</span>
+<span class="fc bfc" id="L1623" title="All 2 branches covered.">        for (int i = 0; i &lt; al.ticks.length; i++) {</span>
+<span class="fc" id="L1624">            double n = al.axis.toNormalized(al.ticks[i]);</span>
+<span class="pc bpc" id="L1625" title="2 of 4 branches missed.">            if (n &lt; -0.001 || n &gt; 1.001) {</span>
+<span class="nc" id="L1626">                continue;</span>
+            }
+<span class="fc" id="L1628">            int py = verticalPixel(ctx, al.axis, al.ticks[i]) - fh / 2;</span>
+<span class="pc bpc" id="L1629" title="2 of 6 branches missed.">            if (isTopDown(al.axis) ? py &lt; prevTop : py + fh &gt; prevTop) {</span>
+<span class="nc" id="L1630">                continue;</span>
+            }
+<span class="fc" id="L1632">            String s = al.labels[i];</span>
+<span class="fc" id="L1633">            int sw = f.stringWidth(s);</span>
+<span class="pc bpc" id="L1634" title="1 of 2 branches missed.">            g.drawString(s, rightAligned ? edge - sw : edge, py);</span>
+<span class="fc bfc" id="L1635" title="All 2 branches covered.">            prevTop = isTopDown(al.axis) ? py + fh : py;</span>
+        }
+<span class="fc" id="L1637">    }</span>
+
+    // ------------------------------------------------------------------ tooltip
+
+    private void paintTooltip(Graphics g, ChartContext ctx, Font f) {
+<span class="fc bfc" id="L1642" title="All 2 branches covered.">        if (tooltipMode == TOOLTIP_NONE) {</span>
+<span class="fc" id="L1643">            return;</span>
+        }
+<span class="fc" id="L1645">        List&lt;ChartPoint&gt; rows = new ArrayList&lt;ChartPoint&gt;();</span>
+        int anchorX;
+        int anchorY;
+<span class="pc bpc" id="L1648" title="1 of 6 branches missed.">        if (tooltipMode == TOOLTIP_SHARED &amp;&amp; sharedX == sharedX &amp;&amp; hasCartesian()) {</span>
+<span class="fc" id="L1649">            boolean skipScatter = hasAlignedXYSeries();</span>
+<span class="fc bfc" id="L1650" title="All 2 branches covered.">            for (Series s : series) {</span>
+                // scatter points are not aligned by x with other series (see its getPointCount),
+                // so they get rows only on a chart of nothing but scatter
+<span class="pc bpc" id="L1653" title="3 of 8 branches missed.">                if (s.isVisible() &amp;&amp; s instanceof XYSeries &amp;&amp; !(skipScatter &amp;&amp; s instanceof ScatterSeries)) {</span>
+<span class="fc" id="L1654">                    int i = indexAtX((XYSeries) s, sharedX);</span>
+<span class="pc bpc" id="L1655" title="1 of 2 branches missed.">                    ChartPoint cp = i &lt; 0 ? null : s.getPoint(ctx, i);</span>
+<span class="pc bpc" id="L1656" title="1 of 2 branches missed.">                    if (cp != null) {</span>
+<span class="fc" id="L1657">                        rows.add(cp);</span>
+                    }
+                }
+<span class="fc" id="L1660">            }</span>
+<span class="pc bpc" id="L1661" title="1 of 2 branches missed.">            if (rows.isEmpty()) {</span>
+<span class="nc" id="L1662">                return;</span>
+            }
+<span class="fc" id="L1664">            anchorX = rows.get(0).getScreenX() + getX();</span>
+<span class="fc" id="L1665">            anchorY = ctx.plotY + ctx.plotH / 3;</span>
+<span class="fc" id="L1666">            g.setColor(getTheme().getAxisColor());</span>
+<span class="pc bpc" id="L1667" title="1 of 2 branches missed.">            if (rotated) {</span>
+<span class="nc" id="L1668">                int py = rows.get(0).getScreenY() + getY();</span>
+<span class="nc" id="L1669">                g.drawLine(ctx.plotX, py, ctx.plotX + ctx.plotW, py);</span>
+<span class="nc" id="L1670">                anchorX = ctx.plotX + ctx.plotW / 2;</span>
+<span class="nc" id="L1671">                anchorY = py;</span>
+<span class="nc" id="L1672">            } else {</span>
+<span class="fc" id="L1673">                g.drawLine(anchorX, ctx.plotY, anchorX, ctx.plotY + ctx.plotH);</span>
+            }
+<span class="fc bfc" id="L1675" title="All 2 branches covered.">            for (ChartPoint cp : rows) {</span>
+<span class="fc" id="L1676">                int d = mm(1.8f);</span>
+<span class="fc" id="L1677">                g.setColor(getStyle().getBgColor());</span>
+<span class="fc" id="L1678">                g.fillArc(cp.getScreenX() + getX() - d / 2 - 1, cp.getScreenY() + getY() - d / 2 - 1, d + 2, d + 2, 0, 360);</span>
+<span class="fc" id="L1679">                g.setColor(cp.getSeries().getColor());</span>
+<span class="fc" id="L1680">                g.fillArc(cp.getScreenX() + getX() - d / 2, cp.getScreenY() + getY() - d / 2, d, d, 0, 360);</span>
+<span class="fc" id="L1681">            }</span>
+<span class="fc" id="L1682">        } else {</span>
+            ChartPoint cp;
+<span class="pc bpc" id="L1684" title="1 of 2 branches missed.">            if (hover != null) {</span>
+<span class="nc" id="L1685">                hover = resolve(hover, ctx);</span>
+<span class="nc" id="L1686">                cp = hover;</span>
+            } else {
+<span class="fc" id="L1688">                selected = resolve(selected, ctx);</span>
+<span class="fc" id="L1689">                cp = selected;</span>
+            }
+<span class="fc bfc" id="L1691" title="All 2 branches covered.">            if (cp == null) {</span>
+<span class="fc" id="L1692">                return;</span>
+            }
+<span class="fc" id="L1694">            rows.add(cp);</span>
+<span class="fc" id="L1695">            anchorX = cp.getScreenX() + getX();</span>
+<span class="fc" id="L1696">            anchorY = cp.getScreenY() + getY();</span>
+        }
+<span class="fc" id="L1698">        String header = null;</span>
+<span class="fc" id="L1699">        String[] lines = new String[rows.size()];</span>
+<span class="fc" id="L1700">        int lineCount = 0;</span>
+<span class="fc bfc" id="L1701" title="All 2 branches covered.">        for (int i = 0; i &lt; rows.size(); i++) {</span>
+<span class="fc" id="L1702">            ChartPoint cp = rows.get(i);</span>
+            String line;
+<span class="fc bfc" id="L1704" title="All 2 branches covered.">            if (tooltipRenderer != null) {</span>
+<span class="fc" id="L1705">                line = tooltipRenderer.formatRow(cp);</span>
+<span class="fc bfc" id="L1706" title="All 2 branches covered.">                if (i == 0) {</span>
+<span class="fc" id="L1707">                    header = tooltipRenderer.formatHeader(cp);</span>
+                }
+            } else {
+<span class="fc" id="L1710">                Series s = cp.getSeries();</span>
+<span class="fc" id="L1711">                line = s.formatTooltip(ctx, cp);</span>
+<span class="fc bfc" id="L1712" title="All 4 branches covered.">                if (i == 0 &amp;&amp; s.isCartesian()) {</span>
+<span class="fc" id="L1713">                    header = xAxis.format(cp.getX(), 0);</span>
+                }
+            }
+            // a null row is left out, so a renderer can hide a series from the tooltip
+<span class="fc bfc" id="L1717" title="All 2 branches covered.">            if (line != null) {</span>
+<span class="fc" id="L1718">                rows.set(lineCount, cp);</span>
+<span class="fc" id="L1719">                lines[lineCount++] = line;</span>
+            }
+        }
+<span class="pc bpc" id="L1722" title="3 of 4 branches missed.">        if (lineCount == 0 &amp;&amp; header == null) {</span>
+<span class="nc" id="L1723">            return;</span>
+        }
+<span class="fc" id="L1725">        int fh = f.getHeight();</span>
+<span class="fc" id="L1726">        int pad = mm(1.5f);</span>
+<span class="fc" id="L1727">        int sw = fh / 2;</span>
+<span class="fc bfc" id="L1728" title="All 2 branches covered.">        int boxW = header == null ? 0 : f.stringWidth(header);</span>
+<span class="fc bfc" id="L1729" title="All 2 branches covered.">        for (int i = 0; i &lt; lineCount; i++) {</span>
+<span class="fc" id="L1730">            boxW = Math.max(boxW, sw + pad + f.stringWidth(lines[i]));</span>
+        }
+<span class="fc" id="L1732">        boxW += pad * 2;</span>
+<span class="fc bfc" id="L1733" title="All 2 branches covered.">        int boxH = pad * 2 + fh * lineCount + (header == null ? 0 : fh);</span>
+<span class="fc" id="L1734">        int left = getX() + getStyle().getPaddingLeftNoRTL();</span>
+<span class="fc" id="L1735">        int top = getY() + getStyle().getPaddingTop();</span>
+<span class="fc" id="L1736">        int right = getX() + getWidth() - getStyle().getPaddingRightNoRTL();</span>
+<span class="fc" id="L1737">        int bottom = getY() + getHeight() - getStyle().getPaddingBottom();</span>
+<span class="fc" id="L1738">        boxW = Math.min(boxW, right - left);</span>
+<span class="fc" id="L1739">        int off = mm(3);</span>
+<span class="fc" id="L1740">        boolean rtl = isRTL();</span>
+        // right to left: the box opens toward the start (left) of the point, rows are right aligned
+<span class="fc bfc" id="L1742" title="All 2 branches covered.">        int bx = rtl ? anchorX - off - boxW : anchorX + off;</span>
+<span class="pc bpc" id="L1743" title="1 of 6 branches missed.">        if (rtl ? bx &lt; left : bx + boxW &gt; right) {</span>
+<span class="pc bpc" id="L1744" title="1 of 2 branches missed.">            bx = rtl ? anchorX + off : anchorX - off - boxW;</span>
+        }
+<span class="fc" id="L1746">        bx = Math.max(left, Math.min(bx, right - boxW));</span>
+<span class="fc" id="L1747">        int by = anchorY - boxH - off;</span>
+<span class="pc bpc" id="L1748" title="1 of 2 branches missed.">        if (by &lt; top) {</span>
+<span class="nc" id="L1749">            by = anchorY + off;</span>
+        }
+<span class="fc" id="L1751">        by = Math.max(top, Math.min(by, bottom - boxH));</span>
+<span class="fc" id="L1752">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L1753">        g.setColor(getTheme().getTooltipBackground());</span>
+<span class="fc" id="L1754">        g.setAlpha(alpha * 235 / 255);</span>
+<span class="fc" id="L1755">        g.fillRoundRect(bx, by, boxW, boxH, mm(1.5f), mm(1.5f));</span>
+<span class="fc" id="L1756">        g.setAlpha(alpha);</span>
+<span class="fc" id="L1757">        g.setColor(getTheme().getTooltipText());</span>
+<span class="fc" id="L1758">        int ty = by + pad;</span>
+<span class="fc bfc" id="L1759" title="All 2 branches covered.">        if (header != null) {</span>
+<span class="fc" id="L1760">            String h = LabelLayout.ellipsize(f, header, boxW - pad * 2);</span>
+<span class="fc bfc" id="L1761" title="All 2 branches covered.">            g.drawString(h, rtl ? bx + boxW - pad - f.stringWidth(h) : bx + pad, ty);</span>
+<span class="fc" id="L1762">            ty += fh;</span>
+        }
+<span class="fc bfc" id="L1764" title="All 2 branches covered.">        for (int i = 0; i &lt; lineCount; i++) {</span>
+<span class="fc" id="L1765">            g.setColor(rows.get(i).getSeries().getColor());</span>
+<span class="pc bpc" id="L1766" title="1 of 6 branches missed.">            if (rows.get(i).getLabel() == null || lineCount &gt; 1 || !(rows.get(i).getSeries().getLegendEntryCount() &gt; 1)) { //NOPMD LogicInversion - the negated comparison is also true for NaN</span>
+<span class="fc bfc" id="L1767" title="All 2 branches covered.">                g.fillRoundRect(rtl ? bx + boxW - pad - sw : bx + pad, ty + (fh - sw) / 2, sw, sw, sw / 2, sw / 2);</span>
+            }
+<span class="fc" id="L1769">            g.setColor(getTheme().getTooltipText());</span>
+<span class="fc" id="L1770">            String line = LabelLayout.ellipsize(f, lines[i], boxW - pad * 3 - sw);</span>
+<span class="fc bfc" id="L1771" title="All 2 branches covered.">            g.drawString(line, rtl ? bx + boxW - pad * 2 - sw - f.stringWidth(line) : bx + pad * 2 + sw, ty);</span>
+<span class="fc" id="L1772">            ty += fh;</span>
+        }
+<span class="fc" id="L1774">    }</span>
+
+    // ------------------------------------------------------------------ accessibility
+
+    /// The chart's data as rows of `{series, item, value}`, in series order. Hidden series are
+    /// included: the table is the complete data, not what happens to be on screen. A gap has no
+    /// value and no row.
+    ///
+    /// #### Returns
+    ///
+    /// a new list of rows
+    public List&lt;String[]&gt; getTableRows() {
+<span class="fc" id="L1786">        ArrayList&lt;String[]&gt; rows = new ArrayList&lt;String[]&gt;();</span>
+<span class="fc bfc" id="L1787" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="fc" id="L1788">            s.collectTableRows(rows);</span>
+<span class="fc" id="L1789">        }</span>
+<span class="fc" id="L1790">        return rows;</span>
+    }
+
+    /// The chart's data as a table model with the columns Series, Item and Value, for a data
+    /// table view, export, or a screen reader friendly alternative to the picture.
+    ///
+    /// #### Returns
+    ///
+    /// a new, read only table model
+    public com.codename1.ui.table.TableModel toTableModel() {
+<span class="fc" id="L1800">        List&lt;String[]&gt; rows = getTableRows();</span>
+<span class="fc" id="L1801">        Object[][] data = new Object[rows.size()][];</span>
+<span class="fc bfc" id="L1802" title="All 2 branches covered.">        for (int i = 0; i &lt; data.length; i++) {</span>
+<span class="fc" id="L1803">            String[] r = rows.get(i);</span>
+<span class="fc" id="L1804">            data[i] = new Object[]{r[0], r[1], r[2]};</span>
+        }
+<span class="fc" id="L1806">        return new com.codename1.ui.table.DefaultTableModel(new String[]{&quot;Series&quot;, &quot;Item&quot;, &quot;Value&quot;}, data, false);</span>
+    }
+
+    /// A table component showing the chart's data; offer it beside or instead of the chart for
+    /// readers who cannot see it.
+    ///
+    /// #### Returns
+    ///
+    /// a new table
+    public com.codename1.ui.table.Table toTable() {
+<span class="nc" id="L1816">        return new com.codename1.ui.table.Table(toTableModel());</span>
+    }
+
+    /// A one paragraph summary of the chart for screen readers: its title and, for each series,
+    /// how many values it has and their range.
+    ///
+    /// #### Returns
+    ///
+    /// the summary
+    public String describe() {
+<span class="fc" id="L1826">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L1827" title="All 2 branches covered.">        if (title != null) {</span>
+<span class="fc" id="L1828">            sb.append(title).append(&quot;. &quot;);</span>
+        }
+<span class="fc bfc" id="L1830" title="All 2 branches covered.">        if (loadingText != null) {</span>
+<span class="fc" id="L1831">            sb.append(loadingText).append(&quot;. &quot;);</span>
+        }
+<span class="fc bfc" id="L1833" title="All 2 branches covered.">        if (series.isEmpty()) {</span>
+<span class="pc bpc" id="L1834" title="1 of 2 branches missed.">            sb.append(emptyText == null ? &quot;No data.&quot; : emptyText);</span>
+<span class="fc" id="L1835">            return sb.toString();</span>
+        }
+<span class="fc" id="L1837">        boolean anyShown = false;</span>
+<span class="fc bfc" id="L1838" title="All 2 branches covered.">        for (int i = 0; i &lt; series.size(); i++) {</span>
+<span class="fc" id="L1839">            Series s = series.get(i);</span>
+<span class="fc bfc" id="L1840" title="All 2 branches covered.">            if (!s.isVisible()) {</span>
+                // the summary describes the picture; a series hidden from it is not read out
+<span class="fc" id="L1842">                continue;</span>
+            }
+<span class="fc" id="L1844">            anyShown = true;</span>
+<span class="pc bpc" id="L1845" title="1 of 2 branches missed.">            sb.append(s.getName() == null ? &quot;Series &quot; + (i + 1) : s.getName()).append(&quot;: &quot;);</span>
+<span class="fc" id="L1846">            double[] yb = valueRange(s);</span>
+<span class="fc bfc" id="L1847" title="All 4 branches covered.">            if (yb == null &amp;&amp; s instanceof XYSeries) {</span>
+<span class="fc" id="L1848">                sb.append(&quot;no values&quot;);</span>
+<span class="fc bfc" id="L1849" title="All 2 branches covered.">            } else if (yb != null) {</span>
+                // an x/y series is summarized from its numbers; formatting every point of a long
+                // series on each accessibility query would be wasted work
+<span class="fc" id="L1852">                sb.append(valueCount((XYSeries) s)).append(&quot; values from &quot;).append(s.formatValue(null, yb[0]))</span>
+<span class="fc" id="L1853">                        .append(&quot; to &quot;).append(s.formatValue(null, yb[1]));</span>
+            } else {
+<span class="fc" id="L1855">                ArrayList&lt;String[]&gt; rows = new ArrayList&lt;String[]&gt;();</span>
+<span class="fc" id="L1856">                s.collectTableRows(rows);</span>
+<span class="fc" id="L1857">                int shown = Math.min(rows.size(), 6);</span>
+<span class="fc bfc" id="L1858" title="All 2 branches covered.">                for (int k = 0; k &lt; shown; k++) {</span>
+<span class="fc bfc" id="L1859" title="All 2 branches covered.">                    if (k &gt; 0) {</span>
+<span class="fc" id="L1860">                        sb.append(&quot;, &quot;);</span>
+                    }
+<span class="fc" id="L1862">                    sb.append(rows.get(k)[1]).append(' ').append(rows.get(k)[2]);</span>
+                }
+<span class="pc bpc" id="L1864" title="1 of 2 branches missed.">                if (rows.size() &gt; shown) {</span>
+<span class="nc" id="L1865">                    sb.append(&quot;, and &quot;).append(rows.size() - shown).append(&quot; more&quot;);</span>
+                }
+            }
+<span class="fc" id="L1868">            sb.append(&quot;. &quot;);</span>
+        }
+<span class="fc bfc" id="L1870" title="All 2 branches covered.">        if (!anyShown) {</span>
+            // every series hidden: the picture is the empty chart, and so is its description
+<span class="pc bpc" id="L1872" title="1 of 2 branches missed.">            sb.append(emptyText == null ? &quot;No data.&quot; : emptyText);</span>
+        }
+<span class="fc" id="L1874">        return sb.toString().trim();</span>
+    }
+
+    // the points that have a value; a gap is not a value to count
+    private static int valueCount(XYSeries xy) {
+<span class="fc" id="L1879">        int n = 0;</span>
+<span class="fc bfc" id="L1880" title="All 2 branches covered.">        for (int i = 0; i &lt; xy.size(); i++) {</span>
+<span class="fc bfc" id="L1881" title="All 2 branches covered.">            if (!xy.isGapAt(i)) {</span>
+<span class="fc" id="L1882">                n++;</span>
+            }
+        }
+<span class="fc" id="L1885">        return n;</span>
+    }
+
+    // the smallest and largest data values, without the baseline a bar or area adds to its bounds
+    private static double[] valueRange(Series s) {
+<span class="fc bfc" id="L1890" title="All 2 branches covered.">        if (!(s instanceof XYSeries)) {</span>
+<span class="fc" id="L1891">            return null;</span>
+        }
+<span class="fc" id="L1893">        XYSeries xy = (XYSeries) s;</span>
+<span class="fc" id="L1894">        double min = Double.MAX_VALUE;</span>
+<span class="fc" id="L1895">        double max = -Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L1896" title="All 2 branches covered.">        for (int i = 0; i &lt; xy.size(); i++) {</span>
+<span class="fc bfc" id="L1897" title="All 2 branches covered.">            if (!xy.isGapAt(i)) {</span>
+<span class="fc bfc" id="L1898" title="All 2 branches covered.">                if (xy instanceof RangeBarSeries) {</span>
+                    // a range reads as where it lies, not how long it is
+<span class="fc" id="L1900">                    RangeBarSeries rb = (RangeBarSeries) xy;</span>
+<span class="fc" id="L1901">                    double a = rb.getStart(i);</span>
+<span class="fc" id="L1902">                    double b = rb.getEnd(i);</span>
+<span class="pc bpc" id="L1903" title="2 of 4 branches missed.">                    if (finite(a) &amp;&amp; finite(b)) {</span>
+<span class="fc" id="L1904">                        min = Math.min(min, Math.min(a, b));</span>
+<span class="fc" id="L1905">                        max = Math.max(max, Math.max(a, b));</span>
+                    }
+                    continue;
+                }
+<span class="fc" id="L1909">                double v = xy.getY(i);</span>
+<span class="fc" id="L1910">                min = Math.min(min, v);</span>
+<span class="fc" id="L1911">                max = Math.max(max, v);</span>
+            }
+        }
+<span class="fc bfc" id="L1914" title="All 2 branches covered.">        return min &gt; max ? null : new double[]{min, max};</span>
+    }
+
+    /// The accessibility text set on the chart, or a generated summary of its data.
+    @Override
+    public String getAccessibilityText() {
+<span class="fc" id="L1920">        String t = super.getAccessibilityText();</span>
+<span class="pc bpc" id="L1921" title="1 of 2 branches missed.">        return t != null ? t : describe();</span>
+    }
+
+    // ------------------------------------------------------------------ hit testing
+
+    /// Finds the point at a chart relative position, the topmost series first.
+    public ChartPoint hitTest(int x, int y) {
+<span class="fc" id="L1928">        ChartContext ctx = lastContext;</span>
+<span class="pc bpc" id="L1929" title="1 of 2 branches missed.">        if (ctx == null) {</span>
+<span class="nc" id="L1930">            return null;</span>
+        }
+<span class="fc" id="L1932">        int radius = mm(4);</span>
+<span class="fc bfc" id="L1933" title="All 2 branches covered.">        for (int i = series.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L1934">            Series s = series.get(i);</span>
+<span class="pc bpc" id="L1935" title="1 of 2 branches missed.">            if (!s.isVisible()) {</span>
+<span class="nc" id="L1936">                continue;</span>
+            }
+<span class="fc" id="L1938">            ChartPoint p = s.hitTest(ctx, x, y, radius);</span>
+<span class="fc bfc" id="L1939" title="All 2 branches covered.">            if (p != null) {</span>
+<span class="fc" id="L1940">                return p;</span>
+            }
+        }
+<span class="fc" id="L1943">        return null;</span>
+    }
+
+    /// The x value of the data point nearest the pointer along the category direction, over
+    /// every visible series, or NaN. Series sampled at different x values each take part, so a
+    /// point of a longer or offset series is reachable too.
+    // true when a visible x series other than scatter exists; scatter is then left out of the
+    // shared tooltip, and a chart of scatter alone still gets one
+    private boolean hasAlignedXYSeries() {
+<span class="fc bfc" id="L1952" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="pc bpc" id="L1953" title="2 of 6 branches missed.">            if (s.isVisible() &amp;&amp; s instanceof XYSeries &amp;&amp; !(s instanceof ScatterSeries)) {</span>
+<span class="fc" id="L1954">                return true;</span>
+            }
+<span class="fc" id="L1956">        }</span>
+<span class="fc" id="L1957">        return false;</span>
+    }
+
+    private double nearestSharedX(int relX, int relY) {
+<span class="fc" id="L1961">        ChartContext ctx = lastContext;</span>
+<span class="pc bpc" id="L1962" title="3 of 6 branches missed.">        if (ctx == null || ctx.plotW &lt;= 0 || ctx.plotH &lt;= 0) {</span>
+<span class="nc" id="L1963">            return Double.NaN;</span>
+        }
+        double n;
+<span class="pc bpc" id="L1966" title="1 of 2 branches missed.">        if (rotated) {</span>
+<span class="nc" id="L1967">            double t = (relY + getY() - ctx.plotY) / (double) ctx.plotH;</span>
+<span class="nc bnc" id="L1968" title="All 2 branches missed.">            n = isTopDown(xAxis) ? t : 1 - t;</span>
+<span class="nc" id="L1969">        } else {</span>
+<span class="fc" id="L1970">            n = (relX + getX() - ctx.plotX) / (double) ctx.plotW;</span>
+        }
+<span class="fc" id="L1972">        double target = xAxis.fromNormalized(n);</span>
+<span class="fc" id="L1973">        double bestX = Double.NaN;</span>
+<span class="fc" id="L1974">        int bestD = Integer.MAX_VALUE;</span>
+<span class="fc" id="L1975">        boolean skipScatter = hasAlignedXYSeries();</span>
+<span class="fc bfc" id="L1976" title="All 2 branches covered.">        for (Series candidate : series) {</span>
+<span class="pc bpc" id="L1977" title="4 of 8 branches missed.">            if (!candidate.isVisible() || !(candidate instanceof XYSeries) || skipScatter &amp;&amp; candidate instanceof ScatterSeries) {</span>
+<span class="nc" id="L1978">                continue;</span>
+            }
+<span class="fc" id="L1980">            XYSeries xs = (XYSeries) candidate;</span>
+<span class="pc bpc" id="L1981" title="1 of 2 branches missed.">            int pos = rotated ? relY : relX;</span>
+<span class="fc bfc" id="L1982" title="All 2 branches covered.">            int i = xs.isAscending() ? xs.nearestIndexOfX(target) : xs.nearestScreenIndex(ctx, pos, rotated);</span>
+<span class="pc bpc" id="L1983" title="1 of 2 branches missed.">            if (i &lt; 0) {</span>
+<span class="nc" id="L1984">                continue;</span>
+            }
+<span class="fc" id="L1986">            int d = Math.abs(xs.screenPosition(ctx, i, rotated) - pos);</span>
+<span class="fc bfc" id="L1987" title="All 2 branches covered.">            if (d &lt; bestD) {</span>
+<span class="fc" id="L1988">                bestD = d;</span>
+<span class="fc" id="L1989">                bestX = xs.getX(i);</span>
+            }
+<span class="fc" id="L1991">        }</span>
+<span class="fc" id="L1992">        return bestX;</span>
+    }
+
+    /// The index of `s`'s point at exactly `x` (with a y value), or -1 when it has none there.
+    private static int indexAtX(XYSeries s, double x) {
+        int i;
+<span class="fc bfc" id="L1998" title="All 2 branches covered.">        if (s.isAscending()) {</span>
+            // nearestIndexOfX already steps over NaN y values to the nearest point with a value,
+            // so both paths skip gaps and the tolerance check below rejects a neighbour at another x
+<span class="fc" id="L2001">            i = s.nearestIndexOfX(x);</span>
+        } else {
+<span class="fc" id="L2003">            i = -1;</span>
+<span class="fc" id="L2004">            double bestD = Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L2005" title="All 2 branches covered.">            for (int k = 0; k &lt; s.size(); k++) {</span>
+<span class="fc" id="L2006">                double d = Math.abs(s.getX(k) - x);</span>
+<span class="pc bpc" id="L2007" title="1 of 4 branches missed.">                if (!s.isGapAt(k) &amp;&amp; d &lt; bestD) {</span>
+<span class="fc" id="L2008">                    bestD = d;</span>
+<span class="fc" id="L2009">                    i = k;</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L2013" title="All 2 branches covered.">        if (i &lt; 0) {</span>
+<span class="fc" id="L2014">            return -1;</span>
+        }
+        // relative to the series' own spacing, not to x: on epoch milliseconds 1e-9 * |x| is a
+        // millisecond or more, which would match a neighbouring sample of dense data
+<span class="fc" id="L2018">        double tol = 1e-6 * s.getMinXSpacing();</span>
+<span class="pc bpc" id="L2019" title="1 of 2 branches missed.">        return Math.abs(s.getX(i) - x) &lt;= tol ? i : -1;</span>
+    }
+
+    private boolean insidePlot(int x, int y) {
+<span class="fc" id="L2023">        ChartContext c = lastContext;</span>
+<span class="pc bpc" id="L2024" title="4 of 10 branches missed.">        return c != null &amp;&amp; x &gt;= c.plotX &amp;&amp; x &lt;= c.plotX + c.plotW &amp;&amp; y &gt;= c.plotY &amp;&amp; y &lt;= c.plotY + c.plotH;</span>
+    }
+
+    private void updatePointer(int x, int y, boolean hovering) {
+<span class="fc" id="L2028">        int rx = x - getX();</span>
+<span class="fc" id="L2029">        int ry = y - getY();</span>
+<span class="pc bpc" id="L2030" title="2 of 4 branches missed.">        if (tooltipMode == TOOLTIP_SHARED &amp;&amp; insidePlot(x, y)) {</span>
+<span class="fc" id="L2031">            double sx = nearestSharedX(rx, ry);</span>
+<span class="pc bpc" id="L2032" title="1 of 2 branches missed.">            if (!sameX(sx, sharedX)) {</span>
+<span class="fc" id="L2033">                sharedX = sx;</span>
+<span class="fc" id="L2034">                fireCrosshair();</span>
+<span class="fc" id="L2035">                repaint();</span>
+            }
+<span class="fc" id="L2037">            return;</span>
+        }
+<span class="nc" id="L2039">        ChartPoint p = hitTest(rx, ry);</span>
+<span class="nc bnc" id="L2040" title="All 2 branches missed.">        if (hovering) {</span>
+<span class="nc bnc" id="L2041" title="All 2 branches missed.">            if (!same(p, hover)) {</span>
+<span class="nc" id="L2042">                hover = p;</span>
+<span class="nc" id="L2043">                repaint();</span>
+            }
+        }
+<span class="nc" id="L2046">    }</span>
+
+    private static boolean same(ChartPoint a, ChartPoint b) {
+<span class="fc bfc" id="L2049" title="All 4 branches covered.">        if (a == null || b == null) {</span>
+<span class="fc bfc" id="L2050" title="All 2 branches covered.">            return a == b; //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+        }
+<span class="pc bpc" id="L2052" title="2 of 4 branches missed.">        return a.getSeries() == b.getSeries() &amp;&amp; a.getIndex() == b.getIndex(); //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+    }
+
+    // ------------------------------------------------------------------ gestures
+    //
+    // Pointer events arrive in absolute screen coordinates; painting (getX(), plotX and the
+    // context) uses the parent's coordinates. Every handler converts once, at entry, with
+    // toPaintX/toPaintY, and everything below works in paint coordinates.
+
+    private int toPaintX(int absX) {
+<span class="fc" id="L2062">        return absX - getAbsoluteX() + getX();</span>
+    }
+
+    private int toPaintY(int absY) {
+<span class="fc" id="L2066">        return absY - getAbsoluteY() + getY();</span>
+    }
+
+    /// The axis drawn horizontally.
+    private Axis horizontalAxis() {
+<span class="fc bfc" id="L2071" title="All 2 branches covered.">        return rotated ? yAxis : xAxis;</span>
+    }
+
+    /// The axis drawn vertically.
+    private Axis verticalAxis() {
+<span class="pc bpc" id="L2076" title="1 of 2 branches missed.">        return rotated ? xAxis : yAxis;</span>
+    }
+
+    /// True when larger values of the vertical axis are drawn lower: the category axis of a
+    /// rotated chart reads top to bottom, as a ranked list does.
+    boolean isTopDown(Axis a) {
+<span class="pc bpc" id="L2082" title="1 of 4 branches missed.">        return rotated &amp;&amp; a == xAxis; //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+    }
+
+    /// The normalized position of a paint y within the plot along the vertical axis.
+    private double verticalAnchor(int paintY) {
+<span class="fc" id="L2087">        ChartContext c = lastContext;</span>
+<span class="fc" id="L2088">        double n = (paintY - c.plotY) / (double) c.plotH;</span>
+<span class="pc bpc" id="L2089" title="1 of 2 branches missed.">        return clamp01(isTopDown(verticalAxis()) ? n : 1 - n);</span>
+    }
+
+    @Override
+    public void pointerPressed(int x, int y) {
+<span class="fc" id="L2094">        flinging = false;</span>
+        // a touch takes over from a running zoom animation, keeping the range shown right now
+<span class="fc bfc" id="L2096" title="All 2 branches covered.">        if (viewportTo != null) {</span>
+<span class="fc" id="L2097">            viewportTo = null;</span>
+<span class="pc bpc" id="L2098" title="1 of 2 branches missed.">            if (viewportFrame != null) {</span>
+<span class="fc" id="L2099">                Axis[] axes = allAxes();</span>
+<span class="fc" id="L2100">                int n = Math.min(axes.length, viewportFrame.length / 2);</span>
+<span class="fc bfc" id="L2101" title="All 2 branches covered.">                for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L2102">                    axes[i].setVisibleRange(viewportFrame[i * 2], viewportFrame[i * 2 + 1]);</span>
+                }
+<span class="fc" id="L2104">                viewportFrame = null;</span>
+<span class="fc" id="L2105">                fireViewportChanged();</span>
+            }
+        }
+        // a brush whose release never arrived (the chart left its form mid-drag) is abandoned
+<span class="fc" id="L2109">        brushing = false;</span>
+<span class="fc" id="L2110">        brushMoved = false;</span>
+<span class="fc" id="L2111">        pressX = toPaintX(x);</span>
+<span class="fc" id="L2112">        pressY = toPaintY(y);</span>
+<span class="fc" id="L2113">        lastX = pressX;</span>
+<span class="fc" id="L2114">        lastY = pressY;</span>
+<span class="fc" id="L2115">        lastMoveTime = AnimationTime.now();</span>
+<span class="fc" id="L2116">        velocityX = 0;</span>
+<span class="fc" id="L2117">        velocityY = 0;</span>
+<span class="fc" id="L2118">        dragMode = DRAG_UNDECIDED;</span>
+<span class="fc" id="L2119">        pinching = false;</span>
+<span class="fc" id="L2120">        super.pointerPressed(x, y);</span>
+<span class="fc" id="L2121">    }</span>
+
+    @Override
+    public void pointerDragged(int[] x, int[] y) {
+<span class="fc bfc" id="L2125" title="All 2 branches covered.">        if (x.length &gt; 1) {</span>
+<span class="pc bpc" id="L2126" title="3 of 6 branches missed.">            if (!zoomEnabled || !hasCartesian() || dragMode == DRAG_PASS) {</span>
+<span class="nc" id="L2127">                super.pointerDragged(x, y);</span>
+<span class="nc" id="L2128">                return;</span>
+            }
+            // a second finger ends a brush: the gesture is a pinch now
+<span class="fc" id="L2131">            brushing = false;</span>
+<span class="fc" id="L2132">            brushMoved = false;</span>
+<span class="fc" id="L2133">            dragMode = DRAG_PAN;</span>
+<span class="fc" id="L2134">            handlePinch(toPaintX(x[0]), toPaintY(y[0]), toPaintX(x[1]), toPaintY(y[1]));</span>
+<span class="fc" id="L2135">            return;</span>
+        }
+<span class="fc" id="L2137">        int px = toPaintX(x[0]);</span>
+<span class="fc" id="L2138">        int py = toPaintY(y[0]);</span>
+<span class="pc bpc" id="L2139" title="1 of 2 branches missed.">        if (pinching) {</span>
+            // a finger lifted: continue as a pan from here
+<span class="nc" id="L2141">            pinching = false;</span>
+<span class="nc" id="L2142">            lastX = px;</span>
+<span class="nc" id="L2143">            lastY = py;</span>
+<span class="nc" id="L2144">            return;</span>
+        }
+<span class="fc bfc" id="L2146" title="All 2 branches covered.">        if (dragMode == DRAG_UNDECIDED) {</span>
+<span class="fc" id="L2147">            int slop = mm(1.5f);</span>
+<span class="pc bpc" id="L2148" title="3 of 4 branches missed.">            if (Math.abs(px - pressX) &lt; slop &amp;&amp; Math.abs(py - pressY) &lt; slop) {</span>
+<span class="nc" id="L2149">                return;</span>
+            }
+            // decided once per gesture and latched, so a scroll stays a scroll
+<span class="pc bpc" id="L2152" title="1 of 4 branches missed.">            boolean zoomed = horizontalAxis().isZoomed() || verticalAxis().isZoomed();</span>
+<span class="pc bpc" id="L2153" title="1 of 2 branches missed.">            boolean horizontalIntent = Math.abs(px - pressX) &gt; Math.abs(py - pressY);</span>
+            // a zoomed chart pans under one finger even with brushing on, or it could never
+            // be panned by touch; the brush selects again once the zoom is reset
+<span class="pc bpc" id="L2156" title="4 of 10 branches missed.">            if (brushEnabled &amp;&amp; !(zoomEnabled &amp;&amp; zoomed) &amp;&amp; hasCartesian() &amp;&amp; insidePlot(pressX, pressY)) {</span>
+<span class="fc" id="L2157">                dragMode = DRAG_BRUSH;</span>
+<span class="pc bpc" id="L2158" title="1 of 2 branches missed.">                brushFrom = rotated ? pressY : pressX;</span>
+<span class="fc" id="L2159">                brushing = true;</span>
+<span class="fc" id="L2160">                brushMoved = false;</span>
+<span class="pc bpc" id="L2161" title="3 of 6 branches missed.">            } else if (zoomEnabled &amp;&amp; zoomed &amp;&amp; hasCartesian()) {</span>
+<span class="fc" id="L2162">                dragMode = DRAG_PAN;</span>
+<span class="nc bnc" id="L2163" title="All 8 branches missed.">            } else if (horizontalIntent &amp;&amp; hasCartesian() &amp;&amp; tooltipMode != TOOLTIP_NONE &amp;&amp; insidePlot(pressX, pressY)) {</span>
+<span class="nc" id="L2164">                dragMode = DRAG_SCRUB;</span>
+            } else {
+<span class="nc" id="L2166">                dragMode = DRAG_PASS;</span>
+            }
+        }
+<span class="pc bpc" id="L2169" title="1 of 2 branches missed.">        if (dragMode == DRAG_PASS) {</span>
+<span class="nc" id="L2170">            super.pointerDragged(x, y);</span>
+<span class="nc" id="L2171">            return;</span>
+        }
+<span class="fc bfc" id="L2173" title="All 2 branches covered.">        if (dragMode == DRAG_BRUSH) {</span>
+<span class="pc bpc" id="L2174" title="1 of 2 branches missed.">            brushTo = rotated ? py : px;</span>
+<span class="fc" id="L2175">            brushMoved = true;</span>
+<span class="fc" id="L2176">            repaint();</span>
+<span class="pc bpc" id="L2177" title="1 of 2 branches missed.">        } else if (dragMode == DRAG_PAN) {</span>
+<span class="fc" id="L2178">            long now = AnimationTime.now();</span>
+<span class="fc" id="L2179">            int dx = px - lastX;</span>
+<span class="fc" id="L2180">            int dy = py - lastY;</span>
+<span class="fc" id="L2181">            long dt = Math.max(1, now - lastMoveTime);</span>
+<span class="fc" id="L2182">            velocityX = velocityX * 0.4f + 0.6f * dx / dt;</span>
+<span class="fc" id="L2183">            velocityY = velocityY * 0.4f + 0.6f * dy / dt;</span>
+<span class="fc" id="L2184">            lastMoveTime = now;</span>
+<span class="fc" id="L2185">            panBy(dx, dy);</span>
+<span class="fc" id="L2186">        } else {</span>
+<span class="nc" id="L2187">            scrubTo(px, py);</span>
+        }
+<span class="fc" id="L2189">        lastX = px;</span>
+<span class="fc" id="L2190">        lastY = py;</span>
+<span class="fc" id="L2191">    }</span>
+
+    private void scrubTo(int px, int py) {
+<span class="nc bnc" id="L2194" title="All 2 branches missed.">        if (tooltipMode == TOOLTIP_SHARED) {</span>
+<span class="nc" id="L2195">            updatePointer(px, py, false);</span>
+<span class="nc" id="L2196">            return;</span>
+        }
+<span class="nc" id="L2198">        ChartPoint p = nearestPoint(px - getX(), py - getY());</span>
+<span class="nc bnc" id="L2199" title="All 2 branches missed.">        if (!same(p, hover)) {</span>
+<span class="nc" id="L2200">            hover = p;</span>
+<span class="nc" id="L2201">            repaint();</span>
+        }
+<span class="nc" id="L2203">    }</span>
+
+    private ChartPoint nearestPoint(int rx, int ry) {
+<span class="nc" id="L2206">        double x = nearestSharedX(rx, ry);</span>
+<span class="nc bnc" id="L2207" title="All 2 branches missed.">        if (x != x) {</span>
+<span class="nc" id="L2208">            return hitTest(rx, ry);</span>
+        }
+<span class="nc" id="L2210">        ChartPoint best = null;</span>
+<span class="nc" id="L2211">        int bestD = Integer.MAX_VALUE;</span>
+<span class="nc bnc" id="L2212" title="All 2 branches missed.">        for (Series s : series) {</span>
+<span class="nc bnc" id="L2213" title="All 4 branches missed.">            if (!s.isVisible() || !(s instanceof XYSeries)) {</span>
+<span class="nc" id="L2214">                continue;</span>
+            }
+<span class="nc" id="L2216">            int i = indexAtX((XYSeries) s, x);</span>
+<span class="nc bnc" id="L2217" title="All 2 branches missed.">            ChartPoint p = i &lt; 0 ? null : s.getPoint(lastContext, i);</span>
+<span class="nc bnc" id="L2218" title="All 2 branches missed.">            if (p != null) {</span>
+<span class="nc bnc" id="L2219" title="All 2 branches missed.">                int d = rotated ? Math.abs(p.getScreenX() - rx) : Math.abs(p.getScreenY() - ry);</span>
+<span class="nc bnc" id="L2220" title="All 2 branches missed.">                if (d &lt; bestD) {</span>
+<span class="nc" id="L2221">                    bestD = d;</span>
+<span class="nc" id="L2222">                    best = p;</span>
+                }
+            }
+<span class="nc" id="L2225">        }</span>
+<span class="nc" id="L2226">        return best;</span>
+    }
+
+    private static boolean sameX(double a, double b) {
+<span class="pc bpc" id="L2230" title="2 of 6 branches missed.">        return a == b || a != a &amp;&amp; b != b;</span>
+    }
+
+    private Axis[] verticalAxes() {
+<span class="fc bfc" id="L2234" title="All 2 branches covered.">        if (rotated) {</span>
+<span class="fc" id="L2235">            return new Axis[]{xAxis};</span>
+        }
+<span class="fc" id="L2237">        return valueAxes();</span>
+    }
+
+    private Axis[] horizontalAxes() {
+<span class="fc bfc" id="L2241" title="All 2 branches covered.">        if (rotated) {</span>
+<span class="fc" id="L2242">            return valueAxes();</span>
+        }
+<span class="fc" id="L2244">        return new Axis[]{xAxis};</span>
+    }
+
+    // true when some axis moved; a pan into the data edge is clamped and changes nothing
+    private boolean panBy(int dx, int dy) {
+<span class="fc" id="L2249">        ChartContext c = lastContext;</span>
+<span class="pc bpc" id="L2250" title="3 of 6 branches missed.">        if (c == null || c.plotW &lt;= 0 || c.plotH &lt;= 0) {</span>
+<span class="nc" id="L2251">            return false;</span>
+        }
+<span class="fc" id="L2253">        boolean moved = false;</span>
+<span class="fc bfc" id="L2254" title="All 2 branches covered.">        for (Axis h : horizontalAxes()) {</span>
+<span class="pc bpc" id="L2255" title="1 of 2 branches missed.">            if (h.isZoomed()) {</span>
+<span class="fc" id="L2256">                double before = h.getVisibleMin();</span>
+<span class="fc" id="L2257">                h.pan(-dx / (double) c.plotW);</span>
+<span class="fc bfc" id="L2258" title="All 2 branches covered.">                moved |= h.getVisibleMin() != before;</span>
+            }
+        }
+<span class="fc bfc" id="L2261" title="All 2 branches covered.">        for (Axis v : verticalAxes()) {</span>
+<span class="pc bpc" id="L2262" title="1 of 2 branches missed.">            if (v.isZoomed()) {</span>
+<span class="nc" id="L2263">                double before = v.getVisibleMin();</span>
+<span class="nc bnc" id="L2264" title="All 2 branches missed.">                v.pan((isTopDown(v) ? -dy : dy) / (double) c.plotH);</span>
+<span class="nc bnc" id="L2265" title="All 2 branches missed.">                moved |= v.getVisibleMin() != before;</span>
+            }
+        }
+<span class="fc" id="L2268">        fireViewportChanged();</span>
+<span class="fc" id="L2269">        repaint();</span>
+<span class="fc" id="L2270">        return moved;</span>
+    }
+
+    private void handlePinch(int x0, int y0, int x1, int y1) {
+<span class="fc" id="L2274">        ChartContext c = lastContext;</span>
+<span class="pc bpc" id="L2275" title="3 of 6 branches missed.">        if (c == null || c.plotW &lt;= 0 || c.plotH &lt;= 0) {</span>
+<span class="nc" id="L2276">            return;</span>
+        }
+<span class="fc" id="L2278">        double dx = Math.max(mm(4), Math.abs(x1 - x0));</span>
+<span class="fc" id="L2279">        double dy = Math.max(mm(4), Math.abs(y1 - y0));</span>
+<span class="fc" id="L2280">        int cx = (x0 + x1) / 2;</span>
+<span class="fc" id="L2281">        int cy = (y0 + y1) / 2;</span>
+<span class="fc bfc" id="L2282" title="All 2 branches covered.">        if (!pinching) {</span>
+<span class="fc" id="L2283">            pinching = true;</span>
+<span class="fc" id="L2284">            hover = null;</span>
+<span class="fc" id="L2285">            pinchDistX = dx;</span>
+<span class="fc" id="L2286">            pinchDistY = dy;</span>
+<span class="fc" id="L2287">            pinchCenterX = cx;</span>
+<span class="fc" id="L2288">            pinchCenterY = cy;</span>
+<span class="fc" id="L2289">            return;</span>
+        }
+        // fingers spread mostly sideways zoom x only, mostly vertically zoom y only
+<span class="fc" id="L2292">        double angle = MathUtil.atan2(Math.abs(y1 - y0), Math.abs(x1 - x0));</span>
+<span class="pc bpc" id="L2293" title="1 of 2 branches missed.">        boolean zx = angle &lt; Math.PI * 0.35;</span>
+<span class="pc bpc" id="L2294" title="1 of 2 branches missed.">        boolean zy = angle &gt; Math.PI * 0.15;</span>
+<span class="fc" id="L2295">        double ax = clamp01((cx - c.plotX) / (double) c.plotW);</span>
+<span class="fc" id="L2296">        double ay = verticalAnchor(cy);</span>
+<span class="fc" id="L2297">        boolean valueZoom = zoomsValues();</span>
+        // one axis zooms by the whole finger distance, whatever its direction
+<span class="fc" id="L2299">        double spread = Math.sqrt((dx * dx + dy * dy) / (pinchDistX * pinchDistX + pinchDistY * pinchDistY));</span>
+<span class="pc bpc" id="L2300" title="1 of 2 branches missed.">        if (!valueZoom) {</span>
+            // only the category direction zooms, whichever way the fingers spread
+<span class="nc bnc" id="L2302" title="All 2 branches missed.">            zx = !rotated;</span>
+<span class="nc" id="L2303">            zy = rotated;</span>
+        }
+<span class="pc bpc" id="L2305" title="1 of 2 branches missed.">        if (zx) {</span>
+<span class="fc bfc" id="L2306" title="All 2 branches covered.">            for (Axis h : horizontalAxes()) {</span>
+<span class="pc bpc" id="L2307" title="3 of 4 branches missed.">                if (h == xAxis || valueZoom) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="pc bpc" id="L2308" title="1 of 2 branches missed.">                    h.zoom(valueZoom ? dx / pinchDistX : spread, ax);</span>
+                }
+            }
+        }
+<span class="pc bpc" id="L2312" title="1 of 2 branches missed.">        if (zy) {</span>
+<span class="nc bnc" id="L2313" title="All 2 branches missed.">            for (Axis v : verticalAxes()) {</span>
+<span class="nc bnc" id="L2314" title="All 4 branches missed.">                if (v == xAxis || valueZoom) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="nc bnc" id="L2315" title="All 2 branches missed.">                    v.zoom(valueZoom ? dy / pinchDistY : spread, ay);</span>
+                }
+            }
+        }
+<span class="fc" id="L2319">        panBy(cx - pinchCenterX, cy - pinchCenterY);</span>
+<span class="fc" id="L2320">        pinchDistX = dx;</span>
+<span class="fc" id="L2321">        pinchDistY = dy;</span>
+<span class="fc" id="L2322">        pinchCenterX = cx;</span>
+<span class="fc" id="L2323">        pinchCenterY = cy;</span>
+<span class="fc" id="L2324">        repaint();</span>
+<span class="fc" id="L2325">    }</span>
+
+    private static double clamp01(double v) {
+<span class="pc bpc" id="L2328" title="1 of 2 branches missed.">        if (v != v) {</span>
+            // an empty plot has no size; zoom about its middle rather than poison the axes
+<span class="nc" id="L2330">            return 0.5;</span>
+        }
+<span class="pc bpc" id="L2332" title="2 of 4 branches missed.">        return v &lt; 0 ? 0 : v &gt; 1 ? 1 : v;</span>
+    }
+
+    @Override
+    protected void pinchReleased(int x, int y) {
+<span class="nc" id="L2337">        pinching = false;</span>
+<span class="nc" id="L2338">        lastX = toPaintX(x);</span>
+<span class="nc" id="L2339">        lastY = toPaintY(y);</span>
+<span class="nc" id="L2340">    }</span>
+
+    @Override
+    public void pointerReleased(int x, int y) {
+<span class="fc" id="L2344">        int mode = dragMode;</span>
+<span class="fc" id="L2345">        dragMode = DRAG_UNDECIDED;</span>
+<span class="fc bfc" id="L2346" title="All 2 branches covered.">        if (mode == DRAG_PAN) {</span>
+<span class="pc bpc" id="L2347" title="1 of 2 branches missed.">            if (AnimationTime.now() - lastMoveTime &lt; 80</span>
+<span class="pc bpc" id="L2348" title="1 of 4 branches missed.">                    &amp;&amp; (Math.abs(velocityX) &gt; 0.3f || Math.abs(velocityY) &gt; 0.3f)) {</span>
+<span class="fc" id="L2349">                flinging = true;</span>
+<span class="fc" id="L2350">                flingLast = AnimationTime.now();</span>
+<span class="fc" id="L2351">                startAnimating();</span>
+            }
+<span class="fc" id="L2353">            super.pointerReleased(x, y);</span>
+<span class="fc" id="L2354">            return;</span>
+        }
+<span class="fc bfc" id="L2356" title="All 2 branches covered.">        if (mode == DRAG_BRUSH) {</span>
+<span class="fc" id="L2357">            finishBrush();</span>
+<span class="fc" id="L2358">            super.pointerReleased(x, y);</span>
+<span class="fc" id="L2359">            return;</span>
+        }
+<span class="pc bpc" id="L2361" title="2 of 4 branches missed.">        if (mode == DRAG_SCRUB || mode == DRAG_PASS) {</span>
+<span class="nc bnc" id="L2362" title="All 2 branches missed.">            if (tooltipMode != TOOLTIP_SHARED) {</span>
+<span class="nc" id="L2363">                hover = null;</span>
+            }
+<span class="nc" id="L2365">            repaint();</span>
+<span class="nc" id="L2366">            super.pointerReleased(x, y);</span>
+<span class="nc" id="L2367">            return;</span>
+        }
+<span class="fc" id="L2369">        super.pointerReleased(x, y);</span>
+<span class="fc" id="L2370">        handleTap(toPaintX(x), toPaintY(y));</span>
+<span class="fc" id="L2371">    }</span>
+
+    private void handleTap(int x, int y) {
+<span class="fc" id="L2374">        int rx = x - getX();</span>
+<span class="fc" id="L2375">        int ry = y - getY();</span>
+<span class="fc bfc" id="L2376" title="All 2 branches covered.">        for (int[] hit : legendHits) {</span>
+<span class="pc bpc" id="L2377" title="2 of 8 branches missed.">            if (rx &gt;= hit[0] &amp;&amp; rx &lt;= hit[0] + hit[2] &amp;&amp; ry &gt;= hit[1] - mm(1) &amp;&amp; ry &lt;= hit[1] + hit[3] + mm(1)) {</span>
+<span class="pc bpc" id="L2378" title="2 of 4 branches missed.">                if (hit[4] &lt; 0 || hit[4] &gt;= series.size()) {</span>
+<span class="nc" id="L2379">                    return;</span>
+                }
+<span class="fc" id="L2381">                Series s = series.get(hit[4]);</span>
+<span class="fc bfc" id="L2382" title="All 2 branches covered.">                if (legendToggles) {</span>
+<span class="fc" id="L2383">                    s.toggleLegendEntry(hit[5]);</span>
+                }
+<span class="fc bfc" id="L2385" title="All 2 branches covered.">                for (LegendListener l : new ArrayList&lt;LegendListener&gt;(legendListeners)) {</span>
+<span class="fc" id="L2386">                    l.legendTapped(this, s, hit[5]);</span>
+<span class="fc" id="L2387">                }</span>
+<span class="fc" id="L2388">                return;</span>
+            }
+<span class="fc" id="L2390">        }</span>
+<span class="fc" id="L2391">        long now = AnimationTime.now();</span>
+<span class="pc bpc" id="L2392" title="2 of 6 branches missed.">        boolean doubleTap = now - lastTapTime &lt; 350 &amp;&amp; Math.abs(x - lastTapX) &lt; mm(6) &amp;&amp; Math.abs(y - lastTapY) &lt; mm(6);</span>
+<span class="fc bfc" id="L2393" title="All 2 branches covered.">        lastTapTime = doubleTap ? 0 : now;</span>
+<span class="fc" id="L2394">        lastTapX = x;</span>
+<span class="fc" id="L2395">        lastTapY = y;</span>
+<span class="pc bpc" id="L2396" title="1 of 8 branches missed.">        if (doubleTap &amp;&amp; zoomEnabled &amp;&amp; hasCartesian() &amp;&amp; insidePlot(x, y)) {</span>
+<span class="pc bpc" id="L2397" title="2 of 4 branches missed.">            if (horizontalAxis().isZoomed() || verticalAxis().isZoomed()) {</span>
+<span class="nc" id="L2398">                resetZoom();</span>
+            } else {
+<span class="fc" id="L2400">                zoomAt(x, y, 2.5, true);</span>
+            }
+<span class="fc" id="L2402">            return;</span>
+        }
+<span class="pc bpc" id="L2404" title="3 of 4 branches missed.">        if (tooltipMode == TOOLTIP_SHARED &amp;&amp; insidePlot(x, y)) {</span>
+<span class="nc" id="L2405">            updatePointer(x, y, false);</span>
+        }
+<span class="fc" id="L2407">        ChartPoint p = hitTest(rx, ry);</span>
+<span class="fc bfc" id="L2408" title="All 4 branches covered.">        if (p != null &amp;&amp; p.getSeries().handleTap(p)) {</span>
+            // the series consumed the tap, e.g. a treemap drilling into a node
+<span class="fc" id="L2410">            selected = null;</span>
+<span class="fc" id="L2411">            repaint();</span>
+<span class="fc" id="L2412">            return;</span>
+        }
+<span class="fc bfc" id="L2414" title="All 2 branches covered.">        ChartPoint next = same(p, selected) ? null : p;</span>
+<span class="fc bfc" id="L2415" title="All 4 branches covered.">        if (next != null || selected != null) {</span>
+<span class="fc" id="L2416">            selected = next;</span>
+<span class="pc bpc" id="L2417" title="1 of 2 branches missed.">            for (SelectionListener l : new ArrayList&lt;SelectionListener&gt;(selectionListeners)) {</span>
+<span class="nc" id="L2418">                l.selectionChanged(this, next);</span>
+<span class="nc" id="L2419">            }</span>
+        }
+<span class="fc" id="L2421">        repaint();</span>
+<span class="fc" id="L2422">    }</span>
+
+    private void zoomAt(int x, int y, double factor, boolean animate) {
+<span class="fc" id="L2425">        ChartContext c = lastContext;</span>
+<span class="pc bpc" id="L2426" title="3 of 6 branches missed.">        if (c == null || c.plotW &lt;= 0 || c.plotH &lt;= 0) {</span>
+<span class="nc" id="L2427">            return;</span>
+        }
+<span class="fc" id="L2429">        double ax = clamp01((x - c.plotX) / (double) c.plotW);</span>
+<span class="fc" id="L2430">        double ay = verticalAnchor(y);</span>
+        // category and time charts zoom along x only: their values keep their scale
+<span class="fc" id="L2432">        boolean valueZoom = zoomsValues();</span>
+<span class="fc" id="L2433">        Axis[] axes = allAxes();</span>
+<span class="fc" id="L2434">        double[] before = snapshot(axes);</span>
+<span class="fc bfc" id="L2435" title="All 2 branches covered.">        for (Axis h : horizontalAxes()) {</span>
+<span class="pc bpc" id="L2436" title="3 of 4 branches missed.">            if (h == xAxis || valueZoom) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L2437">                h.zoom(factor, ax);</span>
+            }
+        }
+<span class="fc bfc" id="L2440" title="All 2 branches covered.">        for (Axis v : verticalAxes()) {</span>
+<span class="pc bpc" id="L2441" title="1 of 4 branches missed.">            if (v == xAxis || valueZoom) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L2442">                v.zoom(factor, ay);</span>
+            }
+        }
+<span class="fc bfc" id="L2445" title="All 2 branches covered.">        if (!animate) {</span>
+<span class="fc" id="L2446">            fireViewportChanged();</span>
+<span class="fc" id="L2447">            repaint();</span>
+<span class="fc" id="L2448">            return;</span>
+        }
+<span class="fc" id="L2450">        double[] after = snapshot(axes);</span>
+<span class="fc" id="L2451">        restore(axes, before);</span>
+<span class="fc" id="L2452">        animateViewport(after);</span>
+<span class="fc" id="L2453">    }</span>
+
+    private Axis[] allAxes() {
+<span class="fc bfc" id="L2456" title="All 2 branches covered.">        if (secondaryYAxis != null) {</span>
+<span class="fc" id="L2457">            return new Axis[]{xAxis, yAxis, secondaryYAxis};</span>
+        }
+<span class="fc" id="L2459">        return new Axis[]{xAxis, yAxis};</span>
+    }
+
+    private static double[] snapshot(Axis[] axes) {
+<span class="fc" id="L2463">        double[] r = new double[axes.length * 3];</span>
+<span class="fc bfc" id="L2464" title="All 2 branches covered.">        for (int i = 0; i &lt; axes.length; i++) {</span>
+<span class="fc" id="L2465">            r[i * 3] = axes[i].getVisibleMin();</span>
+<span class="fc" id="L2466">            r[i * 3 + 1] = axes[i].getVisibleMax();</span>
+<span class="fc bfc" id="L2467" title="All 2 branches covered.">            r[i * 3 + 2] = axes[i].isZoomed() ? 1 : 0;</span>
+        }
+<span class="fc" id="L2469">        return r;</span>
+    }
+
+    private static void restore(Axis[] axes, double[] r) {
+        // a secondary axis added or removed mid animation leaves the snapshot a different
+        // length from the axes: restore only the axes both have
+<span class="fc" id="L2475">        int n = Math.min(axes.length, r.length / 3);</span>
+<span class="fc bfc" id="L2476" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc bfc" id="L2477" title="All 2 branches covered.">            if (r[i * 3 + 2] == 0) {</span>
+<span class="fc" id="L2478">                axes[i].resetViewport();</span>
+            } else {
+<span class="fc" id="L2480">                axes[i].setVisibleRange(r[i * 3], r[i * 3 + 1]);</span>
+            }
+        }
+<span class="fc" id="L2483">    }</span>
+
+    // puts back a snapshot without clamping or snapping, for undoing an export
+    private static void restoreExactly(Axis[] axes, double[] r) {
+<span class="fc bfc" id="L2487" title="All 2 branches covered.">        if (r == null) {</span>
+<span class="fc" id="L2488">            return;</span>
+        }
+<span class="fc" id="L2490">        int n = Math.min(axes.length, r.length / 3);</span>
+<span class="fc bfc" id="L2491" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc bfc" id="L2492" title="All 2 branches covered.">            axes[i].restoreViewport(r[i * 3], r[i * 3 + 1], r[i * 3 + 2] != 0);</span>
+        }
+<span class="fc" id="L2494">    }</span>
+
+    private static boolean isTimeLike(Axis a) {
+<span class="fc" id="L2497">        return a instanceof com.codename1.ui.chart.axis.TimeAxis;</span>
+    }
+
+    /// Returns to the full data range with an animation.
+    public void resetZoom() {
+<span class="fc" id="L2502">        Axis[] axes = allAxes();</span>
+<span class="fc" id="L2503">        double[] target = new double[axes.length * 3];</span>
+<span class="fc bfc" id="L2504" title="All 2 branches covered.">        for (int i = 0; i &lt; axes.length; i++) {</span>
+<span class="fc" id="L2505">            target[i * 3] = axes[i].getDataMin();</span>
+<span class="fc" id="L2506">            target[i * 3 + 1] = axes[i].getDataMax();</span>
+        }
+<span class="fc" id="L2508">        animateViewport(target);</span>
+<span class="fc" id="L2509">    }</span>
+
+    // the x value under a screen position along the brushed (x) axis
+    private double brushValue(int pos) {
+<span class="fc" id="L2513">        ChartContext ctx = lastContext;</span>
+<span class="pc bpc" id="L2514" title="1 of 2 branches missed.">        double n = rotated ? (pos - ctx.plotY) / (double) ctx.plotH : (pos - ctx.plotX) / (double) ctx.plotW;</span>
+<span class="fc" id="L2515">        return xAxis.fromNormalized(Math.max(0, Math.min(1, n)));</span>
+    }
+
+    private void finishBrush() {
+<span class="fc" id="L2519">        int from = brushFrom;</span>
+<span class="fc" id="L2520">        int to = brushTo;</span>
+<span class="pc bpc" id="L2521" title="2 of 4 branches missed.">        boolean live = brushing &amp;&amp; brushMoved;</span>
+<span class="fc" id="L2522">        brushing = false;</span>
+<span class="fc" id="L2523">        brushMoved = false;</span>
+<span class="fc" id="L2524">        repaint();</span>
+<span class="pc bpc" id="L2525" title="3 of 6 branches missed.">        if (!live || lastContext == null || Math.abs(to - from) &lt; mm(2)) {</span>
+<span class="nc" id="L2526">            return;</span>
+        }
+<span class="fc" id="L2528">        double a = brushValue(from);</span>
+<span class="fc" id="L2529">        double b = brushValue(to);</span>
+<span class="fc" id="L2530">        double lo = Math.min(a, b);</span>
+<span class="fc" id="L2531">        double hi = Math.max(a, b);</span>
+<span class="fc bfc" id="L2532" title="All 2 branches covered.">        for (RangeListener l : new ArrayList&lt;RangeListener&gt;(rangeListeners)) {</span>
+<span class="fc" id="L2533">            l.rangeSelected(this, lo, hi);</span>
+<span class="fc" id="L2534">        }</span>
+<span class="pc bpc" id="L2535" title="1 of 4 branches missed.">        if (brushZooms &amp;&amp; zoomEnabled) {</span>
+<span class="fc" id="L2536">            Axis[] axes = allAxes();</span>
+<span class="fc" id="L2537">            double[] target = snapshot(axes);</span>
+<span class="fc" id="L2538">            target[0] = lo;</span>
+<span class="fc" id="L2539">            target[1] = hi;</span>
+<span class="fc" id="L2540">            target[2] = 1;</span>
+<span class="fc" id="L2541">            animateViewport(target);</span>
+        }
+<span class="fc" id="L2543">    }</span>
+
+    private void paintBrush(Graphics g, ChartContext ctx) {
+<span class="fc" id="L2546">        int a = Math.min(brushFrom, brushTo);</span>
+<span class="fc" id="L2547">        int b = Math.max(brushFrom, brushTo);</span>
+<span class="fc" id="L2548">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L2549">        g.setColor(getTheme().getSeriesColor(0));</span>
+<span class="fc" id="L2550">        g.setAlpha(alpha * 50 / 255);</span>
+<span class="pc bpc" id="L2551" title="1 of 2 branches missed.">        if (rotated) {</span>
+<span class="nc" id="L2552">            a = Math.max(a, ctx.plotY);</span>
+<span class="nc" id="L2553">            b = Math.min(b, ctx.plotY + ctx.plotH);</span>
+<span class="nc" id="L2554">            g.fillRect(ctx.plotX, a, ctx.plotW, b - a);</span>
+        } else {
+<span class="fc" id="L2556">            a = Math.max(a, ctx.plotX);</span>
+<span class="fc" id="L2557">            b = Math.min(b, ctx.plotX + ctx.plotW);</span>
+<span class="fc" id="L2558">            g.fillRect(a, ctx.plotY, b - a, ctx.plotH);</span>
+        }
+<span class="fc" id="L2560">        g.setAlpha(alpha);</span>
+<span class="fc" id="L2561">    }</span>
+
+    private void animateViewport(double[] target) {
+<span class="fc" id="L2564">        viewportFrom = snapshot(allAxes());</span>
+<span class="fc" id="L2565">        viewportTo = target;</span>
+<span class="fc" id="L2566">        viewportStart = AnimationTime.now();</span>
+<span class="fc" id="L2567">        startAnimating();</span>
+<span class="fc" id="L2568">        repaint();</span>
+<span class="fc" id="L2569">    }</span>
+
+    private void stepViewport() {
+<span class="fc" id="L2572">        Axis[] axes = allAxes();</span>
+<span class="fc" id="L2573">        float t = (AnimationTime.now() - viewportStart) / 300f;</span>
+<span class="pc bpc" id="L2574" title="1 of 6 branches missed.">        if (t &gt;= 1 || viewportFrom.length != viewportTo.length || viewportTo.length != axes.length * 3) {</span>
+<span class="fc" id="L2575">            restore(axes, viewportTo);</span>
+<span class="fc" id="L2576">            viewportTo = null;</span>
+<span class="fc" id="L2577">            viewportFrame = null;</span>
+<span class="fc" id="L2578">            fireViewportChanged();</span>
+<span class="fc" id="L2579">            return;</span>
+        }
+<span class="fc" id="L2581">        float u = 1 - t;</span>
+<span class="fc" id="L2582">        double e = 1 - u * u * u;</span>
+<span class="fc" id="L2583">        double[] frame = new double[axes.length * 2];</span>
+<span class="fc bfc" id="L2584" title="All 2 branches covered.">        for (int i = 0; i &lt; axes.length; i++) {</span>
+<span class="fc" id="L2585">            double lo = viewportFrom[i * 3] + (viewportTo[i * 3] - viewportFrom[i * 3]) * e;</span>
+<span class="fc" id="L2586">            double hi = viewportFrom[i * 3 + 1] + (viewportTo[i * 3 + 1] - viewportFrom[i * 3 + 1]) * e;</span>
+<span class="fc" id="L2587">            axes[i].setDisplayRange(lo, hi);</span>
+<span class="fc" id="L2588">            frame[i * 2] = lo;</span>
+<span class="fc" id="L2589">            frame[i * 2 + 1] = hi;</span>
+        }
+<span class="fc" id="L2591">        viewportFrame = frame;</span>
+        // linked charts follow every frame, as they do a pan or pinch, not just the last one
+<span class="fc" id="L2593">        fireViewportFrame();</span>
+<span class="fc" id="L2594">    }</span>
+
+    private void stepFling() {
+<span class="fc" id="L2597">        long now = AnimationTime.now();</span>
+<span class="fc" id="L2598">        long dt = Math.max(1, now - flingLast);</span>
+<span class="fc" id="L2599">        flingLast = now;</span>
+<span class="fc" id="L2600">        int dx = (int) (velocityX * dt);</span>
+<span class="fc" id="L2601">        int dy = (int) (velocityY * dt);</span>
+<span class="pc bpc" id="L2602" title="4 of 6 branches missed.">        if (!panBy(dx, dy) &amp;&amp; (dx != 0 || dy != 0)) {</span>
+            // the viewport hit the data edge: coasting on would only spin the animation
+<span class="fc" id="L2604">            flinging = false;</span>
+<span class="fc" id="L2605">            return;</span>
+        }
+<span class="nc" id="L2607">        float decay = (float) MathUtil.pow(0.995, dt);</span>
+<span class="nc" id="L2608">        velocityX *= decay;</span>
+<span class="nc" id="L2609">        velocityY *= decay;</span>
+<span class="nc bnc" id="L2610" title="All 4 branches missed.">        if (Math.abs(velocityX) &lt; 0.02f &amp;&amp; Math.abs(velocityY) &lt; 0.02f) {</span>
+<span class="nc" id="L2611">            flinging = false;</span>
+        }
+<span class="nc" id="L2613">    }</span>
+
+    @Override
+    protected boolean mouseWheel(WheelEvent ev) {
+<span class="pc bpc" id="L2617" title="3 of 6 branches missed.">        if (!zoomEnabled || !hasCartesian() || lastContext == null) {</span>
+<span class="nc" id="L2618">            return false;</span>
+        }
+<span class="fc" id="L2620">        int x = toPaintX(ev.getX());</span>
+<span class="fc" id="L2621">        int y = toPaintY(ev.getY());</span>
+<span class="pc bpc" id="L2622" title="1 of 2 branches missed.">        if (!insidePlot(x, y)) {</span>
+<span class="nc" id="L2623">            return false;</span>
+        }
+<span class="pc bpc" id="L2625" title="3 of 6 branches missed.">        boolean zoomGesture = ev.isControlDown() || ev.isMetaDown() || !ev.isPrecise();</span>
+<span class="pc bpc" id="L2626" title="2 of 4 branches missed.">        if (ev.isShiftDown() || !zoomGesture) {</span>
+            // trackpad two finger scroll and shift+wheel pan; unzoomed, the page scrolls
+<span class="nc bnc" id="L2628" title="All 4 branches missed.">            if (!horizontalAxis().isZoomed() &amp;&amp; !verticalAxis().isZoomed()) {</span>
+<span class="nc" id="L2629">                return false;</span>
+            }
+<span class="nc" id="L2631">            int dx = ev.getDeltaX();</span>
+<span class="nc" id="L2632">            int dy = ev.getDeltaY();</span>
+<span class="nc bnc" id="L2633" title="All 4 branches missed.">            if (ev.isShiftDown() &amp;&amp; dx == 0) {</span>
+<span class="nc" id="L2634">                dx = dy;</span>
+<span class="nc" id="L2635">                dy = 0;</span>
+            }
+<span class="nc" id="L2637">            panBy(-dx, -dy);</span>
+<span class="nc" id="L2638">            return true;</span>
+        }
+<span class="fc" id="L2640">        zoomAt(x, y, MathUtil.exp(-ev.getDeltaY() / (double) mm(25)), false);</span>
+<span class="fc" id="L2641">        return true;</span>
+    }
+
+    @Override
+    public void pointerHover(int[] x, int[] y) {
+<span class="fc" id="L2646">        super.pointerHover(x, y);</span>
+<span class="pc bpc" id="L2647" title="2 of 4 branches missed.">        if (tooltipMode != TOOLTIP_NONE &amp;&amp; x.length == 1) {</span>
+<span class="fc" id="L2648">            updatePointer(toPaintX(x[0]), toPaintY(y[0]), true);</span>
+        }
+<span class="fc" id="L2650">    }</span>
+
+    @Override
+    public void pointerHoverReleased(int[] x, int[] y) {
+<span class="nc" id="L2654">        super.pointerHoverReleased(x, y);</span>
+<span class="nc bnc" id="L2655" title="All 4 branches missed.">        if (hover != null || sharedX == sharedX) {</span>
+<span class="nc" id="L2656">            hover = null;</span>
+<span class="nc" id="L2657">            sharedX = Double.NaN;</span>
+<span class="nc" id="L2658">            repaint();</span>
+        }
+<span class="nc" id="L2660">    }</span>
+
+    // No focus trap: Form moves focus on an arrow in keyPressed, after the focused component's
+    // keyPressed and only unless it handlesInput(); this chart overrides neither, so an
+    // arrow handled (or &quot;consumed&quot; by returning early) here in keyReleased never stops
+    // traversal. Returning early only skips super.keyReleased, which has no traversal role.
+    @Override
+    public void keyReleased(int keyCode) {
+<span class="fc" id="L2668">        int game = Display.getInstance().getGameAction(keyCode);</span>
+        // rotated, up and down step along the series and left and right would move between
+        // series; while the horizontal value axis is zoomed, left and right pan it instead, as
+        // they pan the zoomed horizontal axis of an upright chart, or it could never be panned
+<span class="pc bpc" id="L2672" title="5 of 12 branches missed.">        boolean panFirst = rotated &amp;&amp; zoomEnabled &amp;&amp; lastContext != null &amp;&amp; hasCartesian()</span>
+<span class="pc bpc" id="L2673" title="1 of 2 branches missed.">                &amp;&amp; (game == Display.GAME_LEFT || game == Display.GAME_RIGHT) &amp;&amp; horizontalAxis().isZoomed();</span>
+<span class="pc bpc" id="L2674" title="2 of 8 branches missed.">        if (!panFirst &amp;&amp; tooltipMode != TOOLTIP_NONE &amp;&amp; lastContext != null &amp;&amp; stepSelection(game)) {</span>
+<span class="fc" id="L2675">            return;</span>
+        }
+<span class="pc bpc" id="L2677" title="3 of 6 branches missed.">        if (zoomEnabled &amp;&amp; hasCartesian() &amp;&amp; lastContext != null) {</span>
+<span class="fc" id="L2678">            int action = game;</span>
+<span class="fc" id="L2679">            int step = lastContext.plotW / 10;</span>
+<span class="fc" id="L2680">            int cx = lastContext.plotX + lastContext.plotW / 2;</span>
+<span class="fc" id="L2681">            int cy = lastContext.plotY + lastContext.plotH / 2;</span>
+<span class="pc bpc" id="L2682" title="3 of 4 branches missed.">            if (action == Display.GAME_LEFT &amp;&amp; horizontalAxis().isZoomed()) {</span>
+<span class="nc" id="L2683">                panBy(step, 0);</span>
+<span class="nc" id="L2684">                return;</span>
+            }
+<span class="pc bpc" id="L2686" title="1 of 4 branches missed.">            if (action == Display.GAME_RIGHT &amp;&amp; horizontalAxis().isZoomed()) {</span>
+<span class="fc" id="L2687">                panBy(-step, 0);</span>
+<span class="fc" id="L2688">                return;</span>
+            }
+<span class="pc bpc" id="L2690" title="3 of 4 branches missed.">            if (keyCode == '+' || keyCode == '=') {</span>
+<span class="fc" id="L2691">                zoomAt(cx, cy, 1.5, true);</span>
+<span class="fc" id="L2692">                return;</span>
+            }
+<span class="nc bnc" id="L2694" title="All 2 branches missed.">            if (keyCode == '-') {</span>
+<span class="nc" id="L2695">                zoomAt(cx, cy, 1 / 1.5, true);</span>
+<span class="nc" id="L2696">                return;</span>
+            }
+<span class="nc bnc" id="L2698" title="All 2 branches missed.">            if (keyCode == '0') {</span>
+<span class="nc" id="L2699">                resetZoom();</span>
+<span class="nc" id="L2700">                return;</span>
+            }
+        }
+<span class="nc" id="L2703">        super.keyReleased(keyCode);</span>
+<span class="nc" id="L2704">    }</span>
+
+    /// Arrow keys walk the data: left and right step through the points of the selected
+    /// series (panning a zoomed chart to keep the point in view), up and down move to the
+    /// next series. Each step is announced to the screen reader.
+    private boolean stepSelection(int game) {
+<span class="pc bpc" id="L2710" title="5 of 10 branches missed.">        boolean along = rotated ? game == Display.GAME_UP || game == Display.GAME_DOWN</span>
+                : game == Display.GAME_LEFT || game == Display.GAME_RIGHT;
+<span class="pc bpc" id="L2712" title="7 of 10 branches missed.">        boolean across = rotated ? game == Display.GAME_LEFT || game == Display.GAME_RIGHT</span>
+                : game == Display.GAME_UP || game == Display.GAME_DOWN;
+<span class="pc bpc" id="L2714" title="1 of 4 branches missed.">        if (!along &amp;&amp; !across) {</span>
+<span class="fc" id="L2715">            return false;</span>
+        }
+<span class="fc" id="L2717">        List&lt;Series&gt; visible = new ArrayList&lt;Series&gt;();</span>
+<span class="fc bfc" id="L2718" title="All 2 branches covered.">        for (Series s : series) {</span>
+<span class="pc bpc" id="L2719" title="2 of 4 branches missed.">            if (s.isVisible() &amp;&amp; s.getSelectablePointCount() &gt; 0) {</span>
+<span class="fc" id="L2720">                visible.add(s);</span>
+            }
+<span class="fc" id="L2722">        }</span>
+<span class="pc bpc" id="L2723" title="1 of 2 branches missed.">        if (visible.isEmpty()) {</span>
+<span class="nc" id="L2724">            return false;</span>
+        }
+<span class="pc bpc" id="L2726" title="1 of 4 branches missed.">        int dir = game == Display.GAME_RIGHT || game == Display.GAME_DOWN ? 1 : -1;</span>
+<span class="pc bpc" id="L2727" title="1 of 4 branches missed.">        Series s = selected != null &amp;&amp; visible.contains(selected.getSeries()) ? selected.getSeries() : visible.get(0);</span>
+<span class="pc bpc" id="L2728" title="1 of 4 branches missed.">        int index = selected != null &amp;&amp; s == selected.getSeries() ? selected.getIndex() : -dir; //NOPMD CompareObjectsWithEquals - identity of the same series is intended</span>
+<span class="pc bpc" id="L2729" title="1 of 4 branches missed.">        if (selected != null &amp;&amp; across) {</span>
+<span class="nc" id="L2730">            s = visible.get((visible.indexOf(s) + dir + visible.size()) % visible.size());</span>
+<span class="nc" id="L2731">            index = Math.min(selected.getIndex(), s.getSelectablePointCount() - 1) - dir;</span>
+<span class="nc bnc" id="L2732" title="All 2 branches missed.">            dir = dir &gt; 0 ? 1 : -1;</span>
+<span class="nc bnc" id="L2733" title="All 2 branches missed.">            if (index + dir &lt; 0) {</span>
+<span class="nc" id="L2734">                index = -dir;</span>
+            }
+        }
+<span class="fc" id="L2737">        ChartPoint next = null;</span>
+        // a gap (a NaN y) is skipped, whether stepping along a series or onto another one
+<span class="pc bpc" id="L2739" title="1 of 2 branches missed.">        XYSeries gaps = s instanceof XYSeries ? (XYSeries) s : null;</span>
+<span class="pc bpc" id="L2740" title="1 of 4 branches missed.">        for (int i = index + dir; i &gt;= 0 &amp;&amp; i &lt; s.getSelectablePointCount(); i += dir) {</span>
+<span class="pc bpc" id="L2741" title="1 of 4 branches missed.">            if (gaps != null &amp;&amp; gaps.isGapAt(i)) {</span>
+<span class="fc" id="L2742">                continue;</span>
+            }
+<span class="fc" id="L2744">            next = s.getPoint(lastContext, i);</span>
+<span class="pc bpc" id="L2745" title="1 of 2 branches missed.">            if (next != null) {</span>
+<span class="fc" id="L2746">                break;</span>
+            }
+        }
+<span class="fc bfc" id="L2749" title="All 2 branches covered.">        if (next == null) {</span>
+            // at the edge there is nothing to step to: let the arrow pan a zoomed chart instead
+<span class="fc" id="L2751">            return false;</span>
+        }
+<span class="pc bpc" id="L2753" title="1 of 2 branches missed.">        if (s.isCartesian()) {</span>
+<span class="fc" id="L2754">            Axis h = xAxis;</span>
+<span class="pc bpc" id="L2755" title="1 of 6 branches missed.">            if (h.isZoomed() &amp;&amp; (next.getX() &lt; h.getVisibleMin() || next.getX() &gt; h.getVisibleMax())) {</span>
+<span class="fc" id="L2756">                double span = h.getVisibleMax() - h.getVisibleMin();</span>
+<span class="fc" id="L2757">                h.setVisibleRange(next.getX() - span / 2, next.getX() + span / 2);</span>
+<span class="fc" id="L2758">                fireViewportChanged();</span>
+            }
+        }
+<span class="fc" id="L2761">        selected = next;</span>
+<span class="fc bfc" id="L2762" title="All 2 branches covered.">        for (SelectionListener l : new ArrayList&lt;SelectionListener&gt;(selectionListeners)) {</span>
+<span class="fc" id="L2763">            l.selectionChanged(this, next);</span>
+<span class="fc" id="L2764">        }</span>
+<span class="fc" id="L2765">        announceForAccessibility(describe(s, next));</span>
+<span class="fc" id="L2766">        repaint();</span>
+<span class="fc" id="L2767">        return true;</span>
+    }
+
+    // ------------------------------------------------------------------ synchronization
+
+    /// Links this chart's x axis viewport and crosshair with other charts, as a price chart
+    /// and its volume or indicator panes need: panning or zooming one pans the others.
+    public void syncWith(Chart other) {
+<span class="pc bpc" id="L2775" title="2 of 4 branches missed.">        if (other == this || syncGroup.contains(other)) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="nc" id="L2776">            return;</span>
+        }
+<span class="fc" id="L2778">        List&lt;Chart&gt; merged = new ArrayList&lt;Chart&gt;(syncGroup);</span>
+<span class="fc bfc" id="L2779" title="All 2 branches covered.">        for (Chart c : other.syncGroup) {</span>
+<span class="pc bpc" id="L2780" title="1 of 2 branches missed.">            if (!merged.contains(c)) {</span>
+<span class="fc" id="L2781">                merged.add(c);</span>
+            }
+<span class="fc" id="L2783">        }</span>
+<span class="fc bfc" id="L2784" title="All 2 branches covered.">        for (Chart c : merged) {</span>
+<span class="fc" id="L2785">            c.syncGroup = merged;</span>
+<span class="fc" id="L2786">        }</span>
+<span class="fc" id="L2787">    }</span>
+
+    /// Leaves the group joined with `syncWith`: this chart stops following the others and
+    /// they stop following it, while the rest of the group stays linked. Removing a chart
+    /// from its form does not unlink it, so a chart shown again keeps syncing; call this when
+    /// a linked chart is discarded.
+    public void unsync() {
+<span class="pc bpc" id="L2794" title="1 of 2 branches missed.">        if (syncGroup.size() &lt;= 1) {</span>
+<span class="nc" id="L2795">            return;</span>
+        }
+<span class="fc" id="L2797">        List&lt;Chart&gt; rest = new ArrayList&lt;Chart&gt;(syncGroup);</span>
+<span class="fc" id="L2798">        rest.remove(this);</span>
+<span class="fc bfc" id="L2799" title="All 2 branches covered.">        for (Chart c : rest) {</span>
+<span class="fc" id="L2800">            c.syncGroup = rest;</span>
+<span class="fc" id="L2801">        }</span>
+<span class="fc" id="L2802">        syncGroup = new ArrayList&lt;Chart&gt;();</span>
+<span class="fc" id="L2803">        syncGroup.add(this);</span>
+<span class="fc" id="L2804">    }</span>
+
+    // one frame of an animated viewport change: the linked charts draw the same range
+    // without being marked zoomed, and fireViewportChanged settles them at the end
+    private void fireViewportFrame() {
+<span class="pc bpc" id="L2809" title="1 of 2 branches missed.">        if (syncing) {</span>
+<span class="nc" id="L2810">            return;</span>
+        }
+<span class="fc bfc" id="L2812" title="All 2 branches covered.">        for (Chart c : syncGroup) {</span>
+<span class="fc bfc" id="L2813" title="All 2 branches covered.">            if (c == this) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L2814">                continue;</span>
+            }
+<span class="fc" id="L2816">            c.xAxis.setDisplayRange(xAxis.getVisibleMin(), xAxis.getVisibleMax());</span>
+<span class="fc" id="L2817">            c.linkedFrame = new double[]{xAxis.getVisibleMin(), xAxis.getVisibleMax()};</span>
+<span class="fc" id="L2818">            c.repaint();</span>
+<span class="fc" id="L2819">        }</span>
+<span class="fc" id="L2820">    }</span>
+
+    private void fireViewportChanged() {
+<span class="pc bpc" id="L2823" title="1 of 2 branches missed.">        if (syncing) {</span>
+<span class="nc" id="L2824">            return;</span>
+        }
+<span class="fc bfc" id="L2826" title="All 2 branches covered.">        for (Chart c : syncGroup) {</span>
+<span class="fc bfc" id="L2827" title="All 2 branches covered.">            if (c == this) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L2828">                continue;</span>
+            }
+<span class="fc" id="L2830">            c.syncing = true;</span>
+<span class="fc" id="L2831">            c.linkedFrame = null;</span>
+            try {
+<span class="pc bpc" id="L2833" title="1 of 2 branches missed.">                if (xAxis.isZoomed()) {</span>
+<span class="fc" id="L2834">                    c.xAxis.setVisibleRange(xAxis.getVisibleMin(), xAxis.getVisibleMax());</span>
+                } else {
+<span class="nc" id="L2836">                    c.xAxis.resetViewport();</span>
+                }
+<span class="fc" id="L2838">                c.repaint();</span>
+            } finally {
+<span class="fc" id="L2840">                c.syncing = false;</span>
+            }
+<span class="fc" id="L2842">        }</span>
+<span class="fc" id="L2843">    }</span>
+
+    private void fireCrosshair() {
+<span class="pc bpc" id="L2846" title="1 of 2 branches missed.">        if (syncing) {</span>
+<span class="nc" id="L2847">            return;</span>
+        }
+<span class="fc bfc" id="L2849" title="All 2 branches covered.">        for (Chart c : syncGroup) {</span>
+<span class="fc bfc" id="L2850" title="All 2 branches covered.">            if (c == this) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L2851">                continue;</span>
+            }
+<span class="fc" id="L2853">            c.syncing = true;</span>
+            try {
+<span class="pc bpc" id="L2855" title="1 of 2 branches missed.">                if (!sameX(c.sharedX, sharedX)) {</span>
+<span class="fc" id="L2856">                    c.sharedX = sharedX;</span>
+<span class="fc" id="L2857">                    c.repaint();</span>
+                }
+            } finally {
+<span class="fc" id="L2860">                c.syncing = false;</span>
+            }
+<span class="fc" id="L2862">        }</span>
+<span class="fc" id="L2863">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

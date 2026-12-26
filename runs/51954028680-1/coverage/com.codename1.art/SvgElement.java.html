@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SvgElement.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">SvgElement.java</span></div><h1>SvgElement.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.impl.xml.XmlScanner;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// A parsed SVG element: its name, attributes, children and text.
+final class SvgElement {
+    static final int MAX_ELEMENTS = 200000;
+    static final int MAX_DEPTH = 256;
+
+    final String name;
+<span class="fc" id="L40">    final Map&lt;String, String&gt; attrs = new LinkedHashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L41">    final List&lt;SvgElement&gt; children = new ArrayList&lt;SvgElement&gt;();</span>
+<span class="fc" id="L42">    final StringBuilder text = new StringBuilder(); //NOPMD AvoidStringBufferField - text content collected while parsing</span>
+    SvgElement parent;
+    /// Text nodes interleaved with child elements, for text content: a String or an element.
+<span class="fc" id="L45">    final List&lt;Object&gt; content = new ArrayList&lt;Object&gt;();</span>
+
+<span class="fc" id="L47">    SvgElement(String name) {</span>
+<span class="fc" id="L48">        this.name = name;</span>
+<span class="fc" id="L49">    }</span>
+
+    String attr(String n) {
+<span class="fc" id="L52">        return attrs.get(n);</span>
+    }
+
+    static SvgElement parse(InputStream in) throws IOException {
+<span class="fc" id="L56">        XmlScanner x = new XmlScanner(in, new long[]{64L * 1024 * 1024});</span>
+<span class="fc" id="L57">        SvgElement root = null;</span>
+<span class="fc" id="L58">        SvgElement cur = null;</span>
+<span class="fc" id="L59">        int count = 0;</span>
+<span class="fc" id="L60">        int depth = 0;</span>
+        while (true) {
+<span class="fc" id="L62">            int ev = x.next();</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">            if (ev == XmlScanner.EOF) {</span>
+<span class="fc" id="L64">                break;</span>
+            }
+<span class="fc bfc" id="L66" title="All 2 branches covered.">            if (ev == XmlScanner.START) {</span>
+<span class="fc" id="L67">                count++;</span>
+<span class="pc bpc" id="L68" title="1 of 2 branches missed.">                if (count &gt; MAX_ELEMENTS) {</span>
+<span class="nc" id="L69">                    throw new IOException(&quot;SVG has too many elements&quot;);</span>
+                }
+<span class="fc" id="L71">                depth++;</span>
+<span class="pc bpc" id="L72" title="1 of 2 branches missed.">                if (depth &gt; MAX_DEPTH) {</span>
+<span class="nc" id="L73">                    throw new IOException(&quot;SVG nests too deeply&quot;);</span>
+                }
+<span class="fc" id="L75">                SvgElement e = new SvgElement(x.name);</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">                for (int i = 0; i &lt; x.attrCount(); i++) {</span>
+<span class="fc" id="L77">                    String n = x.attrName(i);</span>
+<span class="fc bfc" id="L78" title="All 2 branches covered.">                    if (n.startsWith(&quot;xlink:&quot;)) {</span>
+<span class="fc" id="L79">                        n = n.substring(6);</span>
+                    }
+<span class="fc" id="L81">                    e.attrs.put(n, x.attrValue(i));</span>
+                }
+<span class="fc bfc" id="L83" title="All 2 branches covered.">                if (cur == null) {</span>
+<span class="fc" id="L84">                    root = e;</span>
+                } else {
+<span class="fc" id="L86">                    e.parent = cur;</span>
+<span class="fc" id="L87">                    cur.children.add(e);</span>
+<span class="fc" id="L88">                    cur.content.add(e);</span>
+                }
+<span class="fc" id="L90">                cur = e;</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">            } else if (ev == XmlScanner.END) {</span>
+<span class="fc" id="L92">                depth--;</span>
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">                if (cur != null) {</span>
+<span class="fc" id="L94">                    cur = cur.parent;</span>
+                }
+<span class="pc bpc" id="L96" title="1 of 4 branches missed.">            } else if (ev == XmlScanner.TEXT &amp;&amp; cur != null) {</span>
+<span class="fc" id="L97">                cur.text.append(x.text);</span>
+<span class="fc" id="L98">                cur.content.add(x.text);</span>
+            }
+<span class="fc" id="L100">        }</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">        if (root == null) {</span>
+<span class="nc" id="L102">            throw new IOException(&quot;Not an SVG document&quot;);</span>
+        }
+<span class="fc" id="L104">        return root;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

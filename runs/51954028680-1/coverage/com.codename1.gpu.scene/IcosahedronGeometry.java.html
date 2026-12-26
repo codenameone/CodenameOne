@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>IcosahedronGeometry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">IcosahedronGeometry.java</span></div><h1>IcosahedronGeometry.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// A twenty sided solid, as three.js `IcosahedronGeometry`. With a detail of
+/// 2 or more it is a smooth looking geodesic sphere.
+public class IcosahedronGeometry extends PolyhedronGeometry {
+<span class="fc" id="L28">    static final float T = (float) ((1 + Math.sqrt(5)) / 2);</span>
+<span class="fc" id="L29">    static final float[] VERTICES = {</span>
+        -1, T, 0, 1, T, 0, -1, -T, 0, 1, -T, 0,
+        0, -1, T, 0, 1, T, 0, -1, -T, 0, 1, -T,
+        T, 0, -1, T, 0, 1, -T, 0, -1, -T, 0, 1
+    };
+<span class="fc" id="L34">    static final int[] INDICES = {</span>
+        0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11,
+        1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+        3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9,
+        4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1
+    };
+
+    /// Creates a unit icosahedron.
+    public IcosahedronGeometry() {
+<span class="nc" id="L43">        this(1f, 0);</span>
+<span class="nc" id="L44">    }</span>
+
+    /// Creates a icosahedron with no subdivision.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the radius
+    public IcosahedronGeometry(float radius) {
+<span class="nc" id="L52">        this(radius, 0);</span>
+<span class="nc" id="L53">    }</span>
+
+    /// Creates an icosahedron.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the radius
+    ///
+    /// - `detail`: subdivision level
+    public IcosahedronGeometry(float radius, int detail) {
+<span class="fc" id="L63">        super(VERTICES, INDICES, radius, detail);</span>
+<span class="fc" id="L64">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

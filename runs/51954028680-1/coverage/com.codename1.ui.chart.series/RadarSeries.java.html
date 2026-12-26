@@ -1,0 +1,448 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RadarSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">RadarSeries.java</span></div><h1>RadarSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Stroke;
+import com.codename1.ui.chart.Chart;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+import com.codename1.ui.chart.Series;
+import com.codename1.ui.chart.axis.Axis;
+import com.codename1.ui.chart.axis.Ticks;
+import com.codename1.ui.chart.layout.LabelLayout;
+import com.codename1.ui.chart.layout.Shapes;
+import com.codename1.ui.geom.GeneralPath;
+
+import java.util.List;
+
+/// A radar (spider) chart: one polygon per series over a shared set of spokes. All radar series
+/// in a chart share the spokes of the first one and one radial scale.
+///
+/// ```java
+/// Chart chart = new Chart();
+/// String[] skills = {&quot;Speed&quot;, &quot;Power&quot;, &quot;Range&quot;, &quot;Defense&quot;, &quot;Stamina&quot;};
+/// chart.addSeries(new RadarSeries(&quot;Alice&quot;, skills).setValues(8, 6, 7, 5, 9));
+/// chart.addSeries(new RadarSeries(&quot;Bob&quot;, skills).setValues(5, 9, 4, 8, 6));
+/// ```
+///
+/// ![A radar chart](https://www.codenameone.com/developer-guide/img/generated/chart-radar.png)
+public class RadarSeries extends Series {
+    private String[] spokes;
+<span class="fc" id="L53">    private double[] values = new double[0];</span>
+    private double[] from;
+<span class="fc" id="L55">    private float fillAlpha = 0.2f;</span>
+    private float lastCx;
+    private float lastCy;
+    private float lastR;
+<span class="fc" id="L59">    private double lastMax = 1;</span>
+
+    /// Creates a radar series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    ///
+    /// - `spokes`: the name of each spoke; may be null on all but the first radar series
+    public RadarSeries(String name, String... spokes) {
+<span class="fc" id="L69">        super(name);</span>
+<span class="fc" id="L70">        this.spokes = spokes;</span>
+<span class="fc" id="L71">    }</span>
+
+    @Override
+    public boolean isCartesian() {
+<span class="fc" id="L75">        return false;</span>
+    }
+
+    /// Replaces the values, one per spoke, animated.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the values
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public RadarSeries setValues(double... v) {
+<span class="fc bfc" id="L88" title="All 2 branches covered.">        if (getChart() != null) {</span>
+<span class="fc" id="L89">            getChart().beginChange();</span>
+        }
+<span class="fc" id="L91">        values = new double[v.length];</span>
+<span class="fc" id="L92">        System.arraycopy(v, 0, values, 0, v.length);</span>
+<span class="fc" id="L93">        dataChanged();</span>
+<span class="fc" id="L94">        return this;</span>
+    }
+
+    /// The value on spoke `i`.
+    public double getValue(int i) {
+<span class="nc" id="L99">        return values[i];</span>
+    }
+
+    /// The opacity of the polygon's fill.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: 0 to 1
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public RadarSeries setFillAlpha(float a) {
+<span class="nc" id="L112">        fillAlpha = a;</span>
+<span class="nc" id="L113">        repaintChart();</span>
+<span class="nc" id="L114">        return this;</span>
+    }
+
+<span class="fc" id="L117">    private static final String[] NO_NAMES = new String[0];</span>
+
+    // the spoke names every radar of the chart labels its points with: the same source as
+    // spokeCount, so a point's label always belongs to the spoke it sits on
+    private String[] spokes() {
+<span class="fc" id="L122">        RadarSeries src = spokeSource(radars());</span>
+<span class="pc bpc" id="L123" title="2 of 4 branches missed.">        if (src.spokes != null &amp;&amp; src.spokes.length &gt; 0) {</span>
+<span class="fc" id="L124">            return src.spokes;</span>
+        }
+<span class="nc" id="L126">        return NO_NAMES;</span>
+    }
+
+    // the number of spokes of the grid every radar of the chart is drawn on, one number for the
+    // whole chart: the spoke source's names, else the longest series. A value past it has no
+    // spoke and is ignored, and a series with fewer values than spokes is an open line over
+    // those it has
+    private int spokeCount() {
+<span class="fc" id="L134">        java.util.ArrayList&lt;Series&gt; rs = radars();</span>
+<span class="fc" id="L135">        RadarSeries src = spokeSource(rs);</span>
+<span class="pc bpc" id="L136" title="2 of 4 branches missed.">        if (src.spokes != null &amp;&amp; src.spokes.length &gt; 0) {</span>
+<span class="fc" id="L137">            return src.spokes.length;</span>
+        }
+<span class="nc" id="L139">        int longest = values.length;</span>
+<span class="nc bnc" id="L140" title="All 2 branches missed.">        for (int k = 0; k &lt; rs.size(); k++) {</span>
+<span class="nc" id="L141">            longest = Math.max(longest, ((RadarSeries) rs.get(k)).values.length);</span>
+        }
+<span class="nc" id="L143">        return longest;</span>
+    }
+
+    // where the spokes come from: the first radar of the chart (by order, not visibility, so
+    // hiding or fading a series never changes the grid) that names its spokes, else the first
+    private static RadarSeries spokeSource(java.util.ArrayList&lt;Series&gt; rs) {
+<span class="pc bpc" id="L149" title="1 of 2 branches missed.">        for (int k = 0; k &lt; rs.size(); k++) {</span>
+<span class="fc" id="L150">            RadarSeries r = (RadarSeries) rs.get(k);</span>
+<span class="pc bpc" id="L151" title="2 of 4 branches missed.">            if (r.spokes != null &amp;&amp; r.spokes.length &gt; 0) {</span>
+<span class="fc" id="L152">                return r;</span>
+            }
+        }
+<span class="nc" id="L155">        return (RadarSeries) rs.get(0);</span>
+    }
+
+    // the radar that draws the grid: the first one painted at all. A hidden first radar is never
+    // painted, so keying on the first in the list would lose the grid
+    private static RadarSeries gridOwner(java.util.ArrayList&lt;Series&gt; rs) {
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">        for (int k = 0; k &lt; rs.size(); k++) {</span>
+<span class="fc" id="L162">            RadarSeries candidate = (RadarSeries) rs.get(k);</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">            if (candidate.getVisibilityFraction() &gt; 0) {</span>
+<span class="fc" id="L164">                return candidate;</span>
+            }
+        }
+<span class="nc" id="L167">        return null;</span>
+    }
+
+    // refilled on every call, so it always follows the chart's current series without allocating
+<span class="fc" id="L171">    private final java.util.ArrayList&lt;Series&gt; radarBuf = new java.util.ArrayList&lt;Series&gt;();</span>
+<span class="fc" id="L172">    private final GeneralPath ringPath = new GeneralPath();</span>
+<span class="fc" id="L173">    private final GeneralPath polyPath = new GeneralPath();</span>
+<span class="fc" id="L174">    private final Stroke ringStroke = new Stroke(1, Stroke.CAP_BUTT, Stroke.JOIN_MITER, 1);</span>
+    private Stroke polyStroke;
+
+    private java.util.ArrayList&lt;Series&gt; radars() {
+<span class="fc" id="L178">        java.util.ArrayList&lt;Series&gt; out = radarBuf;</span>
+<span class="fc" id="L179">        out.clear();</span>
+<span class="fc" id="L180">        Chart c = getChart();</span>
+<span class="pc bpc" id="L181" title="1 of 2 branches missed.">        if (c == null) {</span>
+<span class="nc" id="L182">            out.add(this);</span>
+<span class="nc" id="L183">            return out;</span>
+        }
+<span class="fc" id="L185">        List&lt;Series&gt; all = c.getSeries();</span>
+<span class="fc" id="L186">        int count = all.size();</span>
+<span class="fc bfc" id="L187" title="All 2 branches covered.">        for (int k = 0; k &lt; count; k++) {</span>
+<span class="fc" id="L188">            Series s = all.get(k);</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">            if (s instanceof RadarSeries) {</span>
+<span class="fc" id="L190">                out.add(s);</span>
+            }
+        }
+<span class="fc" id="L193">        return out;</span>
+    }
+
+    private double shown(ChartContext ctx, int i) {
+<span class="fc" id="L197">        double t = ctx.getProgress();</span>
+<span class="fc" id="L198">        double target = values[i];</span>
+<span class="pc bpc" id="L199" title="2 of 6 branches missed.">        if (t &gt;= 1 || from == null || i &gt;= from.length) {</span>
+<span class="fc" id="L200">            return target;</span>
+        }
+<span class="fc" id="L202">        return lerp(from[i], target, t);</span>
+    }
+
+    @Override
+    protected void captureTransitionStart() {
+<span class="pc bpc" id="L207" title="1 of 2 branches missed.">        ChartContext ctx = getChart() == null ? null : getChart().getLastContext();</span>
+<span class="fc" id="L208">        from = new double[values.length];</span>
+<span class="fc bfc" id="L209" title="All 2 branches covered.">        for (int i = 0; i &lt; values.length; i++) {</span>
+<span class="pc bpc" id="L210" title="1 of 2 branches missed.">            from[i] = ctx == null ? 0 : shown(ctx, i);</span>
+        }
+<span class="fc" id="L212">    }</span>
+
+    @Override
+    protected void captureEntryStart() {
+<span class="fc" id="L216">        from = new double[values.length];</span>
+<span class="fc" id="L217">    }</span>
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L221">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L222">        Font f = ctx.getFont();</span>
+<span class="fc" id="L223">        int fh = f.getHeight();</span>
+<span class="fc" id="L224">        String[] sp = spokes();</span>
+<span class="fc" id="L225">        int n = spokeCount();</span>
+<span class="pc bpc" id="L226" title="1 of 2 branches missed.">        if (n &lt; 3) {</span>
+<span class="nc" id="L227">            return;</span>
+        }
+<span class="fc" id="L229">        java.util.ArrayList&lt;Series&gt; rs = radars();</span>
+<span class="fc" id="L230">        double max = 0;</span>
+<span class="fc" id="L231">        int maxLabel = 0;</span>
+<span class="fc bfc" id="L232" title="All 2 branches covered.">        for (int k = 0; k &lt; rs.size(); k++) {</span>
+<span class="fc" id="L233">            RadarSeries r = (RadarSeries) rs.get(k);</span>
+            // a series still fading out is painted against this scale, so it counts too
+<span class="fc bfc" id="L235" title="All 2 branches covered.">            if (!(r.getVisibilityFraction() &gt; 0)) { //NOPMD LogicInversion - also rejects NaN</span>
+<span class="fc" id="L236">                continue;</span>
+            }
+<span class="fc bfc" id="L238" title="All 4 branches covered.">            for (int i = 0; i &lt; r.values.length &amp;&amp; i &lt; n; i++) {</span>
+                // the scale is the target's: rings snap to it while the polygons tween, so a grow-in
+                // or a uniform change is not cancelled by a scale that shrinks along with the values
+<span class="fc" id="L241">                double rv = pos(r.values[i]);</span>
+<span class="fc bfc" id="L242" title="All 2 branches covered.">                if (rv &gt; 0) {</span>
+<span class="fc" id="L243">                    max = Math.max(max, rv);</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L247" title="All 2 branches covered.">        for (String label : sp) {</span>
+<span class="pc bpc" id="L248" title="1 of 2 branches missed.">            if (label != null) {</span>
+<span class="fc" id="L249">                maxLabel = Math.max(maxLabel, f.stringWidth(label));</span>
+            }
+        }
+<span class="fc" id="L252">        maxLabel = Math.min(maxLabel, ctx.getPlotWidth() / 4);</span>
+        // While values shrink the polygons are still painted at the old, larger values; the scale
+        // must hold them or a polygon is drawn far outside the rings. Growth keeps the target's
+        // scale (shown values are below it), so a grow-in is not cancelled. The outer ring is
+        // the nice value above whichever is larger, so a shrinking chart still has round rings.
+<span class="fc" id="L257">        double shownMax = 0;</span>
+<span class="fc bfc" id="L258" title="All 2 branches covered.">        for (int k = 0; k &lt; rs.size(); k++) {</span>
+<span class="fc" id="L259">            RadarSeries rr = (RadarSeries) rs.get(k);</span>
+<span class="fc bfc" id="L260" title="All 2 branches covered.">            if (!(rr.getVisibilityFraction() &gt; 0)) { //NOPMD LogicInversion - also rejects NaN</span>
+<span class="fc" id="L261">                continue;</span>
+            }
+<span class="fc bfc" id="L263" title="All 4 branches covered.">            for (int i = 0; i &lt; rr.values.length &amp;&amp; i &lt; n; i++) {</span>
+<span class="fc" id="L264">                double sv = pos(rr.shown(ctx, i));</span>
+<span class="pc bpc" id="L265" title="1 of 4 branches missed.">                if (sv &gt; shownMax &amp;&amp; sv != Double.POSITIVE_INFINITY) {</span>
+<span class="fc" id="L266">                    shownMax = sv;</span>
+                }
+            }
+        }
+<span class="fc" id="L270">        max = Math.max(max, shownMax);</span>
+<span class="pc bpc" id="L271" title="1 of 2 branches missed.">        double[] ticks = Ticks.linear(0, max &lt;= 0 ? 1 : max, 5);</span>
+<span class="pc bpc" id="L272" title="1 of 2 branches missed.">        double step = ticks.length &gt; 1 ? ticks[1] - ticks[0] : max;</span>
+<span class="pc bpc" id="L273" title="2 of 4 branches missed.">        if (!(step &gt; 0) || step == Double.POSITIVE_INFINITY) { //NOPMD LogicInversion - also catches NaN</span>
+            // the ring loops below step by this; 0 or NaN would never end them
+<span class="nc" id="L275">            step = 1;</span>
+        }
+<span class="pc bpc" id="L277" title="1 of 2 branches missed.">        double top = ticks.length &gt; 0 ? ticks[ticks.length - 1] : 1;</span>
+<span class="fc bfc" id="L278" title="All 2 branches covered.">        if (top &lt; max) {</span>
+<span class="fc" id="L279">            top += step;</span>
+        }
+<span class="pc bpc" id="L281" title="2 of 4 branches missed.">        if (!(top &gt; 0) || top == Double.POSITIVE_INFINITY) { //NOPMD LogicInversion - also catches NaN</span>
+<span class="nc" id="L282">            top = 1;</span>
+        }
+        // the ring loops below stop at RINGS whatever the arithmetic says, so no scale can hang the EDT
+<span class="pc bpc" id="L285" title="1 of 2 branches missed.">        if (top / step &gt; MAX_RINGS) {</span>
+<span class="nc" id="L286">            step = top / MAX_RINGS;</span>
+        }
+<span class="fc" id="L288">        float cx = ctx.getPlotX() + ctx.getPlotWidth() / 2f;</span>
+<span class="fc" id="L289">        float cy = ctx.getPlotY() + ctx.getPlotHeight() / 2f;</span>
+<span class="fc" id="L290">        float r = Math.min(ctx.getPlotWidth() / 2f - maxLabel - ctx.mm(2), ctx.getPlotHeight() / 2f - fh - ctx.mm(1));</span>
+<span class="fc" id="L291">        r = Math.max(8, r);</span>
+<span class="fc" id="L292">        lastCx = cx;</span>
+<span class="fc" id="L293">        lastCy = cy;</span>
+<span class="fc" id="L294">        lastR = r;</span>
+<span class="fc" id="L295">        lastMax = top;</span>
+<span class="fc bfc" id="L296" title="All 2 branches covered.">        boolean first = gridOwner(rs) == this; //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc bfc" id="L297" title="All 2 branches covered.">        if (first) {</span>
+<span class="fc" id="L298">            g.setColor(ctx.getTheme().getGridColor());</span>
+<span class="pc bpc" id="L299" title="1 of 4 branches missed.">            for (int rk = 1; rk &lt;= MAX_RINGS &amp;&amp; rk * step &lt;= top + step * 1e-6; rk++) {</span>
+<span class="fc" id="L300">                double tk = rk * step;</span>
+<span class="fc" id="L301">                float rr = (float) (r * tk / top);</span>
+<span class="fc" id="L302">                GeneralPath ring = ringPath;</span>
+<span class="fc" id="L303">                ring.reset();</span>
+<span class="fc bfc" id="L304" title="All 2 branches covered.">                for (int i = 0; i &lt;= n; i++) {</span>
+<span class="fc" id="L305">                    double a = 360.0 * (i % n) / n;</span>
+<span class="fc bfc" id="L306" title="All 2 branches covered.">                    if (i == 0) {</span>
+<span class="fc" id="L307">                        ring.moveTo(Shapes.px(cx, rr, a), Shapes.py(cy, rr, a));</span>
+                    } else {
+<span class="fc" id="L309">                        ring.lineTo(Shapes.px(cx, rr, a), Shapes.py(cy, rr, a));</span>
+                    }
+                }
+<span class="fc" id="L312">                g.drawShape(ring, ringStroke);</span>
+            }
+<span class="fc bfc" id="L314" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L315">                double a = 360.0 * i / n;</span>
+<span class="fc" id="L316">                g.drawLine(Math.round(cx), Math.round(cy), Math.round(Shapes.px(cx, r, a)), Math.round(Shapes.py(cy, r, a)));</span>
+            }
+<span class="fc" id="L318">            g.setFont(f);</span>
+<span class="pc bpc" id="L319" title="1 of 4 branches missed.">            for (int i = 0; i &lt; n &amp;&amp; i &lt; sp.length; i++) {</span>
+<span class="pc bpc" id="L320" title="1 of 2 branches missed.">                if (sp[i] == null) {</span>
+<span class="nc" id="L321">                    continue;</span>
+                }
+<span class="fc" id="L323">                double a = 360.0 * i / n;</span>
+<span class="fc" id="L324">                String t = LabelLayout.ellipsize(f, sp[i], maxLabel);</span>
+<span class="fc" id="L325">                int w = f.stringWidth(t);</span>
+<span class="fc" id="L326">                float lx = Shapes.px(cx, r + ctx.mm(1.5f), a);</span>
+<span class="fc" id="L327">                float ly = Shapes.py(cy, r + ctx.mm(1.5f), a);</span>
+<span class="fc" id="L328">                double s = Math.sin(Math.toRadians(a));</span>
+<span class="fc" id="L329">                double c = Math.cos(Math.toRadians(a));</span>
+<span class="fc bfc" id="L330" title="All 4 branches covered.">                int x = Math.abs(s) &lt; 0.2 ? Math.round(lx - w / 2f) : (s &gt; 0 ? Math.round(lx) : Math.round(lx - w));</span>
+<span class="pc bpc" id="L331" title="1 of 4 branches missed.">                int y = Math.abs(c) &lt; 0.2 ? Math.round(ly - fh / 2f) : (c &gt; 0 ? Math.round(ly - fh) : Math.round(ly));</span>
+<span class="fc" id="L332">                g.setColor(ctx.getTheme().getSecondaryTextColor());</span>
+<span class="fc" id="L333">                ctx.getLabels().reserve(x, y, w, fh);</span>
+<span class="fc" id="L334">                g.drawString(t, x, y);</span>
+            }
+<span class="fc" id="L336">            g.setColor(ctx.getTheme().getSecondaryTextColor());</span>
+<span class="pc bpc" id="L337" title="1 of 4 branches missed.">            for (int rk = 1; rk &lt;= MAX_RINGS &amp;&amp; rk * step &lt;= top + step * 1e-6; rk++) {</span>
+<span class="fc" id="L338">                double tk = rk * step;</span>
+<span class="fc" id="L339">                String t = Axis.formatNumber(tk, Ticks.decimalsFor(step));</span>
+<span class="fc" id="L340">                float rr = (float) (r * tk / top);</span>
+<span class="fc" id="L341">                int x = Math.round(cx + ctx.mm(0.5f));</span>
+<span class="fc" id="L342">                int y = Math.round(cy - rr - fh);</span>
+<span class="fc bfc" id="L343" title="All 2 branches covered.">                if (ctx.getLabels().placeAt(x, y, f.stringWidth(t), fh)) {</span>
+<span class="fc" id="L344">                    g.drawString(t, x, y);</span>
+                }
+            }
+        }
+<span class="fc" id="L348">        GeneralPath poly = polyPath;</span>
+<span class="fc" id="L349">        poly.reset();</span>
+<span class="fc" id="L350">        int m = Math.min(n, values.length);</span>
+<span class="pc bpc" id="L351" title="1 of 2 branches missed.">        if (m == 0) {</span>
+<span class="nc" id="L352">            return;</span>
+        }
+<span class="fc bfc" id="L354" title="All 2 branches covered.">        for (int i = 0; i &lt; m; i++) {</span>
+<span class="fc" id="L355">            float rr = (float) (r * pos(shown(ctx, i)) / top);</span>
+<span class="fc" id="L356">            double a = 360.0 * i / n;</span>
+<span class="fc bfc" id="L357" title="All 2 branches covered.">            if (i == 0) {</span>
+<span class="fc" id="L358">                poly.moveTo(Shapes.px(cx, rr, a), Shapes.py(cy, rr, a));</span>
+            } else {
+<span class="fc" id="L360">                poly.lineTo(Shapes.px(cx, rr, a), Shapes.py(cy, rr, a));</span>
+            }
+        }
+        // a series with a value for every spoke is a closed, filled polygon; one with fewer is an
+        // open line over the spokes it has, since a closing chord would cross spokes it has no
+        // value on
+<span class="fc bfc" id="L366" title="All 2 branches covered.">        boolean closed = m == n;</span>
+<span class="fc bfc" id="L367" title="All 2 branches covered.">        if (closed) {</span>
+<span class="fc" id="L368">            poly.closePath();</span>
+        }
+<span class="fc" id="L370">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L371">        float vis = getVisibilityFraction();</span>
+<span class="fc" id="L372">        g.setColor(getColor());</span>
+<span class="fc bfc" id="L373" title="All 2 branches covered.">        if (closed) {</span>
+<span class="fc" id="L374">            g.setAlpha((int) (alpha * vis * fillAlpha));</span>
+<span class="fc" id="L375">            g.fillShape(poly);</span>
+        }
+<span class="fc" id="L377">        g.setAlpha((int) (alpha * vis));</span>
+<span class="fc" id="L378">        int sw = Math.max(1, ctx.mm(0.5f));</span>
+<span class="pc bpc" id="L379" title="1 of 4 branches missed.">        if (polyStroke == null || Math.round(polyStroke.getLineWidth()) != sw) {</span>
+<span class="fc" id="L380">            polyStroke = new Stroke(sw, Stroke.CAP_ROUND, Stroke.JOIN_ROUND, 1);</span>
+        }
+<span class="fc" id="L382">        g.drawShape(poly, polyStroke);</span>
+<span class="fc" id="L383">        g.setAlpha(alpha);</span>
+<span class="fc" id="L384">    }</span>
+
+    @Override
+    public int getPointCount() {
+<span class="nc" id="L388">        return values.length;</span>
+    }
+
+    @Override
+    public ChartPoint getPoint(ChartContext ctx, int i) {
+<span class="fc" id="L393">        int n = spokeCount();</span>
+<span class="pc bpc" id="L394" title="2 of 6 branches missed.">        if (i &lt; 0 || i &gt;= values.length || i &gt;= n) {</span>
+<span class="fc" id="L395">            return null;</span>
+        }
+<span class="fc" id="L397">        double a = 360.0 * i / n;</span>
+        // the vertex as painted this frame, so a hover mid transition finds what is on screen
+<span class="fc" id="L399">        float rr = (float) (lastR * pos(shown(ctx, i)) / lastMax);</span>
+<span class="fc" id="L400">        String[] sp = spokes();</span>
+<span class="fc" id="L401">        return new ChartPoint(this, i, i, values[i], Math.round(Shapes.px(lastCx, rr, a)) - ctx.getOriginX(),</span>
+<span class="pc bpc" id="L402" title="1 of 2 branches missed.">                Math.round(Shapes.py(lastCy, rr, a)) - ctx.getOriginY(), i &lt; sp.length ? sp[i] : null);</span>
+    }
+
+    @Override
+    public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
+<span class="fc" id="L407">        ChartPoint best = null;</span>
+<span class="fc" id="L408">        long bestD = (long) radius * radius;</span>
+<span class="fc bfc" id="L409" title="All 2 branches covered.">        for (int i = 0; i &lt; values.length; i++) {</span>
+<span class="fc" id="L410">            ChartPoint p = getPoint(ctx, i);</span>
+<span class="pc bpc" id="L411" title="1 of 2 branches missed.">            if (p == null) {</span>
+<span class="nc" id="L412">                break;</span>
+            }
+<span class="fc" id="L414">            long dx = p.getScreenX() - x;</span>
+<span class="fc" id="L415">            long dy = p.getScreenY() - y;</span>
+<span class="fc bfc" id="L416" title="All 2 branches covered.">            if (dx * dx + dy * dy &lt;= bestD) {</span>
+<span class="fc" id="L417">                bestD = dx * dx + dy * dy;</span>
+<span class="fc" id="L418">                best = p;</span>
+            }
+        }
+<span class="fc" id="L421">        return best;</span>
+    }
+
+    @Override
+    public String formatTooltip(ChartContext ctx, ChartPoint p) {
+<span class="nc bnc" id="L426" title="All 2 branches missed.">        String spoke = p.getLabel() == null ? &quot;&quot; : &quot; &quot; + p.getLabel();</span>
+<span class="nc" id="L427">        return getName() + spoke + &quot;: &quot; + formatValue(ctx, p.getY());</span>
+    }
+
+    @Override
+    public void collectTableRows(List&lt;String[]&gt; rows) {
+<span class="fc" id="L432">        String[] sp = spokes();</span>
+        // a value past the grid's spokes is not drawn, so it has no row either
+<span class="fc" id="L434">        int n = Math.min(values.length, spokeCount());</span>
+<span class="fc bfc" id="L435" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L436" title="2 of 4 branches missed.">            rows.add(new String[]{getName(), i &lt; sp.length &amp;&amp; sp[i] != null ? sp[i] : String.valueOf(i + 1), formatValue(null, values[i])});</span>
+        }
+<span class="fc" id="L438">    }</span>
+
+    private static final int MAX_RINGS = 50;
+
+    // NaN, infinite and negative values count as nothing; Math.max(0, NaN) is NaN and would poison
+    // the sums, and an infinite value would make the scale (and the ring loops' step) infinite
+    private static double pos(double v) {
+<span class="fc bfc" id="L445" title="All 4 branches covered.">        return !(v &gt; 0) || v == Double.POSITIVE_INFINITY ? 0 : v; //NOPMD LogicInversion - the negated comparison is also true for NaN</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

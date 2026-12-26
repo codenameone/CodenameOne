@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PictureElement.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">PictureElement.java</span></div><h1>PictureElement.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.wordprocessing.Picture;
+
+/// A picture on a slide, optionally cropped and outlined. The image is a word processing
+/// `Picture`, so it is decoded, cached and exported by the same code a document's pictures
+/// use.
+public final class PictureElement extends SlideElement {
+    /// The image.
+    public final Picture picture;
+
+    /// The fraction of the image cut from the left, 0 to 1.
+    public final float cropLeft;
+
+    /// The fraction cut from the top.
+    public final float cropTop;
+
+    /// The fraction cut from the right.
+    public final float cropRight;
+
+    /// The fraction cut from the bottom.
+    public final float cropBottom;
+
+    /// The outline.
+    public final LineStyle line;
+
+    /// A picture filling a box.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `picture`: the image, not null
+    ///
+    /// - `x`: left edge in points
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    public PictureElement(String id, Picture picture, float x, float y, float width,
+            float height) {
+<span class="fc" id="L66">        this(id, null, picture, x, y, width, height, 0, false, false, 0, 0, 0, 0, null);</span>
+<span class="fc" id="L67">    }</span>
+
+    /// A picture with every property.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `name`: a name, or null
+    ///
+    /// - `picture`: the image
+    ///
+    /// - `x`: left edge
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// - `rotation`: degrees clockwise
+    ///
+    /// - `flipH`: mirrored horizontally
+    ///
+    /// - `flipV`: mirrored vertically
+    ///
+    /// - `cropLeft`: fraction cut from the left
+    ///
+    /// - `cropTop`: fraction cut from the top
+    ///
+    /// - `cropRight`: fraction cut from the right
+    ///
+    /// - `cropBottom`: fraction cut from the bottom
+    ///
+    /// - `line`: the outline, or null
+    public PictureElement(String id, String name, Picture picture, float x, float y,
+            float width, float height, float rotation, boolean flipH, boolean flipV,
+            float cropLeft, float cropTop, float cropRight, float cropBottom, LineStyle line) {
+<span class="fc" id="L105">        super(id, name, x, y, width, height, rotation, flipH, flipV);</span>
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">        if (picture == null) {</span>
+<span class="nc" id="L107">            throw new IllegalArgumentException(&quot;A picture element needs a picture&quot;);</span>
+        }
+<span class="fc" id="L109">        this.picture = picture;</span>
+<span class="fc" id="L110">        this.cropLeft = crop(cropLeft);</span>
+<span class="fc" id="L111">        this.cropTop = crop(cropTop);</span>
+<span class="fc" id="L112">        this.cropRight = crop(cropRight);</span>
+<span class="fc" id="L113">        this.cropBottom = crop(cropBottom);</span>
+<span class="fc bfc" id="L114" title="All 2 branches covered.">        this.line = line == null ? LineStyle.NONE : line;</span>
+<span class="fc" id="L115">    }</span>
+
+    private static float crop(float f) {
+<span class="pc bpc" id="L118" title="3 of 6 branches missed.">        return Float.isNaN(f) || f &lt; 0 ? 0 : f &gt; 0.99f ? 0.99f : f;</span>
+    }
+
+    /// True when part of the image is cut away.
+    ///
+    /// #### Returns
+    ///
+    /// true when cropped
+    public boolean isCropped() {
+<span class="pc bpc" id="L127" title="7 of 8 branches missed.">        return cropLeft &gt; 0 || cropTop &gt; 0 || cropRight &gt; 0 || cropBottom &gt; 0;</span>
+    }
+
+    @Override
+    public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
+            boolean fh, boolean fv) {
+<span class="nc" id="L133">        return new PictureElement(id, name, picture, nx, ny, nw, nh, rot, fh, fv, cropLeft,</span>
+                cropTop, cropRight, cropBottom, line);
+    }
+
+    @Override
+    public SlideElement withId(String value) {
+<span class="fc" id="L139">        return new PictureElement(value, name, picture, x, y, width, height, rotation, flipH,</span>
+                flipV, cropLeft, cropTop, cropRight, cropBottom, line);
+    }
+
+    /// This picture cropped.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: fraction from the left
+    ///
+    /// - `t`: from the top
+    ///
+    /// - `r`: from the right
+    ///
+    /// - `b`: from the bottom
+    ///
+    /// #### Returns
+    ///
+    /// the picture element
+    public PictureElement withCrop(float l, float t, float r, float b) {
+<span class="fc" id="L159">        return new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,</span>
+                l, t, r, b, line);
+    }
+
+    @Override
+    public String plainText() {
+<span class="pc bpc" id="L165" title="1 of 2 branches missed.">        return picture.description == null ? &quot;&quot; : picture.description;</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">        if (!(o instanceof PictureElement)) {</span>
+<span class="nc" id="L171">            return false;</span>
+        }
+<span class="fc" id="L173">        PictureElement p = (PictureElement) o;</span>
+<span class="pc bpc" id="L174" title="3 of 6 branches missed.">        return sameFrame(p) &amp;&amp; picture.equals(p.picture) &amp;&amp; Float.floatToIntBits(cropLeft) == Float.floatToIntBits(p.cropLeft)</span>
+<span class="pc bpc" id="L175" title="3 of 6 branches missed.">                &amp;&amp; Float.floatToIntBits(cropTop) == Float.floatToIntBits(p.cropTop) &amp;&amp; Float.floatToIntBits(cropRight) == Float.floatToIntBits(p.cropRight) &amp;&amp; Float.floatToIntBits(cropBottom) == Float.floatToIntBits(p.cropBottom)</span>
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">                &amp;&amp; line.equals(p.line);</span>
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc" id="L181">        return frameHash() * 31 + picture.hashCode();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

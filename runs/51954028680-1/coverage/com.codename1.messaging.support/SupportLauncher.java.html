@@ -1,0 +1,652 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SupportLauncher.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging.support</a> &gt; <span class="el_source">SupportLauncher.java</span></div><h1>SupportLauncher.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging.support;
+
+import com.codename1.messaging.Direction;
+import com.codename1.messaging.MessagingEvent;
+import com.codename1.messaging.MessagingListener;
+import com.codename1.messaging.Participant;
+import com.codename1.ui.Button;
+import java.util.List;
+import java.util.Map;
+import com.codename1.io.Preferences;
+import com.codename1.ui.CN;
+import com.codename1.ui.Command;
+import com.codename1.ui.Container;
+import com.codename1.ui.Display;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Form;
+import com.codename1.ui.Font;
+import com.codename1.ui.Label;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.LayeredLayout;
+import com.codename1.ui.plaf.RoundBorder;
+import com.codename1.ui.plaf.RoundRectBorder;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.util.UITimer;
+
+/// The support chat as a floating bubble over the app's own forms, the way
+/// Crisp and Intercom put it on a web page.
+///
+/// The bubble sits in the corner of every form the launcher is installed on.
+/// Tapping it opens the chat in a panel over the form: a card above the
+/// bubble on a tablet or desktop, a sheet over the whole form on a phone.
+/// While the panel is closed, replies from the team show as a count on the
+/// bubble and a short preview beside it.
+///
+/// One launcher holds one conversation. [#installGlobally()] puts the bubble
+/// on every form the app shows from then on; [#install(Form)] puts it on one
+/// form at a time. Moving between forms keeps the chat.
+///
+/// ```java
+/// SupportLauncher support = SupportLauncher.create(
+///         new SupportConfig(&quot;Acme Notes&quot;).server(&quot;https://api.acme.example/support&quot;));
+/// support.installGlobally();
+/// new Form(&quot;Notes&quot;, BoxLayout.y()).show();
+/// ```
+public final class SupportLauncher {
+    /// Which forms [#installGlobally(FormFilter)] puts the bubble on.
+    public interface FormFilter {
+        /// True to show the bubble on `f`.
+        boolean accept(Form f);
+    }
+
+    private static final int FOLLOW_MILLIS = 500;
+
+    private static final int BUBBLE_MM = 14;
+    private static final int GAP_MM = 4;
+
+    private final SupportConfig config;
+    private SupportChat chat;
+    private Form form;
+    private Container layer;
+<span class="fc" id="L86">    private final Button bubble = new Button();</span>
+    private Container panel;
+    private Container preview;
+    private UITimer previewTimer;
+    private Command previousBack;
+    private boolean open;
+    private int unread;
+<span class="fc" id="L93">    private int color = -1;</span>
+    private java.util.Timer follower;
+    private FormFilter filter;
+
+<span class="fc" id="L97">    private final MessagingListener listener = new MessagingListener() {</span>
+        @Override
+        public void messagingEvent(MessagingEvent e) {
+<span class="pc bpc" id="L100" title="1 of 4 branches missed.">            if (e.getType() != MessagingEvent.Type.MESSAGE_RECEIVED || e.getMessage() == null</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">                    || e.getMessage().getDirection() != Direction.INCOMING) {</span>
+<span class="fc" id="L102">                return;</span>
+            }
+<span class="fc" id="L104">            final Participant from = e.getMessage().getSender();</span>
+<span class="fc" id="L105">            final String text = e.getMessage().getText();</span>
+<span class="fc" id="L106">            Display.getInstance().callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="fc" id="L109">                    incoming(from, text);</span>
+<span class="fc" id="L110">                }</span>
+            });
+<span class="fc" id="L112">        }</span>
+    };
+
+<span class="fc" id="L115">    private SupportLauncher(SupportConfig config) {</span>
+<span class="fc" id="L116">        this.config = config;</span>
+<span class="fc" id="L117">        bubble.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc bnc" id="L120" title="All 2 branches missed.">                if (open) {</span>
+<span class="nc" id="L121">                    close();</span>
+                } else {
+<span class="nc" id="L123">                    open();</span>
+                }
+<span class="nc" id="L125">            }</span>
+        });
+<span class="fc" id="L127">        styleBubble();</span>
+<span class="pc bpc" id="L128" title="1 of 2 branches missed.">        if (SupportAccount.hasConversation(config)) {</span>
+            // a returning user: follow the conversation now, so a reply that
+            // arrives before they open the chat shows on the bubble
+<span class="nc" id="L131">            chat();</span>
+        }
+<span class="fc" id="L133">    }</span>
+
+    /// A launcher for the chat that `config` describes.
+    public static SupportLauncher create(SupportConfig config) {
+<span class="fc" id="L137">        return new SupportLauncher(config);</span>
+    }
+
+    /// The bubble's colour; the theme's `SupportLauncherBubble`, or blue, by
+    /// default.
+    public SupportLauncher setColor(int rgb) {
+<span class="nc" id="L143">        color = rgb;</span>
+<span class="nc" id="L144">        styleBubble();</span>
+<span class="nc" id="L145">        return this;</span>
+    }
+
+    /// Puts the bubble on `f`, taking it off the form it was on before. Call
+    /// it from each form that should offer support, before or after showing
+    /// the form.
+    public SupportLauncher install(Form f) {
+<span class="pc bpc" id="L152" title="1 of 2 branches missed.">        if (f == form) { // NOPMD CompareObjectsWithEquals - the same form instance</span>
+<span class="nc" id="L153">            return this;</span>
+        }
+<span class="pc bpc" id="L155" title="1 of 2 branches missed.">        if (open) {</span>
+<span class="nc" id="L156">            close();</span>
+        }
+<span class="fc" id="L158">        hidePreview();</span>
+<span class="fc bfc" id="L159" title="All 2 branches covered.">        if (layer != null) {</span>
+<span class="fc" id="L160">            layer.removeAll();</span>
+        }
+<span class="fc" id="L162">        form = f;</span>
+        // the form's own layered pane covers the title bar too, so the phone
+        // sheet hides the form completely
+<span class="fc" id="L165">        layer = f.getFormLayeredPane(SupportLauncher.class, true);</span>
+<span class="fc" id="L166">        layer.setLayout(new LayeredLayout());</span>
+<span class="fc" id="L167">        layer.add(bubble);</span>
+<span class="fc" id="L168">        ((LayeredLayout) layer.getLayout()).setInsets(bubble, &quot;auto &quot; + GAP_MM + &quot;mm &quot; + GAP_MM</span>
+                + &quot;mm auto&quot;);
+<span class="fc" id="L170">        layer.revalidateLater();</span>
+<span class="fc" id="L171">        offerProactive(f);</span>
+<span class="fc" id="L172">        return this;</span>
+    }
+
+    /// Puts the bubble on every form the app shows from now on, except
+    /// dialogs, and on the current form now.
+    public SupportLauncher installGlobally() {
+<span class="nc" id="L178">        return installGlobally(null);</span>
+    }
+
+    /// Puts the bubble on every form the app shows from now on that `accept`
+    /// accepts (all of them when null), except dialogs, and on the current
+    /// form now. A form that is not accepted shows no bubble.
+    ///
+    /// Codename One has no event for &quot;a form was shown&quot;, so the launcher
+    /// looks at the current form twice a second; the look is a field
+    /// comparison on the EDT, skipped while the app is in the background.
+    /// Call [#stopInstallingGlobally()] or [#dispose()] to end it.
+    public SupportLauncher installGlobally(FormFilter accept) {
+<span class="fc" id="L190">        filter = accept;</span>
+<span class="fc" id="L191">        followCurrentForm();</span>
+<span class="pc bpc" id="L192" title="1 of 2 branches missed.">        if (follower == null) {</span>
+<span class="fc" id="L193">            follower = new java.util.Timer();</span>
+<span class="fc" id="L194">            follower.schedule(new java.util.TimerTask() {</span>
+                @Override
+                public void run() {
+                    // no EDT wake-ups while the app is in the background
+<span class="nc bnc" id="L198" title="All 2 branches missed.">                    if (CN.isMinimized()) {</span>
+<span class="nc" id="L199">                        return;</span>
+                    }
+<span class="nc" id="L201">                    CN.callSerially(new Runnable() {</span>
+                        @Override
+                        public void run() {
+<span class="nc" id="L204">                            followCurrentForm();</span>
+<span class="nc" id="L205">                        }</span>
+                    });
+<span class="nc" id="L207">                }</span>
+            }, FOLLOW_MILLIS, FOLLOW_MILLIS);
+        }
+<span class="fc" id="L210">        return this;</span>
+    }
+
+    /// Stops following the app's forms; the bubble stays where it is.
+    public void stopInstallingGlobally() {
+<span class="fc bfc" id="L215" title="All 2 branches covered.">        if (follower != null) {</span>
+<span class="fc" id="L216">            follower.cancel();</span>
+<span class="fc" id="L217">            follower = null;</span>
+        }
+<span class="fc" id="L219">        filter = null;</span>
+<span class="fc" id="L220">    }</span>
+
+    /// Moves the bubble to the current form if that form should have it.
+    void followCurrentForm() {
+<span class="fc" id="L224">        Form cur = Display.getInstance().getCurrent();</span>
+<span class="pc bpc" id="L225" title="3 of 6 branches missed.">        if (cur == null || cur instanceof com.codename1.ui.Dialog || cur == form) { // NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L226">            return;</span>
+        }
+<span class="pc bpc" id="L228" title="1 of 4 branches missed.">        if (filter != null &amp;&amp; !filter.accept(cur)) {</span>
+<span class="pc bpc" id="L229" title="2 of 4 branches missed.">            if (form != null &amp;&amp; !open) {</span>
+<span class="fc" id="L230">                uninstall();</span>
+            }
+<span class="fc" id="L232">            return;</span>
+        }
+<span class="fc" id="L234">        install(cur);</span>
+<span class="fc" id="L235">    }</span>
+
+    /// Signs the chat in with the session token your server issued, after
+    /// the user signed in to your app. A chat that is already open moves to
+    /// their account; one opened later starts signed in.
+    public SupportLauncher setAuthToken(String token) {
+<span class="fc" id="L241">        config.authToken(token);</span>
+<span class="pc bpc" id="L242" title="2 of 4 branches missed.">        if (chat != null &amp;&amp; token != null) {</span>
+<span class="fc" id="L243">            chat.getAccount().signIn(token);</span>
+        }
+<span class="fc" id="L245">        return this;</span>
+    }
+
+    /// For when the user signs out of your app: ends the conversation on
+    /// this device, forgets it and the token, and keeps the bubble, so the
+    /// next person to use the device starts a new conversation.
+    public void signOut() {
+        // End the session first: a create POST still in flight must not save
+        // the old conversation for the next user.
+<span class="fc" id="L254">        SupportAccount.endSession();</span>
+        // Revoke the push target while the conversation id and the token are
+        // still known, or this device keeps getting the previous user's
+        // reply previews. Only a device that registered a key has one.
+<span class="pc bpc" id="L258" title="1 of 2 branches missed.">        if (config.getPushKey() != null) {</span>
+<span class="nc bnc" id="L259" title="All 2 branches missed.">            SupportAccount.revokePush(config, chat != null ? chat.getAccount().bearer() : config.getAuthToken());</span>
+        }
+<span class="fc" id="L261">        close();</span>
+<span class="fc" id="L262">        hidePreview();</span>
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">        if (chat != null) {</span>
+<span class="fc" id="L264">            chat.getAccount().removeListener(listener);</span>
+<span class="fc" id="L265">            chat.dispose();</span>
+<span class="fc" id="L266">            chat = null;</span>
+        }
+<span class="fc" id="L268">        config.authToken(null);</span>
+<span class="pc bpc" id="L269" title="1 of 2 branches missed.">        if (config.getServer() != null) {</span>
+<span class="fc" id="L270">            SupportAccount.forgetConversation(config.getServer());</span>
+        }
+        // a new device identity too, so the next person's conversations are
+        // not grouped with this one's in the agents' visitor history
+<span class="fc" id="L274">        SupportAccount.forgetVisitor();</span>
+<span class="fc" id="L275">        unread = 0;</span>
+<span class="fc" id="L276">        bubble.setBadgeText(null);</span>
+<span class="fc" id="L277">    }</span>
+
+    /// Lets the backend notify this device by push when the team replies:
+    /// call it from `PushCallback.registeredForPush` with the key. It is sent
+    /// once a conversation exists, so registering does not start one.
+    public SupportLauncher registerPush(String deviceKey) {
+<span class="fc" id="L283">        config.pushKey(deviceKey);</span>
+<span class="pc bpc" id="L284" title="5 of 6 branches missed.">        if (chat != null &amp;&amp; chat.isReady() &amp;&amp; deviceKey != null) {</span>
+<span class="nc" id="L285">            chat.getAccount().registerPush(deviceKey);</span>
+        }
+<span class="fc" id="L287">        return this;</span>
+    }
+
+    private String proactiveId;
+    private String proactiveAnswered;
+    private List proactiveRules;
+
+    /// Shows the server's proactive messages (`SupportProactive` on the
+    /// backend) for this form: to a user with no conversation yet, each rule
+    /// once, after its delay, in the reply preview.
+    private void offerProactive(final Form f) {
+<span class="fc" id="L298">        final String server = config.getServer();</span>
+<span class="fc bfc" id="L299" title="All 4 branches covered.">        if (server == null || SupportAccount.hasConversation(server)) {</span>
+<span class="fc" id="L300">            return;</span>
+        }
+<span class="pc bpc" id="L302" title="1 of 2 branches missed.">        if (proactiveRules != null) {</span>
+<span class="nc" id="L303">            scheduleProactive(f);</span>
+<span class="nc" id="L304">            return;</span>
+        }
+<span class="fc" id="L306">        Display.getInstance().scheduleBackgroundTask(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L309">                final List rules = SupportAccount.proactiveRules(server);</span>
+<span class="fc" id="L310">                CN.callSerially(new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="fc" id="L313">                        proactiveRules = rules;</span>
+<span class="pc bpc" id="L314" title="1 of 2 branches missed.">                        if (form == f) { // NOPMD CompareObjectsWithEquals - the same form instance</span>
+<span class="fc" id="L315">                            scheduleProactive(f);</span>
+                        }
+<span class="fc" id="L317">                    }</span>
+                });
+<span class="fc" id="L319">            }</span>
+        });
+<span class="fc" id="L321">    }</span>
+
+    private void scheduleProactive(final Form f) {
+<span class="pc bpc" id="L324" title="1 of 2 branches missed.">        String title = f.getTitle() == null ? &quot;&quot; : f.getTitle();</span>
+<span class="pc bpc" id="L325" title="1 of 2 branches missed.">        for (Object o : proactiveRules) {</span>
+<span class="nc bnc" id="L326" title="All 2 branches missed.">            if (!(o instanceof Map)) {</span>
+<span class="nc" id="L327">                continue;</span>
+            }
+<span class="nc" id="L329">            final Map r = (Map) o;</span>
+<span class="nc" id="L330">            final String id = SupportJson.str(r, &quot;id&quot;);</span>
+<span class="nc" id="L331">            final String text = SupportJson.str(r, &quot;text&quot;);</span>
+<span class="nc" id="L332">            String match = SupportJson.str(r, &quot;form&quot;);</span>
+<span class="nc" id="L333">            final String key = &quot;cn1support.proactive.&quot; + id;</span>
+<span class="nc bnc" id="L334" title="All 8 branches missed.">            if (id == null || text == null || match != null &amp;&amp; title.indexOf(match) &lt; 0</span>
+<span class="nc bnc" id="L335" title="All 2 branches missed.">                    || Preferences.get(key, false)) {</span>
+<span class="nc" id="L336">                continue;</span>
+            }
+<span class="nc" id="L338">            long after = Math.min(3600, Math.max(0, SupportJson.num(r, &quot;after&quot;)));</span>
+<span class="nc" id="L339">            UITimer.timer((int) (after * 1000), false, f, new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="nc bnc" id="L342" title="All 8 branches missed.">                    if (form != f || open || unread &gt; 0 || preview != null // NOPMD CompareObjectsWithEquals</span>
+<span class="nc bnc" id="L343" title="All 2 branches missed.">                            || Preferences.get(key, false)</span>
+<span class="nc bnc" id="L344" title="All 2 branches missed.">                            || SupportAccount.hasConversation(config.getServer())) {</span>
+<span class="nc" id="L345">                        return;</span>
+                    }
+<span class="nc" id="L347">                    Preferences.set(key, true);</span>
+<span class="nc" id="L348">                    proactiveId = id;</span>
+                    // the chat isn't created for it: that would start a
+                    // conversation for every user the message is shown to
+<span class="nc" id="L351">                    proactiveAnswered = id;</span>
+<span class="nc bnc" id="L352" title="All 2 branches missed.">                    if (chat != null) {</span>
+<span class="nc" id="L353">                        chat.getAccount().setProactive(id);</span>
+                    }
+<span class="nc" id="L355">                    SupportAnalytics.proactive(id, &quot;shown&quot;);</span>
+<span class="nc" id="L356">                    showPreview(config.getAppName(), text);</span>
+<span class="nc" id="L357">                    layer.revalidateLater();</span>
+<span class="nc" id="L358">                }</span>
+            });
+<span class="nc" id="L360">        }</span>
+<span class="fc" id="L361">    }</span>
+
+    /// Takes the bubble off its form.
+    public void uninstall() {
+<span class="fc bfc" id="L365" title="All 2 branches covered.">        if (open) {</span>
+<span class="fc" id="L366">            close();</span>
+        }
+<span class="fc" id="L368">        hidePreview();</span>
+<span class="fc bfc" id="L369" title="All 2 branches covered.">        if (layer != null) {</span>
+<span class="fc" id="L370">            layer.removeAll();</span>
+<span class="fc" id="L371">            layer.revalidateLater();</span>
+        }
+<span class="fc" id="L373">        layer = null;</span>
+<span class="fc" id="L374">        form = null;</span>
+<span class="fc" id="L375">    }</span>
+
+    /// The form the bubble is on, or null.
+    Form installedForm() {
+<span class="fc" id="L379">        return form;</span>
+    }
+
+    /// Whether the chat panel is showing.
+    public boolean isOpen() {
+<span class="fc" id="L384">        return open;</span>
+    }
+
+    /// Replies that arrived while the panel was closed.
+    public int getUnreadCount() {
+<span class="fc" id="L389">        return unread;</span>
+    }
+
+    /// The chat, created on first use; null until then.
+    public SupportChat getChat() {
+<span class="fc" id="L394">        return chat;</span>
+    }
+
+    /// Opens the chat panel over the form.
+    public void open() {
+<span class="pc bpc" id="L399" title="2 of 4 branches missed.">        if (open || layer == null) {</span>
+<span class="nc" id="L400">            return;</span>
+        }
+<span class="fc" id="L402">        SupportAnalytics.opened(&quot;launcher&quot;);</span>
+<span class="pc bpc" id="L403" title="1 of 2 branches missed.">        if (proactiveId != null) {</span>
+<span class="nc" id="L404">            SupportAnalytics.proactive(proactiveId, &quot;opened&quot;);</span>
+<span class="nc" id="L405">            proactiveId = null;</span>
+        }
+<span class="fc" id="L407">        open = true;</span>
+<span class="fc" id="L408">        hidePreview();</span>
+<span class="fc" id="L409">        unread = 0;</span>
+<span class="fc" id="L410">        bubble.setBadgeText(null);</span>
+<span class="fc" id="L411">        SupportChat c = chat();</span>
+<span class="fc" id="L412">        panel = new Container(new BorderLayout());</span>
+<span class="fc" id="L413">        panel.add(BorderLayout.CENTER, c);</span>
+<span class="fc" id="L414">        Style ps = panel.getAllStyles();</span>
+<span class="fc" id="L415">        boolean builtIn = SupportUi.use(panel, &quot;SupportPanel&quot;, &quot;Container&quot;);</span>
+<span class="pc bpc" id="L416" title="1 of 2 branches missed.">        if (builtIn) {</span>
+<span class="fc" id="L417">            ps.setBgColor(SupportUi.surface());</span>
+<span class="fc" id="L418">            ps.setBgTransparency(255);</span>
+        }
+<span class="fc" id="L420">        LayeredLayout ll = (LayeredLayout) layer.getLayout();</span>
+<span class="fc" id="L421">        layer.add(panel);</span>
+<span class="pc bpc" id="L422" title="1 of 2 branches missed.">        if (isCompact()) {</span>
+<span class="fc" id="L423">            ll.setInsets(panel, &quot;0 0 0 0&quot;);</span>
+<span class="fc" id="L424">            bubble.setVisible(false);</span>
+        } else {
+<span class="nc bnc" id="L426" title="All 2 branches missed.">            if (builtIn) {</span>
+<span class="nc" id="L427">                ps.setBorder(RoundRectBorder.create().cornerRadius(3).shadowOpacity(90).shadowBlur(4)</span>
+<span class="nc" id="L428">                        .shadowSpread(1f));</span>
+<span class="nc" id="L429">                ps.setPaddingUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="nc" id="L430">                ps.setPadding(0, 0, 0, 0);</span>
+            }
+<span class="nc" id="L432">            panel.setPreferredW(CN.convertToPixels(95));</span>
+<span class="nc" id="L433">            panel.setPreferredH(Math.min(CN.convertToPixels(150),</span>
+<span class="nc" id="L434">                    form.getHeight() - CN.convertToPixels(BUBBLE_MM + GAP_MM * 3)));</span>
+<span class="nc" id="L435">            ll.setInsets(panel, &quot;auto &quot; + GAP_MM + &quot;mm &quot; + (BUBBLE_MM + GAP_MM * 2) + &quot;mm auto&quot;);</span>
+        }
+        // the panel goes under the bubble, which turns into its close button
+<span class="fc" id="L438">        layer.removeComponent(bubble);</span>
+<span class="fc" id="L439">        layer.add(bubble);</span>
+<span class="fc" id="L440">        ll.setInsets(bubble, &quot;auto &quot; + GAP_MM + &quot;mm &quot; + GAP_MM + &quot;mm auto&quot;);</span>
+<span class="fc" id="L441">        styleBubble();</span>
+<span class="fc" id="L442">        c.getChatView().scrollToLatest();</span>
+        // the device's back key closes the panel, not the form; the title
+        // bar is not touched
+<span class="fc" id="L445">        previousBack = form.getBackCommand();</span>
+<span class="fc" id="L446">        Command back = new Command(SupportUi.t(&quot;support.launcher.close&quot;, &quot;Close&quot;)) {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L449">                close();</span>
+<span class="nc" id="L450">            }</span>
+        };
+        // Form.setBackCommand only rebinds the back key; the title bar keeps
+        // whatever button the app put there (Toolbar's NEVER policy does the
+        // same), so closing can hand the key back without guessing a policy
+<span class="fc" id="L455">        form.setBackCommand(back);</span>
+<span class="fc" id="L456">        layer.revalidate();</span>
+<span class="fc" id="L457">    }</span>
+
+    /// Folds the chat back into the bubble; the conversation stays open.
+    public void close() {
+<span class="pc bpc" id="L461" title="1 of 2 branches missed.">        if (!open) {</span>
+<span class="nc" id="L462">            return;</span>
+        }
+<span class="fc" id="L464">        open = false;</span>
+<span class="pc bpc" id="L465" title="2 of 4 branches missed.">        if (panel != null &amp;&amp; layer != null) {</span>
+<span class="fc" id="L466">            panel.removeAll();</span>
+<span class="fc" id="L467">            layer.removeComponent(panel);</span>
+        }
+<span class="fc" id="L469">        panel = null;</span>
+<span class="fc" id="L470">        bubble.setVisible(true);</span>
+<span class="fc" id="L471">        styleBubble();</span>
+<span class="pc bpc" id="L472" title="1 of 2 branches missed.">        if (form != null) {</span>
+<span class="fc" id="L473">            form.setBackCommand(previousBack);</span>
+<span class="fc" id="L474">            previousBack = null;</span>
+        }
+<span class="pc bpc" id="L476" title="1 of 2 branches missed.">        if (layer != null) {</span>
+<span class="fc" id="L477">            layer.revalidate();</span>
+        }
+<span class="fc" id="L479">    }</span>
+
+    /// Ends the conversation's connection and takes the bubble off its form.
+    public void dispose() {
+<span class="fc" id="L483">        stopInstallingGlobally();</span>
+<span class="fc" id="L484">        uninstall();</span>
+<span class="fc bfc" id="L485" title="All 2 branches covered.">        if (chat != null) {</span>
+<span class="fc" id="L486">            chat.getAccount().removeListener(listener);</span>
+<span class="fc" id="L487">            chat.dispose();</span>
+<span class="fc" id="L488">            chat = null;</span>
+        }
+<span class="fc" id="L490">        unread = 0;</span>
+<span class="fc" id="L491">        bubble.setBadgeText(null);</span>
+<span class="fc" id="L492">    }</span>
+
+    private SupportChat chat() {
+<span class="fc bfc" id="L495" title="All 2 branches covered.">        if (chat == null) {</span>
+<span class="fc" id="L496">            chat = SupportChat.createComponent(config);</span>
+<span class="pc bpc" id="L497" title="1 of 2 branches missed.">            if (proactiveAnswered != null) {</span>
+<span class="nc" id="L498">                chat.getAccount().setProactive(proactiveAnswered);</span>
+            }
+<span class="fc" id="L500">            String minimize = SupportUi.t(&quot;support.launcher.minimize&quot;, &quot;Minimize&quot;);</span>
+<span class="fc" id="L501">            chat.addHeaderAction(FontImage.MATERIAL_EXPAND_MORE, minimize, new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L504">                    close();</span>
+<span class="nc" id="L505">                }</span>
+            });
+<span class="fc" id="L507">            chat.getAccount().addListener(listener);</span>
+        }
+<span class="fc" id="L509">        return chat;</span>
+    }
+
+    private boolean isCompact() {
+<span class="fc" id="L513">        Display d = Display.getInstance();</span>
+<span class="pc bpc" id="L514" title="2 of 4 branches missed.">        return !(d.isTablet() || d.isDesktop())</span>
+<span class="pc bnc" id="L515" title="All 2 branches missed.">                || form.getWidth() &lt; CN.convertToPixels(110);</span>
+    }
+
+    void incoming(Participant from, String text) {
+        // before the chat is ready the account is replaying the stored
+        // history, which the user has already seen; counting it would badge
+        // every old reply. A reply that lands inside that first load is shown
+        // in the history when the chat opens.
+<span class="pc bpc" id="L523" title="4 of 10 branches missed.">        if (open || chat == null || !chat.isReady() || text == null || text.length() == 0) {</span>
+<span class="fc" id="L524">            return;</span>
+        }
+<span class="fc" id="L526">        unread++;</span>
+<span class="pc bpc" id="L527" title="1 of 2 branches missed.">        bubble.setBadgeText(unread &gt; 9 ? &quot;9+&quot; : String.valueOf(unread));</span>
+<span class="pc bpc" id="L528" title="1 of 2 branches missed.">        showPreview(from == null ? config.getAppName() : from.getDisplayName(), text);</span>
+<span class="pc bpc" id="L529" title="1 of 2 branches missed.">        if (layer != null) {</span>
+<span class="fc" id="L530">            layer.revalidateLater();</span>
+        }
+<span class="fc" id="L532">    }</span>
+
+    private void showPreview(String from, String text) {
+<span class="pc bpc" id="L535" title="1 of 2 branches missed.">        if (layer == null) {</span>
+<span class="nc" id="L536">            return;</span>
+        }
+<span class="fc" id="L538">        hidePreview();</span>
+<span class="fc" id="L539">        preview = new Container(BoxLayout.y());</span>
+<span class="pc bpc" id="L540" title="1 of 2 branches missed.">        if (SupportUi.use(preview, &quot;SupportPreview&quot;, &quot;Container&quot;)) {</span>
+<span class="fc" id="L541">            Style s = preview.getAllStyles();</span>
+<span class="fc" id="L542">            s.setBgColor(SupportUi.surface());</span>
+<span class="fc" id="L543">            s.setBgTransparency(255);</span>
+<span class="fc" id="L544">            s.setBorder(RoundRectBorder.create().cornerRadius(2.5f).shadowOpacity(70).shadowBlur(3)</span>
+<span class="fc" id="L545">                    .shadowSpread(1f));</span>
+<span class="fc" id="L546">            s.setPaddingUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="fc" id="L547">            s.setPadding(2, 2, 3, 3);</span>
+        }
+<span class="fc" id="L549">        Label name = new Label(from);</span>
+<span class="fc" id="L550">        name.getAllStyles().setFgColor(SupportUi.muted());</span>
+<span class="fc" id="L551">        name.getAllStyles().setFont(Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_BOLD,</span>
+                Font.SIZE_SMALL));
+<span class="fc" id="L553">        preview.add(name);</span>
+        // the layer has no width before the form's first layout; fall back to
+        // the display so a reply arriving right after install still wraps
+<span class="pc bpc" id="L556" title="1 of 2 branches missed.">        int avail = layer.getWidth() &gt; 0 ? layer.getWidth() : Display.getInstance().getDisplayWidth();</span>
+<span class="fc" id="L557">        int width = Math.max(CN.convertToPixels(30), Math.min(CN.convertToPixels(70),</span>
+<span class="fc" id="L558">                avail - CN.convertToPixels(BUBBLE_MM + GAP_MM * 4)));</span>
+<span class="fc" id="L559">        Font f = Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL);</span>
+        // wrapped here rather than by a SpanLabel, whose height a layered
+        // layout cannot know before it has a width
+<span class="fc bfc" id="L562" title="All 2 branches covered.">        for (String line : wrap(text, f, width - CN.convertToPixels(8), 3)) {</span>
+<span class="fc" id="L563">            Label l = new Label(line);</span>
+<span class="fc" id="L564">            l.getAllStyles().setFgColor(SupportUi.ink());</span>
+<span class="fc" id="L565">            l.getAllStyles().setFont(f);</span>
+<span class="fc" id="L566">            l.getAllStyles().setPadding(0, 0, 0, 0);</span>
+<span class="fc" id="L567">            preview.add(l);</span>
+<span class="fc" id="L568">        }</span>
+        // a lead button makes the whole card one tap target; a listener on the
+        // container never fires, because the labels inside take the event
+<span class="fc" id="L571">        Button tap = new Button();</span>
+<span class="fc" id="L572">        tap.setUIID(&quot;Container&quot;);</span>
+<span class="fc" id="L573">        tap.setAccessibilityText(SupportUi.t(&quot;support.launcher.openChat&quot;, &quot;Open chat&quot;));</span>
+<span class="fc" id="L574">        tap.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L577">                open();</span>
+<span class="nc" id="L578">            }</span>
+        });
+<span class="fc" id="L580">        tap.setHidden(true);</span>
+<span class="fc" id="L581">        preview.add(tap);</span>
+<span class="fc" id="L582">        preview.setLeadComponent(tap);</span>
+<span class="fc" id="L583">        preview.setPreferredW(width);</span>
+<span class="fc" id="L584">        layer.add(preview);</span>
+<span class="fc" id="L585">        ((LayeredLayout) layer.getLayout()).setInsets(preview, &quot;auto &quot; + (BUBBLE_MM + GAP_MM * 2)</span>
+                + &quot;mm &quot; + GAP_MM + &quot;mm auto&quot;);
+<span class="fc" id="L587">        previewTimer = UITimer.timer(8000, false, form, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L590">                hidePreview();</span>
+<span class="nc" id="L591">            }</span>
+        });
+<span class="fc" id="L593">    }</span>
+
+    /// Up to `maxLines` lines of `text` no wider than `width`, the last one
+    /// ending in an ellipsis when the text does not fit.
+    static List&lt;String&gt; wrap(String text, Font f, int width, int maxLines) {
+<span class="fc" id="L598">        List&lt;String&gt; out = new java.util.ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L599">        String rest = text.replace('\n', ' ').trim();</span>
+<span class="pc bpc" id="L600" title="1 of 4 branches missed.">        while (rest.length() &gt; 0 &amp;&amp; out.size() &lt; maxLines) {</span>
+<span class="fc" id="L601">            int end = rest.length();</span>
+<span class="pc bpc" id="L602" title="1 of 4 branches missed.">            while (end &gt; 1 &amp;&amp; f.stringWidth(rest.substring(0, end)) &gt; width) {</span>
+<span class="fc" id="L603">                int space = rest.lastIndexOf(' ', end - 1);</span>
+<span class="pc bpc" id="L604" title="1 of 2 branches missed.">                end = space &gt; 0 ? space : end - 1;</span>
+<span class="fc" id="L605">            }</span>
+<span class="fc" id="L606">            String line = rest.substring(0, end).trim();</span>
+<span class="fc" id="L607">            rest = rest.substring(end).trim();</span>
+<span class="pc bpc" id="L608" title="1 of 4 branches missed.">            if (out.size() == maxLines - 1 &amp;&amp; rest.length() &gt; 0) {</span>
+<span class="pc bpc" id="L609" title="1 of 4 branches missed.">                while (line.length() &gt; 1 &amp;&amp; f.stringWidth(line + &quot;...&quot;) &gt; width) {</span>
+<span class="fc" id="L610">                    line = line.substring(0, line.length() - 1);</span>
+                }
+<span class="fc" id="L612">                line = line + &quot;...&quot;;</span>
+<span class="fc" id="L613">                rest = &quot;&quot;;</span>
+            }
+<span class="fc" id="L615">            out.add(line);</span>
+<span class="fc" id="L616">        }</span>
+<span class="fc" id="L617">        return out;</span>
+    }
+
+    private void hidePreview() {
+<span class="fc bfc" id="L621" title="All 2 branches covered.">        if (previewTimer != null) {</span>
+<span class="fc" id="L622">            previewTimer.cancel();</span>
+<span class="fc" id="L623">            previewTimer = null;</span>
+        }
+<span class="pc bpc" id="L625" title="1 of 4 branches missed.">        if (preview != null &amp;&amp; preview.getParent() != null) {</span>
+<span class="fc" id="L626">            Container p = preview.getParent();</span>
+<span class="fc" id="L627">            p.removeComponent(preview);</span>
+<span class="fc" id="L628">            p.revalidateLater();</span>
+        }
+<span class="fc" id="L630">        preview = null;</span>
+<span class="fc" id="L631">    }</span>
+
+    private void styleBubble() {
+        // an explicit colour wins over the theme
+<span class="pc bpc" id="L635" title="3 of 4 branches missed.">        if (SupportUi.use(bubble, &quot;SupportLauncherBubble&quot;, &quot;Button&quot;) || color != -1) {</span>
+<span class="fc" id="L636">            Style s = bubble.getAllStyles();</span>
+<span class="pc bpc" id="L637" title="1 of 2 branches missed.">            s.setBorder(RoundBorder.create().color(color != -1 ? color : SupportUi.brand()).shadowOpacity(80)</span>
+<span class="fc" id="L638">                    .shadowBlur(3).shadowSpread(1, true));</span>
+<span class="fc" id="L639">            s.setBgTransparency(0);</span>
+<span class="fc" id="L640">            s.setFgColor(0xffffff);</span>
+<span class="fc" id="L641">            s.setPaddingUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="fc" id="L642">            s.setPadding(3, 3, 3, 3);</span>
+<span class="fc" id="L643">            s.setMargin(0, 0, 0, 0);</span>
+        }
+<span class="fc bfc" id="L645" title="All 2 branches covered.">        FontImage.setMaterialIcon(bubble, open ? FontImage.MATERIAL_CLOSE : FontImage.MATERIAL_CHAT, 5);</span>
+<span class="fc bfc" id="L646" title="All 2 branches covered.">        bubble.setAccessibilityText(open ? SupportUi.t(&quot;support.launcher.closeSupport&quot;, &quot;Close the support chat&quot;)</span>
+<span class="fc" id="L647">                : SupportUi.t(&quot;support.launcher.openSupport&quot;, &quot;Open the support chat&quot;));</span>
+<span class="fc" id="L648">        bubble.setPreferredW(CN.convertToPixels(BUBBLE_MM));</span>
+<span class="fc" id="L649">        bubble.setPreferredH(CN.convertToPixels(BUBBLE_MM));</span>
+<span class="fc" id="L650">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

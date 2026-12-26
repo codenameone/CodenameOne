@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BluetoothLink.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.io.link</a> &gt; <span class="el_source">BluetoothLink.java</span></div><h1>BluetoothLink.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.io.link;
+
+import com.codename1.bluetooth.Bluetooth;
+import com.codename1.bluetooth.BluetoothUuid;
+import com.codename1.bluetooth.classic.RfcommConnection;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.AsyncResult;
+import java.io.IOException;
+import java.util.concurrent.atomic.AtomicReference;
+
+/// A Bluetooth Classic serial (SPP) connection, over
+/// [com.codename1.bluetooth.classic.BluetoothClassic]: the usual way to reach
+/// a portable receipt printer or a Bluetooth barcode scanner in serial mode.
+///
+/// Pair the device first, in the system settings or with
+/// `BluetoothClassic.createBond`, and keep its address. Needs a port with
+/// Bluetooth Classic, which today means Android.
+///
+/// ```java
+/// EscPosPrinter printer = new EscPosPrinter(new BluetoothLink(&quot;00:11:22:33:44:55&quot;));
+/// ```
+public class BluetoothLink extends StreamLink {
+    private final String address;
+    private final BluetoothUuid service;
+<span class="nc" id="L47">    private boolean secure = true;</span>
+<span class="nc" id="L48">    private int connectTimeout = 15000;</span>
+    private RfcommConnection connection;
+
+    /// A link to the serial port profile of a paired device.
+    ///
+    /// #### Parameters
+    ///
+    /// - `address`: the device's Bluetooth address
+    public BluetoothLink(String address) {
+<span class="nc" id="L57">        this(address, BluetoothUuid.SPP);</span>
+<span class="nc" id="L58">    }</span>
+
+    /// A link to a specific RFCOMM service of a paired device.
+    ///
+    /// #### Parameters
+    ///
+    /// - `address`: the device's Bluetooth address
+    ///
+    /// - `service`: the service UUID
+<span class="nc" id="L67">    public BluetoothLink(String address, BluetoothUuid service) {</span>
+<span class="nc" id="L68">        this.address = address;</span>
+<span class="nc" id="L69">        this.service = service;</span>
+<span class="nc" id="L70">    }</span>
+
+    /// Whether to ask for an authenticated, encrypted link. Defaults to true;
+    /// some cheap printers only accept an insecure one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `secure`: false for an insecure RFCOMM link
+    public void setSecure(boolean secure) {
+<span class="nc" id="L79">        this.secure = secure;</span>
+<span class="nc" id="L80">    }</span>
+
+    /// How long [#open()] waits for the connection. Defaults to fifteen
+    /// seconds, since a Bluetooth connect includes a service lookup.
+    ///
+    /// #### Parameters
+    ///
+    /// - `connectTimeout`: the limit in milliseconds
+    public void setConnectTimeout(int connectTimeout) {
+<span class="nc" id="L89">        this.connectTimeout = connectTimeout;</span>
+<span class="nc" id="L90">    }</span>
+
+    @Override
+    public void open() throws IOException {
+<span class="nc" id="L94">        checkNotEdt();</span>
+<span class="nc bnc" id="L95" title="All 2 branches missed.">        if (isOpen()) {</span>
+<span class="nc" id="L96">            return;</span>
+        }
+<span class="nc" id="L98">        Bluetooth bt = Bluetooth.getInstance();</span>
+<span class="nc bnc" id="L99" title="All 2 branches missed.">        if (!bt.isSupported()) {</span>
+<span class="nc" id="L100">            throw new IOException(&quot;This platform has no Bluetooth&quot;);</span>
+        }
+<span class="nc" id="L102">        AtomicReference&lt;Object&gt; result = new AtomicReference&lt;Object&gt;();</span>
+<span class="nc" id="L103">        AsyncResource&lt;RfcommConnection&gt; pending = bt.getClassic().connect(address, service, secure);</span>
+<span class="nc" id="L104">        pending.onResult(new Answer(result));</span>
+<span class="nc" id="L105">        long end = System.currentTimeMillis() + connectTimeout;</span>
+<span class="nc bnc" id="L106" title="All 4 branches missed.">        while (result.get() == null &amp;&amp; System.currentTimeMillis() &lt; end) {</span>
+<span class="nc" id="L107">            pause(10);</span>
+        }
+<span class="nc" id="L109">        Object r = result.getAndSet(Answer.LATE);</span>
+<span class="nc bnc" id="L110" title="All 2 branches missed.">        if (r instanceof RfcommConnection) {</span>
+<span class="nc" id="L111">            connection = (RfcommConnection) r;</span>
+<span class="nc" id="L112">            setStreams(connection.getInputStream(), connection.getOutputStream());</span>
+<span class="nc" id="L113">            return;</span>
+        }
+<span class="nc bnc" id="L115" title="All 2 branches missed.">        if (r instanceof Throwable) {</span>
+<span class="nc" id="L116">            throw new IOException(&quot;Cannot reach &quot; + address + &quot;: &quot; + ((Throwable) r).getMessage());</span>
+        }
+<span class="nc" id="L118">        throw new IOException(&quot;Timed out connecting to &quot; + address);</span>
+    }
+
+    @Override
+    public void close() {
+<span class="nc" id="L123">        super.close();</span>
+<span class="nc" id="L124">        RfcommConnection c = connection;</span>
+<span class="nc" id="L125">        connection = null;</span>
+<span class="nc bnc" id="L126" title="All 2 branches missed.">        if (c != null) {</span>
+            try {
+<span class="nc" id="L128">                c.close();</span>
+<span class="nc" id="L129">            } catch (IOException e) {</span>
+                // closing anyway
+<span class="nc" id="L131">            }</span>
+        }
+<span class="nc" id="L133">    }</span>
+
+    /// Hands the connect result to the waiting thread, and closes a
+    /// connection that arrives after [#open()] gave up.
+    private static final class Answer implements AsyncResult&lt;RfcommConnection&gt; {
+<span class="nc" id="L138">        static final Object LATE = new Object();</span>
+        private final AtomicReference&lt;Object&gt; result;
+
+<span class="nc" id="L141">        Answer(AtomicReference&lt;Object&gt; result) {</span>
+<span class="nc" id="L142">            this.result = result;</span>
+<span class="nc" id="L143">        }</span>
+
+        @Override
+        public void onReady(RfcommConnection value, Throwable error) {
+<span class="nc bnc" id="L147" title="All 2 branches missed.">            Object answer = error != null ? error : value;</span>
+<span class="nc bnc" id="L148" title="All 2 branches missed.">            if (answer == null) {</span>
+<span class="nc" id="L149">                answer = new IOException(&quot;No connection&quot;);</span>
+            }
+<span class="nc bnc" id="L151" title="All 4 branches missed.">            if (!result.compareAndSet(null, answer) &amp;&amp; value != null) {</span>
+                try {
+<span class="nc" id="L153">                    value.close();</span>
+<span class="nc" id="L154">                } catch (IOException e) {</span>
+                    // late connection, discarded
+<span class="nc" id="L156">                }</span>
+            }
+<span class="nc" id="L158">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

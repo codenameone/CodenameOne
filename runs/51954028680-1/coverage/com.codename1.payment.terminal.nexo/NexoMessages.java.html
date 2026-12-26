@@ -1,0 +1,367 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>NexoMessages.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.nexo</a> &gt; <span class="el_source">NexoMessages.java</span></div><h1>NexoMessages.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.nexo;
+
+import java.util.Calendar;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TimeZone;
+import com.codename1.io.JSONWriter;
+
+/// Builds nexo Retailer requests.
+///
+/// A message is a tree of `Map&lt;String, Object&gt;` nodes whose values are
+/// strings, nested nodes, or lists of nodes, which is the shape of the JSON
+/// dialect. [#toJson(Map)] renders it as JSON with every value a string;
+/// [#toXml(Map, String[])] renders it in the XML dialect, where a string is an
+/// attribute unless its key is named as a text element.
+///
+/// The JSON fragment builders (`jsonHeader` and friends) render the subset
+/// with numeric amounts that Adyen's Terminal API expects.
+public final class NexoMessages {
+    private static int serviceCounter;
+
+    private NexoMessages() {
+    }
+
+    /// A new, ordered message node.
+    ///
+    /// #### Returns
+    ///
+    /// an empty node that keeps insertion order
+    public static Map&lt;String, Object&gt; node() {
+<span class="fc" id="L55">        return new LinkedHashMap&lt;String, Object&gt;();</span>
+    }
+
+    /// A complete `SaleToPOIRequest` tree: the message header followed by
+    /// one request body.
+    ///
+    /// #### Parameters
+    ///
+    /// - `protocolVersion`: such as &quot;3.1&quot;, or null to leave it out
+    ///
+    /// - `category`: the message category, such as Payment or Abort
+    ///
+    /// - `saleId`: this POS's SaleID, or null when the dialect has none
+    ///
+    /// - `serviceId`: the ServiceID of this message
+    ///
+    /// - `poiId`: the terminal's POIID, or null to leave it out
+    ///
+    /// - `bodyName`: such as PaymentRequest
+    ///
+    /// - `body`: the request body
+    ///
+    /// #### Returns
+    ///
+    /// the root node, holding one `SaleToPOIRequest` entry
+    public static Map&lt;String, Object&gt; request(String protocolVersion, String category, String saleId,
+            String serviceId, String poiId, String bodyName, Map&lt;String, Object&gt; body) {
+<span class="fc" id="L82">        Map&lt;String, Object&gt; header = node();</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">        if (protocolVersion != null) {</span>
+<span class="fc" id="L84">            header.put(&quot;ProtocolVersion&quot;, protocolVersion);</span>
+        }
+<span class="fc" id="L86">        header.put(&quot;MessageClass&quot;, &quot;Service&quot;);</span>
+<span class="fc" id="L87">        header.put(&quot;MessageCategory&quot;, category);</span>
+<span class="fc" id="L88">        header.put(&quot;MessageType&quot;, &quot;Request&quot;);</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        if (saleId != null) {</span>
+<span class="fc" id="L90">            header.put(&quot;SaleID&quot;, saleId);</span>
+        }
+<span class="fc" id="L92">        header.put(&quot;ServiceID&quot;, serviceId);</span>
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">        if (poiId != null) {</span>
+<span class="fc" id="L94">            header.put(&quot;POIID&quot;, poiId);</span>
+        }
+<span class="fc" id="L96">        Map&lt;String, Object&gt; msg = node();</span>
+<span class="fc" id="L97">        msg.put(&quot;MessageHeader&quot;, header);</span>
+<span class="fc" id="L98">        msg.put(bodyName, body);</span>
+<span class="fc" id="L99">        Map&lt;String, Object&gt; root = node();</span>
+<span class="fc" id="L100">        root.put(&quot;SaleToPOIRequest&quot;, msg);</span>
+<span class="fc" id="L101">        return root;</span>
+    }
+
+    /// Renders a message tree as JSON, every leaf a string.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tree`: the message
+    ///
+    /// #### Returns
+    ///
+    /// the JSON text
+    public static String toJson(Map&lt;String, Object&gt; tree) {
+<span class="fc" id="L114">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L115">        appendJson(b, tree);</span>
+<span class="fc" id="L116">        return b.toString();</span>
+    }
+
+    private static void appendJson(StringBuilder b, Object value) {
+<span class="fc bfc" id="L120" title="All 2 branches covered.">        if (value instanceof Map) {</span>
+<span class="fc" id="L121">            b.append('{');</span>
+<span class="fc" id="L122">            boolean first = true;</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">            for (Map.Entry&lt;?, ?&gt; e : ((Map&lt;?, ?&gt;) value).entrySet()) {</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">                if (!first) {</span>
+<span class="fc" id="L125">                    b.append(',');</span>
+                }
+<span class="fc" id="L127">                first = false;</span>
+<span class="fc" id="L128">                b.append(JSONWriter.toJson(String.valueOf(e.getKey()))).append(':');</span>
+<span class="fc" id="L129">                appendJson(b, e.getValue());</span>
+<span class="fc" id="L130">            }</span>
+<span class="fc" id="L131">            b.append('}');</span>
+<span class="pc bpc" id="L132" title="1 of 2 branches missed.">        } else if (value instanceof List) {</span>
+<span class="nc" id="L133">            b.append('[');</span>
+<span class="nc" id="L134">            boolean first = true;</span>
+<span class="nc bnc" id="L135" title="All 2 branches missed.">            for (Object o : (List&lt;?&gt;) value) {</span>
+<span class="nc bnc" id="L136" title="All 2 branches missed.">                if (!first) {</span>
+<span class="nc" id="L137">                    b.append(',');</span>
+                }
+<span class="nc" id="L139">                first = false;</span>
+<span class="nc" id="L140">                appendJson(b, o);</span>
+<span class="nc" id="L141">            }</span>
+<span class="nc" id="L142">            b.append(']');</span>
+<span class="nc" id="L143">        } else {</span>
+<span class="fc" id="L144">            b.append(JSONWriter.toJson(String.valueOf(value)));</span>
+        }
+<span class="fc" id="L146">    }</span>
+
+    /// Renders a message tree as XML. The tree's single root entry becomes
+    /// the document element; a string value becomes an attribute, unless its
+    /// key is listed in `textElements`, which become child elements holding
+    /// the text (`AbortReason`, `DateTime`).
+    ///
+    /// #### Parameters
+    ///
+    /// - `tree`: the message, as built by [#request(String, String, String, String, String, String, Map)]
+    ///
+    /// - `textElements`: keys rendered as text elements rather than attributes
+    ///
+    /// #### Returns
+    ///
+    /// the XML text, with an XML declaration
+    public static String toXml(Map&lt;String, Object&gt; tree, String[] textElements) {
+<span class="fc" id="L163">        StringBuilder b = new StringBuilder(&quot;&lt;?xml version=\&quot;1.0\&quot; encoding=\&quot;UTF-8\&quot;?&gt;&quot;);</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">        for (Map.Entry&lt;String, Object&gt; e : tree.entrySet()) {</span>
+<span class="fc" id="L165">            appendXml(b, e.getKey(), e.getValue(), textElements);</span>
+<span class="fc" id="L166">        }</span>
+<span class="fc" id="L167">        return b.toString();</span>
+    }
+
+    private static boolean isText(String key, String[] textElements) {
+<span class="fc bfc" id="L171" title="All 2 branches covered.">        for (String t : textElements) {</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">            if (t.equals(key)) {</span>
+<span class="fc" id="L173">                return true;</span>
+            }
+        }
+<span class="fc" id="L176">        return false;</span>
+    }
+
+    private static void appendXml(StringBuilder b, String name, Object value, String[] textElements) {
+<span class="pc bpc" id="L180" title="1 of 2 branches missed.">        if (value instanceof List) {</span>
+<span class="nc bnc" id="L181" title="All 2 branches missed.">            for (Object o : (List&lt;?&gt;) value) {</span>
+<span class="nc" id="L182">                appendXml(b, name, o, textElements);</span>
+<span class="nc" id="L183">            }</span>
+<span class="nc" id="L184">            return;</span>
+        }
+<span class="fc" id="L186">        b.append('&lt;').append(name);</span>
+<span class="fc bfc" id="L187" title="All 2 branches covered.">        if (!(value instanceof Map)) {</span>
+<span class="fc" id="L188">            b.append('&gt;').append(escapeXml(String.valueOf(value))).append(&quot;&lt;/&quot;).append(name).append('&gt;');</span>
+<span class="fc" id="L189">            return;</span>
+        }
+<span class="fc" id="L191">        Map&lt;?, ?&gt; node = (Map&lt;?, ?&gt;) value;</span>
+<span class="fc" id="L192">        boolean children = false;</span>
+<span class="fc bfc" id="L193" title="All 2 branches covered.">        for (Map.Entry&lt;?, ?&gt; e : node.entrySet()) {</span>
+<span class="fc" id="L194">            String key = String.valueOf(e.getKey());</span>
+<span class="fc bfc" id="L195" title="All 4 branches covered.">            if (e.getValue() instanceof String &amp;&amp; !isText(key, textElements)) {</span>
+<span class="fc" id="L196">                b.append(' ').append(key).append(&quot;=\&quot;&quot;).append(escapeXml((String) e.getValue())).append('&quot;');</span>
+            } else {
+<span class="fc" id="L198">                children = true;</span>
+            }
+<span class="fc" id="L200">        }</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">        if (!children) {</span>
+<span class="fc" id="L202">            b.append(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L203">            return;</span>
+        }
+<span class="fc" id="L205">        b.append('&gt;');</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">        for (Map.Entry&lt;?, ?&gt; e : node.entrySet()) {</span>
+<span class="fc" id="L207">            String key = String.valueOf(e.getKey());</span>
+<span class="fc bfc" id="L208" title="All 4 branches covered.">            if (!(e.getValue() instanceof String) || isText(key, textElements)) {</span>
+<span class="fc" id="L209">                appendXml(b, key, e.getValue(), textElements);</span>
+            }
+<span class="fc" id="L211">        }</span>
+<span class="fc" id="L212">        b.append(&quot;&lt;/&quot;).append(name).append('&gt;');</span>
+<span class="fc" id="L213">    }</span>
+
+    private static String escapeXml(String s) {
+<span class="fc" id="L216">        StringBuilder b = new StringBuilder(s.length());</span>
+<span class="fc bfc" id="L217" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L218">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L219" title="4 of 5 branches missed.">            switch (c) {</span>
+                case '&lt;':
+<span class="nc" id="L221">                    b.append(&quot;&amp;lt;&quot;);</span>
+<span class="nc" id="L222">                    break;</span>
+                case '&gt;':
+<span class="nc" id="L224">                    b.append(&quot;&amp;gt;&quot;);</span>
+<span class="nc" id="L225">                    break;</span>
+                case '&amp;':
+<span class="nc" id="L227">                    b.append(&quot;&amp;amp;&quot;);</span>
+<span class="nc" id="L228">                    break;</span>
+                case '&quot;':
+<span class="nc" id="L230">                    b.append(&quot;&amp;quot;&quot;);</span>
+<span class="nc" id="L231">                    break;</span>
+                default:
+<span class="fc" id="L233">                    b.append(c);</span>
+            }
+        }
+<span class="fc" id="L236">        return b.toString();</span>
+    }
+
+    /// A JSON `MessageHeader` member, as Adyen's Terminal API expects it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `protocolVersion`: such as &quot;3.0&quot;
+    ///
+    /// - `category`: the message category
+    ///
+    /// - `saleId`: this POS's SaleID
+    ///
+    /// - `serviceId`: the ServiceID of this message
+    ///
+    /// - `poiId`: the terminal's POIID
+    ///
+    /// #### Returns
+    ///
+    /// `&quot;MessageHeader&quot;:{...}`
+    public static String jsonHeader(String protocolVersion, String category, String saleId, String serviceId,
+            String poiId) {
+<span class="fc" id="L258">        return &quot;\&quot;MessageHeader\&quot;:{\&quot;ProtocolVersion\&quot;:&quot; + JSONWriter.toJson(protocolVersion) + &quot;,\&quot;MessageClass\&quot;:\&quot;Service\&quot;,&quot;</span>
+<span class="fc" id="L259">                + &quot;\&quot;MessageCategory\&quot;:&quot; + JSONWriter.toJson(category) + &quot;,\&quot;MessageType\&quot;:\&quot;Request\&quot;,&quot;</span>
+<span class="fc" id="L260">                + &quot;\&quot;SaleID\&quot;:&quot; + JSONWriter.toJson(saleId) + &quot;,\&quot;ServiceID\&quot;:&quot; + JSONWriter.toJson(serviceId)</span>
+<span class="fc" id="L261">                + &quot;,\&quot;POIID\&quot;:&quot; + JSONWriter.toJson(poiId) + &quot;}&quot;;</span>
+    }
+
+    /// A JSON `SaleData` member stamped with the current time.
+    ///
+    /// #### Parameters
+    ///
+    /// - `reference`: the SaleTransactionID
+    ///
+    /// - `acquirerData`: the SaleToAcquirerData, or &quot;&quot; for none
+    ///
+    /// #### Returns
+    ///
+    /// `&quot;SaleData&quot;:{...}`
+    public static String jsonSaleData(String reference, String acquirerData) {
+<span class="fc" id="L276">        return &quot;\&quot;SaleData\&quot;:{\&quot;SaleTransactionID\&quot;:{\&quot;TransactionID\&quot;:&quot; + JSONWriter.toJson(reference)</span>
+<span class="fc" id="L277">                + &quot;,\&quot;TimeStamp\&quot;:&quot; + JSONWriter.toJson(timestamp()) + &quot;}&quot;</span>
+<span class="fc bfc" id="L278" title="All 2 branches covered.">                + (acquirerData.length() &gt; 0 ? &quot;,\&quot;SaleToAcquirerData\&quot;:&quot; + JSONWriter.toJson(acquirerData) : &quot;&quot;)</span>
+                + &quot;}&quot;;
+    }
+
+    /// A JSON `OriginalPOITransaction` member naming a transaction to
+    /// reverse.
+    ///
+    /// #### Parameters
+    ///
+    /// - `saleId`: this POS's SaleID
+    ///
+    /// - `poiId`: the terminal's POIID
+    ///
+    /// - `transactionId`: the POITransactionID's TransactionID
+    ///
+    /// - `timeStamp`: the POITransactionID's TimeStamp
+    ///
+    /// #### Returns
+    ///
+    /// `&quot;OriginalPOITransaction&quot;:{...}`
+    public static String jsonOriginalTransaction(String saleId, String poiId, String transactionId,
+            String timeStamp) {
+<span class="fc" id="L300">        return &quot;\&quot;OriginalPOITransaction\&quot;:{\&quot;SaleID\&quot;:&quot; + JSONWriter.toJson(saleId) + &quot;,\&quot;POIID\&quot;:&quot; + JSONWriter.toJson(poiId)</span>
+<span class="fc" id="L301">                + &quot;,\&quot;POITransactionID\&quot;:{\&quot;TransactionID\&quot;:&quot; + JSONWriter.toJson(transactionId)</span>
+<span class="fc" id="L302">                + &quot;,\&quot;TimeStamp\&quot;:&quot; + JSONWriter.toJson(timeStamp) + &quot;}}&quot;;</span>
+    }
+
+    /// A JSON `MessageReference` member pointing at an earlier request.
+    ///
+    /// #### Parameters
+    ///
+    /// - `category`: the earlier request's category
+    ///
+    /// - `saleId`: this POS's SaleID
+    ///
+    /// - `serviceId`: the earlier request's ServiceID
+    ///
+    /// #### Returns
+    ///
+    /// `&quot;MessageReference&quot;:{...}`
+    public static String jsonMessageReference(String category, String saleId, String serviceId) {
+<span class="fc" id="L319">        return &quot;\&quot;MessageReference\&quot;:{\&quot;MessageCategory\&quot;:&quot; + JSONWriter.toJson(category) + &quot;,\&quot;SaleID\&quot;:&quot; + JSONWriter.toJson(saleId)</span>
+<span class="fc" id="L320">                + &quot;,\&quot;ServiceID\&quot;:&quot; + JSONWriter.toJson(serviceId) + &quot;}&quot;;</span>
+    }
+
+
+
+
+
+    /// A ServiceID: at most ten characters and unique per sale within a
+    /// day. The low digits of the clock plus a counter satisfy both.
+    ///
+    /// #### Returns
+    ///
+    /// a new ServiceID
+    public static String nextServiceId() {
+<span class="fc" id="L334">        serviceCounter = (serviceCounter + 1) % 100;</span>
+<span class="fc" id="L335">        long t = (System.currentTimeMillis() / 10) % 100000000L;</span>
+<span class="fc" id="L336">        String c = Integer.toString(serviceCounter);</span>
+<span class="fc bfc" id="L337" title="All 2 branches covered.">        return t + (c.length() &lt; 2 ? &quot;0&quot; + c : c);</span>
+    }
+
+    /// The current time in ISO 8601, UTC, which nexo accepts for every
+    /// TimeStamp.
+    ///
+    /// #### Returns
+    ///
+    /// such as 2026-01-08T14:19:03.530Z
+    public static String timestamp() {
+<span class="fc" id="L347">        Calendar cal = Calendar.getInstance(TimeZone.getTimeZone(&quot;UTC&quot;));</span>
+<span class="fc" id="L348">        cal.setTime(new Date());</span>
+<span class="fc" id="L349">        return cal.get(Calendar.YEAR) + &quot;-&quot; + pad(cal.get(Calendar.MONTH) + 1, 2)</span>
+<span class="fc" id="L350">                + &quot;-&quot; + pad(cal.get(Calendar.DAY_OF_MONTH), 2)</span>
+<span class="fc" id="L351">                + &quot;T&quot; + pad(cal.get(Calendar.HOUR_OF_DAY), 2)</span>
+<span class="fc" id="L352">                + &quot;:&quot; + pad(cal.get(Calendar.MINUTE), 2)</span>
+<span class="fc" id="L353">                + &quot;:&quot; + pad(cal.get(Calendar.SECOND), 2)</span>
+<span class="fc" id="L354">                + &quot;.&quot; + pad(cal.get(Calendar.MILLISECOND), 3) + &quot;Z&quot;;</span>
+    }
+
+    private static String pad(int v, int width) {
+<span class="fc" id="L358">        String s = Integer.toString(v);</span>
+<span class="fc bfc" id="L359" title="All 2 branches covered.">        while (s.length() &lt; width) {</span>
+<span class="fc" id="L360">            s = &quot;0&quot; + s;</span>
+        }
+<span class="fc" id="L362">        return s;</span>
+    }
+
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

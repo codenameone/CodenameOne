@@ -1,0 +1,417 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EditSession.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai.edit</a> &gt; <span class="el_source">EditSession.java</span></div><h1>EditSession.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai.edit;
+
+import com.codename1.ai.ImageGenerator;
+import com.codename1.ai.Tool;
+import com.codename1.ai.ToolHandler;
+import com.codename1.art.ArtDocument;
+import com.codename1.art.ArtModel;
+import com.codename1.art.ArtNode;
+import com.codename1.art.GroupNode;
+import com.codename1.art.RasterNode;
+import com.codename1.art.TextNode;
+import com.codename1.art.effects.Effect;
+import com.codename1.ui.Display;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.SuccessCallback;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// A photo, design or video being edited, and the operations that can edit it.
+///
+/// The document is an `ArtDocument` held by an `ArtModel`, so every edit is undoable and an
+/// `ArtView` or `ArtEditor` shows it live. Video clips are `RasterNode`s carrying timing
+/// (`VideoClips`), exported by `VideoExporter`.
+///
+/// ```java
+/// Image photo = Image.createImage(480, 320, 0xff3366cc);
+/// EditSession session = EditSession.forImage(photo);
+/// session.runScript(&quot;adjust brightness=0.1\nfilter name=warm&quot;);
+/// EditAgent.create(LlmClient.system()).edit(session, &quot;make it look like film&quot;);
+/// ```
+///
+/// The operations are those of `EditOperations.standard()`; add your own with
+/// `addOperation` and both the agent and scripts can use them.
+public final class EditSession {
+    private final ArtModel model;
+<span class="fc" id="L60">    private final List&lt;EditOperation&gt; operations = new ArrayList&lt;EditOperation&gt;();</span>
+    private ImageGenerator imageGenerator;
+
+    /// Edits the document of `model`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `model`: the document with its undo history
+<span class="fc" id="L68">    public EditSession(ArtModel model) {</span>
+<span class="pc bpc" id="L69" title="1 of 2 branches missed.">        if (model == null) {</span>
+<span class="nc" id="L70">            throw new IllegalArgumentException(&quot;model is required&quot;);</span>
+        }
+<span class="fc" id="L72">        this.model = model;</span>
+<span class="fc" id="L73">        operations.addAll(EditOperations.standard());</span>
+<span class="fc" id="L74">    }</span>
+
+    /// Edits `doc`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the document
+    public EditSession(ArtDocument doc) {
+<span class="fc" id="L82">        this(new ArtModel(doc));</span>
+<span class="fc" id="L83">    }</span>
+
+    /// A session over a single photo: a canvas of the image's size holding one image layer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `photo`: the photo
+    public static EditSession forImage(com.codename1.ui.Image photo) {
+<span class="nc" id="L91">        int w = photo.getWidth();</span>
+<span class="nc" id="L92">        int h = photo.getHeight();</span>
+<span class="nc" id="L93">        ArtDocument doc = new ArtDocument(w, h);</span>
+<span class="nc" id="L94">        RasterNode layer = new RasterNode(new com.codename1.art.Raster(0, 0, w, h, photo.getRGB()));</span>
+<span class="nc" id="L95">        layer.setName(&quot;photo&quot;);</span>
+<span class="nc" id="L96">        doc.getRoot().add(layer);</span>
+<span class="nc" id="L97">        return new EditSession(doc);</span>
+    }
+
+    /// Adds a layer on top of the canvas and selects it. Unlike `ArtModel.add` it never goes
+    /// into the selected group: operations place layers in document units, which a group's
+    /// transform would move and scale.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the new layer
+    public void addLayer(ArtNode n) {
+<span class="fc" id="L108">        model.insert(null, -1, n);</span>
+<span class="fc" id="L109">        model.select(n, false);</span>
+<span class="fc" id="L110">    }</span>
+
+    /// The model: document, undo and selection.
+    public ArtModel getModel() {
+<span class="fc" id="L114">        return model;</span>
+    }
+
+    /// The document.
+    public ArtDocument getDocument() {
+<span class="fc" id="L119">        return model.getDocument();</span>
+    }
+
+    /// The operations offered to agents and scripts.
+    public List&lt;EditOperation&gt; getOperations() {
+<span class="fc" id="L124">        return Collections.unmodifiableList(operations);</span>
+    }
+
+    /// Adds an operation, replacing one with the same name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `op`: the operation
+    public void addOperation(EditOperation op) {
+<span class="nc" id="L133">        removeOperation(op.getName());</span>
+<span class="nc" id="L134">        operations.add(op);</span>
+<span class="nc" id="L135">    }</span>
+
+    /// Removes an operation, so agents and scripts can no longer use it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: its name
+    public void removeOperation(String name) {
+<span class="nc bnc" id="L143" title="All 2 branches missed.">        for (int i = operations.size() - 1; i &gt;= 0; i--) {</span>
+<span class="nc bnc" id="L144" title="All 2 branches missed.">            if (operations.get(i).getName().equals(name)) {</span>
+<span class="nc" id="L145">                operations.remove(i);</span>
+            }
+        }
+<span class="nc" id="L148">    }</span>
+
+    /// The operation called `name`, or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: its name
+    public EditOperation findOperation(String name) {
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        for (EditOperation op : operations) {</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">            if (op.getName().equals(name)) {</span>
+<span class="fc" id="L158">                return op;</span>
+            }
+<span class="fc" id="L160">        }</span>
+<span class="fc" id="L161">        return null;</span>
+    }
+
+    /// The generator `generate_image` uses; null removes that operation's ability.
+    ///
+    /// #### Parameters
+    ///
+    /// - `generator`: for example `ImageGenerator.onDevice()`
+    public void setImageGenerator(ImageGenerator generator) {
+<span class="nc" id="L170">        this.imageGenerator = generator;</span>
+<span class="nc" id="L171">    }</span>
+
+    /// The generator `generate_image` uses, or null.
+    public ImageGenerator getImageGenerator() {
+<span class="nc" id="L175">        return imageGenerator;</span>
+    }
+
+    /// Runs one operation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the operation
+    /// - `args`: its arguments
+    ///
+    /// #### Returns
+    ///
+    /// its result; an error when it is unknown or fails
+    public AsyncResource&lt;String&gt; execute(String name, EditArguments args) {
+<span class="fc" id="L189">        EditOperation op = findOperation(name);</span>
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        if (op == null) {</span>
+<span class="fc" id="L191">            return failed(new IllegalArgumentException(&quot;Unknown operation: &quot; + name));</span>
+        }
+        try {
+<span class="pc bpc" id="L194" title="1 of 2 branches missed.">            AsyncResource&lt;String&gt; r = op.getHandler().apply(this, args == null ? new EditArguments(null) : args);</span>
+<span class="pc bpc" id="L195" title="1 of 2 branches missed.">            return r == null ? done(&quot;ok&quot;) : r;</span>
+<span class="fc" id="L196">        } catch (Throwable t) {</span>
+<span class="fc" id="L197">            return failed(t);</span>
+        }
+    }
+
+    /// The operations as `Tool`s whose handlers run them, for `MCPServer.addTool` or any code
+    /// that calls `Tool.invoke`. A handler may be called from any thread: the operation runs
+    /// on the EDT and the caller waits for it.
+    ///
+    /// ```java
+    /// EditSession session = EditSession.forImage(Image.createImage(480, 320, 0xff3366cc));
+    /// MCPServer server = new MCPServer();
+    /// for (Tool t : session.toTools()) {
+    ///     server.addTool(t);
+    /// }
+    /// ```
+    public List&lt;Tool&gt; toTools() {
+<span class="nc" id="L213">        List&lt;Tool&gt; out = new ArrayList&lt;Tool&gt;();</span>
+<span class="nc bnc" id="L214" title="All 2 branches missed.">        for (final EditOperation op : operations) {</span>
+<span class="nc" id="L215">            out.add(new Tool(op.getName(), op.getDescription(), op.toJsonSchema(), new ToolHandler() {</span>
+                @Override
+                public String invoke(String argumentsJson) {
+<span class="nc" id="L218">                    final EditArguments args = new EditArguments(EditJson.parseObject(argumentsJson));</span>
+<span class="nc" id="L219">                    final AsyncResource&lt;String&gt; r = new AsyncResource&lt;String&gt;();</span>
+<span class="nc" id="L220">                    Runnable run = new Runnable() {</span>
+                        @Override
+                        public void run() {
+<span class="nc" id="L223">                            execute(op.getName(), args).ready(new SuccessCallback&lt;String&gt;() {</span>
+                                @Override
+                                public void onSucess(String v) {
+<span class="nc" id="L226">                                    r.complete(v);</span>
+<span class="nc" id="L227">                                }</span>
+<span class="nc" id="L228">                            }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+                                @Override
+                                public void onSucess(Throwable t) {
+<span class="nc" id="L231">                                    r.error(t);</span>
+<span class="nc" id="L232">                                }</span>
+                            });
+<span class="nc" id="L234">                        }</span>
+                    };
+<span class="nc bnc" id="L236" title="All 2 branches missed.">                    if (Display.getInstance().isEdt()) {</span>
+<span class="nc" id="L237">                        run.run();</span>
+                    } else {
+<span class="nc" id="L239">                        Display.getInstance().callSerially(run);</span>
+                    }
+<span class="nc" id="L241">                    return r.get();</span>
+                }
+            }));
+<span class="nc" id="L244">        }</span>
+<span class="nc" id="L245">        return out;</span>
+    }
+
+    /// Runs a script as one undoable change. Operations run in order; one that fails is
+    /// reported and the rest still run.
+    ///
+    /// #### Parameters
+    ///
+    /// - `script`: see `EditScript`
+    public AsyncResource&lt;EditResult&gt; runScript(String script) {
+<span class="fc" id="L255">        final AsyncResource&lt;EditResult&gt; out = new AsyncResource&lt;EditResult&gt;();</span>
+<span class="fc" id="L256">        final List&lt;EditScript.Command&gt; cmds = EditScript.parse(script);</span>
+<span class="fc" id="L257">        final List&lt;String&gt; applied = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L258">        final List&lt;String&gt; errors = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L259">        model.beginGroup();</span>
+<span class="fc" id="L260">        runCommands(cmds, 0, applied, errors, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L263">                model.endGroup();</span>
+<span class="fc" id="L264">                out.complete(new EditResult(&quot;&quot;, applied, errors));</span>
+<span class="fc" id="L265">            }</span>
+        });
+<span class="fc" id="L267">        return out;</span>
+    }
+
+    void runCommands(final List&lt;EditScript.Command&gt; cmds, final int index, final List&lt;String&gt; applied,
+                     final List&lt;String&gt; errors, final Runnable done) {
+<span class="fc bfc" id="L272" title="All 2 branches covered.">        if (index &gt;= cmds.size()) {</span>
+<span class="fc" id="L273">            done.run();</span>
+<span class="fc" id="L274">            return;</span>
+        }
+<span class="fc" id="L276">        final EditScript.Command c = cmds.get(index);</span>
+<span class="fc" id="L277">        final String line = EditScript.format(c.getName(), c.getArguments().asMap());</span>
+<span class="fc" id="L278">        execute(c.getName(), c.getArguments()).ready(new SuccessCallback&lt;String&gt;() {</span>
+            @Override
+            public void onSucess(String r) {
+<span class="fc" id="L281">                applied.add(line);</span>
+<span class="fc" id="L282">                runCommands(cmds, index + 1, applied, errors, done);</span>
+<span class="fc" id="L283">            }</span>
+<span class="fc" id="L284">        }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable t) {
+<span class="fc" id="L287">                errors.add(line + &quot; -&gt; &quot; + message(t));</span>
+<span class="fc" id="L288">                runCommands(cmds, index + 1, applied, errors, done);</span>
+<span class="fc" id="L289">            }</span>
+        });
+<span class="fc" id="L291">    }</span>
+
+    /// The layer with `id`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: its id
+    ///
+    /// #### Returns
+    ///
+    /// the node; throws when there is none
+    public ArtNode requireNode(String id) {
+<span class="pc bpc" id="L303" title="1 of 2 branches missed.">        ArtNode n = id == null ? null : model.findById(id);</span>
+<span class="fc bfc" id="L304" title="All 2 branches covered.">        if (n == null) {</span>
+<span class="fc" id="L305">            throw new IllegalArgumentException(&quot;No layer with id &quot; + id + &quot;; call list_layers&quot;);</span>
+        }
+<span class="fc" id="L307">        return n;</span>
+    }
+
+    /// The document as compact text for a model: the canvas size and one line per layer with
+    /// its id, kind, bounds, opacity, effects and clip timing.
+    public String describe() {
+<span class="fc" id="L313">        ArtDocument doc = getDocument();</span>
+<span class="fc" id="L314">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L315">        b.append(&quot;canvas width=&quot;).append(num(doc.getWidth())).append(&quot; height=&quot;).append(num(doc.getHeight()));</span>
+<span class="fc bfc" id="L316" title="All 2 branches covered.">        if (VideoClips.duration(doc) &gt; 0) {</span>
+<span class="fc" id="L317">            b.append(&quot; duration_ms=&quot;).append(VideoClips.duration(doc));</span>
+        }
+<span class="fc" id="L319">        b.append('\n');</span>
+<span class="fc" id="L320">        describe(doc.getRoot(), 0, b);</span>
+<span class="fc" id="L321">        return b.toString();</span>
+    }
+
+    private void describe(GroupNode g, int depth, StringBuilder b) {
+<span class="fc" id="L325">        List&lt;ArtNode&gt; kids = g.getChildren();</span>
+<span class="fc bfc" id="L326" title="All 2 branches covered.">        for (int i = kids.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L327">            ArtNode n = kids.get(i);</span>
+<span class="pc bpc" id="L328" title="1 of 2 branches missed.">            for (int d = 0; d &lt; depth; d++) {</span>
+<span class="nc" id="L329">                b.append(&quot;  &quot;);</span>
+            }
+<span class="fc" id="L331">            b.append(&quot;layer id=&quot;).append(n.getId()).append(&quot; kind=&quot;).append(kind(n));</span>
+<span class="pc bpc" id="L332" title="2 of 4 branches missed.">            if (n.getName() != null &amp;&amp; n.getName().length() &gt; 0) {</span>
+<span class="fc" id="L333">                b.append(&quot; name=&quot;).append(EditJson.quote(n.getName()));</span>
+            }
+<span class="fc" id="L335">            double[] r = n.getBounds();</span>
+<span class="pc bpc" id="L336" title="1 of 2 branches missed.">            if (r != null) {</span>
+<span class="fc" id="L337">                b.append(&quot; x=&quot;).append(num(r[0])).append(&quot; y=&quot;).append(num(r[1])).append(&quot; width=&quot;)</span>
+<span class="fc" id="L338">                        .append(num(r[2])).append(&quot; height=&quot;).append(num(r[3]));</span>
+            }
+<span class="pc bpc" id="L340" title="1 of 2 branches missed.">            if (n.getOpacity() &lt; 1f) {</span>
+<span class="nc" id="L341">                b.append(&quot; opacity=&quot;).append(num(n.getOpacity()));</span>
+            }
+<span class="pc bpc" id="L343" title="1 of 6 branches missed.">            if (VideoClips.isClip(n) ? VideoClips.isHidden(n) : !n.isVisible()) {</span>
+<span class="fc" id="L344">                b.append(&quot; hidden&quot;);</span>
+            }
+<span class="fc bfc" id="L346" title="All 2 branches covered.">            if (n instanceof TextNode) {</span>
+<span class="fc" id="L347">                b.append(&quot; text=&quot;).append(EditJson.quote(((TextNode) n).getText()));</span>
+            }
+<span class="fc" id="L349">            List&lt;Effect&gt; fx = n.getEffects();</span>
+<span class="pc bpc" id="L350" title="1 of 2 branches missed.">            if (!fx.isEmpty()) {</span>
+<span class="nc" id="L351">                b.append(&quot; effects=&quot;);</span>
+<span class="nc bnc" id="L352" title="All 2 branches missed.">                for (int e = 0; e &lt; fx.size(); e++) {</span>
+<span class="nc bnc" id="L353" title="All 2 branches missed.">                    if (e &gt; 0) {</span>
+<span class="nc" id="L354">                        b.append(',');</span>
+                    }
+<span class="nc" id="L356">                    b.append(fx.get(e).getKind());</span>
+                }
+            }
+<span class="fc bfc" id="L359" title="All 2 branches covered.">            if (VideoClips.isClip(n)) {</span>
+<span class="fc" id="L360">                b.append(&quot; clip_start_ms=&quot;).append(VideoClips.getStart(n)).append(&quot; clip_in_ms=&quot;)</span>
+<span class="fc" id="L361">                        .append(VideoClips.getIn(n)).append(&quot; clip_out_ms=&quot;).append(VideoClips.getOut(n));</span>
+            }
+<span class="fc" id="L363">            b.append('\n');</span>
+<span class="pc bpc" id="L364" title="1 of 2 branches missed.">            if (n instanceof GroupNode) {</span>
+<span class="nc" id="L365">                describe((GroupNode) n, depth + 1, b);</span>
+            }
+        }
+<span class="fc" id="L368">    }</span>
+
+    private static String kind(ArtNode n) {
+<span class="fc bfc" id="L371" title="All 2 branches covered.">        if (VideoClips.isClip(n)) {</span>
+<span class="fc" id="L372">            return &quot;video&quot;;</span>
+        }
+<span class="fc bfc" id="L374" title="All 2 branches covered.">        if (n instanceof RasterNode) {</span>
+<span class="fc" id="L375">            return &quot;image&quot;;</span>
+        }
+<span class="pc bpc" id="L377" title="1 of 2 branches missed.">        if (n instanceof TextNode) {</span>
+<span class="fc" id="L378">            return &quot;text&quot;;</span>
+        }
+<span class="nc bnc" id="L380" title="All 2 branches missed.">        if (n instanceof GroupNode) {</span>
+<span class="nc" id="L381">            return &quot;group&quot;;</span>
+        }
+<span class="nc bnc" id="L383" title="All 2 branches missed.">        if (n instanceof com.codename1.art.AdjustmentNode) {</span>
+<span class="nc" id="L384">            return &quot;adjustment&quot;;</span>
+        }
+<span class="nc" id="L386">        return &quot;shape&quot;;</span>
+    }
+
+    static String num(double d) {
+<span class="pc bpc" id="L390" title="1 of 4 branches missed.">        if (d == Math.floor(d) &amp;&amp; Math.abs(d) &lt; 1e12) {</span>
+<span class="fc" id="L391">            return String.valueOf((long) d);</span>
+        }
+<span class="fc" id="L393">        return String.valueOf(Math.round(d * 100) / 100.0);</span>
+    }
+
+    static String message(Throwable t) {
+<span class="pc bpc" id="L397" title="1 of 2 branches missed.">        return t.getMessage() == null ? t.getClass().getName() : t.getMessage();</span>
+    }
+
+    /// A completed result, for operation handlers.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the result
+    public static AsyncResource&lt;String&gt; done(String value) {
+<span class="fc" id="L406">        AsyncResource&lt;String&gt; r = new AsyncResource&lt;String&gt;();</span>
+<span class="fc" id="L407">        r.complete(value);</span>
+<span class="fc" id="L408">        return r;</span>
+    }
+
+    static &lt;T&gt; AsyncResource&lt;T&gt; failed(Throwable t) {
+<span class="fc" id="L412">        AsyncResource&lt;T&gt; r = new AsyncResource&lt;T&gt;();</span>
+<span class="fc" id="L413">        r.error(t);</span>
+<span class="fc" id="L414">        return r;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

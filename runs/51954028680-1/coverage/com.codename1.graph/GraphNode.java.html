@@ -1,0 +1,315 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GraphNode.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.graph</a> &gt; <span class="el_source">GraphNode.java</span></div><h1>GraphNode.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.graph;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A box in a graph: a position and a size in world units, a label, and
+/// optionally ports and a group.
+///
+/// World units are pixels at zoom 1. The position is the top left corner and
+/// may be negative: a graph has no origin it must stay to the right of.
+public class GraphNode {
+    private final String id;
+    private String label;
+    private String tooltip;
+    private String description;
+    private double x;
+    private double y;
+    private double width;
+    private double height;
+    private String groupId;
+    private String styleKey;
+    private String shape;
+    private boolean pinned;
+    private Object userData;
+<span class="fc" id="L47">    private final List&lt;GraphPort&gt; inputs = new ArrayList&lt;GraphPort&gt;();</span>
+<span class="fc" id="L48">    private final List&lt;GraphPort&gt; outputs = new ArrayList&lt;GraphPort&gt;();</span>
+
+    /// A node of the default size, 160 by 64, at the origin.
+    public GraphNode(String id, String label) {
+<span class="fc" id="L52">        this(id, label, 0, 0, 160, 64);</span>
+<span class="fc" id="L53">    }</span>
+
+    /// A node at a position.
+<span class="fc" id="L56">    public GraphNode(String id, String label, double x, double y, double width, double height) {</span>
+<span class="fc" id="L57">        this.id = id;</span>
+<span class="fc" id="L58">        this.label = label;</span>
+<span class="fc" id="L59">        this.x = x;</span>
+<span class="fc" id="L60">        this.y = y;</span>
+<span class="fc" id="L61">        this.width = width;</span>
+<span class="fc" id="L62">        this.height = height;</span>
+<span class="fc" id="L63">    }</span>
+
+    /// The id, unique within the model.
+    public String getId() {
+<span class="fc" id="L67">        return id;</span>
+    }
+
+    /// The title painted on the node.
+    public String getLabel() {
+<span class="fc" id="L72">        return label;</span>
+    }
+
+    /// Sets the title.
+    public void setLabel(String label) {
+<span class="nc" id="L77">        this.label = label;</span>
+<span class="nc" id="L78">    }</span>
+
+    /// A second line painted under the title, or null.
+    public String getDescription() {
+<span class="fc" id="L82">        return description;</span>
+    }
+
+    /// Sets the second line.
+    public void setDescription(String description) {
+<span class="fc" id="L87">        this.description = description;</span>
+<span class="fc" id="L88">    }</span>
+
+    /// The left edge in world units.
+    public double getX() {
+<span class="fc" id="L92">        return x;</span>
+    }
+
+    /// The top edge in world units.
+    public double getY() {
+<span class="fc" id="L97">        return y;</span>
+    }
+
+    /// The width in world units.
+    public double getWidth() {
+<span class="fc" id="L102">        return width;</span>
+    }
+
+    /// The height in world units.
+    public double getHeight() {
+<span class="fc" id="L107">        return height;</span>
+    }
+
+    /// The horizontal centre.
+    public double getCenterX() {
+<span class="fc" id="L112">        return x + width / 2;</span>
+    }
+
+    /// The vertical centre.
+    public double getCenterY() {
+<span class="fc" id="L117">        return y + height / 2;</span>
+    }
+
+    /// Moves the node. A model shown by a component is told through
+    /// `GraphModel.moveNode`, which calls this and notifies the listeners.
+    public void setPosition(double x, double y) {
+<span class="fc" id="L123">        this.x = x;</span>
+<span class="fc" id="L124">        this.y = y;</span>
+<span class="fc" id="L125">    }</span>
+
+    /// Resizes the node.
+    public void setSize(double width, double height) {
+<span class="fc" id="L129">        this.width = width;</span>
+<span class="fc" id="L130">        this.height = height;</span>
+<span class="fc" id="L131">    }</span>
+
+    /// The id of the `GraphGroup` the node is drawn inside, or null.
+    public String getGroupId() {
+<span class="fc" id="L135">        return groupId;</span>
+    }
+
+    /// Puts the node in a group, or takes it out with null.
+    public void setGroupId(String groupId) {
+<span class="fc" id="L140">        this.groupId = groupId;</span>
+<span class="fc" id="L141">    }</span>
+
+    /// A key a renderer may map to a colour or a UIID, or null.
+    public String getStyleKey() {
+<span class="fc" id="L145">        return styleKey;</span>
+    }
+
+    /// Sets the style key.
+    public void setStyleKey(String styleKey) {
+<span class="fc" id="L150">        this.styleKey = styleKey;</span>
+<span class="fc" id="L151">    }</span>
+
+    /// The outline the node is drawn with, one of the `GraphShapes` names or a
+    /// name registered with `com.codename1.ui.graph.GraphShapeRegistry`. Null,
+    /// the default, is the view's ordinary box.
+    public String getShape() {
+<span class="fc" id="L157">        return shape;</span>
+    }
+
+    /// Sets the outline, for instance `GraphShapes.DECISION` for the diamond
+    /// of a flow chart.
+    ///
+    /// #### Returns
+    ///
+    /// this node, so calls can be chained
+    public GraphNode setShape(String shape) {
+<span class="fc" id="L167">        this.shape = shape;</span>
+<span class="fc" id="L168">        return this;</span>
+    }
+
+    /// True when automatic arrangements must leave the node where it is.
+    public boolean isPinned() {
+<span class="fc" id="L173">        return pinned;</span>
+    }
+
+    /// Pins the node in place for automatic arrangements.
+    public void setPinned(boolean pinned) {
+<span class="fc" id="L178">        this.pinned = pinned;</span>
+<span class="fc" id="L179">    }</span>
+
+    /// Anything the application keeps with the node.
+    public Object getUserData() {
+<span class="fc" id="L183">        return userData;</span>
+    }
+
+    /// Sets the application's data.
+    public void setUserData(Object userData) {
+<span class="fc" id="L188">        this.userData = userData;</span>
+<span class="fc" id="L189">    }</span>
+
+    /// Adds a port, as an input or an output by its direction.
+    ///
+    /// #### Returns
+    ///
+    /// this node, so calls can be chained
+    public GraphNode addPort(GraphPort port) {
+<span class="fc" id="L197">        port.node = this;</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">        if (port.isInput()) {</span>
+<span class="fc" id="L199">            inputs.add(port);</span>
+        } else {
+<span class="fc" id="L201">            outputs.add(port);</span>
+        }
+<span class="fc" id="L203">        return this;</span>
+    }
+
+    /// Adds an input port.
+    public GraphNode addInput(String id, String label, String type) {
+<span class="fc" id="L208">        return addPort(new GraphPort(id, GraphPort.INPUT, label, type));</span>
+    }
+
+    /// Adds an output port.
+    public GraphNode addOutput(String id, String label, String type) {
+<span class="fc" id="L213">        return addPort(new GraphPort(id, GraphPort.OUTPUT, label, type));</span>
+    }
+
+    /// The input ports, in order. The list is the node's own; do not change it.
+    public List&lt;GraphPort&gt; getInputs() {
+<span class="fc" id="L218">        return inputs;</span>
+    }
+
+    /// The output ports, in order. The list is the node's own; do not change it.
+    public List&lt;GraphPort&gt; getOutputs() {
+<span class="fc" id="L223">        return outputs;</span>
+    }
+
+    /// True when the node has any port.
+    public boolean hasPorts() {
+<span class="fc bfc" id="L228" title="All 4 branches covered.">        return !inputs.isEmpty() || !outputs.isEmpty();</span>
+    }
+
+    /// The input port with this id, or null. An input and an output may share
+    /// an id, so an edge's target port is looked up here and its source port
+    /// in `getOutput(String)`.
+    public GraphPort getInput(String portId) {
+<span class="fc" id="L235">        return find(inputs, portId);</span>
+    }
+
+    /// The output port with this id, or null.
+    public GraphPort getOutput(String portId) {
+<span class="fc" id="L240">        return find(outputs, portId);</span>
+    }
+
+    private static GraphPort find(List&lt;GraphPort&gt; ports, String portId) {
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        if (portId == null) {</span>
+<span class="fc" id="L245">            return null;</span>
+        }
+<span class="pc bpc" id="L247" title="1 of 2 branches missed.">        for (int i = 0; i &lt; ports.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: asked per edge per frame</span>
+<span class="fc" id="L248">            GraphPort p = ports.get(i);</span>
+<span class="fc bfc" id="L249" title="All 2 branches covered.">            if (portId.equals(p.getId())) {</span>
+<span class="fc" id="L250">                return p;</span>
+            }
+        }
+<span class="nc" id="L253">        return null;</span>
+    }
+
+    /// The port with this id, inputs searched first, or null.
+    public GraphPort getPort(String portId) {
+<span class="pc bpc" id="L258" title="1 of 2 branches missed.">        if (portId == null) {</span>
+<span class="nc" id="L259">            return null;</span>
+        }
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        for (GraphPort p : inputs) {</span>
+<span class="fc bfc" id="L262" title="All 2 branches covered.">            if (portId.equals(p.getId())) {</span>
+<span class="fc" id="L263">                return p;</span>
+            }
+<span class="fc" id="L265">        }</span>
+<span class="pc bpc" id="L266" title="1 of 2 branches missed.">        for (GraphPort p : outputs) {</span>
+<span class="pc bpc" id="L267" title="1 of 2 branches missed.">            if (portId.equals(p.getId())) {</span>
+<span class="fc" id="L268">                return p;</span>
+            }
+<span class="nc" id="L270">        }</span>
+<span class="nc" id="L271">        return null;</span>
+    }
+
+    /// A node like this one under another id: the same label, bounds, shape,
+    /// style, group and ports, with their values, and the same user data
+    /// object. For pasting and duplicating.
+    public GraphNode copy(String newId) {
+<span class="fc" id="L278">        GraphNode c = new GraphNode(newId, label, x, y, width, height);</span>
+<span class="fc" id="L279">        c.description = description;</span>
+<span class="fc" id="L280">        c.groupId = groupId;</span>
+<span class="fc" id="L281">        c.styleKey = styleKey;</span>
+<span class="fc" id="L282">        c.shape = shape;</span>
+<span class="fc" id="L283">        c.pinned = pinned;</span>
+<span class="fc" id="L284">        c.userData = userData;</span>
+<span class="fc bfc" id="L285" title="All 2 branches covered.">        for (int pass = 0; pass &lt; 2; pass++) {</span>
+<span class="fc bfc" id="L286" title="All 2 branches covered.">            List&lt;GraphPort&gt; ports = pass == 0 ? inputs : outputs;</span>
+<span class="fc" id="L287">            int n = ports.size();</span>
+<span class="pc bpc" id="L288" title="1 of 2 branches missed.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L289">                GraphPort p = ports.get(i);</span>
+<span class="nc" id="L290">                GraphPort q = new GraphPort(p.getId(), p.getDirection(), p.getLabel(), p.getType());</span>
+<span class="nc" id="L291">                q.setMaxConnections(p.getMaxConnections());</span>
+<span class="nc" id="L292">                q.setValue(p.getValue());</span>
+<span class="nc" id="L293">                c.addPort(q);</span>
+            }
+        }
+<span class="fc" id="L296">        return c;</span>
+    }
+
+    /// True when the world point lies inside the node's bounds.
+    public boolean contains(double px, double py) {
+<span class="pc bpc" id="L301" title="1 of 8 branches missed.">        return px &gt;= x &amp;&amp; py &gt;= y &amp;&amp; px &lt; x + width &amp;&amp; py &lt; y + height;</span>
+    }
+
+    /// The text a `NodeGraph` shows beside the pointer while it rests on this node, or null for
+    /// none. Desktop and other hovering pointers only; a touch screen never shows it.
+    public String getTooltip() {
+<span class="fc" id="L307">        return tooltip;</span>
+    }
+
+    /// Sets the hover text; null removes it.
+    public void setTooltip(String tooltip) {
+<span class="fc" id="L312">        this.tooltip = tooltip;</span>
+<span class="fc" id="L313">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

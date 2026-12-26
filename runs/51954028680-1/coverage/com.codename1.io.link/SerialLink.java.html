@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SerialLink.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.io.link</a> &gt; <span class="el_source">SerialLink.java</span></div><h1>SerialLink.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.io.link;
+
+import com.codename1.hardware.Hardware;
+import com.codename1.hardware.HardwareException;
+import com.codename1.hardware.SerialPort;
+import java.io.IOException;
+
+/// A serial port: an RS-232 cable, or a USB serial adapter the operating
+/// system presents as one (`COM3`, `/dev/ttyUSB0`, `/dev/ttyACM0`).
+///
+/// Needs `Hardware.FEATURE_SERIAL`: the Windows and Linux desktop ports and
+/// the simulator. On Android, reach a USB serial device through
+/// [UsbLink] instead.
+public class SerialLink extends ByteLink {
+    private final String device;
+    private final int baud;
+    private final int dataBits;
+    private final int parity;
+    private final int stopBits;
+    private SerialPort port;
+
+    /// 8 data bits, no parity, one stop bit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the port's device path or name
+    ///
+    /// - `baud`: the speed
+    public SerialLink(String device, int baud) {
+<span class="nc" id="L52">        this(device, baud, 8, SerialPort.PARITY_NONE, 1);</span>
+<span class="nc" id="L53">    }</span>
+
+    /// #### Parameters
+    ///
+    /// - `device`: the port's device path or name
+    ///
+    /// - `baud`: the speed
+    ///
+    /// - `dataBits`: 5 to 8
+    ///
+    /// - `parity`: one of the `SerialPort.PARITY_` constants
+    ///
+    /// - `stopBits`: 1 or 2
+<span class="nc" id="L66">    public SerialLink(String device, int baud, int dataBits, int parity, int stopBits) {</span>
+<span class="nc" id="L67">        this.device = device;</span>
+<span class="nc" id="L68">        this.baud = baud;</span>
+<span class="nc" id="L69">        this.dataBits = dataBits;</span>
+<span class="nc" id="L70">        this.parity = parity;</span>
+<span class="nc" id="L71">        this.stopBits = stopBits;</span>
+<span class="nc" id="L72">    }</span>
+
+    @Override
+    public void open() throws IOException {
+<span class="nc" id="L76">        checkNotEdt();</span>
+<span class="nc bnc" id="L77" title="All 2 branches missed.">        if (port != null) {</span>
+<span class="nc" id="L78">            return;</span>
+        }
+        try {
+<span class="nc" id="L81">            port = Hardware.getInstance().openSerial(device, baud, dataBits, parity, stopBits);</span>
+<span class="nc" id="L82">        } catch (HardwareException e) {</span>
+<span class="nc" id="L83">            throw io(&quot;Cannot open &quot; + device + &quot;: &quot; + e.getMessage(), e);</span>
+<span class="nc" id="L84">        }</span>
+<span class="nc" id="L85">    }</span>
+
+    @Override
+    public boolean isOpen() {
+<span class="nc bnc" id="L89" title="All 2 branches missed.">        return port != null;</span>
+    }
+
+    @Override
+    public void write(byte[] data, int offset, int length) throws IOException {
+<span class="nc" id="L94">        checkNotEdt();</span>
+<span class="nc" id="L95">        SerialPort p = port;</span>
+<span class="nc bnc" id="L96" title="All 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L97">            throw new IOException(&quot;The link is closed&quot;);</span>
+        }
+        try {
+<span class="nc" id="L100">            p.write(data, offset, length);</span>
+<span class="nc" id="L101">        } catch (HardwareException e) {</span>
+<span class="nc" id="L102">            throw io(e.getMessage(), e);</span>
+<span class="nc" id="L103">        }</span>
+<span class="nc" id="L104">    }</span>
+
+    @Override
+    public int read(byte[] buffer, int offset, int length, int timeout) throws IOException {
+<span class="nc" id="L108">        checkNotEdt();</span>
+<span class="nc" id="L109">        SerialPort p = port;</span>
+<span class="nc bnc" id="L110" title="All 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L111">            throw new IOException(&quot;The link is closed&quot;);</span>
+        }
+        try {
+<span class="nc" id="L114">            return Math.max(0, p.read(buffer, offset, length, timeout));</span>
+<span class="nc" id="L115">        } catch (HardwareException e) {</span>
+<span class="nc" id="L116">            throw io(e.getMessage(), e);</span>
+        }
+    }
+
+    private static IOException io(String message, Throwable cause) {
+<span class="nc" id="L121">        IOException out = new IOException(message);</span>
+<span class="nc" id="L122">        out.initCause(cause);</span>
+<span class="nc" id="L123">        return out;</span>
+    }
+
+    @Override
+    public void close() {
+<span class="nc" id="L128">        SerialPort p = port;</span>
+<span class="nc" id="L129">        port = null;</span>
+<span class="nc bnc" id="L130" title="All 2 branches missed.">        if (p != null) {</span>
+<span class="nc" id="L131">            p.close();</span>
+        }
+<span class="nc" id="L133">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LadderAbility.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">LadderAbility.java</span></div><h1>LadderAbility.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// Climbing `Tile#LADDER` cells. Up or down while overlapping a ladder grabs it:
+/// gravity stops, the actor centres on the ladder and moves at `climbSpeed`.
+/// Jumping lets go (`JumpAbility` treats a ladder as ground), as does climbing off
+/// either end. Standing on top of a ladder and holding down climbs down through it.
+///
+/// Add it before `JumpAbility` so a jump from the ladder sees the climbing state.
+@com.codename1.impl.SharedWithBackend
+<span class="fc" id="L33">public class LadderAbility extends Ability {</span>
+    /// Climbing speed, fixed point per tick.
+<span class="fc" id="L35">    public int climbSpeed = Fx.ratio(6, 5);</span>
+
+    private boolean climbing;
+
+    @Override
+    public void process(Actor c, PlatformWorld world) {
+<span class="fc" id="L41">        Body b = c.getBody();</span>
+<span class="fc" id="L42">        TileGrid g = world.getGrid();</span>
+<span class="fc" id="L43">        int cx = b.x + b.w / 2;</span>
+<span class="fc" id="L44">        int col = g.col(cx);</span>
+<span class="fc" id="L45">        int v = Input.vertical(c.getInput());</span>
+<span class="fc" id="L46">        boolean onLadder = ladderAt(g, col, b.y, b.h);</span>
+<span class="fc bfc" id="L47" title="All 4 branches covered.">        boolean ladderBelow = b.isGrounded() &amp;&amp; g.get(col, g.row(b.y + b.h)) == Tile.LADDER;</span>
+<span class="fc bfc" id="L48" title="All 16 branches covered.">        if (!climbing &amp;&amp; c.getState() != MovementState.DASHING &amp;&amp; v != 0</span>
+                &amp;&amp; ((v &lt; 0 &amp;&amp; onLadder) || (v &gt; 0 &amp;&amp; (onLadder || ladderBelow)))) {
+<span class="pc bpc" id="L50" title="1 of 6 branches missed.">            if (!(v &gt; 0 &amp;&amp; b.isGrounded() &amp;&amp; !ladderBelow)) {</span>
+<span class="fc" id="L51">                climbing = true;</span>
+            }
+        }
+<span class="pc bpc" id="L54" title="1 of 8 branches missed.">        if (climbing &amp;&amp; (c.pressed(Input.JUMP) || !(onLadder || ladderBelow))) {</span>
+<span class="fc" id="L55">            climbing = false;</span>
+<span class="fc" id="L56">            b.setIgnoreOneWay(false);</span>
+        }
+<span class="fc bfc" id="L58" title="All 2 branches covered.">        if (!climbing) {</span>
+<span class="fc" id="L59">            return;</span>
+        }
+<span class="fc" id="L61">        int ts = g.getTileSize();</span>
+<span class="fc" id="L62">        b.x = col * ts + (ts - b.w) / 2;</span>
+<span class="fc" id="L63">        b.vx = 0;</span>
+<span class="fc" id="L64">        b.vy = v * climbSpeed;</span>
+<span class="fc bfc" id="L65" title="All 4 branches covered.">        b.setIgnoreOneWay(v &gt; 0 || !b.isGrounded());</span>
+<span class="fc" id="L66">        c.suspendGravity();</span>
+<span class="fc" id="L67">        c.claimState(MovementState.CLIMBING);</span>
+<span class="fc" id="L68">    }</span>
+
+    @Override
+    public void lateProcess(Actor c, PlatformWorld world) {
+<span class="fc" id="L72">        Body b = c.getBody();</span>
+<span class="fc" id="L73">        TileGrid g = world.getGrid();</span>
+<span class="pc bpc" id="L74" title="1 of 6 branches missed.">        if (climbing &amp;&amp; b.isGrounded() &amp;&amp; Input.vertical(c.getInput()) &gt;= 0</span>
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">                &amp;&amp; g.get(g.col(b.x + b.w / 2), g.row(b.y + b.h)) != Tile.LADDER) {</span>
+<span class="fc" id="L76">            climbing = false;</span>
+<span class="fc" id="L77">            b.setIgnoreOneWay(false);</span>
+        }
+<span class="fc" id="L79">    }</span>
+
+    private static boolean ladderAt(TileGrid g, int col, int y, int h) {
+<span class="fc" id="L82">        int r1 = g.row(y + h - 1);</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">        for (int r = g.row(y); r &lt;= r1; r++) {</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">            if (g.get(col, r) == Tile.LADDER) {</span>
+<span class="fc" id="L85">                return true;</span>
+            }
+        }
+<span class="fc" id="L88">        return false;</span>
+    }
+
+    /// Whether the actor is on a ladder.
+    ///
+    /// #### Returns
+    ///
+    /// true while climbing
+    public boolean isClimbing() {
+<span class="nc" id="L97">        return climbing;</span>
+    }
+
+    @Override
+    public long hashState(long h) {
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">        return mix(h, climbing ? 1 : 0);</span>
+    }
+
+    @Override
+    public void reset() {
+<span class="fc" id="L107">        climbing = false;</span>
+<span class="fc" id="L108">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

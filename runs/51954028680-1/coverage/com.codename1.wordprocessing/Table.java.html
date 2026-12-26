@@ -1,0 +1,592 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Table.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">Table.java</span></div><h1>Table.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// An immutable table: a rectangular grid of cells, each holding its own blocks (paragraphs,
+/// pictures and nested tables), with optional merged ranges.
+///
+/// The grid is always rectangular. A merged range keeps its covered cells in the grid; they are
+/// simply not shown, so inserting or deleting a row never has to reshape the grid.
+public final class Table implements Block {
+    /// A rectangular range of cells shown as one, anchored at its top-left cell.
+    public static final class Merge {
+        /// The anchor row.
+        public final int row;
+
+        /// The anchor column.
+        public final int column;
+
+        /// The number of rows spanned, at least one.
+        public final int rows;
+
+        /// The number of columns spanned, at least one.
+        public final int columns;
+
+        /// Creates a merge.
+        ///
+        /// #### Parameters
+        ///
+        /// - `row`: the anchor row
+        ///
+        /// - `column`: the anchor column
+        ///
+        /// - `rows`: rows spanned
+        ///
+        /// - `columns`: columns spanned
+<span class="fc" id="L60">        public Merge(int row, int column, int rows, int columns) {</span>
+<span class="pc bpc" id="L61" title="5 of 10 branches missed.">            if (row &lt; 0 || column &lt; 0 || rows &lt; 1 || columns &lt; 1 || rows * columns &lt; 2) {</span>
+<span class="nc" id="L62">                throw new IllegalArgumentException(&quot;Invalid merge&quot;);</span>
+            }
+<span class="fc" id="L64">            this.row = row;</span>
+<span class="fc" id="L65">            this.column = column;</span>
+<span class="fc" id="L66">            this.rows = rows;</span>
+<span class="fc" id="L67">            this.columns = columns;</span>
+<span class="fc" id="L68">        }</span>
+
+        /// Whether the range contains a cell.
+        ///
+        /// #### Parameters
+        ///
+        /// - `r`: the row
+        ///
+        /// - `c`: the column
+        ///
+        /// #### Returns
+        ///
+        /// true when inside
+        public boolean contains(int r, int c) {
+<span class="fc bfc" id="L82" title="All 8 branches covered.">            return r &gt;= row &amp;&amp; r &lt; row + rows &amp;&amp; c &gt;= column &amp;&amp; c &lt; column + columns;</span>
+        }
+
+        /// Two merges are equal when they cover the same range.
+        ///
+        /// #### Parameters
+        ///
+        /// - `o`: the other object
+        ///
+        /// #### Returns
+        ///
+        /// true when equal
+        @Override
+        public boolean equals(Object o) {
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">            if (!(o instanceof Merge)) {</span>
+<span class="nc" id="L97">                return false;</span>
+            }
+<span class="fc" id="L99">            Merge m = (Merge) o;</span>
+<span class="pc bpc" id="L100" title="4 of 8 branches missed.">            return m.row == row &amp;&amp; m.column == column &amp;&amp; m.rows == rows &amp;&amp; m.columns == columns;</span>
+        }
+
+        /// A hash consistent with `equals`.
+        ///
+        /// #### Returns
+        ///
+        /// the hash
+        @Override
+        public int hashCode() {
+<span class="nc" id="L110">            return ((row * 31 + column) * 31 + rows) * 31 + columns;</span>
+        }
+    }
+
+    /// The block id.
+    public final String id;
+
+    /// The number of leading rows repeated at the top of every page the table spans.
+    public final int headerRows;
+
+    /// The merged ranges, never overlapping.
+    public final List&lt;Merge&gt; merges;
+
+    private final List&lt;List&lt;List&lt;Block&gt;&gt;&gt; cells;
+    private final int columnCount;
+    private final List&lt;Float&gt; widths;
+
+    /// Creates a table.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the block id
+    ///
+    /// - `cells`: the rows; every row must have the same number of cells and every cell is a list
+    /// of blocks. The lists are copied.
+    ///
+    /// - `merges`: merged ranges, or null for none
+    ///
+    /// - `headerRows`: the number of header rows
+    public Table(String id, List&lt;List&lt;List&lt;Block&gt;&gt;&gt; cells, List&lt;Merge&gt; merges, int headerRows) {
+<span class="fc" id="L140">        this(id, cells, merges, headerRows, null);</span>
+<span class="fc" id="L141">    }</span>
+
+    private Table(String id, List&lt;List&lt;List&lt;Block&gt;&gt;&gt; cells, List&lt;Merge&gt; merges, int headerRows,
+<span class="fc" id="L144">            List&lt;Float&gt; widths) {</span>
+<span class="pc bpc" id="L145" title="2 of 4 branches missed.">        if (id == null || id.length() == 0) {</span>
+<span class="nc" id="L146">            throw new IllegalArgumentException(&quot;Table id is required&quot;);</span>
+        }
+<span class="pc bpc" id="L148" title="3 of 6 branches missed.">        if (cells == null || cells.isEmpty() || cells.get(0).isEmpty()) {</span>
+<span class="nc" id="L149">            throw new IllegalArgumentException(&quot;A table needs at least one cell&quot;);</span>
+        }
+<span class="fc" id="L151">        this.id = id;</span>
+<span class="fc" id="L152">        this.columnCount = cells.get(0).size();</span>
+<span class="fc" id="L153">        List&lt;List&lt;List&lt;Block&gt;&gt;&gt; rows = new ArrayList&lt;List&lt;List&lt;Block&gt;&gt;&gt;(cells.size());</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">        for (int r = 0; r &lt; cells.size(); r++) {</span>
+<span class="fc" id="L155">            List&lt;List&lt;Block&gt;&gt; row = cells.get(r);</span>
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">            if (row.size() != columnCount) {</span>
+<span class="nc" id="L157">                throw new IllegalArgumentException(&quot;Row &quot; + r + &quot; has &quot; + row.size()</span>
+                        + &quot; cells, expected &quot; + columnCount);
+            }
+<span class="fc" id="L160">            List&lt;List&lt;Block&gt;&gt; copy = new ArrayList&lt;List&lt;Block&gt;&gt;(row.size());</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">            for (List&lt;Block&gt; cell : row) {</span>
+<span class="pc bpc" id="L162" title="1 of 2 branches missed.">                copy.add(Collections.unmodifiableList(cell == null ? new ArrayList&lt;Block&gt;()</span>
+                        : new ArrayList&lt;Block&gt;(cell)));
+<span class="fc" id="L164">            }</span>
+<span class="fc" id="L165">            rows.add(Collections.unmodifiableList(copy));</span>
+        }
+<span class="fc" id="L167">        this.cells = Collections.unmodifiableList(rows);</span>
+<span class="fc" id="L168">        List&lt;Merge&gt; m = new ArrayList&lt;Merge&gt;();</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">        if (merges != null) {</span>
+<span class="fc bfc" id="L170" title="All 2 branches covered.">            for (Merge merge : merges) {</span>
+<span class="pc bpc" id="L171" title="2 of 4 branches missed.">                if (merge.row + merge.rows &gt; rows.size()</span>
+                        || merge.column + merge.columns &gt; columnCount) {
+<span class="nc" id="L173">                    throw new IllegalArgumentException(&quot;Merge outside the table&quot;);</span>
+                }
+<span class="fc bfc" id="L175" title="All 2 branches covered.">                for (Merge other : m) {</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">                    if (overlaps(other, merge)) {</span>
+<span class="fc" id="L177">                        throw new IllegalArgumentException(&quot;Overlapping merges&quot;);</span>
+                    }
+<span class="fc" id="L179">                }</span>
+<span class="fc" id="L180">                m.add(merge);</span>
+<span class="fc" id="L181">            }</span>
+        }
+<span class="fc" id="L183">        this.merges = Collections.unmodifiableList(m);</span>
+<span class="fc" id="L184">        this.headerRows = Math.max(0, Math.min(rows.size(), headerRows));</span>
+<span class="fc" id="L185">        List&lt;Float&gt; w = new ArrayList&lt;Float&gt;();</span>
+<span class="fc bfc" id="L186" title="All 4 branches covered.">        if (widths != null &amp;&amp; widths.size() == columnCount) {</span>
+<span class="fc bfc" id="L187" title="All 2 branches covered.">            for (Float f : widths) {</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">                float v = f == null ? 0 : f.floatValue();</span>
+<span class="pc bpc" id="L189" title="2 of 6 branches missed.">                if (v &lt;= 0 || Float.isNaN(v) || Float.isInfinite(v)) {</span>
+<span class="fc" id="L190">                    throw new IllegalArgumentException(&quot;Column widths must be positive&quot;);</span>
+                }
+<span class="fc" id="L192">                w.add(f);</span>
+<span class="fc" id="L193">            }</span>
+        }
+<span class="fc" id="L195">        this.widths = Collections.unmodifiableList(w);</span>
+<span class="fc" id="L196">    }</span>
+
+    /// The preferred column widths in points, one per column, or an empty list when the
+    /// columns share the width equally. A table wider or narrower than the space it is laid
+    /// out in keeps the proportions.
+    ///
+    /// #### Returns
+    ///
+    /// the widths, unmodifiable
+    public List&lt;Float&gt; columnWidths() {
+<span class="fc" id="L206">        return widths;</span>
+    }
+
+    /// A copy with preferred column widths.
+    ///
+    /// #### Parameters
+    ///
+    /// - `points`: one positive width per column, in points; null or empty for equal columns
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table withColumnWidths(float... points) {
+<span class="pc bpc" id="L219" title="1 of 4 branches missed.">        if (points == null || points.length == 0) {</span>
+<span class="fc" id="L220">            return new Table(id, cells, merges, headerRows, null);</span>
+        }
+<span class="fc bfc" id="L222" title="All 2 branches covered.">        if (points.length != columnCount) {</span>
+<span class="fc" id="L223">            throw new IllegalArgumentException(&quot;Expected &quot; + columnCount + &quot; widths, got &quot;</span>
+                    + points.length);
+        }
+<span class="fc" id="L226">        List&lt;Float&gt; w = new ArrayList&lt;Float&gt;(points.length);</span>
+<span class="fc bfc" id="L227" title="All 2 branches covered.">        for (float f : points) {</span>
+<span class="fc" id="L228">            w.add(Float.valueOf(f));</span>
+        }
+<span class="fc" id="L230">        return new Table(id, cells, merges, headerRows, w);</span>
+    }
+
+    private static boolean overlaps(Merge a, Merge b) {
+<span class="pc bpc" id="L234" title="3 of 8 branches missed.">        return a.row &lt; b.row + b.rows &amp;&amp; b.row &lt; a.row + a.rows</span>
+                &amp;&amp; a.column &lt; b.column + b.columns &amp;&amp; b.column &lt; a.column + a.columns;
+    }
+
+    /// The block id.
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    @Override
+    public String id() {
+<span class="fc" id="L245">        return id;</span>
+    }
+
+    /// The number of rows.
+    ///
+    /// #### Returns
+    ///
+    /// the row count
+    public int rows() {
+<span class="fc" id="L254">        return cells.size();</span>
+    }
+
+    /// The number of columns.
+    ///
+    /// #### Returns
+    ///
+    /// the column count
+    public int columns() {
+<span class="fc" id="L263">        return columnCount;</span>
+    }
+
+    /// The blocks of one cell.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// - `column`: the column
+    ///
+    /// #### Returns
+    ///
+    /// an unmodifiable list
+    public List&lt;Block&gt; cell(int row, int column) {
+<span class="fc" id="L278">        return cells.get(row).get(column);</span>
+    }
+
+    /// The text of one cell without formatting, paragraphs joined by newlines.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// - `column`: the column
+    ///
+    /// #### Returns
+    ///
+    /// the characters
+    public String cellText(int row, int column) {
+<span class="fc" id="L293">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L294">        List&lt;Block&gt; blocks = cell(row, column);</span>
+<span class="fc bfc" id="L295" title="All 2 branches covered.">        for (int i = 0; i &lt; blocks.size(); i++) {</span>
+<span class="fc bfc" id="L296" title="All 2 branches covered.">            if (i &gt; 0) {</span>
+<span class="fc" id="L297">                b.append('\n');</span>
+            }
+<span class="fc" id="L299">            Document.appendPlainText(b, blocks.get(i));</span>
+        }
+<span class="fc" id="L301">        return b.toString();</span>
+    }
+
+    /// The merge anchored at a cell.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// - `column`: the column
+    ///
+    /// #### Returns
+    ///
+    /// the merge, or null when none starts there
+    public Merge span(int row, int column) {
+<span class="fc bfc" id="L316" title="All 2 branches covered.">        for (Merge m : merges) {</span>
+<span class="fc bfc" id="L317" title="All 4 branches covered.">            if (m.row == row &amp;&amp; m.column == column) {</span>
+<span class="fc" id="L318">                return m;</span>
+            }
+<span class="fc" id="L320">        }</span>
+<span class="fc" id="L321">        return null;</span>
+    }
+
+    /// Whether a cell is hidden inside a merge anchored elsewhere.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// - `column`: the column
+    ///
+    /// #### Returns
+    ///
+    /// true when covered
+    public boolean covered(int row, int column) {
+<span class="fc bfc" id="L336" title="All 2 branches covered.">        for (Merge m : merges) {</span>
+<span class="fc bfc" id="L337" title="All 6 branches covered.">            if (m.contains(row, column) &amp;&amp; (m.row != row || m.column != column)) {</span>
+<span class="fc" id="L338">                return true;</span>
+            }
+<span class="fc" id="L340">        }</span>
+<span class="fc" id="L341">        return false;</span>
+    }
+
+    private List&lt;List&lt;List&lt;Block&gt;&gt;&gt; mutableCells() {
+<span class="fc" id="L345">        List&lt;List&lt;List&lt;Block&gt;&gt;&gt; out = new ArrayList&lt;List&lt;List&lt;Block&gt;&gt;&gt;(cells.size());</span>
+<span class="fc bfc" id="L346" title="All 2 branches covered.">        for (List&lt;List&lt;Block&gt;&gt; row : cells) {</span>
+<span class="fc" id="L347">            out.add(new ArrayList&lt;List&lt;Block&gt;&gt;(row));</span>
+<span class="fc" id="L348">        }</span>
+<span class="fc" id="L349">        return out;</span>
+    }
+
+    /// A copy with one cell's blocks replaced.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// - `column`: the column
+    ///
+    /// - `blocks`: the new contents
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table withCell(int row, int column, List&lt;Block&gt; blocks) {
+<span class="fc" id="L366">        List&lt;List&lt;List&lt;Block&gt;&gt;&gt; c = mutableCells();</span>
+<span class="fc" id="L367">        c.get(row).set(column, blocks);</span>
+<span class="fc" id="L368">        return new Table(id, c, merges, headerRows, widths);</span>
+    }
+
+    /// A copy with different merges.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the merges
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table withMerges(List&lt;Merge&gt; value) {
+<span class="fc" id="L381">        return new Table(id, cells, value, headerRows, widths);</span>
+    }
+
+    /// A copy with a different number of header rows.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the header row count
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table withHeaderRows(int value) {
+<span class="fc" id="L394">        return new Table(id, cells, merges, value, widths);</span>
+    }
+
+    /// A copy with a row of empty cells inserted. Merges below move down; a merge the new row
+    /// passes through grows by one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `at`: the new row's index, 0 to `rows()`
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table insertRow(int at) {
+<span class="fc" id="L408">        List&lt;List&lt;List&lt;Block&gt;&gt;&gt; c = mutableCells();</span>
+<span class="fc" id="L409">        List&lt;List&lt;Block&gt;&gt; row = new ArrayList&lt;List&lt;Block&gt;&gt;(columnCount);</span>
+<span class="fc bfc" id="L410" title="All 2 branches covered.">        for (int i = 0; i &lt; columnCount; i++) {</span>
+<span class="fc" id="L411">            row.add(new ArrayList&lt;Block&gt;());</span>
+        }
+<span class="fc" id="L413">        c.add(at, row);</span>
+<span class="fc" id="L414">        List&lt;Merge&gt; m = new ArrayList&lt;Merge&gt;();</span>
+<span class="fc bfc" id="L415" title="All 2 branches covered.">        for (Merge x : merges) {</span>
+<span class="pc bpc" id="L416" title="1 of 2 branches missed.">            if (x.row &gt;= at) {</span>
+<span class="nc" id="L417">                m.add(new Merge(x.row + 1, x.column, x.rows, x.columns));</span>
+<span class="pc bpc" id="L418" title="1 of 2 branches missed.">            } else if (x.row + x.rows &gt; at) {</span>
+<span class="fc" id="L419">                m.add(new Merge(x.row, x.column, x.rows + 1, x.columns));</span>
+            } else {
+<span class="nc" id="L421">                m.add(x);</span>
+            }
+<span class="fc" id="L423">        }</span>
+<span class="pc bpc" id="L424" title="1 of 2 branches missed.">        return new Table(id, c, m, at &lt; headerRows ? headerRows + 1 : headerRows, widths);</span>
+    }
+
+    /// A copy without one row. Merges shrink or disappear with it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `at`: the row to delete
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table deleteRow(int at) {
+<span class="pc bpc" id="L437" title="1 of 2 branches missed.">        if (cells.size() == 1) {</span>
+<span class="nc" id="L438">            throw new IllegalStateException(&quot;A table keeps at least one row&quot;);</span>
+        }
+<span class="fc" id="L440">        List&lt;List&lt;List&lt;Block&gt;&gt;&gt; c = mutableCells();</span>
+<span class="fc" id="L441">        c.remove(at);</span>
+<span class="fc" id="L442">        List&lt;Merge&gt; m = new ArrayList&lt;Merge&gt;();</span>
+<span class="fc bfc" id="L443" title="All 2 branches covered.">        for (Merge x : merges) {</span>
+<span class="fc" id="L444">            int row = x.row;</span>
+<span class="fc" id="L445">            int rows = x.rows;</span>
+<span class="pc bpc" id="L446" title="1 of 2 branches missed.">            if (at &lt; x.row) {</span>
+<span class="nc" id="L447">                row--;</span>
+<span class="pc bpc" id="L448" title="1 of 2 branches missed.">            } else if (at &lt; x.row + x.rows) {</span>
+<span class="fc" id="L449">                rows--;</span>
+            }
+<span class="pc bpc" id="L451" title="1 of 2 branches missed.">            if (rows * x.columns &gt;= 2) {</span>
+<span class="nc" id="L452">                m.add(new Merge(row, x.column, rows, x.columns));</span>
+            }
+<span class="fc" id="L454">        }</span>
+<span class="pc bpc" id="L455" title="1 of 2 branches missed.">        return new Table(id, c, m, at &lt; headerRows ? headerRows - 1 : headerRows, widths);</span>
+    }
+
+    /// A copy with a column of empty cells inserted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `at`: the new column's index, 0 to `columns()`
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table insertColumn(int at) {
+<span class="fc" id="L468">        List&lt;List&lt;List&lt;Block&gt;&gt;&gt; c = mutableCells();</span>
+<span class="fc bfc" id="L469" title="All 2 branches covered.">        for (List&lt;List&lt;Block&gt;&gt; row : c) {</span>
+<span class="fc" id="L470">            row.add(at, new ArrayList&lt;Block&gt;());</span>
+<span class="fc" id="L471">        }</span>
+<span class="fc" id="L472">        List&lt;Merge&gt; m = new ArrayList&lt;Merge&gt;();</span>
+<span class="fc bfc" id="L473" title="All 2 branches covered.">        for (Merge x : merges) {</span>
+<span class="pc bpc" id="L474" title="1 of 2 branches missed.">            if (x.column &gt;= at) {</span>
+<span class="fc" id="L475">                m.add(new Merge(x.row, x.column + 1, x.rows, x.columns));</span>
+<span class="nc bnc" id="L476" title="All 2 branches missed.">            } else if (x.column + x.columns &gt; at) {</span>
+<span class="nc" id="L477">                m.add(new Merge(x.row, x.column, x.rows, x.columns + 1));</span>
+            } else {
+<span class="nc" id="L479">                m.add(x);</span>
+            }
+<span class="fc" id="L481">        }</span>
+<span class="fc" id="L482">        List&lt;Float&gt; w = null;</span>
+<span class="fc bfc" id="L483" title="All 2 branches covered.">        if (!widths.isEmpty()) {</span>
+            // the new column takes the width of the one it pushes right, as Word inserts left
+<span class="fc" id="L485">            w = new ArrayList&lt;Float&gt;(widths);</span>
+<span class="fc" id="L486">            w.add(at, widths.get(Math.min(at, widths.size() - 1)));</span>
+        }
+<span class="fc" id="L488">        return new Table(id, c, m, headerRows, w);</span>
+    }
+
+    /// A copy without one column.
+    ///
+    /// #### Parameters
+    ///
+    /// - `at`: the column to delete
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table deleteColumn(int at) {
+<span class="pc bpc" id="L501" title="1 of 2 branches missed.">        if (columnCount == 1) {</span>
+<span class="nc" id="L502">            throw new IllegalStateException(&quot;A table keeps at least one column&quot;);</span>
+        }
+<span class="fc" id="L504">        List&lt;List&lt;List&lt;Block&gt;&gt;&gt; c = mutableCells();</span>
+<span class="fc bfc" id="L505" title="All 2 branches covered.">        for (List&lt;List&lt;Block&gt;&gt; row : c) {</span>
+<span class="fc" id="L506">            row.remove(at);</span>
+<span class="fc" id="L507">        }</span>
+<span class="fc" id="L508">        List&lt;Merge&gt; m = new ArrayList&lt;Merge&gt;();</span>
+<span class="fc bfc" id="L509" title="All 2 branches covered.">        for (Merge x : merges) {</span>
+<span class="fc" id="L510">            int column = x.column;</span>
+<span class="fc" id="L511">            int columns = x.columns;</span>
+<span class="pc bpc" id="L512" title="1 of 2 branches missed.">            if (at &lt; x.column) {</span>
+<span class="nc" id="L513">                column--;</span>
+<span class="pc bpc" id="L514" title="1 of 2 branches missed.">            } else if (at &lt; x.column + x.columns) {</span>
+<span class="fc" id="L515">                columns--;</span>
+            }
+<span class="pc bpc" id="L517" title="1 of 2 branches missed.">            if (columns * x.rows &gt;= 2) {</span>
+<span class="fc" id="L518">                m.add(new Merge(x.row, column, x.rows, columns));</span>
+            }
+<span class="fc" id="L520">        }</span>
+<span class="fc" id="L521">        List&lt;Float&gt; w = null;</span>
+<span class="fc bfc" id="L522" title="All 2 branches covered.">        if (!widths.isEmpty()) {</span>
+<span class="fc" id="L523">            w = new ArrayList&lt;Float&gt;(widths);</span>
+<span class="fc" id="L524">            w.remove(at);</span>
+        }
+<span class="fc" id="L526">        return new Table(id, c, m, headerRows, w);</span>
+    }
+
+    /// Creates a table whose cells each hold one paragraph of plain text. Paragraph ids are
+    /// derived from the table id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the table id
+    ///
+    /// - `values`: the cell texts, row by row; short rows are padded
+    ///
+    /// #### Returns
+    ///
+    /// the table
+    public static Table ofText(String id, String[][] values) {
+<span class="fc" id="L542">        int cols = 1;</span>
+<span class="fc bfc" id="L543" title="All 2 branches covered.">        for (String[] row : values) {</span>
+<span class="fc" id="L544">            cols = Math.max(cols, row.length);</span>
+        }
+<span class="fc" id="L546">        List&lt;List&lt;List&lt;Block&gt;&gt;&gt; rows = new ArrayList&lt;List&lt;List&lt;Block&gt;&gt;&gt;();</span>
+<span class="fc bfc" id="L547" title="All 2 branches covered.">        for (int r = 0; r &lt; Math.max(1, values.length); r++) {</span>
+<span class="fc" id="L548">            List&lt;List&lt;Block&gt;&gt; row = new ArrayList&lt;List&lt;Block&gt;&gt;();</span>
+<span class="fc bfc" id="L549" title="All 2 branches covered.">            for (int c = 0; c &lt; cols; c++) {</span>
+<span class="pc bpc" id="L550" title="2 of 4 branches missed.">                String v = r &lt; values.length &amp;&amp; c &lt; values[r].length ? values[r][c] : &quot;&quot;;</span>
+<span class="fc" id="L551">                List&lt;Block&gt; cell = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L552">                cell.add(new Paragraph(id + &quot;.&quot; + r + &quot;.&quot; + c, RichText.of(v)));</span>
+<span class="fc" id="L553">                row.add(cell);</span>
+            }
+<span class="fc" id="L555">            rows.add(row);</span>
+        }
+<span class="fc" id="L557">        return new Table(id, rows, null, 0);</span>
+    }
+
+    /// Two tables are equal when their id, cells, merges, header rows and column widths are.
+    ///
+    /// #### Parameters
+    ///
+    /// - `o`: the other object
+    ///
+    /// #### Returns
+    ///
+    /// true when equal
+    @Override
+    public boolean equals(Object o) {
+<span class="fc bfc" id="L571" title="All 2 branches covered.">        if (this == o) {</span>
+<span class="fc" id="L572">            return true;</span>
+        }
+<span class="pc bpc" id="L574" title="1 of 2 branches missed.">        if (!(o instanceof Table)) {</span>
+<span class="nc" id="L575">            return false;</span>
+        }
+<span class="fc" id="L577">        Table t = (Table) o;</span>
+<span class="pc bpc" id="L578" title="3 of 6 branches missed.">        return id.equals(t.id) &amp;&amp; headerRows == t.headerRows &amp;&amp; merges.equals(t.merges)</span>
+<span class="fc bfc" id="L579" title="All 4 branches covered.">                &amp;&amp; cells.equals(t.cells) &amp;&amp; widths.equals(t.widths);</span>
+    }
+
+    /// A hash consistent with `equals`.
+    ///
+    /// #### Returns
+    ///
+    /// the hash
+    @Override
+    public int hashCode() {
+<span class="fc" id="L589">        return id.hashCode() * 31 + cells.hashCode();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

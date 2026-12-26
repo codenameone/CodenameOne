@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EditOperation.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai.edit</a> &gt; <span class="el_source">EditOperation.java</span></div><h1>EditOperation.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai.edit;
+
+import com.codename1.util.AsyncResource;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// One thing an agent, a script or the application can do to an `EditSession`: crop, adjust,
+/// add text and so on. The same operation is offered to a model as a tool and as a command
+/// of an edit script, so a model that cannot call tools edits just as well.
+///
+/// ```java
+/// Image photo = Image.createImage(480, 320, 0xff3366cc);
+/// EditSession edits = EditSession.forImage(photo);
+/// EditOperation blur = new EditOperation(&quot;blur&quot;, &quot;Blurs a layer&quot;, (s, args) -&gt;
+///         s.done(&quot;blurred&quot;))
+///         .param(&quot;id&quot;, EditOperation.STRING, &quot;layer id&quot;, true)
+///         .param(&quot;radius&quot;, EditOperation.NUMBER, &quot;radius in pixels&quot;, false);
+/// edits.addOperation(blur);
+/// ```
+public final class EditOperation {
+    /// A text parameter.
+    public static final String STRING = &quot;string&quot;;
+    /// A numeric parameter.
+    public static final String NUMBER = &quot;number&quot;;
+    /// A true or false parameter.
+    public static final String BOOLEAN = &quot;boolean&quot;;
+    /// An object parameter, given as JSON.
+    public static final String OBJECT = &quot;object&quot;;
+
+    /// Performs an operation.
+    public interface Handler {
+        /// Applies the operation. Called on the EDT, inside an undo group of the session.
+        ///
+        /// #### Parameters
+        ///
+        /// - `session`: what is being edited
+        /// - `args`: the arguments
+        ///
+        /// #### Returns
+        ///
+        /// a short result for the model, such as the id of a new layer
+        AsyncResource&lt;String&gt; apply(EditSession session, EditArguments args) throws Exception;
+    }
+
+    /// A declared parameter.
+    public static final class Param {
+        private final String name;
+        private final String type;
+        private final String description;
+        private final boolean required;
+
+<span class="fc" id="L76">        Param(String name, String type, String description, boolean required) {</span>
+<span class="fc" id="L77">            this.name = name;</span>
+<span class="fc" id="L78">            this.type = type;</span>
+<span class="fc" id="L79">            this.description = description;</span>
+<span class="fc" id="L80">            this.required = required;</span>
+<span class="fc" id="L81">        }</span>
+
+        /// The parameter's name.
+        public String getName() {
+<span class="nc" id="L85">            return name;</span>
+        }
+
+        /// `STRING`, `NUMBER`, `BOOLEAN` or `OBJECT`.
+        public String getType() {
+<span class="nc" id="L90">            return type;</span>
+        }
+
+        /// What the parameter means, for the model.
+        public String getDescription() {
+<span class="nc" id="L95">            return description;</span>
+        }
+
+        /// True when the operation cannot run without it.
+        public boolean isRequired() {
+<span class="nc" id="L100">            return required;</span>
+        }
+    }
+
+    private final String name;
+    private final String description;
+    private final Handler handler;
+<span class="fc" id="L107">    private final List&lt;Param&gt; params = new ArrayList&lt;Param&gt;();</span>
+
+    /// Creates an operation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: a short identifier, letters, digits and underscores
+    /// - `description`: what it does, for the model
+    /// - `handler`: performs it
+<span class="fc" id="L116">    public EditOperation(String name, String description, Handler handler) {</span>
+<span class="pc bpc" id="L117" title="3 of 6 branches missed.">        if (name == null || name.length() == 0 || handler == null) {</span>
+<span class="nc" id="L118">            throw new IllegalArgumentException(&quot;name and handler are required&quot;);</span>
+        }
+<span class="fc" id="L120">        this.name = name;</span>
+<span class="pc bpc" id="L121" title="1 of 2 branches missed.">        this.description = description == null ? &quot;&quot; : description;</span>
+<span class="fc" id="L122">        this.handler = handler;</span>
+<span class="fc" id="L123">    }</span>
+
+    /// Declares a parameter.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the parameter
+    /// - `type`: `STRING`, `NUMBER`, `BOOLEAN` or `OBJECT`
+    /// - `description`: what it means
+    /// - `required`: true when the operation needs it
+    ///
+    /// #### Returns
+    ///
+    /// this operation
+    public EditOperation param(String name, String type, String description, boolean required) {
+<span class="fc" id="L138">        params.add(new Param(name, type, description, required));</span>
+<span class="fc" id="L139">        return this;</span>
+    }
+
+    /// The operation's name.
+    public String getName() {
+<span class="fc" id="L144">        return name;</span>
+    }
+
+    /// What it does.
+    public String getDescription() {
+<span class="fc" id="L149">        return description;</span>
+    }
+
+    /// Its parameters, in declaration order.
+    public List&lt;Param&gt; getParams() {
+<span class="nc" id="L154">        return Collections.unmodifiableList(params);</span>
+    }
+
+    Handler getHandler() {
+<span class="fc" id="L158">        return handler;</span>
+    }
+
+    /// The JSON Schema of the parameters, as a tool declares them.
+    public String toJsonSchema() {
+<span class="fc" id="L163">        StringBuilder b = new StringBuilder(&quot;{\&quot;type\&quot;:\&quot;object\&quot;,\&quot;properties\&quot;:{&quot;);</span>
+<span class="fc" id="L164">        StringBuilder req = new StringBuilder();</span>
+<span class="fc bfc" id="L165" title="All 2 branches covered.">        for (int i = 0; i &lt; params.size(); i++) {</span>
+<span class="fc" id="L166">            Param p = params.get(i);</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">            if (i &gt; 0) {</span>
+<span class="fc" id="L168">                b.append(',');</span>
+            }
+<span class="fc" id="L170">            b.append(EditJson.quote(p.name)).append(&quot;:{\&quot;type\&quot;:&quot;).append(EditJson.quote(p.type))</span>
+<span class="fc" id="L171">                    .append(&quot;,\&quot;description\&quot;:&quot;).append(EditJson.quote(p.description)).append('}');</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">            if (p.required) {</span>
+<span class="fc bfc" id="L173" title="All 2 branches covered.">                if (req.length() &gt; 0) {</span>
+<span class="fc" id="L174">                    req.append(',');</span>
+                }
+<span class="fc" id="L176">                req.append(EditJson.quote(p.name));</span>
+            }
+        }
+<span class="fc" id="L179">        b.append('}');</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">        if (req.length() &gt; 0) {</span>
+<span class="fc" id="L181">            b.append(&quot;,\&quot;required\&quot;:[&quot;).append(req).append(']');</span>
+        }
+<span class="fc" id="L183">        return b.append('}').toString();</span>
+    }
+
+    /// One line describing the operation as a script command, such as
+    /// `crop x=&lt;number&gt; y=&lt;number&gt; ... -- Crops the canvas`.
+    public String toScriptHelp() {
+<span class="fc" id="L189">        StringBuilder b = new StringBuilder(name);</span>
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        for (Param p : params) {</span>
+<span class="fc" id="L191">            b.append(' ');</span>
+<span class="fc bfc" id="L192" title="All 2 branches covered.">            if (!p.required) {</span>
+<span class="fc" id="L193">                b.append('[');</span>
+            }
+<span class="fc" id="L195">            b.append(p.name).append(&quot;=&lt;&quot;).append(p.type).append('&gt;');</span>
+<span class="fc bfc" id="L196" title="All 2 branches covered.">            if (!p.required) {</span>
+<span class="fc" id="L197">                b.append(']');</span>
+            }
+<span class="fc" id="L199">        }</span>
+<span class="fc" id="L200">        b.append(&quot; -- &quot;).append(description);</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">        for (Param p : params) {</span>
+<span class="pc bpc" id="L202" title="1 of 2 branches missed.">            if (p.description.length() &gt; 0) {</span>
+<span class="fc" id="L203">                b.append(&quot;; &quot;).append(p.name).append(&quot;: &quot;).append(p.description);</span>
+            }
+<span class="fc" id="L205">        }</span>
+<span class="fc" id="L206">        return b.toString();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

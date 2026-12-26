@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Euler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">Euler.java</span></div><h1>Euler.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.util.MathUtil;
+
+/// Rotation angles in radians applied in X, then Y, then Z order, shaped like
+/// three.js `Euler` with its default `'XYZ'` order.
+<span class="fc" id="L29">public final class Euler {</span>
+    /// Rotation about the x axis, in radians.
+    public float x;
+    /// Rotation about the y axis, in radians.
+    public float y;
+    /// Rotation about the z axis, in radians.
+    public float z;
+
+    /// Sets every angle.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: radians about x
+    ///
+    /// - `y`: radians about y
+    ///
+    /// - `z`: radians about z
+    ///
+    /// #### Returns
+    ///
+    /// this rotation
+    public Euler set(float x, float y, float z) {
+<span class="fc" id="L51">        this.x = x;</span>
+<span class="fc" id="L52">        this.y = y;</span>
+<span class="fc" id="L53">        this.z = z;</span>
+<span class="fc" id="L54">        return this;</span>
+    }
+
+    /// Writes the equivalent unit quaternion `{x, y, z, w}`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `q`: a four element array to fill
+    public void toQuaternion(float[] q) {
+<span class="fc" id="L63">        double c1 = Math.cos(x / 2.0);</span>
+<span class="fc" id="L64">        double c2 = Math.cos(y / 2.0);</span>
+<span class="fc" id="L65">        double c3 = Math.cos(z / 2.0);</span>
+<span class="fc" id="L66">        double s1 = Math.sin(x / 2.0);</span>
+<span class="fc" id="L67">        double s2 = Math.sin(y / 2.0);</span>
+<span class="fc" id="L68">        double s3 = Math.sin(z / 2.0);</span>
+<span class="fc" id="L69">        q[0] = (float) (s1 * c2 * c3 + c1 * s2 * s3);</span>
+<span class="fc" id="L70">        q[1] = (float) (c1 * s2 * c3 - s1 * c2 * s3);</span>
+<span class="fc" id="L71">        q[2] = (float) (c1 * c2 * s3 + s1 * s2 * c3);</span>
+<span class="fc" id="L72">        q[3] = (float) (c1 * c2 * c3 - s1 * s2 * s3);</span>
+<span class="fc" id="L73">    }</span>
+
+    /// Sets these angles (XYZ order) from a unit quaternion `{x, y, z, w}`,
+    /// as three.js `setFromQuaternion`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `q`: the quaternion
+    ///
+    /// #### Returns
+    ///
+    /// this euler
+    public Euler setFromQuaternion(float[] q) {
+<span class="fc" id="L86">        double qx = q[0];</span>
+<span class="fc" id="L87">        double qy = q[1];</span>
+<span class="fc" id="L88">        double qz = q[2];</span>
+<span class="fc" id="L89">        double qw = q[3];</span>
+<span class="fc" id="L90">        double m11 = 1 - 2 * (qy * qy + qz * qz);</span>
+<span class="fc" id="L91">        double m12 = 2 * (qx * qy - qz * qw);</span>
+<span class="fc" id="L92">        double m13 = 2 * (qx * qz + qy * qw);</span>
+<span class="fc" id="L93">        double m22 = 1 - 2 * (qx * qx + qz * qz);</span>
+<span class="fc" id="L94">        double m23 = 2 * (qy * qz - qx * qw);</span>
+<span class="fc" id="L95">        double m32 = 2 * (qy * qz + qx * qw);</span>
+<span class="fc" id="L96">        double m33 = 1 - 2 * (qx * qx + qy * qy);</span>
+<span class="fc" id="L97">        y = (float) MathUtil.asin(Math.max(-1.0, Math.min(1.0, m13)));</span>
+<span class="fc bfc" id="L98" title="All 2 branches covered.">        if (Math.abs(m13) &lt; 0.9999999) {</span>
+<span class="fc" id="L99">            x = (float) MathUtil.atan2(-m23, m33);</span>
+<span class="fc" id="L100">            z = (float) MathUtil.atan2(-m12, m11);</span>
+        } else {
+<span class="fc" id="L102">            x = (float) MathUtil.atan2(m32, m22);</span>
+<span class="fc" id="L103">            z = 0f;</span>
+        }
+<span class="fc" id="L105">        return this;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

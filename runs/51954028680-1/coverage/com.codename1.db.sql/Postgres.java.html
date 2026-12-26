@@ -1,0 +1,1171 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Postgres.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.db.sql</a> &gt; <span class="el_source">Postgres.java</span></div><h1>Postgres.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.db.sql;
+
+import com.codename1.security.Hash;
+import com.codename1.security.Hmac;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+
+/// A PostgreSQL client speaking the v3 frontend/backend protocol directly.
+///
+/// Written rather than wrapped because there is nothing to wrap: JDBC needs a
+/// driver manager, a class loader and reflection, none of which a translated
+/// server binary has. The protocol is small, stable (v3 has been the wire format
+/// since 7.4) and documented, so the honest option is to speak it. The same source
+/// runs on both targets because it is built on [SqlSocket], which each target
+/// implements.
+///
+/// Three decisions worth stating:
+///
+/// - **The extended query protocol, always.** Simple Query would be fewer round
+/// trips, but it has no parameters, and a client with no way to bind a value is
+/// a client whose users concatenate SQL. Parse/Bind/Execute is what makes
+/// `query(sql, params)` safe by construction.
+/// - **Text format for parameters and results.** The binary format saves parsing
+/// at the cost of a per-type encoder on both sides, and gets subtly wrong for
+/// the types nobody tested. Text is what psql sends.
+/// - **SCRAM-SHA-256 is verified in both directions.** The server's final message
+/// proves it knew the stored key; skipping that check (which a client can do and
+/// still connect successfully) leaves the handshake open to a server that only
+/// pretends to be PostgreSQL.
+@com.codename1.impl.SharedWithBackend
+public final class Postgres extends ServerSession {
+    /// Opens Postgres sessions; naming this constant is what puts the engine in an
+    /// application. See [ServerSession.Connector].
+<span class="nc" id="L61">    public static final ServerSession.Connector CONNECTOR = new ServerSession.Connector() {</span>
+        @Override
+        public String engine() {
+<span class="nc" id="L64">            return Engines.POSTGRES;</span>
+        }
+
+        @Override
+        public ServerSession connect(String host, int port, String database, String user,
+                                     String password, String sslMode, String caFile,
+                                     int timeoutMillis, int socketTimeoutMillis)
+                throws IOException {
+<span class="nc" id="L72">            return Postgres.connect(host, port, database, user, password, sslMode, caFile,</span>
+                    timeoutMillis, socketTimeoutMillis);
+        }
+    };
+
+    @Override
+    public Dialect dialect() {
+<span class="nc" id="L79">        return Dialect.POSTGRES;</span>
+    }
+
+    @Override
+    public boolean ownsTransactionControl() {
+<span class="nc" id="L84">        return false;</span>
+    }
+
+    // Message types the backend sends that this client acts on.
+    /// See where it is enforced, in the SCRAM exchange, for why this value.
+    private static final int MAX_SCRAM_ITERATIONS = 1000000;
+
+    private static final int AUTHENTICATION = 'R';
+    private static final int ERROR_RESPONSE = 'E';
+    private static final int ROW_DESCRIPTION = 'T';
+    private static final int DATA_ROW = 'D';
+    private static final int COMMAND_COMPLETE = 'C';
+    private static final int READY_FOR_QUERY = 'Z';
+
+    private final Wire wire;
+    private final String user;
+    private final String password;
+    /// VOLATILE: isClosed() is read by whoever is deciding whether to reuse this
+    /// session -- a pool, a health check -- and that caller does not hold the
+    /// monitor close() publishes under. See Database.sqliteClosed.
+    private volatile boolean closed; //NOPMD AvoidUsingVolatile - read by a pool's thread, see above
+
+    /// @param passwordMayCrossInTheClear whether this connection is entitled to
+    /// hand over the password itself. True only when TLS is up, or when the
+    /// caller wrote sslmode=disable and therefore chose a clear channel
+    /// knowingly.
+    private Postgres(Wire wire, String user, String password,
+<span class="nc" id="L111">            boolean passwordMayCrossInTheClear) {</span>
+<span class="nc" id="L112">        this.wire = wire;</span>
+<span class="nc" id="L113">        this.user = user;</span>
+<span class="nc" id="L114">        this.password = password;</span>
+<span class="nc" id="L115">        this.passwordMayCrossInTheClear = passwordMayCrossInTheClear;</span>
+<span class="nc" id="L116">    }</span>
+
+    private final boolean passwordMayCrossInTheClear;
+
+    /// Connects, negotiates TLS when asked, authenticates, and returns a session
+    /// ready for queries.
+    ///
+    /// `sslMode` is &quot;require&quot;, &quot;prefer&quot; or &quot;disable&quot;. &quot;prefer&quot; exists because it is
+    /// what a local development database usually needs and a managed one usually
+    /// forbids; &quot;require&quot; fails rather than falling back, which is the only setting
+    /// that means anything against an attacker.
+    public static Postgres connect(String host, int port, String database, String user,
+            String password, String sslMode, String caFile, int timeoutMillis,
+            int socketTimeoutMillis) throws IOException {
+        // BEFORE THE SOCKET: a mode this code does not implement is a typo, and
+        // reading it as prefer is how &quot;require&quot; spelled wrong accepts plaintext.
+        // The mode as written is kept for the errors: &quot;sslmode=require&quot; in a
+        // message about a URL that said verify-full would send the reader
+        // looking for a setting they never wrote.
+<span class="nc" id="L135">        final String sslModeAsWritten = sslMode;</span>
+<span class="nc" id="L136">        sslMode = SqlLimits.canonicalSslMode(sslMode);</span>
+<span class="nc" id="L137">        SqlLimits.requireRootForVerifyCa(sslMode, caFile);</span>
+<span class="nc bnc" id="L138" title="All 2 branches missed.">        SqlSocket connection = SqlPlatform.get().connect(host, port &lt;= 0 ? 5432 : port, timeoutMillis);</span>
+        // AFTER THE CONNECT, and before anything is said on it: the deadline
+        // governs the conversation, which is where a peer can stall a worker.
+        // A TLS upgrade replaces the Java SE socket, and SqlSocket.rebind carries the
+        // deadline across, so this is set once and stays set.
+<span class="nc bnc" id="L143" title="All 2 branches missed.">        if (socketTimeoutMillis &gt; 0) {</span>
+<span class="nc" id="L144">            connection.setReadTimeout(socketTimeoutMillis);</span>
+        }
+        try {
+<span class="nc" id="L147">            Wire wire = new Wire(connection);</span>
+<span class="nc" id="L148">            boolean plaintextByChoice = &quot;disable&quot;.equals(sslMode);</span>
+<span class="nc" id="L149">            boolean secured = false;</span>
+<span class="nc bnc" id="L150" title="All 2 branches missed.">            if (!plaintextByChoice) {</span>
+<span class="nc" id="L151">                boolean offered = requestTls(wire);</span>
+<span class="nc" id="L152">                boolean required = SqlLimits.demandsTls(sslMode);</span>
+<span class="nc bnc" id="L153" title="All 4 branches missed.">                if (!offered &amp;&amp; required) {</span>
+<span class="nc" id="L154">                    throw new IOException(&quot;The server at &quot; + host</span>
+                            + &quot; refused TLS and sslmode=&quot; + sslModeAsWritten);
+                }
+<span class="nc bnc" id="L157" title="All 2 branches missed.">                if (offered) {</span>
+                    try {
+<span class="nc" id="L159">                        connection.startTls(host, caFile, SqlLimits.verifiesHost(sslMode));</span>
+<span class="nc" id="L160">                        secured = true;</span>
+<span class="nc" id="L161">                    } catch (IOException err) {</span>
+<span class="nc bnc" id="L162" title="All 2 branches missed.">                        if (required) {</span>
+<span class="nc" id="L163">                            throw err;</span>
+                        }
+                        // sslmode=prefer, so this falls back -- but it says so.
+                        // A silent downgrade, or an unverified session presented as
+                        // a verified one, is how a connection ends up looking
+                        // encrypted and being neither authenticated nor private.
+<span class="nc" id="L169">                        throw new IOException(&quot;TLS to &quot; + host + &quot; could not be &quot;</span>
+<span class="nc" id="L170">                                + &quot;verified (&quot; + err.getMessage() + &quot;). Point &quot;</span>
+                                + &quot;sslrootcert at the server's CA, or set &quot;
+                                + &quot;sslmode=disable to connect in the clear &quot;
+                                + &quot;deliberately.&quot;, err);
+<span class="nc" id="L174">                    }</span>
+                }
+            }
+            // Whether the password may be sent AS ITSELF later. TLS up, or the
+            // caller having written sslmode=disable, are the two ways that is the
+            // caller's decision rather than the peer's.
+<span class="nc bnc" id="L180" title="All 4 branches missed.">            Postgres session = new Postgres(wire, user, password, secured || plaintextByChoice);</span>
+<span class="nc" id="L181">            session.startup(database, user);</span>
+<span class="nc" id="L182">            return session;</span>
+<span class="nc" id="L183">        } catch (IOException err) {</span>
+<span class="nc" id="L184">            connection.close();</span>
+<span class="nc" id="L185">            throw err;</span>
+        }
+    }
+
+    /// The SSLRequest packet. It is not a normal message -- no type byte, and the
+    /// reply is a single character rather than a framed message -- because it is
+    /// sent before the protocol proper begins.
+    private static boolean requestTls(Wire wire) throws IOException {
+<span class="nc" id="L193">        wire.writeIntBE(8);</span>
+<span class="nc" id="L194">        wire.writeIntBE(80877103); // 1234 &lt;&lt; 16 | 5679</span>
+<span class="nc" id="L195">        wire.flush();   // static, pre-session: connect() closes the socket on failure</span>
+<span class="nc" id="L196">        int answer = wire.read();</span>
+<span class="nc bnc" id="L197" title="All 2 branches missed.">        if (answer == 'S') {</span>
+<span class="nc" id="L198">            return true;</span>
+        }
+<span class="nc bnc" id="L200" title="All 2 branches missed.">        if (answer == 'N') {</span>
+<span class="nc" id="L201">            return false;</span>
+        }
+<span class="nc" id="L203">        throw new IOException(&quot;The server did not answer the TLS request (got &quot; + answer + &quot;)&quot;);</span>
+    }
+
+    private void startup(String database, String user) throws IOException {
+<span class="nc" id="L207">        ByteArrayOutputStream body = new ByteArrayOutputStream();</span>
+<span class="nc" id="L208">        writeInt(body, 196608); // protocol 3.0</span>
+<span class="nc" id="L209">        writeCString(body, &quot;user&quot;);</span>
+<span class="nc" id="L210">        writeCString(body, user);</span>
+<span class="nc bnc" id="L211" title="All 4 branches missed.">        if (database != null &amp;&amp; database.length() &gt; 0) {</span>
+<span class="nc" id="L212">            writeCString(body, &quot;database&quot;);</span>
+<span class="nc" id="L213">            writeCString(body, database);</span>
+        }
+        // Errors come back in whatever the server's locale says otherwise, which
+        // makes a failure unreadable in a log written by someone else.
+<span class="nc" id="L217">        writeCString(body, &quot;client_encoding&quot;);</span>
+<span class="nc" id="L218">        writeCString(body, &quot;UTF8&quot;);</span>
+        // Dates as ISO text in UTC, whatever postgresql.conf says. Results are
+        // text, and a timestamp's text follows DateStyle and a timestamptz's the
+        // session zone -- so without these the same row read differently on two
+        // servers, and an offset-less @Temporal value written into a timestamptz
+        // column was taken to be in the server's zone.
+<span class="nc" id="L224">        writeCString(body, &quot;DateStyle&quot;);</span>
+<span class="nc" id="L225">        writeCString(body, &quot;ISO, YMD&quot;);</span>
+<span class="nc" id="L226">        writeCString(body, &quot;TimeZone&quot;);</span>
+<span class="nc" id="L227">        writeCString(body, &quot;UTC&quot;);</span>
+<span class="nc" id="L228">        body.write(0);</span>
+<span class="nc" id="L229">        byte[] payload = body.toByteArray();</span>
+<span class="nc" id="L230">        wire.writeIntBE(payload.length + 4);</span>
+<span class="nc" id="L231">        wire.writeBytes(payload);</span>
+<span class="nc" id="L232">        flushOrClose();</span>
+<span class="nc" id="L233">        authenticate();</span>
+        // Everything from here to ReadyForQuery is parameter status, the backend
+        // key and notices: none of it changes what this client does.
+<span class="nc" id="L236">        readUntilReady();</span>
+<span class="nc" id="L237">    }</span>
+
+    private void authenticate() throws IOException {
+        while (true) {
+<span class="nc" id="L241">            Message message = readMessage();</span>
+<span class="nc bnc" id="L242" title="All 2 branches missed.">            if (message.type == ERROR_RESPONSE) {</span>
+<span class="nc" id="L243">                throw errorFrom(message);</span>
+            }
+<span class="nc bnc" id="L245" title="All 2 branches missed.">            if (message.type != AUTHENTICATION) {</span>
+<span class="nc" id="L246">                throw new IOException(&quot;Expected an authentication message, got '&quot;</span>
+                        + (char) message.type + &quot;'&quot;);
+            }
+            // THE METHOD CODE ITSELF is four bytes the peer sends. sslmode=prefer
+            // lets whoever answers decline TLS, so an unauthenticated peer can send
+            // a shorter body -- and the AIOOBE that followed is not an IOException,
+            // so connect()'s cleanup did not run and the socket was leaked rather
+            // than refused.
+<span class="nc" id="L254">            requireBytes(message.body, 0, 4);</span>
+<span class="nc" id="L255">            int method = intAt(message.body, 0);</span>
+<span class="nc bnc" id="L256" title="All 2 branches missed.">            if (method == 0) {</span>
+<span class="nc" id="L257">                return; // authentication complete</span>
+            }
+<span class="nc bnc" id="L259" title="All 2 branches missed.">            if (method == 3) {</span>
+                // AuthenticationCleartextPassword sends the password AS ITSELF. On
+                // a clear socket that is the credential, readable by anyone on the
+                // path -- and with the default sslmode=prefer the socket is clear
+                // whenever the PEER answers 'N' to the SSLRequest, which an on-path
+                // attacker can do for it. Impersonate the server for one more
+                // message, ask for method 3, and the password arrives.
+                //
+                // Refused unless TLS is up or the caller wrote sslmode=disable, which
+                // is them choosing a clear channel rather than an attacker choosing
+                // it for them. The other methods are not this: 5 is a salted digest
+                // and 10 is SCRAM, so neither hands over the password outright.
+<span class="nc bnc" id="L271" title="All 2 branches missed.">                if (!passwordMayCrossInTheClear) {</span>
+<span class="nc" id="L272">                    throw new IOException(&quot;the server asked for a cleartext password &quot;</span>
+                            + &quot;on a connection that is not encrypted. TLS was not &quot;
+                            + &quot;established -- with sslmode=prefer the server can &quot;
+                            + &quot;decline it, and an attacker in the path can decline it &quot;
+                            + &quot;for the server. Use sslmode=require, or sslmode=disable &quot;
+                            + &quot;if the password is meant to cross in the clear&quot;);
+                }
+<span class="nc bnc" id="L279" title="All 2 branches missed.">                sendPasswordMessage(Wire.utf8(password == null ? &quot;&quot; : password));</span>
+<span class="nc" id="L280">                continue;</span>
+            }
+<span class="nc bnc" id="L282" title="All 2 branches missed.">            if (method == 5) {</span>
+                // MD5 is a salted digest, so a clear socket leaks something
+                // crackable rather than the password -- weaker than SCRAM and not
+                // the outright disclosure method 3 is. Said out loud rather than
+                // refused: many servers still ask for it, and refusing would turn a
+                // working deployment into a broken one over a weakness the operator
+                // may already have accepted.
+<span class="nc bnc" id="L289" title="All 2 branches missed.">                if (!passwordMayCrossInTheClear) {</span>
+<span class="nc" id="L290">                    System.err.println(&quot;warning: md5 authentication over an &quot;</span>
+                            + &quot;unencrypted connection; the digest is offline &quot;
+                            + &quot;crackable. Prefer sslmode=require, or a server &quot;
+                            + &quot;configured for scram-sha-256&quot;);
+                }
+<span class="nc" id="L295">                byte[] salt = new byte[4];</span>
+<span class="nc" id="L296">                requireBytes(message.body, 4, 4);   // method code, then the salt</span>
+<span class="nc" id="L297">                System.arraycopy(message.body, 4, salt, 0, 4);</span>
+<span class="nc" id="L298">                sendPasswordMessage(Wire.utf8(md5Password(user, password, salt)));</span>
+<span class="nc" id="L299">                continue;</span>
+            }
+<span class="nc bnc" id="L301" title="All 2 branches missed.">            if (method == 10) {</span>
+<span class="nc" id="L302">                scram(message);</span>
+<span class="nc" id="L303">                continue;</span>
+            }
+<span class="nc" id="L305">            throw new IOException(&quot;Unsupported authentication method &quot; + method</span>
+                    + &quot;; this client speaks SCRAM-SHA-256, md5 and cleartext&quot;);
+        }
+    }
+
+    /// PostgreSQL's md5 method: md5(md5(password + user) as hex, then salted).
+    /// Deprecated by PostgreSQL itself, and supported here only because servers
+    /// configured for it are still deployed.
+    private static String md5Password(String user, String password, byte[] salt) {
+<span class="nc bnc" id="L314" title="All 2 branches missed.">        String inner = hex(Hash.md5(Wire.utf8((password == null ? &quot;&quot; : password) + user)));</span>
+<span class="nc" id="L315">        byte[] withSalt = concat(Wire.utf8(inner), salt);</span>
+<span class="nc" id="L316">        return &quot;md5&quot; + hex(Hash.md5(withSalt));</span>
+    }
+
+    /// SCRAM-SHA-256 (RFC 7677), the default since PostgreSQL 10 and the only
+    /// method a managed instance normally offers.
+    ///
+    /// The server's final message is checked. A client that skips it authenticates
+    /// itself TO the server and learns nothing about who it is talking to, which
+    /// defeats the mutual half of the mechanism.
+    private void scram(Message advertised) throws IOException {
+<span class="nc bnc" id="L326" title="All 2 branches missed.">        if (!mechanismsInclude(advertised.body, &quot;SCRAM-SHA-256&quot;)) {</span>
+<span class="nc" id="L327">            throw new IOException(&quot;The server offers no SCRAM-SHA-256; this client &quot;</span>
+                    + &quot;does not implement the channel-binding variants&quot;);
+        }
+<span class="nc" id="L330">        String clientNonce = Wire.base64(SqlPlatform.get().randomBytes(18));</span>
+<span class="nc" id="L331">        String clientFirstBare = &quot;n=,r=&quot; + clientNonce;</span>
+<span class="nc" id="L332">        byte[] initial = Wire.utf8(&quot;n,,&quot; + clientFirstBare);</span>
+
+<span class="nc" id="L334">        ByteArrayOutputStream body = new ByteArrayOutputStream();</span>
+<span class="nc" id="L335">        writeCString(body, &quot;SCRAM-SHA-256&quot;);</span>
+<span class="nc" id="L336">        writeInt(body, initial.length);</span>
+<span class="nc" id="L337">        body.write(initial, 0, initial.length);</span>
+<span class="nc" id="L338">        sendMessage('p', body.toByteArray());</span>
+
+<span class="nc" id="L340">        Message serverFirstMessage = readMessage();</span>
+<span class="nc bnc" id="L341" title="All 2 branches missed.">        if (serverFirstMessage.type == ERROR_RESPONSE) {</span>
+<span class="nc" id="L342">            throw errorFrom(serverFirstMessage);</span>
+        }
+        // Four for the code, and the payload is what follows it: a body shorter
+        // than that made the length below negative.
+<span class="nc" id="L346">        requireBytes(serverFirstMessage.body, 0, 4);</span>
+<span class="nc bnc" id="L347" title="All 4 branches missed.">        if (serverFirstMessage.type != AUTHENTICATION || intAt(serverFirstMessage.body, 0) != 11) {</span>
+<span class="nc" id="L348">            throw new IOException(&quot;Expected a SASL continue message&quot;);</span>
+        }
+<span class="nc" id="L350">        String serverFirst = Wire.fromUtf8(serverFirstMessage.body, 4,</span>
+                serverFirstMessage.body.length - 4);
+<span class="nc" id="L352">        String nonce = field(serverFirst, 'r');</span>
+<span class="nc" id="L353">        String saltText = field(serverFirst, 's');</span>
+<span class="nc" id="L354">        String iterationText = field(serverFirst, 'i');</span>
+<span class="nc bnc" id="L355" title="All 6 branches missed.">        if (nonce == null || saltText == null || iterationText == null</span>
+<span class="nc bnc" id="L356" title="All 2 branches missed.">                || !nonce.startsWith(clientNonce)) {</span>
+            // A nonce that does not extend ours means the exchange was replayed or
+            // rewritten; there is nothing to continue.
+<span class="nc" id="L359">            throw new IOException(&quot;The server's SCRAM message is malformed or replayed&quot;);</span>
+        }
+<span class="nc" id="L361">        byte[] salt = Wire.unbase64(saltText);</span>
+<span class="nc bnc" id="L362" title="All 2 branches missed.">        if (salt == null) {</span>
+<span class="nc" id="L363">            throw new IOException(&quot;The server's SCRAM salt is not base64&quot;);</span>
+        }
+<span class="nc" id="L365">        int iterations = parseInt(iterationText, -1);</span>
+<span class="nc bnc" id="L366" title="All 2 branches missed.">        if (iterations &lt; 1) {</span>
+<span class="nc" id="L367">            throw new IOException(&quot;The server's SCRAM iteration count is not a number&quot;);</span>
+        }
+        // AND AN UPPER BOUND, because that count is the peer's and it multiplies
+        // straight into the PBKDF2 below. The default sslmode=prefer falls back to
+        // plaintext, so whoever answers the connection -- an on-path peer included
+        // -- can complete the exchange with a valid extended nonce and name a count
+        // near Integer.MAX_VALUE. The HMAC rounds then run on the calling thread,
+        // before this side has authenticated anything. Measured against a stub that
+        // does exactly that, in the packaged binary: one connection attempt held the
+        // thread for about 175 seconds, and nothing stops a peer repeating it. The
+        // self-test check that drives the stub fails without this bound and takes
+        // those 175 seconds to do it.
+        //
+        // The ceiling is deliberately generous rather than tight. PostgreSQL 16 asks
+        // for 4096 -- its scram_iterations default, read back from a live server --
+        // so a million leaves better than two orders of magnitude for a deployment
+        // that raises it on purpose, while bounding the work at a fraction of a
+        // second. A server beyond that is refused rather than served slowly, because
+        // the alternative is letting the peer choose how long we compute.
+<span class="nc bnc" id="L386" title="All 2 branches missed.">        if (iterations &gt; MAX_SCRAM_ITERATIONS) {</span>
+<span class="nc" id="L387">            throw new IOException(&quot;The server asked for &quot; + iterations</span>
+                    + &quot; SCRAM iterations, past the &quot; + MAX_SCRAM_ITERATIONS
+                    + &quot; this client computes&quot;);
+        }
+
+        // The password goes into PBKDF2 as its raw UTF-8, WITHOUT SASLprep, and
+        // that is a deliberate limitation rather than an oversight. SASLprep
+        // (RFC 4013) is a stringprep profile whose mapping step is NFKC, and
+        // there is no Normalizer on this platform -- this class is translated
+        // for the packaged server, so it may only use what vm/JavaAPI and
+        // CLDC11 define, and neither has java.text.
+        //
+        // Rejecting every non-ASCII password would be the wrong reading of that.
+        // Most of them work: SASLprep changes nothing about a character NFKC
+        // already leaves alone, so a verifier built from an o-umlaut matches the
+        // raw bytes sent here, and refusing it would break deployments that
+        // authenticate today. And where SASLprep FAILS rather than maps -- a
+        // prohibited character, RFC 3454 tables C.2 through C.9 -- PostgreSQL
+        // falls back to the raw password, which is again exactly what goes out.
+        //
+        // What breaks is the narrow middle: a character SASLprep MAPS, where the
+        // server's verifier is built from the mapped form and this proof is not.
+        // The two mapping tables are small and fixed, so they are recognised by
+        // value below -- B.1, mapped to nothing, and C.1.2, non-ASCII space
+        // mapped to a space. A no-break space pasted out of a browser is the
+        // everyday way to meet this, and answering it with &quot;password
+        // authentication failed&quot; sends the reader to look at the role's grants.
+        // The comment here used to CLAIM this refusal while nothing did it.
+        //
+        // A character NFKC would rewrite for some other reason -- a ligature, a
+        // fullwidth form -- still cannot be recognised without the tables, and
+        // still fails as an authentication error. That is the residue, and it is
+        // smaller than the sentence it replaces implied.
+<span class="nc" id="L420">        int prepared = saslprepWouldMap(password);</span>
+<span class="nc bnc" id="L421" title="All 2 branches missed.">        if (prepared &gt;= 0) {</span>
+<span class="nc" id="L422">            throw new IOException(&quot;The password's character at index &quot; + prepared</span>
+                    + &quot; is one SASLprep (RFC 4013) rewrites before the server &quot;
+                    + &quot;builds its verifier, and this runtime has no Normalizer to &quot;
+                    + &quot;rewrite it with, so the proof computed here could not &quot;
+                    + &quot;match. Set this role an ASCII password, or authenticate it &quot;
+                    + &quot;by another method.&quot;);
+        }
+<span class="nc bnc" id="L429" title="All 2 branches missed.">        byte[] saltedPassword = SqlPlatform.get().pbkdf2(Hash.SHA256, </span>
+<span class="nc" id="L430">                Wire.utf8(password == null ? &quot;&quot; : password), salt, iterations, 32);</span>
+<span class="nc" id="L431">        byte[] clientKey = Hmac.sha256(saltedPassword, Wire.utf8(&quot;Client Key&quot;));</span>
+<span class="nc" id="L432">        byte[] storedKey = Hash.sha256(clientKey);</span>
+<span class="nc" id="L433">        String clientFinalWithoutProof = &quot;c=biws,r=&quot; + nonce; // biws is base64(&quot;n,,&quot;)</span>
+<span class="nc" id="L434">        byte[] authMessage = Wire.utf8(clientFirstBare + &quot;,&quot; + serverFirst + &quot;,&quot;</span>
+                + clientFinalWithoutProof);
+<span class="nc" id="L436">        byte[] clientSignature = Hmac.sha256(storedKey, authMessage);</span>
+<span class="nc" id="L437">        byte[] proof = new byte[clientKey.length];</span>
+<span class="nc bnc" id="L438" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; proof.length ; iter++) {</span>
+<span class="nc" id="L439">            proof[iter] = (byte) (clientKey[iter] ^ clientSignature[iter]);</span>
+        }
+<span class="nc" id="L441">        sendMessage('p', Wire.utf8(clientFinalWithoutProof + &quot;,p=&quot; + Wire.base64(proof)));</span>
+
+<span class="nc" id="L443">        Message finalMessage = readMessage();</span>
+<span class="nc bnc" id="L444" title="All 2 branches missed.">        if (finalMessage.type == ERROR_RESPONSE) {</span>
+<span class="nc" id="L445">            throw errorFrom(finalMessage);</span>
+        }
+<span class="nc" id="L447">        requireBytes(finalMessage.body, 0, 4);</span>
+<span class="nc bnc" id="L448" title="All 4 branches missed.">        if (finalMessage.type != AUTHENTICATION || intAt(finalMessage.body, 0) != 12) {</span>
+<span class="nc" id="L449">            throw new IOException(&quot;Expected the SASL final message&quot;);</span>
+        }
+<span class="nc" id="L451">        String serverFinal = Wire.fromUtf8(finalMessage.body, 4, finalMessage.body.length - 4);</span>
+<span class="nc" id="L452">        String signatureText = field(serverFinal, 'v');</span>
+<span class="nc" id="L453">        byte[] serverKey = Hmac.sha256(saltedPassword, Wire.utf8(&quot;Server Key&quot;));</span>
+<span class="nc" id="L454">        byte[] expected = Hmac.sha256(serverKey, authMessage);</span>
+<span class="nc bnc" id="L455" title="All 2 branches missed.">        byte[] actual = signatureText == null ? null : Wire.unbase64(signatureText);</span>
+<span class="nc bnc" id="L456" title="All 4 branches missed.">        if (actual == null || !Hmac.constantTimeEquals(expected, actual)) {</span>
+<span class="nc" id="L457">            throw new IOException(&quot;The server failed the SCRAM signature check; it does &quot;</span>
+                    + &quot;not hold the credentials it claims to&quot;);
+        }
+<span class="nc" id="L460">    }</span>
+
+    private static boolean mechanismsInclude(byte[] body, String wanted) {
+<span class="nc" id="L463">        int at = 4;</span>
+<span class="nc bnc" id="L464" title="All 2 branches missed.">        while (at &lt; body.length) {</span>
+<span class="nc" id="L465">            int end = at;</span>
+<span class="nc bnc" id="L466" title="All 4 branches missed.">            while (end &lt; body.length &amp;&amp; body[end] != 0) {</span>
+<span class="nc" id="L467">                end++;</span>
+            }
+<span class="nc bnc" id="L469" title="All 2 branches missed.">            if (end == at) {</span>
+<span class="nc" id="L470">                return false; // the empty string terminates the list</span>
+            }
+<span class="nc bnc" id="L472" title="All 2 branches missed.">            if (wanted.equals(Wire.fromUtf8(body, at, end - at))) {</span>
+<span class="nc" id="L473">                return true;</span>
+            }
+<span class="nc" id="L475">            at = end + 1;</span>
+<span class="nc" id="L476">        }</span>
+<span class="nc" id="L477">        return false;</span>
+    }
+
+    /// One `k=value` field out of a SCRAM message.
+    private static String field(String message, char key) {
+<span class="nc" id="L482">        int at = 0;</span>
+<span class="nc bnc" id="L483" title="All 2 branches missed.">        while (at &lt; message.length()) {</span>
+<span class="nc" id="L484">            int end = message.indexOf(',', at);</span>
+<span class="nc bnc" id="L485" title="All 2 branches missed.">            if (end &lt; 0) {</span>
+<span class="nc" id="L486">                end = message.length();</span>
+            }
+<span class="nc bnc" id="L488" title="All 6 branches missed.">            if (end - at &gt; 2 &amp;&amp; message.charAt(at) == key &amp;&amp; message.charAt(at + 1) == '=') {</span>
+<span class="nc" id="L489">                return message.substring(at + 2, end);</span>
+            }
+<span class="nc" id="L491">            at = end + 1;</span>
+<span class="nc" id="L492">        }</span>
+<span class="nc" id="L493">        return null;</span>
+    }
+
+    /// The index of the first character SASLprep would MAP, or -1 when there is
+    /// none this runtime can recognise.
+    ///
+    /// RFC 4013 maps two sets and this checks both: RFC 3454 table B.1, the
+    /// characters commonly mapped to nothing, and table C.1.2, the non-ASCII
+    /// spaces it maps to a plain space. Both are small, closed and entirely in
+    /// the basic plane, so they are matched by value -- there is no Unicode table
+    /// on this platform to look them up in, which is the whole reason the
+    /// password is not prepared in the first place.
+    ///
+    /// The prohibited tables are deliberately NOT here. SASLprep FAILS on
+    /// those rather than mapping them, and PostgreSQL then stores a verifier
+    /// built from the raw password -- the same bytes this client sends -- so
+    /// refusing them would break an account that authenticates today.
+    private static int saslprepWouldMap(String password) {
+<span class="nc bnc" id="L511" title="All 2 branches missed.">        if (password == null) {</span>
+<span class="nc" id="L512">            return -1;</span>
+        }
+<span class="nc bnc" id="L514" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; password.length() ; iter++) {</span>
+<span class="nc" id="L515">            char c = password.charAt(iter);</span>
+<span class="nc bnc" id="L516" title="All 2 branches missed.">            if (c &lt; 0x80) {</span>
+<span class="nc" id="L517">                continue;</span>
+            }
+            // C.1.2, non-ASCII space.
+<span class="nc bnc" id="L520" title="All 18 branches missed.">            if (c == 0x00a0 || c == 0x1680 || (c &gt;= 0x2000 &amp;&amp; c &lt;= 0x200a)</span>
+                    || c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f
+                    || c == 0x3000) {
+<span class="nc" id="L523">                return iter;</span>
+            }
+            // B.1, commonly mapped to nothing.
+<span class="nc bnc" id="L526" title="All 22 branches missed.">            if (c == 0x00ad || c == 0x034f || c == 0x1806</span>
+                    || (c &gt;= 0x180b &amp;&amp; c &lt;= 0x180d)
+                    || (c &gt;= 0x200b &amp;&amp; c &lt;= 0x200d) || c == 0x2060
+                    || (c &gt;= 0xfe00 &amp;&amp; c &lt;= 0xfe0f) || c == 0xfeff) {
+<span class="nc" id="L530">                return iter;</span>
+            }
+        }
+<span class="nc" id="L533">        return -1;</span>
+    }
+
+    private void sendPasswordMessage(byte[] password) throws IOException {
+<span class="nc" id="L537">        byte[] body = new byte[password.length + 1];</span>
+<span class="nc" id="L538">        System.arraycopy(password, 0, body, 0, password.length);</span>
+<span class="nc" id="L539">        sendMessage('p', body);</span>
+<span class="nc" id="L540">    }</span>
+
+    // ---------------- queries ----------------
+
+    /// Runs a statement that returns no rows, and returns the number affected.
+    @Override
+    public int execute(String sql, Object[] params) throws IOException {
+<span class="nc" id="L547">        return run(sql, params).affected;</span>
+    }
+
+    /// Runs a query and returns each row as a column-name to value map, with the
+    /// SAME value types the SQLite path produces: Long, Double, String, byte\[\] or
+    /// null. A handler must not be able to tell which engine answered it.
+    @Override
+    public List query(String sql, Object[] params) throws IOException {
+<span class="nc" id="L555">        return run(sql, params).rows;</span>
+    }
+
+    private Result run(String sql, Object[] params) throws IOException {
+<span class="nc" id="L559">        checkOpen();</span>
+        // Parse into the unnamed statement, bind the unnamed portal, describe,
+        // execute, sync. One round trip for the lot.
+<span class="nc" id="L562">        ByteArrayOutputStream parse = new ByteArrayOutputStream();</span>
+<span class="nc" id="L563">        writeCString(parse, &quot;&quot;);</span>
+<span class="nc" id="L564">        writeCString(parse, sql);</span>
+<span class="nc" id="L565">        writeShort(parse, 0); // let the server infer every parameter type</span>
+<span class="nc" id="L566">        stageMessage('P', parse.toByteArray());</span>
+
+<span class="nc" id="L568">        ByteArrayOutputStream bind = new ByteArrayOutputStream();</span>
+<span class="nc" id="L569">        writeCString(bind, &quot;&quot;);  // portal</span>
+<span class="nc" id="L570">        writeCString(bind, &quot;&quot;);  // statement</span>
+<span class="nc" id="L571">        writeShort(bind, 0);     // parameter formats: none given, so all text</span>
+<span class="nc bnc" id="L572" title="All 2 branches missed.">        int count = params == null ? 0 : params.length;</span>
+<span class="nc" id="L573">        writeShort(bind, count);</span>
+<span class="nc bnc" id="L574" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc" id="L575">            byte[] encoded = encodeParameter(params[iter]);</span>
+<span class="nc bnc" id="L576" title="All 2 branches missed.">            if (encoded == null) {</span>
+<span class="nc" id="L577">                writeInt(bind, -1); // SQL NULL, which is not the empty string</span>
+            } else {
+<span class="nc" id="L579">                writeInt(bind, encoded.length);</span>
+<span class="nc" id="L580">                bind.write(encoded, 0, encoded.length);</span>
+            }
+        }
+<span class="nc" id="L583">        writeShort(bind, 0); // result formats: none given, so all text</span>
+<span class="nc" id="L584">        stageMessage('B', bind.toByteArray());</span>
+
+<span class="nc" id="L586">        ByteArrayOutputStream describe = new ByteArrayOutputStream();</span>
+<span class="nc" id="L587">        describe.write('P');</span>
+<span class="nc" id="L588">        writeCString(describe, &quot;&quot;);</span>
+<span class="nc" id="L589">        stageMessage('D', describe.toByteArray());</span>
+
+<span class="nc" id="L591">        ByteArrayOutputStream execute = new ByteArrayOutputStream();</span>
+<span class="nc" id="L592">        writeCString(execute, &quot;&quot;); // portal</span>
+<span class="nc" id="L593">        writeInt(execute, 0);      // no row limit</span>
+<span class="nc" id="L594">        stageMessage('E', execute.toByteArray());</span>
+
+<span class="nc" id="L596">        stageMessage('S', new byte[0]);</span>
+<span class="nc" id="L597">        flushOrClose();</span>
+
+<span class="nc" id="L599">        return collect(sql);</span>
+    }
+
+    /// A frame is only as long as it says it is, checked BEFORE it is indexed.
+    ///
+    /// intAt and shortAt index raw, and the row frames walk offsets the PEER
+    /// chose. A truncated RowDescription, a column name with no terminator, or a
+    /// row claiming more columns than its body holds therefore ran off the end,
+    /// and what came back was ArrayIndexOutOfBoundsException -- not an IOException.
+    /// It left collect() without draining ReadyForQuery and without closing, so
+    /// the session went back to the pool with the rest of the exchange still on
+    /// the wire, and the next borrower read that as its own answer. The default
+    /// sslmode=prefer falls back to plaintext, so the peer doing it need not be
+    /// the server.
+    ///
+    /// Closing is not optional here for the same reason the size ceiling closes:
+    /// a frame we could not parse leaves an unknown number of bytes unread, and
+    /// nothing in this protocol resynchronises.
+    private void requireBytes(byte[] body, int offset, int count) throws IOException {
+        // offset &gt; length - count rather than offset + count &gt; length, which
+        // overflows for the lengths a hostile peer is free to name.
+<span class="nc bnc" id="L620" title="All 6 branches missed.">        if (offset &lt; 0 || count &lt; 0 || offset &gt; body.length - count) {</span>
+<span class="nc" id="L621">            close();</span>
+<span class="nc" id="L622">            throw new IOException(&quot;A PostgreSQL frame is shorter than it claims&quot;);</span>
+        }
+<span class="nc" id="L624">    }</span>
+
+    private Result collect(String sql) throws IOException {
+<span class="nc" id="L627">        Result result = new Result();</span>
+<span class="nc" id="L628">        String[] names = null;</span>
+<span class="nc" id="L629">        int[] types = null;</span>
+<span class="nc" id="L630">        IOException failure = null;</span>
+        while (true) {
+<span class="nc" id="L632">            Message message = readMessage();</span>
+<span class="nc bnc" id="L633" title="All 6 branches missed.">            switch (message.type) {</span>
+                case ROW_DESCRIPTION: {
+<span class="nc" id="L635">                    requireBytes(message.body, 0, 2);</span>
+<span class="nc" id="L636">                    int columns = shortAt(message.body, 0);</span>
+<span class="nc" id="L637">                    result.rows.setColumnCount(columns);</span>
+<span class="nc" id="L638">                    names = new String[columns];</span>
+<span class="nc" id="L639">                    types = new int[columns];</span>
+<span class="nc" id="L640">                    int at = 2;</span>
+<span class="nc bnc" id="L641" title="All 2 branches missed.">                    for (int iter = 0 ; iter &lt; columns ; iter++) {</span>
+<span class="nc" id="L642">                        int end = at;</span>
+<span class="nc bnc" id="L643" title="All 4 branches missed.">                        while (end &lt; message.body.length &amp;&amp; message.body[end] != 0) {</span>
+<span class="nc" id="L644">                            end++;</span>
+                        }
+                        // TERMINATED, not merely run to the end of the frame: a name
+                        // with no NUL after it leaves &quot;end&quot; at the length, and the
+                        // descriptor read below then starts past it.
+<span class="nc" id="L649">                        requireBytes(message.body, end, 1);</span>
+<span class="nc" id="L650">                        names[iter] = Wire.fromUtf8(message.body, at, end - at);</span>
+<span class="nc" id="L651">                        at = end + 1;</span>
+                        // table oid (4), column number (2), then the type oid (4)
+<span class="nc" id="L653">                        requireBytes(message.body, at, 18);</span>
+<span class="nc" id="L654">                        types[iter] = intAt(message.body, at + 6);</span>
+<span class="nc" id="L655">                        at += 18; // + type size (2), modifier (4), format (2)</span>
+                    }
+<span class="nc" id="L657">                    String[] kinds = new String[columns];</span>
+<span class="nc bnc" id="L658" title="All 2 branches missed.">                    for (int iter = 0 ; iter &lt; columns ; iter++) {</span>
+<span class="nc" id="L659">                        kinds[iter] = kind(types[iter]);</span>
+                    }
+<span class="nc" id="L661">                    result.rows.setColumnTypes(kinds);</span>
+<span class="nc" id="L662">                    result.rows.setColumnNames(names);</span>
+<span class="nc" id="L663">                    break;</span>
+                }
+                case DATA_ROW: {
+<span class="nc" id="L666">                    requireBytes(message.body, 0, 2);</span>
+<span class="nc" id="L667">                    int columns = shortAt(message.body, 0);</span>
+                    // EXACTLY WHAT THE DESCRIPTION SAID, in both directions. More
+                    // than that indexes past names and types, which are sized from
+                    // RowDescription -- the unchecked read one array along, and the
+                    // only half an earlier version of this check covered. FEWER is
+                    // the quieter half and needs saying too: the loop below simply
+                    // stops early and the row comes back missing its trailing
+                    // fields, so a peer can delete columns from an answer without
+                    // anything failing. Under the default sslmode=prefer that peer
+                    // need not be the server.
+<span class="nc bnc" id="L677" title="All 4 branches missed.">                    if (names != null &amp;&amp; columns != names.length) {</span>
+<span class="nc" id="L678">                        close();        // desynchronised; see requireBytes</span>
+<span class="nc" id="L679">                        throw new IOException(&quot;A PostgreSQL row has &quot; + columns</span>
+                                + &quot; columns where its description had &quot; + names.length);
+                    }
+<span class="nc" id="L682">                    Map row = new LinkedHashMap();</span>
+<span class="nc" id="L683">                    int at = 2;</span>
+<span class="nc bnc" id="L684" title="All 2 branches missed.">                    for (int iter = 0 ; iter &lt; columns ; iter++) {</span>
+<span class="nc" id="L685">                        requireBytes(message.body, at, 4);</span>
+<span class="nc" id="L686">                        int length = intAt(message.body, at);</span>
+<span class="nc" id="L687">                        at += 4;</span>
+                        Object value;
+<span class="nc bnc" id="L689" title="All 2 branches missed.">                        if (length == -1) {</span>
+<span class="nc" id="L690">                            value = null;           // the only negative there is</span>
+<span class="nc bnc" id="L691" title="All 2 branches missed.">                        } else if (length &lt; 0) {</span>
+                            // -1 IS THE WHOLE OF IT. The wire protocol gives one
+                            // negative length a meaning and leaves the rest
+                            // undefined, so reading any of them as NULL answered a
+                            // query with silently altered data -- a column the
+                            // caller sees as absent -- and kept the session for the
+                            // next one. A frame that names -2 is a frame this side
+                            // has misread or the peer has mangled; either way the
+                            // stream is no longer trustworthy.
+<span class="nc" id="L700">                            close();</span>
+<span class="nc" id="L701">                            throw new IOException(&quot;A PostgreSQL DataRow names a &quot;</span>
+                                    + &quot;column length of &quot; + length + &quot;; only -1 is &quot;
+                                    + &quot;NULL&quot;);
+                        } else {
+<span class="nc" id="L705">                            requireBytes(message.body, at, length);</span>
+<span class="nc bnc" id="L706" title="All 2 branches missed.">                            value = decode(Wire.fromUtf8(message.body, at, length),</span>
+                                    types == null ? 0 : types[iter]);
+<span class="nc" id="L708">                            at += length;</span>
+                        }
+<span class="nc bnc" id="L710" title="All 2 branches missed.">                        row.put(names == null ? String.valueOf(iter) : names[iter], value);</span>
+                    }
+<span class="nc" id="L712">                    result.rows.add(row);</span>
+<span class="nc" id="L713">                    break;</span>
+                }
+                case COMMAND_COMPLETE: {
+                    // The NUL it counts on being there. An empty body makes the
+                    // length below -1.
+<span class="nc" id="L718">                    requireBytes(message.body, 0, 1);</span>
+<span class="nc" id="L719">                    String tag = Wire.fromUtf8(message.body, 0, message.body.length - 1);</span>
+                    // A COMMIT on a transaction the server has already marked
+                    // aborted completes with the ROLLBACK tag rather than an
+                    // error -- which happens whenever a statement failed and the
+                    // transaction body caught it and carried on. Every change in
+                    // the transaction is discarded, and reading only the row
+                    // count out of this reports that as a successful commit and
+                    // hands the caller the body's result.
+<span class="nc bnc" id="L727" title="All 4 branches missed.">                    if (&quot;ROLLBACK&quot;.equals(tag) &amp;&amp; &quot;COMMIT&quot;.equalsIgnoreCase(sql.trim())) {</span>
+<span class="nc" id="L728">                        failure = new IOException(&quot;COMMIT rolled the transaction back: the &quot;</span>
+                                + &quot;server had already marked it aborted, so nothing in it &quot;
+                                + &quot;was applied&quot;);
+                    }
+<span class="nc" id="L732">                    result.affected = affectedFrom(tag);</span>
+<span class="nc" id="L733">                    break;</span>
+                }
+                case ERROR_RESPONSE:
+                    // Not thrown here: the server still owes us a ReadyForQuery, and
+                    // leaving it unread desynchronises every later statement.
+<span class="nc" id="L738">                    failure = errorFrom(message, sql);</span>
+<span class="nc" id="L739">                    break;</span>
+                case READY_FOR_QUERY:
+<span class="nc bnc" id="L741" title="All 2 branches missed.">                    if (failure != null) {</span>
+<span class="nc" id="L742">                        throw failure;</span>
+                    }
+<span class="nc" id="L744">                    return result;</span>
+                default:
+                    break; // ParseComplete, BindComplete, NoData, notices, parameter status
+            }
+<span class="nc" id="L748">        }</span>
+    }
+
+    /// &quot;INSERT 0 3&quot;, &quot;UPDATE 2&quot;, &quot;DELETE 1&quot;, &quot;SELECT 7&quot;: the count is the last
+    /// word, and INSERT is the one with an oid before it.
+    private static int affectedFrom(String tag) {
+<span class="nc" id="L754">        int space = tag.lastIndexOf(' ');</span>
+<span class="nc bnc" id="L755" title="All 2 branches missed.">        return space &lt; 0 ? 0 : parseInt(tag.substring(space + 1), 0);</span>
+    }
+
+    /// Parameters go out as text, so this is a rendering rather than an encoding.
+    /// A byte\[\] becomes a bytea hex literal, which is what the server expects in
+    /// text format; everything else is its ordinary string form.
+    private static byte[] encodeParameter(Object value) {
+<span class="nc bnc" id="L762" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L763">            return null;</span>
+        }
+<span class="nc bnc" id="L765" title="All 2 branches missed.">        if (value instanceof byte[]) {</span>
+<span class="nc" id="L766">            return Wire.utf8(&quot;\\x&quot; + hex((byte[]) value));</span>
+        }
+<span class="nc bnc" id="L768" title="All 2 branches missed.">        if (value instanceof Boolean) {</span>
+<span class="nc bnc" id="L769" title="All 2 branches missed.">            return Wire.utf8(((Boolean) value).booleanValue() ? &quot;t&quot; : &quot;f&quot;);</span>
+        }
+<span class="nc" id="L771">        return Wire.utf8(String.valueOf(value));</span>
+    }
+
+    /// The portable column kind (`Database.columnTypes(List)`) of a type OID:
+    /// only the kinds whose values arrive as text a caller must parse.
+    static String kind(int typeOid) {
+<span class="nc bnc" id="L777" title="All 7 branches missed.">        switch (typeOid) {</span>
+            case 1700:
+<span class="nc" id="L779">                return &quot;decimal&quot;;</span>
+            case 1082:
+<span class="nc" id="L781">                return &quot;date&quot;;</span>
+            case 1114:
+<span class="nc" id="L783">                return &quot;datetime&quot;;</span>
+            case 1184:
+<span class="nc" id="L785">                return &quot;datetimetz&quot;;</span>
+            case 1083:
+<span class="nc" id="L787">                return &quot;time&quot;;</span>
+            case 1266:
+<span class="nc" id="L789">                return &quot;timetz&quot;;</span>
+            default:
+<span class="nc" id="L791">                return null;</span>
+        }
+    }
+
+    /// Maps a text-format value to the same Java types the SQLite path returns.
+    /// The OIDs are the stable built-in ones from pg_type; a type this does not
+    /// know stays a String, which is what the server sent.
+    private static Object decode(String text, int typeOid) {
+<span class="nc bnc" id="L799" title="All 6 branches missed.">        switch (typeOid) {</span>
+            case 16: // bool
+<span class="nc bnc" id="L801" title="All 2 branches missed.">                return Long.valueOf(&quot;t&quot;.equals(text) ? 1 : 0);</span>
+            case 20: // int8
+            case 21: // int2
+            case 23: // int4
+            case 26: // oid
+                try {
+<span class="nc" id="L807">                    return Long.valueOf(Long.parseLong(text.trim()));</span>
+<span class="nc" id="L808">                } catch (NumberFormatException err) {</span>
+<span class="nc" id="L809">                    return text;</span>
+                }
+            case 700:  // float4
+            case 701:  // float8
+                try {
+<span class="nc" id="L814">                    return Double.valueOf(Double.parseDouble(text.trim()));</span>
+<span class="nc" id="L815">                } catch (NumberFormatException err) {</span>
+<span class="nc" id="L816">                    return text;</span>
+                }
+            case 1700: // numeric
+                // NOT a double. numeric is arbitrary precision, and
+                // Double.parseDouble does not fail on the values it cannot
+                // hold: 1e999 comes back as infinity, which Json then writes
+                // as null, and a merely large numeric comes back quietly
+                // rounded. Both report a successful query with a value the
+                // database does not hold. The exact text is what the server
+                // sent, so that is what the caller gets -- matching DECIMAL
+                // on the MySQL path, which is the same kind of column.
+<span class="nc" id="L827">                return text;</span>
+            case 17: { // bytea, sent as \x48656c6c6f
+<span class="nc bnc" id="L829" title="All 6 branches missed.">                if (text.length() &gt;= 2 &amp;&amp; text.charAt(0) == '\\' &amp;&amp; text.charAt(1) == 'x') {</span>
+<span class="nc" id="L830">                    byte[] out = unhex(text.substring(2));</span>
+<span class="nc bnc" id="L831" title="All 2 branches missed.">                    if (out != null) {</span>
+<span class="nc" id="L832">                        return out;</span>
+                    }
+                }
+<span class="nc" id="L835">                return text;</span>
+            }
+            default:
+<span class="nc" id="L838">                return text;</span>
+        }
+    }
+
+    // ---------------- plumbing ----------------
+
+    @Override
+    public void close() {
+<span class="nc bnc" id="L846" title="All 2 branches missed.">        if (closed) {</span>
+<span class="nc" id="L847">            return;</span>
+        }
+<span class="nc" id="L849">        closed = true;</span>
+        try {
+            // Terminate, so the server logs a clean disconnect rather than a
+            // broken connection for every pooled session that ends.
+<span class="nc" id="L853">            stageMessage('X', new byte[0]);</span>
+<span class="nc" id="L854">            wire.flush();</span>
+<span class="nc" id="L855">        } catch (IOException ignored) {</span>
+            // the connection is going away regardless
+<span class="nc" id="L857">        }</span>
+<span class="nc" id="L858">        wire.getConnection().close();</span>
+<span class="nc" id="L859">    }</span>
+
+    /// Opens a transaction. PostgreSQL prepares transaction control like any
+    /// other statement, so the facade normally sends it through [#execute]
+    /// where it is traced; these exist so every engine answers the same calls.
+    @Override
+    public void begin() throws IOException {
+<span class="nc" id="L866">        execute(&quot;BEGIN&quot;, null);</span>
+<span class="nc" id="L867">    }</span>
+
+    @Override
+    public void beginReadOnly() throws IOException {
+<span class="nc" id="L871">        execute(&quot;BEGIN READ ONLY&quot;, null);</span>
+<span class="nc" id="L872">    }</span>
+
+    /// Opens a transaction at an isolation level. READ_UNCOMMITTED is refused:
+    /// PostgreSQL accepts the words and runs READ COMMITTED.
+    @Override
+    public void begin(boolean readOnly, TransactionIsolation isolation) throws IOException {
+<span class="nc bnc" id="L878" title="All 2 branches missed.">        if (isolation == TransactionIsolation.READ_UNCOMMITTED) {</span>
+<span class="nc" id="L879">            throw new IOException(&quot;PostgreSQL does not provide READ_UNCOMMITTED isolation&quot;);</span>
+        }
+<span class="nc" id="L881">        StringBuilder sql = new StringBuilder(&quot;BEGIN&quot;);</span>
+<span class="nc bnc" id="L882" title="All 2 branches missed.">        if (isolation != TransactionIsolation.DEFAULT) {</span>
+<span class="nc" id="L883">            sql.append(&quot; ISOLATION LEVEL &quot;).append(isolation.name().replace('_', ' '));</span>
+        }
+<span class="nc bnc" id="L885" title="All 2 branches missed.">        execute(sql.append(readOnly ? &quot; READ ONLY&quot; : &quot; READ WRITE&quot;).toString(), null);</span>
+<span class="nc" id="L886">    }</span>
+
+    @Override
+    public void commit() throws IOException {
+<span class="nc" id="L890">        execute(&quot;COMMIT&quot;, null);</span>
+<span class="nc" id="L891">    }</span>
+
+    @Override
+    public void rollback() throws IOException {
+<span class="nc" id="L895">        execute(&quot;ROLLBACK&quot;, null);</span>
+<span class="nc" id="L896">    }</span>
+
+    /// Savepoint control; the name must be a plain identifier.
+    @Override
+    public void savepoint(String verb, String name) throws IOException {
+<span class="nc" id="L901">        execute(verb + &quot; &quot; + Dialect.checkIdentifier(name), null);</span>
+<span class="nc" id="L902">    }</span>
+
+    @Override
+    public boolean isClosed() {
+<span class="nc" id="L906">        return closed;</span>
+    }
+
+    private void checkOpen() throws IOException {
+<span class="nc bnc" id="L910" title="All 2 branches missed.">        if (closed) {</span>
+<span class="nc" id="L911">            throw new IOException(&quot;The PostgreSQL connection is closed&quot;);</span>
+        }
+<span class="nc" id="L913">    }</span>
+
+    private void readUntilReady() throws IOException {
+        while (true) {
+<span class="nc" id="L917">            Message message = readMessage();</span>
+<span class="nc bnc" id="L918" title="All 2 branches missed.">            if (message.type == ERROR_RESPONSE) {</span>
+<span class="nc" id="L919">                throw errorFrom(message);</span>
+            }
+<span class="nc bnc" id="L921" title="All 2 branches missed.">            if (message.type == READY_FOR_QUERY) {</span>
+<span class="nc" id="L922">                return;</span>
+            }
+<span class="nc" id="L924">        }</span>
+    }
+
+    private void stageMessage(int type, byte[] body) {
+<span class="nc" id="L928">        wire.writeByte(type);</span>
+<span class="nc" id="L929">        wire.writeIntBE(body.length + 4);</span>
+<span class="nc" id="L930">        wire.writeBytes(body);</span>
+<span class="nc" id="L931">    }</span>
+
+    private void sendMessage(int type, byte[] body) throws IOException {
+<span class="nc" id="L934">        stageMessage(type, body);</span>
+<span class="nc" id="L935">        flushOrClose();</span>
+<span class="nc" id="L936">    }</span>
+
+    /// Sends what is staged, and ends the session if it cannot.
+    ///
+    /// The read side closes on any failure; this is the same rule for the other
+    /// direction, which it did not have. take() clears the staged frame before the
+    /// write is attempted, so a peer that resets mid-write leaves a connection that
+    /// has had part of a protocol frame written to it and no record of the rest --
+    /// and `closed` stayed false, so isOpen() called it reusable and the pool
+    /// handed it out.
+    ///
+    /// close() sends its own terminate through wire.flush() directly rather than
+    /// through here, which is also what keeps this from recursing.
+    private void flushOrClose() throws IOException {
+        try {
+<span class="nc" id="L951">            wire.flush();</span>
+<span class="nc" id="L952">        } catch (IOException failed) {</span>
+<span class="nc" id="L953">            close();</span>
+<span class="nc" id="L954">            throw failed;</span>
+<span class="nc" id="L955">        }</span>
+<span class="nc" id="L956">    }</span>
+
+    private Message readMessage() throws IOException {
+        try {
+<span class="nc" id="L960">            return readMessageFrame();</span>
+<span class="nc" id="L961">        } catch (IOException failed) {</span>
+            // ANY read failure here ends the session. EOF between messages threw
+            // with `closed` still false, so isOpen() went on describing a dead
+            // connection as usable: DbPool handed it out again and every
+            // disconnect left another descriptor behind. A failure part way
+            // through a message is the same answer for a different reason --
+            // whatever is left on the wire is unknown, so nothing can be asked of
+            // it. close() is idempotent, so the branches below that already close
+            // before throwing lose nothing by passing through here.
+<span class="nc" id="L970">            close();</span>
+<span class="nc" id="L971">            throw failed;</span>
+        }
+    }
+
+    private Message readMessageFrame() throws IOException {
+<span class="nc" id="L976">        int type = wire.read();</span>
+<span class="nc bnc" id="L977" title="All 2 branches missed.">        if (type &lt; 0) {</span>
+<span class="nc" id="L978">            throw new IOException(&quot;The PostgreSQL connection closed unexpectedly&quot;);</span>
+        }
+<span class="nc" id="L980">        int length = wire.readIntBE();</span>
+<span class="nc bnc" id="L981" title="All 2 branches missed.">        if (length &lt; 4) {</span>
+            // CLOSED, not merely refused. A length this code will not honour leaves
+            // the message still on the wire, so the connection is desynchronised
+            // from here on -- and DbPool returns a released connection to the idle
+            // list without asking, so the next borrower would read the tail of
+            // this message as the head of its own answer. There is no resync in
+            // this protocol; the only honest thing left is to take the connection
+            // out of service.
+<span class="nc" id="L989">            close();</span>
+<span class="nc" id="L990">            throw new IOException(&quot;A PostgreSQL message claims length &quot; + length);</span>
+        }
+        // BEFORE THE ALLOCATION, and before anything about this peer is trusted.
+        // The header carries a 32-bit length the SERVER chose, so a peer that is
+        // merely on the path -- which the default sslmode=prefer permits, since it
+        // can decline TLS on the server's behalf -- can name a length near
+        // Integer.MAX_VALUE and have this ask for a 2GB array in one go. The
+        // OutOfMemoryError that follows is not an IOException: it unwinds past
+        // every catch here and takes the process with it, before a single
+        // authentication message has been exchanged.
+<span class="nc bnc" id="L1000" title="All 2 branches missed.">        if (length - 4 &gt; SqlLimits.maxMessageBytes()) {</span>
+<span class="nc" id="L1001">            close();                    // desynchronised; see the branch above</span>
+<span class="nc" id="L1002">            throw new IOException(&quot;A PostgreSQL message claims &quot; + (length - 4)</span>
+<span class="nc" id="L1003">                    + &quot; bytes, past the &quot; + SqlLimits.maxMessageBytes()</span>
+                    + &quot; CN1_DB_MAX_MESSAGE_MB allows&quot;);
+        }
+<span class="nc" id="L1006">        Message message = new Message();</span>
+<span class="nc" id="L1007">        message.type = type;</span>
+<span class="nc" id="L1008">        message.body = wire.readFully(length - 4);</span>
+<span class="nc" id="L1009">        return message;</span>
+    }
+
+    private static IOException errorFrom(Message message) {
+<span class="nc" id="L1013">        return errorFrom(message, null);</span>
+    }
+
+    /// An ErrorResponse is a set of typed fields; 'M' is the human message, 'C' the
+    /// SQLSTATE. Both go into the exception, because the SQLSTATE is what tells a
+    /// caller apart a unique-violation from a syntax error.
+    private static IOException errorFrom(Message message, String sql) {
+<span class="nc" id="L1020">        String detail = null;</span>
+<span class="nc" id="L1021">        String state = null;</span>
+<span class="nc" id="L1022">        int at = 0;</span>
+<span class="nc bnc" id="L1023" title="All 4 branches missed.">        while (at &lt; message.body.length &amp;&amp; message.body[at] != 0) {</span>
+<span class="nc" id="L1024">            int field = message.body[at];</span>
+<span class="nc" id="L1025">            int end = at + 1;</span>
+<span class="nc bnc" id="L1026" title="All 4 branches missed.">            while (end &lt; message.body.length &amp;&amp; message.body[end] != 0) {</span>
+<span class="nc" id="L1027">                end++;</span>
+            }
+<span class="nc" id="L1029">            String value = Wire.fromUtf8(message.body, at + 1, end - at - 1);</span>
+<span class="nc bnc" id="L1030" title="All 2 branches missed.">            if (field == 'M') {</span>
+<span class="nc" id="L1031">                detail = value;</span>
+<span class="nc bnc" id="L1032" title="All 2 branches missed.">            } else if (field == 'C') {</span>
+<span class="nc" id="L1033">                state = value;</span>
+            }
+<span class="nc" id="L1035">            at = end + 1;</span>
+<span class="nc" id="L1036">        }</span>
+<span class="nc bnc" id="L1037" title="All 6 branches missed.">        String text = &quot;PostgreSQL error&quot;</span>
+                + (state == null ? &quot;&quot; : &quot; &quot; + state) + &quot;: &quot;
+                + (detail == null ? &quot;unknown&quot; : detail)
+                + (sql == null ? &quot;&quot; : &quot; [&quot; + sql + &quot;]&quot;);
+<span class="nc bnc" id="L1041" title="All 4 branches missed.">        return isConcurrencyFailure(state) ? SqlPlatform.get().concurrencyFailure(text)</span>
+<span class="nc bnc" id="L1042" title="All 2 branches missed.">                : state != null &amp;&amp; state.startsWith(&quot;23&quot;) ? SqlPlatform.get().integrityViolation(text)</span>
+                : new IOException(text);
+    }
+
+    /// Whether a SQLSTATE is the server ending this transaction's statement in
+    /// favour of another transaction: a serialization failure (40001), a
+    /// deadlock (40P01) or a lock that was not available (55P03). The caller may
+    /// answer any of them by running its transaction again.
+    static boolean isConcurrencyFailure(String state) {
+<span class="nc bnc" id="L1051" title="All 6 branches missed.">        return &quot;40001&quot;.equals(state) || &quot;40P01&quot;.equals(state) || &quot;55P03&quot;.equals(state);</span>
+    }
+
+    private static final class Message {
+        int type;
+        byte[] body;
+    }
+
+<span class="nc" id="L1059">    private static final class Result {</span>
+<span class="nc" id="L1060">        final QueryRows rows = new QueryRows(0);</span>
+        int affected;
+    }
+
+    private static int intAt(byte[] data, int offset) {
+<span class="nc" id="L1065">        return ((data[offset] &amp; 0xff) &lt;&lt; 24) | ((data[offset + 1] &amp; 0xff) &lt;&lt; 16)</span>
+                | ((data[offset + 2] &amp; 0xff) &lt;&lt; 8) | (data[offset + 3] &amp; 0xff);
+    }
+
+    private static int shortAt(byte[] data, int offset) {
+<span class="nc" id="L1070">        return ((data[offset] &amp; 0xff) &lt;&lt; 8) | (data[offset + 1] &amp; 0xff);</span>
+    }
+
+    private static void writeInt(ByteArrayOutputStream out, int value) {
+<span class="nc" id="L1074">        out.write((value &gt;&gt; 24) &amp; 0xff);</span>
+<span class="nc" id="L1075">        out.write((value &gt;&gt; 16) &amp; 0xff);</span>
+<span class="nc" id="L1076">        out.write((value &gt;&gt; 8) &amp; 0xff);</span>
+<span class="nc" id="L1077">        out.write(value &amp; 0xff);</span>
+<span class="nc" id="L1078">    }</span>
+
+    private static void writeShort(ByteArrayOutputStream out, int value) {
+<span class="nc" id="L1081">        out.write((value &gt;&gt; 8) &amp; 0xff);</span>
+<span class="nc" id="L1082">        out.write(value &amp; 0xff);</span>
+<span class="nc" id="L1083">    }</span>
+
+    /// A field the protocol ends with a NUL, so the value cannot contain one.
+    ///
+    /// the startup packet is a run of NUL-terminated fields, which means a NUL inside a value does not truncate
+    /// it -- it ENDS that field and what follows becomes the NEXT one. A database
+    /// name of &quot;admin&quot;, a NUL, &quot;application_name&quot;, a NUL and &quot;allowed.tenant&quot;
+    /// selects the admin database and sets a startup parameter nobody asked for,
+    /// while the string as a whole still passes an application's suffix check on
+    /// the name it thought it was connecting to. A URL carrying %00 decodes to
+    /// exactly that.
+    ///
+    /// Checked HERE rather than at the two fields a review named: this is the
+    /// one place every such field is written, so a field added later is covered
+    /// without anyone remembering to.
+    private static void writeCString(ByteArrayOutputStream out, String value)
+            throws IOException {
+<span class="nc bnc" id="L1100" title="All 4 branches missed.">        if (value != null &amp;&amp; value.indexOf(0) &gt;= 0) {</span>
+<span class="nc" id="L1101">            throw new IOException(&quot;A connection field cannot hold a NUL: the &quot;</span>
+                    + &quot;protocol ends the field there and reads the rest as &quot;
+                    + &quot;another one&quot;);
+        }
+<span class="nc" id="L1105">        byte[] data = Wire.utf8(value);</span>
+<span class="nc" id="L1106">        out.write(data, 0, data.length);</span>
+<span class="nc" id="L1107">        out.write(0);</span>
+<span class="nc" id="L1108">    }</span>
+
+    private static byte[] concat(byte[] a, byte[] b) {
+<span class="nc" id="L1111">        byte[] out = new byte[a.length + b.length];</span>
+<span class="nc" id="L1112">        System.arraycopy(a, 0, out, 0, a.length);</span>
+<span class="nc" id="L1113">        System.arraycopy(b, 0, out, a.length, b.length);</span>
+<span class="nc" id="L1114">        return out;</span>
+    }
+
+<span class="nc" id="L1117">    private static final char[] HEX = &quot;0123456789abcdef&quot;.toCharArray();</span>
+
+    static String hex(byte[] data) {
+<span class="nc" id="L1120">        StringBuilder out = new StringBuilder(data.length * 2);</span>
+<span class="nc bnc" id="L1121" title="All 2 branches missed.">        for (byte b : data) {</span>
+<span class="nc" id="L1122">            out.append(HEX[(b &gt;&gt; 4) &amp; 0xf]).append(HEX[b &amp; 0xf]);</span>
+        }
+<span class="nc" id="L1124">        return out.toString();</span>
+    }
+
+    private static byte[] unhex(String text) {
+<span class="nc bnc" id="L1128" title="All 2 branches missed.">        if ((text.length() % 2) != 0) {</span>
+<span class="nc" id="L1129">            return null;</span>
+        }
+<span class="nc" id="L1131">        byte[] out = new byte[text.length() / 2];</span>
+<span class="nc bnc" id="L1132" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; out.length ; iter++) {</span>
+<span class="nc" id="L1133">            int high = digit(text.charAt(iter * 2));</span>
+<span class="nc" id="L1134">            int low = digit(text.charAt(iter * 2 + 1));</span>
+<span class="nc bnc" id="L1135" title="All 4 branches missed.">            if (high &lt; 0 || low &lt; 0) {</span>
+<span class="nc" id="L1136">                return null;</span>
+            }
+<span class="nc" id="L1138">            out[iter] = (byte) ((high &lt;&lt; 4) | low);</span>
+        }
+<span class="nc" id="L1140">        return out;</span>
+    }
+
+    private static int digit(char c) {
+<span class="nc bnc" id="L1144" title="All 4 branches missed.">        if (c &gt;= '0' &amp;&amp; c &lt;= '9') {</span>
+<span class="nc" id="L1145">            return c - '0';</span>
+        }
+<span class="nc bnc" id="L1147" title="All 4 branches missed.">        if (c &gt;= 'a' &amp;&amp; c &lt;= 'f') {</span>
+<span class="nc" id="L1148">            return c - 'a' + 10;</span>
+        }
+<span class="nc bnc" id="L1150" title="All 4 branches missed.">        if (c &gt;= 'A' &amp;&amp; c &lt;= 'F') {</span>
+<span class="nc" id="L1151">            return c - 'A' + 10;</span>
+        }
+<span class="nc" id="L1153">        return -1;</span>
+    }
+
+    private static int parseInt(String value, int fallback) {
+        try {
+<span class="nc" id="L1158">            return Integer.parseInt(value.trim());</span>
+<span class="nc" id="L1159">        } catch (NumberFormatException err) {</span>
+<span class="nc" id="L1160">            return fallback;</span>
+        }
+    }
+
+    /// PostgreSQL reports generated keys through RETURNING rows, so there is no
+    /// last insert id.
+    @Override
+    public long lastInsertId() {
+<span class="nc" id="L1168">        return 0;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

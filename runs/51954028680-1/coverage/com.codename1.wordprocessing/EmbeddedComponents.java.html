@@ -1,0 +1,337 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EmbeddedComponents.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">EmbeddedComponents.java</span></div><h1>EmbeddedComponents.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import com.codename1.util.StringUtil;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Display;
+import com.codename1.ui.EncodedImage;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
+import com.codename1.ui.RichTextArea;
+import com.codename1.ui.util.ImageIO;
+import com.codename1.util.Base64;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+
+/// The registry that turns an `EmbeddedComponent` -- a type name and a state string in a
+/// document -- into a live Codename One component, and back.
+///
+/// ```java
+/// EmbeddedComponents.register(&quot;rating&quot;, new EmbeddedComponents.Factory() {
+///     public Component create(EmbeddedComponent e) {
+///         Slider s = new Slider();
+///         s.setEditable(true);
+///         s.setProgress(e.state.length() == 0 ? 0 : Integer.parseInt(e.state));
+///         return s;
+///     }
+///     public String state(Component c) {
+///         return String.valueOf(((Slider) c).getProgress());
+///     }
+/// });
+/// ```
+///
+/// A `DocumentEditor` hosts live components over the pages they are on, and a `RichTextArea`
+/// shows them in its text through the `cn1-component:` image source this class registers.
+/// Formats that cannot carry a component -- DOCX, ODT, RTF, PDF -- get its snapshot, which
+/// `snapshot` renders.
+public final class EmbeddedComponents {
+    private static final int MAX_PIXELS = 4096;
+    /// The image source scheme that names a component in a `RichTextArea`.
+    public static final String SCHEME = &quot;cn1-component&quot;;
+
+<span class="fc" id="L67">    private static final Map&lt;String, Factory&gt; FACTORIES = new HashMap&lt;String, Factory&gt;();</span>
+
+    private EmbeddedComponents() {
+    }
+
+    /// Creates the components of one type and reads their state back.
+    public interface Factory {
+        /// A component showing an embedded component's state.
+        ///
+        /// #### Parameters
+        ///
+        /// - `embedded`: the embedded component, with its state and size in points
+        ///
+        /// #### Returns
+        ///
+        /// the component, or null to leave its box empty
+        Component create(EmbeddedComponent embedded);
+
+        /// The state a component holds now, to store in the document.
+        ///
+        /// #### Parameters
+        ///
+        /// - `component`: a component this factory created
+        ///
+        /// #### Returns
+        ///
+        /// the state string
+        String state(Component component);
+    }
+
+    /// Registers the factory for a type, replacing any earlier one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the type name, without `;`
+    ///
+    /// - `factory`: the factory, or null to remove the type
+    public static void register(String type, Factory factory) {
+<span class="pc bpc" id="L105" title="3 of 6 branches missed.">        if (type == null || type.length() == 0 || type.indexOf(';') &gt;= 0) {</span>
+<span class="nc" id="L106">            throw new IllegalArgumentException(&quot;Invalid component type &quot; + type);</span>
+        }
+        boolean none;
+<span class="fc" id="L109">        synchronized (FACTORIES) {</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">            if (factory == null) {</span>
+<span class="fc" id="L111">                FACTORIES.remove(type);</span>
+            } else {
+<span class="fc" id="L113">                FACTORIES.put(type, factory);</span>
+            }
+<span class="fc" id="L115">            none = FACTORIES.isEmpty();</span>
+<span class="fc" id="L116">        }</span>
+<span class="fc bfc" id="L117" title="All 2 branches covered.">        if (none) {</span>
+            // the last type is gone: rich text areas no longer resolve component images
+<span class="fc" id="L119">            RichTextArea.setImageSource(SCHEME, null);</span>
+<span class="fc" id="L120">            return;</span>
+        }
+<span class="fc" id="L122">        RichTextArea.setImageSource(SCHEME, new RichTextArea.ImageSource() {</span>
+            @Override
+            public Image load(String source) {
+<span class="fc" id="L125">                EmbeddedComponent e = fromSource(source);</span>
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">                return e == null ? null : render(e, pixels(e.width), pixels(e.height));</span>
+            }
+        });
+<span class="fc" id="L129">    }</span>
+
+    /// The factory registered for a type.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the type name
+    ///
+    /// #### Returns
+    ///
+    /// the factory, or null
+    public static Factory get(String type) {
+<span class="fc" id="L141">        synchronized (FACTORIES) {</span>
+<span class="fc" id="L142">            return FACTORIES.get(type);</span>
+        }
+    }
+
+    /// A live component for an embedded component.
+    ///
+    /// #### Parameters
+    ///
+    /// - `e`: the embedded component
+    ///
+    /// #### Returns
+    ///
+    /// the component, or null when no factory makes one
+    public static Component create(EmbeddedComponent e) {
+<span class="fc" id="L156">        Factory f = get(e.type);</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">        return f == null ? null : f.create(e);</span>
+    }
+
+    static int pixels(float points) {
+<span class="fc" id="L161">        return Math.max(1, Math.round(points * Display.getInstance().convertToPixels(254f) / 720f));</span>
+    }
+
+    /// A picture of an embedded component: its live rendering when a factory is registered,
+    /// otherwise its stored snapshot, otherwise an empty frame.
+    ///
+    /// #### Parameters
+    ///
+    /// - `e`: the embedded component
+    ///
+    /// - `w`: the width in pixels
+    ///
+    /// - `h`: the height in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the image
+    public static Image render(EmbeddedComponent e, int w, int h) {
+<span class="fc" id="L179">        w = Math.max(1, Math.min(w, MAX_PIXELS));</span>
+<span class="fc" id="L180">        h = Math.max(1, Math.min(h, MAX_PIXELS));</span>
+<span class="fc" id="L181">        Component c = create(e);</span>
+<span class="fc bfc" id="L182" title="All 2 branches covered.">        if (c != null) {</span>
+<span class="fc" id="L183">            return paint(c, w, h);</span>
+        }
+<span class="fc" id="L185">        byte[] snap = e.snapshot();</span>
+<span class="pc bpc" id="L186" title="1 of 2 branches missed.">        if (snap != null) {</span>
+            try {
+<span class="nc" id="L188">                return EncodedImage.create(snap).scaled(w, h);</span>
+<span class="nc" id="L189">            } catch (RuntimeException err) {</span>
+                // a damaged snapshot shows as the frame below
+            }
+        }
+<span class="fc" id="L193">        Image img = Image.createImage(w, h, 0xfff3f5f7);</span>
+<span class="fc" id="L194">        Graphics g = img.getGraphics();</span>
+<span class="fc" id="L195">        g.setColor(0xc5cad1);</span>
+<span class="fc" id="L196">        g.drawRect(0, 0, w - 1, h - 1);</span>
+<span class="fc" id="L197">        return img;</span>
+    }
+
+    /// Paints a component into a new image of its size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the component, not on a form
+    ///
+    /// - `w`: the width in pixels
+    ///
+    /// - `h`: the height in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the image
+    public static Image paint(Component c, int w, int h) {
+<span class="fc" id="L214">        w = Math.max(1, Math.min(w, MAX_PIXELS));</span>
+<span class="fc" id="L215">        h = Math.max(1, Math.min(h, MAX_PIXELS));</span>
+<span class="fc" id="L216">        Image img = Image.createImage(w, h, 0x00ffffff);</span>
+<span class="fc" id="L217">        c.setX(0);</span>
+<span class="fc" id="L218">        c.setY(0);</span>
+<span class="fc" id="L219">        c.setWidth(w);</span>
+<span class="fc" id="L220">        c.setHeight(h);</span>
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">        if (c instanceof Container) {</span>
+<span class="nc" id="L222">            ((Container) c).layoutContainer();</span>
+        }
+<span class="fc" id="L224">        Graphics g = img.getGraphics();</span>
+<span class="fc" id="L225">        c.paintComponent(g, true);</span>
+<span class="fc" id="L226">        return img;</span>
+    }
+
+    /// The embedded component with a new snapshot of a live component, for formats that can
+    /// only carry a picture.
+    ///
+    /// #### Parameters
+    ///
+    /// - `e`: the embedded component
+    ///
+    /// - `live`: a component showing it, or null to create one from its factory
+    ///
+    /// #### Returns
+    ///
+    /// the embedded component with a PNG snapshot, or `e` when none can be made
+    public static EmbeddedComponent snapshot(EmbeddedComponent e, Component live) {
+<span class="nc bnc" id="L242" title="All 2 branches missed.">        Component c = live != null ? live : create(e);</span>
+<span class="nc" id="L243">        ImageIO io = ImageIO.getImageIO();</span>
+<span class="nc bnc" id="L244" title="All 4 branches missed.">        if (c == null || io == null) {</span>
+<span class="nc" id="L245">            return e;</span>
+        }
+        try {
+<span class="nc" id="L248">            ByteArrayOutputStream out = new ByteArrayOutputStream();</span>
+<span class="nc" id="L249">            io.save(paint(c, pixels(e.width), pixels(e.height)), out, ImageIO.FORMAT_PNG, 1);</span>
+<span class="nc" id="L250">            byte[] png = out.toByteArray();</span>
+<span class="nc bnc" id="L251" title="All 2 branches missed.">            return png.length == 0 ? e : e.withSnapshot(png);</span>
+<span class="nc" id="L252">        } catch (IOException err) {</span>
+<span class="nc" id="L253">            return e;</span>
+        }
+    }
+
+    /// Gives every embedded component in a document a current snapshot, before writing it in a
+    /// format that can only carry pictures.
+    ///
+    /// #### Parameters
+    ///
+    /// - `d`: the document
+    ///
+    /// #### Returns
+    ///
+    /// the document with snapshots
+    public static Document snapshots(Document d) {
+<span class="nc" id="L268">        DocumentModel m = new DocumentModel(d);</span>
+<span class="nc" id="L269">        m.setAutoRecalculate(false);</span>
+<span class="nc" id="L270">        java.util.List&lt;String&gt; ids = new java.util.ArrayList&lt;String&gt;();</span>
+<span class="nc" id="L271">        DocumentModel.collectIds(d.blocks, ids);</span>
+<span class="nc bnc" id="L272" title="All 2 branches missed.">        for (String id : ids) {</span>
+<span class="nc" id="L273">            Paragraph p = m.findParagraph(id);</span>
+<span class="nc" id="L274">            RichText t = p.text;</span>
+<span class="nc bnc" id="L275" title="All 2 branches missed.">            for (int i = 0; i &lt; t.length(); i++) {</span>
+<span class="nc" id="L276">                Inline o = t.objectAt(i);</span>
+<span class="nc bnc" id="L277" title="All 4 branches missed.">                if (o instanceof EmbeddedComponent &amp;&amp; get(((EmbeddedComponent) o).type) != null) {</span>
+<span class="nc" id="L278">                    t = t.withObject(i, snapshot((EmbeddedComponent) o, null));</span>
+                }
+            }
+<span class="nc bnc" id="L281" title="All 2 branches missed.">            if (t != p.text) { //NOPMD CompareObjectsWithEquals - withObject was applied</span>
+<span class="nc" id="L282">                m.replaceParagraph(p.withText(t));</span>
+            }
+<span class="nc" id="L284">        }</span>
+<span class="nc" id="L285">        return m.getDocument();</span>
+    }
+
+    // ------------------------------------------------------------------ sources
+
+    /// The `cn1-component:` image source naming an embedded component, for a `RichTextArea`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `e`: the embedded component
+    ///
+    /// #### Returns
+    ///
+    /// the source: type, size in points and state
+    public static String toSource(EmbeddedComponent e) {
+<span class="fc" id="L300">        String state = Base64.encodeNoNewline(StringUtil.getBytes(e.state));</span>
+<span class="fc" id="L301">        return SCHEME + &quot;:&quot; + e.type + &quot;;&quot; + Ids.fmt(e.width) + &quot;x&quot; + Ids.fmt(e.height) + &quot;;&quot;</span>
+                + state;
+    }
+
+    /// The embedded component a `cn1-component:` source names.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the source
+    ///
+    /// #### Returns
+    ///
+    /// the component, or null when the source is not one
+    public static EmbeddedComponent fromSource(String source) {
+<span class="pc bpc" id="L315" title="1 of 4 branches missed.">        if (source == null || !source.startsWith(SCHEME + &quot;:&quot;)) {</span>
+<span class="fc" id="L316">            return null;</span>
+        }
+<span class="fc" id="L318">        String s = source.substring(SCHEME.length() + 1);</span>
+<span class="fc" id="L319">        int a = s.indexOf(';');</span>
+<span class="fc bfc" id="L320" title="All 2 branches covered.">        int b = a &lt; 0 ? -1 : s.indexOf(';', a + 1);</span>
+<span class="pc bpc" id="L321" title="1 of 4 branches missed.">        if (a &lt;= 0 || b &lt; 0) {</span>
+<span class="fc" id="L322">            return null;</span>
+        }
+<span class="fc" id="L324">        String size = s.substring(a + 1, b);</span>
+<span class="fc" id="L325">        int x = size.indexOf('x');</span>
+        try {
+<span class="fc" id="L327">            float w = Float.parseFloat(size.substring(0, x));</span>
+<span class="fc" id="L328">            float h = Float.parseFloat(size.substring(x + 1));</span>
+<span class="fc" id="L329">            byte[] st = Base64.decode(Ids.ascii(s.substring(b + 1)));</span>
+<span class="pc bpc" id="L330" title="1 of 2 branches missed.">            String state = st == null ? &quot;&quot; : StringUtil.newString(st);</span>
+<span class="fc" id="L331">            return new EmbeddedComponent(s.substring(0, a), state, w, h, null);</span>
+<span class="nc" id="L332">        } catch (RuntimeException err) {</span>
+<span class="nc" id="L333">            return null;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

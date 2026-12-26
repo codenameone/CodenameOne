@@ -1,0 +1,364 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FoldLayout.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.layouts</a> &gt; <span class="el_source">FoldLayout.java</span></div><h1>FoldLayout.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.layouts;
+
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.FoldState;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.plaf.Style;
+
+/// A two-pane layout that follows the fold of a foldable device.
+///
+/// Add one component with `#PRIMARY` and optionally one with `#SECONDARY`:
+///
+/// - **Vertical separating fold** (a book-style foldable, or a dual-screen device): the panes sit
+///   side by side, each exactly on its own side of the hinge, and the hinge itself stays empty.
+///   The primary pane is on the leading side (the right in RTL).
+/// - **Horizontal separating fold** (a flip phone half opened, or a book foldable in table-top
+///   posture): the primary pane is above the hinge and the secondary below it.
+/// - **No separating fold**: the fallback chosen with `#setFallback(int)` applies -- the primary
+///   pane alone (`#FALLBACK_PRIMARY_ONLY`, the default, the secondary pane collapses to zero width
+///   at the trailing edge, so it slides in and out with the fold animation; the layout never
+///   changes its visibility, so hide it yourself in `Form#onFoldChanged` if it must not take
+///   focus while collapsed), the two stacked (`#FALLBACK_STACK`), or split side by side
+///   (`#FALLBACK_SPLIT`, as on a large unfolded screen).
+///
+/// The layout's `#getFoldBehavior()` is `#FOLD_ANIMATE`, so the form animates the panes into place
+/// whenever the device folds, unfolds or changes posture.
+///
+/// ```java
+/// Form f = new Form(&quot;Mail&quot;, new FoldLayout());
+/// f.add(FoldLayout.PRIMARY, new Label(&quot;Inbox&quot;));
+/// f.add(FoldLayout.SECONDARY, new Label(&quot;Message&quot;));
+/// f.show();
+/// ```
+public class FoldLayout extends Layout {
+    /// Constraint of the primary pane, the one that is always visible.
+    public static final String PRIMARY = &quot;Primary&quot;;
+
+    /// Constraint of the secondary pane, shown when there is room for it.
+    public static final String SECONDARY = &quot;Secondary&quot;;
+
+    /// Without a separating fold, show only the primary pane.
+    public static final int FALLBACK_PRIMARY_ONLY = 0;
+
+    /// Without a separating fold, stack the primary pane above the secondary.
+    public static final int FALLBACK_STACK = 1;
+
+    /// Without a separating fold, place the panes side by side, split by `#setSplitRatio(float)`.
+    public static final int FALLBACK_SPLIT = 2;
+
+    private Component primary;
+    private Component secondary;
+    private int fallback;
+<span class="fc" id="L75">    private float splitRatio = 0.5f;</span>
+<span class="fc" id="L76">    private int foldBehavior = FOLD_ANIMATE;</span>
+<span class="fc" id="L77">    private int foldAnimationDuration = 300;</span>
+
+    /// Creates a fold layout that shows only the primary pane when there is no separating fold.
+    public FoldLayout() {
+<span class="fc" id="L81">        this(FALLBACK_PRIMARY_ONLY);</span>
+<span class="fc" id="L82">    }</span>
+
+    /// Creates a fold layout.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fallback`: `#FALLBACK_PRIMARY_ONLY`, `#FALLBACK_STACK` or `#FALLBACK_SPLIT`
+<span class="fc" id="L89">    public FoldLayout(int fallback) {</span>
+<span class="fc" id="L90">        this.fallback = fallback;</span>
+<span class="fc" id="L91">    }</span>
+
+    /// The arrangement used when there is no separating fold.
+    ///
+    /// #### Returns
+    ///
+    /// `#FALLBACK_PRIMARY_ONLY`, `#FALLBACK_STACK` or `#FALLBACK_SPLIT`
+    public int getFallback() {
+<span class="nc" id="L99">        return fallback;</span>
+    }
+
+    /// Sets the arrangement used when there is no separating fold.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fallback`: `#FALLBACK_PRIMARY_ONLY`, `#FALLBACK_STACK` or `#FALLBACK_SPLIT`
+    public void setFallback(int fallback) {
+<span class="nc" id="L108">        this.fallback = fallback;</span>
+<span class="nc" id="L109">    }</span>
+
+    /// The share of the width the primary pane takes under `#FALLBACK_SPLIT`.
+    ///
+    /// #### Returns
+    ///
+    /// a value between 0 and 1, 0.5 by default
+    public float getSplitRatio() {
+<span class="nc" id="L117">        return splitRatio;</span>
+    }
+
+    /// Sets the share of the width the primary pane takes under `#FALLBACK_SPLIT`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `splitRatio`: a value between 0 and 1
+    public void setSplitRatio(float splitRatio) {
+<span class="fc" id="L126">        this.splitRatio = Math.max(0f, Math.min(1f, splitRatio));</span>
+<span class="fc" id="L127">    }</span>
+
+    /// Sets how the form responds to a fold change, see `Layout#getFoldBehavior()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `foldBehavior`: `#FOLD_IGNORE`, `#FOLD_REVALIDATE` or `#FOLD_ANIMATE`
+    public void setFoldBehavior(int foldBehavior) {
+<span class="fc" id="L135">        this.foldBehavior = foldBehavior;</span>
+<span class="fc" id="L136">    }</span>
+
+    @Override
+    public int getFoldBehavior() {
+<span class="fc" id="L140">        return foldBehavior;</span>
+    }
+
+    /// Sets the duration of the fold animation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `foldAnimationDuration`: the duration in milliseconds
+    public void setFoldAnimationDuration(int foldAnimationDuration) {
+<span class="nc" id="L149">        this.foldAnimationDuration = foldAnimationDuration;</span>
+<span class="nc" id="L150">    }</span>
+
+    @Override
+    public int getFoldAnimationDuration() {
+<span class="fc" id="L154">        return foldAnimationDuration;</span>
+    }
+
+    @Override
+    public void addLayoutComponent(Object value, Component comp, Container c) {
+        // Never removes a component from here: Container.setLayout re-adds every child while it
+        // iterates them, and a removal inside that loop would skip the next child. A pane added
+        // over an existing one takes its place in the layout; the one it displaced stays a child
+        // and is laid out at zero size until removed. A constraint that is neither PRIMARY nor
+        // SECONDARY (another layout's, when a container switches to this one) fills the primary
+        // slot, then the secondary.
+<span class="fc bfc" id="L165" title="All 2 branches covered.">        if (SECONDARY.equals(value)) {</span>
+<span class="fc" id="L166">            secondary = comp;</span>
+<span class="fc bfc" id="L167" title="All 4 branches covered.">        } else if (PRIMARY.equals(value) || primary == null) {</span>
+<span class="fc" id="L168">            primary = comp;</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">        } else if (secondary == null) {</span>
+<span class="fc" id="L170">            secondary = comp;</span>
+        }
+<span class="fc" id="L172">    }</span>
+
+    @Override
+    public void removeLayoutComponent(Component comp) {
+<span class="nc bnc" id="L176" title="All 2 branches missed.">        if (comp == primary) { //NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L177">            primary = null;</span>
+<span class="nc bnc" id="L178" title="All 2 branches missed.">        } else if (comp == secondary) { //NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L179">            secondary = null;</span>
+        }
+<span class="nc" id="L181">    }</span>
+
+    @Override
+    public Object getComponentConstraint(Component comp) {
+<span class="nc bnc" id="L185" title="All 2 branches missed.">        if (comp == primary) { //NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L186">            return PRIMARY;</span>
+        }
+<span class="nc bnc" id="L188" title="All 2 branches missed.">        if (comp == secondary) { //NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L189">            return SECONDARY;</span>
+        }
+<span class="nc" id="L191">        return null;</span>
+    }
+
+    @Override
+    public boolean isConstraintTracking() {
+<span class="fc" id="L196">        return true;</span>
+    }
+
+    /// The primary pane.
+    ///
+    /// #### Returns
+    ///
+    /// the primary component or null
+    public Component getPrimary() {
+<span class="fc" id="L205">        return primary;</span>
+    }
+
+    /// The secondary pane.
+    ///
+    /// #### Returns
+    ///
+    /// the secondary component or null
+    public Component getSecondary() {
+<span class="fc" id="L214">        return secondary;</span>
+    }
+
+    @Override
+    public void layoutContainer(Container parent) {
+<span class="fc" id="L219">        int count = parent.getComponentCount();</span>
+<span class="fc bfc" id="L220" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L221">            Component c = parent.getComponentAt(i);</span>
+<span class="fc bfc" id="L222" title="All 4 branches covered.">            if (c != primary &amp;&amp; c != secondary) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L223">                c.setWidth(0);</span>
+<span class="fc" id="L224">                c.setHeight(0);</span>
+            }
+        }
+<span class="fc" id="L227">        Style s = parent.getStyle();</span>
+<span class="fc" id="L228">        boolean rtl = parent.isRTL();</span>
+<span class="fc" id="L229">        int top = s.getPaddingTop();</span>
+<span class="fc" id="L230">        int bottom = parent.getLayoutHeight() - parent.getBottomGap() - s.getPaddingBottom();</span>
+<span class="fc" id="L231">        int left = s.getPaddingLeft(rtl);</span>
+<span class="fc" id="L232">        int right = parent.getLayoutWidth() - parent.getSideGap() - s.getPaddingRight(rtl);</span>
+<span class="fc" id="L233">        FoldState fold = getFoldState(parent);</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">        if (fold.isVerticalSeparation()) {</span>
+<span class="fc" id="L235">            int fs = clamp(fold.getFoldStart(), left, right);</span>
+<span class="fc" id="L236">            int fe = clamp(fold.getFoldEnd(), fs, right);</span>
+<span class="fc" id="L237">            placeSideBySide(left, fs, fe, right, top, bottom, rtl);</span>
+<span class="fc bfc" id="L238" title="All 2 branches covered.">        } else if (fold.isHorizontalSeparation()) {</span>
+<span class="fc" id="L239">            int fs = clamp(fold.getFoldStart(), top, bottom);</span>
+<span class="fc" id="L240">            int fe = clamp(fold.getFoldEnd(), fs, bottom);</span>
+<span class="fc" id="L241">            place(primary, left, top, right, fs);</span>
+<span class="fc" id="L242">            place(secondary, left, fe, right, bottom);</span>
+<span class="fc bfc" id="L243" title="All 4 branches covered.">        } else if (secondary == null || fallback == FALLBACK_PRIMARY_ONLY) {</span>
+<span class="fc" id="L244">            place(primary, left, top, right, bottom);</span>
+<span class="fc bfc" id="L245" title="All 2 branches covered.">            if (secondary != null) {</span>
+                // Collapsed at the trailing edge, so an unfold animates it in from that side.
+<span class="pc bpc" id="L247" title="1 of 2 branches missed.">                int edge = rtl ? left : right;</span>
+<span class="fc" id="L248">                place(secondary, edge, top, edge, bottom);</span>
+<span class="fc" id="L249">            }</span>
+<span class="fc bfc" id="L250" title="All 2 branches covered.">        } else if (fallback == FALLBACK_STACK) {</span>
+<span class="pc bpc" id="L251" title="1 of 2 branches missed.">            int ph = primary == null ? 0 : primary.getPreferredH()</span>
+<span class="fc" id="L252">                    + primary.getStyle().getVerticalMargins();</span>
+<span class="fc" id="L253">            int split = clamp(top + ph, top, bottom);</span>
+<span class="fc" id="L254">            place(primary, left, top, right, split);</span>
+<span class="fc" id="L255">            place(secondary, left, split, right, bottom);</span>
+<span class="fc" id="L256">        } else {</span>
+<span class="fc" id="L257">            int split = left + (int) ((right - left) * splitRatio);</span>
+<span class="fc" id="L258">            placeSideBySide(left, split, split, right, top, bottom, rtl);</span>
+        }
+<span class="fc" id="L260">    }</span>
+
+    private void placeSideBySide(int left, int foldStart, int foldEnd, int right, int top, int bottom,
+                                 boolean rtl) {
+<span class="pc bpc" id="L264" title="1 of 2 branches missed.">        if (rtl) {</span>
+<span class="nc" id="L265">            place(secondary, left, top, foldStart, bottom);</span>
+<span class="nc" id="L266">            place(primary, foldEnd, top, right, bottom);</span>
+        } else {
+<span class="fc" id="L268">            place(primary, left, top, foldStart, bottom);</span>
+<span class="fc" id="L269">            place(secondary, foldEnd, top, right, bottom);</span>
+        }
+<span class="fc" id="L271">    }</span>
+
+    private static int clamp(int v, int min, int max) {
+<span class="pc bpc" id="L274" title="1 of 2 branches missed.">        if (v &lt; min) {</span>
+<span class="nc" id="L275">            return min;</span>
+        }
+<span class="pc bpc" id="L277" title="1 of 2 branches missed.">        return v &gt; max ? max : v;</span>
+    }
+
+    private static void place(Component c, int x1, int y1, int x2, int y2) {
+<span class="pc bpc" id="L281" title="1 of 2 branches missed.">        if (c == null) {</span>
+<span class="nc" id="L282">            return;</span>
+        }
+<span class="fc" id="L284">        Style st = c.getStyle();</span>
+<span class="fc" id="L285">        int ml = st.getMarginLeftNoRTL();</span>
+<span class="fc" id="L286">        int mr = st.getMarginRightNoRTL();</span>
+<span class="fc" id="L287">        int mt = st.getMarginTop();</span>
+<span class="fc" id="L288">        int mb = st.getMarginBottom();</span>
+<span class="fc" id="L289">        int w = x2 - x1;</span>
+<span class="fc" id="L290">        int h = y2 - y1;</span>
+<span class="fc bfc" id="L291" title="All 2 branches covered.">        if (w &lt;= ml + mr) {</span>
+<span class="fc" id="L292">            c.setX(x1);</span>
+<span class="fc" id="L293">            c.setWidth(0);</span>
+        } else {
+<span class="fc" id="L295">            c.setX(x1 + ml);</span>
+<span class="fc" id="L296">            c.setWidth(w - ml - mr);</span>
+        }
+<span class="pc bpc" id="L298" title="1 of 2 branches missed.">        if (h &lt;= mt + mb) {</span>
+<span class="nc" id="L299">            c.setY(y1);</span>
+<span class="nc" id="L300">            c.setHeight(0);</span>
+        } else {
+<span class="fc" id="L302">            c.setY(y1 + mt);</span>
+<span class="fc" id="L303">            c.setHeight(h - mt - mb);</span>
+        }
+<span class="fc" id="L305">    }</span>
+
+    @Override
+    public Dimension getPreferredSize(Container parent) {
+<span class="nc" id="L309">        int pw = 0;</span>
+<span class="nc" id="L310">        int ph = 0;</span>
+<span class="nc" id="L311">        int sw = 0;</span>
+<span class="nc" id="L312">        int sh = 0;</span>
+<span class="nc bnc" id="L313" title="All 2 branches missed.">        if (primary != null) {</span>
+<span class="nc" id="L314">            pw = primary.getPreferredW() + primary.getStyle().getHorizontalMargins();</span>
+<span class="nc" id="L315">            ph = primary.getPreferredH() + primary.getStyle().getVerticalMargins();</span>
+        }
+<span class="nc bnc" id="L317" title="All 2 branches missed.">        if (secondary != null) {</span>
+<span class="nc" id="L318">            sw = secondary.getPreferredW() + secondary.getStyle().getHorizontalMargins();</span>
+<span class="nc" id="L319">            sh = secondary.getPreferredH() + secondary.getStyle().getVerticalMargins();</span>
+        }
+<span class="nc" id="L321">        FoldState fold = getFoldState(parent);</span>
+        int w;
+        int h;
+<span class="nc bnc" id="L324" title="All 2 branches missed.">        if (fold.isVerticalSeparation()) {</span>
+<span class="nc" id="L325">            w = pw + sw + Math.max(0, fold.getFoldEnd() - fold.getFoldStart());</span>
+<span class="nc" id="L326">            h = Math.max(ph, sh);</span>
+<span class="nc bnc" id="L327" title="All 2 branches missed.">        } else if (fold.isHorizontalSeparation()) {</span>
+<span class="nc" id="L328">            w = Math.max(pw, sw);</span>
+<span class="nc" id="L329">            h = ph + sh + Math.max(0, fold.getFoldEnd() - fold.getFoldStart());</span>
+<span class="nc bnc" id="L330" title="All 4 branches missed.">        } else if (secondary == null || fallback == FALLBACK_PRIMARY_ONLY) {</span>
+<span class="nc" id="L331">            w = pw;</span>
+<span class="nc" id="L332">            h = ph;</span>
+<span class="nc bnc" id="L333" title="All 2 branches missed.">        } else if (fallback == FALLBACK_STACK) {</span>
+<span class="nc" id="L334">            w = Math.max(pw, sw);</span>
+<span class="nc" id="L335">            h = ph + sh;</span>
+        } else {
+<span class="nc" id="L337">            w = pw + sw;</span>
+<span class="nc" id="L338">            h = Math.max(ph, sh);</span>
+        }
+<span class="nc" id="L340">        Style s = parent.getStyle();</span>
+<span class="nc" id="L341">        return new Dimension(w + s.getHorizontalPadding(), h + s.getVerticalPadding());</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="nc bnc" id="L346" title="All 2 branches missed.">        if (!super.equals(o)) {</span>
+<span class="nc" id="L347">            return false;</span>
+        }
+<span class="nc" id="L349">        FoldLayout f = (FoldLayout) o;</span>
+<span class="nc bnc" id="L350" title="All 8 branches missed.">        return fallback == f.fallback &amp;&amp; Float.floatToIntBits(splitRatio) == Float.floatToIntBits(f.splitRatio)</span>
+                &amp;&amp; foldBehavior == f.foldBehavior &amp;&amp; foldAnimationDuration == f.foldAnimationDuration;
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc" id="L356">        return (super.hashCode() * 31 + fallback) * 31 + foldBehavior;</span>
+    }
+
+    @Override
+    public String toString() {
+<span class="nc" id="L361">        return &quot;FoldLayout&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

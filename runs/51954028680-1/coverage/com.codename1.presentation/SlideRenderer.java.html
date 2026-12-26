@@ -1,0 +1,759 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SlideRenderer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">SlideRenderer.java</span></div><h1>SlideRenderer.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
+import com.codename1.ui.Stroke;
+import com.codename1.ui.Transform;
+import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.geom.Shape;
+import com.codename1.wordprocessing.Document;
+import com.codename1.wordprocessing.DocumentLayout;
+import com.codename1.wordprocessing.LayoutItem;
+import com.codename1.wordprocessing.LayoutPainter;
+import com.codename1.wordprocessing.Measurer;
+import com.codename1.wordprocessing.PageSpec;
+import com.codename1.wordprocessing.Picture;
+import com.codename1.wordprocessing.ScreenMeasurer;
+import com.codename1.wordprocessing.Block;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Paints slides on a `Graphics`: thumbnails, the editor's canvas and the slide show all draw
+/// through this class, and PDF export draws the same elements with the same geometry.
+///
+/// Text is laid out by `com.codename1.wordprocessing.DocumentLayout` and drawn by
+/// `LayoutPainter`, charts by `com.codename1.ui.chart.Chart`, and diagrams are arranged by
+/// `com.codename1.graph.arrange` -- nothing here measures or draws text by itself.
+///
+/// ```java
+/// Image thumbnail(Presentation deck) {
+///     SlideRenderer renderer = new SlideRenderer();
+///     return renderer.toImage(deck, deck.getSlides().get(0), 320);
+/// }
+/// ```
+<span class="fc" id="L58">public class SlideRenderer {</span>
+    private static final int MAX_CACHE = 256;
+
+    /// How a slide show is showing an element partway through a build: its opacity, offset,
+    /// scale and how much of it a wipe has revealed.
+<span class="fc" id="L63">    public static final class ElementState {</span>
+        /// The opacity, 0 to 1.
+<span class="fc" id="L65">        public float alpha = 1;</span>
+
+        /// The horizontal offset in points.
+        public float dx;
+
+        /// The vertical offset in points.
+        public float dy;
+
+        /// The scale about the element's centre.
+<span class="fc" id="L74">        public float scale = 1;</span>
+
+        /// The fraction revealed left to right by a wipe, 0 to 1.
+<span class="fc" id="L77">        public float reveal = 1;</span>
+
+        /// True when the element is not painted at all.
+        public boolean hidden;
+    }
+
+<span class="fc" id="L83">    private final ScreenMeasurer measurer = new ScreenMeasurer();</span>
+<span class="fc" id="L84">    private final LayoutPainter painter = new LayoutPainter(measurer);</span>
+<span class="fc" id="L85">    private final Map&lt;Object, Object&gt; cache = new HashMap&lt;Object, Object&gt;();</span>
+
+    /// The measurer text is laid out with on the screen.
+    ///
+    /// #### Returns
+    ///
+    /// the measurer
+    public Measurer getMeasurer() {
+<span class="fc" id="L93">        return measurer;</span>
+    }
+
+    /// Paints a slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `presentation`: the presentation the slide belongs to
+    ///
+    /// - `slide`: the slide
+    ///
+    /// - `x`: where the slide's left edge goes, in pixels
+    ///
+    /// - `y`: where its top edge goes
+    ///
+    /// - `scale`: pixels per point
+    public void paint(Graphics g, Presentation presentation, Slide slide, int x, int y,
+            float scale) {
+<span class="fc" id="L113">        paint(g, presentation, slide, x, y, scale, null);</span>
+<span class="fc" id="L114">    }</span>
+
+    /// Paints a slide with some elements partway through their builds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `presentation`: the presentation
+    ///
+    /// - `slide`: the slide
+    ///
+    /// - `x`: left edge in pixels
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `scale`: pixels per point
+    ///
+    /// - `states`: element states by id, or null to paint every element as it is
+    public void paint(Graphics g, Presentation presentation, Slide slide, int x, int y,
+            float scale, Map&lt;String, ElementState&gt; states) {
+<span class="fc" id="L135">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L136">        boolean aa = g.isAntiAliased();</span>
+<span class="fc" id="L137">        g.setAntiAliased(true);</span>
+<span class="fc" id="L138">        g.pushClip();</span>
+<span class="fc" id="L139">        g.clipRect(x, y, Math.round(presentation.width * scale),</span>
+<span class="fc" id="L140">                Math.round(presentation.height * scale));</span>
+        try {
+<span class="fc" id="L142">            paintSlide(new ScreenPainter(g, x, y, scale), presentation, slide, states);</span>
+        } finally {
+<span class="fc" id="L144">            g.popClip();</span>
+<span class="fc" id="L145">            g.setAlpha(alpha);</span>
+<span class="fc" id="L146">            g.setAntiAliased(aa);</span>
+        }
+<span class="fc" id="L148">    }</span>
+
+    /// Paints one element, for a view that draws a dragged element by itself.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `e`: the element
+    ///
+    /// - `x`: where the slide's left edge is, in pixels
+    ///
+    /// - `y`: where its top edge is
+    ///
+    /// - `scale`: pixels per point
+    public void paintElement(Graphics g, SlideElement e, int x, int y, float scale) {
+<span class="nc" id="L164">        int alpha = g.getAlpha();</span>
+        try {
+<span class="nc" id="L166">            element(new ScreenPainter(g, x, y, scale), e, null, cache);</span>
+        } finally {
+<span class="nc" id="L168">            g.setAlpha(alpha);</span>
+        }
+<span class="nc" id="L170">    }</span>
+
+    /// Renders a slide into a new image.
+    ///
+    /// #### Parameters
+    ///
+    /// - `presentation`: the presentation
+    ///
+    /// - `slide`: the slide
+    ///
+    /// - `width`: the image width in pixels; the height follows the slide's proportions
+    ///
+    /// #### Returns
+    ///
+    /// the image
+    public Image toImage(Presentation presentation, Slide slide, int width) {
+<span class="fc" id="L186">        float scale = width / presentation.width;</span>
+<span class="fc" id="L187">        int h = Math.max(1, Math.round(presentation.height * scale));</span>
+<span class="fc" id="L188">        Image img = Image.createImage(Math.max(1, width), h, 0xffffffff);</span>
+<span class="fc" id="L189">        Graphics g = img.getGraphics();</span>
+<span class="fc" id="L190">        paint(g, presentation, slide, 0, 0, scale);</span>
+<span class="fc" id="L191">        return img;</span>
+    }
+
+    /// Forgets laid out text and rendered charts, for when memory is short.
+    public void clearCache() {
+<span class="nc" id="L196">        cache.clear();</span>
+<span class="nc" id="L197">    }</span>
+
+    // --------------------------------------------------------------- shared painting
+
+    /// Paints a slide with a painter: background, then every element back to front.
+    static void paintSlide(SlidePainter p, Presentation presentation, Slide slide,
+            Map&lt;String, ElementState&gt; states) {
+<span class="fc" id="L204">        paintSlide(p, presentation, slide, states, new HashMap&lt;Object, Object&gt;());</span>
+<span class="fc" id="L205">    }</span>
+
+    private void paintSlide(ScreenPainter p, Presentation presentation, Slide slide,
+            Map&lt;String, ElementState&gt; states) {
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">        if (cache.size() &gt; MAX_CACHE) {</span>
+<span class="nc" id="L210">            cache.clear();</span>
+        }
+<span class="fc" id="L212">        paintSlide(p, presentation, slide, states, cache);</span>
+<span class="fc" id="L213">    }</span>
+
+    private static void paintSlide(SlidePainter p, Presentation presentation, Slide slide,
+            Map&lt;String, ElementState&gt; states, Map&lt;Object, Object&gt; cache) {
+<span class="fc" id="L217">        GeneralPath all = rect(0, 0, presentation.width, presentation.height);</span>
+<span class="fc" id="L218">        background(p, slide.background, all, presentation.width, presentation.height);</span>
+<span class="fc bfc" id="L219" title="All 2 branches covered.">        for (SlideElement e : slide.elements) {</span>
+<span class="fc" id="L220">            element(p, e, states, cache);</span>
+<span class="fc" id="L221">        }</span>
+<span class="fc" id="L222">    }</span>
+
+    private static void background(SlidePainter p, Fill f, GeneralPath area, float w,
+            float h) {
+<span class="fc bfc" id="L226" title="All 2 branches covered.">        if (!f.isVisible()) {</span>
+<span class="fc" id="L227">            return;</span>
+        }
+<span class="pc bpc" id="L229" title="1 of 2 branches missed.">        if (f.kind == Fill.PICTURE) {</span>
+<span class="nc" id="L230">            p.picture(f.picture, 0, 0, w, h, 0, 0, 0, 0, false, false, f.alpha);</span>
+<span class="fc bfc" id="L231" title="All 2 branches covered.">        } else if (f.kind == Fill.GRADIENT) {</span>
+<span class="fc" id="L232">            p.gradient(area, f.color, f.color2, f.angle, f.alpha, 0, 0, w, h);</span>
+        } else {
+<span class="fc" id="L234">            p.fill(area, f.color, f.alpha);</span>
+        }
+<span class="fc" id="L236">    }</span>
+
+    static GeneralPath rect(float x, float y, float w, float h) {
+<span class="fc" id="L239">        GeneralPath r = new GeneralPath();</span>
+<span class="fc" id="L240">        r.moveTo(x, y);</span>
+<span class="fc" id="L241">        r.lineTo(x + w, y);</span>
+<span class="fc" id="L242">        r.lineTo(x + w, y + h);</span>
+<span class="fc" id="L243">        r.lineTo(x, y + h);</span>
+<span class="fc" id="L244">        r.closePath();</span>
+<span class="fc" id="L245">        return r;</span>
+    }
+
+    static void element(SlidePainter p, SlideElement e, Map&lt;String, ElementState&gt; states,
+            Map&lt;Object, Object&gt; cache) {
+<span class="fc bfc" id="L250" title="All 2 branches covered.">        ElementState st = states == null ? null : states.get(e.id);</span>
+<span class="pc bpc" id="L251" title="3 of 6 branches missed.">        if (st != null &amp;&amp; (st.hidden || st.alpha &lt;= 0)) {</span>
+<span class="fc" id="L252">            return;</span>
+        }
+<span class="fc" id="L254">        float cx = e.x + e.width / 2;</span>
+<span class="fc" id="L255">        float cy = e.y + e.height / 2;</span>
+<span class="fc" id="L256">        float[] clip = null;</span>
+<span class="pc bpc" id="L257" title="3 of 4 branches missed.">        if (st != null &amp;&amp; st.reveal &lt; 1) {</span>
+<span class="nc" id="L258">            clip = new float[] {e.x - 2, e.y - 2, (e.width + 4) * Math.max(0, st.reveal),</span>
+                e.height + 4};
+        }
+<span class="pc bpc" id="L261" title="4 of 8 branches missed.">        p.push(cx, cy, e.rotation, st == null ? 0 : st.dx, st == null ? 0 : st.dy,</span>
+                st == null ? 1 : st.scale, st == null ? 1 : st.alpha, clip);
+        try {
+<span class="fc bfc" id="L264" title="All 2 branches covered.">            if (e instanceof ShapeElement) {</span>
+<span class="fc" id="L265">                shape(p, (ShapeElement) e, cache);</span>
+<span class="fc bfc" id="L266" title="All 2 branches covered.">            } else if (e instanceof PictureElement) {</span>
+<span class="fc" id="L267">                PictureElement pe = (PictureElement) e;</span>
+<span class="fc" id="L268">                p.picture(pe.picture, e.x, e.y, e.width, e.height, pe.cropLeft, pe.cropTop,</span>
+                        pe.cropRight, pe.cropBottom, e.flipH, e.flipV, 1);
+<span class="pc bpc" id="L270" title="1 of 2 branches missed.">                if (pe.line.isVisible()) {</span>
+<span class="nc" id="L271">                    p.stroke(rect(e.x, e.y, e.width, e.height), pe.line);</span>
+                }
+<span class="fc bfc" id="L273" title="All 2 branches covered.">            } else if (e instanceof TableElement) {</span>
+<span class="fc" id="L274">                table(p, (TableElement) e, cache);</span>
+<span class="fc bfc" id="L275" title="All 2 branches covered.">            } else if (e instanceof ChartElement) {</span>
+<span class="fc" id="L276">                p.chart((ChartElement) e, e.x, e.y, e.width, e.height);</span>
+<span class="fc bfc" id="L277" title="All 2 branches covered.">            } else if (e instanceof DiagramElement) {</span>
+<span class="fc" id="L278">                GroupElement g = (GroupElement) cached(cache, e, null);</span>
+<span class="fc bfc" id="L279" title="All 2 branches covered.">                if (g == null) {</span>
+<span class="fc" id="L280">                    g = ((DiagramElement) e).toGroup();</span>
+<span class="fc" id="L281">                    cache.put(e, g);</span>
+                }
+<span class="fc bfc" id="L283" title="All 2 branches covered.">                for (SlideElement c : g.children) {</span>
+<span class="fc" id="L284">                    element(p, c, null, cache);</span>
+<span class="fc" id="L285">                }</span>
+<span class="pc bpc" id="L286" title="1 of 2 branches missed.">            } else if (e instanceof GroupElement) {</span>
+<span class="fc bfc" id="L287" title="All 2 branches covered.">                for (SlideElement c : ((GroupElement) e).children) {</span>
+<span class="fc" id="L288">                    element(p, c, states, cache);</span>
+<span class="fc" id="L289">                }</span>
+            }
+        } finally {
+<span class="fc" id="L292">            p.pop();</span>
+        }
+<span class="fc" id="L294">    }</span>
+
+    private static Object cached(Map&lt;Object, Object&gt; cache, Object key, Object extra) {
+<span class="pc bpc" id="L297" title="1 of 2 branches missed.">        return cache.get(extra == null ? key : new Key(key, extra));</span>
+    }
+
+    /// The outline of a shape in slide points, flipped as the shape says.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the shape
+    ///
+    /// #### Returns
+    ///
+    /// the path
+    public static GeneralPath outline(ShapeElement s) {
+<span class="fc" id="L310">        GeneralPath local = ShapeGeometry.path(s, s.width, s.height);</span>
+<span class="fc" id="L311">        Transform t = Transform.makeTranslation(s.x, s.y);</span>
+<span class="pc bpc" id="L312" title="2 of 4 branches missed.">        if (s.flipH || s.flipV) {</span>
+<span class="nc" id="L313">            t.translate(s.width / 2, s.height / 2);</span>
+<span class="nc bnc" id="L314" title="All 4 branches missed.">            t.scale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);</span>
+<span class="nc" id="L315">            t.translate(-s.width / 2, -s.height / 2);</span>
+        }
+<span class="fc" id="L317">        Shape moved = local.createTransformedShape(t);</span>
+<span class="pc bpc" id="L318" title="1 of 2 branches missed.">        return moved instanceof GeneralPath ? (GeneralPath) moved : new GeneralPath(moved);</span>
+    }
+
+    private static void shape(SlidePainter p, ShapeElement s, Map&lt;Object, Object&gt; cache) {
+<span class="fc" id="L322">        GeneralPath path = outline(s);</span>
+<span class="fc bfc" id="L323" title="All 4 branches covered.">        if (!s.isLine() &amp;&amp; s.fill.isVisible()) {</span>
+<span class="fc bfc" id="L324" title="All 2 branches covered.">            if (s.fill.kind == Fill.GRADIENT) {</span>
+<span class="fc" id="L325">                p.gradient(path, s.fill.color, s.fill.color2, s.fill.angle, s.fill.alpha, s.x,</span>
+                        s.y, s.width, s.height);
+<span class="pc bpc" id="L327" title="1 of 2 branches missed.">            } else if (s.fill.kind == Fill.PICTURE) {</span>
+<span class="nc" id="L328">                p.picture(s.fill.picture, s.x, s.y, s.width, s.height, 0, 0, 0, 0, false, false,</span>
+                        s.fill.alpha);
+            } else {
+<span class="fc" id="L331">                p.fill(path, s.fill.color, s.fill.alpha);</span>
+            }
+        }
+<span class="fc bfc" id="L334" title="All 2 branches covered.">        if (s.line.isVisible()) {</span>
+<span class="fc" id="L335">            p.stroke(path, s.line);</span>
+<span class="fc bfc" id="L336" title="All 2 branches covered.">            if (s.isLine()) {</span>
+<span class="fc" id="L337">                arrows(p, s);</span>
+            }
+        }
+<span class="pc bpc" id="L340" title="3 of 8 branches missed.">        if (s.text != null &amp;&amp; !s.text.blocks.isEmpty() &amp;&amp; s.width &gt; 1 &amp;&amp; s.height &gt; 1) {</span>
+<span class="fc" id="L341">            TextBoxLayout tl = textLayout(s, p.measurer(), cache);</span>
+<span class="pc bpc" id="L342" title="1 of 2 branches missed.">            if (tl.layout.getPageCount() &gt; 0) {</span>
+<span class="fc" id="L343">                p.text(tl.layout.getPage(0).getItems(), tl.layout.getMeasurer(), s.x,</span>
+                        s.y + tl.offsetY, tl.shrink);
+            }
+        }
+<span class="fc" id="L347">    }</span>
+
+    /// The text of a shape laid out, cached by frame and size.
+    static TextBoxLayout textLayout(ShapeElement s, Measurer m, Map&lt;Object, Object&gt; cache) {
+<span class="fc" id="L351">        Key k = new Key(s.text, new Key(Float.valueOf(s.width), Float.valueOf(s.height)));</span>
+<span class="fc" id="L352">        Object o = cache.get(k);</span>
+<span class="pc bpc" id="L353" title="1 of 4 branches missed.">        if (o instanceof TextBoxLayout &amp;&amp; ((TextBoxLayout) o).layout.getMeasurer() == m) { // NOPMD CompareObjectsWithEquals - the same measurer instance</span>
+<span class="fc" id="L354">            return (TextBoxLayout) o;</span>
+        }
+<span class="fc" id="L356">        TextBoxLayout t = TextBoxLayout.of(s.text, s.width, s.height, m);</span>
+<span class="fc" id="L357">        cache.put(k, t);</span>
+<span class="fc" id="L358">        return t;</span>
+    }
+
+    private static void arrows(SlidePainter p, ShapeElement s) {
+<span class="pc bpc" id="L362" title="2 of 4 branches missed.">        if (LineStyle.ARROW_NONE.equals(s.line.head) &amp;&amp; LineStyle.ARROW_NONE.equals(s.line.tail)) {</span>
+<span class="nc" id="L363">            return;</span>
+        }
+<span class="pc bpc" id="L365" title="1 of 2 branches missed.">        float x1 = s.flipH ? s.x + s.width : s.x;</span>
+<span class="pc bpc" id="L366" title="1 of 2 branches missed.">        float y1 = s.flipV ? s.y + s.height : s.y;</span>
+<span class="pc bpc" id="L367" title="1 of 2 branches missed.">        float x2 = s.flipH ? s.x : s.x + s.width;</span>
+<span class="pc bpc" id="L368" title="1 of 2 branches missed.">        float y2 = s.flipV ? s.y : s.y + s.height;</span>
+<span class="fc" id="L369">        float size = Math.max(6, s.line.width * 3.5f);</span>
+<span class="fc" id="L370">        LineStyle solid = s.line.withDash(LineStyle.SOLID);</span>
+<span class="fc" id="L371">        GeneralPath head = ShapeGeometry.arrowHead(s.line.head, x1, y1, x2, y2, size);</span>
+<span class="fc" id="L372">        GeneralPath tail = ShapeGeometry.arrowHead(s.line.tail, x2, y2, x1, y1, size);</span>
+<span class="pc bpc" id="L373" title="1 of 2 branches missed.">        if (head != null) {</span>
+<span class="nc" id="L374">            arrow(p, head, s.line.head, solid);</span>
+        }
+<span class="pc bpc" id="L376" title="1 of 2 branches missed.">        if (tail != null) {</span>
+<span class="fc" id="L377">            arrow(p, tail, s.line.tail, solid);</span>
+        }
+<span class="fc" id="L379">    }</span>
+
+    private static void arrow(SlidePainter p, GeneralPath path, String kind, LineStyle line) {
+<span class="pc bpc" id="L382" title="1 of 2 branches missed.">        if (LineStyle.ARROW_OPEN.equals(kind)) {</span>
+<span class="nc" id="L383">            p.stroke(path, line);</span>
+        } else {
+<span class="fc" id="L385">            p.fill(path, line.color, line.alpha);</span>
+        }
+<span class="fc" id="L387">    }</span>
+
+    private static void table(SlidePainter p, TableElement t, Map&lt;Object, Object&gt; cache) {
+<span class="fc" id="L390">        Key k = new Key(t.table, new Key(Float.valueOf(t.width), p.measurer()));</span>
+<span class="fc" id="L391">        Object o = cache.get(k);</span>
+        DocumentLayout l;
+<span class="fc bfc" id="L393" title="All 2 branches covered.">        if (o instanceof DocumentLayout) {</span>
+<span class="fc" id="L394">            l = (DocumentLayout) o;</span>
+        } else {
+<span class="fc" id="L396">            List&lt;Block&gt; blocks = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L397">            blocks.add(t.table);</span>
+<span class="fc" id="L398">            PageSpec page = new PageSpec(Math.max(2, t.width), 100000, 0, 0, 0, 0);</span>
+<span class="fc" id="L399">            l = new DocumentLayout(new Document(blocks, page, null, 1), p.measurer());</span>
+<span class="fc" id="L400">            cache.put(k, l);</span>
+        }
+<span class="pc bpc" id="L402" title="1 of 2 branches missed.">        if (l.getPageCount() &gt; 0) {</span>
+<span class="fc" id="L403">            p.text(l.getPage(0).getItems(), l.getMeasurer(), t.x, t.y, 1);</span>
+        }
+<span class="fc" id="L405">    }</span>
+
+    /// The line a gradient runs along across a box at an angle in degrees (0 runs left to
+    /// right, 90 top to bottom): x1, y1, x2, y2 in the box's units, through its centre and
+    /// long enough that both corners on the line's normals get the end colors.
+    static float[] gradientLine(float x, float y, float w, float h, float angle) {
+<span class="nc" id="L411">        double a = Math.toRadians(angle);</span>
+<span class="nc" id="L412">        double ux = Math.cos(a);</span>
+<span class="nc" id="L413">        double uy = Math.sin(a);</span>
+<span class="nc" id="L414">        double half = Math.abs(w / 2 * ux) + Math.abs(h / 2 * uy);</span>
+<span class="nc" id="L415">        double cx = x + w / 2.0;</span>
+<span class="nc" id="L416">        double cy = y + h / 2.0;</span>
+<span class="nc" id="L417">        return new float[] {(float) (cx - ux * half), (float) (cy - uy * half),</span>
+            (float) (cx + ux * half), (float) (cy + uy * half)};
+    }
+
+    /// The bands a gradient is painted in where no gradient paint exists (PDF, whose writer
+    /// has no shading objects): `count` quadrilaterals across the box at the
+    /// gradient's angle, and the color of each.
+    static float[][] gradientBands(float x, float y, float w, float h, float angle, int count) {
+<span class="fc" id="L425">        double a = Math.toRadians(angle);</span>
+<span class="fc" id="L426">        double ux = Math.cos(a);</span>
+<span class="fc" id="L427">        double uy = Math.sin(a);</span>
+        // the extent of the box along the gradient direction
+<span class="fc" id="L429">        double half = Math.abs(w / 2 * ux) + Math.abs(h / 2 * uy);</span>
+<span class="fc" id="L430">        double cx = x + w / 2.0;</span>
+<span class="fc" id="L431">        double cy = y + h / 2.0;</span>
+<span class="fc" id="L432">        double px = -uy;</span>
+<span class="fc" id="L433">        double py = ux;</span>
+<span class="fc" id="L434">        double side = Math.sqrt(w * w + h * h);</span>
+<span class="fc" id="L435">        float[][] bands = new float[count][];</span>
+<span class="fc bfc" id="L436" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L437">            double t0 = -half + 2 * half * i / count;</span>
+<span class="fc" id="L438">            double t1 = -half + 2 * half * (i + 1) / count + 0.5;</span>
+<span class="fc" id="L439">            bands[i] = new float[] {</span>
+                (float) (cx + ux * t0 - px * side), (float) (cy + uy * t0 - py * side),
+                (float) (cx + ux * t1 - px * side), (float) (cy + uy * t1 - py * side),
+                (float) (cx + ux * t1 + px * side), (float) (cy + uy * t1 + py * side),
+                (float) (cx + ux * t0 + px * side), (float) (cy + uy * t0 + py * side)};
+        }
+<span class="fc" id="L445">        return bands;</span>
+    }
+
+    static int mix(int from, int to, float t) {
+<span class="fc" id="L449">        int r = Math.round(((from &gt;&gt; 16) &amp; 0xff) * (1 - t) + ((to &gt;&gt; 16) &amp; 0xff) * t);</span>
+<span class="fc" id="L450">        int g = Math.round(((from &gt;&gt; 8) &amp; 0xff) * (1 - t) + ((to &gt;&gt; 8) &amp; 0xff) * t);</span>
+<span class="fc" id="L451">        int b = Math.round((from &amp; 0xff) * (1 - t) + (to &amp; 0xff) * t);</span>
+<span class="fc" id="L452">        return (r &lt;&lt; 16) | (g &lt;&lt; 8) | b;</span>
+    }
+
+    /// A key of two parts.
+    static final class Key {
+        private final Object a;
+        private final Object b;
+
+<span class="fc" id="L460">        Key(Object a, Object b) {</span>
+<span class="fc" id="L461">            this.a = a;</span>
+<span class="fc" id="L462">            this.b = b;</span>
+<span class="fc" id="L463">        }</span>
+
+        @Override
+        public boolean equals(Object o) {
+<span class="pc bpc" id="L467" title="1 of 2 branches missed.">            if (!(o instanceof Key)) {</span>
+<span class="nc" id="L468">                return false;</span>
+            }
+<span class="fc" id="L470">            Key k = (Key) o;</span>
+<span class="pc bpc" id="L471" title="2 of 4 branches missed.">            return a.equals(k.a) &amp;&amp; b.equals(k.b);</span>
+        }
+
+        @Override
+        public int hashCode() {
+<span class="fc" id="L476">            return a.hashCode() * 31 + b.hashCode();</span>
+        }
+    }
+
+    // --------------------------------------------------------------- the screen
+
+    /// Paints in pixels: points times `scale` from (`ox`, `oy`).
+    private final class ScreenPainter implements SlidePainter {
+        private final Graphics g;
+        private final float ox;
+        private final float oy;
+        private final float scale;
+<span class="fc" id="L488">        private final List&lt;Object[]&gt; stack = new ArrayList&lt;Object[]&gt;();</span>
+<span class="fc" id="L489">        private float alpha = 1;</span>
+
+<span class="fc" id="L491">        ScreenPainter(Graphics g, int ox, int oy, float scale) {</span>
+<span class="fc" id="L492">            this.g = g;</span>
+<span class="fc" id="L493">            this.ox = ox;</span>
+<span class="fc" id="L494">            this.oy = oy;</span>
+<span class="fc" id="L495">            this.scale = scale;</span>
+            // paint under whatever alpha the caller set: a fading transition draws the new
+            // slide this way, and an element's own alpha multiplies into it
+<span class="fc" id="L498">            this.alpha = g.getAlpha() / 255f;</span>
+<span class="fc" id="L499">        }</span>
+
+        private int px(float x) {
+<span class="fc" id="L502">            return Math.round(ox + x * scale);</span>
+        }
+
+        private int py(float y) {
+<span class="fc" id="L506">            return Math.round(oy + y * scale);</span>
+        }
+
+        private Shape pixels(GeneralPath path) {
+<span class="nc" id="L510">            Transform t = Transform.makeTranslation(ox, oy);</span>
+<span class="nc" id="L511">            t.scale(scale, scale);</span>
+<span class="nc" id="L512">            return path.createTransformedShape(t);</span>
+        }
+
+        @Override
+        public Measurer measurer() {
+<span class="fc" id="L517">            return measurer;</span>
+        }
+
+        @Override
+        public void push(float cx, float cy, float rotation, float dx, float dy, float s,
+                float a, float[] clip) {
+<span class="fc" id="L523">            Transform before = null;</span>
+<span class="pc bpc" id="L524" title="3 of 8 branches missed.">            boolean transformed = (rotation != 0 || dx != 0 || dy != 0 || s != 1)</span>
+<span class="pc bpc" id="L525" title="1 of 2 branches missed.">                    &amp;&amp; g.isTransformSupported();</span>
+<span class="fc bfc" id="L526" title="All 2 branches covered.">            if (transformed) {</span>
+<span class="fc" id="L527">                before = g.getTransform();</span>
+<span class="fc" id="L528">                Transform t = before.copy();</span>
+<span class="fc" id="L529">                float pcx = ox + cx * scale;</span>
+<span class="fc" id="L530">                float pcy = oy + cy * scale;</span>
+<span class="fc" id="L531">                t.translate(pcx + dx * scale, pcy + dy * scale);</span>
+<span class="pc bpc" id="L532" title="1 of 2 branches missed.">                if (rotation != 0) {</span>
+<span class="fc" id="L533">                    t.rotate((float) Math.toRadians(rotation), 0, 0);</span>
+                }
+<span class="pc bpc" id="L535" title="1 of 2 branches missed.">                if (s != 1) {</span>
+<span class="nc" id="L536">                    t.scale(s, s);</span>
+                }
+<span class="fc" id="L538">                t.translate(-pcx, -pcy);</span>
+<span class="fc" id="L539">                g.setTransform(t);</span>
+            }
+<span class="pc bpc" id="L541" title="1 of 2 branches missed.">            if (clip != null) {</span>
+<span class="nc" id="L542">                g.pushClip();</span>
+<span class="nc" id="L543">                g.clipRect(px(clip[0]), py(clip[1]), Math.max(0, Math.round(clip[2] * scale)),</span>
+<span class="nc" id="L544">                        Math.round(clip[3] * scale));</span>
+            }
+<span class="pc bpc" id="L546" title="1 of 2 branches missed.">            stack.add(new Object[] {before, Float.valueOf(alpha), Boolean.valueOf(clip != null),</span>
+<span class="fc" id="L547">                    Boolean.valueOf(transformed)});</span>
+<span class="fc" id="L548">            alpha *= a;</span>
+<span class="fc" id="L549">        }</span>
+
+        @Override
+        public void pop() {
+<span class="fc" id="L553">            Object[] top = stack.remove(stack.size() - 1);</span>
+<span class="pc bpc" id="L554" title="1 of 2 branches missed.">            if (Boolean.TRUE.equals(top[2])) {</span>
+<span class="nc" id="L555">                g.popClip();</span>
+            }
+<span class="fc bfc" id="L557" title="All 2 branches covered.">            if (Boolean.TRUE.equals(top[3])) {</span>
+<span class="fc" id="L558">                g.setTransform((Transform) top[0]);</span>
+            }
+<span class="fc" id="L560">            alpha = ((Float) top[1]).floatValue();</span>
+<span class="fc" id="L561">        }</span>
+
+        private void alpha(float a) {
+<span class="fc" id="L564">            g.setAlpha(Math.max(0, Math.min(255, Math.round(255 * a * alpha))));</span>
+<span class="fc" id="L565">        }</span>
+
+        @Override
+        public void fill(GeneralPath path, int color, float a) {
+<span class="fc" id="L569">            g.setColor(color);</span>
+<span class="fc" id="L570">            alpha(a);</span>
+<span class="pc bpc" id="L571" title="1 of 2 branches missed.">            if (g.isShapeSupported()) {</span>
+<span class="nc" id="L572">                g.fillShape(pixels(path));</span>
+            } else {
+<span class="fc" id="L574">                float[] b = path.getBounds2D();</span>
+<span class="fc" id="L575">                g.fillRect(px(b[0]), py(b[1]), Math.round(b[2] * scale),</span>
+<span class="fc" id="L576">                        Math.round(b[3] * scale));</span>
+            }
+<span class="fc" id="L578">        }</span>
+
+        @Override
+        public void gradient(GeneralPath path, int from, int to, float angle, float a, float x,
+                float y, float w, float h) {
+<span class="pc bpc" id="L583" title="1 of 2 branches missed.">            if (!g.isShapeSupported()) {</span>
+<span class="fc" id="L584">                fill(path, mix(from, to, 0.5f), a);</span>
+<span class="fc" id="L585">                return;</span>
+            }
+<span class="nc" id="L587">            float[] ends = gradientLine(x, y, w, h, angle);</span>
+<span class="nc" id="L588">            alpha(a);</span>
+            // core's own gradient paint, honoured by fillShape on every port that fills shapes
+<span class="nc" id="L590">            g.setColor(new com.codename1.ui.LinearGradientPaint(ox + ends[0] * scale,</span>
+                    oy + ends[1] * scale, ox + ends[2] * scale, oy + ends[3] * scale,
+                    new float[] {0, 1}, new int[] {0xff000000 | from, 0xff000000 | to},
+                    com.codename1.ui.MultipleGradientPaint.CycleMethod.NO_CYCLE,
+                    com.codename1.ui.MultipleGradientPaint.ColorSpaceType.SRGB, null));
+<span class="nc" id="L595">            g.fillShape(pixels(path));</span>
+<span class="nc" id="L596">            g.setColor(from);</span>
+<span class="nc" id="L597">        }</span>
+
+        @Override
+        public void stroke(GeneralPath path, LineStyle line) {
+<span class="fc" id="L601">            g.setColor(line.color);</span>
+<span class="fc" id="L602">            alpha(line.alpha);</span>
+<span class="fc" id="L603">            float wpx = Math.max(1, line.width * scale);</span>
+<span class="pc bpc" id="L604" title="1 of 2 branches missed.">            if (!g.isShapeSupported()) {</span>
+<span class="fc" id="L605">                float[] b = path.getBounds2D();</span>
+<span class="fc" id="L606">                g.drawRect(px(b[0]), py(b[1]), Math.round(b[2] * scale),</span>
+<span class="fc" id="L607">                        Math.round(b[3] * scale));</span>
+<span class="fc" id="L608">                return;</span>
+            }
+<span class="nc" id="L610">            Stroke st = new Stroke(wpx, Stroke.CAP_ROUND, Stroke.JOIN_ROUND, 4);</span>
+<span class="nc bnc" id="L611" title="All 2 branches missed.">            if (LineStyle.SOLID.equals(line.dash)) {</span>
+<span class="nc" id="L612">                g.drawShape(pixels(path), st);</span>
+<span class="nc" id="L613">                return;</span>
+            }
+            // the screen has no dash pattern: walk the straight segments of the path
+<span class="nc bnc" id="L616" title="All 2 branches missed.">            float on = LineStyle.DOT.equals(line.dash) ? line.width : line.width * 4;</span>
+<span class="nc bnc" id="L617" title="All 2 branches missed.">            float off = line.width * (LineStyle.DOT.equals(line.dash) ? 2 : 3);</span>
+<span class="nc" id="L618">            g.drawShape(pixels(dashed(path, Math.max(1, on), Math.max(1, off))), st);</span>
+<span class="nc" id="L619">        }</span>
+
+        @Override
+        public void picture(Picture p, float x, float y, float w, float h, float cl, float ct,
+                float cr, float cb, boolean flipH, boolean flipV, float a) {
+<span class="fc" id="L624">            Image img = painter.image(p);</span>
+<span class="pc bpc" id="L625" title="1 of 2 branches missed.">            if (img == null) {</span>
+<span class="nc" id="L626">                g.setColor(0x9aa3ad);</span>
+<span class="nc" id="L627">                alpha(1);</span>
+<span class="nc" id="L628">                g.drawRect(px(x), py(y), Math.round(w * scale) - 1, Math.round(h * scale) - 1);</span>
+<span class="nc" id="L629">                return;</span>
+            }
+<span class="pc bpc" id="L631" title="2 of 4 branches missed.">            if (flipH || flipV) {</span>
+<span class="nc bnc" id="L632" title="All 2 branches missed.">                img = flipH ? img.flipHorizontally(false) : img;</span>
+<span class="nc bnc" id="L633" title="All 2 branches missed.">                img = flipV ? img.flipVertically(false) : img;</span>
+            }
+<span class="fc" id="L635">            alpha(a);</span>
+<span class="fc" id="L636">            float fw = w / Math.max(0.01f, 1 - cl - cr);</span>
+<span class="fc" id="L637">            float fh = h / Math.max(0.01f, 1 - ct - cb);</span>
+<span class="fc" id="L638">            g.pushClip();</span>
+<span class="fc" id="L639">            g.clipRect(px(x), py(y), Math.round(w * scale), Math.round(h * scale));</span>
+<span class="fc" id="L640">            g.drawImage(img, px(x - cl * fw), py(y - ct * fh), Math.round(fw * scale),</span>
+<span class="fc" id="L641">                    Math.round(fh * scale));</span>
+<span class="fc" id="L642">            g.popClip();</span>
+<span class="fc" id="L643">        }</span>
+
+        @Override
+        public void text(List&lt;LayoutItem&gt; items, Measurer m, float x, float y, float s) {
+<span class="fc" id="L647">            alpha(1);</span>
+<span class="pc bpc" id="L648" title="1 of 2 branches missed.">            LayoutPainter lp = m == measurer ? painter // NOPMD CompareObjectsWithEquals - the same measurer instance</span>
+                    : new LayoutPainter(m);
+<span class="fc" id="L650">            lp.paint(g, items, px(x), py(y), scale * s);</span>
+<span class="fc" id="L651">        }</span>
+
+        @Override
+        public void chart(ChartElement c, float x, float y, float w, float h) {
+<span class="fc" id="L655">            int pw = Math.max(1, Math.round(w * scale));</span>
+<span class="fc" id="L656">            int ph = Math.max(1, Math.round(h * scale));</span>
+<span class="fc" id="L657">            Key k = new Key(c, new Key(Float.valueOf(w), Float.valueOf(h)));</span>
+<span class="fc" id="L658">            Object o = cache.get(k);</span>
+            Image img;
+<span class="fc bfc" id="L660" title="All 2 branches covered.">            if (o instanceof Image) {</span>
+<span class="fc" id="L661">                img = (Image) o;</span>
+            } else {
+<span class="fc" id="L663">                img = chartImage(c, w, h);</span>
+<span class="fc" id="L664">                cache.put(k, img);</span>
+            }
+<span class="fc" id="L666">            alpha(1);</span>
+<span class="fc" id="L667">            g.drawImage(img, px(x), py(y), pw, ph);</span>
+<span class="fc" id="L668">        }</span>
+    }
+
+    /// A chart drawn by `com.codename1.ui.chart.Chart` into an image, settled at the end of
+    /// its entrance animation. It is drawn at the size it has on a slide shown at its real
+    /// size -- a point is 1/72 inch -- because the chart sizes its text for the device: drawn
+    /// at the pixels a thumbnail covers, a legend in a 12 pixel font swamps a plot 60 pixels
+    /// high. The caller scales the image into place, so text keeps its proportion at any zoom.
+    static Image chartImage(ChartElement c, float widthPoints, float heightPoints) {
+<span class="fc" id="L677">        float k = chartPixelsPerPoint();</span>
+<span class="fc" id="L678">        float big = Math.max(widthPoints, heightPoints) * k;</span>
+<span class="pc bpc" id="L679" title="1 of 2 branches missed.">        if (big &gt; MAX_CHART_PIXELS) {</span>
+<span class="nc" id="L680">            k *= MAX_CHART_PIXELS / big;</span>
+        }
+<span class="fc" id="L682">        com.codename1.ui.chart.Chart chart = c.toChart();</span>
+<span class="fc" id="L683">        chart.setAnimationDuration(0);</span>
+<span class="fc" id="L684">        return chart.toImage(Math.max(1, Math.round(widthPoints * k)),</span>
+<span class="fc" id="L685">                Math.max(1, Math.round(heightPoints * k)));</span>
+    }
+
+    /// The device pixels a slide point covers when a chart is drawn at its real size: what
+    /// `chartImage` draws at, and what a live chart's text is measured against
+    /// (`SlideShow.fitText`), so the two show text in the same proportion.
+    static float chartPixelsPerPoint() {
+<span class="fc" id="L692">        float perPoint = com.codename1.ui.CN.convertToPixels(25.4f / 72 * 100) / 100f;</span>
+<span class="fc" id="L693">        return Math.max(0.25f, perPoint);</span>
+    }
+
+    /// The longest side of a chart image, in pixels.
+    private static final float MAX_CHART_PIXELS = 2048;
+
+    /// The straight segments of a path cut into dashes. Curves are flattened to their end
+    /// points, which is close enough for the dashed outlines slides use.
+    static GeneralPath dashed(GeneralPath path, float on, float off) {
+<span class="nc" id="L702">        GeneralPath out = new GeneralPath();</span>
+<span class="nc" id="L703">        com.codename1.ui.geom.PathIterator it = path.getPathIterator();</span>
+<span class="nc" id="L704">        float[] c = new float[6];</span>
+<span class="nc" id="L705">        float sx = 0;</span>
+<span class="nc" id="L706">        float sy = 0;</span>
+<span class="nc" id="L707">        float lx = 0;</span>
+<span class="nc" id="L708">        float ly = 0;</span>
+<span class="nc" id="L709">        float phase = 0;</span>
+<span class="nc bnc" id="L710" title="All 2 branches missed.">        while (!it.isDone()) {</span>
+<span class="nc" id="L711">            int type = it.currentSegment(c);</span>
+            float nx;
+            float ny;
+<span class="nc bnc" id="L714" title="All 2 branches missed.">            if (type == com.codename1.ui.geom.PathIterator.SEG_MOVETO) {</span>
+<span class="nc" id="L715">                sx = c[0];</span>
+<span class="nc" id="L716">                sy = c[1];</span>
+<span class="nc" id="L717">                lx = sx;</span>
+<span class="nc" id="L718">                ly = sy;</span>
+<span class="nc" id="L719">                it.next();</span>
+<span class="nc" id="L720">                continue;</span>
+<span class="nc bnc" id="L721" title="All 2 branches missed.">            } else if (type == com.codename1.ui.geom.PathIterator.SEG_CLOSE) {</span>
+<span class="nc" id="L722">                nx = sx;</span>
+<span class="nc" id="L723">                ny = sy;</span>
+<span class="nc bnc" id="L724" title="All 2 branches missed.">            } else if (type == com.codename1.ui.geom.PathIterator.SEG_QUADTO) {</span>
+<span class="nc" id="L725">                nx = c[2];</span>
+<span class="nc" id="L726">                ny = c[3];</span>
+<span class="nc bnc" id="L727" title="All 2 branches missed.">            } else if (type == com.codename1.ui.geom.PathIterator.SEG_CUBICTO) {</span>
+<span class="nc" id="L728">                nx = c[4];</span>
+<span class="nc" id="L729">                ny = c[5];</span>
+            } else {
+<span class="nc" id="L731">                nx = c[0];</span>
+<span class="nc" id="L732">                ny = c[1];</span>
+            }
+<span class="nc" id="L734">            float len = (float) Math.sqrt((nx - lx) * (nx - lx) + (ny - ly) * (ny - ly));</span>
+<span class="nc" id="L735">            float pos = 0;</span>
+<span class="nc bnc" id="L736" title="All 4 branches missed.">            while (pos &lt; len &amp;&amp; len &gt; 0) {</span>
+<span class="nc" id="L737">                float period = on + off;</span>
+<span class="nc" id="L738">                float inPeriod = (phase + pos) % period;</span>
+                float step;
+<span class="nc bnc" id="L740" title="All 2 branches missed.">                if (inPeriod &lt; on) {</span>
+<span class="nc" id="L741">                    step = Math.min(on - inPeriod, len - pos);</span>
+<span class="nc" id="L742">                    float t0 = pos / len;</span>
+<span class="nc" id="L743">                    float t1 = (pos + step) / len;</span>
+<span class="nc" id="L744">                    out.moveTo(lx + (nx - lx) * t0, ly + (ny - ly) * t0);</span>
+<span class="nc" id="L745">                    out.lineTo(lx + (nx - lx) * t1, ly + (ny - ly) * t1);</span>
+<span class="nc" id="L746">                } else {</span>
+<span class="nc" id="L747">                    step = Math.min(period - inPeriod, len - pos);</span>
+                }
+<span class="nc" id="L749">                pos += step;</span>
+<span class="nc" id="L750">            }</span>
+<span class="nc" id="L751">            phase += len;</span>
+<span class="nc" id="L752">            lx = nx;</span>
+<span class="nc" id="L753">            ly = ny;</span>
+<span class="nc" id="L754">            it.next();</span>
+<span class="nc" id="L755">        }</span>
+<span class="nc" id="L756">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

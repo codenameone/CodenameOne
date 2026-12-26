@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MovingPlatform.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">MovingPlatform.java</span></div><h1>MovingPlatform.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// A platform that travels back and forth along a path of waypoints and carries
+/// whatever stands on it.
+///
+/// It is solid from above only, like `Tile#ONE_WAY`, so an actor can jump up
+/// through it. A `PlatformWorld` moves every platform before it moves the
+/// actors, and a `Body` standing on one is shifted by the platform's step
+/// before its own move, so a rider never slides or sinks.
+@com.codename1.impl.SharedWithBackend
+public final class MovingPlatform {
+    private final int[] path;
+    private final int speed;
+    private final int width;
+    private final int height;
+    private final int pauseTicks;
+    private int x;
+    private int y;
+    private int target;
+<span class="fc" id="L43">    private int direction = 1;</span>
+    private int dx;
+    private int dy;
+    private int wait;
+
+    /// Creates a platform at the first waypoint.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: waypoint coordinates of the platform's top-left corner, fixed point,
+    ///   as `x0, y0, x1, y1, ...`; at least one point
+    /// - `width`: the width, fixed point
+    /// - `height`: the height, fixed point
+    /// - `speed`: distance per tick, fixed point
+    /// - `pauseTicks`: ticks to wait at each end of the path
+<span class="fc" id="L58">    public MovingPlatform(int[] path, int width, int height, int speed, int pauseTicks) {</span>
+<span class="pc bpc" id="L59" title="2 of 4 branches missed.">        if (path.length &lt; 2 || (path.length &amp; 1) != 0) {</span>
+<span class="nc" id="L60">            throw new IllegalArgumentException(&quot;A path needs x,y pairs&quot;);</span>
+        }
+<span class="fc" id="L62">        this.path = new int[path.length];</span>
+<span class="fc" id="L63">        System.arraycopy(path, 0, this.path, 0, path.length);</span>
+<span class="fc" id="L64">        this.width = width;</span>
+<span class="fc" id="L65">        this.height = height;</span>
+<span class="fc" id="L66">        this.speed = speed;</span>
+<span class="fc" id="L67">        this.pauseTicks = pauseTicks;</span>
+<span class="fc" id="L68">        this.x = path[0];</span>
+<span class="fc" id="L69">        this.y = path[1];</span>
+<span class="pc bpc" id="L70" title="1 of 2 branches missed.">        this.target = path.length &gt; 2 ? 1 : 0;</span>
+<span class="fc" id="L71">    }</span>
+
+    /// Advances one tick.
+    public void step() {
+<span class="fc" id="L75">        int ox = x;</span>
+<span class="fc" id="L76">        int oy = y;</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        if (wait &gt; 0) {</span>
+<span class="fc" id="L78">            wait--;</span>
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">        } else if (path.length &gt; 2) {</span>
+<span class="fc" id="L80">            int remaining = speed;</span>
+<span class="fc" id="L81">            int guard = path.length;</span>
+<span class="pc bpc" id="L82" title="1 of 4 branches missed.">            while (remaining &gt; 0 &amp;&amp; guard-- &gt; 0) {</span>
+<span class="fc" id="L83">                int tx = path[target * 2];</span>
+<span class="fc" id="L84">                int ty = path[target * 2 + 1];</span>
+<span class="fc" id="L85">                int ddx = tx - x;</span>
+<span class="fc" id="L86">                int ddy = ty - y;</span>
+<span class="fc" id="L87">                int dist = Math.abs(ddx) + Math.abs(ddy);</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">                if (dist &lt;= remaining) {</span>
+<span class="fc" id="L89">                    x = tx;</span>
+<span class="fc" id="L90">                    y = ty;</span>
+<span class="fc" id="L91">                    remaining -= dist;</span>
+<span class="fc" id="L92">                    advanceTarget();</span>
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">                    if (wait &gt; 0) {</span>
+<span class="fc" id="L94">                        break;</span>
+                    }
+                } else {
+                    // Manhattan-normalised step keeps this exact in integers; paths
+                    // are horizontal or vertical in practice, where it is exact.
+<span class="fc" id="L99">                    x += (int) ((long) ddx * remaining / dist);</span>
+<span class="fc" id="L100">                    y += (int) ((long) ddy * remaining / dist);</span>
+<span class="fc" id="L101">                    remaining = 0;</span>
+                }
+<span class="fc" id="L103">            }</span>
+        }
+<span class="fc" id="L105">        dx = x - ox;</span>
+<span class="fc" id="L106">        dy = y - oy;</span>
+<span class="fc" id="L107">    }</span>
+
+    private void advanceTarget() {
+<span class="fc" id="L110">        int points = path.length / 2;</span>
+<span class="fc" id="L111">        int next = target + direction;</span>
+<span class="pc bpc" id="L112" title="2 of 4 branches missed.">        if (next &lt; 0 || next &gt;= points) {</span>
+<span class="fc" id="L113">            direction = -direction;</span>
+<span class="fc" id="L114">            next = target + direction;</span>
+<span class="fc" id="L115">            wait = pauseTicks;</span>
+        }
+<span class="fc" id="L117">        target = next;</span>
+<span class="fc" id="L118">    }</span>
+
+    /// Left edge, fixed point.
+    ///
+    /// #### Returns
+    ///
+    /// the x of the top-left corner
+    public int getX() {
+<span class="fc" id="L126">        return x;</span>
+    }
+
+    /// Top edge, fixed point.
+    ///
+    /// #### Returns
+    ///
+    /// the y of the top-left corner
+    public int getY() {
+<span class="fc" id="L135">        return y;</span>
+    }
+
+    /// Width, fixed point.
+    ///
+    /// #### Returns
+    ///
+    /// the width
+    public int getWidth() {
+<span class="fc" id="L144">        return width;</span>
+    }
+
+    /// Height, fixed point.
+    ///
+    /// #### Returns
+    ///
+    /// the height
+    public int getHeight() {
+<span class="nc" id="L153">        return height;</span>
+    }
+
+    /// How far the platform moved horizontally in the last tick.
+    ///
+    /// #### Returns
+    ///
+    /// the x delta, fixed point
+    public int getDx() {
+<span class="fc" id="L162">        return dx;</span>
+    }
+
+    /// How far the platform moved vertically in the last tick.
+    ///
+    /// #### Returns
+    ///
+    /// the y delta, fixed point
+    public int getDy() {
+<span class="fc" id="L171">        return dy;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

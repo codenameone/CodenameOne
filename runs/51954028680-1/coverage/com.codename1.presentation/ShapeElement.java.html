@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ShapeElement.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">ShapeElement.java</span></div><h1>ShapeElement.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+/// A drawn shape -- rectangle, ellipse, arrow, star, line, connector -- with an optional fill,
+/// outline and text. A text box is a rectangle with no fill and no outline.
+///
+/// `geometry` names one of the preset shapes `ShapeGeometry` draws; the names are OOXML's
+/// preset geometry names, which ODF and Keynote shapes are mapped to when read. A name the
+/// renderer does not know is drawn as a rectangle and kept for writing.
+public final class ShapeElement extends SlideElement {
+    /// The title placeholder of a layout.
+    public static final String TITLE = &quot;title&quot;;
+
+    /// The subtitle placeholder.
+    public static final String SUBTITLE = &quot;subTitle&quot;;
+
+    /// The body placeholder.
+    public static final String BODY = &quot;body&quot;;
+
+    /// The preset geometry name, never null.
+    public final String geometry;
+
+    /// Adjustment values of the geometry (corner radius, arrow head size...), as fractions of
+    /// the shorter side; empty for the defaults.
+    private final float[] adjust;
+
+    /// The fill.
+    public final Fill fill;
+
+    /// The outline.
+    public final LineStyle line;
+
+    /// The text, or null for a shape without text.
+    public final TextFrame text;
+
+    /// The placeholder role from the slide's layout (`TITLE`, `BODY`...), or null.
+    public final String placeholder;
+
+    /// A shape.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `geometry`: the preset name, for example `rect`, `ellipse`, `rightArrow`
+    ///
+    /// - `x`: left edge in points
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// - `fill`: the fill, or null for none
+    ///
+    /// - `line`: the outline, or null for none
+    ///
+    /// - `text`: the text, or null
+    public ShapeElement(String id, String geometry, float x, float y, float width, float height,
+            Fill fill, LineStyle line, TextFrame text) {
+<span class="fc" id="L83">        this(id, null, geometry, x, y, width, height, 0, false, false, fill, line, text, null,</span>
+                null);
+<span class="fc" id="L85">    }</span>
+
+    /// A shape with every property.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `name`: a name, or null
+    ///
+    /// - `geometry`: the preset name
+    ///
+    /// - `x`: left edge
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// - `rotation`: degrees clockwise
+    ///
+    /// - `flipH`: mirrored horizontally
+    ///
+    /// - `flipV`: mirrored vertically
+    ///
+    /// - `fill`: the fill, or null
+    ///
+    /// - `line`: the outline, or null
+    ///
+    /// - `text`: the text, or null
+    ///
+    /// - `placeholder`: the placeholder role, or null
+    ///
+    /// - `adjust`: adjustment values, or null
+    public ShapeElement(String id, String name, String geometry, float x, float y, float width,
+            float height, float rotation, boolean flipH, boolean flipV, Fill fill,
+            LineStyle line, TextFrame text, String placeholder, float[] adjust) {
+<span class="fc" id="L123">        super(id, name, x, y, width, height, rotation, flipH, flipV);</span>
+<span class="pc bpc" id="L124" title="2 of 4 branches missed.">        this.geometry = geometry == null || geometry.length() == 0 ? &quot;rect&quot; : geometry;</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">        this.fill = fill == null ? Fill.NO_FILL : fill;</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        this.line = line == null ? LineStyle.NONE : line;</span>
+<span class="fc" id="L127">        this.text = text;</span>
+<span class="fc" id="L128">        this.placeholder = placeholder;</span>
+<span class="fc bfc" id="L129" title="All 2 branches covered.">        if (adjust == null) {</span>
+<span class="fc" id="L130">            this.adjust = new float[0];</span>
+        } else {
+<span class="fc" id="L132">            this.adjust = new float[adjust.length];</span>
+<span class="fc" id="L133">            System.arraycopy(adjust, 0, this.adjust, 0, adjust.length);</span>
+        }
+<span class="fc" id="L135">    }</span>
+
+    /// A text box: text in a rectangle with no fill or outline.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `x`: left edge
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// - `text`: the text
+    ///
+    /// #### Returns
+    ///
+    /// the shape
+    public static ShapeElement textBox(String id, float x, float y, float width, float height,
+            TextFrame text) {
+<span class="fc" id="L158">        return new ShapeElement(id, &quot;rect&quot;, x, y, width, height, null, null, text);</span>
+    }
+
+    /// A straight line or connector from one point to another.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `x1`: start x
+    ///
+    /// - `y1`: start y
+    ///
+    /// - `x2`: end x
+    ///
+    /// - `y2`: end y
+    ///
+    /// - `line`: the line style, with its arrowheads
+    ///
+    /// #### Returns
+    ///
+    /// the shape
+    public static ShapeElement line(String id, float x1, float y1, float x2, float y2,
+            LineStyle line) {
+<span class="fc" id="L182">        return new ShapeElement(id, null, &quot;line&quot;, Math.min(x1, x2), Math.min(y1, y2),</span>
+<span class="pc bpc" id="L183" title="2 of 4 branches missed.">                Math.abs(x2 - x1), Math.abs(y2 - y1), 0, x2 &lt; x1, y2 &lt; y1, null, line, null,</span>
+                null, null);
+    }
+
+    /// The number of adjustment values.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int adjustCount() {
+<span class="fc" id="L193">        return adjust.length;</span>
+    }
+
+    /// An adjustment value, or a default when it is not set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: which
+    ///
+    /// - `fallback`: the default
+    ///
+    /// #### Returns
+    ///
+    /// the value
+    public float adjust(int index, float fallback) {
+<span class="pc bpc" id="L208" title="1 of 4 branches missed.">        return index &gt;= 0 &amp;&amp; index &lt; adjust.length ? adjust[index] : fallback;</span>
+    }
+
+    /// True for a line or connector, which has no inside.
+    ///
+    /// #### Returns
+    ///
+    /// true for a line
+    public boolean isLine() {
+<span class="fc" id="L217">        return ShapeGeometry.isLine(geometry);</span>
+    }
+
+    @Override
+    public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
+            boolean fh, boolean fv) {
+<span class="fc" id="L223">        return new ShapeElement(id, name, geometry, nx, ny, nw, nh, rot, fh, fv, fill, line,</span>
+                text, placeholder, adjust);
+    }
+
+    @Override
+    public SlideElement withId(String value) {
+<span class="fc" id="L229">        return new ShapeElement(value, name, geometry, x, y, width, height, rotation, flipH,</span>
+                flipV, fill, line, text, placeholder, adjust);
+    }
+
+    /// This shape with other text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the text, or null
+    ///
+    /// #### Returns
+    ///
+    /// the shape
+    public ShapeElement withText(TextFrame value) {
+<span class="fc" id="L243">        return new ShapeElement(id, name, geometry, x, y, width, height, rotation, flipH, flipV,</span>
+                fill, line, value, placeholder, adjust);
+    }
+
+    /// This shape with another fill.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the fill
+    ///
+    /// #### Returns
+    ///
+    /// the shape
+    public ShapeElement withFill(Fill value) {
+<span class="nc" id="L257">        return new ShapeElement(id, name, geometry, x, y, width, height, rotation, flipH, flipV,</span>
+                value, line, text, placeholder, adjust);
+    }
+
+    /// This shape with another outline.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the outline
+    ///
+    /// #### Returns
+    ///
+    /// the shape
+    public ShapeElement withLine(LineStyle value) {
+<span class="nc" id="L271">        return new ShapeElement(id, name, geometry, x, y, width, height, rotation, flipH, flipV,</span>
+                fill, value, text, placeholder, adjust);
+    }
+
+    /// This shape with another geometry.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the preset name
+    ///
+    /// #### Returns
+    ///
+    /// the shape
+    public ShapeElement withGeometry(String value) {
+<span class="nc" id="L285">        return new ShapeElement(id, name, value, x, y, width, height, rotation, flipH, flipV,</span>
+                fill, line, text, placeholder, null);
+    }
+
+    /// This shape with a placeholder role.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the role, or null
+    ///
+    /// #### Returns
+    ///
+    /// the shape
+    public ShapeElement withPlaceholder(String value) {
+<span class="fc" id="L299">        return new ShapeElement(id, name, geometry, x, y, width, height, rotation, flipH, flipV,</span>
+                fill, line, text, value, adjust);
+    }
+
+    @Override
+    public String plainText() {
+<span class="fc bfc" id="L305" title="All 2 branches covered.">        return text == null ? &quot;&quot; : text.plainText();</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L310" title="1 of 2 branches missed.">        if (!(o instanceof ShapeElement)) {</span>
+<span class="nc" id="L311">            return false;</span>
+        }
+<span class="fc" id="L313">        ShapeElement s = (ShapeElement) o;</span>
+<span class="pc bpc" id="L314" title="2 of 6 branches missed.">        if (!sameFrame(s) || !geometry.equals(s.geometry) || !fill.equals(s.fill)</span>
+<span class="pc bpc" id="L315" title="2 of 4 branches missed.">                || !line.equals(s.line) || adjust.length != s.adjust.length) {</span>
+<span class="fc" id="L316">            return false;</span>
+        }
+<span class="pc bpc" id="L318" title="1 of 2 branches missed.">        for (int i = 0; i &lt; adjust.length; i++) {</span>
+<span class="nc bnc" id="L319" title="All 2 branches missed.">            if (adjust[i] != s.adjust[i]) {</span>
+<span class="nc" id="L320">                return false;</span>
+            }
+        }
+<span class="pc bpc" id="L323" title="2 of 10 branches missed.">        return (text == null ? s.text == null : text.equals(s.text))</span>
+                &amp;&amp; (placeholder == null ? s.placeholder == null
+<span class="pc bpc" id="L325" title="1 of 2 branches missed.">                : placeholder.equals(s.placeholder));</span>
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc bnc" id="L330" title="All 2 branches missed.">        return frameHash() * 31 + geometry.hashCode() + fill.hashCode() * 7</span>
+<span class="nc" id="L331">                + (text == null ? 0 : text.hashCode());</span>
+    }
+
+    @Override
+    public String toString() {
+<span class="nc" id="L336">        return &quot;ShapeElement[&quot; + id + &quot; &quot; + geometry + &quot; &quot; + x + &quot;,&quot; + y + &quot; &quot; + width + &quot;x&quot;</span>
+                + height + &quot;]&quot;;
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

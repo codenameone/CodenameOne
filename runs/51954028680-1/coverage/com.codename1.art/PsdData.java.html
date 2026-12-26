@@ -1,0 +1,371 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PsdData.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">PsdData.java</span></div><h1>PsdData.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// A big-endian cursor over PSD bytes, with Photoshop's action descriptor parser.
+final class PsdData {
+    final byte[] b;
+    int pos;
+    final int end;
+
+<span class="fc" id="L37">    PsdData(byte[] b, int pos, int end) {</span>
+<span class="fc" id="L38">        this.b = b;</span>
+<span class="fc" id="L39">        this.pos = pos;</span>
+<span class="fc" id="L40">        this.end = Math.min(end, b.length);</span>
+<span class="fc" id="L41">    }</span>
+
+    void need(long n) throws IOException {
+<span class="pc bpc" id="L44" title="1 of 4 branches missed.">        if (n &lt; 0 || pos + n &gt; end) {</span>
+<span class="fc" id="L45">            throw new IOException(&quot;PSD data is truncated&quot;);</span>
+        }
+<span class="fc" id="L47">    }</span>
+
+    int u8() throws IOException {
+<span class="fc" id="L50">        need(1);</span>
+<span class="fc" id="L51">        return b[pos++] &amp; 0xff;</span>
+    }
+
+    int u16() throws IOException {
+<span class="fc" id="L55">        need(2);</span>
+<span class="fc" id="L56">        int v = ((b[pos] &amp; 0xff) &lt;&lt; 8) | (b[pos + 1] &amp; 0xff);</span>
+<span class="fc" id="L57">        pos += 2;</span>
+<span class="fc" id="L58">        return v;</span>
+    }
+
+    int s16() throws IOException {
+<span class="fc" id="L62">        return (short) u16();</span>
+    }
+
+    int s32() throws IOException {
+<span class="fc" id="L66">        need(4);</span>
+<span class="fc" id="L67">        int v = ((b[pos] &amp; 0xff) &lt;&lt; 24) | ((b[pos + 1] &amp; 0xff) &lt;&lt; 16) | ((b[pos + 2] &amp; 0xff) &lt;&lt; 8) | (b[pos + 3] &amp; 0xff);</span>
+<span class="fc" id="L68">        pos += 4;</span>
+<span class="fc" id="L69">        return v;</span>
+    }
+
+    long u32() throws IOException {
+<span class="fc" id="L73">        return s32() &amp; 0xffffffffL;</span>
+    }
+
+    long s64() throws IOException {
+<span class="nc" id="L77">        return (u32() &lt;&lt; 32) | u32();</span>
+    }
+
+    /// A length, 8 bytes in a PSB where `big` is set.
+    long len(boolean big) throws IOException {
+<span class="pc bpc" id="L82" title="1 of 2 branches missed.">        long v = big ? s64() : u32();</span>
+<span class="pc bpc" id="L83" title="1 of 4 branches missed.">        if (v &lt; 0 || v &gt; end - pos) {</span>
+<span class="fc" id="L84">            throw new IOException(&quot;PSD length runs past the data&quot;);</span>
+        }
+<span class="fc" id="L86">        return v;</span>
+    }
+
+    double f64() throws IOException {
+<span class="nc" id="L90">        return Double.longBitsToDouble(s64());</span>
+    }
+
+    float f32() throws IOException {
+<span class="nc" id="L94">        return Float.intBitsToFloat(s32());</span>
+    }
+
+    String key() throws IOException {
+<span class="fc" id="L98">        need(4);</span>
+<span class="fc" id="L99">        StringBuilder sb = new StringBuilder(4);</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">        for (int i = 0; i &lt; 4; i++) {</span>
+<span class="fc" id="L101">            sb.append((char) (b[pos + i] &amp; 0xff));</span>
+        }
+<span class="fc" id="L103">        pos += 4;</span>
+<span class="fc" id="L104">        return sb.toString();</span>
+    }
+
+    void skip(long n) throws IOException {
+<span class="fc" id="L108">        need(n);</span>
+<span class="fc" id="L109">        pos += (int) n;</span>
+<span class="fc" id="L110">    }</span>
+
+    String unicode() throws IOException {
+<span class="fc" id="L113">        long n = u32();</span>
+<span class="fc bfc" id="L114" title="All 2 branches covered.">        if (n &gt; (end - pos) / 2) {</span>
+<span class="fc" id="L115">            throw new IOException(&quot;PSD string runs past the data&quot;);</span>
+        }
+<span class="fc" id="L117">        StringBuilder sb = new StringBuilder((int) n);</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L119">            char c = (char) u16();</span>
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">            if (c != 0) {</span>
+<span class="fc" id="L121">                sb.append(c);</span>
+            }
+        }
+<span class="fc" id="L124">        return sb.toString();</span>
+    }
+
+    String pascal(int pad) throws IOException {
+<span class="fc" id="L128">        int n = u8();</span>
+<span class="fc" id="L129">        need(n);</span>
+<span class="fc" id="L130">        StringBuilder sb = new StringBuilder(n);</span>
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L132">            sb.append((char) (b[pos + i] &amp; 0xff));</span>
+        }
+<span class="fc" id="L134">        pos += n;</span>
+<span class="fc" id="L135">        int total = n + 1;</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">        while (total % pad != 0) {</span>
+<span class="fc" id="L137">            skip(1);</span>
+<span class="fc" id="L138">            total++;</span>
+        }
+<span class="fc" id="L140">        return sb.toString();</span>
+    }
+
+    private String classId() throws IOException {
+<span class="nc" id="L144">        long n = u32();</span>
+<span class="nc bnc" id="L145" title="All 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L146">            return key();</span>
+        }
+<span class="nc bnc" id="L148" title="All 2 branches missed.">        if (n &gt; end - pos) {</span>
+<span class="nc" id="L149">            throw new IOException(&quot;PSD key runs past the data&quot;);</span>
+        }
+<span class="nc" id="L151">        StringBuilder sb = new StringBuilder((int) n);</span>
+<span class="nc bnc" id="L152" title="All 2 branches missed.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L153">            sb.append((char) u8());</span>
+        }
+<span class="nc" id="L155">        return sb.toString();</span>
+    }
+
+    /// Reads a descriptor (after its version), as a map of key to value. Values are Double,
+    /// Integer, Boolean, String, a nested Map, a List, or `double[]{value, unit}` for unit
+    /// floats (the unit's key in the map `&quot;#unit&quot;` of a one-element wrapper is not kept).
+    Map&lt;String, Object&gt; descriptor(int depth) throws IOException {
+<span class="nc bnc" id="L162" title="All 2 branches missed.">        if (depth &gt; 32) {</span>
+<span class="nc" id="L163">            throw new IOException(&quot;PSD descriptor nests too deeply&quot;);</span>
+        }
+<span class="nc" id="L165">        unicode();</span>
+<span class="nc" id="L166">        Map&lt;String, Object&gt; m = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L167">        m.put(&quot;#class&quot;, classId());</span>
+<span class="nc" id="L168">        long count = u32();</span>
+<span class="nc bnc" id="L169" title="All 2 branches missed.">        if (count &gt; 100000) {</span>
+<span class="nc" id="L170">            throw new IOException(&quot;PSD descriptor is too large&quot;);</span>
+        }
+<span class="nc bnc" id="L172" title="All 2 branches missed.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="nc" id="L173">            String k = classId();</span>
+<span class="nc" id="L174">            m.put(k, value(key(), depth));</span>
+        }
+<span class="nc" id="L176">        return m;</span>
+    }
+
+    private Object value(String type, int depth) throws IOException {
+<span class="nc bnc" id="L180" title="All 4 branches missed.">        if (&quot;Objc&quot;.equals(type) || &quot;GlbO&quot;.equals(type)) {</span>
+<span class="nc" id="L181">            return descriptor(depth + 1);</span>
+        }
+<span class="nc bnc" id="L183" title="All 2 branches missed.">        if (&quot;VlLs&quot;.equals(type)) {</span>
+<span class="nc" id="L184">            long n = u32();</span>
+<span class="nc bnc" id="L185" title="All 2 branches missed.">            if (n &gt; 100000) {</span>
+<span class="nc" id="L186">                throw new IOException(&quot;PSD list is too large&quot;);</span>
+            }
+<span class="nc" id="L188">            List&lt;Object&gt; l = new ArrayList&lt;Object&gt;();</span>
+<span class="nc bnc" id="L189" title="All 2 branches missed.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L190">                l.add(value(key(), depth + 1));</span>
+            }
+<span class="nc" id="L192">            return l;</span>
+        }
+<span class="nc bnc" id="L194" title="All 2 branches missed.">        if (&quot;doub&quot;.equals(type)) {</span>
+<span class="nc" id="L195">            return Double.valueOf(f64());</span>
+        }
+<span class="nc bnc" id="L197" title="All 2 branches missed.">        if (&quot;UntF&quot;.equals(type)) {</span>
+            // The unit key (pixels, percent, degrees) is skipped: each consumer knows its unit.
+<span class="nc" id="L199">            key();</span>
+<span class="nc" id="L200">            double v = f64();</span>
+<span class="nc" id="L201">            return new UnitValue(v);</span>
+        }
+<span class="nc bnc" id="L203" title="All 2 branches missed.">        if (&quot;UnFl&quot;.equals(type)) {</span>
+<span class="nc" id="L204">            key();</span>
+<span class="nc" id="L205">            long n = u32();</span>
+<span class="nc bnc" id="L206" title="All 2 branches missed.">            if (n &gt; 100000) {</span>
+<span class="nc" id="L207">                throw new IOException(&quot;PSD list is too large&quot;);</span>
+            }
+<span class="nc" id="L209">            double first = 0;</span>
+<span class="nc bnc" id="L210" title="All 2 branches missed.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L211">                double v = f64();</span>
+<span class="nc bnc" id="L212" title="All 2 branches missed.">                if (i == 0) {</span>
+<span class="nc" id="L213">                    first = v;</span>
+                }
+            }
+<span class="nc" id="L216">            return new UnitValue(first);</span>
+        }
+<span class="nc bnc" id="L218" title="All 2 branches missed.">        if (&quot;TEXT&quot;.equals(type)) {</span>
+<span class="nc" id="L219">            return unicode();</span>
+        }
+<span class="nc bnc" id="L221" title="All 2 branches missed.">        if (&quot;enum&quot;.equals(type)) {</span>
+<span class="nc" id="L222">            classId();</span>
+<span class="nc" id="L223">            return classId();</span>
+        }
+<span class="nc bnc" id="L225" title="All 2 branches missed.">        if (&quot;long&quot;.equals(type)) {</span>
+<span class="nc" id="L226">            return Integer.valueOf(s32());</span>
+        }
+<span class="nc bnc" id="L228" title="All 2 branches missed.">        if (&quot;comp&quot;.equals(type)) {</span>
+<span class="nc" id="L229">            return Double.valueOf(s64());</span>
+        }
+<span class="nc bnc" id="L231" title="All 2 branches missed.">        if (&quot;bool&quot;.equals(type)) {</span>
+<span class="nc bnc" id="L232" title="All 2 branches missed.">            return Boolean.valueOf(u8() != 0);</span>
+        }
+<span class="nc bnc" id="L234" title="All 4 branches missed.">        if (&quot;type&quot;.equals(type) || &quot;GlbC&quot;.equals(type)) {</span>
+<span class="nc" id="L235">            unicode();</span>
+<span class="nc" id="L236">            return classId();</span>
+        }
+<span class="nc bnc" id="L238" title="All 6 branches missed.">        if (&quot;alis&quot;.equals(type) || &quot;tdta&quot;.equals(type) || &quot;Pth &quot;.equals(type)) {</span>
+<span class="nc" id="L239">            long n = u32();</span>
+<span class="nc" id="L240">            skip(n);</span>
+<span class="nc" id="L241">            return null;</span>
+        }
+<span class="nc bnc" id="L243" title="All 2 branches missed.">        if (&quot;obj &quot;.equals(type)) {</span>
+<span class="nc" id="L244">            long n = u32();</span>
+<span class="nc bnc" id="L245" title="All 2 branches missed.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L246">                String t = key();</span>
+<span class="nc bnc" id="L247" title="All 2 branches missed.">                if (&quot;prop&quot;.equals(t)) {</span>
+<span class="nc" id="L248">                    unicode();</span>
+<span class="nc" id="L249">                    classId();</span>
+<span class="nc" id="L250">                    classId();</span>
+<span class="nc bnc" id="L251" title="All 2 branches missed.">                } else if (&quot;Clss&quot;.equals(t)) {</span>
+<span class="nc" id="L252">                    unicode();</span>
+<span class="nc" id="L253">                    classId();</span>
+<span class="nc bnc" id="L254" title="All 2 branches missed.">                } else if (&quot;Enmr&quot;.equals(t)) {</span>
+<span class="nc" id="L255">                    unicode();</span>
+<span class="nc" id="L256">                    classId();</span>
+<span class="nc" id="L257">                    classId();</span>
+<span class="nc" id="L258">                    classId();</span>
+<span class="nc bnc" id="L259" title="All 2 branches missed.">                } else if (&quot;rele&quot;.equals(t)) {</span>
+<span class="nc" id="L260">                    unicode();</span>
+<span class="nc" id="L261">                    classId();</span>
+<span class="nc" id="L262">                    s32();</span>
+<span class="nc bnc" id="L263" title="All 4 branches missed.">                } else if (&quot;Idnt&quot;.equals(t) || &quot;indx&quot;.equals(t)) {</span>
+<span class="nc" id="L264">                    s32();</span>
+<span class="nc bnc" id="L265" title="All 2 branches missed.">                } else if (&quot;name&quot;.equals(t)) {</span>
+<span class="nc" id="L266">                    unicode();</span>
+<span class="nc" id="L267">                    classId();</span>
+<span class="nc" id="L268">                    unicode();</span>
+                } else {
+<span class="nc" id="L270">                    throw new IOException(&quot;Unknown PSD reference &quot; + t);</span>
+                }
+            }
+<span class="nc" id="L273">            return null;</span>
+        }
+<span class="nc" id="L275">        throw new IOException(&quot;Unknown PSD descriptor type &quot; + type);</span>
+    }
+
+    /// A unit float: `#Pxl` pixels, `#Prc` percent, `#Ang` degrees and so on.
+    static final class UnitValue {
+        final double value;
+
+<span class="nc" id="L282">        UnitValue(double value) {</span>
+<span class="nc" id="L283">            this.value = value;</span>
+<span class="nc" id="L284">        }</span>
+    }
+
+    static double num(Map&lt;String, Object&gt; m, String k, double def) {
+<span class="nc bnc" id="L288" title="All 2 branches missed.">        Object o = m == null ? null : m.get(k);</span>
+<span class="nc bnc" id="L289" title="All 2 branches missed.">        if (o instanceof Double) {</span>
+<span class="nc" id="L290">            return ((Double) o).doubleValue();</span>
+        }
+<span class="nc bnc" id="L292" title="All 2 branches missed.">        if (o instanceof Integer) {</span>
+<span class="nc" id="L293">            return ((Integer) o).intValue();</span>
+        }
+<span class="nc bnc" id="L295" title="All 2 branches missed.">        if (o instanceof UnitValue) {</span>
+<span class="nc" id="L296">            return ((UnitValue) o).value;</span>
+        }
+<span class="nc" id="L298">        return def;</span>
+    }
+
+    static boolean bool(Map&lt;String, Object&gt; m, String k, boolean def) {
+<span class="nc bnc" id="L302" title="All 2 branches missed.">        Object o = m == null ? null : m.get(k);</span>
+<span class="nc bnc" id="L303" title="All 2 branches missed.">        return o instanceof Boolean ? ((Boolean) o).booleanValue() : def;</span>
+    }
+
+    static String str(Map&lt;String, Object&gt; m, String k) {
+<span class="nc bnc" id="L307" title="All 2 branches missed.">        Object o = m == null ? null : m.get(k);</span>
+<span class="nc bnc" id="L308" title="All 2 branches missed.">        return o instanceof String ? (String) o : null;</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    static Map&lt;String, Object&gt; obj(Map&lt;String, Object&gt; m, String k) {
+<span class="nc bnc" id="L313" title="All 2 branches missed.">        Object o = m == null ? null : m.get(k);</span>
+<span class="nc bnc" id="L314" title="All 2 branches missed.">        return o instanceof Map ? (Map&lt;String, Object&gt;) o : null;</span>
+    }
+
+    static List&lt;?&gt; list(Map&lt;String, Object&gt; m, String k) {
+<span class="nc bnc" id="L318" title="All 2 branches missed.">        Object o = m == null ? null : m.get(k);</span>
+<span class="nc bnc" id="L319" title="All 2 branches missed.">        return o instanceof List ? (List&lt;?&gt;) o : null;</span>
+    }
+
+    /// An `RGBC` (or grayscale, CMYK, HSB) color descriptor as ARGB.
+    static int color(Map&lt;String, Object&gt; c, float alpha) {
+<span class="nc" id="L324">        int a = Math.max(0, Math.min(255, Math.round(alpha * 255)));</span>
+<span class="nc bnc" id="L325" title="All 2 branches missed.">        if (c == null) {</span>
+<span class="nc" id="L326">            return a &lt;&lt; 24;</span>
+        }
+        double r;
+        double g;
+        double bl;
+<span class="nc bnc" id="L331" title="All 2 branches missed.">        if (c.containsKey(&quot;Rd  &quot;)) {</span>
+<span class="nc" id="L332">            r = num(c, &quot;Rd  &quot;, 0);</span>
+<span class="nc" id="L333">            g = num(c, &quot;Grn &quot;, 0);</span>
+<span class="nc" id="L334">            bl = num(c, &quot;Bl  &quot;, 0);</span>
+<span class="nc bnc" id="L335" title="All 2 branches missed.">        } else if (c.containsKey(&quot;redFloat&quot;)) {</span>
+<span class="nc" id="L336">            r = num(c, &quot;redFloat&quot;, 0) * 255;</span>
+<span class="nc" id="L337">            g = num(c, &quot;greenFloat&quot;, 0) * 255;</span>
+<span class="nc" id="L338">            bl = num(c, &quot;blueFloat&quot;, 0) * 255;</span>
+<span class="nc bnc" id="L339" title="All 2 branches missed.">        } else if (c.containsKey(&quot;Gry &quot;)) {</span>
+<span class="nc" id="L340">            r = 255 - num(c, &quot;Gry &quot;, 0) * 2.55;</span>
+<span class="nc" id="L341">            g = r;</span>
+<span class="nc" id="L342">            bl = r;</span>
+<span class="nc bnc" id="L343" title="All 2 branches missed.">        } else if (c.containsKey(&quot;Cyn &quot;)) {</span>
+<span class="nc" id="L344">            double k = num(c, &quot;Blck&quot;, 0) / 100;</span>
+<span class="nc" id="L345">            r = 255 * (1 - num(c, &quot;Cyn &quot;, 0) / 100) * (1 - k);</span>
+<span class="nc" id="L346">            g = 255 * (1 - num(c, &quot;Mgnt&quot;, 0) / 100) * (1 - k);</span>
+<span class="nc" id="L347">            bl = 255 * (1 - num(c, &quot;Ylw &quot;, 0) / 100) * (1 - k);</span>
+<span class="nc bnc" id="L348" title="All 2 branches missed.">        } else if (c.containsKey(&quot;H   &quot;)) {</span>
+<span class="nc" id="L349">            double h = num(c, &quot;H   &quot;, 0) / 360;</span>
+<span class="nc" id="L350">            double s = num(c, &quot;Strt&quot;, 0) / 100;</span>
+<span class="nc" id="L351">            double v = num(c, &quot;Brgh&quot;, 0) / 100;</span>
+<span class="nc" id="L352">            double l = v * (1 - s / 2);</span>
+<span class="nc bnc" id="L353" title="All 4 branches missed.">            double sl = l == 0 || l == 1 ? 0 : (v - l) / Math.min(l, 1 - l);</span>
+<span class="nc" id="L354">            float[] rgb = Colors.hslToRgb((float) h, (float) sl, (float) l);</span>
+<span class="nc" id="L355">            r = rgb[0] * 255;</span>
+<span class="nc" id="L356">            g = rgb[1] * 255;</span>
+<span class="nc" id="L357">            bl = rgb[2] * 255;</span>
+<span class="nc" id="L358">        } else {</span>
+<span class="nc" id="L359">            r = 0;</span>
+<span class="nc" id="L360">            g = 0;</span>
+<span class="nc" id="L361">            bl = 0;</span>
+        }
+<span class="nc" id="L363">        return (a &lt;&lt; 24) | (clamp(r) &lt;&lt; 16) | (clamp(g) &lt;&lt; 8) | clamp(bl);</span>
+    }
+
+    private static int clamp(double v) {
+<span class="nc" id="L367">        int i = (int) Math.round(v);</span>
+<span class="nc bnc" id="L368" title="All 4 branches missed.">        return i &lt; 0 ? 0 : (i &gt; 255 ? 255 : i);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

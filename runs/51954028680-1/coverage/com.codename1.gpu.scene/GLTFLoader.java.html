@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GLTFLoader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">GLTFLoader.java</span></div><h1>GLTFLoader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.GltfLoader;
+import com.codename1.gpu.GltfScene;
+import com.codename1.gpu.GraphicsDevice;
+import com.codename1.gpu.Material;
+import com.codename1.gpu.Matrix4;
+import com.codename1.io.Util;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+/// Loads a glTF 2.0 model (`.glb`, or `.gltf` with embedded buffers) into a
+/// tree of `Object3D`s, as three.js `GLTFLoader`. Parsing is
+/// `com.codename1.gpu.GltfLoader.loadScene`; this builds the scene graph,
+/// materials and animation clips over it.
+///
+/// ```java
+/// import com.codename1.gpu.scene.*;
+/// import com.codename1.io.Util;
+///
+/// Scene scene = new Scene();
+/// PerspectiveCamera camera = new PerspectiveCamera(60, 0, 0.1f, 100);
+/// camera.position.set(0, 1.5f, 4);
+/// scene.add(new HemisphereLight(0xffffff, 0x334455, 1f));
+/// GLTFLoader.Result gltf = GLTFLoader.parse(Util.readInputStream(
+///         Display.getInstance().getResourceAsStream(null, &quot;/robot.glb&quot;)));
+/// scene.add(gltf.scene);
+/// AnimationMixer mixer = new AnimationMixer(gltf.scene);
+/// mixer.clipAction(gltf.animations.get(0)).play();
+/// Clock clock = new Clock();
+/// SceneView view = new SceneView(scene, camera);
+/// Form form = new Form(&quot;3D&quot;, new BorderLayout());
+/// form.add(BorderLayout.CENTER, view);
+/// form.show();
+/// view.setAnimationLoop(t -&gt; mixer.update(clock.getDelta()));
+/// ```
+///
+/// Loading is synchronous; three.js's callback `load(url, onLoad)` becomes a
+/// plain call, which may run on any thread before the result is added to a
+/// scene. Skinned meshes become `SkinnedMesh`, deformed by their skeleton.
+public final class GLTFLoader {
+    private GLTFLoader() {
+    }
+
+    /// Loads a model from a stream, which is closed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the `.glb` or `.gltf` bytes
+    ///
+    /// #### Returns
+    ///
+    /// the scene graph and clips
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream cannot be read
+    public static Result parse(InputStream in) throws IOException {
+        try {
+<span class="nc" id="L85">            return parse(Util.readInputStream(in));</span>
+        } finally {
+<span class="nc" id="L87">            Util.cleanup(in);</span>
+        }
+    }
+
+    /// Loads a model from bytes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the `.glb` or `.gltf` bytes
+    ///
+    /// #### Returns
+    ///
+    /// the scene graph and clips
+    public static Result parse(byte[] data) {
+<span class="fc" id="L101">        GltfScene gs = GltfLoader.loadScene(data);</span>
+<span class="fc" id="L102">        Result r = new Result();</span>
+<span class="fc" id="L103">        r.source = gs;</span>
+<span class="fc" id="L104">        Object3D[] nodes = new Object3D[gs.getNodeCount()];</span>
+<span class="fc" id="L105">        boolean[] joint = new boolean[nodes.length];</span>
+<span class="fc bfc" id="L106" title="All 2 branches covered.">        for (int i = 0; i &lt; gs.getSkinCount(); i++) {</span>
+<span class="fc bfc" id="L107" title="All 2 branches covered.">            for (int j : gs.getSkin(i).getJoints()) {</span>
+<span class="pc bpc" id="L108" title="2 of 4 branches missed.">                if (j &gt;= 0 &amp;&amp; j &lt; joint.length) {</span>
+<span class="fc" id="L109">                    joint[j] = true;</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        for (int i = 0; i &lt; nodes.length; i++) {</span>
+<span class="fc" id="L114">            GltfScene.Node n = gs.getNode(i);</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">            Object3D g = joint[i] ? new Bone() : new Group();</span>
+<span class="fc" id="L116">            g.name = n.getName();</span>
+<span class="fc" id="L117">            float[] t = n.getTranslation();</span>
+<span class="fc" id="L118">            float[] q = n.getRotation();</span>
+<span class="fc" id="L119">            float[] s = n.getScale();</span>
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">            if (t != null) {</span>
+<span class="fc" id="L121">                g.position.set(t[0], t[1], t[2]);</span>
+            }
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">            if (q != null) {</span>
+<span class="fc" id="L124">                g.setQuaternion(q);</span>
+            }
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">            if (s != null) {</span>
+<span class="fc" id="L127">                g.scale.set(s[0], s[1], s[2]);</span>
+            }
+<span class="fc" id="L129">            nodes[i] = g;</span>
+        }
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        for (int i = 0; i &lt; nodes.length; i++) {</span>
+<span class="fc" id="L132">            int[] kids = gs.getNode(i).getChildren();</span>
+<span class="pc bpc" id="L133" title="1 of 2 branches missed.">            if (kids != null) {</span>
+<span class="fc bfc" id="L134" title="All 2 branches covered.">                for (int k : kids) {</span>
+<span class="fc" id="L135">                    nodes[i].add(nodes[k]);</span>
+                }
+            }
+        }
+<span class="fc" id="L139">        SceneMaterial[] materials = new SceneMaterial[gs.getMaterialCount()];</span>
+<span class="fc bfc" id="L140" title="All 2 branches covered.">        for (int i = 0; i &lt; materials.length; i++) {</span>
+<span class="fc" id="L141">            materials[i] = new GltfMaterial(gs, gs.getMaterial(i));</span>
+        }
+<span class="fc" id="L143">        Skeleton[] skeletons = new Skeleton[gs.getSkinCount()];</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">        for (int i = 0; i &lt; skeletons.length; i++) {</span>
+<span class="fc" id="L145">            GltfScene.Skin skin = gs.getSkin(i);</span>
+<span class="fc" id="L146">            int[] js = skin.getJoints();</span>
+<span class="fc" id="L147">            float[] ibm = skin.getInverseBindMatrices();</span>
+<span class="fc" id="L148">            List&lt;Bone&gt; bones = new ArrayList&lt;Bone&gt;();</span>
+<span class="fc" id="L149">            List&lt;float[]&gt; inverses = new ArrayList&lt;float[]&gt;();</span>
+<span class="fc bfc" id="L150" title="All 2 branches covered.">            for (int k = 0; k &lt; js.length; k++) {</span>
+                // a joint outside the node list keeps its slot with a bone at the origin
+<span class="pc bpc" id="L152" title="2 of 4 branches missed.">                bones.add(js[k] &gt;= 0 &amp;&amp; js[k] &lt; nodes.length ? (Bone) nodes[js[k]] : new Bone());</span>
+<span class="fc" id="L153">                float[] inv = new float[16];</span>
+<span class="pc bpc" id="L154" title="2 of 4 branches missed.">                if (ibm != null &amp;&amp; ibm.length &gt;= (k + 1) * 16) {</span>
+<span class="fc" id="L155">                    System.arraycopy(ibm, k * 16, inv, 0, 16);</span>
+                } else {
+<span class="nc" id="L157">                    Matrix4.setIdentity(inv);</span>
+                }
+<span class="fc" id="L159">                inverses.add(inv);</span>
+            }
+<span class="fc" id="L161">            skeletons[i] = new Skeleton(bones, inverses);</span>
+        }
+<span class="fc bfc" id="L163" title="All 2 branches covered.">        for (int i = 0; i &lt; gs.getPrimitiveCount(); i++) {</span>
+<span class="fc" id="L164">            GltfScene.Primitive p = gs.getPrimitive(i);</span>
+<span class="fc" id="L165">            BufferGeometry geo = new BufferGeometry();</span>
+<span class="fc" id="L166">            geo.setPositions(p.getPositions());</span>
+<span class="pc bpc" id="L167" title="1 of 2 branches missed.">            if (p.getNormals() != null) {</span>
+<span class="fc" id="L168">                geo.setNormals(p.getNormals());</span>
+            }
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">            if (p.getTexcoords() != null) {</span>
+<span class="nc" id="L171">                geo.setUvs(p.getTexcoords());</span>
+            }
+<span class="pc bpc" id="L173" title="1 of 2 branches missed.">            if (p.getIndices() != null) {</span>
+<span class="fc" id="L174">                geo.setIndex(p.getIndices());</span>
+            }
+<span class="fc" id="L176">            int mi = p.getMaterial();</span>
+<span class="pc bpc" id="L177" title="1 of 4 branches missed.">            SceneMaterial mat = mi &gt;= 0 &amp;&amp; mi &lt; materials.length ? materials[mi] : new MeshStandardMaterial();</span>
+<span class="fc" id="L178">            int node = p.getNode();</span>
+<span class="pc bpc" id="L179" title="2 of 4 branches missed.">            int skinIndex = node &gt;= 0 &amp;&amp; node &lt; nodes.length ? gs.getNode(node).getSkin() : -1;</span>
+            MeshNode mesh;
+<span class="pc bpc" id="L181" title="2 of 6 branches missed.">            if (p.isSkinned() &amp;&amp; skinIndex &gt;= 0 &amp;&amp; skinIndex &lt; skeletons.length) {</span>
+<span class="fc" id="L182">                mesh = new SkinnedMesh(geo, mat).setSkinWeights(p.getJoints(), p.getWeights())</span>
+<span class="fc" id="L183">                        .bind(skeletons[skinIndex]);</span>
+            } else {
+<span class="fc" id="L185">                mesh = new MeshNode(geo, mat);</span>
+            }
+<span class="pc bpc" id="L187" title="2 of 4 branches missed.">            if (node &gt;= 0 &amp;&amp; node &lt; nodes.length) {</span>
+<span class="fc" id="L188">                nodes[node].add(mesh);</span>
+            } else {
+<span class="nc" id="L190">                r.scene.add(mesh);</span>
+            }
+        }
+<span class="fc" id="L193">        int[] roots = gs.getRoots();</span>
+<span class="pc bpc" id="L194" title="1 of 2 branches missed.">        if (roots != null) {</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">            for (int root : roots) {</span>
+<span class="fc" id="L196">                r.scene.add(nodes[root]);</span>
+            }
+        }
+<span class="fc bfc" id="L199" title="All 2 branches covered.">        for (int i = 0; i &lt; gs.getAnimationCount(); i++) {</span>
+<span class="fc" id="L200">            r.animations.add(new AnimationClip(gs.getAnimation(i), nodes));</span>
+        }
+<span class="fc" id="L202">        return r;</span>
+    }
+
+    /// What `parse` returns, as the three.js `gltf` object.
+<span class="fc" id="L206">    public static final class Result {</span>
+        /// The model's root.
+<span class="fc" id="L208">        public final Group scene = new Group();</span>
+        /// The animation clips, for an `AnimationMixer`.
+<span class="fc" id="L210">        public final List&lt;AnimationClip&gt; animations = new ArrayList&lt;AnimationClip&gt;();</span>
+        GltfScene source;
+
+        /// The parsed glTF data underneath, for skins and anything this
+        /// layer does not map.
+        ///
+        /// #### Returns
+        ///
+        /// the engine scene
+        public GltfScene getSource() {
+<span class="nc" id="L220">            return source;</span>
+        }
+    }
+
+    /// A standard material whose textures come from the glTF file and are
+    /// uploaded on first draw.
+    static final class GltfMaterial extends MeshStandardMaterial {
+        private final GltfScene scene;
+        private final GltfScene.MaterialInfo info;
+        private boolean uploaded;
+        private GraphicsDevice device;
+
+<span class="fc" id="L232">        GltfMaterial(GltfScene scene, GltfScene.MaterialInfo info) {</span>
+<span class="fc" id="L233">            this.scene = scene;</span>
+<span class="fc" id="L234">            this.info = info;</span>
+<span class="fc" id="L235">            int base = info.getBaseColor();</span>
+<span class="fc" id="L236">            color = base &amp; 0xffffff;</span>
+<span class="fc" id="L237">            opacity = ((base &gt;&gt;&gt; 24) &amp; 0xff) / 255f;</span>
+<span class="fc" id="L238">            transparent = info.isBlend();</span>
+<span class="pc bpc" id="L239" title="1 of 2 branches missed.">            if (transparent) {</span>
+<span class="nc" id="L240">                depthWrite = false;</span>
+            }
+<span class="fc bfc" id="L242" title="All 2 branches covered.">            side = info.isDoubleSided() ? DOUBLE_SIDE : FRONT_SIDE;</span>
+<span class="fc" id="L243">            metalness = info.getMetallic();</span>
+<span class="fc" id="L244">            roughness = info.getRoughness();</span>
+<span class="fc" id="L245">            emissive = info.getEmissive() &amp; 0xffffff;</span>
+<span class="fc" id="L246">        }</span>
+
+        @Override
+        protected void prepare(GraphicsDevice d) {
+<span class="nc" id="L250">            super.prepare(d);</span>
+<span class="nc bnc" id="L251" title="All 2 branches missed.">            if (!uploaded) {</span>
+<span class="nc" id="L252">                uploaded = true;</span>
+<span class="nc" id="L253">                device = d;</span>
+<span class="nc" id="L254">                map = scene.getTexture(d, info.getImage());</span>
+            }
+<span class="nc" id="L256">        }</span>
+
+        @Override
+        protected void configure(Material m) {
+<span class="nc" id="L260">            super.configure(m);</span>
+<span class="nc bnc" id="L261" title="All 2 branches missed.">            if (device != null) {</span>
+<span class="nc" id="L262">                info.applyMaps(scene, device, m);</span>
+            }
+<span class="nc" id="L264">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

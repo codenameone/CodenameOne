@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JumpAbility.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">JumpAbility.java</span></div><h1>JumpAbility.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// Jumping, with the forgiveness that makes a platformer feel right:
+///
+/// - **Coyote time**: a jump still works for `coyoteTicks` after walking off a ledge.
+/// - **Jump buffering**: a press up to `bufferTicks` before landing jumps on landing.
+/// - **Variable height**: releasing the button while rising cuts the jump.
+/// - **Multi-jump**: `maxJumps` above 1 allows double (or more) jumps in the air.
+/// - **Drop through**: down + jump on a one-way platform falls through it instead.
+@com.codename1.impl.SharedWithBackend
+<span class="fc" id="L34">public class JumpAbility extends Ability {</span>
+    /// Upward speed at take-off, fixed point per tick.
+<span class="fc" id="L36">    public int jumpSpeed = Fx.ratio(23, 5);</span>
+    /// Upward speed of an air jump.
+<span class="fc" id="L38">    public int airJumpSpeed = Fx.of(4);</span>
+    /// Jumps allowed before landing again; 2 is a double jump.
+<span class="fc" id="L40">    public int maxJumps = 1;</span>
+    /// Ticks after leaving the ground that a jump is still a ground jump.
+<span class="fc" id="L42">    public int coyoteTicks = 6;</span>
+    /// Ticks a press is remembered before landing.
+<span class="fc" id="L44">    public int bufferTicks = 6;</span>
+    /// Fraction of upward speed kept when the button is released early.
+<span class="fc" id="L46">    public int releaseCut = Fx.HALF;</span>
+
+    private int jumpsUsed;
+    private int buffer;
+    private boolean rising;
+
+    @Override
+    public void earlyProcess(Actor c, PlatformWorld world) {
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        if (c.pressed(Input.JUMP)) {</span>
+<span class="fc" id="L55">            buffer = bufferTicks + 1;</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">        } else if (buffer &gt; 0) {</span>
+<span class="fc" id="L57">            buffer--;</span>
+        }
+<span class="fc" id="L59">    }</span>
+
+    @Override
+    public void process(Actor c, PlatformWorld world) {
+<span class="fc" id="L63">        Body b = c.getBody();</span>
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">        if (c.getState() == MovementState.DEAD) {</span>
+<span class="nc" id="L65">            return;</span>
+        }
+<span class="fc bfc" id="L67" title="All 6 branches covered.">        if (rising &amp;&amp; b.vy &lt; 0 &amp;&amp; c.released(Input.JUMP)) {</span>
+<span class="fc" id="L68">            b.vy = Fx.mul(b.vy, releaseCut);</span>
+<span class="fc" id="L69">            rising = false;</span>
+        }
+<span class="fc bfc" id="L71" title="All 4 branches covered.">        if (buffer == 0 || c.isJumpConsumed()) {</span>
+<span class="fc" id="L72">            return;</span>
+        }
+<span class="pc bpc" id="L74" title="1 of 4 branches missed.">        boolean grounded = b.isGrounded() || c.getState() == MovementState.CLIMBING;</span>
+<span class="pc bpc" id="L75" title="1 of 6 branches missed.">        boolean coyote = !grounded &amp;&amp; c.getAirTicks() &lt;= coyoteTicks &amp;&amp; jumpsUsed == 0;</span>
+<span class="pc bpc" id="L76" title="1 of 6 branches missed.">        if (b.isGrounded() &amp;&amp; c.held(Input.DOWN) &amp;&amp; b.isOnOneWay()) {</span>
+<span class="fc" id="L77">            b.dropThrough(10);</span>
+<span class="fc" id="L78">            buffer = 0;</span>
+<span class="fc" id="L79">            c.consumeJump();</span>
+<span class="fc" id="L80">            return;</span>
+        }
+<span class="fc bfc" id="L82" title="All 4 branches covered.">        if (grounded || coyote) {</span>
+<span class="fc" id="L83">            b.vy = -jumpSpeed;</span>
+<span class="fc" id="L84">            jumpsUsed = 1;</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">        } else if (jumpsUsed &lt; maxJumps) {</span>
+<span class="fc" id="L86">            b.vy = -airJumpSpeed;</span>
+<span class="fc" id="L87">            jumpsUsed = Math.max(jumpsUsed, 1) + 1;</span>
+        } else {
+<span class="fc" id="L89">            return;</span>
+        }
+<span class="fc" id="L91">        buffer = 0;</span>
+<span class="fc" id="L92">        rising = true;</span>
+<span class="fc" id="L93">        c.consumeJump();</span>
+<span class="fc" id="L94">        c.claimState(MovementState.JUMPING);</span>
+<span class="fc" id="L95">    }</span>
+
+    @Override
+    public void lateProcess(Actor c, PlatformWorld world) {
+<span class="fc" id="L99">        Body b = c.getBody();</span>
+<span class="pc bpc" id="L100" title="1 of 4 branches missed.">        if (b.isGrounded() &amp;&amp; b.vy &gt;= 0) {</span>
+<span class="fc" id="L101">            jumpsUsed = 0;</span>
+<span class="fc" id="L102">            rising = false;</span>
+        }
+<span class="pc bpc" id="L104" title="1 of 2 branches missed.">        if (b.hitCeiling()) {</span>
+<span class="nc" id="L105">            rising = false;</span>
+        }
+<span class="fc" id="L107">    }</span>
+
+    /// Lets the actor jump again in the air, as a wall jump or a bounce does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `used`: jumps to count as used afterwards
+    public void resetJumps(int used) {
+<span class="fc" id="L115">        jumpsUsed = used;</span>
+<span class="fc" id="L116">        rising = true;</span>
+<span class="fc" id="L117">    }</span>
+
+    @Override
+    public long hashState(long h) {
+<span class="pc bpc" id="L121" title="1 of 2 branches missed.">        return mix(mix(mix(h, jumpsUsed), buffer), rising ? 1 : 0);</span>
+    }
+
+    @Override
+    public void reset() {
+<span class="fc" id="L126">        jumpsUsed = 0;</span>
+<span class="fc" id="L127">        buffer = 0;</span>
+<span class="fc" id="L128">        rising = false;</span>
+<span class="fc" id="L129">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WaterfallSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">WaterfallSeries.java</span></div><h1>WaterfallSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+
+/// A waterfall (bridge) chart: each bar starts where the previous one ended, so a sequence of
+/// gains and losses reads as a running total. Total bars restart from zero and show the sum.
+///
+/// A total's value is always computed: it is the sum of the steps before it that are still in
+/// the series, so `set` on a total bar is ignored, and once a `setMaxPoints` window slides the
+/// oldest steps out a total sums only the steps that remain (the bridge must stay joined to
+/// what is drawn). Which bars are totals is fixed by `setSteps`; `setData` keeps that marking
+/// by position (row `i` stays a total if it was one) and new rows are plain steps, so replacing
+/// the numbers of a bridge does not silently turn its totals into steps. To change the marking,
+/// call `setSteps` again. A point added by `add` is always a plain step.
+///
+/// ```java
+/// new WaterfallSeries(&quot;Profit&quot;).setSteps(new double[]{120, -30, -25, 40, 0}, new boolean[]{false, false, false, false, true});
+/// ```
+///
+/// ![A waterfall](https://www.codenameone.com/developer-guide/img/generated/chart-waterfall.png)
+public class WaterfallSeries extends BarSeries {
+    // channel 0 is each bar's base; channel 1 is 1 for a total bar, kept as a channel (not a
+    // parallel array) so every row mutation -- a slide, a setMaxPoints trim, a removed or replaced
+    // row -- moves the flag with its bar
+    private static final int TOTAL = 1;
+    // the running total of the rows that dropped off the front, which the first kept row starts on
+    private double baseOffset;
+<span class="fc" id="L52">    private boolean connectors = true;</span>
+<span class="fc" id="L53">    private final float[] spanA = new float[2];</span>
+<span class="fc" id="L54">    private final float[] spanB = new float[2];</span>
+
+    /// Creates an empty series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    public WaterfallSeries(String name) {
+<span class="fc" id="L62">        super(name, 2);</span>
+<span class="fc" id="L63">        setBarFraction(0.6f);</span>
+<span class="fc" id="L64">    }</span>
+
+    /// Replaces all steps.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deltas`: the change at each step; ignored for total bars
+    ///
+    /// - `isTotal`: which bars show the running total instead of a change, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public WaterfallSeries setSteps(double[] deltas, boolean[] isTotal) {
+<span class="fc" id="L78">        int n = deltas.length;</span>
+<span class="fc" id="L79">        double[] y = new double[n];</span>
+<span class="fc" id="L80">        double[] base = new double[n];</span>
+<span class="fc" id="L81">        double[] total = new double[n];</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L83" title="1 of 6 branches missed.">            total[i] = isTotal != null &amp;&amp; i &lt; isTotal.length &amp;&amp; isTotal[i] ? 1 : 0;</span>
+<span class="fc" id="L84">            y[i] = deltas[i];</span>
+        }
+        // the bases and totals are filled in by dataChanged, which every change goes through
+<span class="fc" id="L87">        applyRows(null, y, base, total, prefixRun(y, total, keptFrom(n)));</span>
+<span class="fc" id="L88">        return this;</span>
+    }
+
+    /// Replaces the deltas, keeping which rows are totals by position: row `i` stays a total
+    /// when it was one, and rows past the old size are plain steps. Use `setSteps` to change
+    /// the marking.
+    @Override
+    public XYSeries setData(double[] x, double[] y) {
+<span class="fc" id="L96">        int n = y.length;</span>
+<span class="fc" id="L97">        double[] base = new double[n];</span>
+<span class="fc" id="L98">        double[] total = new double[n];</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">            total[i] = isTotal(i) ? 1 : 0;</span>
+        }
+<span class="fc" id="L102">        applyRows(x, y, base, total, prefixRun(y, total, keptFrom(n)));</span>
+<span class="fc" id="L103">        return this;</span>
+    }
+
+    /// Recomputes every base and total from the deltas, so `set`, `add` and a slide keep the bridge
+    /// joined. A NaN delta is a gap: its bar is not drawn and the running total carries past it.
+    @Override
+    protected void dataChanged() {
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">        if (count == 0) {</span>
+<span class="nc" id="L111">            baseOffset = 0;</span>
+        }
+<span class="fc" id="L113">        double run = baseOffset;</span>
+<span class="fc" id="L114">        double[] base = aux[0];</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">            if (isTotal(i)) {</span>
+<span class="fc" id="L117">                base[i] = 0;</span>
+<span class="fc" id="L118">                ys[i] = run;</span>
+            } else {
+<span class="fc" id="L120">                base[i] = run;</span>
+<span class="fc" id="L121">                double d = ys[i];</span>
+                // a NaN or infinite delta is a gap: it adds nothing, so one bad value
+                // cannot poison every later bar of the running total
+<span class="fc bfc" id="L124" title="All 4 branches covered.">                if (!Double.isNaN(d) &amp;&amp; !Double.isInfinite(d)) {</span>
+<span class="fc" id="L125">                    run += d;</span>
+                }
+            }
+        }
+<span class="fc" id="L129">        super.dataChanged();</span>
+<span class="fc" id="L130">    }</span>
+
+    // setRows rejects bad data (mismatched lengths, a null array) by throwing, and the series
+    // then keeps its old rows: the offset of those rows must survive too. setRows runs
+    // dataChanged, which reads the offset, so it is set first and put back on failure.
+    private void applyRows(double[] x, double[] y, double[] base, double[] total, double offset) {
+<span class="fc" id="L136">        double old = baseOffset;</span>
+<span class="fc" id="L137">        baseOffset = offset;</span>
+<span class="fc" id="L138">        boolean done = false;</span>
+        try {
+<span class="fc" id="L140">            setRows(x, y, new double[][]{base, total});</span>
+<span class="fc" id="L141">            done = true;</span>
+        } finally {
+<span class="fc bfc" id="L143" title="All 2 branches covered.">            if (!done) {</span>
+<span class="fc" id="L144">                baseOffset = old;</span>
+            }
+        }
+<span class="fc" id="L147">    }</span>
+
+    // the running total the first `n` rows add up to, starting from zero
+    private static double prefixRun(double[] deltas, double[] total, int n) {
+<span class="fc" id="L151">        double run = 0;</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L153">            double d = deltas[i];</span>
+<span class="pc bpc" id="L154" title="3 of 6 branches missed.">            if (total[i] == 0 &amp;&amp; !Double.isNaN(d) &amp;&amp; !Double.isInfinite(d)) {</span>
+<span class="fc" id="L155">                run += d;</span>
+            }
+        }
+<span class="fc" id="L158">        return run;</span>
+    }
+
+    // rows leaving the front take their share of the running total into the offset, so a slide or
+    // a setMaxPoints trim does not re-base every remaining bar at zero
+    @Override
+    void rowsDropping(int n) {
+<span class="fc" id="L165">        double[] total = aux[TOTAL];</span>
+<span class="fc" id="L166">        int end = Math.min(n, count);</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">        for (int i = 0; i &lt; end; i++) {</span>
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">            if (total[i] != 0) {</span>
+                // a total row shows the run so far and adds nothing to it
+<span class="nc" id="L170">                continue;</span>
+            }
+<span class="fc" id="L172">            double d = ys[i];</span>
+<span class="pc bpc" id="L173" title="2 of 4 branches missed.">            if (!Double.isNaN(d) &amp;&amp; !Double.isInfinite(d)) {</span>
+<span class="fc" id="L174">                baseOffset += d;</span>
+            }
+        }
+<span class="fc" id="L177">    }</span>
+
+    /// Shows or hides the thin lines joining each bar's end to the next bar's start.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: true to draw connectors
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public WaterfallSeries setConnectors(boolean c) {
+<span class="nc" id="L189">        connectors = c;</span>
+<span class="nc" id="L190">        repaintChart();</span>
+<span class="nc" id="L191">        return this;</span>
+    }
+
+    /// True when bar `i` is a total.
+    public boolean isTotal(int i) {
+<span class="pc bpc" id="L196" title="1 of 6 branches missed.">        return i &gt;= 0 &amp;&amp; i &lt; count &amp;&amp; aux[TOTAL][i] != 0;</span>
+    }
+
+    /// A point added by `add` is a plain step, never a total.
+    @Override
+    protected double auxDefault(int channel, double y) {
+<span class="fc" id="L202">        return 0;</span>
+    }
+
+    @Override
+    public double getBase(int i) {
+<span class="fc" id="L207">        return getAux(0, i);</span>
+    }
+
+    @Override
+    protected boolean consumesStackBase() {
+        // the base is this series' own data, so it is no layer of a stack: it lifts nothing
+        // and never rests on the painted stack when it enters
+<span class="nc" id="L214">        return false;</span>
+    }
+
+    @Override
+    protected boolean hasOwnBase() {
+<span class="nc" id="L219">        return true;</span>
+    }
+
+    @Override
+    protected double targetBase(int i) {
+        // the base is this series' own data, not a stack, so the tween settles on it
+<span class="nc" id="L225">        return getBase(i);</span>
+    }
+
+    @Override
+    public double[] getYBounds() {
+<span class="fc" id="L230">        double min = 0;</span>
+<span class="fc" id="L231">        double max = 0;</span>
+<span class="fc bfc" id="L232" title="All 2 branches covered.">        for (int i = 0; i &lt; size(); i++) {</span>
+<span class="fc" id="L233">            double v = getY(i);</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">            if (isGap(v)) {</span>
+<span class="fc" id="L235">                continue;</span>
+            }
+<span class="fc" id="L237">            double a = getBase(i);</span>
+<span class="fc" id="L238">            double b = a + v;</span>
+<span class="fc" id="L239">            min = Math.min(min, Math.min(a, b));</span>
+<span class="fc" id="L240">            max = Math.max(max, Math.max(a, b));</span>
+        }
+<span class="pc bpc" id="L242" title="1 of 2 branches missed.">        return size() == 0 ? null : new double[]{min, max};</span>
+    }
+
+    @Override
+    protected int colorAt(ChartContext ctx, int i) {
+<span class="fc bfc" id="L247" title="All 2 branches covered.">        if (isTotal(i)) {</span>
+<span class="fc" id="L248">            return getColor();</span>
+        }
+<span class="fc bfc" id="L250" title="All 2 branches covered.">        return getY(i) &gt;= 0 ? ctx.getTheme().getPositiveColor() : ctx.getTheme().getNegativeColor();</span>
+    }
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="pc bpc" id="L255" title="2 of 4 branches missed.">        if (connectors &amp;&amp; ctx.getProgress() &gt;= 1) {</span>
+<span class="fc" id="L256">            Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L257">            g.setColor(ctx.getTheme().getAxisColor());</span>
+<span class="fc" id="L258">            int oldAlpha = g.getAlpha();</span>
+            // the connectors fade with the bars when the series is shown or hidden
+<span class="fc" id="L260">            g.setAlpha(Math.round(oldAlpha * getVisibilityFraction()));</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">            for (int i = 0; i + 1 &lt; size(); i++) {</span>
+<span class="fc" id="L262">                double d = getY(i);</span>
+<span class="pc bpc" id="L263" title="1 of 4 branches missed.">                double end = getBase(i) + (Double.isNaN(d) || Double.isInfinite(d) ? 0 : d);</span>
+<span class="pc bpc" id="L264" title="2 of 4 branches missed.">                if (isGap(getX(i)) || isGap(getX(i + 1))) {</span>
+<span class="nc" id="L265">                    continue;</span>
+                }
+                // from this bar's edge to the next bar's facing edge at the running total, so the
+                // line bridges the gap between the bars instead of crossing their bodies
+<span class="fc" id="L269">                bandSpan(ctx, i, spanA);</span>
+<span class="fc" id="L270">                bandSpan(ctx, i + 1, spanB);</span>
+<span class="pc bpc" id="L271" title="1 of 2 branches missed.">                boolean forward = spanB[0] &gt;= spanA[0];</span>
+<span class="pc bpc" id="L272" title="1 of 2 branches missed.">                int from = Math.round(forward ? spanA[1] : spanA[0]);</span>
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">                int to = Math.round(forward ? spanB[0] : spanB[1]);</span>
+<span class="pc bpc" id="L274" title="1 of 2 branches missed.">                if (ctx.isRotated()) {</span>
+<span class="nc" id="L275">                    int vx = Math.round(ctx.screenX(this, getX(i), end));</span>
+<span class="nc" id="L276">                    g.drawLine(vx, from, vx, to);</span>
+<span class="nc" id="L277">                } else {</span>
+<span class="fc" id="L278">                    int vy = Math.round(ctx.screenY(this, getX(i), end));</span>
+<span class="fc" id="L279">                    g.drawLine(from, vy, to, vy);</span>
+                }
+            }
+<span class="fc" id="L282">            g.setAlpha(oldAlpha);</span>
+        }
+<span class="fc" id="L284">        super.paint(ctx);</span>
+<span class="fc" id="L285">    }</span>
+
+    @Override
+    public String formatTooltip(ChartContext ctx, ChartPoint p) {
+<span class="nc" id="L289">        int i = p.getIndex();</span>
+<span class="nc" id="L290">        double v = getY(i);</span>
+<span class="nc bnc" id="L291" title="All 4 branches missed.">        String sign = !isTotal(i) &amp;&amp; v &gt; 0 ? &quot;+&quot; : &quot;&quot;;</span>
+<span class="nc bnc" id="L292" title="All 2 branches missed.">        String n = p.getLabel() != null ? p.getLabel() : getName();</span>
+<span class="nc bnc" id="L293" title="All 2 branches missed.">        return (n == null ? &quot;&quot; : n + &quot;: &quot;) + sign + formatValue(ctx, v);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

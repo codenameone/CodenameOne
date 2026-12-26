@@ -1,0 +1,338 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SlideAnimation.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">SlideAnimation.java</span></div><h1>SlideAnimation.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.ui.Graphics;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// The timing of a slide's builds and the frames of its transitions, as pure functions of
+/// progress. `SlideShow` plays them against the animation clock; a test or a thumbnail strip
+/// renders any frame of them deterministically.
+///
+/// A slide's builds play in *steps*: each `Build.ON_CLICK` build starts a step, and the
+/// `WITH_PREVIOUS` and `AFTER_PREVIOUS` builds after it belong to the same step. Builds
+/// before the first click build form step 0, which plays as soon as the slide appears.
+public final class SlideAnimation {
+    private SlideAnimation() {
+    }
+
+    /// The number of steps a slide's builds take, not counting the automatic first one when
+    /// it is empty.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide
+    ///
+    /// #### Returns
+    ///
+    /// the click count to get through every build
+    public static int clickSteps(Slide slide) {
+<span class="fc" id="L53">        int n = 0;</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        for (Build b : slide.builds) {</span>
+<span class="fc bfc" id="L55" title="All 2 branches covered.">            if (Build.ON_CLICK.equals(b.trigger)) {</span>
+<span class="fc" id="L56">                n++;</span>
+            }
+<span class="fc" id="L58">        }</span>
+<span class="fc" id="L59">        return n;</span>
+    }
+
+    /// Which step every build is in, 0 being the automatic one.
+    static int[] steps(Slide slide) {
+<span class="fc" id="L64">        int[] s = new int[slide.builds.size()];</span>
+<span class="fc" id="L65">        int step = 0;</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length; i++) {</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">            if (Build.ON_CLICK.equals(slide.builds.get(i).trigger)) {</span>
+<span class="fc" id="L68">                step++;</span>
+            }
+<span class="fc" id="L70">            s[i] = step;</span>
+        }
+<span class="fc" id="L72">        return s;</span>
+    }
+
+    /// When each build starts within its step, in milliseconds.
+    static int[] starts(Slide slide) {
+<span class="fc" id="L77">        int[] st = new int[slide.builds.size()];</span>
+<span class="fc" id="L78">        int prevStart = 0;</span>
+<span class="fc" id="L79">        int prevEnd = 0;</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        for (int i = 0; i &lt; st.length; i++) {</span>
+<span class="fc" id="L81">            Build b = slide.builds.get(i);</span>
+            int start;
+<span class="pc bpc" id="L83" title="1 of 4 branches missed.">            if (Build.ON_CLICK.equals(b.trigger) || i == 0) {</span>
+<span class="fc" id="L84">                start = 0;</span>
+<span class="fc" id="L85">                prevEnd = 0;</span>
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">            } else if (Build.WITH_PREVIOUS.equals(b.trigger)) {</span>
+<span class="nc" id="L87">                start = prevStart;</span>
+            } else {
+<span class="fc" id="L89">                start = prevEnd;</span>
+            }
+<span class="fc" id="L91">            start += Math.max(0, b.delay);</span>
+<span class="fc" id="L92">            st[i] = start;</span>
+<span class="fc" id="L93">            prevStart = start;</span>
+<span class="fc" id="L94">            prevEnd = Math.max(prevEnd, start + Math.max(0, b.duration));</span>
+        }
+<span class="fc" id="L96">        return st;</span>
+    }
+
+    /// How long a step takes in milliseconds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide
+    ///
+    /// - `step`: the step, 0 for the automatic one
+    ///
+    /// #### Returns
+    ///
+    /// the duration, 0 for a step with no builds
+    public static int stepDuration(Slide slide, int step) {
+<span class="fc" id="L111">        int[] steps = steps(slide);</span>
+<span class="fc" id="L112">        int[] starts = starts(slide);</span>
+<span class="fc" id="L113">        int end = 0;</span>
+<span class="fc bfc" id="L114" title="All 2 branches covered.">        for (int i = 0; i &lt; steps.length; i++) {</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">            if (steps[i] == step) {</span>
+<span class="fc" id="L116">                end = Math.max(end, starts[i] + Math.max(0, slide.builds.get(i).duration));</span>
+            }
+        }
+<span class="fc" id="L119">        return end;</span>
+    }
+
+    /// The state of every built element while `step` is `elapsed` milliseconds in: the
+    /// builds of earlier steps are done, later ones not yet started.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide
+    ///
+    /// - `step`: the step playing
+    ///
+    /// - `elapsed`: milliseconds into it; a large value shows the step finished
+    ///
+    /// #### Returns
+    ///
+    /// element states by id, for `SlideRenderer.paint`
+    public static Map&lt;String, SlideRenderer.ElementState&gt; states(Slide slide, int step,
+            long elapsed) {
+<span class="fc" id="L138">        Map&lt;String, SlideRenderer.ElementState&gt; m =</span>
+                new HashMap&lt;String, SlideRenderer.ElementState&gt;();
+<span class="fc" id="L140">        int[] steps = steps(slide);</span>
+<span class="fc" id="L141">        int[] starts = starts(slide);</span>
+        // an element's first build decides how it looks before any build ran
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        for (int i = 0; i &lt; steps.length; i++) {</span>
+<span class="fc" id="L144">            Build b = slide.builds.get(i);</span>
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">            if (!m.containsKey(b.elementId)) {</span>
+<span class="fc" id="L146">                SlideRenderer.ElementState s = new SlideRenderer.ElementState();</span>
+<span class="fc" id="L147">                s.hidden = Build.ENTRANCE.equals(b.kind);</span>
+<span class="fc" id="L148">                m.put(b.elementId, s);</span>
+            }
+        }
+<span class="fc bfc" id="L151" title="All 2 branches covered.">        for (int i = 0; i &lt; steps.length; i++) {</span>
+<span class="fc" id="L152">            Build b = slide.builds.get(i);</span>
+            float t;
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">            if (steps[i] &lt; step) {</span>
+<span class="nc" id="L155">                t = 1;</span>
+<span class="fc bfc" id="L156" title="All 2 branches covered.">            } else if (steps[i] &gt; step) {</span>
+<span class="fc" id="L157">                continue;</span>
+            } else {
+<span class="fc" id="L159">                long into = elapsed - starts[i];</span>
+<span class="fc bfc" id="L160" title="All 2 branches covered.">                if (into &lt; 0) {</span>
+<span class="fc" id="L161">                    continue;</span>
+                }
+<span class="pc bpc" id="L163" title="1 of 2 branches missed.">                t = b.duration &lt;= 0 ? 1 : Math.min(1, into / (float) b.duration);</span>
+            }
+<span class="fc" id="L165">            apply(m.get(b.elementId), b, ease(t));</span>
+        }
+<span class="fc" id="L167">        return m;</span>
+    }
+
+    /// Ease in and out, the curve every build and transition moves on.
+    static float ease(float t) {
+<span class="fc" id="L172">        float c = Math.max(0, Math.min(1, t));</span>
+<span class="fc" id="L173">        return c * c * (3 - 2 * c);</span>
+    }
+
+    private static void apply(SlideRenderer.ElementState s, Build b, float t) {
+<span class="fc" id="L177">        boolean exit = Build.EXIT.equals(b.kind);</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">        float shown = exit ? 1 - t : t;</span>
+<span class="fc" id="L179">        s.hidden = false;</span>
+<span class="fc" id="L180">        s.alpha = 1;</span>
+<span class="fc" id="L181">        s.dx = 0;</span>
+<span class="fc" id="L182">        s.dy = 0;</span>
+<span class="fc" id="L183">        s.scale = 1;</span>
+<span class="fc" id="L184">        s.reveal = 1;</span>
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">        if (Build.EMPHASIS.equals(b.kind)) {</span>
+            // a pulse: up and back
+<span class="nc" id="L187">            s.scale = 1 + 0.12f * (float) Math.sin(Math.PI * t);</span>
+<span class="nc" id="L188">            return;</span>
+        }
+<span class="pc bpc" id="L190" title="1 of 2 branches missed.">        if (Build.APPEAR.equals(b.effect)) {</span>
+<span class="nc bnc" id="L191" title="All 4 branches missed.">            s.hidden = exit &amp;&amp; t &gt;= 1;</span>
+<span class="fc bfc" id="L192" title="All 2 branches covered.">        } else if (Build.FADE.equals(b.effect)) {</span>
+<span class="fc" id="L193">            s.alpha = shown;</span>
+<span class="pc bpc" id="L194" title="1 of 2 branches missed.">        } else if (Build.FLY.equals(b.effect)) {</span>
+<span class="nc" id="L195">            float d = (1 - shown) * 600;</span>
+<span class="nc bnc" id="L196" title="All 2 branches missed.">            String dir = b.direction == null ? Transition.FROM_BOTTOM : b.direction;</span>
+<span class="nc bnc" id="L197" title="All 2 branches missed.">            if (Transition.FROM_LEFT.equals(dir)) {</span>
+<span class="nc" id="L198">                s.dx = -d;</span>
+<span class="nc bnc" id="L199" title="All 2 branches missed.">            } else if (Transition.FROM_RIGHT.equals(dir)) {</span>
+<span class="nc" id="L200">                s.dx = d;</span>
+<span class="nc bnc" id="L201" title="All 2 branches missed.">            } else if (Transition.FROM_TOP.equals(dir)) {</span>
+<span class="nc" id="L202">                s.dy = -d;</span>
+            } else {
+<span class="nc" id="L204">                s.dy = d;</span>
+            }
+<span class="nc" id="L206">            s.alpha = Math.min(1, shown * 3);</span>
+<span class="pc bpc" id="L207" title="1 of 2 branches missed.">        } else if (Build.ZOOM.equals(b.effect)) {</span>
+<span class="nc" id="L208">            s.scale = 0.3f + 0.7f * shown;</span>
+<span class="nc" id="L209">            s.alpha = shown;</span>
+<span class="pc bpc" id="L210" title="1 of 2 branches missed.">        } else if (Build.WIPE.equals(b.effect)) {</span>
+<span class="fc" id="L211">            s.reveal = shown;</span>
+        }
+<span class="pc bpc" id="L213" title="3 of 4 branches missed.">        if (s.alpha &lt;= 0 &amp;&amp; exit) {</span>
+<span class="nc" id="L214">            s.hidden = true;</span>
+        }
+<span class="fc" id="L216">    }</span>
+
+    /// Paints a frame of the transition into `to`: the slide leaving is `from`, which may be
+    /// null for the first slide. Both slides are drawn into a box of `w` by `h` pixels at
+    /// (`x`, `y`).
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `renderer`: paints the slides
+    ///
+    /// - `p`: the presentation
+    ///
+    /// - `from`: the slide leaving, or null
+    ///
+    /// - `fromStates`: its element states, or null
+    ///
+    /// - `to`: the slide arriving, whose transition is played
+    ///
+    /// - `toStates`: its element states, or null
+    ///
+    /// - `x`: left of the slide area in pixels
+    ///
+    /// - `y`: top of it
+    ///
+    /// - `scale`: pixels per point
+    ///
+    /// - `progress`: 0 to 1
+    public static void paintTransition(Graphics g, SlideRenderer renderer, Presentation p,
+            Slide from, Map&lt;String, SlideRenderer.ElementState&gt; fromStates, Slide to,
+            Map&lt;String, SlideRenderer.ElementState&gt; toStates, int x, int y, float scale,
+            float progress) {
+<span class="fc" id="L249">        float t = ease(progress);</span>
+<span class="fc" id="L250">        Transition tr = to.transition;</span>
+<span class="fc" id="L251">        int w = Math.round(p.width * scale);</span>
+<span class="fc" id="L252">        int h = Math.round(p.height * scale);</span>
+<span class="pc bpc" id="L253" title="2 of 6 branches missed.">        if (from == null || t &gt;= 1 || Transition.NONE.equals(tr.type)) {</span>
+<span class="pc bpc" id="L254" title="4 of 6 branches missed.">            if (from != null &amp;&amp; t &lt; 1 &amp;&amp; Transition.NONE.equals(tr.type)) {</span>
+<span class="nc" id="L255">                renderer.paint(g, p, from, x, y, scale, fromStates);</span>
+<span class="nc" id="L256">                return;</span>
+            }
+<span class="fc" id="L258">            renderer.paint(g, p, to, x, y, scale, toStates);</span>
+<span class="fc" id="L259">            return;</span>
+        }
+<span class="fc" id="L261">        int dx = 0;</span>
+<span class="fc" id="L262">        int dy = 0;</span>
+<span class="fc" id="L263">        String dir = tr.direction;</span>
+        // the direction the new slide comes from
+<span class="pc bpc" id="L265" title="1 of 2 branches missed.">        if (Transition.FROM_LEFT.equals(dir)) {</span>
+<span class="nc" id="L266">            dx = -w;</span>
+<span class="pc bpc" id="L267" title="1 of 2 branches missed.">        } else if (Transition.FROM_TOP.equals(dir)) {</span>
+<span class="nc" id="L268">            dy = -h;</span>
+<span class="pc bpc" id="L269" title="1 of 2 branches missed.">        } else if (Transition.FROM_BOTTOM.equals(dir)) {</span>
+<span class="nc" id="L270">            dy = h;</span>
+        } else {
+<span class="fc" id="L272">            dx = w;</span>
+        }
+<span class="fc" id="L274">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L275">        g.pushClip();</span>
+<span class="fc" id="L276">        g.clipRect(x, y, w, h);</span>
+        try {
+<span class="fc" id="L278">            String type = tr.type;</span>
+<span class="fc bfc" id="L279" title="All 2 branches covered.">            if (Transition.FADE.equals(type)) {</span>
+<span class="fc" id="L280">                renderer.paint(g, p, from, x, y, scale, fromStates);</span>
+<span class="fc" id="L281">                g.setAlpha(Math.round(255 * t));</span>
+<span class="fc" id="L282">                renderer.paint(g, p, to, x, y, scale, toStates);</span>
+<span class="fc bfc" id="L283" title="All 2 branches covered.">            } else if (Transition.PUSH.equals(type)) {</span>
+<span class="fc" id="L284">                int ox = Math.round(-dx * t);</span>
+<span class="fc" id="L285">                int oy = Math.round(-dy * t);</span>
+<span class="fc" id="L286">                renderer.paint(g, p, from, x + ox, y + oy, scale, fromStates);</span>
+<span class="fc" id="L287">                renderer.paint(g, p, to, x + ox + dx, y + oy + dy, scale, toStates);</span>
+<span class="fc bfc" id="L288" title="All 2 branches covered.">            } else if (Transition.COVER.equals(type)) {</span>
+<span class="fc" id="L289">                renderer.paint(g, p, from, x, y, scale, fromStates);</span>
+<span class="fc" id="L290">                renderer.paint(g, p, to, x + Math.round(dx * (1 - t)),</span>
+<span class="fc" id="L291">                        y + Math.round(dy * (1 - t)), scale, toStates);</span>
+<span class="fc bfc" id="L292" title="All 2 branches covered.">            } else if (Transition.UNCOVER.equals(type)) {</span>
+<span class="fc" id="L293">                renderer.paint(g, p, to, x, y, scale, toStates);</span>
+<span class="fc" id="L294">                renderer.paint(g, p, from, x - Math.round(dx * t), y - Math.round(dy * t), scale,</span>
+                        fromStates);
+<span class="fc bfc" id="L296" title="All 2 branches covered.">            } else if (Transition.WIPE.equals(type)) {</span>
+<span class="fc" id="L297">                renderer.paint(g, p, from, x, y, scale, fromStates);</span>
+<span class="fc" id="L298">                g.pushClip();</span>
+<span class="fc" id="L299">                int rw = Math.round(w * t);</span>
+<span class="fc" id="L300">                int rh = Math.round(h * t);</span>
+<span class="pc bpc" id="L301" title="1 of 2 branches missed.">                if (dx &gt; 0) {</span>
+<span class="fc" id="L302">                    g.clipRect(x + w - rw, y, rw, h);</span>
+<span class="nc bnc" id="L303" title="All 2 branches missed.">                } else if (dx &lt; 0) {</span>
+<span class="nc" id="L304">                    g.clipRect(x, y, rw, h);</span>
+<span class="nc bnc" id="L305" title="All 2 branches missed.">                } else if (dy &gt; 0) {</span>
+<span class="nc" id="L306">                    g.clipRect(x, y + h - rh, w, rh);</span>
+                } else {
+<span class="nc" id="L308">                    g.clipRect(x, y, w, rh);</span>
+                }
+<span class="fc" id="L310">                renderer.paint(g, p, to, x, y, scale, toStates);</span>
+<span class="fc" id="L311">                g.popClip();</span>
+<span class="fc" id="L312">            } else {</span>
+                // zoom: the new slide grows out of the centre over the old one
+<span class="fc" id="L314">                renderer.paint(g, p, from, x, y, scale, fromStates);</span>
+<span class="fc" id="L315">                float s = scale * (0.4f + 0.6f * t);</span>
+<span class="fc" id="L316">                int zx = x + Math.round((w - p.width * s) / 2);</span>
+<span class="fc" id="L317">                int zy = y + Math.round((h - p.height * s) / 2);</span>
+<span class="fc" id="L318">                g.setAlpha(Math.round(255 * t));</span>
+<span class="fc" id="L319">                renderer.paint(g, p, to, zx, zy, s, toStates);</span>
+            }
+        } finally {
+<span class="fc" id="L322">            g.setAlpha(alpha);</span>
+<span class="fc" id="L323">            g.popClip();</span>
+        }
+<span class="fc" id="L325">    }</span>
+
+    /// The ids of the elements a slide's builds animate, in order.
+    static List&lt;String&gt; builtIds(Slide slide) {
+<span class="fc" id="L329">        List&lt;String&gt; l = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L330" title="All 2 branches covered.">        for (Build b : slide.builds) {</span>
+<span class="pc bpc" id="L331" title="1 of 2 branches missed.">            if (!l.contains(b.elementId)) {</span>
+<span class="fc" id="L332">                l.add(b.elementId);</span>
+            }
+<span class="fc" id="L334">        }</span>
+<span class="fc" id="L335">        return l;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,607 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LineSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">LineSeries.java</span></div><h1>LineSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Stroke;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.layout.LabelLayout;
+import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.geom.PathIterator;
+
+/// A line, spline, step or area series.
+///
+/// Splines are monotone cubic curves: they pass through every point and never overshoot
+/// between two of them, so a smoothed line cannot invent a peak the data does not have.
+/// Dense data is reduced to the minimum and maximum of each pixel column before drawing,
+/// which keeps every spike while painting a constant number of segments.
+///
+/// ![Lines with markers](https://www.codenameone.com/developer-guide/img/generated/chart-line.png)
+/// ![A spline](https://www.codenameone.com/developer-guide/img/generated/chart-spline.png)
+/// ![A step line](https://www.codenameone.com/developer-guide/img/generated/chart-step.png)
+/// ![Stacked areas](https://www.codenameone.com/developer-guide/img/generated/chart-stacked-area.png)
+public class LineSeries extends XYSeries {
+    /// Straight segments between points.
+    public static final int STRAIGHT = 0;
+    /// A monotone cubic curve through the points.
+    public static final int SPLINE = 1;
+    /// A horizontal run to each point's x, then a vertical step.
+    public static final int STEP = 2;
+
+<span class="fc" id="L51">    private int mode = STRAIGHT;</span>
+    private boolean fill;
+<span class="fc" id="L53">    private int fillAlpha = 64;</span>
+<span class="fc" id="L54">    private float lineWidthMm = 0.5f;</span>
+    private boolean markers;
+    private boolean dashed;
+
+    /// Creates an empty line series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the legend name
+    public LineSeries(String name) {
+<span class="fc" id="L64">        super(name);</span>
+<span class="fc" id="L65">    }</span>
+
+    /// `STRAIGHT`, `SPLINE` or `STEP`.
+    public LineSeries setMode(int mode) {
+<span class="fc" id="L69">        this.mode = mode;</span>
+<span class="fc" id="L70">        repaintChart();</span>
+<span class="fc" id="L71">        return this;</span>
+    }
+
+    /// The drawing mode.
+    public int getMode() {
+<span class="nc" id="L76">        return mode;</span>
+    }
+
+    /// Fills the area under the line, turning it into an area series; stacked areas need a
+    /// shared `setStackGroup`.
+    public LineSeries setFilled(boolean fill) {
+<span class="fc" id="L82">        this.fill = fill;</span>
+<span class="fc" id="L83">        repaintChart();</span>
+<span class="fc" id="L84">        return this;</span>
+    }
+
+    /// True for an area series.
+    public boolean isFilled() {
+<span class="nc" id="L89">        return fill;</span>
+    }
+
+    /// Opacity of the area fill, 0 to 255.
+    public LineSeries setFillAlpha(int alpha) {
+<span class="nc" id="L94">        fillAlpha = Math.max(0, Math.min(255, alpha));</span>
+<span class="nc" id="L95">        repaintChart();</span>
+<span class="nc" id="L96">        return this;</span>
+    }
+
+    /// Line thickness in millimetres.
+    public LineSeries setLineWidth(float mm) {
+<span class="nc" id="L101">        lineWidthMm = mm;</span>
+<span class="nc" id="L102">        repaintChart();</span>
+<span class="nc" id="L103">        return this;</span>
+    }
+
+    /// Draws a dot at every point (skipped automatically when points are too dense to tell apart).
+    public LineSeries setMarkers(boolean markers) {
+<span class="fc" id="L108">        this.markers = markers;</span>
+<span class="fc" id="L109">        repaintChart();</span>
+<span class="fc" id="L110">        return this;</span>
+    }
+
+    /// Draws a dashed line, for targets and forecasts.
+    public LineSeries setDashed(boolean dashed) {
+<span class="fc" id="L115">        this.dashed = dashed;</span>
+<span class="fc" id="L116">        repaintChart();</span>
+<span class="fc" id="L117">        return this;</span>
+    }
+
+    @Override
+    protected boolean consumesStackBase() {
+<span class="fc" id="L122">        return true;</span>
+    }
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L127">        splineRotated = ctx.isRotated();</span>
+<span class="fc" id="L128">        int[] r = visibleRange(ctx);</span>
+<span class="pc bpc" id="L129" title="1 of 2 branches missed.">        if (r[1] &lt; r[0]) {</span>
+<span class="nc" id="L130">            return;</span>
+        }
+<span class="fc" id="L132">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L133">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L134">        float vis = getVisibilityFraction();</span>
+<span class="fc" id="L135">        int color = getColor();</span>
+        // reduce to screen points, splitting at gaps; buffers are kept between frames
+<span class="fc" id="L137">        int n = r[1] - r[0] + 1;</span>
+<span class="fc" id="L138">        ensureBuffers(n);</span>
+<span class="fc" id="L139">        float[] px = bufX;</span>
+<span class="fc" id="L140">        float[] py = bufY;</span>
+<span class="fc" id="L141">        float[] pb = bufB;</span>
+<span class="fc" id="L142">        boolean[] gap = bufGap;</span>
+<span class="fc" id="L143">        int m = 0;</span>
+        // M4 relies on points arriving column by column, which only ascending x guarantees
+<span class="pc bpc" id="L145" title="2 of 6 branches missed.">        boolean dense = n &gt; ctx.getPlotWidth() * 2 &amp;&amp; !ctx.isRotated() &amp;&amp; isAscending();</span>
+<span class="fc bfc" id="L146" title="All 4 branches covered.">        boolean needBase = getStackGroup() != null || fill;</span>
+        // dense data keeps, per pixel column, the first, lowest, highest and last point in
+        // their own order (M4), which draws the same pixels as every point would
+<span class="fc" id="L149">        float col = Float.NaN;</span>
+<span class="fc" id="L150">        int first = -1;</span>
+<span class="fc" id="L151">        int lo = -1;</span>
+<span class="fc" id="L152">        int hi = -1;</span>
+<span class="fc" id="L153">        int last = -1;</span>
+<span class="fc" id="L154">        float loY = 0;</span>
+<span class="fc" id="L155">        float hiY = 0;</span>
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        for (int i = r[0]; i &lt;= r[1] + 1; i++) {</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">            boolean end = i &gt; r[1];</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">            double v = end ? Double.NaN : animatedY(ctx, i);</span>
+<span class="pc bpc" id="L159" title="1 of 6 branches missed.">            if (isGap(v) || !end &amp;&amp; isGap(xs[i])) {</span>
+<span class="pc bpc" id="L160" title="1 of 4 branches missed.">                if (dense &amp;&amp; first &gt;= 0) {</span>
+<span class="fc" id="L161">                    m = flushColumn(ctx, m, first, lo, hi, last, needBase);</span>
+<span class="fc" id="L162">                    first = -1;</span>
+<span class="fc" id="L163">                    col = Float.NaN;</span>
+                }
+<span class="pc bpc" id="L165" title="1 of 2 branches missed.">                if (m &gt; 0) {</span>
+<span class="fc" id="L166">                    gap[m - 1] = true;</span>
+                }
+                continue;
+            }
+<span class="fc bfc" id="L170" title="All 2 branches covered.">            if (!dense) {</span>
+<span class="fc" id="L171">                m = emit(ctx, m, i, needBase);</span>
+<span class="fc" id="L172">                continue;</span>
+            }
+<span class="fc" id="L174">            double b = animatedBase(ctx, i);</span>
+<span class="fc" id="L175">            float sx = ctx.screenX(this, xs[i], b + v);</span>
+<span class="fc" id="L176">            float sy = ctx.screenY(this, xs[i], b + v);</span>
+<span class="fc" id="L177">            float c = (float) Math.floor(sx);</span>
+<span class="fc bfc" id="L178" title="All 2 branches covered.">            if (c != col) {</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">                if (first &gt;= 0) {</span>
+<span class="fc" id="L180">                    m = flushColumn(ctx, m, first, lo, hi, last, needBase);</span>
+                }
+<span class="fc" id="L182">                col = c;</span>
+<span class="fc" id="L183">                first = i;</span>
+<span class="fc" id="L184">                lo = i;</span>
+<span class="fc" id="L185">                hi = i;</span>
+<span class="fc" id="L186">                loY = sy;</span>
+<span class="fc" id="L187">                hiY = sy;</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">            } else if (sy &lt; loY) {</span>
+<span class="fc" id="L189">                loY = sy;</span>
+<span class="fc" id="L190">                lo = i;</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">            } else if (sy &gt; hiY) {</span>
+<span class="fc" id="L192">                hiY = sy;</span>
+<span class="fc" id="L193">                hi = i;</span>
+            }
+<span class="fc" id="L195">            last = i;</span>
+        }
+<span class="pc bpc" id="L197" title="1 of 2 branches missed.">        if (m == 0) {</span>
+<span class="nc" id="L198">            return;</span>
+        }
+<span class="fc" id="L200">        g.setAlpha((int) (alpha * vis));</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">        if (fill) {</span>
+<span class="fc" id="L202">            g.setColor(color);</span>
+<span class="fc" id="L203">            int fa = g.getAlpha();</span>
+<span class="fc" id="L204">            g.setAlpha(fa * fillAlpha / 255);</span>
+<span class="fc" id="L205">            int start = 0;</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">            for (int i = 0; i &lt; m; i++) {</span>
+<span class="pc bpc" id="L207" title="1 of 4 branches missed.">                if (gap[i] || i == m - 1) {</span>
+<span class="fc" id="L208">                    g.fillShape(areaPath(px, py, pb, start, i));</span>
+<span class="fc" id="L209">                    start = i + 1;</span>
+                }
+            }
+<span class="fc" id="L212">            g.setAlpha(fa);</span>
+        }
+<span class="fc" id="L214">        float w = Math.max(1, ctx.mm(lineWidthMm));</span>
+<span class="pc bpc" id="L215" title="1 of 4 branches missed.">        if (stroke == null || stroke.getLineWidth() != w) {</span>
+<span class="fc" id="L216">            stroke = new Stroke(w, Stroke.CAP_ROUND, Stroke.JOIN_ROUND, 4);</span>
+        }
+<span class="fc" id="L218">        g.setColor(color);</span>
+<span class="fc" id="L219">        int start = 0;</span>
+<span class="fc bfc" id="L220" title="All 2 branches covered.">        for (int i = 0; i &lt; m; i++) {</span>
+<span class="pc bpc" id="L221" title="1 of 4 branches missed.">            if (gap[i] || i == m - 1) {</span>
+<span class="fc bfc" id="L222" title="All 2 branches covered.">                if (i &gt; start) {</span>
+<span class="fc" id="L223">                    GeneralPath p = path;</span>
+<span class="fc" id="L224">                    p.reset();</span>
+<span class="fc" id="L225">                    appendLine(p, px, py, start, i, true);</span>
+<span class="fc bfc" id="L226" title="All 2 branches covered.">                    if (dashed) {</span>
+<span class="fc" id="L227">                        drawDashed(g, ctx, p, w, ctx.mm(2));</span>
+                    } else {
+<span class="fc" id="L229">                        g.drawShape(p, stroke);</span>
+                    }
+                }
+<span class="fc" id="L232">                start = i + 1;</span>
+            }
+        }
+<span class="pc bpc" id="L235" title="3 of 4 branches missed.">        if (markers &amp;&amp; m &lt;= ctx.getPlotWidth() / Math.max(1, ctx.mm(2.5f))) {</span>
+<span class="nc" id="L236">            int d = Math.max(4, ctx.mm(1.6f));</span>
+<span class="nc bnc" id="L237" title="All 2 branches missed.">            for (int i = 0; i &lt; m; i++) {</span>
+<span class="nc" id="L238">                g.setColor(ctx.getChart().getStyle().getBgColor());</span>
+<span class="nc" id="L239">                g.fillArc((int) px[i] - d / 2 - 1, (int) py[i] - d / 2 - 1, d + 2, d + 2, 0, 360);</span>
+<span class="nc" id="L240">                g.setColor(color);</span>
+<span class="nc" id="L241">                g.fillArc((int) px[i] - d / 2, (int) py[i] - d / 2, d, d, 0, 360);</span>
+            }
+        }
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        if (isShowValues()) {</span>
+<span class="fc" id="L245">            paintValueLabels(ctx, r);</span>
+        }
+<span class="fc" id="L247">        g.setAlpha(alpha);</span>
+<span class="fc" id="L248">    }</span>
+
+<span class="fc" id="L250">    private float[] bufX = new float[0];</span>
+<span class="fc" id="L251">    private float[] bufY = new float[0];</span>
+<span class="fc" id="L252">    private float[] bufB = new float[0];</span>
+<span class="fc" id="L253">    private boolean[] bufGap = new boolean[0];</span>
+    private Stroke stroke;
+<span class="fc" id="L255">    private final GeneralPath path = new GeneralPath();</span>
+<span class="fc" id="L256">    private final GeneralPath areaBuf = new GeneralPath();</span>
+<span class="fc" id="L257">    private final int[] labelSpot = new int[2];</span>
+<span class="fc" id="L258">    private float[] tanD = new float[0];</span>
+<span class="fc" id="L259">    private float[] tanT = new float[0];</span>
+    private static final int CURVE_STEPS = 12;
+<span class="fc" id="L261">    private final GeneralPath dashes = new GeneralPath();</span>
+<span class="fc" id="L262">    private final float[] segCoords = new float[6];</span>
+    private Stroke dashStroke;
+    private double dashLen;
+    private double dashLeft;
+    private boolean dashOn;
+    private double clipX0;
+    private double clipY0;
+    private double clipX1;
+    private double clipY1;
+<span class="fc" id="L271">    private final double[] clipP = new double[4];</span>
+<span class="fc" id="L272">    private final double[] clipQ = new double[4];</span>
+    // whether the chart being painted is rotated, so a spline takes its tangents along the category
+    private boolean splineRotated;
+
+    private void ensureBuffers(int n) {
+<span class="fc bfc" id="L277" title="All 2 branches covered.">        if (bufX.length &lt; n) {</span>
+<span class="fc" id="L278">            bufX = new float[n];</span>
+<span class="fc" id="L279">            bufY = new float[n];</span>
+<span class="fc" id="L280">            bufB = new float[n];</span>
+<span class="fc" id="L281">            bufGap = new boolean[n];</span>
+        } else {
+<span class="fc bfc" id="L283" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L284">                bufGap[i] = false;</span>
+            }
+        }
+<span class="fc" id="L287">    }</span>
+
+    private int emit(ChartContext ctx, int m, int i, boolean needBase) {
+<span class="fc" id="L290">        double v = animatedY(ctx, i);</span>
+<span class="fc" id="L291">        double b = animatedBase(ctx, i);</span>
+<span class="fc" id="L292">        bufX[m] = ctx.screenX(this, xs[i], b + v);</span>
+<span class="fc" id="L293">        bufY[m] = ctx.screenY(this, xs[i], b + v);</span>
+<span class="fc bfc" id="L294" title="All 2 branches covered.">        bufB[m] = needBase ? baseline(ctx, i, b) : 0;</span>
+<span class="fc" id="L295">        return m + 1;</span>
+    }
+
+    private int flushColumn(ChartContext ctx, int m, int first, int lo, int hi, int last, boolean needBase) {
+<span class="fc" id="L299">        m = emit(ctx, m, first, needBase);</span>
+<span class="fc" id="L300">        int a = Math.min(lo, hi);</span>
+<span class="fc" id="L301">        int b = Math.max(lo, hi);</span>
+<span class="fc bfc" id="L302" title="All 2 branches covered.">        if (a != first) {</span>
+<span class="fc" id="L303">            m = emit(ctx, m, a, needBase);</span>
+        }
+<span class="pc bpc" id="L305" title="1 of 4 branches missed.">        if (b != first &amp;&amp; b != a) {</span>
+<span class="fc" id="L306">            m = emit(ctx, m, b, needBase);</span>
+        }
+<span class="pc bpc" id="L308" title="1 of 6 branches missed.">        if (last != first &amp;&amp; last != a &amp;&amp; last != b) {</span>
+<span class="fc" id="L309">            m = emit(ctx, m, last, needBase);</span>
+        }
+<span class="fc" id="L311">        return m;</span>
+    }
+
+    private float baseline(ChartContext ctx, int i, double base) {
+<span class="fc bfc" id="L315" title="All 2 branches covered.">        double b = getStackGroup() != null ? base : Math.max(ctx.getValueAxis(this).getVisibleMin(), Math.min(0, ctx.getValueAxis(this).getVisibleMax()));</span>
+<span class="pc bpc" id="L316" title="1 of 4 branches missed.">        if (getStackGroup() == null &amp;&amp; ctx.getValueAxis(this).getVisibleMin() &gt; 0) {</span>
+<span class="fc" id="L317">            b = ctx.getValueAxis(this).getVisibleMin();</span>
+        }
+<span class="fc bfc" id="L319" title="All 2 branches covered.">        return ctx.isRotated() ? ctx.screenX(this, xs[i], b) : ctx.screenY(this, xs[i], b);</span>
+    }
+
+    private GeneralPath areaPath(float[] px, float[] py, float[] pb, int from, int to) {
+<span class="fc" id="L323">        GeneralPath p = areaBuf;</span>
+<span class="fc" id="L324">        p.reset();</span>
+<span class="fc" id="L325">        appendLine(p, px, py, from, to, true);</span>
+<span class="fc bfc" id="L326" title="All 2 branches covered.">        for (int i = to; i &gt;= from; i--) {</span>
+            // the baseline is a value-axis pixel: vertical upright, horizontal when rotated
+<span class="pc bpc" id="L328" title="1 of 2 branches missed.">            if (splineRotated) {</span>
+<span class="fc" id="L329">                p.lineTo(pb[i], py[i]);</span>
+            } else {
+<span class="nc" id="L331">                p.lineTo(px[i], pb[i]);</span>
+            }
+        }
+<span class="fc" id="L334">        p.closePath();</span>
+<span class="fc" id="L335">        return p;</span>
+    }
+
+    private void appendLine(GeneralPath p, float[] px, float[] py, int from, int to, boolean move) {
+<span class="pc bpc" id="L339" title="1 of 2 branches missed.">        if (move) {</span>
+<span class="fc" id="L340">            p.moveTo(px[from], py[from]);</span>
+        }
+<span class="fc bfc" id="L342" title="All 2 branches covered.">        if (mode == STEP) {</span>
+<span class="fc bfc" id="L343" title="All 2 branches covered.">            for (int i = from + 1; i &lt;= to; i++) {</span>
+                // the step runs along the category first: across upright, down when rotated
+<span class="pc bpc" id="L345" title="1 of 2 branches missed.">                if (splineRotated) {</span>
+<span class="nc" id="L346">                    p.lineTo(px[i - 1], py[i]);</span>
+                } else {
+<span class="fc" id="L348">                    p.lineTo(px[i], py[i - 1]);</span>
+                }
+<span class="fc" id="L350">                p.lineTo(px[i], py[i]);</span>
+            }
+<span class="pc bpc" id="L352" title="1 of 4 branches missed.">        } else if (mode == SPLINE &amp;&amp; to - from &gt;= 2) {</span>
+<span class="fc" id="L353">            int n = to - from + 1;</span>
+<span class="pc bpc" id="L354" title="1 of 2 branches missed.">            if (tanD.length &lt; n) {</span>
+<span class="fc" id="L355">                tanD = new float[n];</span>
+<span class="fc" id="L356">                tanT = new float[n];</span>
+            }
+<span class="fc" id="L358">            appendSpline(p, px, py, from, to, splineRotated, tanD, tanT);</span>
+<span class="fc" id="L359">        } else {</span>
+<span class="fc bfc" id="L360" title="All 2 branches covered.">            for (int i = from + 1; i &lt;= to; i++) {</span>
+<span class="fc" id="L361">                p.lineTo(px[i], py[i]);</span>
+            }
+        }
+<span class="fc" id="L364">    }</span>
+
+    // Monotone cubic segments from `from` to `to`. Rotated, the category (the independent variable)
+    // runs down the screen, so the tangents are taken against y: taken against x, which is then the
+    // value, a value that turns back makes the curve double back on itself (a cusp).
+    static void appendSpline(GeneralPath p, float[] px, float[] py, int from, int to, boolean rotated) {
+<span class="fc" id="L370">        int n = to - from + 1;</span>
+<span class="fc" id="L371">        appendSpline(p, px, py, from, to, rotated, new float[n], new float[n]);</span>
+<span class="fc" id="L372">    }</span>
+
+    // the same, with the tangent work arrays supplied (each at least to - from + 1 long)
+    static void appendSpline(GeneralPath p, float[] px, float[] py, int from, int to, boolean rotated,
+            float[] d, float[] t0) {
+<span class="fc bfc" id="L377" title="All 2 branches covered.">        if (rotated) {</span>
+            // rotated, the category (the independent variable) runs down the screen: take the
+            // tangents against y, or a value that turns back reads as a cusp
+<span class="fc" id="L380">            float[] t = monotoneTangents(py, px, from, to, d, t0);</span>
+<span class="fc bfc" id="L381" title="All 2 branches covered.">            for (int i = from; i &lt; to; i++) {</span>
+<span class="fc" id="L382">                float h = (py[i + 1] - py[i]) / 3f;</span>
+<span class="fc" id="L383">                p.curveTo(px[i] + t[i - from] * h, py[i] + h, px[i + 1] - t[i - from + 1] * h, py[i + 1] - h,</span>
+                        px[i + 1], py[i + 1]);
+            }
+<span class="fc" id="L386">            return;</span>
+        }
+<span class="fc" id="L388">        float[] t = monotoneTangents(px, py, from, to, d, t0);</span>
+<span class="fc bfc" id="L389" title="All 2 branches covered.">        for (int i = from; i &lt; to; i++) {</span>
+<span class="fc" id="L390">            float h = (px[i + 1] - px[i]) / 3f;</span>
+<span class="fc" id="L391">            p.curveTo(px[i] + h, py[i] + t[i - from] * h, px[i + 1] - h, py[i + 1] - t[i - from + 1] * h,</span>
+                    px[i + 1], py[i + 1]);
+        }
+<span class="fc" id="L394">    }</span>
+
+    /// Fritsch-Carlson tangents: slopes are zeroed at local extrema and limited elsewhere so
+    /// the curve stays monotone between neighbouring points.
+    static float[] monotoneTangents(float[] x, float[] y, int from, int to) {
+<span class="fc" id="L399">        int n = to - from + 1;</span>
+<span class="fc" id="L400">        return monotoneTangents(x, y, from, to, new float[n], new float[n]);</span>
+    }
+
+    // the same into supplied work arrays, each at least to - from + 1 long; returns `t`
+    static float[] monotoneTangents(float[] x, float[] y, int from, int to, float[] d, float[] t) {
+<span class="fc" id="L405">        int n = to - from + 1;</span>
+<span class="fc bfc" id="L406" title="All 2 branches covered.">        for (int i = 0; i &lt; n - 1; i++) {</span>
+<span class="fc" id="L407">            float dx = x[from + i + 1] - x[from + i];</span>
+<span class="pc bpc" id="L408" title="1 of 2 branches missed.">            d[i] = dx == 0 ? 0 : (y[from + i + 1] - y[from + i]) / dx;</span>
+        }
+<span class="fc" id="L410">        t[0] = d[0];</span>
+<span class="fc" id="L411">        t[n - 1] = d[n - 2];</span>
+<span class="fc bfc" id="L412" title="All 2 branches covered.">        for (int i = 1; i &lt; n - 1; i++) {</span>
+<span class="fc bfc" id="L413" title="All 2 branches covered.">            t[i] = d[i - 1] * d[i] &lt;= 0 ? 0 : (d[i - 1] + d[i]) / 2;</span>
+        }
+<span class="fc bfc" id="L415" title="All 2 branches covered.">        for (int i = 0; i &lt; n - 1; i++) {</span>
+<span class="fc bfc" id="L416" title="All 2 branches covered.">            if (d[i] == 0) {</span>
+<span class="fc" id="L417">                t[i] = 0;</span>
+<span class="fc" id="L418">                t[i + 1] = 0;</span>
+<span class="fc" id="L419">                continue;</span>
+            }
+<span class="fc" id="L421">            float a = t[i] / d[i];</span>
+<span class="fc" id="L422">            float b = t[i + 1] / d[i];</span>
+<span class="fc" id="L423">            float s = a * a + b * b;</span>
+<span class="fc bfc" id="L424" title="All 2 branches covered.">            if (s &gt; 9) {</span>
+<span class="fc" id="L425">                float k = (float) (3 / Math.sqrt(s));</span>
+<span class="fc" id="L426">                t[i] = k * a * d[i];</span>
+<span class="fc" id="L427">                t[i + 1] = k * b * d[i];</span>
+            }
+        }
+<span class="fc" id="L430">        return t;</span>
+    }
+
+    // Dashes the line's own path (`line`, built by appendLine, so a step or spline dashes along
+    // what the solid stroke would draw). Stroke has no dash pattern, so the dashes are walked here:
+    // every segment is first clipped to the plot (plus the line width), which bounds the length the
+    // loop walks whatever the data, and the arithmetic is double so a long segment keeps advancing.
+    // All dashes go into one reused path and are drawn with a single call.
+    private void drawDashed(Graphics g, ChartContext ctx, GeneralPath line, float w, int dash) {
+<span class="pc bpc" id="L439" title="1 of 4 branches missed.">        if (dashStroke == null || dashStroke.getLineWidth() != w) {</span>
+<span class="fc" id="L440">            dashStroke = new Stroke(w, Stroke.CAP_BUTT, Stroke.JOIN_ROUND, 4);</span>
+        }
+        // a dash of 0 would make every step 0 and never advance along the segment
+<span class="fc" id="L443">        dashLen = Math.max(1, dash);</span>
+<span class="fc" id="L444">        dashOn = true;</span>
+<span class="fc" id="L445">        dashLeft = dashLen;</span>
+<span class="fc" id="L446">        dashes.reset();</span>
+<span class="fc" id="L447">        clipX0 = ctx.getPlotX() - w;</span>
+<span class="fc" id="L448">        clipY0 = ctx.getPlotY() - w;</span>
+<span class="fc" id="L449">        clipX1 = ctx.getPlotX() + ctx.getPlotWidth() + w;</span>
+<span class="fc" id="L450">        clipY1 = ctx.getPlotY() + ctx.getPlotHeight() + w;</span>
+<span class="fc" id="L451">        PathIterator it = line.getPathIterator();</span>
+<span class="fc" id="L452">        double cx = 0;</span>
+<span class="fc" id="L453">        double cy = 0;</span>
+<span class="fc" id="L454">        float[] c = segCoords;</span>
+<span class="fc bfc" id="L455" title="All 2 branches covered.">        while (!it.isDone()) {</span>
+<span class="fc" id="L456">            int type = it.currentSegment(c);</span>
+<span class="fc bfc" id="L457" title="All 2 branches covered.">            if (type == PathIterator.SEG_MOVETO) {</span>
+<span class="fc" id="L458">                cx = c[0];</span>
+<span class="fc" id="L459">                cy = c[1];</span>
+<span class="pc bpc" id="L460" title="1 of 2 branches missed.">            } else if (type == PathIterator.SEG_LINETO) {</span>
+<span class="fc" id="L461">                dashSegment(cx, cy, c[0], c[1]);</span>
+<span class="fc" id="L462">                cx = c[0];</span>
+<span class="fc" id="L463">                cy = c[1];</span>
+<span class="nc bnc" id="L464" title="All 4 branches missed.">            } else if (type == PathIterator.SEG_QUADTO || type == PathIterator.SEG_CUBICTO) {</span>
+<span class="nc bnc" id="L465" title="All 2 branches missed.">                boolean cubic = type == PathIterator.SEG_CUBICTO;</span>
+<span class="nc bnc" id="L466" title="All 2 branches missed.">                double ex = cubic ? c[4] : c[2];</span>
+<span class="nc bnc" id="L467" title="All 2 branches missed.">                double ey = cubic ? c[5] : c[3];</span>
+<span class="nc" id="L468">                double sx = cx;</span>
+<span class="nc" id="L469">                double sy = cy;</span>
+<span class="nc bnc" id="L470" title="All 2 branches missed.">                for (int k = 1; k &lt;= CURVE_STEPS; k++) {</span>
+<span class="nc" id="L471">                    double t = (double) k / CURVE_STEPS;</span>
+<span class="nc" id="L472">                    double u = 1 - t;</span>
+                    double nx;
+                    double ny;
+<span class="nc bnc" id="L475" title="All 2 branches missed.">                    if (cubic) {</span>
+<span class="nc" id="L476">                        nx = u * u * u * cx + 3 * u * u * t * c[0] + 3 * u * t * t * c[2] + t * t * t * ex;</span>
+<span class="nc" id="L477">                        ny = u * u * u * cy + 3 * u * u * t * c[1] + 3 * u * t * t * c[3] + t * t * t * ey;</span>
+                    } else {
+<span class="nc" id="L479">                        nx = u * u * cx + 2 * u * t * c[0] + t * t * ex;</span>
+<span class="nc" id="L480">                        ny = u * u * cy + 2 * u * t * c[1] + t * t * ey;</span>
+                    }
+<span class="nc" id="L482">                    dashSegment(sx, sy, nx, ny);</span>
+<span class="nc" id="L483">                    sx = nx;</span>
+<span class="nc" id="L484">                    sy = ny;</span>
+                }
+<span class="nc" id="L486">                cx = ex;</span>
+<span class="nc" id="L487">                cy = ey;</span>
+            }
+<span class="fc" id="L489">            it.next();</span>
+<span class="fc" id="L490">        }</span>
+<span class="fc" id="L491">        g.drawShape(dashes, dashStroke);</span>
+<span class="fc" id="L492">    }</span>
+
+    // Clips (x0,y0)-(x1,y1) to the plot (Liang-Barsky) and dashes the visible part; the parts
+    // outside only advance the dash phase, modulo one on/off period, so no loop walks them.
+    private void dashSegment(double x0, double y0, double x1, double y1) {
+<span class="fc" id="L497">        double dx = x1 - x0;</span>
+<span class="fc" id="L498">        double dy = y1 - y0;</span>
+<span class="fc" id="L499">        double len = Math.sqrt(dx * dx + dy * dy);</span>
+<span class="pc bpc" id="L500" title="1 of 4 branches missed.">        if (!(len &gt; 0) || Double.isInfinite(len)) { //NOPMD LogicInversion - also rejects NaN</span>
+<span class="fc" id="L501">            return;</span>
+        }
+<span class="fc" id="L503">        double t0 = 0;</span>
+<span class="fc" id="L504">        double t1 = 1;</span>
+<span class="fc" id="L505">        double[] p = clipP;</span>
+<span class="fc" id="L506">        double[] q = clipQ;</span>
+<span class="fc" id="L507">        p[0] = -dx;</span>
+<span class="fc" id="L508">        p[1] = dx;</span>
+<span class="fc" id="L509">        p[2] = -dy;</span>
+<span class="fc" id="L510">        p[3] = dy;</span>
+<span class="fc" id="L511">        q[0] = x0 - clipX0;</span>
+<span class="fc" id="L512">        q[1] = clipX1 - x0;</span>
+<span class="fc" id="L513">        q[2] = y0 - clipY0;</span>
+<span class="fc" id="L514">        q[3] = clipY1 - y0;</span>
+<span class="fc bfc" id="L515" title="All 2 branches covered.">        for (int k = 0; k &lt; 4; k++) {</span>
+<span class="fc bfc" id="L516" title="All 2 branches covered.">            if (p[k] == 0) { //NOPMD - exact zero: the segment is parallel to this edge</span>
+<span class="pc bpc" id="L517" title="1 of 2 branches missed.">                if (q[k] &lt; 0) {</span>
+<span class="nc" id="L518">                    advanceDash(len);</span>
+<span class="nc" id="L519">                    return;</span>
+                }
+            } else {
+<span class="fc" id="L522">                double r = q[k] / p[k];</span>
+<span class="fc bfc" id="L523" title="All 2 branches covered.">                if (p[k] &lt; 0) {</span>
+<span class="fc" id="L524">                    t0 = Math.max(t0, r);</span>
+                } else {
+<span class="fc" id="L526">                    t1 = Math.min(t1, r);</span>
+                }
+            }
+        }
+<span class="pc bpc" id="L530" title="1 of 2 branches missed.">        if (t0 &gt;= t1) {</span>
+<span class="nc" id="L531">            advanceDash(len);</span>
+<span class="nc" id="L532">            return;</span>
+        }
+<span class="fc" id="L534">        advanceDash(t0 * len);</span>
+<span class="fc" id="L535">        double ux = dx / len;</span>
+<span class="fc" id="L536">        double uy = dy / len;</span>
+        // Walk the visible part from its own start: positions measured from an unclipped start
+        // far off the plot are so large that adding a dash length to them changes nothing, and
+        // the loop would never end. The iteration cap is a second line of defence.
+<span class="fc" id="L540">        double cx0 = x0 + dx * t0;</span>
+<span class="fc" id="L541">        double cy0 = y0 + dy * t0;</span>
+<span class="fc" id="L542">        double pos = 0;</span>
+<span class="fc" id="L543">        double end = (t1 - t0) * len;</span>
+<span class="fc" id="L544">        double maxSteps = end / dashLen + 4;</span>
+<span class="fc" id="L545">        int steps = 0;</span>
+<span class="pc bpc" id="L546" title="1 of 4 branches missed.">        while (pos &lt; end &amp;&amp; steps &lt; maxSteps) {</span>
+<span class="fc" id="L547">            steps++;</span>
+<span class="fc" id="L548">            double step = Math.min(dashLeft, end - pos);</span>
+<span class="fc bfc" id="L549" title="All 2 branches covered.">            if (dashOn) {</span>
+<span class="fc" id="L550">                dashes.moveTo((float) (cx0 + ux * pos), (float) (cy0 + uy * pos));</span>
+<span class="fc" id="L551">                dashes.lineTo((float) (cx0 + ux * (pos + step)), (float) (cy0 + uy * (pos + step)));</span>
+            }
+<span class="fc" id="L553">            pos += step;</span>
+<span class="fc" id="L554">            dashLeft -= step;</span>
+<span class="fc bfc" id="L555" title="All 2 branches covered.">            if (dashLeft &lt;= 0) {</span>
+<span class="fc bfc" id="L556" title="All 2 branches covered.">                dashOn = !dashOn;</span>
+<span class="fc" id="L557">                dashLeft = dashLen;</span>
+            }
+<span class="fc" id="L559">        }</span>
+<span class="fc" id="L560">        advanceDash((1 - t1) * len);</span>
+<span class="fc" id="L561">    }</span>
+
+    private void advanceDash(double skip) {
+<span class="fc" id="L564">        double rest = skip % (2 * dashLen);</span>
+<span class="fc bfc" id="L565" title="All 2 branches covered.">        while (rest &gt; 0) {</span>
+<span class="fc" id="L566">            double step = Math.min(dashLeft, rest);</span>
+<span class="fc" id="L567">            rest -= step;</span>
+<span class="fc" id="L568">            dashLeft -= step;</span>
+<span class="fc bfc" id="L569" title="All 2 branches covered.">            if (dashLeft &lt;= 0) {</span>
+<span class="pc bpc" id="L570" title="1 of 2 branches missed.">                dashOn = !dashOn;</span>
+<span class="fc" id="L571">                dashLeft = dashLen;</span>
+            }
+<span class="fc" id="L573">        }</span>
+<span class="fc" id="L574">    }</span>
+
+    private void paintValueLabels(ChartContext ctx, int[] r) {
+<span class="fc" id="L577">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L578">        g.setFont(ctx.getFont());</span>
+<span class="fc" id="L579">        int h = ctx.getFont().getHeight();</span>
+<span class="fc" id="L580">        int[] out = labelSpot;</span>
+<span class="fc" id="L581">        LabelLayout ll = ctx.getLabels();</span>
+        // dense data cannot show a label per point anyway; offer at most one point per pixel of
+        // the category extent, so the work stays bounded by the plot rather than by the data
+<span class="pc bpc" id="L584" title="1 of 2 branches missed.">        int extent = Math.max(1, ctx.isRotated() ? ctx.getPlotHeight() : ctx.getPlotWidth());</span>
+<span class="fc" id="L585">        int step = Math.max(1, (r[1] - r[0] + extent) / extent);</span>
+        // anchored to the data index rather than to the first visible point, so a pan keeps
+        // labelling the same points instead of a different subset every frame
+<span class="fc" id="L588">        int start = (r[0] + step - 1) / step * step;</span>
+<span class="fc bfc" id="L589" title="All 2 branches covered.">        for (int i = start; i &lt;= r[1]; i += step) {</span>
+<span class="fc" id="L590">            double v = ys[i];</span>
+<span class="pc bpc" id="L591" title="2 of 4 branches missed.">            if (isGap(v) || isGap(xs[i])) {</span>
+<span class="nc" id="L592">                continue;</span>
+            }
+            // the same animated base the line is drawn on, so a label rides its point mid-transition
+<span class="fc" id="L595">            double top = animatedBase(ctx, i) + animatedY(ctx, i);</span>
+<span class="fc" id="L596">            String s = formatValue(ctx, v);</span>
+<span class="fc" id="L597">            int w = ctx.getFont().stringWidth(s);</span>
+<span class="fc" id="L598">            int ax = (int) ctx.screenX(this, xs[i], top);</span>
+<span class="fc" id="L599">            int ay = (int) ctx.screenY(this, xs[i], top);</span>
+<span class="fc bfc" id="L600" title="All 2 branches covered.">            if (ll.place(ax, ay, w, h, ctx.mm(1), LabelLayout.ABOVE | LabelLayout.BELOW | LabelLayout.RIGHT, out)) {</span>
+<span class="fc" id="L601">                g.setColor(ctx.getTheme().getTextColor());</span>
+<span class="fc" id="L602">                g.drawString(s, out[0], out[1]);</span>
+            }
+        }
+<span class="fc" id="L605">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

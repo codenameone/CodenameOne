@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SessionTimeAxis.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.axis</a> &gt; <span class="el_source">SessionTimeAxis.java</span></div><h1>SessionTimeAxis.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.axis;
+
+import com.codename1.l10n.SimpleDateFormat;
+
+import java.util.Calendar;
+import java.util.Date;
+
+/// A time axis that skips the gaps between sessions: weekends, holidays, overnight hours.
+///
+/// Series on this axis use the **index** of each bar as their x value (0, 1, 2...) and the axis
+/// maps every index to its timestamp for labelling, the way trading charts do. Each bar is one
+/// slot wide no matter how much time separates it from the previous one, so a Monday candle sits
+/// right next to Friday's.
+///
+/// **Live data.** A streaming series appends with `XYSeries.add(y)`, which gives each new bar the
+/// next index, and with `setMaxPoints(n)` drops its oldest bar, so its first index climbs past 0.
+/// Follow it by calling `addTime(long)` with each bar's timestamp, and `setMaxTimes(n)` with the
+/// same `n`: the axis then remembers the index of its first stored timestamp
+/// (`getFirstIndex()`) and labels the climbing indices with the times that belong to them.
+///
+/// ```java
+/// Chart chart = new Chart();
+/// long day = 24L * 60 * 60 * 1000;
+/// long[] timestamps = {0, day, 4 * day};
+/// double[] open = {10, 11, 12}, high = {12, 13, 14}, low = {9, 10, 11}, close = {11, 12, 13};
+/// SessionTimeAxis axis = new SessionTimeAxis(Axis.BOTTOM, timestamps);
+/// chart.setXAxis(axis);
+/// chart.addSeries(new CandlestickSeries(&quot;ACME&quot;).setOhlc(null, open, high, low, close));
+/// ```
+public class SessionTimeAxis extends Axis {
+    private long[] times;
+    private int count;
+    private int firstIndex;
+    private int maxTimes;
+<span class="fc" id="L57">    private int lastField = Calendar.DAY_OF_MONTH;</span>
+
+    /// Creates the axis.
+    ///
+    /// #### Parameters
+    ///
+    /// - `position`: one of the `Axis` position constants
+    ///
+    /// - `times`: the timestamp of each bar in milliseconds, ascending
+    public SessionTimeAxis(int position, long[] times) {
+<span class="fc" id="L67">        super(position);</span>
+<span class="fc" id="L68">        setTimes(times);</span>
+<span class="fc" id="L69">    }</span>
+
+    /// Replaces the timestamps.
+    ///
+    /// An axis does not know the chart it is on, so the chart is not repainted by this call,
+    /// as with `CategoryAxis.setCategories`: call `repaint()` on the chart, or change the
+    /// series data in the same step, which repaints it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `times`: the timestamp of each bar in milliseconds, ascending
+    ///
+    /// #### Returns
+    ///
+    /// this axis
+    public SessionTimeAxis setTimes(long[] times) {
+<span class="pc bpc" id="L85" title="1 of 2 branches missed.">        int n = times == null ? 0 : times.length;</span>
+<span class="fc" id="L86">        this.times = new long[Math.max(16, n)];</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">        if (n &gt; 0) {</span>
+<span class="fc" id="L88">            System.arraycopy(times, 0, this.times, 0, n);</span>
+        }
+<span class="fc" id="L90">        count = n;</span>
+<span class="fc" id="L91">        firstIndex = 0;</span>
+<span class="fc" id="L92">        trim();</span>
+<span class="fc" id="L93">        return this;</span>
+    }
+
+    /// Appends the timestamp of the next bar, for a series that grows with `XYSeries.add(y)`.
+    ///
+    /// An axis does not know the chart it is on, so the chart is not repainted by this call,
+    /// as with `CategoryAxis.setCategories`: call `repaint()` on the chart, or change the
+    /// series data in the same step, which repaints it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `time`: the new bar's timestamp in milliseconds, not before the previous one
+    ///
+    /// #### Returns
+    ///
+    /// this axis
+    public SessionTimeAxis addTime(long time) {
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">        if (count == times.length) {</span>
+<span class="nc" id="L111">            long[] n = new long[times.length * 2];</span>
+<span class="nc" id="L112">            System.arraycopy(times, 0, n, 0, count);</span>
+<span class="nc" id="L113">            times = n;</span>
+        }
+<span class="fc" id="L115">        times[count++] = time;</span>
+<span class="fc" id="L116">        trim();</span>
+<span class="fc" id="L117">        return this;</span>
+    }
+
+    /// Keeps only the newest `n` timestamps, dropping the oldest as `addTime` appends, the way
+    /// `XYSeries.setMaxPoints(n)` drops the oldest bar. Each dropped timestamp moves
+    /// `getFirstIndex()` up by one, so the remaining bars keep their indices. Like `setTimes`,
+    /// this does not repaint the chart.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the maximum number of timestamps, or 0 for no limit
+    ///
+    /// #### Returns
+    ///
+    /// this axis
+    public SessionTimeAxis setMaxTimes(int n) {
+<span class="fc" id="L133">        maxTimes = n;</span>
+<span class="fc" id="L134">        trim();</span>
+<span class="fc" id="L135">        return this;</span>
+    }
+
+    /// The bar index of the oldest stored timestamp: 0 until `setMaxTimes` drops one.
+    ///
+    /// #### Returns
+    ///
+    /// the index of the first timestamp
+    public int getFirstIndex() {
+<span class="fc" id="L144">        return firstIndex;</span>
+    }
+
+    private void trim() {
+<span class="fc bfc" id="L148" title="All 4 branches covered.">        if (maxTimes &gt; 0 &amp;&amp; count &gt; maxTimes) {</span>
+<span class="fc" id="L149">            int drop = count - maxTimes;</span>
+<span class="fc" id="L150">            System.arraycopy(times, drop, times, 0, maxTimes);</span>
+<span class="fc" id="L151">            count = maxTimes;</span>
+<span class="fc" id="L152">            firstIndex += drop;</span>
+        }
+<span class="fc" id="L154">    }</span>
+
+    /// The timestamp of bar `index`, extrapolated past either end.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the bar index
+    ///
+    /// #### Returns
+    ///
+    /// milliseconds since the epoch
+    public long timeAt(double index) {
+<span class="fc" id="L166">        int n = count;</span>
+<span class="pc bpc" id="L167" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L168">            return 0;</span>
+        }
+<span class="fc" id="L170">        int i = (int) Math.rint(index) - firstIndex;</span>
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">        if (i &lt; 0) {</span>
+<span class="nc" id="L172">            return times[0];</span>
+        }
+<span class="pc bpc" id="L174" title="1 of 2 branches missed.">        if (i &gt;= n) {</span>
+<span class="nc" id="L175">            return times[n - 1];</span>
+        }
+<span class="fc" id="L177">        return times[i];</span>
+    }
+
+    @Override
+    public void setDataBounds(double min, double max) {
+        // bars are padded by half a slot; keep the full set of indices visible
+<span class="nc" id="L183">        super.setDataBounds(Math.min(min, firstIndex - 0.5), Math.max(max, firstIndex + count - 0.5));</span>
+<span class="nc" id="L184">    }</span>
+
+    @Override
+    protected double[] adjustBounds(double min, double max) {
+<span class="nc" id="L188">        return new double[]{min, max};</span>
+    }
+
+    @Override
+    public double[] ticks(int maxCount) {
+<span class="fc" id="L193">        int n = count;</span>
+<span class="pc bpc" id="L194" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L195">            return new double[0];</span>
+        }
+        // clamped in double before the cast: a range zoomed or panned far past the data would
+        // saturate the int cast and overflow on subtracting firstIndex, leaving no ticks
+<span class="fc" id="L199">        double vlo = Math.ceil(getVisibleMin()) - firstIndex;</span>
+<span class="fc" id="L200">        double vhi = Math.floor(getVisibleMax()) - firstIndex;</span>
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">        int lo = vlo &gt; 0 ? (int) Math.min(n, vlo) : 0;</span>
+<span class="pc bpc" id="L202" title="1 of 2 branches missed.">        int hi = vhi &lt; n - 1 ? (int) Math.max(-1, vhi) : n - 1;</span>
+<span class="pc bpc" id="L203" title="1 of 2 branches missed.">        if (hi &lt; lo) {</span>
+<span class="nc" id="L204">            return new double[0];</span>
+        }
+<span class="fc" id="L206">        int[] field = new int[1];</span>
+        // gaps make calendar time longer than the bars it covers, so ask for a few more ticks
+<span class="fc" id="L208">        double[] t = TimeAxis.timeTicks(times[lo], times[hi], maxCount + 2, field);</span>
+<span class="fc" id="L209">        lastField = field[0];</span>
+<span class="fc" id="L210">        double[] tmp = new double[t.length + 1];</span>
+<span class="fc" id="L211">        int found = 0;</span>
+<span class="fc" id="L212">        int last = -1;</span>
+<span class="fc" id="L213">        int minGap = Math.max(1, (hi - lo + 1) / Math.max(1, maxCount + 1));</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">        for (double tick : t) {</span>
+<span class="fc" id="L215">            int idx = firstAtOrAfter((long) tick, lo, hi);</span>
+<span class="pc bpc" id="L216" title="2 of 8 branches missed.">            if (idx &lt; 0 || idx == last || last &gt;= 0 &amp;&amp; idx - last &lt; minGap) {</span>
+<span class="nc" id="L217">                continue;</span>
+            }
+<span class="fc" id="L219">            tmp[found++] = idx + firstIndex;</span>
+<span class="fc" id="L220">            last = idx;</span>
+        }
+<span class="fc" id="L222">        double[] out = new double[found];</span>
+<span class="fc" id="L223">        System.arraycopy(tmp, 0, out, 0, found);</span>
+<span class="fc" id="L224">        return out;</span>
+    }
+
+    private int firstAtOrAfter(long t, int lo, int hi) {
+<span class="fc" id="L228">        int a = lo;</span>
+<span class="fc" id="L229">        int b = hi + 1;</span>
+<span class="fc bfc" id="L230" title="All 2 branches covered.">        while (a &lt; b) {</span>
+<span class="fc" id="L231">            int m = (a + b) &gt;&gt;&gt; 1;</span>
+<span class="fc bfc" id="L232" title="All 2 branches covered.">            if (times[m] &lt; t) {</span>
+<span class="fc" id="L233">                a = m + 1;</span>
+            } else {
+<span class="fc" id="L235">                b = m;</span>
+            }
+<span class="fc" id="L237">        }</span>
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">        return a &gt; hi ? -1 : a;</span>
+    }
+
+    private SimpleDateFormat formatter;
+    private String formatterPattern;
+
+    @Override
+    protected String defaultFormat(double value, double step) {
+<span class="nc bnc" id="L246" title="All 2 branches missed.">        String pattern = step &lt;= 0 ? &quot;MMM d, yyyy&quot; : TimeAxis.patternFor(lastField);</span>
+<span class="nc bnc" id="L247" title="All 4 branches missed.">        if (formatter == null || !pattern.equals(formatterPattern)) {</span>
+            // one formatter per pattern, not one per label per frame
+<span class="nc" id="L249">            formatter = new SimpleDateFormat(pattern);</span>
+<span class="nc" id="L250">            formatterPattern = pattern;</span>
+        }
+<span class="nc" id="L252">        return formatter.format(new Date(timeAt(value)));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

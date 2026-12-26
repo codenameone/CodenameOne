@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Transition.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">Transition.java</span></div><h1>Transition.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+/// How a slide comes on screen in a slide show, and when the show moves on from it.
+public final class Transition {
+    /// The slide simply replaces the previous one.
+    public static final String NONE = &quot;none&quot;;
+
+    /// The slide fades in over the previous one.
+    public static final String FADE = &quot;fade&quot;;
+
+    /// The slide pushes the previous one off screen.
+    public static final String PUSH = &quot;push&quot;;
+
+    /// The slide slides in over the previous one.
+    public static final String COVER = &quot;cover&quot;;
+
+    /// The previous slide slides off, uncovering this one.
+    public static final String UNCOVER = &quot;uncover&quot;;
+
+    /// The slide is revealed by an edge sweeping across.
+    public static final String WIPE = &quot;wipe&quot;;
+
+    /// The slide grows from the centre.
+    public static final String ZOOM = &quot;zoom&quot;;
+
+    /// From the left.
+    public static final String FROM_LEFT = &quot;left&quot;;
+
+    /// From the right.
+    public static final String FROM_RIGHT = &quot;right&quot;;
+
+    /// From the top.
+    public static final String FROM_TOP = &quot;up&quot;;
+
+    /// From the bottom.
+    public static final String FROM_BOTTOM = &quot;down&quot;;
+
+    /// No transition, advanced by a click.
+<span class="fc" id="L61">    public static final Transition DEFAULT = new Transition(NONE, 0, FROM_RIGHT, true, -1);</span>
+
+    /// The effect, one of the effect constants.
+    public final String type;
+
+    /// The duration in milliseconds.
+    public final int duration;
+
+    /// The direction the new slide comes from, one of the `FROM_` constants.
+    public final String direction;
+
+    /// True when a click, tap or key moves to the next slide.
+    public final boolean advanceOnClick;
+
+    /// Milliseconds after which the show moves on by itself, or -1 for never.
+    public final int advanceAfter;
+
+    /// A transition.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the effect
+    ///
+    /// - `duration`: milliseconds
+    ///
+    /// - `direction`: a `FROM_` constant
+    ///
+    /// - `advanceOnClick`: whether a click advances
+    ///
+    /// - `advanceAfter`: milliseconds before advancing by itself, or -1
+    public Transition(String type, int duration, String direction, boolean advanceOnClick,
+<span class="fc" id="L92">            int advanceAfter) {</span>
+<span class="fc bfc" id="L93" title="All 6 branches covered.">        this.type = FADE.equals(type) || PUSH.equals(type) || COVER.equals(type)</span>
+<span class="fc bfc" id="L94" title="All 6 branches covered.">                || UNCOVER.equals(type) || WIPE.equals(type) || ZOOM.equals(type) ? type : NONE;</span>
+<span class="fc" id="L95">        this.duration = Math.max(0, Math.min(60000, duration));</span>
+<span class="pc bpc" id="L96" title="2 of 4 branches missed.">        this.direction = FROM_LEFT.equals(direction) || FROM_TOP.equals(direction)</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">                || FROM_BOTTOM.equals(direction) ? direction : FROM_RIGHT;</span>
+<span class="fc" id="L98">        this.advanceOnClick = advanceOnClick;</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">        this.advanceAfter = advanceAfter &lt; 0 ? -1 : advanceAfter;</span>
+<span class="fc" id="L100">    }</span>
+
+    /// A transition advanced by a click.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the effect
+    ///
+    /// - `duration`: milliseconds
+    ///
+    /// #### Returns
+    ///
+    /// the transition
+    public static Transition of(String type, int duration) {
+<span class="fc" id="L114">        return new Transition(type, duration, FROM_RIGHT, true, -1);</span>
+    }
+
+    /// This transition from another direction.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: a `FROM_` constant
+    ///
+    /// #### Returns
+    ///
+    /// the transition
+    public Transition withDirection(String value) {
+<span class="fc" id="L127">        return new Transition(type, duration, value, advanceOnClick, advanceAfter);</span>
+    }
+
+    /// This transition advancing by itself.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ms`: milliseconds, or -1 for never
+    ///
+    /// #### Returns
+    ///
+    /// the transition
+    public Transition withAdvanceAfter(int ms) {
+<span class="nc" id="L140">        return new Transition(type, duration, direction, advanceOnClick, ms);</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">        if (!(o instanceof Transition)) {</span>
+<span class="nc" id="L146">            return false;</span>
+        }
+<span class="fc" id="L148">        Transition t = (Transition) o;</span>
+<span class="pc bpc" id="L149" title="4 of 10 branches missed.">        return type.equals(t.type) &amp;&amp; duration == t.duration &amp;&amp; direction.equals(t.direction)</span>
+                &amp;&amp; advanceOnClick == t.advanceOnClick &amp;&amp; advanceAfter == t.advanceAfter;
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc" id="L155">        return type.hashCode() * 31 + duration + direction.hashCode() * 7;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,618 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MediaEditor.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai.edit</a> &gt; <span class="el_source">MediaEditor.java</span></div><h1>MediaEditor.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai.edit;
+
+import com.codename1.art.ArtDocument;
+import com.codename1.art.ArtListener;
+import com.codename1.art.ArtModel;
+import com.codename1.art.ArtNode;
+import com.codename1.art.ArtRenderer;
+import com.codename1.art.ArtView;
+import com.codename1.art.RasterNode;
+import com.codename1.io.Log;
+import com.codename1.ui.Button;
+import com.codename1.ui.Container;
+import com.codename1.ui.Display;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Image;
+import com.codename1.ui.Label;
+import com.codename1.ui.Slider;
+import com.codename1.ui.TextField;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.layouts.GridLayout;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.SuccessCallback;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// A ready-made photo and video editor over an `EditSession`: the canvas, undo and redo,
+/// panels for adjustments, filters (with previews), crop and rotation, text and AI tools,
+/// a prompt bar that hands requests to an `EditAgent`, and a scrubber for documents with
+/// video clips.
+///
+/// ```java
+/// Image photo = Image.createImage(480, 320, 0xff3366cc);
+/// EditSession session = EditSession.forImage(photo);
+/// MediaEditor editor = new MediaEditor(session);
+/// editor.setAgent(EditAgent.create(LlmClient.system()));
+/// Form form = new Form(&quot;Edit&quot;, new BorderLayout());
+/// form.add(BorderLayout.CENTER, editor);
+/// form.show();
+/// ```
+///
+/// Every control goes through the session's operations, so what a person does and what the
+/// agent does land in the same undo history. Styles: `MediaEditor`, `MediaEditorBar`,
+/// `MediaEditorTool`, `MediaEditorToolSelected`, `MediaEditorPanel`, `MediaEditorLabel` and
+/// `MediaEditorPrompt`.
+public class MediaEditor extends Container implements ArtListener {
+    /// The panels, in the order of the tab bar.
+<span class="fc" id="L78">    private static final String[] PANELS = {&quot;Adjust&quot;, &quot;Filters&quot;, &quot;Crop&quot;, &quot;Text&quot;, &quot;AI&quot;};</span>
+<span class="fc" id="L79">    private static final char[] PANEL_ICONS = {FontImage.MATERIAL_TUNE, FontImage.MATERIAL_FILTER,</span>
+        FontImage.MATERIAL_CROP, FontImage.MATERIAL_TEXT_FIELDS, FontImage.MATERIAL_AUTO_AWESOME};
+
+    private final EditSession session;
+    private final ArtView view;
+    // The panel never takes more than a third of the screen, so the canvas stays the subject.
+<span class="fc" id="L85">    private final Container panel = new Container(new BorderLayout()) {</span>
+        @Override
+        protected Dimension calcPreferredSize() {
+<span class="nc" id="L88">            Dimension d = super.calcPreferredSize();</span>
+<span class="nc" id="L89">            d.setHeight(Math.min(d.getHeight(), Display.getInstance().getDisplayHeight() / 3));</span>
+<span class="nc" id="L90">            return d;</span>
+        }
+    };
+<span class="fc" id="L93">    private final Container tabs = new Container(new GridLayout(1, PANELS.length));</span>
+<span class="fc" id="L94">    private final Container south = new Container(BoxLayout.y());</span>
+<span class="fc" id="L95">    private final TextField prompt = new TextField(&quot;&quot;, &quot;Describe an edit&quot;, 20, TextField.ANY);</span>
+<span class="fc" id="L96">    private final Container promptRow = new Container(new BorderLayout());</span>
+<span class="fc" id="L97">    private final Slider scrubber = new Slider();</span>
+<span class="fc" id="L98">    private final Button undoButton = new Button(&quot;&quot;, &quot;MediaEditorTool&quot;);</span>
+<span class="fc" id="L99">    private final Button redoButton = new Button(&quot;&quot;, &quot;MediaEditorTool&quot;);</span>
+<span class="fc" id="L100">    private final Map&lt;String, Slider&gt; adjustSliders = new LinkedHashMap&lt;String, Slider&gt;();</span>
+    private EditAgent agent;
+<span class="fc" id="L102">    private int current = -1;</span>
+    private boolean busy;
+
+    /// Creates an editor for `session`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `session`: what to edit
+    public MediaEditor(EditSession session) {
+<span class="fc" id="L111">        super(new BorderLayout());</span>
+<span class="fc" id="L112">        setUIID(&quot;MediaEditor&quot;);</span>
+<span class="fc" id="L113">        this.session = session;</span>
+<span class="fc" id="L114">        view = new ArtView(session.getModel());</span>
+
+<span class="fc" id="L116">        Container top = new Container(new BorderLayout());</span>
+<span class="fc" id="L117">        top.setUIID(&quot;MediaEditorBar&quot;);</span>
+<span class="fc" id="L118">        FontImage.setMaterialIcon(undoButton, FontImage.MATERIAL_UNDO);</span>
+<span class="fc" id="L119">        FontImage.setMaterialIcon(redoButton, FontImage.MATERIAL_REDO);</span>
+<span class="fc" id="L120">        undoButton.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                // A running request is one undo group; undoing into it would split it.
+<span class="nc bnc" id="L124" title="All 2 branches missed.">                if (!getModel().isGroupOpen()) {</span>
+<span class="nc" id="L125">                    getModel().undo();</span>
+                }
+<span class="nc" id="L127">            }</span>
+        });
+<span class="fc" id="L129">        redoButton.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc bnc" id="L132" title="All 2 branches missed.">                if (!getModel().isGroupOpen()) {</span>
+<span class="nc" id="L133">                    getModel().redo();</span>
+                }
+<span class="nc" id="L135">            }</span>
+        });
+<span class="fc" id="L137">        Button fit = new Button(&quot;&quot;, &quot;MediaEditorTool&quot;);</span>
+<span class="fc" id="L138">        FontImage.setMaterialIcon(fit, FontImage.MATERIAL_ZOOM_OUT_MAP);</span>
+<span class="fc" id="L139">        fit.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L142">                view.fit();</span>
+<span class="nc" id="L143">            }</span>
+        });
+<span class="fc" id="L145">        top.add(BorderLayout.WEST, FlowLayout.encloseIn(undoButton, redoButton));</span>
+<span class="fc" id="L146">        top.add(BorderLayout.EAST, fit);</span>
+
+<span class="fc" id="L148">        panel.setUIID(&quot;MediaEditorPanel&quot;);</span>
+<span class="fc" id="L149">        tabs.setUIID(&quot;MediaEditorBar&quot;);</span>
+<span class="fc bfc" id="L150" title="All 2 branches covered.">        for (int i = 0; i &lt; PANELS.length; i++) {</span>
+<span class="fc" id="L151">            final int index = i;</span>
+<span class="fc" id="L152">            Button b = new Button(PANELS[i], &quot;MediaEditorTool&quot;);</span>
+<span class="fc" id="L153">            FontImage.setMaterialIcon(b, PANEL_ICONS[i]);</span>
+<span class="fc" id="L154">            b.setTextPosition(BOTTOM);</span>
+<span class="fc" id="L155">            b.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L158">                    showPanel(index);</span>
+<span class="nc" id="L159">                }</span>
+            });
+<span class="fc" id="L161">            tabs.add(b);</span>
+        }
+
+<span class="fc" id="L164">        prompt.setUIID(&quot;MediaEditorPrompt&quot;);</span>
+<span class="fc" id="L165">        Button send = new Button(&quot;&quot;, &quot;MediaEditorTool&quot;);</span>
+<span class="fc" id="L166">        FontImage.setMaterialIcon(send, FontImage.MATERIAL_SEND);</span>
+<span class="fc" id="L167">        ActionListener submit = new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L170">                submitPrompt();</span>
+<span class="nc" id="L171">            }</span>
+        };
+<span class="fc" id="L173">        send.addActionListener(submit);</span>
+<span class="fc" id="L174">        prompt.addActionListener(submit);</span>
+<span class="fc" id="L175">        promptRow.add(BorderLayout.CENTER, prompt).add(BorderLayout.EAST, send);</span>
+<span class="fc" id="L176">        promptRow.setVisible(false);</span>
+<span class="fc" id="L177">        promptRow.setHidden(true);</span>
+
+<span class="fc" id="L179">        scrubber.setEditable(true);</span>
+<span class="fc" id="L180">        scrubber.setMinValue(0);</span>
+<span class="fc" id="L181">        scrubber.setUIID(&quot;Slider&quot;);</span>
+<span class="fc" id="L182">        scrubber.addDataChangedListener(new com.codename1.ui.events.DataChangedListener() {</span>
+            @Override
+            public void dataChanged(int type, int index) {
+<span class="nc" id="L185">                seek(scrubber.getProgress());</span>
+<span class="nc" id="L186">            }</span>
+        });
+
+<span class="fc" id="L189">        south.add(scrubber).add(panel).add(tabs).add(promptRow);</span>
+<span class="fc" id="L190">        add(BorderLayout.NORTH, top);</span>
+<span class="fc" id="L191">        add(BorderLayout.CENTER, view);</span>
+<span class="fc" id="L192">        add(BorderLayout.SOUTH, south);</span>
+<span class="fc" id="L193">        updateTimeline();</span>
+<span class="fc" id="L194">        showPanel(0);</span>
+<span class="fc" id="L195">        updateUndo();</span>
+<span class="fc" id="L196">    }</span>
+
+    /// The session being edited.
+    public EditSession getSession() {
+<span class="nc" id="L200">        return session;</span>
+    }
+
+    /// The canvas.
+    public ArtView getView() {
+<span class="nc" id="L205">        return view;</span>
+    }
+
+    private ArtModel getModel() {
+<span class="fc" id="L209">        return session.getModel();</span>
+    }
+
+    /// Sets the agent behind the prompt bar; null hides the bar.
+    ///
+    /// #### Parameters
+    ///
+    /// - `agent`: for example `EditAgent.create(LlmClient.system())`
+    public void setAgent(EditAgent agent) {
+<span class="nc" id="L218">        this.agent = agent;</span>
+<span class="nc bnc" id="L219" title="All 2 branches missed.">        promptRow.setVisible(agent != null);</span>
+<span class="nc bnc" id="L220" title="All 2 branches missed.">        promptRow.setHidden(agent == null);</span>
+<span class="nc" id="L221">        revalidateLater();</span>
+<span class="nc" id="L222">    }</span>
+
+    /// The agent behind the prompt bar, or null.
+    public EditAgent getAgent() {
+<span class="nc" id="L226">        return agent;</span>
+    }
+
+    /// Hands `text` to the agent, as the prompt bar does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the request
+    ///
+    /// #### Returns
+    ///
+    /// the result of the edit
+    public AsyncResource&lt;EditResult&gt; runPrompt(String text) {
+<span class="nc bnc" id="L239" title="All 2 branches missed.">        if (agent == null) {</span>
+<span class="nc" id="L240">            throw new IllegalStateException(&quot;No agent is set&quot;);</span>
+        }
+<span class="nc" id="L242">        busy = true;</span>
+<span class="nc" id="L243">        updateUndo();</span>
+<span class="nc" id="L244">        prompt.setEnabled(false);</span>
+<span class="nc" id="L245">        AsyncResource&lt;EditResult&gt; r = agent.edit(session, text);</span>
+<span class="nc" id="L246">        r.ready(new SuccessCallback&lt;EditResult&gt;() {</span>
+            @Override
+            public void onSucess(EditResult res) {
+<span class="nc" id="L249">                done();</span>
+<span class="nc" id="L250">            }</span>
+<span class="nc" id="L251">        }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable t) {
+<span class="nc" id="L254">                Log.e(t);</span>
+<span class="nc" id="L255">                done();</span>
+<span class="nc" id="L256">            }</span>
+        });
+<span class="nc" id="L258">        return r;</span>
+    }
+
+    private void done() {
+<span class="nc" id="L262">        busy = false;</span>
+<span class="nc" id="L263">        updateUndo();</span>
+<span class="nc" id="L264">        prompt.setEnabled(true);</span>
+<span class="nc" id="L265">        refreshPanel();</span>
+<span class="nc" id="L266">    }</span>
+
+    private void submitPrompt() {
+<span class="nc" id="L269">        String text = prompt.getText();</span>
+<span class="nc bnc" id="L270" title="All 6 branches missed.">        if (busy || text == null || text.trim().length() == 0) {</span>
+<span class="nc" id="L271">            return;</span>
+        }
+<span class="nc" id="L273">        prompt.setText(&quot;&quot;);</span>
+<span class="nc" id="L274">        runPrompt(text.trim());</span>
+<span class="nc" id="L275">    }</span>
+
+    /// Runs an operation, as the panels do.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the operation
+    /// - `args`: its arguments, as name and value pairs
+    public AsyncResource&lt;String&gt; run(String name, Object... args) {
+<span class="fc" id="L284">        Map&lt;String, Object&gt; m = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc bfc" id="L285" title="All 2 branches covered.">        for (int i = 0; i + 1 &lt; args.length; i += 2) {</span>
+<span class="fc" id="L286">            m.put(String.valueOf(args[i]), args[i + 1]);</span>
+        }
+<span class="fc" id="L288">        AsyncResource&lt;String&gt; r = session.execute(name, new EditArguments(m));</span>
+<span class="fc" id="L289">        r.except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable t) {
+<span class="nc" id="L292">                Log.p(&quot;MediaEditor: &quot; + name + &quot; failed: &quot; + EditSession.message(t));</span>
+<span class="nc" id="L293">            }</span>
+        });
+<span class="fc" id="L295">        return r;</span>
+    }
+
+    /// Shows one of the panels: 0 adjust, 1 filters, 2 crop, 3 text, 4 AI.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the panel
+    public void showPanel(int index) {
+<span class="fc" id="L304">        current = index;</span>
+<span class="fc bfc" id="L305" title="All 2 branches covered.">        for (int i = 0; i &lt; tabs.getComponentCount(); i++) {</span>
+<span class="fc bfc" id="L306" title="All 2 branches covered.">            tabs.getComponentAt(i).setUIID(i == index ? &quot;MediaEditorToolSelected&quot; : &quot;MediaEditorTool&quot;);</span>
+        }
+<span class="fc" id="L308">        refreshPanel();</span>
+<span class="fc" id="L309">    }</span>
+
+    private void refreshPanel() {
+<span class="fc" id="L312">        panel.removeAll();</span>
+        Container c;
+<span class="fc bfc" id="L314" title="All 5 branches covered.">        switch (current) {</span>
+            case 1:
+<span class="fc" id="L316">                c = filtersPanel();</span>
+<span class="fc" id="L317">                break;</span>
+            case 2:
+<span class="fc" id="L319">                c = cropPanel();</span>
+<span class="fc" id="L320">                break;</span>
+            case 3:
+<span class="fc" id="L322">                c = textPanel();</span>
+<span class="fc" id="L323">                break;</span>
+            case 4:
+<span class="fc" id="L325">                c = aiPanel();</span>
+<span class="fc" id="L326">                break;</span>
+            default:
+<span class="fc" id="L328">                c = adjustPanel();</span>
+        }
+<span class="fc" id="L330">        panel.add(BorderLayout.CENTER, c);</span>
+<span class="fc" id="L331">        revalidateLater();</span>
+<span class="fc" id="L332">    }</span>
+
+    private Container adjustPanel() {
+<span class="fc" id="L335">        Container c = new Container(BoxLayout.y());</span>
+<span class="fc" id="L336">        List&lt;Label&gt; labels = new ArrayList&lt;Label&gt;();</span>
+<span class="fc" id="L337">        c.setScrollableY(true);</span>
+<span class="fc" id="L338">        adjustSliders.clear();</span>
+<span class="fc bfc" id="L339" title="All 2 branches covered.">        for (int i = 0; i &lt; EditOperations.ADJUSTMENTS.length; i++) {</span>
+<span class="fc" id="L340">            final String key = EditOperations.ADJUSTMENTS[i];</span>
+<span class="fc bfc" id="L341" title="All 4 branches covered.">            if (&quot;gamma&quot;.equals(key) || &quot;lightness&quot;.equals(key)) {</span>
+<span class="fc" id="L342">                continue;</span>
+            }
+<span class="fc" id="L344">            final Slider s = new Slider();</span>
+<span class="fc" id="L345">            s.setEditable(true);</span>
+<span class="fc" id="L346">            boolean hue = &quot;hue&quot;.equals(key);</span>
+<span class="fc bfc" id="L347" title="All 2 branches covered.">            s.setMinValue(hue ? -180 : -100);</span>
+<span class="fc bfc" id="L348" title="All 2 branches covered.">            s.setMaxValue(hue ? 180 : 100);</span>
+<span class="fc" id="L349">            s.setProgress(0);</span>
+<span class="fc" id="L350">            s.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc bnc" id="L353" title="All 2 branches missed.">                    double v = &quot;hue&quot;.equals(key) ? s.getProgress() : s.getProgress() / 100.0;</span>
+<span class="nc bnc" id="L354" title="All 2 branches missed.">                    if (&quot;exposure&quot;.equals(key)) {</span>
+<span class="nc" id="L355">                        v *= 2;</span>
+                    }
+<span class="nc" id="L357">                    run(&quot;adjust&quot;, key, Double.valueOf(v));</span>
+<span class="nc" id="L358">                }</span>
+            });
+<span class="fc" id="L360">            adjustSliders.put(key, s);</span>
+<span class="fc" id="L361">            Label l = new Label(capitalize(key), &quot;MediaEditorLabel&quot;);</span>
+<span class="fc" id="L362">            labels.add(l);</span>
+<span class="fc" id="L363">            c.add(BorderLayout.centerEastWest(s, null, l));</span>
+        }
+<span class="fc" id="L365">        int w = 0;</span>
+<span class="fc bfc" id="L366" title="All 2 branches covered.">        for (Label l : labels) {</span>
+<span class="fc" id="L367">            w = Math.max(w, l.getPreferredW());</span>
+<span class="fc" id="L368">        }</span>
+<span class="fc bfc" id="L369" title="All 2 branches covered.">        for (Label l : labels) {</span>
+<span class="fc" id="L370">            l.setPreferredW(w);</span>
+<span class="fc" id="L371">        }</span>
+<span class="fc" id="L372">        return c;</span>
+    }
+
+    private Container filtersPanel() {
+<span class="fc" id="L376">        Container c = new Container(BoxLayout.x());</span>
+<span class="fc" id="L377">        c.setScrollableX(true);</span>
+<span class="fc" id="L378">        int thumb = Display.getInstance().convertToPixels(14);</span>
+<span class="fc bfc" id="L379" title="All 2 branches covered.">        for (int i = 0; i &lt; EditOperations.FILTERS.length; i++) {</span>
+<span class="fc" id="L380">            final String name = EditOperations.FILTERS[i];</span>
+<span class="fc" id="L381">            Button b = new Button(capitalize(name), &quot;MediaEditorTool&quot;);</span>
+<span class="fc" id="L382">            b.setTextPosition(BOTTOM);</span>
+<span class="fc" id="L383">            Image icon = filterPreview(name, thumb);</span>
+<span class="pc bpc" id="L384" title="1 of 2 branches missed.">            if (icon != null) {</span>
+<span class="fc" id="L385">                b.setIcon(icon);</span>
+            }
+<span class="fc" id="L387">            b.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L390">                    run(&quot;filter&quot;, &quot;name&quot;, name);</span>
+<span class="nc" id="L391">                }</span>
+            });
+<span class="fc" id="L393">            c.add(b);</span>
+        }
+<span class="fc" id="L395">        return c;</span>
+    }
+
+    /// A small render of the document with a filter applied, or null when it cannot be made.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: one of `EditOperations.getFilterNames()`
+    /// - `size`: the longest side, in pixels
+    public Image filterPreview(String name, int size) {
+<span class="fc" id="L405">        ArtDocument doc = session.getDocument();</span>
+<span class="pc bpc" id="L406" title="2 of 4 branches missed.">        if (doc.getWidth() &lt;= 0 || doc.getHeight() &lt;= 0) {</span>
+<span class="nc" id="L407">            return null;</span>
+        }
+<span class="fc" id="L409">        EditSession copy = new EditSession(doc.copy());</span>
+<span class="fc" id="L410">        copy.execute(&quot;filter&quot;, new EditArguments(singleton(&quot;name&quot;, name)));</span>
+<span class="fc" id="L411">        double scale = size / Math.max(doc.getWidth(), doc.getHeight());</span>
+<span class="fc" id="L412">        return ArtRenderer.toImage(copy.getDocument(), scale);</span>
+    }
+
+    private Container cropPanel() {
+<span class="fc" id="L416">        Container c = new Container(BoxLayout.x());</span>
+<span class="fc" id="L417">        c.setScrollableX(true);</span>
+<span class="fc" id="L418">        String[] labels = {&quot;1:1&quot;, &quot;4:5&quot;, &quot;3:4&quot;, &quot;16:9&quot;, &quot;9:16&quot;};</span>
+<span class="fc" id="L419">        final double[] ratios = {1, 4 / 5.0, 3 / 4.0, 16 / 9.0, 9 / 16.0};</span>
+<span class="fc bfc" id="L420" title="All 2 branches covered.">        for (int i = 0; i &lt; labels.length; i++) {</span>
+<span class="fc" id="L421">            final double ratio = ratios[i];</span>
+<span class="fc" id="L422">            Button b = new Button(labels[i], &quot;MediaEditorTool&quot;);</span>
+<span class="fc" id="L423">            FontImage.setMaterialIcon(b, FontImage.MATERIAL_CROP);</span>
+<span class="fc" id="L424">            b.setTextPosition(BOTTOM);</span>
+<span class="fc" id="L425">            b.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L428">                    cropToRatio(ratio);</span>
+<span class="nc" id="L429">                }</span>
+            });
+<span class="fc" id="L431">            c.add(b);</span>
+        }
+<span class="fc" id="L433">        c.add(toolButton(&quot;Rotate&quot;, FontImage.MATERIAL_ROTATE_RIGHT, &quot;rotate_canvas&quot;, &quot;degrees&quot;, Integer.valueOf(90)));</span>
+<span class="fc" id="L434">        c.add(toolButton(&quot;Flip&quot;, FontImage.MATERIAL_FLIP, &quot;flip&quot;, &quot;direction&quot;, &quot;horizontal&quot;));</span>
+<span class="fc" id="L435">        c.add(toolButton(&quot;Flip V&quot;, FontImage.MATERIAL_FLIP, &quot;flip&quot;, &quot;direction&quot;, &quot;vertical&quot;));</span>
+<span class="fc" id="L436">        return c;</span>
+    }
+
+    /// Crops the canvas to the largest centered rectangle of the given aspect ratio.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ratio`: width divided by height
+    public void cropToRatio(double ratio) {
+<span class="fc" id="L445">        ArtDocument doc = session.getDocument();</span>
+<span class="fc" id="L446">        double w = doc.getWidth();</span>
+<span class="fc" id="L447">        double h = doc.getHeight();</span>
+<span class="fc" id="L448">        double cw = w;</span>
+<span class="fc" id="L449">        double ch = w / ratio;</span>
+<span class="pc bpc" id="L450" title="1 of 2 branches missed.">        if (ch &gt; h) {</span>
+<span class="fc" id="L451">            ch = h;</span>
+<span class="fc" id="L452">            cw = h * ratio;</span>
+        }
+<span class="fc" id="L454">        run(&quot;crop&quot;, &quot;x&quot;, Double.valueOf((w - cw) / 2), &quot;y&quot;, Double.valueOf((h - ch) / 2),</span>
+<span class="fc" id="L455">                &quot;width&quot;, Double.valueOf(cw), &quot;height&quot;, Double.valueOf(ch));</span>
+<span class="fc" id="L456">    }</span>
+
+    private Button toolButton(String label, char icon, final String op, final String key, final Object value) {
+<span class="fc" id="L459">        Button b = new Button(label, &quot;MediaEditorTool&quot;);</span>
+<span class="fc" id="L460">        FontImage.setMaterialIcon(b, icon);</span>
+<span class="fc" id="L461">        b.setTextPosition(BOTTOM);</span>
+<span class="fc" id="L462">        b.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L465">                run(op, key, value);</span>
+<span class="nc" id="L466">            }</span>
+        });
+<span class="fc" id="L468">        return b;</span>
+    }
+
+    private Container textPanel() {
+<span class="fc" id="L472">        final TextField text = new TextField(&quot;&quot;, &quot;Text&quot;, 20, TextField.ANY);</span>
+<span class="fc" id="L473">        Button add = new Button(&quot;Add&quot;, &quot;MediaEditorTool&quot;);</span>
+<span class="fc" id="L474">        FontImage.setMaterialIcon(add, FontImage.MATERIAL_ADD);</span>
+<span class="fc" id="L475">        add.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L478">                String t = text.getText();</span>
+<span class="nc bnc" id="L479" title="All 4 branches missed.">                if (t == null || t.length() == 0) {</span>
+<span class="nc" id="L480">                    return;</span>
+                }
+<span class="nc" id="L482">                ArtDocument doc = session.getDocument();</span>
+<span class="nc" id="L483">                double size = Math.max(12, doc.getHeight() / 12);</span>
+<span class="nc" id="L484">                run(&quot;add_text&quot;, &quot;text&quot;, t, &quot;x&quot;, Double.valueOf(doc.getWidth() * 0.08),</span>
+<span class="nc" id="L485">                        &quot;y&quot;, Double.valueOf(doc.getHeight() * 0.8 - size), &quot;size&quot;, Double.valueOf(size),</span>
+                        &quot;color&quot;, &quot;#ffffff&quot;, &quot;shadow&quot;, Boolean.TRUE);
+<span class="nc" id="L487">                text.setText(&quot;&quot;);</span>
+<span class="nc" id="L488">            }</span>
+        });
+<span class="fc" id="L490">        return BorderLayout.centerEastWest(text, add, null);</span>
+    }
+
+    private Container aiPanel() {
+<span class="fc" id="L494">        Container c = new Container(BoxLayout.x());</span>
+<span class="fc" id="L495">        c.setScrollableX(true);</span>
+<span class="fc" id="L496">        Button cut = new Button(&quot;Remove background&quot;, &quot;MediaEditorTool&quot;);</span>
+<span class="fc" id="L497">        FontImage.setMaterialIcon(cut, FontImage.MATERIAL_CONTENT_CUT);</span>
+<span class="fc" id="L498">        cut.setTextPosition(BOTTOM);</span>
+<span class="fc" id="L499">        cut.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L502">                ArtNode target = imageLayer();</span>
+<span class="nc bnc" id="L503" title="All 2 branches missed.">                if (target != null) {</span>
+<span class="nc" id="L504">                    run(&quot;remove_background&quot;, &quot;id&quot;, target.getId());</span>
+                }
+<span class="nc" id="L506">            }</span>
+        });
+<span class="fc" id="L508">        c.add(cut);</span>
+<span class="fc" id="L509">        String[] looks = {&quot;Auto enhance&quot;, &quot;Make it pop&quot;, &quot;Film look&quot;};</span>
+<span class="fc" id="L510">        final String[] prompts = {&quot;Improve exposure, contrast and color naturally&quot;,</span>
+            &quot;Make the colors vivid and the image punchy&quot;, &quot;Give it a warm, faded analog film look&quot;};
+<span class="fc bfc" id="L512" title="All 2 branches covered.">        for (int i = 0; i &lt; looks.length; i++) {</span>
+<span class="fc" id="L513">            final String p = prompts[i];</span>
+<span class="fc" id="L514">            Button b = new Button(looks[i], &quot;MediaEditorTool&quot;);</span>
+<span class="fc" id="L515">            FontImage.setMaterialIcon(b, FontImage.MATERIAL_AUTO_AWESOME);</span>
+<span class="fc" id="L516">            b.setTextPosition(BOTTOM);</span>
+<span class="pc bpc" id="L517" title="1 of 2 branches missed.">            b.setEnabled(agent != null);</span>
+<span class="fc" id="L518">            b.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc bnc" id="L521" title="All 4 branches missed.">                    if (agent != null &amp;&amp; !busy) {</span>
+<span class="nc" id="L522">                        runPrompt(p);</span>
+                    }
+<span class="nc" id="L524">                }</span>
+            });
+<span class="fc" id="L526">            c.add(b);</span>
+        }
+<span class="fc" id="L528">        return c;</span>
+    }
+
+    /// The selected image layer, else the topmost image layer, or null.
+    public ArtNode imageLayer() {
+<span class="fc" id="L533">        ArtNode sel = getModel().getSelected();</span>
+<span class="pc bpc" id="L534" title="1 of 2 branches missed.">        if (sel instanceof RasterNode) {</span>
+<span class="nc" id="L535">            return sel;</span>
+        }
+<span class="fc" id="L537">        List&lt;ArtNode&gt; kids = session.getDocument().getRoot().getChildren();</span>
+<span class="pc bpc" id="L538" title="1 of 2 branches missed.">        for (int i = kids.size() - 1; i &gt;= 0; i--) {</span>
+<span class="pc bpc" id="L539" title="1 of 2 branches missed.">            if (kids.get(i) instanceof RasterNode) {</span>
+<span class="fc" id="L540">                return kids.get(i);</span>
+            }
+        }
+<span class="nc" id="L543">        return null;</span>
+    }
+
+    private void updateTimeline() {
+<span class="fc" id="L547">        long d = VideoClips.duration(session.getDocument());</span>
+<span class="pc bpc" id="L548" title="1 of 2 branches missed.">        boolean video = d &gt; 0;</span>
+<span class="fc" id="L549">        scrubber.setVisible(video);</span>
+<span class="pc bpc" id="L550" title="1 of 2 branches missed.">        scrubber.setHidden(!video);</span>
+<span class="pc bpc" id="L551" title="1 of 2 branches missed.">        if (video) {</span>
+<span class="nc" id="L552">            scrubber.setMaxValue((int) Math.min(Integer.MAX_VALUE, d));</span>
+        }
+<span class="fc" id="L554">    }</span>
+
+    /// Shows the document at a timeline position.
+    ///
+    /// #### Parameters
+    ///
+    /// - `millis`: the position
+    public void seek(long millis) {
+        try {
+<span class="nc" id="L563">            VideoExporter.seek(session.getDocument(), millis);</span>
+<span class="nc" id="L564">            view.invalidateCache();</span>
+<span class="nc" id="L565">            view.repaint();</span>
+<span class="nc" id="L566">        } catch (IOException e) {</span>
+<span class="nc" id="L567">            Log.e(e);</span>
+<span class="nc" id="L568">        }</span>
+<span class="nc" id="L569">    }</span>
+
+    private void updateUndo() {
+<span class="pc bpc" id="L572" title="2 of 4 branches missed.">        undoButton.setEnabled(!busy &amp;&amp; getModel().canUndo());</span>
+<span class="pc bpc" id="L573" title="2 of 4 branches missed.">        redoButton.setEnabled(!busy &amp;&amp; getModel().canRedo());</span>
+<span class="fc" id="L574">    }</span>
+
+    @Override
+    protected void initComponent() {
+<span class="nc" id="L578">        super.initComponent();</span>
+<span class="nc" id="L579">        getModel().addArtListener(this);</span>
+<span class="nc" id="L580">    }</span>
+
+    @Override
+    protected void deinitialize() {
+<span class="nc" id="L584">        getModel().removeArtListener(this);</span>
+<span class="nc" id="L585">        super.deinitialize();</span>
+<span class="nc" id="L586">    }</span>
+
+    @Override
+    public void artChanged(ArtModel model, boolean contentChanged) {
+<span class="nc" id="L590">        updateUndo();</span>
+<span class="nc bnc" id="L591" title="All 2 branches missed.">        if (contentChanged) {</span>
+<span class="nc" id="L592">            updateTimeline();</span>
+<span class="nc bnc" id="L593" title="All 4 branches missed.">            if (current == 1 &amp;&amp; !busy) {</span>
+<span class="nc" id="L594">                refreshPanel();</span>
+            }
+        }
+<span class="nc" id="L597">    }</span>
+
+    private static Map&lt;String, Object&gt; singleton(String k, Object v) {
+<span class="fc" id="L600">        Map&lt;String, Object&gt; m = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L601">        m.put(k, v);</span>
+<span class="fc" id="L602">        return m;</span>
+    }
+
+    private static String capitalize(String s) {
+<span class="pc bpc" id="L606" title="1 of 2 branches missed.">        return s.length() == 0 ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);</span>
+    }
+
+    /// The names of the panels, for tests and custom tab bars.
+    public static List&lt;String&gt; getPanelNames() {
+<span class="fc" id="L611">        List&lt;String&gt; l = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L612" title="All 2 branches covered.">        for (String p : PANELS) {</span>
+<span class="fc" id="L613">            l.add(p);</span>
+        }
+<span class="fc" id="L615">        return l;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

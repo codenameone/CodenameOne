@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Json.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">Json.java</span></div><h1>Json.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import java.util.List;
+import java.util.Map;
+
+/// Typed reads of parsed JSON values, checked with `instanceof`.
+final class Json {
+    private Json() {
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    static Map&lt;String, Object&gt; obj(Object m, String k) {
+<span class="fc bfc" id="L35" title="All 2 branches covered.">        Object o = m instanceof Map ? ((Map&lt;String, Object&gt;) m).get(k) : null;</span>
+<span class="fc bfc" id="L36" title="All 2 branches covered.">        return o instanceof Map ? (Map&lt;String, Object&gt;) o : null;</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    static Map&lt;String, Object&gt; asObj(Object o) {
+<span class="pc bpc" id="L41" title="1 of 2 branches missed.">        return o instanceof Map ? (Map&lt;String, Object&gt;) o : null;</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    static List&lt;Object&gt; list(Object m, String k) {
+<span class="fc bfc" id="L46" title="All 2 branches covered.">        Object o = m instanceof Map ? ((Map&lt;String, Object&gt;) m).get(k) : null;</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">        return o instanceof List ? (List&lt;Object&gt;) o : null;</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    static double num(Object m, String k, double def) {
+<span class="pc bpc" id="L52" title="1 of 2 branches missed.">        Object o = m instanceof Map ? ((Map&lt;String, Object&gt;) m).get(k) : null;</span>
+<span class="fc bfc" id="L53" title="All 2 branches covered.">        if (o instanceof Number) {</span>
+<span class="fc" id="L54">            return ((Number) o).doubleValue();</span>
+        }
+<span class="pc bpc" id="L56" title="1 of 2 branches missed.">        if (o instanceof Boolean) {</span>
+<span class="nc bnc" id="L57" title="All 2 branches missed.">            return ((Boolean) o).booleanValue() ? 1 : 0;</span>
+        }
+<span class="pc bpc" id="L59" title="1 of 2 branches missed.">        if (o instanceof String) {</span>
+            try {
+<span class="nc" id="L61">                return Double.parseDouble((String) o);</span>
+<span class="nc" id="L62">            } catch (NumberFormatException e) {</span>
+<span class="nc" id="L63">                return def;</span>
+            }
+        }
+<span class="fc" id="L66">        return def;</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    static boolean bool(Object m, String k, boolean def) {
+<span class="pc bpc" id="L71" title="1 of 2 branches missed.">        Object o = m instanceof Map ? ((Map&lt;String, Object&gt;) m).get(k) : null;</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">        if (o instanceof Boolean) {</span>
+<span class="fc" id="L73">            return ((Boolean) o).booleanValue();</span>
+        }
+<span class="pc bpc" id="L75" title="1 of 2 branches missed.">        if (o instanceof Number) {</span>
+<span class="nc bnc" id="L76" title="All 2 branches missed.">            return ((Number) o).doubleValue() != 0;</span>
+        }
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        if (o instanceof String) {</span>
+<span class="fc" id="L79">            return &quot;true&quot;.equals(o);</span>
+        }
+<span class="fc" id="L81">        return def;</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    static String str(Object m, String k) {
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">        Object o = m instanceof Map ? ((Map&lt;String, Object&gt;) m).get(k) : null;</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">        return o instanceof String ? (String) o : null;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

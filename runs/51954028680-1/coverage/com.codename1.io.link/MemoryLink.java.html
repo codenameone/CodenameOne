@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MemoryLink.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.io.link</a> &gt; <span class="el_source">MemoryLink.java</span></div><h1>MemoryLink.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.io.link;
+
+import java.io.IOException;
+import java.util.concurrent.atomic.AtomicReference;
+
+/// Two links joined back to back in memory: what one writes the other reads.
+/// For tests and for a simulated device a driver can talk to without
+/// hardware.
+///
+/// ```java
+/// MemoryLink[] pair = MemoryLink.pair();
+/// ByteLink tillSide = pair[0];
+/// ByteLink deviceSide = pair[1]; // answer from a test thread
+/// ```
+public final class MemoryLink extends ByteLink {
+    private final Pipe incoming;
+    private final Pipe outgoing;
+    private boolean closed;
+
+<span class="fc" id="L42">    private MemoryLink(Pipe incoming, Pipe outgoing) {</span>
+<span class="fc" id="L43">        this.incoming = incoming;</span>
+<span class="fc" id="L44">        this.outgoing = outgoing;</span>
+<span class="fc" id="L45">    }</span>
+
+    /// Two connected links.
+    ///
+    /// #### Returns
+    ///
+    /// the two ends; either may be the device's
+    public static MemoryLink[] pair() {
+<span class="fc" id="L53">        Pipe a = new Pipe();</span>
+<span class="fc" id="L54">        Pipe b = new Pipe();</span>
+<span class="fc" id="L55">        return new MemoryLink[] {new MemoryLink(a, b), new MemoryLink(b, a)};</span>
+    }
+
+    @Override
+    public void open() {
+        // Always connected.
+<span class="fc" id="L61">    }</span>
+
+    @Override
+    public boolean isOpen() {
+<span class="nc bnc" id="L65" title="All 2 branches missed.">        return !closed;</span>
+    }
+
+    @Override
+    public void write(byte[] data, int offset, int length) throws IOException {
+<span class="pc bpc" id="L70" title="2 of 4 branches missed.">        if (closed || outgoing.isClosed()) {</span>
+<span class="nc" id="L71">            throw new IOException(&quot;The link is closed&quot;);</span>
+        }
+<span class="fc" id="L73">        byte[] copy = new byte[length];</span>
+<span class="fc" id="L74">        System.arraycopy(data, offset, copy, 0, length);</span>
+<span class="fc" id="L75">        outgoing.append(copy);</span>
+<span class="fc" id="L76">    }</span>
+
+    @Override
+    public int read(byte[] buffer, int offset, int length, int timeout) throws IOException {
+<span class="fc" id="L80">        long end = System.currentTimeMillis() + timeout;</span>
+        while (true) {
+<span class="pc bpc" id="L82" title="1 of 2 branches missed.">            if (closed) {</span>
+<span class="nc" id="L83">                throw new IOException(&quot;The link is closed&quot;);</span>
+            }
+<span class="fc" id="L85">            int n = incoming.take(buffer, offset, length);</span>
+<span class="fc bfc" id="L86" title="All 2 branches covered.">            if (n &gt; 0) {</span>
+<span class="fc" id="L87">                return n;</span>
+            }
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">            if (incoming.isClosed()) {</span>
+<span class="nc" id="L90">                throw new IOException(&quot;The other end closed the link&quot;);</span>
+            }
+<span class="fc bfc" id="L92" title="All 2 branches covered.">            if (System.currentTimeMillis() &gt;= end) {</span>
+<span class="fc" id="L93">                return 0;</span>
+            }
+<span class="fc" id="L95">            pause(2);</span>
+<span class="fc" id="L96">        }</span>
+    }
+
+    @Override
+    public void close() {
+<span class="fc" id="L101">        closed = true;</span>
+<span class="fc" id="L102">        outgoing.close();</span>
+<span class="fc" id="L103">        incoming.close();</span>
+<span class="fc" id="L104">    }</span>
+
+    /// One direction: an immutable byte array swapped atomically, so the
+    /// writer's thread and the reader's need no lock.
+<span class="fc" id="L108">    private static final class Pipe {</span>
+<span class="fc" id="L109">        private final AtomicReference&lt;byte[]&gt; data = new AtomicReference&lt;byte[]&gt;(new byte[0]);</span>
+<span class="fc" id="L110">        private final AtomicReference&lt;Boolean&gt; closed = new AtomicReference&lt;Boolean&gt;(Boolean.FALSE);</span>
+
+        void append(byte[] more) {
+            while (true) {
+<span class="fc" id="L114">                byte[] cur = data.get();</span>
+<span class="fc" id="L115">                byte[] next = new byte[cur.length + more.length];</span>
+<span class="fc" id="L116">                System.arraycopy(cur, 0, next, 0, cur.length);</span>
+<span class="fc" id="L117">                System.arraycopy(more, 0, next, cur.length, more.length);</span>
+<span class="pc bpc" id="L118" title="1 of 2 branches missed.">                if (data.compareAndSet(cur, next)) {</span>
+<span class="fc" id="L119">                    return;</span>
+                }
+<span class="nc" id="L121">            }</span>
+        }
+
+        int take(byte[] buffer, int offset, int length) {
+            while (true) {
+<span class="fc" id="L126">                byte[] cur = data.get();</span>
+<span class="fc bfc" id="L127" title="All 2 branches covered.">                if (cur.length == 0) {</span>
+<span class="fc" id="L128">                    return 0;</span>
+                }
+<span class="fc" id="L130">                int n = Math.min(length, cur.length);</span>
+<span class="fc" id="L131">                byte[] rest = new byte[cur.length - n];</span>
+<span class="fc" id="L132">                System.arraycopy(cur, n, rest, 0, rest.length);</span>
+<span class="pc bpc" id="L133" title="1 of 2 branches missed.">                if (data.compareAndSet(cur, rest)) {</span>
+<span class="fc" id="L134">                    System.arraycopy(cur, 0, buffer, offset, n);</span>
+<span class="fc" id="L135">                    return n;</span>
+                }
+<span class="nc" id="L137">            }</span>
+        }
+
+        void close() {
+<span class="fc" id="L141">            closed.set(Boolean.TRUE);</span>
+<span class="fc" id="L142">        }</span>
+
+        boolean isClosed() {
+<span class="fc" id="L145">            return closed.get().booleanValue();</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,585 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LevelData.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">LevelData.java</span></div><h1>LevelData.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+import java.util.List;
+import java.util.Map;
+
+/// A platformer level as data, read from JSON and turned into a `PlatformWorld`.
+///
+/// The format is meant to be written by hand, by the level editor and by a
+/// language model alike. Positions and sizes are in tiles, speeds in pixels per
+/// tick, and every number may be a decimal (read exactly, see `LevelJson`):
+///
+/// ```json
+/// {
+///   &quot;name&quot;: &quot;First steps&quot;,
+///   &quot;tileSize&quot;: 16,
+///   &quot;tiles&quot;: [
+///     &quot;#..............#&quot;,
+///     &quot;#.........====.#&quot;,
+///     &quot;#.....H........#&quot;,
+///     &quot;#.....H..../####&quot;,
+///     &quot;################&quot;
+///   ],
+///   &quot;spawn&quot;: [1, 3],
+///   &quot;goal&quot;: [14, 2, 1, 1],
+///   &quot;platforms&quot;: [{&quot;path&quot;: [[3, 2], [8, 2]], &quot;w&quot;: 2, &quot;speed&quot;: 0.75, &quot;pause&quot;: 30}],
+///   &quot;abilities&quot;: [&quot;move&quot;, &quot;ladder&quot;, &quot;walljump&quot;, &quot;jump&quot;, &quot;crouch&quot;, &quot;dash&quot;],
+///   &quot;tuning&quot;: {&quot;maxJumps&quot;: 2, &quot;jumpSpeed&quot;: 4.6}
+/// }
+/// ```
+///
+/// `tiles` uses the actors listed on `Tile`. `abilities` lists the hero's
+/// abilities in processing order (names on `Abilities`); omitted, the hero gets
+/// move, ladder, walljump, jump, crouch and dash. `tuning` keys are listed on
+/// `applyTuning`. `health` gives the hero hit points (otherwise one hit kills) and
+/// `lives` limits retries (otherwise unlimited). `players` (default 1) makes that
+/// many heroes, `hero`, `hero2`, ..., side by side at the spawn, for a
+/// shared-screen game.
+///
+/// `entities` places everything else, each with `&quot;type&quot;` and `&quot;at&quot;: [col, row]`:
+/// `coin`, `gem`, `heart`, `life`, `key` and `powerup` (`name`: the key or the
+/// ability), `spring` (`power`), `checkpoint`, `door` (`key`, `h`), `gate`
+/// (`channel`, `w`, `h`, `inverted`), `lever` and `plate` (`channel`), `crumble`
+/// (`w`, `delay`, `respawn`), `crate` (a `PushBlock`) and `enemy` (`kind`, `brain`, `hp`, `damage`,
+/// `speed`, `range`, `stompable`, and `opens`: a channel its defeat turns on).
+/// Other types go to an `EntityFactory`.
+@com.codename1.impl.SharedWithBackend
+public final class LevelData {
+    private final Map&lt;String, Object&gt; json;
+    private final String name;
+    private final int tileSize;
+    private final String[] tiles;
+
+    /// Limits on a level, so that a published level's replay on the server has a
+    /// bounded cost and every size reaching the simulation is sane.
+    static final int MAX_TILE_SIZE = 256;
+    static final int MAX_ROWS = 512;
+    static final int MAX_COLUMNS = 4096;
+    static final int MAX_CELLS = 1 &lt;&lt; 20;
+    static final int MAX_PIXELS = 30000;
+    static final int MAX_ENTITIES = 2048;
+    static final int MAX_PLAYERS = 4;
+    static final int MAX_PLATFORMS = 256;
+    static final int MAX_PATH_POINTS = 64;
+    static final int MAX_TICKS_FIELD = 60 * 600;
+
+<span class="fc" id="L89">    private LevelData(Map&lt;String, Object&gt; json) {</span>
+<span class="fc" id="L90">        this.json = json;</span>
+<span class="fc" id="L91">        this.name = LevelJson.str(json, &quot;name&quot;, &quot;Untitled&quot;);</span>
+<span class="fc" id="L92">        this.tileSize = LevelJson.integer(json, &quot;tileSize&quot;, 16);</span>
+<span class="fc" id="L93">        List&lt;Object&gt; rows = LevelJson.list(json, &quot;tiles&quot;);</span>
+<span class="fc bfc" id="L94" title="All 2 branches covered.">        if (rows.isEmpty()) {</span>
+<span class="fc" id="L95">            throw new IllegalArgumentException(&quot;A level needs \&quot;tiles\&quot;&quot;);</span>
+        }
+<span class="fc" id="L97">        tiles = new String[rows.size()];</span>
+<span class="fc bfc" id="L98" title="All 2 branches covered.">        for (int i = 0; i &lt; tiles.length; i++) {</span>
+<span class="fc" id="L99">            Object r = rows.get(i);</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">            if (!(r instanceof String)) {</span>
+<span class="fc" id="L101">                throw new IllegalArgumentException(&quot;tiles[&quot; + i + &quot;] is not a string&quot;);</span>
+            }
+<span class="fc" id="L103">            tiles[i] = (String) r;</span>
+        }
+<span class="fc" id="L105">        validate();</span>
+<span class="fc" id="L106">    }</span>
+
+    private void validate() {
+<span class="fc bfc" id="L109" title="All 4 branches covered.">        if (tileSize &lt; 4 || tileSize &gt; MAX_TILE_SIZE) {</span>
+<span class="fc" id="L110">            throw new IllegalArgumentException(&quot;tileSize must be 4 to &quot; + MAX_TILE_SIZE);</span>
+        }
+<span class="pc bpc" id="L112" title="1 of 2 branches missed.">        if (tiles.length &gt; MAX_ROWS) {</span>
+<span class="nc" id="L113">            throw new IllegalArgumentException(&quot;At most &quot; + MAX_ROWS + &quot; rows&quot;);</span>
+        }
+<span class="fc" id="L115">        int cols = 1;</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">        for (int i = 0; i &lt; tiles.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L117">            cols = Math.max(cols, tiles[i].length());</span>
+        }
+        // 16.16 fixed point reaches 32767 px; keep the level, plus the fall-out
+        // margin below it, well inside that.
+<span class="pc bpc" id="L121" title="3 of 8 branches missed.">        if (cols &gt; MAX_COLUMNS || (long) cols * tiles.length &gt; MAX_CELLS</span>
+                || (long) cols * tileSize &gt; MAX_PIXELS || (long) (tiles.length + 4) * tileSize &gt; MAX_PIXELS) {
+<span class="fc" id="L123">            throw new IllegalArgumentException(&quot;The level is too large&quot;);</span>
+        }
+<span class="fc" id="L125">        List&lt;Object&gt; ents = LevelJson.list(json, &quot;entities&quot;);</span>
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">        if (ents.size() &gt; MAX_ENTITIES) {</span>
+<span class="nc" id="L127">            throw new IllegalArgumentException(&quot;At most &quot; + MAX_ENTITIES + &quot; entities&quot;);</span>
+        }
+<span class="fc bfc" id="L129" title="All 2 branches covered.">        for (int i = 0; i &lt; ents.size(); i++) {</span>
+<span class="fc" id="L130">            Object o = ents.get(i);</span>
+<span class="pc bpc" id="L131" title="1 of 2 branches missed.">            if (o instanceof Map) {</span>
+                @SuppressWarnings(&quot;unchecked&quot;)
+<span class="fc" id="L133">                Map&lt;String, Object&gt; m = (Map&lt;String, Object&gt;) o;</span>
+<span class="fc" id="L134">                checkCell(LevelJson.list(m, &quot;at&quot;), cols, &quot;entities[&quot; + i + &quot;]&quot;);</span>
+<span class="fc" id="L135">                checkTicks(m, &quot;delay&quot;);</span>
+<span class="fc" id="L136">                checkTicks(m, &quot;respawn&quot;);</span>
+<span class="fc" id="L137">                checkTicks(m, &quot;interval&quot;);</span>
+<span class="fc" id="L138">                checkTicks(m, &quot;pause&quot;);</span>
+            }
+        }
+<span class="fc" id="L141">        List&lt;Object&gt; plats = LevelJson.list(json, &quot;platforms&quot;);</span>
+<span class="pc bpc" id="L142" title="1 of 2 branches missed.">        if (plats.size() &gt; MAX_PLATFORMS) {</span>
+<span class="nc" id="L143">            throw new IllegalArgumentException(&quot;At most &quot; + MAX_PLATFORMS + &quot; platforms&quot;);</span>
+        }
+<span class="fc bfc" id="L145" title="All 2 branches covered.">        for (int i = 0; i &lt; plats.size(); i++) {</span>
+<span class="fc" id="L146">            Object o = plats.get(i);</span>
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">            if (o instanceof Map) {</span>
+                @SuppressWarnings(&quot;unchecked&quot;)
+<span class="fc" id="L149">                Map&lt;String, Object&gt; m = (Map&lt;String, Object&gt;) o;</span>
+<span class="fc" id="L150">                List&lt;Object&gt; path = LevelJson.list(m, &quot;path&quot;);</span>
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">                if (path.size() &gt; MAX_PATH_POINTS) {</span>
+<span class="nc" id="L152">                    throw new IllegalArgumentException(&quot;platforms[&quot; + i + &quot;] has too many points&quot;);</span>
+                }
+<span class="fc bfc" id="L154" title="All 2 branches covered.">                for (int k = 0; k &lt; path.size(); k++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L155">                    Object pt = path.get(k);</span>
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">                    if (pt instanceof List) {</span>
+                        @SuppressWarnings(&quot;unchecked&quot;)
+<span class="fc" id="L158">                        List&lt;Object&gt; cell = (List&lt;Object&gt;) pt;</span>
+<span class="fc" id="L159">                        checkCell(cell, cols, &quot;platforms[&quot; + i + &quot;]&quot;);</span>
+                    }
+                }
+<span class="fc" id="L162">                int speed = LevelJson.fx(m, &quot;speed&quot;, Fx.ONE);</span>
+<span class="pc bpc" id="L163" title="1 of 4 branches missed.">                if (speed &lt;= 0 || speed &gt; Fx.of(tileSize)) {</span>
+<span class="fc" id="L164">                    throw new IllegalArgumentException(&quot;platforms[&quot; + i + &quot;] speed must be above 0 and at most &quot;</span>
+                            + &quot;a tile per tick&quot;);
+                }
+<span class="fc" id="L167">                checkTicks(m, &quot;pause&quot;);</span>
+            }
+        }
+<span class="fc" id="L170">    }</span>
+
+    private void checkCell(List&lt;Object&gt; at, int cols, String where) {
+<span class="pc bpc" id="L173" title="1 of 2 branches missed.">        if (at.size() &lt; 2) {</span>
+<span class="nc" id="L174">            return;</span>
+        }
+<span class="fc" id="L176">        int c = num(at.get(0));</span>
+<span class="fc" id="L177">        int r = num(at.get(1));</span>
+<span class="pc bpc" id="L178" title="2 of 8 branches missed.">        if (c &lt; 0 || r &lt; 0 || c &gt; Fx.of(cols) || r &gt; Fx.of(tiles.length)) {</span>
+<span class="fc" id="L179">            throw new IllegalArgumentException(where + &quot; is outside the level&quot;);</span>
+        }
+<span class="fc" id="L181">    }</span>
+
+    private static void checkTicks(Map&lt;String, Object&gt; m, String key) {
+<span class="fc" id="L184">        int v = LevelJson.integer(m, key, 0);</span>
+<span class="pc bpc" id="L185" title="1 of 4 branches missed.">        if (v &lt; 0 || v &gt; MAX_TICKS_FIELD) {</span>
+<span class="fc" id="L186">            throw new IllegalArgumentException(&quot;\&quot;&quot; + key + &quot;\&quot; must be 0 to &quot; + MAX_TICKS_FIELD);</span>
+        }
+<span class="fc" id="L188">    }</span>
+
+    /// Reads a level.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the level JSON
+    ///
+    /// #### Returns
+    ///
+    /// the level
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: when the JSON or the level is malformed
+    @SuppressWarnings(&quot;unchecked&quot;)
+    public static LevelData parse(String text) {
+<span class="fc" id="L205">        Object v = LevelJson.parse(text);</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">        if (!(v instanceof Map)) {</span>
+<span class="fc" id="L207">            throw new IllegalArgumentException(&quot;A level is a JSON object&quot;);</span>
+        }
+<span class="fc" id="L209">        return new LevelData((Map&lt;String, Object&gt;) v);</span>
+    }
+
+    /// The level's name.
+    ///
+    /// #### Returns
+    ///
+    /// the name
+    public String getName() {
+<span class="fc" id="L218">        return name;</span>
+    }
+
+    /// The tile size in pixels.
+    ///
+    /// #### Returns
+    ///
+    /// the tile size
+    public int getTileSize() {
+<span class="fc" id="L227">        return tileSize;</span>
+    }
+
+    /// The parsed JSON, for game-specific fields (enemies, pickups, art).
+    ///
+    /// #### Returns
+    ///
+    /// the root object
+    public Map&lt;String, Object&gt; getJson() {
+<span class="fc" id="L236">        return json;</span>
+    }
+
+    /// The tile rows.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the rows, top first
+    public String[] getTiles() {
+<span class="fc" id="L245">        String[] copy = new String[tiles.length];</span>
+<span class="fc" id="L246">        System.arraycopy(tiles, 0, copy, 0, tiles.length);</span>
+<span class="fc" id="L247">        return copy;</span>
+    }
+
+    /// Builds a fresh world with the hero at the spawn point.
+    ///
+    /// #### Parameters
+    ///
+    /// - `seed`: the random seed
+    ///
+    /// #### Returns
+    ///
+    /// a world ready to step
+    public PlatformWorld createWorld(long seed) {
+<span class="fc" id="L260">        return createWorld(seed, null);</span>
+    }
+
+    /// Builds a fresh world, creating unknown entity types through a factory.
+    ///
+    /// #### Parameters
+    ///
+    /// - `seed`: the random seed
+    /// - `factory`: the game's own entity types, may be null
+    ///
+    /// #### Returns
+    ///
+    /// a world ready to step
+    public PlatformWorld createWorld(long seed, EntityFactory factory) {
+<span class="fc" id="L274">        TileGrid grid = TileGrid.parse(tiles, tileSize);</span>
+<span class="fc" id="L275">        PlatformWorld world = new PlatformWorld(grid, seed);</span>
+<span class="fc" id="L276">        int ts = grid.getTileSize();</span>
+<span class="fc" id="L277">        int heroW = Fx.mul(ts, Fx.ratio(3, 4));</span>
+<span class="fc" id="L278">        int heroH = ts + ts / 2 - Fx.of(2);</span>
+<span class="fc" id="L279">        List&lt;Object&gt; spawn = LevelJson.list(json, &quot;spawn&quot;);</span>
+<span class="pc bpc" id="L280" title="1 of 2 branches missed.">        int sc = spawn.size() &gt;= 2 ? Fx.floor(num(spawn.get(0))) : 1;</span>
+<span class="pc bpc" id="L281" title="1 of 2 branches missed.">        int sr = spawn.size() &gt;= 2 ? Fx.floor(num(spawn.get(1))) : 1;</span>
+<span class="fc" id="L282">        int sx = sc * ts + (ts - heroW) / 2;</span>
+<span class="fc" id="L283">        int sy = (sr + 1) * ts - heroH;</span>
+<span class="fc" id="L284">        world.setSpawn(sx, sy);</span>
+<span class="fc" id="L285">        List&lt;Object&gt; goal = LevelJson.list(json, &quot;goal&quot;);</span>
+<span class="fc bfc" id="L286" title="All 2 branches covered.">        if (goal.size() &gt;= 2) {</span>
+<span class="fc bfc" id="L287" title="All 2 branches covered.">            int gw = goal.size() &gt;= 4 ? Fx.mul(num(goal.get(2)), ts) : ts;</span>
+<span class="fc bfc" id="L288" title="All 2 branches covered.">            int gh = goal.size() &gt;= 4 ? Fx.mul(num(goal.get(3)), ts) : ts;</span>
+<span class="fc" id="L289">            world.setGoal(Fx.mul(num(goal.get(0)), ts), Fx.mul(num(goal.get(1)), ts), gw, gh);</span>
+        }
+<span class="fc" id="L291">        List&lt;Object&gt; plats = LevelJson.list(json, &quot;platforms&quot;);</span>
+<span class="fc bfc" id="L292" title="All 2 branches covered.">        for (int i = 0; i &lt; plats.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L293">            world.addPlatform(platform(plats.get(i), ts));</span>
+        }
+<span class="fc" id="L295">        int players = Math.max(1, LevelJson.integer(json, &quot;players&quot;, 1));</span>
+<span class="pc bpc" id="L296" title="1 of 2 branches missed.">        if (players &gt; MAX_PLAYERS) {</span>
+<span class="nc" id="L297">            throw new IllegalArgumentException(&quot;At most &quot; + MAX_PLAYERS + &quot; players&quot;);</span>
+        }
+<span class="fc bfc" id="L299" title="All 2 branches covered.">        for (int p = 0; p &lt; players; p++) {</span>
+<span class="fc bfc" id="L300" title="All 2 branches covered.">            String id = p == 0 ? &quot;hero&quot; : &quot;hero&quot; + (p + 1);</span>
+<span class="fc" id="L301">            world.addActor(makeHero(id, sx + p * ts, sy, heroW, heroH, ts));</span>
+        }
+<span class="fc" id="L303">        world.setPlayerCount(players);</span>
+<span class="fc" id="L304">        world.setLives(LevelJson.integer(json, &quot;lives&quot;, -1));</span>
+<span class="fc" id="L305">        List&lt;Object&gt; ents = LevelJson.list(json, &quot;entities&quot;);</span>
+<span class="fc bfc" id="L306" title="All 2 branches covered.">        for (int i = 0; i &lt; ents.size(); i++) {</span>
+<span class="fc" id="L307">            addEntity(world, ents.get(i), i, ts, factory);</span>
+        }
+        // Entities are queued until the first tick; a world handed out
+        // unstepped -- to a level preview, an editor icon -- would
+        // otherwise report none. Flushing here is what that tick would do.
+<span class="fc" id="L312">        world.flushPending();</span>
+<span class="fc" id="L313">        return world;</span>
+    }
+
+    private Actor makeHero(String id, int x, int y, int heroW, int heroH, int ts) {
+<span class="fc" id="L317">        Actor hero = new Actor(id, x, y, heroW, heroH);</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        if (!&quot;hero&quot;.equals(id)) {</span>
+<span class="fc" id="L319">            hero.setKind(id);</span>
+        }
+<span class="fc" id="L321">        hero.getBody().setStepHeight(Math.max(Fx.of(1), ts / 2 - Fx.of(1)));</span>
+<span class="fc" id="L322">        List&lt;Object&gt; names = LevelJson.list(json, &quot;abilities&quot;);</span>
+<span class="fc bfc" id="L323" title="All 2 branches covered.">        if (names.isEmpty()) {</span>
+<span class="fc" id="L324">            String[] all = {&quot;move&quot;, &quot;ladder&quot;, &quot;walljump&quot;, &quot;jump&quot;, &quot;crouch&quot;, &quot;dash&quot;};</span>
+<span class="fc bfc" id="L325" title="All 2 branches covered.">            for (int i = 0; i &lt; all.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L326">                addAbility(hero, all[i], ts);</span>
+            }
+<span class="fc" id="L328">        } else {</span>
+<span class="fc bfc" id="L329" title="All 2 branches covered.">            for (int i = 0; i &lt; names.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L330">                Object n = names.get(i);</span>
+<span class="pc bpc" id="L331" title="1 of 2 branches missed.">                if (n instanceof String) {</span>
+<span class="fc" id="L332">                    addAbility(hero, (String) n, ts);</span>
+                }
+            }
+        }
+<span class="fc" id="L336">        applyTuning(hero, LevelJson.obj(json, &quot;tuning&quot;));</span>
+<span class="fc" id="L337">        int hp = LevelJson.integer(json, &quot;health&quot;, 0);</span>
+<span class="fc bfc" id="L338" title="All 2 branches covered.">        if (hp &gt; 0) {</span>
+<span class="fc" id="L339">            hero.setHealth(new HitPoints(hp));</span>
+        }
+<span class="fc" id="L341">        return hero;</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private static void addEntity(PlatformWorld world, Object o, int index, int ts, EntityFactory factory) {
+<span class="pc bpc" id="L346" title="1 of 2 branches missed.">        if (!(o instanceof Map)) {</span>
+<span class="nc" id="L347">            throw new IllegalArgumentException(&quot;entities[&quot; + index + &quot;] is not an object&quot;);</span>
+        }
+<span class="fc" id="L349">        Map&lt;String, Object&gt; m = (Map&lt;String, Object&gt;) o;</span>
+<span class="fc" id="L350">        String type = LevelJson.str(m, &quot;type&quot;, &quot;&quot;);</span>
+<span class="fc" id="L351">        String id = LevelJson.str(m, &quot;id&quot;, type + index);</span>
+<span class="fc" id="L352">        List&lt;Object&gt; at = LevelJson.list(m, &quot;at&quot;);</span>
+<span class="pc bpc" id="L353" title="1 of 2 branches missed.">        if (at.size() &lt; 2) {</span>
+<span class="nc" id="L354">            throw new IllegalArgumentException(&quot;entities[&quot; + index + &quot;] needs \&quot;at\&quot;: [col, row]&quot;);</span>
+        }
+<span class="fc" id="L356">        int x = Fx.mul(num(at.get(0)), ts);</span>
+<span class="fc" id="L357">        int y = Fx.mul(num(at.get(1)), ts);</span>
+<span class="fc" id="L358">        int w = Fx.mul(LevelJson.fx(m, &quot;w&quot;, Fx.ONE), ts);</span>
+<span class="fc" id="L359">        int h = Fx.mul(LevelJson.fx(m, &quot;h&quot;, Fx.ONE), ts);</span>
+<span class="fc bfc" id="L360" title="All 2 branches covered.">        if (&quot;enemy&quot;.equals(type)) {</span>
+<span class="fc" id="L361">            world.addActor(enemy(id, m, x, y, ts));</span>
+<span class="fc" id="L362">            return;</span>
+        }
+<span class="fc" id="L364">        LevelEntity e = null;</span>
+<span class="pc bpc" id="L365" title="1 of 2 branches missed.">        if (factory != null) {</span>
+<span class="nc" id="L366">            e = factory.create(id, type, x, y, ts, m);</span>
+        }
+<span class="pc bpc" id="L368" title="1 of 2 branches missed.">        if (e == null) {</span>
+<span class="fc" id="L369">            e = stockEntity(id, type, m, x, y, w, h, ts);</span>
+        }
+<span class="pc bpc" id="L371" title="1 of 2 branches missed.">        if (e == null) {</span>
+<span class="nc" id="L372">            throw new IllegalArgumentException(&quot;Unknown entity type \&quot;&quot; + type + &quot;\&quot;&quot;);</span>
+        }
+<span class="fc" id="L374">        world.addEntity(e);</span>
+<span class="fc" id="L375">    }</span>
+
+    private static LevelEntity stockEntity(String id, String type, Map&lt;String, Object&gt; m, int x, int y,
+                                      int w, int h, int ts) {
+<span class="pc bpc" id="L379" title="2 of 8 branches missed.">        if (&quot;coin&quot;.equals(type) || &quot;gem&quot;.equals(type) || &quot;heart&quot;.equals(type) || &quot;life&quot;.equals(type)</span>
+<span class="fc bfc" id="L380" title="All 4 branches covered.">                || &quot;key&quot;.equals(type) || &quot;powerup&quot;.equals(type)) {</span>
+<span class="fc" id="L381">            int size = ts * 3 / 4;</span>
+<span class="fc bfc" id="L382" title="All 4 branches covered.">            int def = &quot;gem&quot;.equals(type) ? 100 : &quot;coin&quot;.equals(type) ? 10 : 1;</span>
+<span class="fc" id="L383">            return new Pickup(id, type, x + (ts - size) / 2, y + (ts - size) / 2, size,</span>
+<span class="fc" id="L384">                    LevelJson.integer(m, &quot;value&quot;, def), LevelJson.str(m, &quot;name&quot;, null));</span>
+        }
+<span class="fc bfc" id="L386" title="All 2 branches covered.">        if (&quot;spring&quot;.equals(type)) {</span>
+<span class="fc" id="L387">            int sh = ts / 2;</span>
+<span class="fc" id="L388">            return new Spring(id, x, y + ts - sh, w, sh, LevelJson.fx(m, &quot;power&quot;, Fx.of(7)));</span>
+        }
+<span class="pc bpc" id="L390" title="1 of 2 branches missed.">        if (&quot;checkpoint&quot;.equals(type)) {</span>
+<span class="nc" id="L391">            return new Checkpoint(id, x, y - ts, w, ts * 2);</span>
+        }
+<span class="fc bfc" id="L393" title="All 2 branches covered.">        if (&quot;door&quot;.equals(type)) {</span>
+<span class="fc" id="L394">            return new Door(id, x, y, w, Fx.mul(LevelJson.fx(m, &quot;h&quot;, Fx.of(2)), ts),</span>
+<span class="fc" id="L395">                    LevelJson.str(m, &quot;key&quot;, &quot;&quot;));</span>
+        }
+<span class="fc bfc" id="L397" title="All 2 branches covered.">        if (&quot;gate&quot;.equals(type)) {</span>
+<span class="fc" id="L398">            return new Gate(id, x, y, w, h, LevelJson.integer(m, &quot;channel&quot;, 0),</span>
+<span class="fc" id="L399">                    Boolean.TRUE.equals(m.get(&quot;inverted&quot;)));</span>
+        }
+<span class="fc bfc" id="L401" title="All 4 branches covered.">        if (&quot;lever&quot;.equals(type) || &quot;plate&quot;.equals(type)) {</span>
+<span class="fc" id="L402">            boolean plate = &quot;plate&quot;.equals(type);</span>
+<span class="fc bfc" id="L403" title="All 2 branches covered.">            int sh = plate ? ts / 4 : ts;</span>
+<span class="fc" id="L404">            return new Switch(id, x, y + ts - sh, w, sh, LevelJson.integer(m, &quot;channel&quot;, 0), plate);</span>
+        }
+<span class="fc bfc" id="L406" title="All 2 branches covered.">        if (&quot;crate&quot;.equals(type)) {</span>
+<span class="fc" id="L407">            return new PushBlock(id, x, y, ts);</span>
+        }
+<span class="pc bpc" id="L409" title="1 of 2 branches missed.">        if (&quot;crumble&quot;.equals(type)) {</span>
+<span class="fc" id="L410">            return new CrumbleBlock(id, x, y, w, h, LevelJson.integer(m, &quot;delay&quot;, 30),</span>
+<span class="fc" id="L411">                    LevelJson.integer(m, &quot;respawn&quot;, 180));</span>
+        }
+<span class="nc" id="L413">        return null;</span>
+    }
+
+    /// Builds a stock enemy. `kind` names the art; `brain` is one of `patrol`
+    /// (walks, turns at walls and ledges), `walker` (walks off ledges), `chase`,
+    /// `turret` (stands and shoots), `hopper`, `flyer` (chases through the air)
+    /// or `boss` (patrols, then chases and shoots below half health). `hp`,
+    /// `damage`, `speed` and `stompable` tune it.
+    private static Actor enemy(String id, Map&lt;String, Object&gt; m, int x, int y, int ts) {
+<span class="fc" id="L422">        String brainName = LevelJson.str(m, &quot;brain&quot;, &quot;patrol&quot;);</span>
+<span class="fc" id="L423">        String kind = LevelJson.str(m, &quot;kind&quot;, brainName);</span>
+<span class="fc" id="L424">        boolean flyer = &quot;flyer&quot;.equals(brainName);</span>
+<span class="fc" id="L425">        int ew = Fx.mul(LevelJson.fx(m, &quot;w&quot;, Fx.ratio(3, 4)), ts);</span>
+<span class="fc" id="L426">        int eh = Fx.mul(LevelJson.fx(m, &quot;h&quot;, Fx.ratio(3, 4)), ts);</span>
+<span class="fc" id="L427">        Actor c = new Actor(id, x + (ts - ew) / 2, y + ts - eh, ew, eh);</span>
+<span class="fc" id="L428">        c.setKind(kind).setTeam(1);</span>
+<span class="fc" id="L429">        c.getBody().setStepHeight(ts / 4);</span>
+<span class="fc" id="L430">        int speed = LevelJson.fx(m, &quot;speed&quot;, Fx.ratio(3, 5));</span>
+<span class="fc bfc" id="L431" title="All 2 branches covered.">        if (flyer) {</span>
+<span class="fc" id="L432">            FlyAbility f = new FlyAbility();</span>
+<span class="fc" id="L433">            f.speed = speed;</span>
+<span class="fc" id="L434">            c.addAbility(f);</span>
+<span class="fc" id="L435">        } else {</span>
+<span class="fc" id="L436">            MoveAbility mv = new MoveAbility();</span>
+<span class="fc" id="L437">            mv.walkSpeed = speed;</span>
+<span class="fc" id="L438">            mv.canRun = false;</span>
+<span class="fc" id="L439">            c.addAbility(mv);</span>
+<span class="fc" id="L440">            JumpAbility j = new JumpAbility();</span>
+<span class="fc" id="L441">            j.jumpSpeed = Fx.of(4);</span>
+<span class="fc" id="L442">            c.addAbility(j);</span>
+        }
+<span class="fc bfc" id="L444" title="All 4 branches covered.">        boolean shoots = &quot;turret&quot;.equals(brainName) || &quot;boss&quot;.equals(brainName);</span>
+<span class="fc bfc" id="L445" title="All 2 branches covered.">        if (shoots) {</span>
+<span class="fc" id="L446">            WeaponAbility w = new WeaponAbility();</span>
+<span class="fc" id="L447">            w.projectileType = LevelJson.str(m, &quot;projectile&quot;, &quot;orb&quot;);</span>
+<span class="fc" id="L448">            w.speed = Fx.of(2);</span>
+<span class="fc" id="L449">            w.cooldownTicks = 30;</span>
+<span class="fc" id="L450">            w.lifeTicks = 120;</span>
+<span class="fc" id="L451">            w.eightWay = false;</span>
+<span class="fc" id="L452">            c.addAbility(w);</span>
+        }
+<span class="fc bfc" id="L454" title="All 2 branches covered.">        int hp = LevelJson.integer(m, &quot;hp&quot;, &quot;boss&quot;.equals(brainName) ? 8 : 1);</span>
+<span class="fc bfc" id="L455" title="All 2 branches covered.">        if (hp &gt; 1) {</span>
+<span class="fc" id="L456">            HitPoints health = new HitPoints(hp);</span>
+<span class="fc" id="L457">            health.invulnerableTicks = 30;</span>
+<span class="fc" id="L458">            c.setHealth(health);</span>
+        }
+<span class="fc" id="L460">        c.setContactDamage(LevelJson.integer(m, &quot;damage&quot;, 1));</span>
+<span class="fc" id="L461">        c.setDefeatChannel(LevelJson.integer(m, &quot;opens&quot;, 0) &amp; 31);</span>
+<span class="fc" id="L462">        Object st = m.get(&quot;stompable&quot;);</span>
+<span class="fc bfc" id="L463" title="All 4 branches covered.">        c.setStompable(st instanceof Boolean ? ((Boolean) st).booleanValue() : !&quot;turret&quot;.equals(brainName));</span>
+<span class="fc" id="L464">        AIBrain brain = new AIBrain();</span>
+<span class="fc" id="L465">        int range = Fx.mul(LevelJson.fx(m, &quot;range&quot;, Fx.of(6)), ts);</span>
+<span class="pc bpc" id="L466" title="1 of 4 branches missed.">        if (&quot;chase&quot;.equals(brainName) || flyer) {</span>
+<span class="pc bpc" id="L467" title="1 of 2 branches missed.">            AIBrain.State idle = brain.addState(&quot;idle&quot;, flyer ? new AIBrain.Idle() : new AIBrain.Patrol());</span>
+<span class="pc bpc" id="L468" title="1 of 2 branches missed.">            AIBrain.State chase = brain.addState(&quot;chase&quot;, new AIBrain.Chase(!flyer));</span>
+<span class="fc" id="L469">            idle.addTransition(new AIBrain.TargetWithin(range, false), chase);</span>
+<span class="fc" id="L470">            chase.addTransition(new AIBrain.Not(new AIBrain.TargetWithin(range * 3 / 2, false)), idle);</span>
+<span class="fc bfc" id="L471" title="All 2 branches covered.">        } else if (&quot;turret&quot;.equals(brainName)) {</span>
+<span class="fc" id="L472">            AIBrain.State wait = brain.addState(&quot;wait&quot;, new AIBrain.Idle());</span>
+<span class="fc" id="L473">            AIBrain.State fire = brain.addState(&quot;fire&quot;, new AIBrain.Shoot(LevelJson.integer(m, &quot;interval&quot;, 60)));</span>
+<span class="fc" id="L474">            wait.addTransition(new AIBrain.TargetWithin(range, false), fire);</span>
+<span class="fc" id="L475">            fire.addTransition(new AIBrain.Not(new AIBrain.TargetWithin(range, false)), wait);</span>
+<span class="pc bpc" id="L476" title="1 of 2 branches missed.">        } else if (&quot;hopper&quot;.equals(brainName)) {</span>
+<span class="nc" id="L477">            brain.addState(&quot;hop&quot;, new AIBrain.Hop(LevelJson.integer(m, &quot;interval&quot;, 70)));</span>
+<span class="fc bfc" id="L478" title="All 2 branches covered.">        } else if (&quot;walker&quot;.equals(brainName)) {</span>
+<span class="fc" id="L479">            brain.addState(&quot;walk&quot;, new AIBrain.Patrol(false));</span>
+<span class="fc bfc" id="L480" title="All 2 branches covered.">        } else if (&quot;boss&quot;.equals(brainName)) {</span>
+<span class="fc" id="L481">            AIBrain.State patrol = brain.addState(&quot;patrol&quot;, new AIBrain.Both(new AIBrain.Patrol(false),</span>
+                    new AIBrain.Shoot(90)));
+<span class="fc" id="L483">            AIBrain.State rage = brain.addState(&quot;rage&quot;, new AIBrain.Both(new AIBrain.Chase(true),</span>
+                    new AIBrain.Shoot(45)));
+<span class="fc" id="L485">            patrol.addTransition(new AIBrain.HealthAtMost(hp / 2), rage);</span>
+<span class="fc" id="L486">        } else {</span>
+<span class="fc" id="L487">            brain.addState(&quot;patrol&quot;, new AIBrain.Patrol(true));</span>
+        }
+<span class="fc" id="L489">        c.setBrain(brain);</span>
+<span class="fc" id="L490">        return c;</span>
+    }
+
+    private static int num(Object o) {
+<span class="pc bpc" id="L494" title="1 of 2 branches missed.">        if (o instanceof Integer) {</span>
+<span class="fc" id="L495">            return ((Integer) o).intValue();</span>
+        }
+<span class="nc" id="L497">        throw new IllegalArgumentException(&quot;Expected a number, got &quot; + o);</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private static MovingPlatform platform(Object o, int ts) {
+<span class="pc bpc" id="L502" title="1 of 2 branches missed.">        if (!(o instanceof Map)) {</span>
+<span class="nc" id="L503">            throw new IllegalArgumentException(&quot;A platform is an object&quot;);</span>
+        }
+<span class="fc" id="L505">        Map&lt;String, Object&gt; m = (Map&lt;String, Object&gt;) o;</span>
+<span class="fc" id="L506">        List&lt;Object&gt; path = LevelJson.list(m, &quot;path&quot;);</span>
+<span class="pc bpc" id="L507" title="1 of 2 branches missed.">        if (path.isEmpty()) {</span>
+<span class="nc" id="L508">            throw new IllegalArgumentException(&quot;A platform needs a \&quot;path\&quot;&quot;);</span>
+        }
+<span class="fc" id="L510">        int[] pts = new int[path.size() * 2];</span>
+<span class="fc bfc" id="L511" title="All 2 branches covered.">        for (int i = 0; i &lt; path.size(); i++) {</span>
+<span class="fc" id="L512">            Object p = path.get(i);</span>
+<span class="pc bpc" id="L513" title="2 of 4 branches missed.">            if (!(p instanceof List) || ((List&lt;Object&gt;) p).size() &lt; 2) {</span>
+<span class="nc" id="L514">                throw new IllegalArgumentException(&quot;A path point is [col, row]&quot;);</span>
+            }
+<span class="fc" id="L516">            List&lt;Object&gt; pt = (List&lt;Object&gt;) p;</span>
+<span class="fc" id="L517">            pts[i * 2] = Fx.mul(num(pt.get(0)), ts);</span>
+<span class="fc" id="L518">            pts[i * 2 + 1] = Fx.mul(num(pt.get(1)), ts);</span>
+        }
+<span class="fc" id="L520">        int w = Fx.mul(LevelJson.fx(m, &quot;w&quot;, Fx.of(2)), ts);</span>
+<span class="fc" id="L521">        int h = Fx.mul(LevelJson.fx(m, &quot;h&quot;, Fx.ratio(1, 2)), ts);</span>
+<span class="fc" id="L522">        int speed = LevelJson.fx(m, &quot;speed&quot;, Fx.of(1));</span>
+<span class="fc" id="L523">        int pause = LevelJson.integer(m, &quot;pause&quot;, 0);</span>
+<span class="fc" id="L524">        return new MovingPlatform(pts, w, h, speed, pause);</span>
+    }
+
+    private static void addAbility(Actor c, String name, int ts) {
+<span class="fc" id="L528">        Ability a = Abilities.create(name, ts);</span>
+<span class="pc bpc" id="L529" title="1 of 2 branches missed.">        if (a == null) {</span>
+<span class="nc" id="L530">            throw new IllegalArgumentException(&quot;Unknown ability \&quot;&quot; + name + &quot;\&quot;&quot;);</span>
+        }
+<span class="fc" id="L532">        c.addAbility(a);</span>
+<span class="fc" id="L533">    }</span>
+
+    /// Applies tuning to an actor's abilities. Keys, all optional, in pixels and
+    /// ticks: `gravity`, `maxFall`, `walkSpeed`, `runSpeed`, `jumpSpeed`,
+    /// `maxJumps`, `coyoteTicks`, `bufferTicks`, `climbSpeed`, `dashSpeed`,
+    /// `dashTicks`, `wallSlide`, `automaticFire`, `shotGravity`, `fireCooldown`.
+    /// Unknown keys are ignored so a game can keep its own
+    /// keys in the same object.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the actor
+    /// - `t`: the tuning object, may be null
+    public static void applyTuning(Actor c, Map&lt;String, Object&gt; t) {
+<span class="pc bpc" id="L547" title="1 of 2 branches missed.">        if (t == null) {</span>
+<span class="fc" id="L548">            return;</span>
+        }
+<span class="nc" id="L550">        c.setGravity(LevelJson.fx(t, &quot;gravity&quot;, c.getGravity()));</span>
+<span class="nc" id="L551">        c.setMaxFall(LevelJson.fx(t, &quot;maxFall&quot;, c.getMaxFall()));</span>
+<span class="nc" id="L552">        MoveAbility m = c.getAbility(MoveAbility.class);</span>
+<span class="nc bnc" id="L553" title="All 2 branches missed.">        if (m != null) {</span>
+<span class="nc" id="L554">            m.walkSpeed = LevelJson.fx(t, &quot;walkSpeed&quot;, m.walkSpeed);</span>
+<span class="nc" id="L555">            m.runSpeed = LevelJson.fx(t, &quot;runSpeed&quot;, m.runSpeed);</span>
+        }
+<span class="nc" id="L557">        JumpAbility j = c.getAbility(JumpAbility.class);</span>
+<span class="nc bnc" id="L558" title="All 2 branches missed.">        if (j != null) {</span>
+<span class="nc" id="L559">            j.jumpSpeed = LevelJson.fx(t, &quot;jumpSpeed&quot;, j.jumpSpeed);</span>
+<span class="nc" id="L560">            j.maxJumps = LevelJson.integer(t, &quot;maxJumps&quot;, j.maxJumps);</span>
+<span class="nc" id="L561">            j.coyoteTicks = LevelJson.integer(t, &quot;coyoteTicks&quot;, j.coyoteTicks);</span>
+<span class="nc" id="L562">            j.bufferTicks = LevelJson.integer(t, &quot;bufferTicks&quot;, j.bufferTicks);</span>
+        }
+<span class="nc" id="L564">        LadderAbility l = c.getAbility(LadderAbility.class);</span>
+<span class="nc bnc" id="L565" title="All 2 branches missed.">        if (l != null) {</span>
+<span class="nc" id="L566">            l.climbSpeed = LevelJson.fx(t, &quot;climbSpeed&quot;, l.climbSpeed);</span>
+        }
+<span class="nc" id="L568">        DashAbility d = c.getAbility(DashAbility.class);</span>
+<span class="nc bnc" id="L569" title="All 2 branches missed.">        if (d != null) {</span>
+<span class="nc" id="L570">            d.dashSpeed = LevelJson.fx(t, &quot;dashSpeed&quot;, d.dashSpeed);</span>
+<span class="nc" id="L571">            d.dashTicks = LevelJson.integer(t, &quot;dashTicks&quot;, d.dashTicks);</span>
+        }
+<span class="nc" id="L573">        WallJumpAbility w = c.getAbility(WallJumpAbility.class);</span>
+<span class="nc bnc" id="L574" title="All 2 branches missed.">        if (w != null) {</span>
+<span class="nc" id="L575">            w.slideSpeed = LevelJson.fx(t, &quot;wallSlide&quot;, w.slideSpeed);</span>
+        }
+<span class="nc" id="L577">        WeaponAbility weapon = c.getAbility(WeaponAbility.class);</span>
+<span class="nc bnc" id="L578" title="All 2 branches missed.">        if (weapon != null) {</span>
+<span class="nc" id="L579">            weapon.automatic = Boolean.TRUE.equals(t.get(&quot;automaticFire&quot;));</span>
+<span class="nc" id="L580">            weapon.gravity = LevelJson.fx(t, &quot;shotGravity&quot;, weapon.gravity);</span>
+<span class="nc" id="L581">            weapon.cooldownTicks = LevelJson.integer(t, &quot;fireCooldown&quot;, weapon.cooldownTicks);</span>
+        }
+<span class="nc" id="L583">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

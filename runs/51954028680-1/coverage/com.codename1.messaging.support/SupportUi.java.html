@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SupportUi.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging.support</a> &gt; <span class="el_source">SupportUi.java</span></div><h1>SupportUi.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging.support;
+
+import com.codename1.ui.Component;
+import com.codename1.ui.Display;
+import com.codename1.ui.plaf.UIManager;
+import com.codename1.util.StringUtil;
+
+/// The words and the look of the support screens, in one place.
+///
+/// Every user-visible string goes through the theme's localization bundle
+/// under a `support.` key, with the English text as its default, so an app
+/// translates the chat and the inbox the way it translates its own forms.
+/// Every surface has a UIID of its own (`SupportHeader`, `SupportInboxRow` and
+/// so on). When the installed theme defines that UIID the component takes it
+/// and nothing in code overrides it; otherwise the component keeps a generic
+/// UIID and gets the built-in look, with darker colours while the device is
+/// in dark mode.
+final class SupportUi {
+    private SupportUi() {
+    }
+
+    /// The bundle's text for `key`, or `def`.
+    static String t(String key, String def) {
+<span class="fc" id="L46">        return UIManager.getInstance().localize(key, def);</span>
+    }
+
+    /// The bundle's template for `key` (or `def`) with `{0}`, `{1}`... filled in.
+    static String f(String key, String def, Object... args) {
+<span class="fc" id="L51">        return fill(t(key, def), args);</span>
+    }
+
+    /// Replaces `{0}`, `{1}`... in `template`.
+    static String fill(String template, Object... args) {
+<span class="pc bpc" id="L56" title="1 of 2 branches missed.">        String out = template == null ? &quot;&quot; : template;</span>
+<span class="fc bfc" id="L57" title="All 2 branches covered.">        for (int i = 0; i &lt; args.length; i++) {</span>
+<span class="fc" id="L58">            out = StringUtil.replaceAll(out, &quot;{&quot; + i + &quot;}&quot;, String.valueOf(args[i]));</span>
+        }
+<span class="fc" id="L60">        return out;</span>
+    }
+
+    /// Whether the device is in dark mode; unknown counts as light.
+    static boolean dark() {
+<span class="fc" id="L65">        return Boolean.TRUE.equals(Display.getInstance().isDarkMode());</span>
+    }
+
+    /// `light`, or `dark` while the device is in dark mode.
+    static int c(int light, int dark) {
+<span class="pc bpc" id="L70" title="1 of 2 branches missed.">        return dark() ? dark : light;</span>
+    }
+
+    /// Whether the installed theme styles `uiid`.
+    static boolean themed(String uiid) {
+<span class="fc" id="L75">        return UIManager.getInstance().isThemeStyleDefined(uiid);</span>
+    }
+
+    /// Gives `c` the dedicated `uiid` when the theme defines it, and answers
+    /// false: the theme owns the look. Otherwise gives it `base` and answers
+    /// true, so the caller applies the built-in look.
+    static boolean use(Component c, String uiid, String base) {
+<span class="pc bpc" id="L82" title="1 of 2 branches missed.">        if (themed(uiid)) {</span>
+<span class="nc" id="L83">            c.setUIID(uiid);</span>
+<span class="nc" id="L84">            return false;</span>
+        }
+<span class="fc" id="L86">        c.setUIID(base);</span>
+<span class="fc" id="L87">        return true;</span>
+    }
+
+    // the built-in palette, light and dark
+
+    static int surface() {
+<span class="fc" id="L93">        return c(0xffffff, 0x111827);</span>
+    }
+
+    static int ink() {
+<span class="fc" id="L97">        return c(0x111827, 0xf3f4f6);</span>
+    }
+
+    static int muted() {
+<span class="fc" id="L101">        return c(0x6b7280, 0x9ca3af);</span>
+    }
+
+    static int line() {
+<span class="fc" id="L105">        return c(0xe5e7eb, 0x374151);</span>
+    }
+
+    static int soft() {
+<span class="fc" id="L109">        return c(0xf3f4f6, 0x1f2937);</span>
+    }
+
+    static int brand() {
+<span class="fc" id="L113">        return c(0x2563eb, 0x3b82f6);</span>
+    }
+
+    static int ai() {
+<span class="fc" id="L117">        return c(0x7c3aed, 0xa78bfa);</span>
+    }
+
+    static int aiBg() {
+<span class="fc" id="L121">        return c(0xf1ecfe, 0x2e1065);</span>
+    }
+
+    static int aiLine() {
+<span class="fc" id="L125">        return c(0xc4b5fd, 0x5b21b6);</span>
+    }
+
+    static int noteBg() {
+<span class="nc" id="L129">        return c(0xfef9c3, 0x422006);</span>
+    }
+
+    static int noteLine() {
+<span class="nc" id="L133">        return c(0xfacc15, 0xca8a04);</span>
+    }
+
+    static int noteInk() {
+<span class="nc" id="L137">        return c(0x713f12, 0xfef08a);</span>
+    }
+
+    static int indigoBg() {
+<span class="fc" id="L141">        return c(0xeef2ff, 0x312e81);</span>
+    }
+
+    static int indigoInk() {
+<span class="fc" id="L145">        return c(0x3730a3, 0xe0e7ff);</span>
+    }
+
+    static int warnBg() {
+<span class="fc" id="L149">        return c(0xfffbeb, 0x451a03);</span>
+    }
+
+    static int warnInk() {
+<span class="fc" id="L153">        return c(0x92400e, 0xfcd34d);</span>
+    }
+
+    static int okBg() {
+<span class="nc" id="L157">        return c(0xf0fdf4, 0x052e16);</span>
+    }
+
+    static int okInk() {
+<span class="nc" id="L161">        return c(0x166534, 0x86efac);</span>
+    }
+
+    static int selectedBg() {
+<span class="fc" id="L165">        return c(0xeff6ff, 0x1e3a8a);</span>
+    }
+
+    static int paneBg() {
+<span class="fc" id="L169">        return c(0xf9fafb, 0x0b1220);</span>
+    }
+
+    static int body() {
+<span class="nc" id="L173">        return c(0x374151, 0xd1d5db);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

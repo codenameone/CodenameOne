@@ -1,0 +1,2868 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Picker.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.spinner</a> &gt; <span class="el_source">Picker.java</span></div><h1>Picker.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.ui.spinner;
+
+import com.codename1.components.InteractionDialog;
+import com.codename1.io.Log;
+import com.codename1.io.Util;
+import com.codename1.l10n.L10NManager;
+import com.codename1.l10n.SimpleDateFormat;
+import com.codename1.ui.Button;
+import com.codename1.ui.CN;
+import com.codename1.ui.Command;
+import com.codename1.ui.Component;
+import com.codename1.ui.ComponentSelector;
+import com.codename1.ui.Container;
+import com.codename1.ui.Dialog;
+import com.codename1.ui.Display;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Form;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Label;
+import com.codename1.ui.Sheet;
+import com.codename1.ui.TextField;
+import com.codename1.ui.VirtualInputDevice;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.geom.Rectangle;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.layouts.GridLayout;
+import com.codename1.ui.list.DefaultListModel;
+import com.codename1.ui.plaf.Border;
+import com.codename1.ui.plaf.RoundRectBorder;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.plaf.UIManager;
+import com.codename1.ui.TopLevelContainer;
+
+import java.util.Calendar;
+import java.util.Date;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.ListIterator;
+
+import static com.codename1.ui.ComponentSelector.$;
+
+/// `Picker` is a component and API that allows either popping up a spinner or
+/// using the native picker API when applicable. This is quite important for some
+/// platforms where the native spinner behavior is very hard to replicate.
+///
+/// ```java
+/// Form hi = new Form(&quot;Picker&quot;, new BoxLayout(BoxLayout.Y_AXIS));
+/// Picker datePicker = new Picker();
+/// datePicker.setType(Display.PICKER_TYPE_DATE);
+/// Picker dateTimePicker = new Picker();
+/// dateTimePicker.setType(Display.PICKER_TYPE_DATE_AND_TIME);
+/// Picker timePicker = new Picker();
+/// timePicker.setType(Display.PICKER_TYPE_TIME);
+/// Picker stringPicker = new Picker();
+/// stringPicker.setType(Display.PICKER_TYPE_STRINGS);
+///
+/// datePicker.setDate(new Date());
+/// dateTimePicker.setDate(new Date());
+/// timePicker.setTime(10 * 60); // 10:00AM = Minutes since midnight
+/// stringPicker.setStrings(&quot;A Game of Thrones&quot;, &quot;A Clash Of Kings&quot;, &quot;A Storm Of Swords&quot;, &quot;A Feast For Crows&quot;,
+///         &quot;A Dance With Dragons&quot;, &quot;The Winds of Winter&quot;, &quot;A Dream of Spring&quot;);
+/// stringPicker.setSelectedString(&quot;A Game of Thrones&quot;);
+///
+/// hi.add(datePicker).add(dateTimePicker).add(timePicker).add(stringPicker);
+/// hi.show();
+/// ```
+public class Picker extends Button {
+
+    /// Whether useLightweightPopup should default to true, this can be set via
+    /// the theme constant `lightweightPickerBool`
+    private static boolean defaultUseLightweightPopup;
+    private static boolean defaultLightweightModeSet;
+<span class="fc" id="L100">    private int type = Display.PICKER_TYPE_DATE;</span>
+    private String hint;
+    private boolean searchable;
+<span class="fc" id="L103">    private int maxSearchResults = 200;</span>
+    private boolean rangeSelection;
+    private Date rangeStart;
+    private Date rangeEnd;
+<span class="fc" id="L107">    private Object value = new Date();</span>
+    private boolean showMeridiem;
+    private Object metaData;
+<span class="fc" id="L110">    private Object renderingPrototype = &quot;XXXXXXXXXXXXXX&quot;;</span>
+    private SimpleDateFormat formatter;
+    private int preferredPopupWidth;
+    private int preferredPopupHeight;
+<span class="fc" id="L114">    private int minuteStep = 5;</span>
+<span class="fc" id="L115">    private int minHour = -1;</span>
+<span class="fc" id="L116">    private int maxHour = -1;</span>
+    private Date startDate;
+    private Date endDate;
+    private VirtualInputDevice currentInput;
+    /// Supplies the initial date shown by the picker when no explicit value has
+    /// been set via `setDate(Date)`. Resolved lazily each time the picker is
+    /// opened (or `getDate()` is called against an unset picker) so it can
+    /// depend on state that changes at runtime - e.g. a reminder picker whose
+    /// default tracks &quot;one hour before the current due date&quot; can keep returning
+    /// fresh values as the due date moves. Null means fall back to `new Date()`.
+    private DateGetter defaultDateGetter;
+    /// True once the picker's date has been pinned by an explicit `setDate(...)`
+    /// call (including `setDate(null)` to clear) or a successful user selection.
+    /// While false the picker treats `value` as a placeholder and prefers
+    /// `defaultDateGetter` (when set) as the displayed value, so callers can
+    /// install a default after construction and still see it take effect. Once
+    /// the caller has explicitly set a value - even `null` - `getDate()` returns
+    /// exactly that value; the default getter only continues to seed the popup
+    /// UI when the picker is opened with a `null` value. Issue #5024.
+    private boolean dateValueExplicitlySet;
+
+    // Variables to store the form's previous margins before showing
+    // the popup dialog so that we can restore them when the popup is disposed.
+    private byte[] tmpContentPaneMarginUnit;
+    private float tmpContentPaneBottomMargin;
+    /// Flag to indicate that the picker should prefer lightweight components
+    /// rather than native components.
+    private boolean useLightweightPopup;
+    /// Whether the application chose lightweight or native itself. A theme
+    /// that asks for the Material style gets it on a platform whose default
+    /// is the native dialog, but never over an explicit
+    /// `setUseLightweightPopup(false)`.
+    private boolean lightweightPopupSet;
+    private Runnable stopEditingCallback;
+    private boolean suppressPaint;
+<span class="fc" id="L151">    private final ArrayList&lt;LightweightPopupButton&gt; lightweightPopupButtons = new ArrayList&lt;LightweightPopupButton&gt;();</span>
+    /// While the lightweight popup is on screen this points at the live spinner widget
+    /// so that setters propagate into the visible wheels and getters read the wheel
+    /// position. Null whenever the popup is not showing.
+    private InternalPickerWidget currentSpinner;
+    /// The Material dialog while it is open. See `showMaterialDialog`.
+    private Dialog materialDialog;
+    // Whether that dialog has been on screen: until its opening has played
+    // it is not the current form, and it is not one that was covered either.
+    private boolean materialSeen;
+    /// Container for `currentSpinner` while the lightweight popup is visible.
+    /// Public setters that stage a new live spinner value need to revalidate
+    /// this container so Spinner3D recalculates and paints the new wheel state.
+    private Container currentSpinnerContainer;
+    /// Snapshot of `value` taken right before the lightweight popup is shown.
+    /// Setter calls from custom popup buttons (e.g. a &quot;+7 days&quot; action that does
+    /// `setDate(getDate() + 7d)`) stage their result into `value`, but if the user
+    /// dismisses the popup with Cancel we roll `value` back to this snapshot so
+    /// `getDate()` returns what the picker held before editing began. Non-null only
+    /// while the popup is on screen.
+    private Object preEditValue;
+    /// Companion snapshot of `dateValueExplicitlySet` paired with `preEditValue`.
+    /// A custom popup button that calls `setDate(...)` flips the flag to true;
+    /// if the user then cancels we restore the original flag value so the next
+    /// open re-resolves the configured default getter instead of being stuck on
+    /// the staged date.
+    private boolean preEditDateValueExplicitlySet;
+
+    /// Functional interface that supplies the default `Date` to display when a
+    /// date-type picker is opened without an explicit value. Evaluated lazily
+    /// each time the default is needed so it can return a value that depends
+    /// on state that changes after the picker is constructed (e.g. &quot;one hour
+    /// before the current due date&quot;).
+    ///
+    /// @see Picker#setDefaultDate(DateGetter)
+    /// @see Picker#setDefaultDate(Date)
+    public interface DateGetter {
+        /// Returns the default date the picker should show when no explicit
+        /// value has been set. Returning `null` falls back to the framework
+        /// default (`new Date()`).
+        Date get();
+    }
+
+    /// Placement options for custom lightweight popup buttons.
+<span class="nc" id="L195">    public static final class LightweightPopupButtonPlacement {</span>
+        /// Place the custom button in the top button row between the `Cancel` and `Done` groups.
+        public static final int BETWEEN_CANCEL_AND_DONE = 0;
+        /// Place the custom button row directly above the spinner wheels.
+        public static final int ABOVE_SPINNER = 1;
+        /// Place the custom button row directly below the spinner wheels.
+        public static final int BELOW_SPINNER = 2;
+    }
+
+    private static final class LightweightPopupButton {
+        private final String text;
+        private final Runnable action;
+        private final int placement;
+        private final int alignment;
+
+<span class="fc" id="L210">        private LightweightPopupButton(String text, Runnable action, int placement, int alignment) {</span>
+<span class="fc" id="L211">            this.text = text;</span>
+<span class="fc" id="L212">            this.action = action;</span>
+<span class="fc" id="L213">            this.placement = placement;</span>
+<span class="fc" id="L214">            this.alignment = alignment;</span>
+<span class="fc" id="L215">        }</span>
+    }
+
+    /// Listener fired when a custom popup button is pressed. Static (rather than an anonymous
+    /// inner class) so it does not retain a reference to the enclosing `Picker`; the only
+    /// state it needs is the matching `LightweightPopupButton` whose `action` it invokes
+    /// and the spinner `Component` to refresh after the action runs. The spinner reference
+    /// is dropped along with the popup dialog so it does not outlive the editing session.
+    private static final class PopupButtonActionListener implements ActionListener {
+        private final LightweightPopupButton popupButton;
+        private final Container spinnerContainer;
+
+<span class="fc" id="L227">        private PopupButtonActionListener(LightweightPopupButton popupButton, Container spinnerContainer) {</span>
+<span class="fc" id="L228">            this.popupButton = popupButton;</span>
+<span class="fc" id="L229">            this.spinnerContainer = spinnerContainer;</span>
+<span class="fc" id="L230">        }</span>
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+<span class="pc bpc" id="L234" title="1 of 2 branches missed.">            if (popupButton.action == null) {</span>
+<span class="nc" id="L235">                return;</span>
+            }
+<span class="fc" id="L237">            popupButton.action.run();</span>
+            // Force a layout + repaint of the spinner so a setDate / setTime /
+            // setSelectedString / setDuration call inside the action propagates
+            // to the visible wheels. Spinner3D.setModel only flags the scroller
+            // as needing a new preferred size; on Android nothing else triggers
+            // the relayout, so the wheels stay stale until the user touches
+            // them. Issue #5019.
+<span class="pc bpc" id="L244" title="1 of 2 branches missed.">            if (spinnerContainer != null) {</span>
+<span class="fc" id="L245">                spinnerContainer.revalidate();</span>
+<span class="fc" id="L246">                spinnerContainer.repaint();</span>
+            }
+<span class="fc" id="L248">        }</span>
+    }
+
+    private void refreshCurrentSpinnerContainer() {
+<span class="pc bpc" id="L252" title="1 of 2 branches missed.">        if (currentSpinnerContainer != null) {</span>
+<span class="fc" id="L253">            currentSpinnerContainer.revalidate();</span>
+<span class="fc" id="L254">            currentSpinnerContainer.repaint();</span>
+<span class="nc bnc" id="L255" title="All 2 branches missed.">        } else if (currentSpinner instanceof Container) {</span>
+<span class="nc" id="L256">            ((Container) currentSpinner).revalidate();</span>
+<span class="nc" id="L257">            ((Container) currentSpinner).repaint();</span>
+<span class="nc bnc" id="L258" title="All 2 branches missed.">        } else if (currentSpinner instanceof Component) {</span>
+<span class="nc" id="L259">            ((Component) currentSpinner).repaint();</span>
+        }
+<span class="fc" id="L261">    }</span>
+
+    /// Default constructor
+<span class="fc" id="L264">    public Picker() {</span>
+<span class="fc" id="L265">        setUIIDFinal(&quot;Picker&quot;);</span>
+<span class="fc" id="L266">        setPreferredTabIndex(0);</span>
+
+        // Fixes iOS picker issue https://github.com/codenameone/CodenameOne/issues/3283
+<span class="fc bfc" id="L269" title="All 2 branches covered.">        if (!defaultLightweightModeSet) {</span>
+<span class="fc" id="L270">            defaultLightweightModeSet = true;</span>
+<span class="fc" id="L271">            defaultUseLightweightPopup = &quot;ios&quot;.equals(CN.getPlatformName());</span>
+        }
+
+<span class="fc bfc" id="L274" title="All 2 branches covered.">        if (!Display.getInstance().isNativePickerTypeSupported(Display.PICKER_TYPE_STRINGS)) {</span>
+            // For platforms that don't support native pickers, we'll make lightweight mode
+            // the default.  This will result in these platforms using the new Spinner3D classes
+            // instead of the old Spinner classes
+<span class="fc" id="L278">            useLightweightPopup = true;</span>
+        } else {
+<span class="fc" id="L280">            defaultUseLightweightPopup = getUIManager().isThemeConstant(&quot;lightweightPickerBool&quot;, defaultUseLightweightPopup);</span>
+<span class="fc" id="L281">            useLightweightPopup = defaultUseLightweightPopup;</span>
+        }
+<span class="fc" id="L283">        addActionListener(new ActionListener() {</span>
+            private static final int COMMAND_DONE = 1;
+            private static final int COMMAND_NEXT = 2;
+            private static final int COMMAND_PREV = 3;
+            private static final int COMMAND_CANCEL = 4;
+
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="fc bfc" id="L291" title="All 2 branches covered.">                if (ignoreActionEvent(evt)) {</span>
+                    // This was fired from the interaction dialog in lightweight mode
+                    // we don't want to re-handle it here.
+<span class="fc" id="L294">                    return;</span>
+                }
+<span class="fc bfc" id="L296" title="All 2 branches covered.">                if (isEditing()) {</span>
+<span class="fc" id="L297">                    evt.consume();</span>
+<span class="fc" id="L298">                    return;</span>
+                }
+<span class="pc bpc" id="L300" title="1 of 2 branches missed.">                if (rangeSelection) {</span>
+<span class="nc" id="L301">                    evt.consume();</span>
+<span class="nc" id="L302">                    showRangeSheet();</span>
+<span class="nc" id="L303">                    return;</span>
+                }
+<span class="pc bpc" id="L305" title="3 of 4 branches missed.">                if (searchable &amp;&amp; type == Display.PICKER_TYPE_STRINGS) {</span>
+<span class="nc" id="L306">                    evt.consume();</span>
+<span class="nc" id="L307">                    showSearchSheet();</span>
+<span class="nc" id="L308">                    return;</span>
+                }
+                // Snapshot the pre-tap state BEFORE applyDefaultDateIfNeeded()
+                // mutates `value`, so a Cancel can roll back to what the picker
+                // showed when the user tapped it (including a null placeholder
+                // that renders as &quot;...&quot;) rather than to the just-staged default.
+                // The lightweight popup, native picker, and synchronous
+                // heavyweight Dialog branches below all use this snapshot - see
+                // the matching cancel-time restore in endEditing() (lightweight)
+                // and inline in this method (native + heavyweight). Issue #5014.
+<span class="fc" id="L318">                preEditValue = value;</span>
+<span class="fc" id="L319">                preEditDateValueExplicitlySet = dateValueExplicitlySet;</span>
+                // For date-type pickers that haven't been pinned with setDate, fold the
+                // resolved default into `value` before any show path reads it. Both
+                // showInteractionDialog() and the native/heavyweight branches below
+                // consume `value` directly, so a single priming step here is enough.
+                // The flag stays false so a Cancel that doesn't commit a new value
+                // still lets the next open re-resolve the default (useful when the
+                // getter returns a moving target like &quot;due date - 1 hour&quot;).
+<span class="fc" id="L327">                applyDefaultDateIfNeeded();</span>
+                // A picker inside a desktop window uses the lightweight popup even
+                // where a native one exists. Every native picker is attached to the
+                // application's main surface -- the Catalyst one sizes itself against
+                // the main scene's view -- so from a window it would open over the
+                // wrong window entirely. The lightweight popup is an InteractionDialog,
+                // which resolves its host from the component and lands in the right
+                // one.
+<span class="fc" id="L335">                boolean inWindow = getTopLevelContainer() instanceof com.codename1.ui.Window;</span>
+                // A theme that asks for Material pickers gets a calendar or a clock
+                // face in a dialog where it would have got wheels in a sheet. Not in
+                // a desktop window: the dialog is a form of the main surface, which
+                // is the very thing the comment above keeps a window's picker off.
+<span class="fc bfc" id="L340" title="All 6 branches covered.">                if (!inWindow &amp;&amp; isMaterialType(type) &amp;&amp; isMaterialStyle()</span>
+<span class="fc bfc" id="L341" title="All 4 branches covered.">                        &amp;&amp; (useLightweightPopup || !lightweightPopupSet</span>
+<span class="pc bpc" id="L342" title="1 of 2 branches missed.">                        || !Display.getInstance().isNativePickerTypeSupported(type))) {</span>
+<span class="fc" id="L343">                    showMaterialDialog();</span>
+<span class="fc" id="L344">                    evt.consume();</span>
+<span class="fc" id="L345">                    return;</span>
+                }
+<span class="fc bfc" id="L347" title="All 4 branches covered.">                if ((useLightweightPopup || inWindow</span>
+<span class="pc bpc" id="L348" title="1 of 2 branches missed.">                        || !Display.getInstance().isNativePickerTypeSupported(type))</span>
+<span class="pc bpc" id="L349" title="1 of 2 branches missed.">                        &amp;&amp; isLightweightModeSupportedForType(type)) {</span>
+<span class="fc" id="L350">                    showInteractionDialog();</span>
+<span class="fc" id="L351">                    evt.consume();</span>
+<span class="fc" id="L352">                    return;</span>
+                }
+
+<span class="pc bpc" id="L355" title="1 of 2 branches missed.">                if (Display.getInstance().isNativePickerTypeSupported(type)) {</span>
+
+<span class="pc bpc" id="L357" title="1 of 2 branches missed.">                    switch (type) {</span>
+                        case Display.PICKER_TYPE_DURATION:
+                        case Display.PICKER_TYPE_DURATION_HOURS:
+                        case Display.PICKER_TYPE_DURATION_MINUTES: {
+<span class="nc" id="L361">                            metaData = &quot;minuteStep=&quot; + minuteStep;</span>
+<span class="nc" id="L362">                            break;</span>
+                        }
+                        default:
+                            break;
+                    }
+
+<span class="fc" id="L368">                    setEnabled(false);</span>
+<span class="fc" id="L369">                    Object val = Display.getInstance().showNativePicker(type, Picker.this, value, metaData);</span>
+<span class="pc bpc" id="L370" title="1 of 2 branches missed.">                    if (val != null) {</span>
+<span class="nc" id="L371">                        value = val;</span>
+<span class="nc" id="L372">                        markDateExplicitlySetIfDateType();</span>
+<span class="nc" id="L373">                        updateValue();</span>
+                    } else {
+                        // cancel pressed.   Don't send the rest of the events.
+                        // Roll back the default-date staging done before the
+                        // native picker was shown, otherwise a Cancel on the
+                        // first open of a setDefaultDate-configured picker
+                        // would pin today's date into `value`. Issue #5014.
+<span class="fc" id="L380">                        value = preEditValue;</span>
+<span class="fc" id="L381">                        dateValueExplicitlySet = preEditDateValueExplicitlySet;</span>
+<span class="fc" id="L382">                        updateValue();</span>
+<span class="fc" id="L383">                        evt.consume();</span>
+                    }
+<span class="fc" id="L385">                    preEditValue = null;</span>
+<span class="fc" id="L386">                    preEditDateValueExplicitlySet = false;</span>
+<span class="fc" id="L387">                    setEnabled(true);</span>
+<span class="fc" id="L388">                } else {</span>
+<span class="nc" id="L389">                    Dialog pickerDlg = new Dialog();</span>
+                    // Framework chrome, never an operating system window: this popup is POSITIONED by the
+                    // framework, and native window mode documents those margins as ignored, so in a window
+                    // it comes out centred and loses the placement that is its whole point. See
+                    // TooltipManager for the full note.
+<span class="nc" id="L394">                    pickerDlg.setNativeWindowMode(false);</span>
+<span class="nc" id="L395">                    pickerDlg.setDisposeWhenPointerOutOfBounds(true);</span>
+<span class="nc" id="L396">                    pickerDlg.setLayout(new BorderLayout());</span>
+<span class="nc" id="L397">                    Calendar cld = Calendar.getInstance();</span>
+<span class="nc bnc" id="L398" title="All 7 branches missed.">                    switch (type) {</span>
+                        case Display.PICKER_TYPE_STRINGS: {
+<span class="nc" id="L400">                            GenericSpinner gs = new GenericSpinner();</span>
+<span class="nc bnc" id="L401" title="All 2 branches missed.">                            if (renderingPrototype != null) {</span>
+<span class="nc" id="L402">                                gs.setRenderingPrototype((String) renderingPrototype);</span>
+                            }
+<span class="nc" id="L404">                            String[] strArr = (String[]) metaData;</span>
+<span class="nc" id="L405">                            gs.setModel(new DefaultListModel((Object[]) strArr));</span>
+<span class="nc bnc" id="L406" title="All 2 branches missed.">                            if (value != null) {</span>
+<span class="nc" id="L407">                                int slen = strArr.length;</span>
+<span class="nc bnc" id="L408" title="All 2 branches missed.">                                for (int iter = 0; iter &lt; slen; iter++) {</span>
+<span class="nc bnc" id="L409" title="All 2 branches missed.">                                    if (strArr[iter].equals(value)) {</span>
+<span class="nc" id="L410">                                        gs.getModel().setSelectedIndex(iter);</span>
+<span class="nc" id="L411">                                        break;</span>
+                                    }
+                                }
+                            }
+<span class="nc bnc" id="L415" title="All 2 branches missed.">                            if (showDialog(pickerDlg, gs)) {</span>
+<span class="nc" id="L416">                                value = gs.getValue();</span>
+                            } else {
+<span class="nc" id="L418">                                evt.consume();</span>
+                            }
+<span class="nc" id="L420">                            break;</span>
+                        }
+                        case Display.PICKER_TYPE_CALENDAR:
+<span class="nc" id="L423">                            showInteractionDialog();</span>
+<span class="nc" id="L424">                            evt.consume();</span>
+<span class="nc" id="L425">                            break;</span>
+
+                        case Display.PICKER_TYPE_DATE: {
+<span class="nc" id="L428">                            DateSpinner ds = new DateSpinner();</span>
+<span class="nc bnc" id="L429" title="All 2 branches missed.">                            if (value == null) {</span>
+<span class="nc" id="L430">                                cld.setTime(new Date());</span>
+                            } else {
+<span class="nc" id="L432">                                cld.setTime((Date) value);</span>
+                            }
+<span class="nc" id="L434">                            ds.setStartYear(UIManager.getInstance().getThemeConstant(&quot;pickerStartingDate&quot;, 1900));</span>
+<span class="nc" id="L435">                            ds.setCurrentDay(cld.get(Calendar.DAY_OF_MONTH));</span>
+<span class="nc" id="L436">                            ds.setCurrentMonth(cld.get(Calendar.MONTH) + 1);</span>
+<span class="nc" id="L437">                            ds.setCurrentYear(cld.get(Calendar.YEAR));</span>
+<span class="nc bnc" id="L438" title="All 2 branches missed.">                            if (showDialog(pickerDlg, ds)) {</span>
+
+<span class="nc" id="L440">                                cld.set(Calendar.DAY_OF_MONTH, ds.getCurrentDay());</span>
+<span class="nc" id="L441">                                cld.set(Calendar.MONTH, ds.getCurrentMonth() - 1);</span>
+<span class="nc" id="L442">                                cld.set(Calendar.YEAR, ds.getCurrentYear());</span>
+<span class="nc" id="L443">                                value = cld.getTime();</span>
+<span class="nc" id="L444">                                dateValueExplicitlySet = true;</span>
+                            } else {
+                                // Roll back the default-date staging from
+                                // applyDefaultDateIfNeeded() so a Cancel on
+                                // an unset picker doesn't pin the default
+                                // into `value`. Issue #5014.
+<span class="nc" id="L450">                                value = preEditValue;</span>
+<span class="nc" id="L451">                                dateValueExplicitlySet = preEditDateValueExplicitlySet;</span>
+<span class="nc" id="L452">                                evt.consume();</span>
+                            }
+<span class="nc" id="L454">                            preEditValue = null;</span>
+<span class="nc" id="L455">                            preEditDateValueExplicitlySet = false;</span>
+<span class="nc" id="L456">                            break;</span>
+                        }
+                        case Display.PICKER_TYPE_TIME: {
+<span class="nc" id="L459">                            int v = ((Integer) value).intValue();</span>
+<span class="nc" id="L460">                            int hour = v / 60;</span>
+<span class="nc" id="L461">                            int minute = v % 60;</span>
+<span class="nc" id="L462">                            TimeSpinner ts = new TimeSpinner();</span>
+<span class="nc" id="L463">                            ts.setShowMeridiem(isShowMeridiem());</span>
+<span class="nc bnc" id="L464" title="All 4 branches missed.">                            if (showMeridiem &amp;&amp; hour &gt; 12) {</span>
+<span class="nc" id="L465">                                ts.setCurrentMeridiem(true);</span>
+<span class="nc" id="L466">                                ts.setCurrentHour(hour - 12);</span>
+                            } else {
+<span class="nc" id="L468">                                ts.setCurrentHour(hour);</span>
+                            }
+<span class="nc" id="L470">                            ts.setCurrentMinute(minute);</span>
+<span class="nc bnc" id="L471" title="All 2 branches missed.">                            if (showDialog(pickerDlg, ts)) {</span>
+
+<span class="nc bnc" id="L473" title="All 2 branches missed.">                                if (isShowMeridiem()) {</span>
+<span class="nc" id="L474">                                    int offset = 0;</span>
+<span class="nc bnc" id="L475" title="All 2 branches missed.">                                    if (ts.getCurrentHour() == 12) {</span>
+<span class="nc bnc" id="L476" title="All 2 branches missed.">                                        if (!ts.isCurrentMeridiem()) {</span>
+<span class="nc" id="L477">                                            offset = 12;</span>
+                                        }
+                                    } else {
+<span class="nc bnc" id="L480" title="All 2 branches missed.">                                        if (ts.isCurrentMeridiem()) {</span>
+<span class="nc" id="L481">                                            offset = 12;</span>
+                                        }
+                                    }
+<span class="nc" id="L484">                                    hour = ts.getCurrentHour() + offset;</span>
+<span class="nc" id="L485">                                } else {</span>
+<span class="nc" id="L486">                                    hour = ts.getCurrentHour();</span>
+                                }
+<span class="nc" id="L488">                                value = Integer.valueOf(hour * 60 + ts.getCurrentMinute());</span>
+                            } else {
+<span class="nc" id="L490">                                evt.consume();</span>
+                            }
+<span class="nc" id="L492">                            break;</span>
+                        }
+                        case Display.PICKER_TYPE_DATE_AND_TIME: {
+<span class="nc" id="L495">                            DateTimeSpinner dts = new DateTimeSpinner();</span>
+<span class="nc" id="L496">                            cld.setTime((Date) value);</span>
+<span class="nc" id="L497">                            dts.setCurrentDate((Date) value);</span>
+<span class="nc" id="L498">                            dts.setShowMeridiem(isShowMeridiem());</span>
+<span class="nc bnc" id="L499" title="All 4 branches missed.">                            if (isShowMeridiem() &amp;&amp; dts.isCurrentMeridiem()) {</span>
+<span class="nc" id="L500">                                dts.setCurrentHour(cld.get(Calendar.HOUR));</span>
+                            } else {
+<span class="nc" id="L502">                                dts.setCurrentHour(cld.get(Calendar.HOUR_OF_DAY));</span>
+                            }
+<span class="nc" id="L504">                            dts.setCurrentMinute(cld.get(Calendar.MINUTE));</span>
+<span class="nc bnc" id="L505" title="All 2 branches missed.">                            if (showDialog(pickerDlg, dts)) {</span>
+<span class="nc" id="L506">                                cld.setTime(dts.getCurrentDate());</span>
+<span class="nc bnc" id="L507" title="All 4 branches missed.">                                if (isShowMeridiem() &amp;&amp; dts.isCurrentMeridiem()) {</span>
+<span class="nc" id="L508">                                    cld.set(Calendar.AM_PM, Calendar.PM);</span>
+<span class="nc" id="L509">                                    cld.set(Calendar.HOUR, dts.getCurrentHour());</span>
+                                } else {
+<span class="nc" id="L511">                                    cld.set(Calendar.HOUR_OF_DAY, dts.getCurrentHour());</span>
+                                }
+<span class="nc" id="L513">                                cld.set(Calendar.MINUTE, dts.getCurrentMinute());</span>
+<span class="nc" id="L514">                                value = cld.getTime();</span>
+<span class="nc" id="L515">                                dateValueExplicitlySet = true;</span>
+                            } else {
+                                // Roll back the default-date staging from
+                                // applyDefaultDateIfNeeded() on Cancel.
+                                // Issue #5014.
+<span class="nc" id="L520">                                value = preEditValue;</span>
+<span class="nc" id="L521">                                dateValueExplicitlySet = preEditDateValueExplicitlySet;</span>
+<span class="nc" id="L522">                                evt.consume();</span>
+                            }
+<span class="nc" id="L524">                            preEditValue = null;</span>
+<span class="nc" id="L525">                            preEditDateValueExplicitlySet = false;</span>
+<span class="nc" id="L526">                            break;</span>
+                        }
+                        case Display.PICKER_TYPE_DURATION_HOURS:
+                        case Display.PICKER_TYPE_DURATION_MINUTES:
+                        case Display.PICKER_TYPE_DURATION: {
+<span class="nc" id="L531">                            long v = ((Long) value).longValue();</span>
+<span class="nc" id="L532">                            int hour = (int) (v / 1000 / 60 / 60);</span>
+<span class="nc" id="L533">                            int minute = (int) ((v / 1000 / 60) % 60);</span>
+<span class="nc" id="L534">                            TimeSpinner ts = new TimeSpinner();</span>
+<span class="nc" id="L535">                            ts.setDurationMode(true);</span>
+<span class="nc bnc" id="L536" title="All 2 branches missed.">                            if (type == Display.PICKER_TYPE_DURATION_HOURS) {</span>
+<span class="nc" id="L537">                                ts.setMinutesVisible(false);</span>
+<span class="nc bnc" id="L538" title="All 2 branches missed.">                            } else if (type == Display.PICKER_TYPE_DURATION_MINUTES) {</span>
+<span class="nc" id="L539">                                ts.setHoursVisible(false);</span>
+                            }
+<span class="nc" id="L541">                            ts.setCurrentHour(hour);</span>
+<span class="nc" id="L542">                            ts.setCurrentMinute(minute);</span>
+<span class="nc" id="L543">                            ts.setMinuteStep(minuteStep);</span>
+<span class="nc bnc" id="L544" title="All 2 branches missed.">                            if (showDialog(pickerDlg, ts)) {</span>
+
+<span class="nc" id="L546">                                value = Long.valueOf(ts.getCurrentHour() * 60L * 60 * 1000L +</span>
+<span class="nc" id="L547">                                        ts.getCurrentMinute() * 60L * 1000L);</span>
+                            } else {
+<span class="nc" id="L549">                                evt.consume();</span>
+                            }
+<span class="nc" id="L551">                            break;</span>
+                        }
+                        default:
+                            break;
+                    }
+<span class="nc" id="L556">                    updateValue();</span>
+                }
+<span class="fc" id="L558">            }</span>
+
+            private Spinner3D createStringPicker3D() {
+<span class="fc" id="L561">                Spinner3D out = new Spinner3D(new DefaultListModel&lt;String&gt;((String[]) metaData));</span>
+<span class="fc bfc" id="L562" title="All 2 branches covered.">                if (value != null) {</span>
+<span class="fc" id="L563">                    out.setValue(value);</span>
+                }
+                //out.refreshStyles();
+<span class="fc" id="L566">                return out;</span>
+            }
+
+            private DateSpinner3D createDatePicker3D() {
+<span class="fc" id="L570">                DateSpinner3D out = new DateSpinner3D();</span>
+<span class="pc bpc" id="L571" title="1 of 2 branches missed.">                Date defaultValue = value == null ? new Date() : (Date) value;</span>
+<span class="pc bpc" id="L572" title="3 of 4 branches missed.">                if (startDate != null &amp;&amp; endDate != null) {</span>
+<span class="nc" id="L573">                    out.setDateRange(startDate, endDate);</span>
+<span class="nc bnc" id="L574" title="All 2 branches missed.">                    if (defaultValue.getTime() &lt; startDate.getTime()) {</span>
+<span class="nc" id="L575">                        defaultValue = startDate;</span>
+                    }
+<span class="nc bnc" id="L577" title="All 2 branches missed.">                    if (defaultValue.getTime() &gt; endDate.getTime()) {</span>
+<span class="nc" id="L578">                        defaultValue = startDate;</span>
+                    }
+<span class="pc bpc" id="L580" title="1 of 2 branches missed.">                } else if (startDate != null) {</span>
+<span class="nc" id="L581">                    out.setDateRange(startDate, null);</span>
+<span class="nc bnc" id="L582" title="All 2 branches missed.">                    if (defaultValue.getTime() &lt; startDate.getTime()) {</span>
+<span class="nc" id="L583">                        defaultValue = startDate;</span>
+                    }
+<span class="pc bpc" id="L585" title="1 of 2 branches missed.">                } else if (endDate != null) {</span>
+<span class="nc" id="L586">                    out.setDateRange(null, endDate);</span>
+<span class="nc bnc" id="L587" title="All 2 branches missed.">                    if (defaultValue.getTime() &gt; endDate.getTime()) {</span>
+<span class="nc" id="L588">                        defaultValue = endDate;</span>
+                    }
+                }
+<span class="pc bpc" id="L591" title="1 of 2 branches missed.">                if (value != null) {</span>
+<span class="fc" id="L592">                    out.setValue(value);</span>
+                } else {
+<span class="nc" id="L594">                    out.setValue(defaultValue);</span>
+                }
+<span class="fc" id="L596">                return out;</span>
+            }
+
+            private CalendarPicker createCalendarPicker() {
+
+<span class="nc" id="L601">                CalendarPicker out = new CalendarPicker();</span>
+<span class="nc bnc" id="L602" title="All 2 branches missed.">                if (value != null) {</span>
+<span class="nc" id="L603">                    out.setValue(value);</span>
+                } else {
+<span class="nc" id="L605">                    out.setValue(new Date());</span>
+                }
+
+<span class="nc" id="L608">                return out;</span>
+            }
+
+            private TimeSpinner3D createTimePicker3D() {
+<span class="nc" id="L612">                TimeSpinner3D out = new TimeSpinner3D(minuteStep);</span>
+<span class="nc" id="L613">                out.setShowMeridiem(showMeridiem);</span>
+<span class="nc bnc" id="L614" title="All 6 branches missed.">                if (minHour &gt;= 0 &amp;&amp; minHour &lt; 24 &amp;&amp; maxHour &gt; minHour) {</span>
+<span class="nc" id="L615">                    out.setHourRange(minHour, maxHour);</span>
+                }
+<span class="nc bnc" id="L617" title="All 2 branches missed.">                if (value != null) {</span>
+<span class="nc" id="L618">                    out.setValue(value);</span>
+                } else {
+<span class="nc" id="L620">                    out.setValue(0);</span>
+                }
+<span class="nc" id="L622">                return out;</span>
+            }
+
+            private DateTimeSpinner3D createDateTimePicker3D() {
+<span class="fc" id="L626">                DateTimeSpinner3D out = new DateTimeSpinner3D(minuteStep);</span>
+<span class="fc" id="L627">                out.setShowMeridiem(showMeridiem);</span>
+<span class="pc bpc" id="L628" title="1 of 2 branches missed.">                if (startDate != null) {</span>
+<span class="nc" id="L629">                    out.setStartDate(startDate);</span>
+                }
+<span class="pc bpc" id="L631" title="1 of 2 branches missed.">                if (endDate != null) {</span>
+<span class="nc" id="L632">                    out.setEndDate(endDate);</span>
+                }
+<span class="pc bpc" id="L634" title="5 of 6 branches missed.">                if (minHour &gt;= 0 &amp;&amp; minHour &lt; 24 &amp;&amp; maxHour &gt; minHour) {</span>
+<span class="nc" id="L635">                    out.setHourRange(minHour, maxHour);</span>
+                }
+<span class="pc bpc" id="L637" title="1 of 2 branches missed.">                if (value != null) {</span>
+<span class="fc" id="L638">                    out.setValue(value);</span>
+                } else {
+<span class="nc" id="L640">                    out.setValue(new Date());</span>
+                }
+<span class="fc" id="L642">                return out;</span>
+            }
+
+            private DurationSpinner3D createDurationPicker3D() {
+<span class="nc" id="L646">                DurationSpinner3D out = new DurationSpinner3D(</span>
+<span class="nc bnc" id="L647" title="All 2 branches missed.">                        type == Display.PICKER_TYPE_DURATION_MINUTES ? DurationSpinner3D.FIELD_MINUTE :</span>
+<span class="nc bnc" id="L648" title="All 2 branches missed.">                                type == Display.PICKER_TYPE_DURATION_HOURS ? DurationSpinner3D.FIELD_HOUR :</span>
+                                        DurationSpinner3D.FIELD_HOUR | DurationSpinner3D.FIELD_MINUTE,
+<span class="nc" id="L650">                        minuteStep</span>
+                );
+<span class="nc bnc" id="L652" title="All 2 branches missed.">                if (value != null) {</span>
+<span class="nc" id="L653">                    out.setValue(value);</span>
+                } else {
+<span class="nc" id="L655">                    out.setValue(0);</span>
+                }
+<span class="nc" id="L657">                return out;</span>
+            }
+
+            private void endEditing(int command, InteractionDialog dlg, InternalPickerWidget spinner) {
+<span class="fc" id="L661">                currentInput = null;</span>
+<span class="pc bpc" id="L662" title="1 of 2 branches missed.">                if (currentSpinner == spinner) { //NOPMD CompareObjectsWithEquals</span>
+                    // Clear before reading so external action listeners triggered by
+                    // fireActionEvent see getDate() return the just-committed value
+                    // rather than the (about-to-disappear) wheel state.
+<span class="fc" id="L666">                    currentSpinner = null;</span>
+<span class="fc" id="L667">                    currentSpinnerContainer = null;</span>
+                }
+<span class="fc" id="L669">                restoreContentPane();</span>
+<span class="fc bfc" id="L670" title="All 2 branches covered.">                if (command == COMMAND_CANCEL) {</span>
+                    // Roll back any setX calls made while the popup was showing
+                    // (e.g. a custom &quot;+7 days&quot; button) so getDate() returns the
+                    // value the picker held before editing began.
+<span class="fc" id="L674">                    value = preEditValue;</span>
+                    // Pair the rollback with the flag snapshot so a Cancel after a
+                    // setDate-firing custom button doesn't permanently pin the
+                    // date and silence future default-getter resolutions.
+<span class="fc" id="L678">                    dateValueExplicitlySet = preEditDateValueExplicitlySet;</span>
+<span class="fc" id="L679">                    preEditValue = null;</span>
+<span class="fc" id="L680">                    preEditDateValueExplicitlySet = false;</span>
+<span class="fc" id="L681">                    updateValue();</span>
+<span class="fc" id="L682">                    dlg.disposeToTheBottom();</span>
+                } else {
+<span class="fc" id="L684">                    preEditValue = null;</span>
+<span class="fc" id="L685">                    preEditDateValueExplicitlySet = false;</span>
+<span class="fc" id="L686">                    value = spinner.getValue();</span>
+<span class="fc" id="L687">                    markDateExplicitlySetIfDateType();</span>
+<span class="fc" id="L688">                    updateValue();</span>
+                    // (x, y) = (-99, -99) signals the built-in action listner
+                    // to ignore this event and just propagage it to external
+                    // listeners.  See ignoreActionEvent(ActionEvent)
+<span class="fc" id="L692">                    fireActionEvent(-99, -99);</span>
+
+<span class="fc" id="L694">                    Component next = null;</span>
+                    // Through the tab iterator rather than Form's getNextComponent /
+                    // getPreviousComponent: those are Form-only, but they are defined
+                    // as exactly this call, and getTabIterator is on TopLevelContainer.
+                    // Resolving a Form here left the Next and Previous buttons visible
+                    // in a window and doing nothing but closing the popup.
+<span class="fc" id="L700">                    TopLevelContainer f = getTopLevelContainer();</span>
+<span class="pc bpc" id="L701" title="2 of 4 branches missed.">                    if (f != null &amp;&amp; Picker.this.isTraversable()) {</span>
+<span class="fc bfc" id="L702" title="All 2 branches covered.">                        if (command == COMMAND_NEXT) {</span>
+<span class="fc" id="L703">                            next = f.getTabIterator(Picker.this).getNext();</span>
+<span class="fc bfc" id="L704" title="All 2 branches covered.">                        } else if (command == COMMAND_PREV) {</span>
+<span class="fc" id="L705">                            next = f.getTabIterator(Picker.this).getPrevious();</span>
+                        }
+                    }
+<span class="fc" id="L708">                    final Component nextToEdit = next;</span>
+<span class="fc bfc" id="L709" title="All 2 branches covered.">                    if (nextToEdit != null) {</span>
+                        // Defer focus/edit until dispose completes so the next native editor
+                        // (e.g. Android EditText overlay) is positioned against the restored
+                        // content-pane geometry, not the picker's transient layout.
+<span class="fc" id="L713">                        dlg.disposeToTheBottom(new Runnable() {</span>
+                            @Override
+                            public void run() {
+<span class="fc" id="L716">                                nextToEdit.requestFocus();</span>
+<span class="fc" id="L717">                                nextToEdit.startEditingAsync();</span>
+<span class="fc" id="L718">                            }</span>
+                        });
+                    } else {
+<span class="fc" id="L721">                        dlg.disposeToTheBottom();</span>
+                    }
+                }
+<span class="fc" id="L724">            }</span>
+
+            private void showInteractionDialog() {
+<span class="fc" id="L727">                boolean isTablet = Display.getInstance().isTablet();</span>
+                final InternalPickerWidget spinner;
+<span class="pc bpc" id="L729" title="4 of 7 branches missed.">                switch (type) {</span>
+                    case Display.PICKER_TYPE_STRINGS:
+<span class="fc" id="L731">                        spinner = createStringPicker3D();</span>
+<span class="fc" id="L732">                        break;</span>
+                    case Display.PICKER_TYPE_CALENDAR:
+<span class="nc" id="L734">                        spinner = createCalendarPicker();</span>
+<span class="nc" id="L735">                        break;</span>
+                    case Display.PICKER_TYPE_DATE:
+<span class="fc" id="L737">                        spinner = createDatePicker3D();</span>
+<span class="fc" id="L738">                        break;</span>
+                    case Display.PICKER_TYPE_TIME:
+<span class="nc" id="L740">                        spinner = createTimePicker3D();</span>
+<span class="nc" id="L741">                        break;</span>
+                    case Display.PICKER_TYPE_DATE_AND_TIME:
+<span class="fc" id="L743">                        spinner = createDateTimePicker3D();</span>
+<span class="fc" id="L744">                        break;</span>
+                    case Display.PICKER_TYPE_DURATION:
+                    case Display.PICKER_TYPE_DURATION_HOURS:
+                    case Display.PICKER_TYPE_DURATION_MINUTES:
+<span class="nc" id="L748">                        spinner = createDurationPicker3D();</span>
+<span class="nc" id="L749">                        break;</span>
+                    default:
+<span class="nc" id="L751">                        throw new IllegalArgumentException(&quot;Unsupported picker type &quot; + type);</span>
+                }
+<span class="fc" id="L753">                currentSpinner = spinner;</span>
+                // The Cancel-restore snapshot (`preEditValue` /
+                // `preEditDateValueExplicitlySet`) is taken in the parent
+                // actionPerformed() *before* applyDefaultDateIfNeeded() runs,
+                // so it reflects the state the picker had when the user
+                // tapped it - not the post-default-staging `value`. Custom
+                // popup buttons that stage via setDate / setTime /
+                // setDuration / setSelectedString continue to be rolled back
+                // by endEditing(COMMAND_CANCEL) the same way. Issues #4897,
+                // #5014.
+<span class="fc" id="L763">                final InteractionDialog dlg = new InteractionDialog() {</span>
+
+                    ActionListener keyListener;
+                    /// The top level the Tab listener was added to, kept so it is
+                    /// removed from that one rather than from whatever resolves later.
+                    TopLevelContainer keyListenerHost;
+
+                    @Override
+                    protected void initComponent() {
+<span class="fc" id="L772">                        final InteractionDialog self = this;</span>
+<span class="fc" id="L773">                        super.initComponent();</span>
+<span class="pc bpc" id="L774" title="1 of 2 branches missed.">                        if (keyListener == null) {</span>
+<span class="fc" id="L775">                            keyListener = new ActionListener() {</span>
+
+                                @Override
+                                public void actionPerformed(ActionEvent evt) {
+<span class="pc bpc" id="L779" title="1 of 2 branches missed.">                                    if (Display.getInstance().isShiftKeyDown()) {</span>
+<span class="nc" id="L780">                                        endEditing(COMMAND_PREV, self, spinner);</span>
+                                    } else {
+<span class="fc" id="L782">                                        endEditing(COMMAND_NEXT, self, spinner);</span>
+                                    }
+
+<span class="fc" id="L785">                                }</span>
+
+                            };
+                        }
+                        {
+<span class="fc" id="L790">                            keyListenerHost = getTopLevelContainer();</span>
+<span class="pc bpc" id="L791" title="1 of 2 branches missed.">                            if (keyListenerHost != null) {</span>
+<span class="fc" id="L792">                                keyListenerHost.addKeyListener(9, keyListener);</span>
+                            }
+                        }
+<span class="fc" id="L795">                    }</span>
+
+                    @Override
+                    protected void deinitialize() {
+                        // Removed from the very top level it was added to. Resolving it
+                        // again here found a Form -- null in a window, then falling back
+                        // to the current form, which never had the listener -- so after
+                        // the picker was dismissed every Tab release still ran
+                        // endEditing() against the stale dialog and spinner.
+<span class="pc bpc" id="L804" title="2 of 4 branches missed.">                        if (keyListenerHost != null &amp;&amp; keyListener != null) {</span>
+<span class="fc" id="L805">                            keyListenerHost.removeKeyListener(9, keyListener);</span>
+<span class="fc" id="L806">                            keyListenerHost = null;</span>
+                        }
+<span class="fc" id="L808">                        super.deinitialize();</span>
+<span class="fc" id="L809">                    }</span>
+
+
+                };
+                // Framework chrome, never an operating system window. This one is placed by
+                // hand -- setX/setY/setWidth/setHeight below, then show(top, bottom, left,
+                // right) -- and native window mode documents exactly those margins as
+                // ignored, so in a window the popup comes out centred and every placement
+                // variant collapses onto the same picture. Measured on the Windows port
+                // before this line existed: LightweightPickerButtons captured two of its
+                // four placements, the two it did capture were byte-identical, and the
+                // suite then timed out waiting for the other two.
+<span class="fc" id="L821">                dlg.setNativeWindowMode(false);</span>
+<span class="fc" id="L822">                dlg.setOwner(Picker.this);</span>
+                //dlg.setFormMode(!isTablet);
+<span class="fc" id="L824">                ComponentSelector.select(&quot;DialogTitle&quot;, dlg).getParent().setPadding(0).setMargin(0).setBorder(Border.createEmpty());</span>
+<span class="fc" id="L825">                Component titleComponent = dlg.getTitleComponent();</span>
+                // setVisible(false) only suppresses painting, it doesn't free the layout space. When the
+                // DialogTitle UIID has a border (e.g. a CSS border-radius) the border's minimum size is still
+                // allocated above the spinner, so setHidden(true) is required to truly collapse the title area.
+<span class="fc" id="L829">                titleComponent.setHidden(true);</span>
+<span class="fc" id="L830">                titleComponent.setVisible(false);</span>
+<span class="fc" id="L831">                ComponentSelector.select(titleComponent).setPadding(0).setMargin(0);</span>
+<span class="fc bfc" id="L832" title="All 2 branches covered.">                dlg.setUIID(isTablet ? &quot;PickerDialogTablet&quot; : &quot;PickerDialog&quot;);</span>
+<span class="fc" id="L833">                dlg.getUnselectedStyle().setBgColor(new Label(&quot;&quot;, &quot;Spinner3DOverlay&quot;).getUnselectedStyle().getBgColor());</span>
+<span class="fc" id="L834">                dlg.getUnselectedStyle().setBgTransparency(255);</span>
+<span class="fc bfc" id="L835" title="All 2 branches covered.">                if (isTablet) {</span>
+
+<span class="fc" id="L837">                    dlg.getUnselectedStyle().setBorder(RoundRectBorder.create().cornerRadius(2f));</span>
+
+                }
+
+<span class="fc" id="L841">                dlg.getContentPane().setLayout(new BorderLayout());</span>
+
+<span class="fc bfc" id="L843" title="All 2 branches covered.">                String dlgUiid = isTablet ? &quot;PickerDialogContentTablet&quot; : &quot;PickerDialogContent&quot;;</span>
+<span class="fc" id="L844">                dlg.getContentPane().setUIID(dlgUiid);</span>
+<span class="fc" id="L845">                dlg.getContentPane().getUnselectedStyle().setBgColor(new Label(&quot;&quot;, &quot;Spinner3DOverlay&quot;).getUnselectedStyle().getBgColor());</span>
+
+
+                final Component spinnerC;
+
+
+<span class="fc" id="L851">                spinnerC = (Component) spinner;</span>
+<span class="fc" id="L852">                Container wrapper = BorderLayout.center(spinnerC);</span>
+<span class="fc" id="L853">                ComponentSelector.select(wrapper).addTags(&quot;SpinnerWrapper&quot;);</span>
+<span class="fc" id="L854">                ComponentSelector.select(wrapper).selectAllStyles()</span>
+<span class="fc" id="L855">                        .setBorder(Border.createEmpty())</span>
+<span class="fc" id="L856">                        .setBgTransparency(0)</span>
+<span class="fc" id="L857">                        .setMargin(0)</span>
+<span class="fc" id="L858">                        .setPaddingMillimeters(3f, 0);</span>
+<span class="pc bpc" id="L859" title="1 of 2 branches missed.">                final Container spinnerContainer = spinnerC instanceof Container ? (Container) spinnerC : null;</span>
+<span class="fc" id="L860">                currentSpinnerContainer = spinnerContainer;</span>
+<span class="fc" id="L861">                Container topCustomButtons = createLightweightPopupButtonRow(LightweightPopupButtonPlacement.ABOVE_SPINNER, isTablet, spinnerContainer);</span>
+<span class="fc" id="L862">                Container bottomCustomButtons = createLightweightPopupButtonRow(LightweightPopupButtonPlacement.BELOW_SPINNER, isTablet, spinnerContainer);</span>
+<span class="fc bfc" id="L863" title="All 4 branches covered.">                if (topCustomButtons != null || bottomCustomButtons != null) {</span>
+<span class="fc" id="L864">                    Container spinnerSection = new Container(new BorderLayout());</span>
+<span class="fc" id="L865">                    spinnerSection.add(BorderLayout.CENTER, wrapper);</span>
+<span class="fc bfc" id="L866" title="All 2 branches covered.">                    if (topCustomButtons != null) {</span>
+<span class="fc" id="L867">                        spinnerSection.add(BorderLayout.NORTH, topCustomButtons);</span>
+                    }
+<span class="pc bpc" id="L869" title="1 of 2 branches missed.">                    if (bottomCustomButtons != null) {</span>
+<span class="fc" id="L870">                        spinnerSection.add(BorderLayout.SOUTH, bottomCustomButtons);</span>
+                    }
+<span class="fc" id="L872">                    dlg.getContentPane().add(BorderLayout.CENTER, spinnerSection);</span>
+<span class="fc" id="L873">                } else {</span>
+<span class="fc" id="L874">                    dlg.getContentPane().add(BorderLayout.CENTER, wrapper);</span>
+                }
+
+
+<span class="fc bfc" id="L878" title="All 2 branches covered.">                Button doneButton = new Button(&quot;Done&quot;, isTablet ? &quot;PickerButtonTablet&quot; : &quot;PickerButton&quot;);</span>
+<span class="fc" id="L879">                doneButton.addActionListener(new ActionListener() {</span>
+
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L883">                        endEditing(COMMAND_DONE, dlg, spinner);</span>
+
+
+<span class="fc" id="L886">                    }</span>
+
+                });
+<span class="fc bfc" id="L889" title="All 2 branches covered.">                Button cancelButton = new Button(&quot;Cancel&quot;, isTablet ? &quot;PickerButtonTablet&quot; : &quot;PickerButton&quot;);</span>
+<span class="fc" id="L890">                cancelButton.addActionListener(new ActionListener() {</span>
+
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L894">                        endEditing(COMMAND_CANCEL, dlg, spinner);</span>
+
+
+<span class="fc" id="L897">                    }</span>
+
+                });
+
+<span class="fc" id="L901">                Button nextButton = null;</span>
+                //final Component nextComponent = getNextFocusRight() != null ? getNextFocusRight() :
+                //        getNextFocusDown() != null ? getNextFocusDown() :
+                //        null;
+<span class="fc" id="L905">                TopLevelContainer tabTop = getTopLevelContainer();</span>
+<span class="pc bpc" id="L906" title="1 of 2 branches missed.">                ListIterator&lt;Component&gt; traversalIt = tabTop == null</span>
+<span class="fc" id="L907">                        ? null : tabTop.getTabIterator(Picker.this);</span>
+<span class="pc bpc" id="L908" title="1 of 4 branches missed.">                if (Picker.this.isTraversable() &amp;&amp; traversalIt.hasNext()) {</span>
+<span class="pc bpc" id="L909" title="1 of 2 branches missed.">                    nextButton = new Button(&quot;&quot;, isTablet ? &quot;PickerButtonTablet&quot; : &quot;PickerButton&quot;);</span>
+                    // Javascript port needs to know that this button is going to try to
+                    // focus a text field (possibly) so that it can prepare the text field
+                    // in the native event handler.  We use this client property to let it know... it
+                    // will handle the rest.
+<span class="fc" id="L914">                    nextButton.putClientProperty(&quot;$$focus&quot;, ((Form.TabIterator) traversalIt).getNext());</span>
+<span class="fc" id="L915">                    FontImage.setMaterialIcon(nextButton, FontImage.MATERIAL_KEYBOARD_ARROW_DOWN);</span>
+<span class="fc" id="L916">                    nextButton.addActionListener(new ActionListener() {</span>
+
+                        @Override
+                        public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L920">                            endEditing(COMMAND_NEXT, dlg, spinner);</span>
+
+<span class="fc" id="L922">                        }</span>
+
+                    });
+                }
+
+<span class="fc" id="L927">                Button prevButton = null;</span>
+
+<span class="pc bpc" id="L929" title="1 of 4 branches missed.">                if (Picker.this.isTraversable() &amp;&amp; traversalIt.hasPrevious()) {</span>
+<span class="pc bpc" id="L930" title="1 of 2 branches missed.">                    prevButton = new Button(&quot;&quot;, isTablet ? &quot;PickerButtonTablet&quot; : &quot;PickerButton&quot;);</span>
+
+                    // Javascript port needs to know that this button is going to try to
+                    // focus a text field (possibly) so that it can prepare the text field
+                    // in the native event handler.  We use this client property to let it know... it
+                    // will handle the rest.
+<span class="fc" id="L936">                    prevButton.putClientProperty(&quot;$$focus&quot;, ((Form.TabIterator) traversalIt).getPrevious());</span>
+<span class="fc" id="L937">                    FontImage.setMaterialIcon(prevButton, FontImage.MATERIAL_KEYBOARD_ARROW_UP);</span>
+<span class="fc" id="L938">                    prevButton.addActionListener(new ActionListener() {</span>
+
+                        @Override
+                        public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L942">                            endEditing(COMMAND_PREV, dlg, spinner);</span>
+
+<span class="fc" id="L944">                        }</span>
+
+                    });
+                }
+
+
+<span class="fc" id="L950">                Container west = new Container(BoxLayout.x());</span>
+<span class="fc" id="L951">                $(west).selectAllStyles().setMargin(0).setPadding(0).setBorder(Border.createEmpty()).setBgTransparency(0);</span>
+<span class="fc" id="L952">                west.add(cancelButton);</span>
+<span class="fc bfc" id="L953" title="All 2 branches covered.">                if (prevButton != null) {</span>
+<span class="fc" id="L954">                    west.add(prevButton);</span>
+                }
+<span class="fc bfc" id="L956" title="All 2 branches covered.">                if (nextButton != null) {</span>
+<span class="fc" id="L957">                    west.add(nextButton);</span>
+                }
+
+<span class="fc" id="L960">                Container centerButtons = createLightweightPopupButtonRow(LightweightPopupButtonPlacement.BETWEEN_CANCEL_AND_DONE, isTablet, spinnerContainer);</span>
+<span class="fc" id="L961">                Container buttonBar = BorderLayout.centerEastWest(centerButtons, doneButton, west);</span>
+<span class="fc bfc" id="L962" title="All 2 branches covered.">                buttonBar.setUIID(isTablet ? &quot;PickerButtonBarTablet&quot; : &quot;PickerButtonBar&quot;);</span>
+<span class="fc" id="L963">                dlg.getContentPane().add(BorderLayout.NORTH, buttonBar);</span>
+
+                // Through the top level. This used to insist on a Form, because the
+                // popup is an InteractionDialog and that was unsupported inside a
+                // Window -- so a picker in a window threw rather than opening over the
+                // wrong surface. InteractionDialog now takes an explicit host, so the
+                // reason for refusing is gone and a picker works in a window like any
+                // other component.
+<span class="fc" id="L971">                TopLevelContainer form = getTopLevelContainer();</span>
+<span class="pc bpc" id="L972" title="1 of 2 branches missed.">                if (form == null) {</span>
+<span class="nc" id="L973">                    throw new RuntimeException(&quot;Attempt to show interaction dialog while button is not on form.  Illegal state&quot;);</span>
+                }
+<span class="fc" id="L975">                dlg.setTopLevelHost(form);</span>
+
+                // The popup is anchored to the very bottom of the screen, so on devices with a
+                // bottom inset (e.g. the iPhone home indicator) its bottom-most row would be drawn
+                // underneath the inset. Reserve that inset as bottom padding so the whole popup stays
+                // inside the safe area. When BELOW_SPINNER custom buttons exist the padding goes on
+                // their bar (so the bar's background extends through the inset and the buttons remain
+                // tappable above it); otherwise it goes on the content pane. See issue #5152.
+<span class="fc" id="L983">                Rectangle safeArea = form.getSafeArea();</span>
+                // Measured against the surface the popup sits on, not the display: in
+                // a window those differ, and the inset would be computed from the
+                // wrong height.
+<span class="fc bfc" id="L987" title="All 2 branches covered.">                int hostHeight = form instanceof com.codename1.ui.Window</span>
+<span class="fc" id="L988">                        ? form.asContainer().getHeight()</span>
+<span class="fc" id="L989">                        : Display.getInstance().getDisplayHeight();</span>
+<span class="fc bfc" id="L990" title="All 2 branches covered.">                int hostWidth = form instanceof com.codename1.ui.Window</span>
+<span class="fc" id="L991">                        ? form.asContainer().getWidth()</span>
+<span class="fc" id="L992">                        : Display.getInstance().getDisplayWidth();</span>
+<span class="fc" id="L993">                int bottomInset = hostHeight - (safeArea.getY() + safeArea.getHeight());</span>
+<span class="pc bpc" id="L994" title="1 of 2 branches missed.">                if (bottomInset &gt; 0) {</span>
+<span class="nc bnc" id="L995" title="All 2 branches missed.">                    Container insetTarget = bottomCustomButtons != null ? bottomCustomButtons : dlg.getContentPane();</span>
+<span class="nc" id="L996">                    Style insetStyle = insetTarget.getAllStyles();</span>
+<span class="nc" id="L997">                    insetStyle.setPaddingUnitBottom(Style.UNIT_TYPE_PIXELS);</span>
+<span class="nc" id="L998">                    insetStyle.setPaddingBottom(insetTarget.getStyle().getPaddingBottom() + bottomInset);</span>
+                }
+
+<span class="fc" id="L1001">                final int top = Math.max(0, form.getContentPane().getHeight() - dlg.getPreferredH());</span>
+<span class="pc bpc" id="L1002" title="1 of 2 branches missed.">                if (top == 0) {</span>
+<span class="nc" id="L1003">                    wrapper.getUnselectedStyle().setPaddingTop(0);</span>
+<span class="nc" id="L1004">                    wrapper.getUnselectedStyle().setPaddingBottom(0);</span>
+                }
+<span class="fc" id="L1006">                final int left = 0;</span>
+<span class="fc" id="L1007">                final int right = 0;</span>
+<span class="fc" id="L1008">                final int bottom = 0;</span>
+                // The host's geometry, not the display's. Reposition animation is off,
+                // so these are the popup's starting bounds: taken from the display, a
+                // window of a different size got a bottom sheet that was the wrong
+                // width and started its slide from the wrong place.
+<span class="fc" id="L1013">                dlg.setWidth(hostWidth);</span>
+<span class="fc" id="L1014">                dlg.setHeight(dlg.getPreferredH());</span>
+<span class="fc" id="L1015">                dlg.setY(hostHeight);</span>
+<span class="fc" id="L1016">                dlg.setX(0);</span>
+<span class="fc" id="L1017">                dlg.setRepositionAnimation(false);</span>
+<span class="fc" id="L1018">                registerAsInputDevice(dlg, spinner);</span>
+<span class="fc bfc" id="L1019" title="All 2 branches covered.">                if (Display.getInstance().isTablet()) {</span>
+<span class="fc" id="L1020">                    getAnimationManager().flushAnimation(new Runnable() {</span>
+
+                        @Override
+                        public void run() {
+<span class="fc" id="L1024">                            dlg.showPopupDialog(Picker.this);</span>
+<span class="fc" id="L1025">                        }</span>
+
+                    });
+
+                } else {
+<span class="fc" id="L1030">                    getAnimationManager().flushAnimation(new Runnable() {</span>
+
+                        @Override
+                        public void run() {
+<span class="fc" id="L1034">                            dlg.show(top, bottom, left, right);</span>
+<span class="fc" id="L1035">                            padContentPane(top);</span>
+<span class="fc" id="L1036">                        }</span>
+
+                    });
+
+                }
+
+<span class="fc" id="L1042">            }</span>
+
+
+            private boolean showDialog(Dialog pickerDlg, Component c) {
+<span class="nc" id="L1046">                pickerDlg.addComponent(BorderLayout.CENTER, c);</span>
+<span class="nc" id="L1047">                Button ok = new Button(new Command(&quot;OK&quot;));</span>
+<span class="nc" id="L1048">                final boolean[] userCanceled = new boolean[1];</span>
+<span class="nc" id="L1049">                Button cancel = new Button(new Command(&quot;Cancel&quot;) {</span>
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L1052">                        userCanceled[0] = true;</span>
+<span class="nc" id="L1053">                        super.actionPerformed(evt);</span>
+<span class="nc" id="L1054">                    }</span>
+                });
+<span class="nc" id="L1056">                Container buttons = GridLayout.encloseIn(2, cancel, ok);</span>
+<span class="nc" id="L1057">                pickerDlg.addComponent(BorderLayout.SOUTH, buttons);</span>
+<span class="nc bnc" id="L1058" title="All 2 branches missed.">                if (Display.getInstance().isTablet()) {</span>
+<span class="nc" id="L1059">                    pickerDlg.showPopupDialog(Picker.this);</span>
+                } else {
+<span class="nc" id="L1061">                    pickerDlg.show();</span>
+                }
+<span class="nc bnc" id="L1063" title="All 2 branches missed.">                return !userCanceled[0];</span>
+            }
+        });
+<span class="fc" id="L1066">        updateValue();</span>
+<span class="fc" id="L1067">    }</span>
+
+    // ------------------------------------------------------ Material style
+
+    /// The theme constant that chooses what a date or time picker looks like:
+    /// `material` for a lightweight calendar and clock face in a dialog,
+    /// anything else for the platform's own picker or the wheels. The
+    /// constant alone is enough on a platform that defaults to its native
+    /// dialog; `lightweightPickerBool` is not needed and would also move the
+    /// string and duration pickers off the native ones.
+    private boolean isMaterialStyle() {
+<span class="fc" id="L1078">        return &quot;material&quot;.equals(getUIManager().getThemeConstant(&quot;pickerStyle&quot;, &quot;wheel&quot;));</span>
+    }
+
+    private static boolean isMaterialType(int type) {
+<span class="pc bpc" id="L1082" title="1 of 8 branches missed.">        return type == Display.PICKER_TYPE_DATE || type == Display.PICKER_TYPE_TIME</span>
+                || type == Display.PICKER_TYPE_DATE_AND_TIME || type == Display.PICKER_TYPE_CALENDAR;
+    }
+
+    private void limit(MaterialDatePicker d) {
+<span class="pc bpc" id="L1087" title="2 of 4 branches missed.">        if (startDate != null || endDate != null) {</span>
+<span class="nc" id="L1088">            d.setDateRange(startDate, endDate);</span>
+        }
+<span class="fc" id="L1090">    }</span>
+
+    private void limit(MaterialTimePicker t) {
+<span class="fc" id="L1093">        t.setShowMeridiem(showMeridiem);</span>
+<span class="fc" id="L1094">        t.setMinuteStep(minuteStep);</span>
+<span class="pc bpc" id="L1095" title="2 of 6 branches missed.">        if (minHour &gt;= 0 &amp;&amp; minHour &lt; 24 &amp;&amp; maxHour &gt; minHour) {</span>
+            // The picker's last hour is one that can be chosen, as it is on
+            // the wheels; the face takes the hour after it.
+<span class="fc" id="L1098">            t.setHourRange(minHour, Math.min(23, maxHour) + 1);</span>
+        }
+<span class="fc" id="L1100">    }</span>
+
+    private InternalPickerWidget createMaterialWidget() {
+        InternalPickerWidget out;
+<span class="fc bfc" id="L1104" title="All 2 branches covered.">        if (type == Display.PICKER_TYPE_TIME) {</span>
+<span class="fc" id="L1105">            MaterialTimePicker t = new MaterialTimePicker();</span>
+<span class="fc" id="L1106">            limit(t);</span>
+<span class="fc" id="L1107">            out = t;</span>
+<span class="pc bpc" id="L1108" title="1 of 2 branches missed.">            out.setValue(value instanceof Integer ? value : Integer.valueOf(0));</span>
+<span class="fc" id="L1109">        } else {</span>
+<span class="fc bfc" id="L1110" title="All 2 branches covered.">            if (type == Display.PICKER_TYPE_DATE_AND_TIME) {</span>
+<span class="fc" id="L1111">                MaterialDateTimePicker dt = new MaterialDateTimePicker();</span>
+<span class="fc" id="L1112">                limit(dt.datePicker());</span>
+<span class="fc" id="L1113">                limit(dt.timePicker());</span>
+<span class="fc" id="L1114">                out = dt;</span>
+<span class="fc" id="L1115">            } else {</span>
+<span class="fc" id="L1116">                MaterialDatePicker d = new MaterialDatePicker();</span>
+<span class="fc" id="L1117">                limit(d);</span>
+<span class="fc" id="L1118">                out = d;</span>
+            }
+<span class="pc bpc" id="L1120" title="1 of 2 branches missed.">            out.setValue(value instanceof Date ? value : new Date());</span>
+        }
+<span class="fc" id="L1122">        return out;</span>
+    }
+
+    /// The Material dialog while it is open, or null.
+    Dialog getMaterialDialog() {
+<span class="fc" id="L1127">        return materialDialog;</span>
+    }
+
+    /// The widget of the popup or dialog that is open, or null.
+    InternalPickerWidget getOpenWidget() {
+<span class="fc" id="L1132">        return currentSpinner;</span>
+    }
+
+    private static boolean acceptsInput(InternalPickerWidget widget) {
+<span class="fc bfc" id="L1136" title="All 2 branches covered.">        if (widget instanceof MaterialDatePicker) {</span>
+<span class="fc" id="L1137">            return ((MaterialDatePicker) widget).acceptInput();</span>
+        }
+<span class="fc bfc" id="L1139" title="All 2 branches covered.">        if (widget instanceof MaterialTimePicker) {</span>
+<span class="fc" id="L1140">            return ((MaterialTimePicker) widget).acceptInput();</span>
+        }
+<span class="pc bpc" id="L1142" title="1 of 2 branches missed.">        if (widget instanceof MaterialDateTimePicker) {</span>
+<span class="fc" id="L1143">            return ((MaterialDateTimePicker) widget).acceptInput();</span>
+        }
+<span class="nc" id="L1145">        return true;</span>
+    }
+
+    private void showMaterialDialog() {
+<span class="fc bfc" id="L1149" title="All 2 branches covered.">        if (materialDialog != null) {</span>
+<span class="fc bfc" id="L1150" title="All 2 branches covered.">            if (Display.getInstance().getCurrent() == materialDialog) { //NOPMD CompareObjectsWithEquals - this very dialog</span>
+                // Asked to open while it is open: one dialog, one answer.
+<span class="fc" id="L1152">                return;</span>
+            }
+            // The application showed another form over it: it was never
+            // answered and is not coming back, which is a cancel.
+            // The value was never taken from it, and what Cancel puts back
+            // is what was noted when this opening was asked for, so there
+            // is nothing to restore; whoever waited for it to close is told.
+<span class="fc" id="L1159">            materialDialog = null;</span>
+<span class="fc" id="L1160">            currentSpinner = null;</span>
+<span class="pc bpc" id="L1161" title="1 of 2 branches missed.">            if (stopEditingCallback != null) {</span>
+<span class="nc" id="L1162">                Runnable r = stopEditingCallback;</span>
+<span class="nc" id="L1163">                stopEditingCallback = null;</span>
+<span class="nc" id="L1164">                r.run();</span>
+            }
+        }
+<span class="fc" id="L1167">        final InternalPickerWidget widget = createMaterialWidget();</span>
+<span class="fc" id="L1168">        final Dialog dlg = new Dialog(new BorderLayout());</span>
+        // The picker's own surface over the form it belongs to, as the wheel
+        // popup and the modal picker are: never an operating system window.
+<span class="fc" id="L1171">        dlg.setNativeWindowMode(false);</span>
+<span class="fc" id="L1172">        dlg.setDialogUIID(&quot;PickerMaterialDialog&quot;);</span>
+        // A calendar or a clock face cannot wrap: the theme's cap on the width
+        // of an alert would cut it off instead. Dialog reads this when it packs.
+<span class="fc" id="L1175">        dlg.putClientProperty(&quot;$PACKED_NO_WIDTH_CAP&quot;, Boolean.TRUE);</span>
+<span class="fc" id="L1176">        dlg.getTitleArea().setHidden(true);</span>
+<span class="fc" id="L1177">        dlg.getTitleComponent().setHidden(true);</span>
+        // Closed by its two buttons and by Back, each of which says whether the
+        // value is kept. A tap outside would close it saying neither.
+<span class="fc" id="L1180">        dlg.setDisposeWhenPointerOutOfBounds(false);</span>
+<span class="fc" id="L1181">        dlg.add(BorderLayout.CENTER, (Component) widget);</span>
+<span class="fc" id="L1182">        Button cancel = new Button(getUIManager().localize(&quot;cancel&quot;, &quot;Cancel&quot;), &quot;PickerMaterialButton&quot;);</span>
+<span class="fc" id="L1183">        Button ok = new Button(getUIManager().localize(&quot;ok&quot;, &quot;OK&quot;), &quot;PickerMaterialButton&quot;);</span>
+<span class="fc" id="L1184">        cancel.setName(&quot;PickerMaterialCancel&quot;);</span>
+<span class="fc" id="L1185">        ok.setName(&quot;PickerMaterialOk&quot;);</span>
+<span class="fc" id="L1186">        cancel.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L1189">                endMaterialDialog(dlg, widget, false);</span>
+<span class="fc" id="L1190">            }</span>
+        });
+<span class="fc" id="L1192">        ok.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                // Text that is not a date or a time is not confirmed: the
+                // value behind it is one the user is not looking at.
+<span class="pc bpc" id="L1197" title="1 of 2 branches missed.">                if (acceptsInput(widget)) {</span>
+<span class="fc" id="L1198">                    endMaterialDialog(dlg, widget, true);</span>
+                }
+<span class="fc" id="L1200">            }</span>
+        });
+<span class="fc" id="L1202">        dlg.setBackCommand(new Command(&quot;&quot;) {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L1205">                endMaterialDialog(dlg, widget, false);</span>
+<span class="nc" id="L1206">            }</span>
+        });
+<span class="fc" id="L1208">        Container buttons = new Container(new BorderLayout());</span>
+<span class="fc" id="L1209">        buttons.setUIID(&quot;PickerMaterialButtons&quot;);</span>
+<span class="fc bfc" id="L1210" title="All 2 branches covered.">        if (widget instanceof MaterialTimePicker) {</span>
+            // Material puts the keyboard switch on the row of the buttons.
+<span class="fc" id="L1212">            Button mode = ((MaterialTimePicker) widget).getInputModeButton();</span>
+<span class="fc" id="L1213">            Container was = mode.getParent();</span>
+<span class="fc" id="L1214">            mode.remove();</span>
+<span class="pc bpc" id="L1215" title="1 of 2 branches missed.">            if (was != null) {</span>
+<span class="fc" id="L1216">                was.setHidden(true);</span>
+            }
+<span class="fc" id="L1218">            buttons.add(BorderLayout.WEST, mode);</span>
+        }
+<span class="fc" id="L1220">        buttons.add(BorderLayout.EAST, BoxLayout.encloseX(cancel, ok));</span>
+<span class="fc" id="L1221">        dlg.add(BorderLayout.SOUTH, buttons);</span>
+<span class="fc" id="L1222">        currentSpinner = widget;</span>
+<span class="fc" id="L1223">        materialDialog = dlg;</span>
+<span class="fc" id="L1224">        materialSeen = false;</span>
+<span class="fc" id="L1225">        dlg.addShowListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="pc bpc" id="L1228" title="1 of 2 branches missed.">                if (materialDialog == dlg) { //NOPMD CompareObjectsWithEquals - this very dialog</span>
+<span class="fc" id="L1229">                    materialSeen = true;</span>
+                }
+<span class="fc" id="L1231">            }</span>
+        });
+<span class="fc" id="L1233">        dlg.showPacked(BorderLayout.CENTER, false);</span>
+<span class="fc" id="L1234">    }</span>
+
+    private void endMaterialDialog(Dialog dlg, InternalPickerWidget widget, boolean commit) {
+<span class="pc bpc" id="L1237" title="1 of 2 branches missed.">        if (materialDialog != dlg) { //NOPMD CompareObjectsWithEquals - this very dialog, closed once</span>
+            // One that was given up for a later opening while a dialog of
+            // the application lay over it, and is on screen again now that
+            // the others closed: its buttons close it and decide nothing.
+<span class="nc bnc" id="L1241" title="All 2 branches missed.">            if (Display.getInstance().getCurrent() == dlg) { //NOPMD CompareObjectsWithEquals - this very dialog</span>
+<span class="nc" id="L1242">                dlg.dispose();</span>
+            }
+<span class="nc" id="L1244">            return;</span>
+        }
+<span class="fc" id="L1246">        materialDialog = null;</span>
+<span class="pc bpc" id="L1247" title="1 of 2 branches missed.">        if (currentSpinner == widget) { //NOPMD CompareObjectsWithEquals</span>
+            // Cleared before the value is read back, as endEditing does, so a
+            // listener sees the committed value and not the closing widget's.
+<span class="fc" id="L1250">            currentSpinner = null;</span>
+        }
+<span class="fc bfc" id="L1252" title="All 2 branches covered.">        if (commit) {</span>
+<span class="fc" id="L1253">            value = widget.getValue();</span>
+<span class="pc bpc" id="L1254" title="1 of 4 branches missed.">            if (type == Display.PICKER_TYPE_DATE_AND_TIME &amp;&amp; value instanceof Date) {</span>
+                // The month limits the day; the instant is limited here.
+<span class="fc" id="L1256">                Date chosen = (Date) value;</span>
+                // The last day is one that can be chosen, all of it, as it
+                // is in the month; only the first day has a first moment.
+<span class="pc bpc" id="L1259" title="3 of 4 branches missed.">                if (startDate != null &amp;&amp; chosen.getTime() &lt; startDate.getTime()) {</span>
+<span class="nc" id="L1260">                    value = new Date(startDate.getTime());</span>
+                }
+            }
+<span class="fc" id="L1263">            markDateExplicitlySetIfDateType();</span>
+        } else {
+<span class="fc" id="L1265">            value = preEditValue;</span>
+<span class="fc" id="L1266">            dateValueExplicitlySet = preEditDateValueExplicitlySet;</span>
+        }
+<span class="fc" id="L1268">        preEditValue = null;</span>
+<span class="fc" id="L1269">        preEditDateValueExplicitlySet = false;</span>
+<span class="fc" id="L1270">        updateValue();</span>
+<span class="fc" id="L1271">        dlg.dispose();</span>
+<span class="fc bfc" id="L1272" title="All 2 branches covered.">        if (commit) {</span>
+            // (-99, -99) tells the picker's own listener that this is the
+            // result and not another request to open. See ignoreActionEvent.
+<span class="fc" id="L1275">            fireActionEvent(-99, -99);</span>
+        }
+<span class="fc bfc" id="L1277" title="All 2 branches covered.">        if (stopEditingCallback != null) {</span>
+<span class="fc" id="L1278">            Runnable r = stopEditingCallback;</span>
+<span class="fc" id="L1279">            stopEditingCallback = null;</span>
+<span class="fc" id="L1280">            r.run();</span>
+        }
+<span class="fc" id="L1282">    }</span>
+
+    private Container createLightweightPopupButtonRow(int placement, boolean isTablet, Container spinnerContainer) {
+<span class="fc" id="L1285">        Container left = null;</span>
+<span class="fc" id="L1286">        Container center = null;</span>
+<span class="fc" id="L1287">        Container right = null;</span>
+<span class="fc bfc" id="L1288" title="All 2 branches covered.">        for (LightweightPopupButton entry : lightweightPopupButtons) {</span>
+<span class="fc bfc" id="L1289" title="All 2 branches covered.">            if (entry.placement != placement) {</span>
+<span class="fc" id="L1290">                continue;</span>
+            }
+<span class="pc bpc" id="L1292" title="1 of 2 branches missed.">            Button button = new Button(entry.text, isTablet ? &quot;PickerButtonTablet&quot; : &quot;PickerButton&quot;);</span>
+<span class="fc" id="L1293">            button.addActionListener(new PopupButtonActionListener(entry, spinnerContainer));</span>
+<span class="fc bfc" id="L1294" title="All 3 branches covered.">            switch (entry.alignment) {</span>
+                case Component.CENTER:
+<span class="pc bpc" id="L1296" title="1 of 2 branches missed.">                    if (center == null) {</span>
+                        // FlowLayout(CENTER) so the buttons actually center inside
+                        // the BorderLayout.CENTER slot below; BoxLayout.x() would
+                        // pack them at the slot's left edge, which is the bug from
+                        // https://github.com/codenameone/CodenameOne/issues/4819.
+<span class="fc" id="L1301">                        center = new Container(new FlowLayout(Component.CENTER, Component.CENTER));</span>
+<span class="fc" id="L1302">                        $(center).selectAllStyles().setMargin(0).setPadding(0).setBorder(Border.createEmpty()).setBgTransparency(0);</span>
+                    }
+<span class="fc" id="L1304">                    center.add(button);</span>
+<span class="fc" id="L1305">                    break;</span>
+                case Component.RIGHT:
+<span class="pc bpc" id="L1307" title="1 of 2 branches missed.">                    if (right == null) {</span>
+<span class="fc" id="L1308">                        right = new Container(BoxLayout.x());</span>
+<span class="fc" id="L1309">                        $(right).selectAllStyles().setMargin(0).setPadding(0).setBorder(Border.createEmpty()).setBgTransparency(0);</span>
+                    }
+<span class="fc" id="L1311">                    right.add(button);</span>
+<span class="fc" id="L1312">                    break;</span>
+                default:
+<span class="pc bpc" id="L1314" title="1 of 2 branches missed.">                    if (left == null) {</span>
+<span class="fc" id="L1315">                        left = new Container(BoxLayout.x());</span>
+<span class="fc" id="L1316">                        $(left).selectAllStyles().setMargin(0).setPadding(0).setBorder(Border.createEmpty()).setBgTransparency(0);</span>
+                    }
+<span class="fc" id="L1318">                    left.add(button);</span>
+                    break;
+            }
+<span class="fc" id="L1321">        }</span>
+<span class="pc bpc" id="L1322" title="2 of 6 branches missed.">        if (left == null &amp;&amp; center == null &amp;&amp; right == null) {</span>
+<span class="fc" id="L1323">            return null;</span>
+        }
+<span class="fc" id="L1325">        Container row = BorderLayout.centerEastWest(center, right, left);</span>
+<span class="pc bpc" id="L1326" title="1 of 2 branches missed.">        row.setUIID(isTablet ? &quot;PickerButtonBarTablet&quot; : &quot;PickerButtonBar&quot;);</span>
+<span class="fc" id="L1327">        $(row).selectAllStyles().setMargin(0).setPadding(0).setBorder(Border.createEmpty()).setBgTransparency(0);</span>
+<span class="fc" id="L1328">        return row;</span>
+    }
+
+    /// Adds a custom button to the lightweight picker popup in the default placement
+    /// between the `Cancel` and `Done` areas.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: Button label.
+    /// - `action`: Action to run when the button is pressed.
+    public void addLightweightPopupButton(String text, Runnable action) {
+<span class="fc" id="L1339">        addLightweightPopupButton(text, action, LightweightPopupButtonPlacement.BETWEEN_CANCEL_AND_DONE);</span>
+<span class="fc" id="L1340">    }</span>
+
+    /// Adds a custom button to the lightweight picker popup with the default
+    /// `Component#LEFT` alignment.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: Button label.
+    /// - `action`: Action to run when the button is pressed.
+    /// - `placement`: One of `LightweightPopupButtonPlacement#BETWEEN_CANCEL_AND_DONE`,
+    ///   `LightweightPopupButtonPlacement#ABOVE_SPINNER`, or `LightweightPopupButtonPlacement#BELOW_SPINNER`.
+    public void addLightweightPopupButton(String text, Runnable action, int placement) {
+<span class="fc" id="L1352">        addLightweightPopupButton(text, action, placement, Component.LEFT);</span>
+<span class="fc" id="L1353">    }</span>
+
+    /// Adds a custom button to the lightweight picker popup at a specific
+    /// horizontal alignment within its row. Buttons that share the same
+    /// `placement` and `alignment` are packed in declaration order; mixing
+    /// alignments lets you put some buttons on the left and others on the
+    /// right of the same row.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: Button label.
+    /// - `action`: Action to run when the button is pressed.
+    /// - `placement`: One of `LightweightPopupButtonPlacement#BETWEEN_CANCEL_AND_DONE`,
+    ///   `LightweightPopupButtonPlacement#ABOVE_SPINNER`, or `LightweightPopupButtonPlacement#BELOW_SPINNER`.
+    /// - `alignment`: One of `Component#LEFT`, `Component#CENTER`, or `Component#RIGHT`.
+    public void addLightweightPopupButton(String text, Runnable action, int placement, int alignment) {
+<span class="fc" id="L1369">        lightweightPopupButtons.add(new LightweightPopupButton(text, action, placement, alignment));</span>
+<span class="fc" id="L1370">    }</span>
+
+    /// Removes all custom lightweight popup buttons that were previously added with
+    /// `#addLightweightPopupButton`.
+    public void clearLightweightPopupButtons() {
+<span class="nc" id="L1375">        lightweightPopupButtons.clear();</span>
+<span class="nc" id="L1376">    }</span>
+
+    /// Returns an immutable list of custom button labels currently configured for
+    /// the lightweight popup.
+    public List&lt;String&gt; getLightweightPopupButtonLabels() {
+<span class="nc" id="L1381">        ArrayList&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="nc bnc" id="L1382" title="All 2 branches missed.">        for (LightweightPopupButton b : lightweightPopupButtons) {</span>
+<span class="nc" id="L1383">            out.add(b.text);</span>
+<span class="nc" id="L1384">        }</span>
+<span class="nc" id="L1385">        return Collections.unmodifiableList(out);</span>
+    }
+
+    /// Whether useLightweightPopup should default to true, this can be set via
+    /// the theme constant `lightweightPickerBool`
+    ///
+    /// #### Returns
+    ///
+    /// the defaultUseLightweightPopup
+    public static boolean isDefaultUseLightweightPopup() {
+<span class="nc" id="L1395">        return defaultUseLightweightPopup;</span>
+    }
+
+    /// Whether useLightweightPopup should default to true, this can be set via
+    /// the theme constant `lightweightPickerBool`
+    ///
+    /// #### Parameters
+    ///
+    /// - `aDefaultUseLightweightPopup`: the defaultUseLightweightPopup to set
+    public static void setDefaultUseLightweightPopup(
+            boolean aDefaultUseLightweightPopup) {
+<span class="nc" id="L1406">        defaultLightweightModeSet = true;</span>
+<span class="nc" id="L1407">        defaultUseLightweightPopup = aDefaultUseLightweightPopup;</span>
+<span class="nc" id="L1408">    }</span>
+
+    /// Checks if the given type is supported in LightWeight mode.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: The type.  Expects one of the Display.PICKER_XXX constants.
+    ///
+    /// #### Returns
+    ///
+    /// True if the given type is supported in lightweight mode.
+    private static boolean isLightweightModeSupportedForType(int type) {
+<span class="pc bpc" id="L1420" title="1 of 2 branches missed.">        switch (type) {</span>
+            case Display.PICKER_TYPE_STRINGS:
+            case Display.PICKER_TYPE_DATE:
+            case Display.PICKER_TYPE_TIME:
+            case Display.PICKER_TYPE_DATE_AND_TIME:
+            case Display.PICKER_TYPE_DURATION:
+            case Display.PICKER_TYPE_DURATION_HOURS:
+            case Display.PICKER_TYPE_DURATION_MINUTES:
+            case Display.PICKER_TYPE_CALENDAR:
+<span class="fc" id="L1429">                return true;</span>
+            default:
+                break;
+        }
+<span class="nc" id="L1433">        return false;</span>
+    }
+
+    /// Sets the hour range for this picker.  Only applicable for types `Display#PICKER_TYPE_DATE_AND_TIME` and `Display#PICKER_TYPE_TIME`.
+    /// Also, only applicable to lightweight picker (i.e. `#isUseLightweightPopup()` == true.
+    ///
+    /// #### Parameters
+    ///
+    /// - `min`: The minimum hour to display (0-24) or -1 for no limit.
+    ///
+    /// - `max`: The maximum hour to display (0-24) or -1 for no limit
+    ///
+    /// #### See also
+    ///
+    /// - #getMinHour()
+    ///
+    /// - #getMaxHour()
+    public void setHourRange(int min, int max) {
+<span class="pc bpc" id="L1451" title="3 of 8 branches missed.">        if (showMeridiem &amp;&amp; min &gt;= 0 &amp;&amp; min &lt;= 24 &amp;&amp; max &gt; min) {</span>
+<span class="fc" id="L1452">            setShowMeridiem(false);</span>
+        }
+<span class="fc" id="L1454">        minHour = min;</span>
+<span class="fc" id="L1455">        maxHour = max;</span>
+<span class="fc" id="L1456">    }</span>
+
+    /// Gets the minimum hour to show for time and datetime pickers.  Only applicable for types `Display#PICKER_TYPE_DATE_AND_TIME` and `Display#PICKER_TYPE_TIME`.
+    /// Also, only applicable to lightweight picker (i.e. `#isUseLightweightPopup()` == true.
+    ///
+    /// #### Returns
+    ///
+    /// The minimum hour.  0-24, or -1 for no limit.
+    ///
+    /// #### See also
+    ///
+    /// - #getMaxHour()
+    ///
+    /// - #setHourRange(int, int)
+    public int getMinHour() {
+<span class="nc" id="L1471">        return minHour;</span>
+    }
+
+    /// Gets the minimum hour to show for time and datetime pickers.  Only applicable for types `Display#PICKER_TYPE_DATE_AND_TIME` and `Display#PICKER_TYPE_TIME`.
+    /// Also, only applicable to lightweight picker (i.e. `#isUseLightweightPopup()` == true.
+    ///
+    /// #### Returns
+    ///
+    /// The minimum hour.  0-24, or -1 for no limit.
+    ///
+    /// #### See also
+    ///
+    /// - #getMinHour()
+    ///
+    /// - #setHourRange(int, int)
+    public int getMaxHour() {
+<span class="nc" id="L1487">        return maxHour;</span>
+    }
+
+    /// Gets the start date of the picker. Only applicable for types `Display#PICKER_TYPE_DATE_AND_TIME` and `Display#PICKER_TYPE_DATE`.
+    /// Also, only applicable to lightweight picker (i.e. `#isUseLightweightPopup()` == true.
+    ///
+    /// #### Returns
+    ///
+    /// @return The start date or null if there is none set.
+    ///
+    /// This does not apply to the time.  Only the date.  You can set the hour range using `int)`.
+    ///
+    /// #### See also
+    ///
+    /// - #getEndDate()
+    ///
+    /// - #setStartDate(java.util.Date)
+    ///
+    /// - #getMinHour()
+    public Date getStartDate() {
+<span class="nc" id="L1507">        return this.startDate;</span>
+    }
+
+    /// Sets the start date of the picker. Only applicable for types `Display#PICKER_TYPE_DATE_AND_TIME` and `Display#PICKER_TYPE_DATE`.
+    /// Also, only applicable to lightweight picker (i.e. `#isUseLightweightPopup()` == true.
+    ///
+    /// This does not affect the time.  Only the date.  You can set the hour range using `int)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `start`: The start date.
+    ///
+    /// #### See also
+    ///
+    /// - #getStartDate()
+    ///
+    /// - #setEndDate(java.util.Date)
+    public void setStartDate(Date start) {
+<span class="fc" id="L1525">        this.startDate = start;</span>
+<span class="fc" id="L1526">    }</span>
+
+    /// Gets the end date of the picker. Only applicable for types `Display#PICKER_TYPE_DATE_AND_TIME` and `Display#PICKER_TYPE_DATE`.
+    /// Also, only applicable to lightweight picker (i.e. `#isUseLightweightPopup()` == true.
+    ///
+    /// #### Returns
+    ///
+    /// @return The end date or null if there is none set.
+    ///
+    /// This does not apply to the time.  Only the date.  You can set the hour range using `int)`.
+    ///
+    /// #### See also
+    ///
+    /// - #getStartDate()
+    ///
+    /// - #setEndDate(java.util.Date)
+    ///
+    /// - #getMaxHour()
+    public Date getEndDate() {
+<span class="nc" id="L1545">        return this.endDate;</span>
+    }
+
+    /// Sets the end date of the picker. Only applicable for types `Display#PICKER_TYPE_DATE_AND_TIME` and `Display#PICKER_TYPE_DATE`.
+    /// Also, only applicable to lightweight picker (i.e. `#isUseLightweightPopup()` == true.
+    ///
+    /// This does not affect the time.  Only the date.  You can set the hour range using `int)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `end`: The end date.
+    ///
+    /// #### See also
+    ///
+    /// - #setStartDate(java.util.Date)
+    ///
+    /// - #getEndDate()
+    public void setEndDate(Date end) {
+<span class="fc" id="L1563">        this.endDate = end;</span>
+<span class="fc" id="L1564">    }</span>
+
+    /// Checks if this picker is in lightweight mode.  If this returns true, then the
+    /// picker will use cross-platform lightweight widgets instead of native widgets.
+    public boolean isUseLightweightPopup() {
+<span class="fc" id="L1569">        return useLightweightPopup;</span>
+    }
+
+    /// Sets the picker to use lightweight mode for its widgets.  With this mode enabled
+    /// the picker will use cross-platform lightweight widgets instead of native widgets.
+    ///
+    /// #### Parameters
+    ///
+    /// - `useLightweightPopup`
+    public void setUseLightweightPopup(boolean useLightweightPopup) {
+<span class="fc" id="L1579">        this.useLightweightPopup = useLightweightPopup;</span>
+<span class="fc" id="L1580">        lightweightPopupSet = true;</span>
+<span class="fc" id="L1581">    }</span>
+
+    /// Check to see if the built-in action listener should ignore a given
+    /// action event.  This allows us to propagate action events
+    /// out of the Picker as opposed to detecting clicks on the picker button.
+    ///
+    /// #### Parameters
+    ///
+    /// - `evt`
+    private boolean ignoreActionEvent(ActionEvent evt) {
+<span class="pc bpc" id="L1591" title="1 of 4 branches missed.">        return evt.getX() == -99 &amp;&amp; evt.getY() == -99;</span>
+    }
+
+    @Override
+    public void startEditingAsync() {
+<span class="nc" id="L1596">        fireActionEvent(-1, -1);</span>
+<span class="nc" id="L1597">    }</span>
+
+    @Override
+    public void stopEditing(Runnable onFinish) {
+<span class="fc" id="L1601">        stopEditingCallback = onFinish;</span>
+<span class="fc bfc" id="L1602" title="All 2 branches covered.">        if (materialDialog != null) {</span>
+            // The Material dialog is no input device of the form; it is closed
+            // here, without keeping what it shows, and the callback run.
+<span class="fc" id="L1605">            endMaterialDialog(materialDialog, currentSpinner, false);</span>
+<span class="fc" id="L1606">            return;</span>
+        }
+        // Through the top level, as registerAsInputDevice registers it: resolving a
+        // Form here found nothing in a window, so stopEditing() did not close the
+        // picker and never ran its callback.
+<span class="fc" id="L1611">        TopLevelContainer f = this.getTopLevelContainer();</span>
+<span class="pc bpc" id="L1612" title="1 of 2 branches missed.">        if (f != null) {</span>
+<span class="pc bpc" id="L1613" title="1 of 2 branches missed.">            if (f.getCurrentInputDevice() == currentInput) { //NOPMD CompareObjectsWithEquals</span>
+                try {
+<span class="fc" id="L1615">                    f.setCurrentInputDevice(null);</span>
+<span class="nc" id="L1616">                } catch (Throwable t) {</span>
+<span class="nc" id="L1617">                    Log.e(t);</span>
+<span class="fc" id="L1618">                }</span>
+            }
+        }
+<span class="fc" id="L1621">    }</span>
+
+    @Override
+    public boolean isEditing() {
+<span class="fc" id="L1625">        TopLevelContainer f = this.getTopLevelContainer();</span>
+<span class="pc bpc" id="L1626" title="2 of 6 branches missed.">        return currentInput != null &amp;&amp; f != null &amp;&amp; f.getCurrentInputDevice() == currentInput; //NOPMD CompareObjectsWithEquals</span>
+    }
+
+    @Override
+    public boolean isEditable() {
+<span class="nc" id="L1631">        return isUseLightweightPopup();</span>
+    }
+
+    /// Returns the type of the picker
+    ///
+    /// #### Returns
+    ///
+    /// @return one of Display.PICKER_TYPE_DATE, Display.PICKER_TYPE_DATE_AND_TIME, Display.PICKER_TYPE_STRINGS,
+    /// Display.PICKER_TYPE_DURATION, Display.PICKER_TYPE_DURATION_HOURS, Display.PICKER_TYPE_DURATION_MINUTES, or
+    /// Display.PICKER_TYPE_TIME
+    public int getType() {
+<span class="fc" id="L1642">        return type;</span>
+    }
+
+    /// Sets the type of the picker to one of Display.PICKER_TYPE_DATE, Display.PICKER_TYPE_DATE_AND_TIME, Display.PICKER_TYPE_STRINGS,
+    /// Display.PICKER_TYPE_DURATION, Display.PICKER_TYPE_DURATION_HOURS, Display.PICKER_TYPE_DURATION_MINUTES or
+    /// Display.PICKER_TYPE_TIME
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the type
+    public void setType(int type) {
+<span class="fc" id="L1653">        this.type = type;</span>
+<span class="pc bpc" id="L1654" title="1 of 5 branches missed.">        switch (type) {</span>
+            case Display.PICKER_TYPE_DATE:
+            case Display.PICKER_TYPE_DATE_AND_TIME:
+<span class="fc bfc" id="L1657" title="All 2 branches covered.">                if (!(value instanceof Date)) {</span>
+                    // Switching from a non-date type drops whatever date the
+                    // user pinned earlier, so clear the &quot;explicit&quot; flag too -
+                    // a subsequent open should honor `defaultDateGetter` again.
+<span class="fc" id="L1661">                    value = new Date();</span>
+<span class="fc" id="L1662">                    dateValueExplicitlySet = false;</span>
+                }
+                break;
+            case Display.PICKER_TYPE_STRINGS:
+<span class="pc bpc" id="L1666" title="1 of 2 branches missed.">                if (value == null ||</span>
+<span class="pc bpc" id="L1667" title="2 of 4 branches missed.">                        (!Util.instanceofObjArray(value) &amp;&amp; !(value instanceof String[]))) {</span>
+<span class="fc" id="L1668">                    setStrings(&quot; &quot;);</span>
+                }
+                break;
+            case Display.PICKER_TYPE_TIME:
+<span class="pc bpc" id="L1672" title="1 of 2 branches missed.">                if (!(value instanceof Integer)) {</span>
+<span class="fc" id="L1673">                    setTime(0);</span>
+                }
+                break;
+            case Display.PICKER_TYPE_DURATION:
+            case Display.PICKER_TYPE_DURATION_HOURS:
+            case Display.PICKER_TYPE_DURATION_MINUTES:
+
+<span class="pc bpc" id="L1680" title="1 of 2 branches missed.">                if (!(value instanceof Long)) {</span>
+<span class="fc" id="L1681">                    setDuration(0L);</span>
+                }
+                break;
+            default:
+                break;
+        }
+<span class="fc" id="L1687">    }</span>
+
+    /// Returns the value currently visible to the user: the live spinner wheel value while
+    /// the lightweight popup is showing, otherwise the committed `value` field.
+    private Object currentValue() {
+<span class="fc" id="L1692">        InternalPickerWidget shown = shownSpinner();</span>
+<span class="pc bpc" id="L1693" title="1 of 2 branches missed.">        if (shown != null) {</span>
+<span class="nc" id="L1694">            return shown.getValue();</span>
+        }
+<span class="fc" id="L1696">        return value;</span>
+    }
+
+    // The widget the user is choosing in. A Material dialog the application
+    // covered with something of its own is not that: nobody is looking at
+    // it, and what it showed was never confirmed.
+    private InternalPickerWidget shownSpinner() {
+<span class="pc bpc" id="L1703" title="1 of 4 branches missed.">        if (materialDialog != null &amp;&amp; materialSeen</span>
+<span class="fc bfc" id="L1704" title="All 2 branches covered.">                &amp;&amp; Display.getInstance().getCurrent() != materialDialog) { //NOPMD CompareObjectsWithEquals - this very dialog</span>
+<span class="fc" id="L1705">            return null;</span>
+        }
+<span class="fc" id="L1707">        return currentSpinner;</span>
+    }
+
+    /// Returns the date, this value is used both for type date/date and time. Notice that this
+    /// value isn't used for time.
+    ///
+    /// While the lightweight popup is on screen this returns the value visible on the scroll
+    /// wheels (which only becomes the committed value once the user presses Done), so a custom
+    /// popup button can read it to compute a relative date. The native picker does not expose
+    /// the in-progress wheel state, so while a native picker is on screen this still returns
+    /// the last committed value.
+    ///
+    /// #### Returns
+    ///
+    /// the date object
+    public Date getDate() {
+        // If the popup is showing, the live wheel position wins regardless of
+        // whether a default is configured - the user is in the middle of
+        // editing and should see the in-flight value.
+<span class="fc" id="L1726">        InternalPickerWidget shown = shownSpinner();</span>
+<span class="fc bfc" id="L1727" title="All 2 branches covered.">        if (shown != null) {</span>
+<span class="fc" id="L1728">            return (Date) shown.getValue();</span>
+        }
+        // No explicit setDate yet -&gt; let the default getter take over so the
+        // value returned here matches what the picker would show if opened now.
+        // Once the caller has explicitly set a value (including null via
+        // setDate(null)) we return it as-is; the default is reserved for
+        // seeding the popup UI in applyDefaultDateIfNeeded(). Issue #5024.
+<span class="fc bfc" id="L1735" title="All 4 branches covered.">        if (!dateValueExplicitlySet &amp;&amp; defaultDateGetter != null) {</span>
+<span class="fc" id="L1736">            return resolveDefaultDate();</span>
+        }
+<span class="fc" id="L1738">        return (Date) value;</span>
+    }
+
+    /// Primes `value` with the resolved default before a date-type picker is
+    /// shown, so the existing show paths (which read `value` directly) display
+    /// the configured default. Applies whenever the picker has no usable date
+    /// to show - either the caller never pinned one with `setDate(Date)`, or
+    /// they explicitly cleared it with `setDate(null)`. Does nothing for
+    /// non-date types, when there's already a non-null pinned date, or when
+    /// no default getter has been configured - in that last case the picker
+    /// keeps the legacy behavior of showing whatever was in `value` (typically
+    /// the construction-time `new Date()`, or `null` after a `setDate(null)`).
+    /// Issue #5024.
+    private void applyDefaultDateIfNeeded() {
+<span class="fc bfc" id="L1752" title="All 2 branches covered.">        if (defaultDateGetter == null) {</span>
+<span class="fc" id="L1753">            return;</span>
+        }
+<span class="pc bpc" id="L1755" title="1 of 4 branches missed.">        if (dateValueExplicitlySet &amp;&amp; value != null) {</span>
+<span class="nc" id="L1756">            return;</span>
+        }
+<span class="pc bpc" id="L1758" title="1 of 2 branches missed.">        switch (type) {</span>
+            case Display.PICKER_TYPE_DATE:
+            case Display.PICKER_TYPE_DATE_AND_TIME:
+            case Display.PICKER_TYPE_CALENDAR:
+<span class="fc" id="L1762">                Date d = defaultDateGetter.get();</span>
+<span class="pc bpc" id="L1763" title="1 of 2 branches missed.">                if (d != null) {</span>
+<span class="fc" id="L1764">                    value = d;</span>
+                }
+                break;
+            default:
+                break;
+        }
+<span class="fc" id="L1770">    }</span>
+
+    /// Marks the picker's date as explicitly chosen by the user once they have
+    /// successfully committed a value through any of the picker UIs. Pins the
+    /// default getter out so it doesn't keep overwriting the user's selection
+    /// on subsequent opens. Guarded on type so it doesn't pollute the flag for
+    /// non-date pickers (where the flag is unused anyway).
+    private void markDateExplicitlySetIfDateType() {
+<span class="fc bfc" id="L1778" title="All 2 branches covered.">        switch (type) {</span>
+            case Display.PICKER_TYPE_DATE:
+            case Display.PICKER_TYPE_DATE_AND_TIME:
+            case Display.PICKER_TYPE_CALENDAR:
+<span class="fc" id="L1782">                dateValueExplicitlySet = true;</span>
+<span class="fc" id="L1783">                break;</span>
+            default:
+                break;
+        }
+<span class="fc" id="L1787">    }</span>
+
+    /// Sets the date, this value is used both for type date/date and time. Notice that this
+    /// value isn't used for time.
+    ///
+    /// If the lightweight popup is currently on screen the visible scroll wheels are also
+    /// moved to the new value, so a custom popup button can do `setDate(getDate() + n)` and
+    /// have the wheels reflect it (see `#addLightweightPopupButton(String, Runnable)`).
+    /// Such changes are *staged*: if the user dismisses the popup with Cancel the picker
+    /// rolls back to the date it held before the popup was shown; if the user presses Done
+    /// the staged value is committed.
+    /// The native picker is read-only while shown - calling `setDate` against a Picker whose
+    /// native popup is open updates the committed `value` but leaves the on-screen wheels
+    /// unchanged until the user dismisses and re-opens the picker.
+    ///
+    /// Passing `null` explicitly clears the picker's value: subsequent `getDate()` calls
+    /// return `null` (the picker text falls back to the `...` placeholder) until either
+    /// `setDate(non-null)` is called or the user opens the popup and commits a selection.
+    /// A configured `setDefaultDate` getter still seeds the popup wheels on the next open
+    /// so the user has a sensible starting point, but it no longer leaks into `getDate()`
+    /// as an unselected value. Issue #5024.
+    ///
+    /// #### Parameters
+    ///
+    /// - `d`: the new date, or `null` to clear the picker
+    public void setDate(Date d) {
+<span class="fc" id="L1813">        value = d;</span>
+        // Mark as explicitly set even when d is null, so getDate() returns the
+        // caller's chosen value (null included) instead of silently substituting
+        // the default getter's result. The default still primes the popup wheels
+        // through applyDefaultDateIfNeeded() when the picker is opened against a
+        // null value, so the UI keeps a usable starting point. Issue #5024.
+<span class="fc" id="L1819">        dateValueExplicitlySet = true;</span>
+<span class="fc bfc" id="L1820" title="All 2 branches covered.">        if (currentSpinner != null) {</span>
+<span class="fc" id="L1821">            currentSpinner.setValue(d);</span>
+<span class="fc" id="L1822">            refreshCurrentSpinnerContainer();</span>
+        }
+<span class="fc" id="L1824">        updateValue();</span>
+<span class="fc" id="L1825">    }</span>
+
+    /// Installs a dynamic default for `PICKER_TYPE_DATE`, `PICKER_TYPE_DATE_AND_TIME`,
+    /// and `PICKER_TYPE_CALENDAR` pickers. The getter is consulted every time the
+    /// picker is opened or `getDate()` is called against a picker whose date has
+    /// not been pinned by `setDate(Date)`, so dependent defaults (e.g. a reminder
+    /// that should fire one hour before a separately-tracked due date) stay in
+    /// sync with the value they depend on. Passing `null` removes the default and
+    /// reverts to `new Date()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `getter`: the supplier of the default date, or `null` to restore the
+    ///             framework default of `new Date()`
+    public void setDefaultDate(DateGetter getter) {
+<span class="fc" id="L1840">        this.defaultDateGetter = getter;</span>
+<span class="fc" id="L1841">        updateValue();</span>
+<span class="fc" id="L1842">    }</span>
+
+    /// Convenience overload that pins the picker's default to a fixed date.
+    /// Equivalent to passing a `DateGetter` that always returns `d`. Passing
+    /// `null` clears the default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `d`: the fixed default date, or `null` to restore the framework default
+    public void setDefaultDate(Date d) {
+<span class="pc bpc" id="L1852" title="1 of 2 branches missed.">        setDefaultDate(d == null ? null : new FixedDateGetter(d));</span>
+<span class="fc" id="L1853">    }</span>
+
+    /// Named static wrapper for the `setDefaultDate(Date)` overload. Static
+    /// (rather than an anonymous inner class) so it does not retain a hidden
+    /// reference to the enclosing `Picker`.
+    private static final class FixedDateGetter implements DateGetter {
+        private final Date date;
+
+<span class="fc" id="L1861">        FixedDateGetter(Date date) {</span>
+<span class="fc" id="L1862">            this.date = date;</span>
+<span class="fc" id="L1863">        }</span>
+
+        @Override
+        public Date get() {
+<span class="fc" id="L1867">            return date;</span>
+        }
+    }
+
+    /// Returns the `DateGetter` previously installed via
+    /// `setDefaultDate(DateGetter)` (or the wrapper produced by the `Date`
+    /// overload), or `null` if no default has been configured.
+    public DateGetter getDefaultDate() {
+<span class="fc" id="L1875">        return defaultDateGetter;</span>
+    }
+
+    /// Resolves the date to display when the picker is opened without an
+    /// explicit value: the configured default getter's result if non-null,
+    /// otherwise a fresh `new Date()`.
+    private Date resolveDefaultDate() {
+<span class="pc bpc" id="L1882" title="1 of 2 branches missed.">        if (defaultDateGetter != null) {</span>
+<span class="fc" id="L1883">            Date d = defaultDateGetter.get();</span>
+<span class="fc bfc" id="L1884" title="All 2 branches covered.">            if (d != null) {</span>
+<span class="fc" id="L1885">                return d;</span>
+            }
+        }
+<span class="fc" id="L1888">        return new Date();</span>
+    }
+
+    private String twoDigits(int i) {
+<span class="fc bfc" id="L1892" title="All 2 branches covered.">        if (i &lt; 10) {</span>
+<span class="fc" id="L1893">            return &quot;0&quot; + i;</span>
+        }
+<span class="fc" id="L1895">        return &quot;&quot; + i;</span>
+    }
+
+    private void restoreContentPane() {
+<span class="fc" id="L1899">        Form f = getComponentForm();</span>
+
+<span class="pc bpc" id="L1901" title="3 of 4 branches missed.">        if (tmpContentPaneMarginUnit != null &amp;&amp; f != null) {</span>
+<span class="nc" id="L1902">            Container contentPane = f.getContentPane();</span>
+<span class="nc bnc" id="L1903" title="All 2 branches missed.">            if (f.isFormBottomPaddingEditingMode()) {</span>
+<span class="nc" id="L1904">                Style style = contentPane.getStyle();</span>
+<span class="nc" id="L1905">                style.setMarginUnit(tmpContentPaneMarginUnit);</span>
+<span class="nc" id="L1906">                style.setMarginBottom(tmpContentPaneBottomMargin);</span>
+<span class="nc" id="L1907">                tmpContentPaneMarginUnit = null;</span>
+<span class="nc" id="L1908">                f.revalidate();</span>
+                // If we remove the margin, it sometimes leaves the content pane
+                // in a negative scroll position - which leaves a gap at the top.
+                // Simulating a drag will trigger tensile drag to push the content
+                // back up to the top.
+                // See https://github.com/codenameone/CodenameOne/issues/2476
+<span class="nc bnc" id="L1914" title="All 2 branches missed.">                if (f.getContentPane().getScrollY() &lt; 0) {</span>
+<span class="nc" id="L1915">                    f.getContentPane().pointerPressed(100, 100);</span>
+<span class="nc" id="L1916">                    f.getContentPane().pointerDragged(100, 100);</span>
+<span class="nc" id="L1917">                    f.getContentPane().pointerReleased(100, 100);</span>
+                }
+<span class="nc" id="L1919">            } else {</span>
+<span class="nc" id="L1920">                f.setOverrideInvisibleAreaUnderVKB(-1);</span>
+            }
+        }
+<span class="fc" id="L1923">    }</span>
+
+    private void padContentPane(final int top) {
+<span class="fc" id="L1926">        final Form f = getComponentForm();</span>
+<span class="fc bfc" id="L1927" title="All 2 branches covered.">        if (f != null) {</span>
+<span class="fc" id="L1928">            f.getAnimationManager().flushAnimation(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="fc" id="L1931">                    Container contentPane = f.getContentPane();</span>
+<span class="pc bpc" id="L1932" title="1 of 2 branches missed.">                    if (f.isFormBottomPaddingEditingMode()) {</span>
+
+<span class="nc" id="L1934">                        Style style = contentPane.getStyle();</span>
+<span class="nc" id="L1935">                        byte[] marginUnits = style.getMarginUnit();</span>
+<span class="nc bnc" id="L1936" title="All 2 branches missed.">                        if (marginUnits == null) {</span>
+<span class="nc" id="L1937">                            marginUnits = new byte[]{</span>
+                                    Style.UNIT_TYPE_PIXELS,
+                                    Style.UNIT_TYPE_PIXELS,
+                                    Style.UNIT_TYPE_PIXELS,
+                                    Style.UNIT_TYPE_PIXELS
+                            };
+                        }
+<span class="nc bnc" id="L1944" title="All 2 branches missed.">                        if (tmpContentPaneMarginUnit == null) {</span>
+<span class="nc" id="L1945">                            tmpContentPaneMarginUnit = new byte[4];</span>
+<span class="nc" id="L1946">                            System.arraycopy(marginUnits, 0, tmpContentPaneMarginUnit, 0, 4);</span>
+<span class="nc" id="L1947">                            tmpContentPaneBottomMargin = style.getMarginBottom();</span>
+                        }
+
+
+<span class="nc" id="L1951">                        marginUnits[Component.BOTTOM] = Style.UNIT_TYPE_PIXELS;</span>
+<span class="nc" id="L1952">                        style.setMarginUnit(marginUnits);</span>
+<span class="nc" id="L1953">                        style.setMarginBottom(Math.max(0, contentPane.getHeight() - top));</span>
+<span class="nc" id="L1954">                        f.revalidate();</span>
+<span class="nc" id="L1955">                    } else {</span>
+<span class="fc" id="L1956">                        f.setOverrideInvisibleAreaUnderVKB(Math.max(0, contentPane.getHeight() - top));</span>
+                    }
+<span class="fc" id="L1958">                    f.scrollComponentToVisible(Picker.this);</span>
+<span class="fc" id="L1959">                }</span>
+
+            });
+
+
+        }
+<span class="fc" id="L1965">    }</span>
+
+    private void registerAsInputDevice(final InteractionDialog dlg, final InternalPickerWidget spinner) {
+
+        // Through the top level: this skipped every registration in a window, so an
+        // open picker reported isEditing() false, input-device replacement could not
+        // dismiss it, and stopEditing(onFinish) neither closed it nor ran its callback.
+<span class="fc" id="L1972">        final TopLevelContainer f = this.getTopLevelContainer();</span>
+<span class="pc bpc" id="L1973" title="1 of 2 branches missed.">        if (f != null) {</span>
+            final ActionListener sizeChanged;
+<span class="fc bfc" id="L1975" title="All 2 branches covered.">            if (!Display.getInstance().isTablet()) {</span>
+<span class="fc" id="L1976">                sizeChanged = new ActionListener() {</span>
+
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L1980">                        final int top = f.getContentPane().getHeight() - dlg.getPreferredH();</span>
+<span class="nc bnc" id="L1981" title="All 2 branches missed.">                        if (top &lt;= 0) {</span>
+<span class="nc" id="L1982">                            ComponentSelector.select(&quot;.SpinnerWrapper&quot;, dlg).setPadding(0);</span>
+                        }
+<span class="nc" id="L1984">                        final int left = 0;</span>
+<span class="nc" id="L1985">                        final int right = 0;</span>
+<span class="nc" id="L1986">                        final int bottom = 0;</span>
+                        // As at the point of opening: the host's geometry rather than
+                        // the display's, so a resize re-lays the sheet out against the
+                        // window it lives in.
+<span class="nc" id="L1990">                        dlg.setWidth(f.asContainer().getWidth());</span>
+<span class="nc" id="L1991">                        dlg.setHeight(dlg.getPreferredH());</span>
+<span class="nc" id="L1992">                        dlg.setY(f.asContainer().getHeight());</span>
+<span class="nc" id="L1993">                        dlg.setX(0);</span>
+<span class="nc" id="L1994">                        f.getAnimationManager().flushAnimation(new Runnable() {</span>
+
+                            @Override
+                            public void run() {
+<span class="nc" id="L1998">                                dlg.resize(top, bottom, left, right);</span>
+<span class="nc" id="L1999">                                padContentPane(top);</span>
+
+
+<span class="nc" id="L2002">                            }</span>
+
+                        });
+<span class="nc" id="L2005">                    }</span>
+
+                };
+<span class="fc" id="L2008">                f.addSizeChangedListener(sizeChanged);</span>
+            } else {
+<span class="fc" id="L2010">                sizeChanged = null;</span>
+            }
+
+            try {
+<span class="fc" id="L2014">                VirtualInputDevice nextInput = new VirtualInputDevice() { //NOPMD CloseResource - managed by Form#setCurrentInputDevice</span>
+
+                    @Override
+                    public void close() throws Exception {
+                        // Only null the picker-wide fields if they still point at THIS popup.
+                        // When a second popup opens before the form has finished switching
+                        // input devices, Form#setCurrentInputDevice calls close() on the
+                        // previous device AFTER showInteractionDialog has already assigned
+                        // currentSpinner / currentInput to the new popup; unconditionally
+                        // nulling them here would clobber the new popup's live spinner and
+                        // break setX propagation.
+<span class="fc bfc" id="L2025" title="All 2 branches covered.">                        if (currentInput == this) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L2026">                            currentInput = null;</span>
+                        }
+<span class="fc bfc" id="L2028" title="All 2 branches covered.">                        if (currentSpinner == spinner) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L2029">                            currentSpinner = null;</span>
+<span class="fc" id="L2030">                            currentSpinnerContainer = null;</span>
+                        }
+<span class="fc bfc" id="L2032" title="All 2 branches covered.">                        if (sizeChanged != null) {</span>
+<span class="fc" id="L2033">                            f.removeSizeChangedListener(sizeChanged);</span>
+                        }
+<span class="fc bfc" id="L2035" title="All 2 branches covered.">                        if (dlg.isShowing()) {</span>
+<span class="fc" id="L2036">                            restoreContentPane();</span>
+<span class="fc" id="L2037">                            dlg.disposeToTheBottom(new Runnable() {</span>
+                                @Override
+                                public void run() {
+<span class="pc bpc" id="L2040" title="1 of 2 branches missed.">                                    if (stopEditingCallback != null) {</span>
+<span class="fc" id="L2041">                                        Runnable r = stopEditingCallback;</span>
+<span class="fc" id="L2042">                                        stopEditingCallback = null;</span>
+<span class="fc" id="L2043">                                        r.run();</span>
+                                    }
+<span class="fc" id="L2045">                                }</span>
+                            });
+                        } else {
+<span class="fc" id="L2048">                            stopEditingCallback = null;</span>
+                        }
+<span class="fc" id="L2050">                    }</span>
+                };
+<span class="fc" id="L2052">                f.setCurrentInputDevice(nextInput);</span>
+<span class="fc" id="L2053">                currentInput = nextInput;</span>
+<span class="nc" id="L2054">            } catch (Exception ex) {</span>
+<span class="nc" id="L2055">                Log.e(ex);</span>
+                // Failed to edit string because the previous input device would not
+                // give up control
+<span class="fc" id="L2058">            }</span>
+        }
+<span class="fc" id="L2060">    }</span>
+
+    /// Returns the String array matching the metadata
+    ///
+    /// #### Returns
+    ///
+    /// a string array
+    public String[] getStrings() {
+<span class="fc" id="L2068">        return (String[]) metaData;</span>
+    }
+
+    /// Sets the text shown while nothing is picked, in place of &quot;...&quot;.
+    ///
+    /// #### Parameters
+    ///
+    /// - `hint`: the hint, or null for the default
+    public void setHint(String hint) {
+<span class="fc" id="L2077">        this.hint = hint;</span>
+<span class="fc" id="L2078">        updateValue();</span>
+<span class="fc" id="L2079">    }</span>
+
+    /// The text shown while nothing is picked.
+    ///
+    /// #### Returns
+    ///
+    /// the hint, or null for the default
+    public String getHint() { //NOPMD MissingOverride - Component.getHint is package private in com.codename1.ui and cannot be overridden from here
+<span class="nc" id="L2087">        return hint;</span>
+    }
+
+    /// Turns on a search field for a strings picker: a tap opens a sheet with
+    /// the strings under a text field, and typing filters them (see
+    /// `#matchesSearch(String, String)`). Suits long lists such as currencies or
+    /// countries, where a spinning wheel is slow to scroll.
+    ///
+    /// ```java
+    /// Picker currency = new Picker();
+    /// currency.setStrings(&quot;USD&quot;, &quot;EUR&quot;, &quot;GBP&quot;, &quot;JPY&quot;);
+    /// currency.setSearchable(true);
+    /// currency.setHint(&quot;Currency&quot;);
+    /// ```
+    ///
+    /// The rows use the UIID `SearchablePickerItem`, falling back to
+    /// `ListRenderer`. Only applies to `Display#PICKER_TYPE_STRINGS`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `searchable`: true for a searchable list
+    public void setSearchable(boolean searchable) {
+<span class="fc" id="L2109">        this.searchable = searchable;</span>
+<span class="fc" id="L2110">    }</span>
+
+    /// Whether a strings picker opens a searchable list.
+    ///
+    /// #### Returns
+    ///
+    /// true when searchable
+    public boolean isSearchable() {
+<span class="fc" id="L2118">        return searchable;</span>
+    }
+
+    /// Caps the rows a searchable picker shows at once, so a long list stays
+    /// fast to rebuild as the user types.
+    ///
+    /// #### Parameters
+    ///
+    /// - `max`: the most rows shown, 200 by default
+    public void setMaxSearchResults(int max) {
+<span class="nc" id="L2128">        maxSearchResults = Math.max(1, max);</span>
+<span class="nc" id="L2129">    }</span>
+
+    /// Whether a string matches what the user typed in a searchable picker:
+    /// a case-insensitive substring match by default. Override for other
+    /// rules.
+    ///
+    /// #### Parameters
+    ///
+    /// - `option`: a string of the picker
+    /// - `query`: the text typed so far
+    ///
+    /// #### Returns
+    ///
+    /// true to show the option
+    protected boolean matchesSearch(String option, String query) {
+<span class="fc" id="L2144">        int ql = query.length();</span>
+<span class="pc bpc" id="L2145" title="1 of 2 branches missed.">        if (ql == 0) {</span>
+<span class="nc" id="L2146">            return true;</span>
+        }
+<span class="fc bfc" id="L2148" title="All 2 branches covered.">        for (int i = 0; i + ql &lt;= option.length(); i++) {</span>
+<span class="fc bfc" id="L2149" title="All 2 branches covered.">            if (option.regionMatches(true, i, query, 0, ql)) {</span>
+<span class="fc" id="L2150">                return true;</span>
+            }
+        }
+<span class="fc" id="L2153">        return false;</span>
+    }
+
+    private void showSearchSheet() {
+<span class="nc bnc" id="L2157" title="All 2 branches missed.">        final Sheet sheet = new Sheet(null, hint == null ? &quot;&quot; : hint);</span>
+<span class="nc" id="L2158">        final TextField search = new TextField();</span>
+<span class="nc" id="L2159">        search.setHint(getUIManager().localize(&quot;search&quot;, &quot;Search&quot;));</span>
+<span class="nc" id="L2160">        final Container list = new Container(BoxLayout.y());</span>
+<span class="nc" id="L2161">        list.setScrollableY(true);</span>
+<span class="nc" id="L2162">        sheet.getContentPane().setLayout(new BorderLayout());</span>
+<span class="nc" id="L2163">        sheet.getContentPane().add(BorderLayout.NORTH, search);</span>
+<span class="nc" id="L2164">        sheet.getContentPane().add(BorderLayout.CENTER, list);</span>
+<span class="nc bnc" id="L2165" title="All 2 branches missed.">        final String itemUiid = getUIManager().isThemeStyleDefined(&quot;SearchablePickerItem&quot;)</span>
+                ? &quot;SearchablePickerItem&quot; : &quot;ListRenderer&quot;;
+<span class="nc bnc" id="L2167" title="All 2 branches missed.">        final String[] options = getStrings() == null ? new String[0] : getStrings();</span>
+<span class="nc" id="L2168">        final ActionListener pick = new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L2171">                setSelectedString(((Button) evt.getComponent()).getText());</span>
+<span class="nc" id="L2172">                sheet.back();</span>
+                // -99 marks the result, not another request to open; see ignoreActionEvent.
+<span class="nc" id="L2174">                fireActionEvent(-99, -99);</span>
+<span class="nc" id="L2175">            }</span>
+        };
+<span class="nc" id="L2177">        final Runnable fill = new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L2180">                list.removeAll();</span>
+<span class="nc" id="L2181">                String q = search.getText();</span>
+<span class="nc" id="L2182">                int shown = 0;</span>
+<span class="nc bnc" id="L2183" title="All 4 branches missed.">                for (int i = 0; i &lt; options.length &amp;&amp; shown &lt; maxSearchResults; i++) {</span>
+<span class="nc bnc" id="L2184" title="All 2 branches missed.">                    if (matchesSearch(options[i], q)) {</span>
+<span class="nc" id="L2185">                        Button b = new Button(options[i], itemUiid);</span>
+<span class="nc" id="L2186">                        b.addActionListener(pick);</span>
+<span class="nc" id="L2187">                        list.add(b);</span>
+<span class="nc" id="L2188">                        shown++;</span>
+                    }
+                }
+<span class="nc" id="L2191">                list.revalidate();</span>
+<span class="nc" id="L2192">            }</span>
+        };
+<span class="nc" id="L2194">        search.addDataChangedListener((t, index) -&gt; fill.run());</span>
+<span class="nc" id="L2195">        fill.run();</span>
+<span class="nc" id="L2196">        sheet.show();</span>
+<span class="nc" id="L2197">    }</span>
+
+    /// Makes this a date range picker: a hotel stay, a trip, a report period. A
+    /// tap opens a `Calendar` in a sheet with
+    /// `Calendar#setRangeSelectionEnabled(boolean)` on; the first day tapped is
+    /// the start, the second the end, and Done closes it and fires the action
+    /// listeners. It is Material's date range picker.
+    ///
+    /// ```java
+    /// Picker stay = new Picker();
+    /// stay.setRangeSelection(true);
+    /// stay.setHint(&quot;Select dates&quot;);
+    /// stay.addActionListener(e -&gt; Log.p(stay.getRangeStart() + &quot; to &quot; + stay.getRangeEnd()));
+    /// ```
+    ///
+    /// The picker reads &quot;start - end&quot; in the device's short date format once a
+    /// range is picked, and the hint until then. The days of the range use the
+    /// `CalendarRangeDay` UIID.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rangeSelection`: true to pick a range of days
+    public void setRangeSelection(boolean rangeSelection) {
+<span class="fc" id="L2220">        this.rangeSelection = rangeSelection;</span>
+<span class="fc" id="L2221">        updateValue();</span>
+<span class="fc" id="L2222">    }</span>
+
+    /// Whether this picker picks a range of days.
+    ///
+    /// #### Returns
+    ///
+    /// true for a range picker
+    public boolean isRangeSelection() {
+<span class="nc" id="L2230">        return rangeSelection;</span>
+    }
+
+    /// Sets the range shown by a range picker, without notifying listeners.
+    ///
+    /// #### Parameters
+    ///
+    /// - `start`: the first day, or null to clear the range
+    /// - `end`: the last day; swapped with `start` when earlier
+    public void setRange(Date start, Date end) {
+<span class="pc bpc" id="L2240" title="2 of 6 branches missed.">        if (start != null &amp;&amp; end != null &amp;&amp; end.getTime() &lt; start.getTime()) {</span>
+<span class="fc" id="L2241">            Date t = start;</span>
+<span class="fc" id="L2242">            start = end;</span>
+<span class="fc" id="L2243">            end = t;</span>
+        }
+<span class="fc bfc" id="L2245" title="All 2 branches covered.">        rangeStart = start == null ? null : new Date(start.getTime());</span>
+<span class="pc bpc" id="L2246" title="1 of 4 branches missed.">        rangeEnd = start == null || end == null ? null : new Date(end.getTime());</span>
+<span class="fc" id="L2247">        updateValue();</span>
+<span class="fc" id="L2248">    }</span>
+
+    /// The first day of the range.
+    ///
+    /// #### Returns
+    ///
+    /// the start, or null when nothing is picked
+    public Date getRangeStart() {
+<span class="pc bpc" id="L2256" title="1 of 2 branches missed.">        return rangeStart == null ? null : new Date(rangeStart.getTime());</span>
+    }
+
+    /// The last day of the range.
+    ///
+    /// #### Returns
+    ///
+    /// the end, or null when nothing is picked
+    public Date getRangeEnd() {
+<span class="fc bfc" id="L2265" title="All 2 branches covered.">        return rangeEnd == null ? null : new Date(rangeEnd.getTime());</span>
+    }
+
+    private void showRangeSheet() {
+<span class="nc" id="L2269">        final com.codename1.ui.Calendar cal = new com.codename1.ui.Calendar();</span>
+<span class="nc" id="L2270">        cal.setRangeSelectionEnabled(true);</span>
+<span class="nc bnc" id="L2271" title="All 2 branches missed.">        if (rangeStart != null) {</span>
+<span class="nc" id="L2272">            List&lt;Date&gt; ends = new ArrayList&lt;Date&gt;();</span>
+<span class="nc" id="L2273">            ends.add(rangeStart);</span>
+<span class="nc bnc" id="L2274" title="All 2 branches missed.">            if (rangeEnd != null) {</span>
+<span class="nc" id="L2275">                ends.add(rangeEnd);</span>
+            }
+<span class="nc" id="L2277">            cal.setSelectedDays(ends);</span>
+<span class="nc" id="L2278">            cal.setCurrentDate(rangeStart);</span>
+        }
+<span class="nc bnc" id="L2280" title="All 2 branches missed.">        final Sheet sheet = new Sheet(null, hint == null ? &quot;&quot; : hint);</span>
+<span class="nc" id="L2281">        sheet.getContentPane().setLayout(new BorderLayout());</span>
+<span class="nc" id="L2282">        sheet.getContentPane().add(BorderLayout.CENTER, cal);</span>
+<span class="nc" id="L2283">        Button done = new Button(getUIManager().localize(&quot;done&quot;, &quot;Done&quot;),</span>
+<span class="nc bnc" id="L2284" title="All 2 branches missed.">                getUIManager().isThemeStyleDefined(&quot;RaisedButton&quot;) ? &quot;RaisedButton&quot; : &quot;Button&quot;);</span>
+<span class="nc" id="L2285">        done.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                // the range calendar keeps its selected days in order
+<span class="nc" id="L2289">                Date s = null;</span>
+<span class="nc" id="L2290">                Date e = null;</span>
+<span class="nc bnc" id="L2291" title="All 2 branches missed.">                for (Date d : cal.getSelectedDays()) {</span>
+<span class="nc bnc" id="L2292" title="All 2 branches missed.">                    if (s == null) {</span>
+<span class="nc" id="L2293">                        s = d;</span>
+                    }
+<span class="nc" id="L2295">                    e = d;</span>
+<span class="nc" id="L2296">                }</span>
+<span class="nc" id="L2297">                setRange(s, e);</span>
+<span class="nc" id="L2298">                sheet.back();</span>
+<span class="nc" id="L2299">                fireActionEvent(-99, -99);</span>
+<span class="nc" id="L2300">            }</span>
+        });
+<span class="nc" id="L2302">        sheet.getContentPane().add(BorderLayout.SOUTH, done);</span>
+<span class="nc" id="L2303">        sheet.show();</span>
+<span class="nc" id="L2304">    }</span>
+
+
+    /// Sets the string entries for the string picker.
+    ///
+    /// sample usage for this method below:
+    ///
+    /// ```java
+    /// Toolbar.setGlobalToolbar(true);
+    /// Form hi = new Form(&quot;Transitions&quot;, new BoxLayout(BoxLayout.Y_AXIS));
+    /// Style bg = hi.getContentPane().getUnselectedStyle();
+    /// bg.setBgTransparency(255);
+    /// bg.setBgColor(0xff0000);
+    /// Button showTransition = new Button(&quot;Show&quot;);
+    /// Picker pick = new Picker();
+    /// pick.setStrings(&quot;Slide&quot;, &quot;SlideFade&quot;, &quot;Cover&quot;, &quot;Uncover&quot;, &quot;Fade&quot;, &quot;Flip&quot;);
+    /// pick.setSelectedString(&quot;Slide&quot;);
+    /// TextField duration = new TextField(&quot;10000&quot;, &quot;Duration&quot;, 6, TextArea.NUMERIC);
+    /// CheckBox horizontal = CheckBox.createToggle(&quot;Horizontal&quot;);
+    /// pick.addActionListener((e) -&gt; {
+    ///     String s = pick.getSelectedString().toLowerCase();
+    ///     horizontal.setEnabled(s.equals(&quot;slide&quot;) || s.indexOf(&quot;cover&quot;) &gt; -1);
+    /// });
+    /// horizontal.setSelected(true);
+    /// hi.add(showTransition).
+    ///     add(pick).
+    ///     add(duration).
+    ///     add(horizontal);
+    ///
+    /// Form dest = new Form(&quot;Destination&quot;);
+    /// bg = dest.getContentPane().getUnselectedStyle();
+    /// bg.setBgTransparency(255);
+    /// bg.setBgColor(0xff);
+    /// dest.setBackCommand(
+    ///         dest.getToolbar().addCommandToLeftBar(&quot;Back&quot;, null, (e) -&gt; hi.showBack()));
+    ///
+    /// showTransition.addActionListener((e) -&gt; {
+    ///     int h = CommonTransitions.SLIDE_HORIZONTAL;
+    ///     if(!horizontal.isSelected()) {
+    ///         h = CommonTransitions.SLIDE_VERTICAL;
+    ///     }
+    ///     switch(pick.getSelectedString()) {
+    ///         case &quot;Slide&quot;:
+    ///             hi.setTransitionOutAnimator(CommonTransitions.createSlide(h, true, duration.getAsInt(3000)));
+    ///             dest.setTransitionOutAnimator(CommonTransitions.createSlide(h, true, duration.getAsInt(3000)));
+    ///             break;
+    ///         case &quot;SlideFade&quot;:
+    ///             hi.setTransitionOutAnimator(CommonTransitions.createSlideFadeTitle(true, duration.getAsInt(3000)));
+    ///             dest.setTransitionOutAnimator(CommonTransitions.createSlideFadeTitle(true, duration.getAsInt(3000)));
+    ///             break;
+    ///         case &quot;Cover&quot;:
+    ///             hi.setTransitionOutAnimator(CommonTransitions.createCover(h, true, duration.getAsInt(3000)));
+    ///             dest.setTransitionOutAnimator(CommonTransitions.createCover(h, true, duration.getAsInt(3000)));
+    ///             break;
+    ///         case &quot;Uncover&quot;:
+    ///             hi.setTransitionOutAnimator(CommonTransitions.createUncover(h, true, duration.getAsInt(3000)));
+    ///             dest.setTransitionOutAnimator(CommonTransitions.createUncover(h, true, duration.getAsInt(3000)));
+    ///             break;
+    ///         case &quot;Fade&quot;:
+    ///             hi.setTransitionOutAnimator(CommonTransitions.createFade(duration.getAsInt(3000)));
+    ///             dest.setTransitionOutAnimator(CommonTransitions.createFade(duration.getAsInt(3000)));
+    ///             break;
+    ///         case &quot;Flip&quot;:
+    ///             hi.setTransitionOutAnimator(new FlipTransition(-1, duration.getAsInt(3000)));
+    ///             dest.setTransitionOutAnimator(new FlipTransition(-1, duration.getAsInt(3000)));
+    ///             break;
+    ///     }
+    ///     dest.show();
+    /// });
+    /// hi.show();
+    /// ```
+    ///
+    /// #### Parameters
+    ///
+    /// - `strs`: string array
+    public void setStrings(String... strs) {
+<span class="fc" id="L2380">        this.type = Display.PICKER_TYPE_STRINGS;</span>
+<span class="fc" id="L2381">        int slen = strs.length;</span>
+<span class="fc bfc" id="L2382" title="All 2 branches covered.">        for (int i = 0; i &lt; slen; i++) {</span>
+<span class="fc" id="L2383">            String str = strs[i];</span>
+<span class="fc" id="L2384">            strs[i] = getUIManager().localize(str, str);</span>
+        }
+<span class="fc" id="L2386">        metaData = strs;</span>
+
+<span class="fc bfc" id="L2388" title="All 2 branches covered.">        if (!(value instanceof String)) {</span>
+<span class="fc" id="L2389">            value = null;</span>
+        }
+<span class="fc" id="L2391">        updateValue();</span>
+<span class="fc" id="L2392">    }</span>
+
+    /// Returns the current string. While the lightweight popup is on screen this returns the
+    /// value visible on the scroll wheel; the native picker does not expose its in-progress
+    /// wheel state, so while a native picker is on screen this still returns the last
+    /// committed value.
+    ///
+    /// #### Returns
+    ///
+    /// the selected string
+    public String getSelectedString() {
+<span class="fc" id="L2403">        return (String) currentValue();</span>
+    }
+
+    /// Sets the current value in a string array picker. If the lightweight popup is on screen
+    /// the visible scroll wheel is also moved to the new value, and the change is *staged*:
+    /// a Cancel press rolls back to the value the picker held before the popup was shown,
+    /// while a Done press commits it. The native picker is read-only while shown so against
+    /// a native popup this updates only the committed value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `str`: the current value
+    public void setSelectedString(String str) {
+<span class="fc" id="L2416">        value = str;</span>
+<span class="fc bfc" id="L2417" title="All 2 branches covered.">        if (currentSpinner != null) {</span>
+<span class="fc" id="L2418">            currentSpinner.setValue(str);</span>
+<span class="fc" id="L2419">            refreshCurrentSpinnerContainer();</span>
+        }
+<span class="fc" id="L2421">        updateValue();</span>
+<span class="fc" id="L2422">    }</span>
+
+    /// Returns the index of the selected string. While the lightweight popup is on screen
+    /// this returns the index visible on the scroll wheel; the native picker still returns
+    /// the last committed index.
+    ///
+    /// #### Returns
+    ///
+    /// the selected string offset or -1
+    public int getSelectedStringIndex() {
+<span class="nc" id="L2432">        Object current = currentValue();</span>
+<span class="nc" id="L2433">        int offset = 0;</span>
+<span class="nc bnc" id="L2434" title="All 2 branches missed.">        if (current == null) {</span>
+<span class="nc bnc" id="L2435" title="All 2 branches missed.">            for (String s : (String[]) metaData) {</span>
+<span class="nc bnc" id="L2436" title="All 2 branches missed.">                if (s == null) {</span>
+<span class="nc" id="L2437">                    return offset;</span>
+                }
+<span class="nc" id="L2439">                offset++;</span>
+            }
+<span class="nc" id="L2441">            return -1;</span>
+        }
+<span class="nc bnc" id="L2443" title="All 2 branches missed.">        for (String s : (String[]) metaData) {</span>
+<span class="nc bnc" id="L2444" title="All 2 branches missed.">            if (current.equals(s)) {</span>
+<span class="nc" id="L2445">                return offset;</span>
+            }
+<span class="nc" id="L2447">            offset++;</span>
+        }
+<span class="nc" id="L2449">        return -1;</span>
+    }
+
+    /// Sets the index of the selected string. If the lightweight popup is on screen the
+    /// visible wheel is also moved to the new value, and the change is *staged*: a Cancel
+    /// press rolls back to the value the picker held before the popup was shown, while a
+    /// Done press commits it. The native picker is read-only while shown so against a
+    /// native popup this updates only the committed value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: sets the index of the selected string
+    public void setSelectedStringIndex(int index) {
+<span class="nc" id="L2462">        value = ((String[]) metaData)[index];</span>
+<span class="nc bnc" id="L2463" title="All 2 branches missed.">        if (currentSpinner != null) {</span>
+<span class="nc" id="L2464">            currentSpinner.setValue(value);</span>
+<span class="nc" id="L2465">            refreshCurrentSpinnerContainer();</span>
+        }
+<span class="nc" id="L2467">        updateValue();</span>
+<span class="nc" id="L2468">    }</span>
+
+    /// Updates the display value of the picker, subclasses can override this to invoke
+    /// set text with the right value
+    protected void updateValue() {
+<span class="fc bfc" id="L2473" title="All 2 branches covered.">        if (rangeSelection) {</span>
+<span class="fc bfc" id="L2474" title="All 2 branches covered.">            if (rangeStart == null) {</span>
+<span class="fc bfc" id="L2475" title="All 2 branches covered.">                setText(hint == null ? &quot;...&quot; : hint);</span>
+            } else {
+<span class="fc" id="L2477">                L10NManager l = L10NManager.getInstance();</span>
+<span class="fc" id="L2478">                setText(l.formatDateShortStyle(rangeStart) + &quot; - &quot; + l.formatDateShortStyle(rangeEnd));</span>
+            }
+<span class="fc" id="L2480">            return;</span>
+        }
+<span class="fc bfc" id="L2482" title="All 2 branches covered.">        if (value == null) {</span>
+<span class="fc bfc" id="L2483" title="All 2 branches covered.">            setText(hint == null ? &quot;...&quot; : hint);</span>
+<span class="fc" id="L2484">            return;</span>
+        }
+
+<span class="pc bpc" id="L2487" title="1 of 2 branches missed.">        if (getFormatter() != null) {</span>
+<span class="nc" id="L2488">            setText(formatter.format(value));</span>
+<span class="nc" id="L2489">            return;</span>
+        }
+
+<span class="pc bpc" id="L2492" title="1 of 6 branches missed.">        switch (type) {</span>
+            case Display.PICKER_TYPE_STRINGS: {
+<span class="fc" id="L2494">                value = getUIManager().localize(value.toString(), value.toString());</span>
+<span class="fc" id="L2495">                setText(value.toString());</span>
+<span class="fc" id="L2496">                break;</span>
+            }
+            case Display.PICKER_TYPE_CALENDAR:
+            case Display.PICKER_TYPE_DATE: {
+<span class="fc" id="L2500">                setText(L10NManager.getInstance().formatDateShortStyle((Date) value));</span>
+<span class="fc" id="L2501">                break;</span>
+            }
+            case Display.PICKER_TYPE_TIME: {
+<span class="fc" id="L2504">                int v = ((Integer) value).intValue();</span>
+<span class="fc" id="L2505">                int hour = v / 60;</span>
+<span class="fc" id="L2506">                int minute = v % 60;</span>
+<span class="fc bfc" id="L2507" title="All 2 branches covered.">                if (showMeridiem) {</span>
+                    String text;
+<span class="fc bfc" id="L2509" title="All 2 branches covered.">                    if (hour &gt;= 12) {</span>
+<span class="fc" id="L2510">                        text = &quot;pm&quot;;</span>
+                    } else {
+<span class="fc" id="L2512">                        text = &quot;am&quot;;</span>
+                    }
+<span class="fc bfc" id="L2514" title="All 2 branches covered.">                    int cookedHour = hour &lt;= 12 ? hour : hour - 12;</span>
+<span class="fc bfc" id="L2515" title="All 2 branches covered.">                    if (cookedHour == 0) {</span>
+<span class="fc" id="L2516">                        cookedHour = 12;</span>
+                    }
+<span class="fc" id="L2518">                    setText(twoDigits(cookedHour) + &quot;:&quot; + twoDigits(minute) + text);</span>
+<span class="fc" id="L2519">                } else {</span>
+<span class="fc" id="L2520">                    setText(twoDigits(hour) + &quot;:&quot; + twoDigits(minute));</span>
+                }
+<span class="fc" id="L2522">                break;</span>
+            }
+            case Display.PICKER_TYPE_DATE_AND_TIME: {
+<span class="fc" id="L2525">                setText(L10NManager.getInstance().formatDateTimeShort((Date) value));</span>
+<span class="fc" id="L2526">                break;</span>
+            }
+            case Display.PICKER_TYPE_DURATION_HOURS:
+            case Display.PICKER_TYPE_DURATION_MINUTES:
+            case Display.PICKER_TYPE_DURATION: {
+<span class="fc" id="L2531">                long v = ((Long) value).longValue();</span>
+<span class="fc" id="L2532">                int hour = (int) (v / 60 / 60 / 1000);</span>
+<span class="fc" id="L2533">                int minute = (int) (v / 1000 / 60) % 60;</span>
+<span class="fc" id="L2534">                StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L2535">                UIManager uim = getUIManager();</span>
+<span class="fc bfc" id="L2536" title="All 2 branches covered.">                if (hour &gt; 0) {</span>
+<span class="pc bpc" id="L2537" title="1 of 2 branches missed.">                    sb.append(hour).append(&quot; &quot;)</span>
+<span class="pc" id="L2538">                            .append(hour &gt; 1 ? uim.localize(&quot;hours&quot;, &quot;hours&quot;) : uim.localize(&quot;hour&quot;, &quot;hour&quot;))</span>
+<span class="fc" id="L2539">                            .append(&quot; &quot;);</span>
+                }
+<span class="fc bfc" id="L2541" title="All 2 branches covered.">                if (minute &gt; 0) {</span>
+<span class="fc bfc" id="L2542" title="All 2 branches covered.">                    sb.append(minute).append(&quot; &quot;)</span>
+<span class="fc" id="L2543">                            .append(minute &gt; 1 ? uim.localize(&quot;minutes&quot;, &quot;minutes&quot;) : uim.localize(&quot;minute&quot;, &quot;minute&quot;));</span>
+
+                }
+<span class="fc" id="L2546">                setText(sb.toString().trim());</span>
+<span class="fc bfc" id="L2547" title="All 2 branches covered.">                if (&quot;&quot;.equals(getText())) {</span>
+<span class="fc" id="L2548">                    setText(&quot;...&quot;);</span>
+                }
+                break;
+            }
+            default:
+                break;
+
+        }
+<span class="fc" id="L2556">    }</span>
+
+    /// Convenience method equivalent to invoking setTime(hour * 60 + minute);
+    ///
+    /// #### Parameters
+    ///
+    /// - `hour`: the hour in 24hr format
+    ///
+    /// - `minute`: the minute within the hour
+    public void setTime(int hour, int minute) {
+<span class="nc" id="L2566">        setTime(hour * 60 + minute);</span>
+<span class="nc" id="L2567">    }</span>
+
+    /// This value is only used for time type and is ignored in the case of date and time where
+    /// both are embedded within the date. While the lightweight popup is on screen this
+    /// returns the value visible on the scroll wheels; the native picker still returns the
+    /// last committed value.
+    ///
+    /// #### Returns
+    ///
+    /// the time value as minutes since midnight e.g. 630 is 10:30am
+    public int getTime() {
+<span class="fc" id="L2578">        return ((Integer) currentValue()).intValue();</span>
+    }
+
+    /// This value is only used for time type and is ignored in the case of date and time where
+    /// both are embedded within the date. If the lightweight popup is on screen the visible
+    /// scroll wheels are also moved to the new value, and the change is *staged*: a Cancel
+    /// press rolls back to the value the picker held before the popup was shown, while a
+    /// Done press commits it. The native picker is read-only while shown so against a native
+    /// popup this updates only the committed value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `time`: the time value as minutes since midnight e.g. 630 is 10:30am
+    public void setTime(int time) {
+<span class="fc" id="L2592">        value = Integer.valueOf(time);</span>
+<span class="pc bpc" id="L2593" title="1 of 2 branches missed.">        if (currentSpinner != null) {</span>
+<span class="nc" id="L2594">            currentSpinner.setValue(value);</span>
+<span class="nc" id="L2595">            refreshCurrentSpinnerContainer();</span>
+        }
+<span class="fc" id="L2597">        updateValue();</span>
+<span class="fc" id="L2598">    }</span>
+
+    /// Sets the minute step size for PICKER_TYPE_DURATION, and PICKER_TYPE_DURATION_TIME types.
+    ///
+    /// #### Parameters
+    ///
+    /// - `step`: The step size in minutes.
+    public void setMinuteStep(int step) {
+<span class="nc" id="L2606">        this.minuteStep = step;</span>
+<span class="nc" id="L2607">    }</span>
+
+    /// Convenience method for setting duration in hours and minutes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `hour`: The hours for duration.
+    ///
+    /// - `minute`: The minutes for duration.
+    ///
+    /// #### See also
+    ///
+    /// - #setDuration(long)
+    ///
+    /// - #getDuration()
+    ///
+    /// - #getDurationHours()
+    ///
+    /// - #getDurationMinutes()
+    public void setDuration(int hour, int minute) {
+<span class="fc" id="L2627">        setDuration(hour * 60L * 60 * 1000L + minute * 60L * 1000L);</span>
+<span class="fc" id="L2628">    }</span>
+
+    /// This value is used for the duration type. While the lightweight popup is on screen
+    /// this returns the value visible on the scroll wheels; the native picker still returns
+    /// the last committed value.
+    ///
+    /// #### Returns
+    ///
+    /// The duration in milliseconds.
+    ///
+    /// #### See also
+    ///
+    /// - #getDurationHours()
+    ///
+    /// - #getDurationMinutes()
+    public long getDuration() {
+<span class="nc" id="L2644">        return (Long) currentValue();</span>
+    }
+
+    /// This value is only used for duration type. If the lightweight popup is on screen the
+    /// visible scroll wheels are also moved to the new value, and the change is *staged*:
+    /// a Cancel press rolls back to the value the picker held before the popup was shown,
+    /// while a Done press commits it. The native picker is read-only while shown so against
+    /// a native popup this updates only the committed value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `duration`: The duration value in milliseconds.
+    ///
+    /// #### See also
+    ///
+    /// - #setDuration(int, int)
+    ///
+    /// - #getDuration()
+    ///
+    /// - #getDurationHours()
+    ///
+    /// - #getDurationMinutes()
+    public void setDuration(long duration) {
+<span class="fc" id="L2667">        value = Long.valueOf(duration);</span>
+<span class="pc bpc" id="L2668" title="1 of 2 branches missed.">        if (currentSpinner != null) {</span>
+<span class="nc" id="L2669">            currentSpinner.setValue(value);</span>
+<span class="nc" id="L2670">            refreshCurrentSpinnerContainer();</span>
+        }
+<span class="fc" id="L2672">        updateValue();</span>
+<span class="fc" id="L2673">    }</span>
+
+    /// Gets the duration hours.  Used only for duration type.
+    ///
+    /// #### Returns
+    ///
+    /// The duration hours.
+    ///
+    /// #### See also
+    ///
+    /// - #getDurationMinutes()
+    ///
+    /// - #getDuration()
+    public int getDurationHours() {
+<span class="nc" id="L2687">        return (int) (getDuration() / 60 / 60 / 1000L);</span>
+    }
+
+    /// Gets the duration minutes.  Used only for duration type.
+    ///
+    /// #### Returns
+    ///
+    /// The duration minutes.
+    ///
+    /// #### See also
+    ///
+    /// - #getDurationHours()
+    ///
+    /// - #getDuration()
+    public int getDurationMinutes() {
+<span class="nc" id="L2702">        return (int) (getDuration() / 1000 / 60) % 60;</span>
+    }
+
+    /// Indicates whether hours should be rendered as AM/PM or 24hr format
+    ///
+    /// #### Returns
+    ///
+    /// the showMeridiem
+    public boolean isShowMeridiem() {
+<span class="nc" id="L2711">        return showMeridiem;</span>
+    }
+
+    /// Indicates whether hours should be rendered as AM/PM or 24hr format
+    ///
+    /// #### Parameters
+    ///
+    /// - `showMeridiem`: the showMeridiem to set
+    public void setShowMeridiem(boolean showMeridiem) {
+<span class="fc" id="L2720">        this.showMeridiem = showMeridiem;</span>
+<span class="fc" id="L2721">        updateValue();</span>
+<span class="fc" id="L2722">    }</span>
+
+    /// When using a lightweight spinner this will be used as the rendering prototype
+    ///
+    /// #### Returns
+    ///
+    /// the renderingPrototype
+    public Object getRenderingPrototype() {
+<span class="nc" id="L2730">        return renderingPrototype;</span>
+    }
+
+    /// When using a lightweight spinner this will be used as the rendering prototype
+    ///
+    /// #### Parameters
+    ///
+    /// - `renderingPrototype`: the renderingPrototype to set
+    public void setRenderingPrototype(Object renderingPrototype) {
+<span class="nc" id="L2739">        this.renderingPrototype = renderingPrototype;</span>
+<span class="nc" id="L2740">    }</span>
+
+    /// Allows us to define a date format for the display of dates/times
+    ///
+    /// #### Returns
+    ///
+    /// the defined formatter
+    public SimpleDateFormat getFormatter() {
+<span class="fc" id="L2748">        return formatter;</span>
+    }
+
+    /// Allows us to define a date format for the display of dates/times
+    ///
+    /// #### Parameters
+    ///
+    /// - `formatter`: the new formatter
+    public void setFormatter(SimpleDateFormat formatter) {
+<span class="nc" id="L2757">        this.formatter = formatter;</span>
+<span class="nc" id="L2758">        updateValue();</span>
+<span class="nc" id="L2759">    }</span>
+
+    /// The preferred width of the popup dialog. This will only
+    /// be used on devices where the popup width and height are configurable, such
+    /// as the iPad or tablets.  On iPhone, the picker always spans the width of the
+    /// screen along the bottom.
+    public int getPreferredPopupWidth() {
+<span class="nc" id="L2766">        return preferredPopupWidth;</span>
+    }
+
+    /// The preferred width of the popup dialog for the picker.  This will only
+    /// be used on devices where the popup width and height are configurable, such
+    /// as the iPad or tablets.  On iPhone, the picker always spans the width of the
+    /// screen along the bottom.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: The preferred width of the popup.
+    public void setPreferredPopupWidth(int width) {
+<span class="nc" id="L2778">        this.preferredPopupWidth = width;</span>
+<span class="nc" id="L2779">    }</span>
+
+    /// The preferred height of the popup dialog.  This will only
+    /// be used on devices where the popup width and height are configurable, such
+    /// as the iPad or tablets.  On iPhone, the picker always spans the width of the
+    /// screen along the bottom.
+    public int getPreferredPopupHeight() {
+<span class="nc" id="L2786">        return preferredPopupHeight;</span>
+    }
+
+    /// The preferred height of the popup dialog for the picker.  This will only
+    /// be used on devices where the popup width and height are configurable, such
+    /// as the iPad or tablets.  On iPhone, the picker always spans the width of the
+    /// screen along the bottom.
+    ///
+    /// #### Parameters
+    ///
+    /// - `height`: The preferred height of the popup.
+    public void setPreferredPopupHeight(int height) {
+<span class="nc" id="L2798">        this.preferredPopupHeight = height;</span>
+<span class="nc" id="L2799">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    public String[] getPropertyNames() {
+<span class="nc" id="L2804">        return new String[]{&quot;Strings&quot;};</span>
+    }
+
+    /// {@inheritDoc}
+    @Override
+    public Class[] getPropertyTypes() {
+<span class="nc" id="L2810">        return new Class[]{String[].class};</span>
+    }
+
+    /// {@inheritDoc}
+    @Override
+    public String[] getPropertyTypeNames() {
+<span class="nc" id="L2816">        return new String[]{&quot;String []&quot;};</span>
+    }
+
+    /// {@inheritDoc}
+    @Override
+    public Object getPropertyValue(String name) {
+<span class="nc bnc" id="L2822" title="All 2 branches missed.">        if (&quot;Strings&quot;.equals(name)) {</span>
+<span class="nc" id="L2823">            return getStrings();</span>
+        }
+<span class="nc" id="L2825">        return null;</span>
+    }
+
+    /// {@inheritDoc}
+    @Override
+    public String setPropertyValue(String name, Object value) {
+<span class="nc bnc" id="L2831" title="All 2 branches missed.">        if (&quot;Strings&quot;.equals(name)) {</span>
+<span class="nc" id="L2832">            setStrings((String[]) value);</span>
+<span class="nc" id="L2833">            return null;</span>
+        }
+<span class="nc" id="L2835">        return super.setPropertyValue(name, value);</span>
+    }
+
+    /// Returns the value which works for all picker types
+    ///
+    /// #### Returns
+    ///
+    /// the value object
+    public Object getValue() {
+<span class="fc" id="L2844">        return value;</span>
+    }
+
+    @Override
+    public void paint(Graphics g) {
+<span class="pc bpc" id="L2849" title="1 of 2 branches missed.">        if (!suppressPaint) {</span>
+<span class="fc" id="L2850">            super.paint(g);</span>
+        }
+<span class="fc" id="L2852">    }</span>
+
+    @Override
+    public Style getStyle() {
+<span class="fc bfc" id="L2856" title="All 2 branches covered.">        if (isEditing()) {</span>
+<span class="fc" id="L2857">            return getSelectedStyle();</span>
+        }
+<span class="fc" id="L2859">        return super.getStyle();</span>
+    }
+
+    void setSuppressPaint(boolean suppress) {
+<span class="nc" id="L2863">        suppressPaint = suppress;</span>
+<span class="nc" id="L2864">    }</span>
+
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ExtensionStorage.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.extension</a> &gt; <span class="el_source">ExtensionStorage.java</span></div><h1>ExtensionStorage.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.extension;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Extension storage: string values under string keys, shared by every part of the extension and
+/// kept across browser restarts. Use JSON for structured values. The local area holds a few
+/// megabytes on this device; the sync area follows the user's browser profile to other devices
+/// but holds about 100 KB in all.
+///
+/// Every method blocks until the browser answers. Without an extension, reads answer null and
+/// writes do nothing.
+public final class ExtensionStorage {
+    private final String area;
+
+<span class="nc" id="L41">    ExtensionStorage(String area) {</span>
+<span class="nc" id="L42">        this.area = area;</span>
+<span class="nc" id="L43">    }</span>
+
+    /// Returns a stored value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the key
+    ///
+    /// #### Returns
+    ///
+    /// the value, or null when there is none
+    public String get(String key) {
+<span class="nc" id="L55">        Map&lt;String, Object&gt; args = args();</span>
+<span class="nc" id="L56">        args.put(&quot;key&quot;, key);</span>
+<span class="nc" id="L57">        return Json.string(Extension.api(&quot;storage.get&quot;, args));</span>
+    }
+
+    /// Stores a value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the key
+    /// - `value`: the value; null removes the key
+    public void put(String key, String value) {
+<span class="nc bnc" id="L67" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L68">            remove(key);</span>
+<span class="nc" id="L69">            return;</span>
+        }
+<span class="nc" id="L71">        Map&lt;String, Object&gt; args = args();</span>
+<span class="nc" id="L72">        args.put(&quot;key&quot;, key);</span>
+<span class="nc" id="L73">        args.put(&quot;value&quot;, value);</span>
+<span class="nc" id="L74">        Extension.api(&quot;storage.set&quot;, args);</span>
+<span class="nc" id="L75">    }</span>
+
+    /// Removes a value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the key
+    public void remove(String key) {
+<span class="nc" id="L83">        Map&lt;String, Object&gt; args = args();</span>
+<span class="nc" id="L84">        args.put(&quot;key&quot;, key);</span>
+<span class="nc" id="L85">        Extension.api(&quot;storage.remove&quot;, args);</span>
+<span class="nc" id="L86">    }</span>
+
+    /// Returns every key in this area.
+    ///
+    /// #### Returns
+    ///
+    /// the keys, in no particular order
+    public List&lt;String&gt; keys() {
+<span class="nc" id="L94">        Object o = Extension.api(&quot;storage.keys&quot;, args());</span>
+<span class="nc bnc" id="L95" title="All 2 branches missed.">        if (!(o instanceof List)) {</span>
+<span class="nc" id="L96">            return Collections.emptyList();</span>
+        }
+<span class="nc" id="L98">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="nc bnc" id="L99" title="All 2 branches missed.">        for (Object k : (List&lt;?&gt;) o) {</span>
+<span class="nc bnc" id="L100" title="All 2 branches missed.">            if (k instanceof String) {</span>
+<span class="nc" id="L101">                out.add((String) k);</span>
+            }
+<span class="nc" id="L103">        }</span>
+<span class="nc" id="L104">        return out;</span>
+    }
+
+    /// Removes every value in this area.
+    public void clear() {
+<span class="nc" id="L109">        Extension.api(&quot;storage.clear&quot;, args());</span>
+<span class="nc" id="L110">    }</span>
+
+    private Map&lt;String, Object&gt; args() {
+<span class="nc" id="L113">        Map&lt;String, Object&gt; m = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L114">        m.put(&quot;area&quot;, area);</span>
+<span class="nc" id="L115">        return m;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

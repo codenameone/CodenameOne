@@ -1,0 +1,375 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GaugeSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">GaugeSeries.java</span></div><h1>GaugeSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+import com.codename1.ui.chart.Series;
+import com.codename1.ui.chart.layout.LabelLayout;
+import com.codename1.ui.chart.layout.Shapes;
+
+/// A gauge: one value on a curved scale, with optional coloured bands such as
+/// green / amber / red zones. The needle or the filled arc animates to each new value.
+///
+/// ```java
+/// GaugeSeries cpu = new GaugeSeries(&quot;CPU&quot;, 0, 100).setValue(72);
+/// cpu.addBand(0, 60, 0x009E73).addBand(60, 85, 0xE69F00).addBand(85, 100, 0xD55E00);
+/// ```
+///
+/// ![A gauge](https://www.codenameone.com/developer-guide/img/generated/chart-gauge.png)
+public class GaugeSeries extends Series {
+    // reused by every paint: a sector path is rebuilt and filled before the next is made
+<span class="fc" id="L44">    private final com.codename1.ui.geom.GeneralPath sectorPath = new com.codename1.ui.geom.GeneralPath();</span>
+<span class="fc" id="L45">    private final com.codename1.ui.geom.GeneralPath needlePath = new com.codename1.ui.geom.GeneralPath();</span>
+    private double min;
+    private double max;
+    private double value;
+<span class="fc" id="L49">    private double from = Double.NaN;</span>
+<span class="fc" id="L50">    private double sweep = 240;</span>
+    private boolean needle;
+<span class="fc" id="L52">    private float thickness = 0.22f;</span>
+<span class="fc" id="L53">    private final java.util.ArrayList&lt;double[]&gt; bands = new java.util.ArrayList&lt;double[]&gt;();</span>
+<span class="fc" id="L54">    private String unit = &quot;&quot;;</span>
+    private float lastCx;
+    // the value font, derived once per (base font, size) rather than on every frame
+    private Font bigBase;
+    private float bigSize;
+    private Font bigCached;
+    private float lastCy;
+    private float lastR;
+
+    /// Creates a gauge.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the label under the value
+    ///
+    /// - `min`: the start of the scale
+    ///
+    /// - `max`: the end of the scale
+    public GaugeSeries(String name, double min, double max) {
+<span class="fc" id="L73">        super(name);</span>
+<span class="fc" id="L74">        this.min = Math.min(min, max);</span>
+<span class="fc" id="L75">        this.max = Math.max(min, max);</span>
+<span class="fc" id="L76">        this.value = this.min;</span>
+<span class="fc" id="L77">    }</span>
+
+    @Override
+    public boolean isCartesian() {
+<span class="fc" id="L81">        return false;</span>
+    }
+
+    /// Sets the value, animated from the current one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the new value, clamped to the scale
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public GaugeSeries setValue(double v) {
+<span class="pc bpc" id="L94" title="1 of 2 branches missed.">        if (getChart() != null) {</span>
+<span class="nc" id="L95">            getChart().beginChange();</span>
+        }
+<span class="fc" id="L97">        value = v;</span>
+<span class="fc" id="L98">        dataChanged();</span>
+<span class="fc" id="L99">        return this;</span>
+    }
+
+    /// The current value.
+    public double getValue() {
+<span class="nc" id="L104">        return value;</span>
+    }
+
+    /// Changes the scale. Ends given in the wrong order are swapped, so `setRange(100, 0)` is
+    /// the scale from 0 to 100.
+    ///
+    /// #### Parameters
+    ///
+    /// - `min`: the start of the scale
+    ///
+    /// - `max`: the end of the scale
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public GaugeSeries setRange(double min, double max) {
+<span class="fc" id="L120">        this.min = Math.min(min, max);</span>
+<span class="fc" id="L121">        this.max = Math.max(min, max);</span>
+<span class="fc" id="L122">        repaintChart();</span>
+<span class="fc" id="L123">        return this;</span>
+    }
+
+    /// The start of the scale.
+    ///
+    /// #### Returns
+    ///
+    /// the smaller end
+    public double getRangeMin() {
+<span class="fc" id="L132">        return min;</span>
+    }
+
+    /// The end of the scale.
+    ///
+    /// #### Returns
+    ///
+    /// the larger end
+    public double getRangeMax() {
+<span class="fc" id="L141">        return max;</span>
+    }
+
+    /// Adds a coloured zone to the scale.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: where the zone starts
+    ///
+    /// - `to`: where the zone ends
+    ///
+    /// - `rgb`: its colour
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public GaugeSeries addBand(double from, double to, int rgb) {
+<span class="fc" id="L158">        bands.add(new double[]{from, to, rgb});</span>
+<span class="fc" id="L159">        repaintChart();</span>
+<span class="fc" id="L160">        return this;</span>
+    }
+
+    /// The angle the scale spans; 180 is a semicircle, 240 the default, 360 a ring.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deg`: the sweep in degrees
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public GaugeSeries setSweep(double deg) {
+<span class="nc" id="L173">        sweep = Math.max(30, Math.min(360, deg));</span>
+<span class="nc" id="L174">        repaintChart();</span>
+<span class="nc" id="L175">        return this;</span>
+    }
+
+    /// Shows a needle over the bands instead of a filled arc.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: true for a needle
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public GaugeSeries setNeedle(boolean n) {
+<span class="fc" id="L188">        needle = n;</span>
+<span class="fc" id="L189">        repaintChart();</span>
+<span class="fc" id="L190">        return this;</span>
+    }
+
+    /// Text appended to the value, such as &quot;%&quot; or &quot; km/h&quot;.
+    ///
+    /// #### Parameters
+    ///
+    /// - `unit`: the suffix
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public GaugeSeries setUnit(String unit) {
+<span class="nc bnc" id="L203" title="All 2 branches missed.">        this.unit = unit == null ? &quot;&quot; : unit;</span>
+<span class="nc" id="L204">        repaintChart();</span>
+<span class="nc" id="L205">        return this;</span>
+    }
+
+    @Override
+    protected void captureTransitionStart() {
+<span class="pc bpc" id="L210" title="1 of 2 branches missed.">        ChartContext ctx = getChart() == null ? null : getChart().getLastContext();</span>
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">        from = ctx == null ? min : shown(ctx);</span>
+<span class="fc" id="L212">    }</span>
+
+    @Override
+    protected void captureEntryStart() {
+<span class="fc" id="L216">        from = min;</span>
+<span class="fc" id="L217">    }</span>
+
+    private double shown(ChartContext ctx) {
+<span class="fc" id="L220">        double t = ctx.getProgress();</span>
+        // an infinite reading is no reading, like NaN: clamping it would show a full gauge
+<span class="fc bfc" id="L222" title="All 2 branches covered.">        double target = isGap(value) ? Double.NaN : Math.max(min, Math.min(max, value));</span>
+<span class="pc bpc" id="L223" title="1 of 4 branches missed.">        if (t &gt;= 1 || isGap(from)) {</span>
+<span class="fc" id="L224">            return target;</span>
+        }
+<span class="fc" id="L226">        return lerp(from, target, t);</span>
+    }
+
+    private double angleOf(double v) {
+<span class="fc" id="L230">        double span = max - min;</span>
+<span class="pc bpc" id="L231" title="1 of 2 branches missed.">        double f = span == 0 ? 0 : (v - min) / span;</span>
+<span class="fc" id="L232">        return -sweep / 2 + sweep * f;</span>
+    }
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L237">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L238">        Font f = ctx.getFont();</span>
+<span class="fc" id="L239">        int fh = f.getHeight();</span>
+<span class="fc" id="L240">        float w = ctx.getPlotWidth();</span>
+<span class="fc" id="L241">        float h = ctx.getPlotHeight();</span>
+        // the arc's lowest point decides how much height a given radius needs
+<span class="fc" id="L243">        double lowest = -Math.cos(Math.toRadians(sweep / 2));</span>
+        // The value text is drawn up to 2.5x the font (capped by the radius, so this is an upper
+        // bound) with the name one line under it; the radius is the largest that leaves room for
+        // the arc's own lowest point AND for that text below the centre.
+<span class="pc bpc" id="L247" title="1 of 2 branches missed.">        float bigCap = f.isTTFNativeFont() ? fh * 2.5f : fh;</span>
+<span class="pc bpc" id="L248" title="1 of 2 branches missed.">        float nameH = getName() != null ? fh : 0;</span>
+<span class="fc" id="L249">        float rArc = h / (float) (1 + Math.max(lowest, 0));</span>
+<span class="fc bfc" id="L250" title="All 2 branches covered.">        float rText = needle ? (h - bigCap - nameH) / 1.25f : h - bigCap / 2f - nameH;</span>
+<span class="fc" id="L251">        float r = Math.min(w / 2f, Math.min(rArc, rText)) - ctx.mm(1);</span>
+<span class="fc" id="L252">        r = Math.max(8, r);</span>
+<span class="fc" id="L253">        float cx = ctx.getPlotX() + w / 2f;</span>
+<span class="fc" id="L254">        float cy = ctx.getPlotY() + r + ctx.mm(0.5f);</span>
+<span class="fc" id="L255">        lastCx = cx;</span>
+<span class="fc" id="L256">        lastCy = cy;</span>
+<span class="fc" id="L257">        lastR = r;</span>
+<span class="fc" id="L258">        float th = r * thickness;</span>
+<span class="fc" id="L259">        double start = -sweep / 2;</span>
+<span class="fc" id="L260">        int alpha = g.getAlpha();</span>
+        // everything below draws at the faded alpha; only the final restore goes back to `alpha`
+<span class="fc" id="L262">        int faded = (int) (alpha * getVisibilityFraction());</span>
+<span class="fc" id="L263">        g.setAlpha(faded);</span>
+<span class="fc" id="L264">        g.setColor(ctx.getTheme().getGridColor());</span>
+<span class="fc" id="L265">        g.fillShape(Shapes.sector(sectorPath, cx, cy, r, r - th, start, sweep));</span>
+<span class="fc" id="L266">        double v = shown(ctx);</span>
+        // NaN is &quot;no reading&quot;: the track and bands are drawn, the value arc and needle are not
+<span class="fc bfc" id="L268" title="All 2 branches covered.">        boolean hasValue = !isGap(v);</span>
+<span class="fc bfc" id="L269" title="All 4 branches covered.">        if (bands.isEmpty() || !needle) {</span>
+<span class="fc bfc" id="L270" title="All 2 branches covered.">            if (!bands.isEmpty()) {</span>
+<span class="fc bfc" id="L271" title="All 2 branches covered.">                for (int i = 0; i &lt; bands.size(); i++) {</span>
+<span class="fc" id="L272">                    double[] b = bands.get(i);</span>
+<span class="fc" id="L273">                    g.setColor((int) b[2]);</span>
+<span class="fc" id="L274">                    g.setAlpha((int) (faded * 0.25f));</span>
+<span class="fc" id="L275">                    double a0 = angleOf(Math.max(min, b[0]));</span>
+<span class="fc" id="L276">                    double a1 = angleOf(Math.min(max, b[1]));</span>
+<span class="fc bfc" id="L277" title="All 2 branches covered.">                    if (a1 &gt; a0) {</span>
+<span class="fc" id="L278">                        g.fillShape(Shapes.sector(sectorPath, cx, cy, r, r - th, a0, a1 - a0));</span>
+                    }
+                }
+<span class="fc" id="L281">                g.setAlpha(faded);</span>
+            }
+<span class="fc bfc" id="L283" title="All 2 branches covered.">            if (hasValue) {</span>
+<span class="fc" id="L284">                g.setColor(colorFor(v));</span>
+<span class="fc" id="L285">                g.fillShape(Shapes.sector(sectorPath, cx, cy, r, r - th, start, angleOf(v) - start));</span>
+            }
+        } else {
+<span class="fc bfc" id="L288" title="All 2 branches covered.">            for (int i = 0; i &lt; bands.size(); i++) {</span>
+<span class="fc" id="L289">                double[] b = bands.get(i);</span>
+<span class="fc" id="L290">                g.setColor((int) b[2]);</span>
+<span class="fc" id="L291">                double a0 = angleOf(Math.max(min, b[0]));</span>
+<span class="fc" id="L292">                double a1 = angleOf(Math.min(max, b[1]));</span>
+                // a band wholly outside [min, max] clamps to an empty or reversed sweep
+<span class="fc bfc" id="L294" title="All 2 branches covered.">                if (a1 &gt; a0) {</span>
+<span class="fc" id="L295">                    g.fillShape(Shapes.sector(sectorPath, cx, cy, r, r - th, a0, a1 - a0));</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L299" title="All 4 branches covered.">        if (needle &amp;&amp; hasValue) {</span>
+<span class="fc" id="L300">            double a = angleOf(v);</span>
+<span class="fc" id="L301">            float nw = Math.max(2, ctx.mm(0.8f));</span>
+<span class="fc" id="L302">            com.codename1.ui.geom.GeneralPath p = needlePath;</span>
+<span class="fc" id="L303">            p.reset();</span>
+<span class="fc" id="L304">            p.moveTo(Shapes.px(cx, r - th / 2, a), Shapes.py(cy, r - th / 2, a));</span>
+<span class="fc" id="L305">            p.lineTo(Shapes.px(cx, nw, a + 90), Shapes.py(cy, nw, a + 90));</span>
+<span class="fc" id="L306">            p.lineTo(Shapes.px(cx, nw, a - 90), Shapes.py(cy, nw, a - 90));</span>
+<span class="fc" id="L307">            p.closePath();</span>
+<span class="fc" id="L308">            g.setColor(ctx.getTheme().getTextColor());</span>
+<span class="fc" id="L309">            g.fillShape(p);</span>
+<span class="fc" id="L310">            g.fillArc(Math.round(cx - nw * 1.5f), Math.round(cy - nw * 1.5f), Math.round(nw * 3), Math.round(nw * 3), 0, 360);</span>
+        }
+<span class="fc bfc" id="L312" title="All 4 branches covered.">        String text = hasValue ? formatValue(ctx, needle ? value : v) + unit : &quot;-&quot;;</span>
+<span class="fc" id="L313">        Font big = f;</span>
+<span class="pc bpc" id="L314" title="1 of 2 branches missed.">        if (f.isTTFNativeFont()) {</span>
+<span class="nc" id="L315">            big = bigFont(f, Math.min(r * 0.45f, f.getPixelSize() * 2.5f));</span>
+        }
+<span class="fc" id="L317">        g.setColor(ctx.getTheme().getTextColor());</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        int ty = needle ? Math.round(cy + r * 0.25f) : Math.round(cy - big.getHeight() / 2f);</span>
+<span class="fc" id="L319">        g.setFont(big);</span>
+<span class="fc" id="L320">        String vt = LabelLayout.ellipsize(big, text, (int) (2 * (r - th) * 0.85f));</span>
+<span class="fc" id="L321">        g.drawString(vt, Math.round(cx - big.stringWidth(vt) / 2f), ty);</span>
+<span class="fc" id="L322">        g.setFont(f);</span>
+<span class="pc bpc" id="L323" title="1 of 2 branches missed.">        if (getName() != null) {</span>
+<span class="fc" id="L324">            g.setColor(ctx.getTheme().getSecondaryTextColor());</span>
+<span class="fc" id="L325">            String nt = LabelLayout.ellipsize(f, getName(), (int) (2 * (r - th) * 0.85f));</span>
+<span class="fc" id="L326">            g.drawString(nt, Math.round(cx - f.stringWidth(nt) / 2f), ty + big.getHeight());</span>
+        }
+<span class="fc" id="L328">        g.setAlpha(alpha);</span>
+<span class="fc" id="L329">    }</span>
+
+    private int colorFor(double v) {
+<span class="pc bfc" id="L332" title="All 2 branches covered.">        for (int i = 0; i &lt; bands.size(); i++) {</span>
+<span class="fc" id="L333">            double[] b = bands.get(i);</span>
+<span class="pc bpc" id="L334" title="2 of 4 branches missed.">            if (v &gt;= b[0] &amp;&amp; v &lt;= b[1]) {</span>
+<span class="fc" id="L335">                return (int) b[2];</span>
+            }
+        }
+<span class="fc" id="L338">        return getColor();</span>
+    }
+
+    @Override
+    public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
+<span class="nc" id="L343">        float dx = x + ctx.getOriginX() - lastCx;</span>
+<span class="nc" id="L344">        float dy = y + ctx.getOriginY() - lastCy;</span>
+<span class="nc bnc" id="L345" title="All 2 branches missed.">        if (dx * dx + dy * dy &lt;= lastR * lastR) {</span>
+<span class="nc" id="L346">            return getPoint(ctx, 0);</span>
+        }
+<span class="nc" id="L348">        return null;</span>
+    }
+
+    @Override
+    public int getPointCount() {
+<span class="nc" id="L353">        return 1;</span>
+    }
+
+    @Override
+    public ChartPoint getPoint(ChartContext ctx, int index) {
+<span class="nc" id="L358">        return new ChartPoint(this, 0, 0, value, Math.round(lastCx) - ctx.getOriginX(), Math.round(lastCy) - ctx.getOriginY(), null);</span>
+    }
+
+    @Override
+    public void collectTableRows(java.util.List&lt;String[]&gt; rows) {
+<span class="fc" id="L363">        rows.add(new String[]{getName(), formatValue(null, min) + &quot; - &quot; + formatValue(null, max), formatValue(null, value) + unit});</span>
+<span class="fc" id="L364">    }</span>
+
+    private Font bigFont(Font f, float size) {
+<span class="nc bnc" id="L367" title="All 6 branches missed.">        if (bigCached == null || bigBase != f || Float.floatToIntBits(bigSize) != Float.floatToIntBits(size)) { //NOPMD CompareObjectsWithEquals - a different font instance is a different base</span>
+<span class="nc" id="L368">            bigBase = f;</span>
+<span class="nc" id="L369">            bigSize = size;</span>
+<span class="nc" id="L370">            bigCached = f.derive(size, Font.STYLE_BOLD);</span>
+        }
+<span class="nc" id="L372">        return bigCached;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

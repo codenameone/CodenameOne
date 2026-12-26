@@ -1,0 +1,1087 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SupportAccount.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging.support</a> &gt; <span class="el_source">SupportAccount.java</span></div><h1>SupportAccount.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging.support;
+
+import com.codename1.ai.guard.PromptGuard;
+import com.codename1.ai.ChatMessage;
+import com.codename1.io.Log;
+import com.codename1.io.Preferences;
+import com.codename1.messaging.Attachment;
+import com.codename1.messaging.Capability;
+import com.codename1.messaging.Conversation;
+import com.codename1.messaging.ConversationKind;
+import com.codename1.messaging.ConversationMessage;
+import com.codename1.messaging.DeliveryStatus;
+import com.codename1.messaging.Direction;
+import com.codename1.messaging.Draft;
+import com.codename1.messaging.Folder;
+import com.codename1.messaging.MessagePage;
+import com.codename1.messaging.MessagingAccount;
+import com.codename1.messaging.Participant;
+import com.codename1.notifications.LocalNotification;
+import com.codename1.ui.Display;
+import com.codename1.util.AsyncResource;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// The user's side of a support chat, as a [MessagingAccount] with one
+/// conversation, so `ChatView` and `MessagingBinding` show it like any other.
+///
+/// With a server in its [SupportConfig] the conversation lives on the
+/// backend: the account keeps its id in `Preferences`, so the user comes back
+/// to the same conversation, and asks for new messages on a background
+/// thread, more often right after the user writes and less often while
+/// nothing arrives. Without a server it is an on-device chat with
+/// [SupportBot].
+///
+/// The user's messages are outgoing; the assistant's, the team's and the
+/// desk's notices are incoming, each from its own participant.
+public class SupportAccount extends MessagingAccount {
+    private static final String PREF = &quot;cn1support.&quot;;
+
+    private final SupportConfig config;
+    private final SupportBot bot;
+    private final Conversation conversation;
+    private final Participant assistant;
+    private final Participant desk;
+<span class="fc" id="L71">    private final Map&lt;String, Participant&gt; agents = new HashMap&lt;String, Participant&gt;();</span>
+<span class="fc" id="L72">    private final List&lt;ConversationMessage&gt; transcript = new ArrayList&lt;ConversationMessage&gt;();</span>
+<span class="fc" id="L73">    private final List&lt;String&gt; seen = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L74">    private final List&lt;ChatMessage&gt; botHistory = new ArrayList&lt;ChatMessage&gt;();</span>
+<span class="fc" id="L75">    private final Object pollLock = new Object();</span>
+    private String serverId;
+    private long lastServerId;
+<span class="fc" id="L78">    private long revision = -1;</span>
+    private int rating;
+    private boolean away;
+    private String proactive;
+    private String lastRatePrompt;
+    private long backAt;
+<span class="fc" id="L84">    private final Map&lt;String, ConversationMessage&gt; byKey = new HashMap&lt;String, ConversationMessage&gt;();</span>
+    private boolean polling;
+    // Each connect starts a poller of its own generation; a poller from an
+    // earlier connect sees a newer generation and exits, even when connect
+    // followed disconnect before it woke and saw polling turn false.
+    private int pollGeneration;
+    private boolean pollSoon;
+    private boolean handedOff;
+    private boolean needsEmail;
+    private String email;
+    private boolean signedIn;
+    private boolean emailVerified;
+    private String authToken;
+    private int localIds;
+    private boolean aiActive;
+    private String assistantName;
+    private String teamName;
+    private String agentTyping;
+    private long seenAt;
+<span class="fc" id="L103">    private final Map&lt;String, Map&gt; payloads = new HashMap&lt;String, Map&gt;();</span>
+<span class="fc" id="L104">    private final Map&lt;String, String&gt; imageUrls = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L105">    private String lastDraft = &quot;&quot;;</span>
+    private long lastDraftAt;
+
+    /// Participant ids, so a view can tell the roles apart: the AI assistant,
+    /// the system (event lines), and the prefix of every human agent's id.
+    public static final String ASSISTANT_ID = &quot;assistant&quot;;
+    /// The id of the participant that writes system lines.
+    public static final String SYSTEM_ID = &quot;desk&quot;;
+    /// The prefix of a human agent's participant id.
+    public static final String AGENT_PREFIX = &quot;agent:&quot;;
+
+    private final Map&lt;String, String&gt; origin;
+
+    /// An account for a configuration. Connect it before showing it.
+    public SupportAccount(SupportConfig config) {
+<span class="fc" id="L120">        super(config.getAppName(), Capability.HISTORY, Capability.EDIT, Capability.DELETE);</span>
+<span class="fc" id="L121">        this.config = config;</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        this.bot = config.getServer() == null ? new SupportBot(config) : null;</span>
+<span class="fc" id="L123">        this.conversation = new Conversation(&quot;support&quot;, ConversationKind.DIRECT, config.getAppName());</span>
+<span class="fc" id="L124">        this.assistant = new Participant(ASSISTANT_ID, &quot;AI assistant&quot;);</span>
+<span class="fc" id="L125">        this.desk = new Participant(&quot;desk&quot;, config.getAppName());</span>
+<span class="fc" id="L126">        this.email = config.getEmail();</span>
+        // Read the UI state now, on the EDT, while the app's own form is still
+        // current: connect() runs off the EDT, after the chat form has replaced it.
+<span class="pc bpc" id="L129" title="2 of 4 branches missed.">        this.origin = Display.isInitialized() &amp;&amp; Display.getInstance().isEdt() ? collectContext() : null;</span>
+<span class="fc" id="L130">        conversation.addParticipant(assistant);</span>
+<span class="fc" id="L131">    }</span>
+
+    /// The one conversation.
+    public Conversation getConversation() {
+<span class="fc" id="L135">        return conversation;</span>
+    }
+
+    /// The configuration.
+    public SupportConfig getConfig() {
+<span class="fc" id="L140">        return config;</span>
+    }
+
+    /// The on-device bot; null when the chat runs on a backend.
+    public SupportBot getBot() {
+<span class="nc" id="L145">        return bot;</span>
+    }
+
+    /// The backend's id for the conversation, or null.
+    public synchronized String getServerId() {
+<span class="fc" id="L150">        return serverId;</span>
+    }
+
+    /// True once a person is, or should be, handling the conversation.
+    public synchronized boolean isHandedOff() {
+<span class="fc" id="L155">        return handedOff;</span>
+    }
+
+    /// True when the team is involved and has no address to reply to; the
+    /// chat then asks for one.
+    public synchronized boolean isEmailNeeded() {
+<span class="fc bfc" id="L161" title="All 4 branches covered.">        return needsEmail &amp;&amp; email == null;</span>
+    }
+
+    /// The user's email address, or null.
+    public synchronized String getEmail() {
+<span class="fc" id="L166">        return email;</span>
+    }
+
+    @Override
+    protected void doConnect() throws Exception {
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">        Participant me = new Participant(&quot;visitor&quot;, config.getVisitorName() == null ? &quot;You&quot;</span>
+<span class="pc" id="L172">                : config.getVisitorName());</span>
+<span class="fc" id="L173">        setSelf(me);</span>
+<span class="fc" id="L174">        conversation.addParticipant(me);</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">        if (config.getServer() == null) {</span>
+<span class="fc" id="L176">            String g = config.getGreeting();</span>
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">            if (g == null) {</span>
+<span class="fc bfc" id="L178" title="All 2 branches covered.">                g = bot.isAvailable() ? &quot;Hi! How can I help with &quot; + config.getAppName() + &quot;?&quot;</span>
+                        : &quot;Hi! How can we help?&quot;;
+            }
+<span class="fc" id="L181">            fireMessageReceived(conversation, record(&quot;l&quot; + (localIds++), assistant, Direction.INCOMING, g));</span>
+<span class="fc" id="L182">            return;</span>
+        }
+        // A sign-out while this runs ends the session; the conversation the
+        // create POST answers must not be saved for the next user then.
+<span class="fc" id="L186">        final int session = currentSession();</span>
+<span class="fc" id="L187">        String key = PREF + &quot;conversation.&quot; + config.getServer();</span>
+<span class="fc" id="L188">        String id = Preferences.get(key, null);</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        Map c = id == null ? null : SupportJson.call(&quot;GET&quot;, base() + &quot;/&quot; + SupportJson.encode(id)</span>
+<span class="fc" id="L190">                + &quot;?after=0&quot;, null, bearer());</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">        if (c == null) {</span>
+<span class="fc" id="L192">            String visitor = Preferences.get(PREF + &quot;visitor&quot;, null);</span>
+<span class="fc bfc" id="L193" title="All 2 branches covered.">            if (visitor == null) {</span>
+                // 128 bits from SecureRandom: the id is the visitor's only credential
+<span class="fc" id="L195">                PromptGuard ids = new PromptGuard();</span>
+<span class="fc" id="L196">                visitor = ids.newBoundary() + ids.newBoundary();</span>
+<span class="fc" id="L197">                Preferences.set(PREF + &quot;visitor&quot;, visitor);</span>
+            }
+<span class="fc" id="L199">            String start = SupportJson.obj(&quot;visitorId&quot;, visitor, &quot;name&quot;, config.getVisitorName(),</span>
+<span class="fc" id="L200">                    &quot;email&quot;, getEmail(), &quot;channel&quot;, &quot;app&quot;);</span>
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">            start = start.substring(0, start.length() - 1) + (start.length() &gt; 2 ? &quot;,&quot; : &quot;&quot;)</span>
+<span class="fc" id="L202">                    + &quot;\&quot;context\&quot;:&quot; + SupportJson.map(context()) + &quot;}&quot;;</span>
+<span class="fc" id="L203">            c = SupportJson.call(&quot;POST&quot;, base(), start, bearer());</span>
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">            if (c == null) {</span>
+<span class="nc" id="L205">                throw new java.io.IOException(&quot;the support server could not be reached&quot;);</span>
+            }
+<span class="pc bpc" id="L207" title="1 of 2 branches missed.">            if (session != currentSession()) {</span>
+                // signed out while the POST was in flight: saving the id would
+                // hand this conversation to whoever opens the chat next
+<span class="nc" id="L210">                return;</span>
+            }
+<span class="fc" id="L212">            Preferences.set(key, SupportJson.str(c, &quot;id&quot;));</span>
+        }
+<span class="fc" id="L214">        synchronized (this) {</span>
+<span class="fc" id="L215">            serverId = SupportJson.str(c, &quot;id&quot;);</span>
+<span class="fc" id="L216">        }</span>
+<span class="fc" id="L217">        ingest(c, false);</span>
+        final int generation;
+<span class="fc" id="L219">        synchronized (pollLock) {</span>
+<span class="fc" id="L220">            polling = true;</span>
+<span class="fc" id="L221">            generation = ++pollGeneration;</span>
+<span class="fc" id="L222">        }</span>
+<span class="fc" id="L223">        Thread t = new Thread(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L226">                pollLoop(generation);</span>
+<span class="fc" id="L227">            }</span>
+        }, &quot;support-poll&quot;);
+<span class="fc" id="L229">        t.start();</span>
+<span class="fc" id="L230">    }</span>
+
+    @Override
+    protected void doDisconnect() {
+<span class="fc" id="L234">        synchronized (pollLock) {</span>
+<span class="fc" id="L235">            polling = false;</span>
+<span class="fc" id="L236">            pollLock.notifyAll();</span>
+<span class="fc" id="L237">        }</span>
+<span class="fc" id="L238">    }</span>
+
+    /// What the team sees about where this chat comes from: the app, its
+    /// version, the platform and device, the locale, the time zone, the
+    /// current form, the reason and the app's own context values.
+    Map&lt;String, String&gt; context() {
+<span class="pc bpc" id="L244" title="1 of 2 branches missed.">        if (origin != null) {</span>
+            // origin is captured in the constructor, before a launcher calls
+            // setProactive(); merge the rule chosen since, or the create
+            // request omits it and the server sends the ordinary greeting.
+            String rule;
+<span class="fc" id="L249">            synchronized (this) {</span>
+<span class="fc" id="L250">                rule = proactive;</span>
+<span class="fc" id="L251">            }</span>
+<span class="pc bpc" id="L252" title="1 of 2 branches missed.">            if (rule == null) {</span>
+<span class="fc" id="L253">                return origin;</span>
+            }
+<span class="nc" id="L255">            Map&lt;String, String&gt; merged = new java.util.LinkedHashMap&lt;String, String&gt;(origin);</span>
+<span class="nc" id="L256">            merged.put(&quot;proactive&quot;, rule);</span>
+<span class="nc" id="L257">            return merged;</span>
+        }
+<span class="nc bnc" id="L259" title="All 4 branches missed.">        if (!Display.isInitialized() || Display.getInstance().isEdt()) {</span>
+<span class="nc" id="L260">            return collectContext();</span>
+        }
+<span class="nc" id="L262">        final Map&lt;String, String&gt; out = new java.util.LinkedHashMap&lt;String, String&gt;();</span>
+<span class="nc" id="L263">        Display.getInstance().callSeriallyAndWait(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L266">                out.putAll(collectContext());</span>
+<span class="nc" id="L267">            }</span>
+        });
+<span class="nc" id="L269">        return out;</span>
+    }
+
+    private Map&lt;String, String&gt; collectContext() {
+<span class="fc" id="L273">        Map&lt;String, String&gt; m = new java.util.LinkedHashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L274">        m.put(&quot;app&quot;, config.getAppName());</span>
+        String rule;
+<span class="fc" id="L276">        synchronized (this) {</span>
+<span class="fc" id="L277">            rule = proactive;</span>
+<span class="fc" id="L278">        }</span>
+<span class="pc bpc" id="L279" title="1 of 2 branches missed.">        if (rule != null) {</span>
+<span class="nc" id="L280">            m.put(&quot;proactive&quot;, rule);</span>
+        }
+<span class="pc bpc" id="L282" title="1 of 2 branches missed.">        if (Display.isInitialized()) {</span>
+<span class="fc" id="L283">            Display d = Display.getInstance();</span>
+<span class="fc" id="L284">            m.put(&quot;appVersion&quot;, d.getProperty(&quot;AppVersion&quot;, null));</span>
+<span class="fc" id="L285">            m.put(&quot;platform&quot;, d.getPlatformName());</span>
+<span class="fc" id="L286">            m.put(&quot;os&quot;, d.getProperty(&quot;OS&quot;, null) + &quot; &quot; + d.getProperty(&quot;OSVer&quot;, &quot;&quot;));</span>
+<span class="pc bpc" id="L287" title="1 of 2 branches missed.">            m.put(&quot;device&quot;, d.getProperty(&quot;DeviceName&quot;, d.isTablet() ? &quot;Tablet&quot; : &quot;Phone&quot;));</span>
+<span class="fc" id="L288">            m.put(&quot;screen&quot;, d.getDisplayWidth() + &quot;x&quot; + d.getDisplayHeight());</span>
+<span class="fc" id="L289">            com.codename1.ui.Form f = d.getCurrent();</span>
+<span class="pc bpc" id="L290" title="1 of 2 branches missed.">            if (f != null) {</span>
+<span class="pc bpc" id="L291" title="1 of 2 branches missed.">                String name = f.getName() != null ? f.getName() : f.getTitle();</span>
+<span class="pc bpc" id="L292" title="2 of 4 branches missed.">                if (name != null &amp;&amp; name.length() &gt; 0) {</span>
+<span class="fc" id="L293">                    m.put(&quot;currentScreen&quot;, name);</span>
+                }
+            }
+        }
+<span class="fc" id="L297">        m.put(&quot;locale&quot;, com.codename1.l10n.L10NManager.getInstance().getLocale());</span>
+<span class="fc" id="L298">        m.put(&quot;timezone&quot;, java.util.TimeZone.getDefault().getID());</span>
+<span class="pc bpc" id="L299" title="1 of 2 branches missed.">        if (config.getReason() != null) {</span>
+<span class="nc" id="L300">            m.put(&quot;reason&quot;, config.getReason());</span>
+        }
+<span class="fc" id="L302">        m.putAll(config.getContext());</span>
+<span class="fc" id="L303">        return m;</span>
+    }
+
+    private String base() {
+<span class="fc" id="L307">        return config.getServer() + &quot;/api/conversations&quot;;</span>
+    }
+
+    private String url(String action) {
+        String id;
+<span class="fc" id="L312">        synchronized (this) {</span>
+<span class="fc" id="L313">            id = serverId;</span>
+<span class="fc" id="L314">        }</span>
+<span class="fc bfc" id="L315" title="All 2 branches covered.">        return base() + &quot;/&quot; + SupportJson.encode(id) + (action == null ? &quot;&quot; : &quot;/&quot; + action);</span>
+    }
+
+    void pollLoop(int generation) {
+<span class="fc" id="L319">        long wait = config.getPollMillis();</span>
+        while (true) {
+<span class="fc" id="L321">            synchronized (pollLock) {</span>
+<span class="pc bpc" id="L322" title="2 of 6 branches missed.">                if (!pollSoon &amp;&amp; polling &amp;&amp; generation == pollGeneration) {</span>
+                    try {
+<span class="fc" id="L324">                        pollLock.wait(wait);</span>
+<span class="nc" id="L325">                    } catch (InterruptedException e) {</span>
+<span class="nc" id="L326">                        return;</span>
+<span class="fc" id="L327">                    }</span>
+                }
+<span class="pc bpc" id="L329" title="1 of 4 branches missed.">                if (!polling || generation != pollGeneration) {</span>
+<span class="fc" id="L330">                    return;</span>
+                }
+<span class="fc bfc" id="L332" title="All 2 branches covered.">                if (pollSoon) {</span>
+<span class="fc" id="L333">                    wait = 700;</span>
+                }
+<span class="fc" id="L335">                pollSoon = false;</span>
+<span class="fc" id="L336">            }</span>
+            long after;
+            long rev;
+<span class="fc" id="L339">            synchronized (this) {</span>
+<span class="fc" id="L340">                after = lastServerId;</span>
+<span class="fc" id="L341">                rev = revision;</span>
+<span class="fc" id="L342">            }</span>
+<span class="pc bpc" id="L343" title="1 of 2 branches missed.">            Map c = SupportJson.call(&quot;GET&quot;, url(null) + &quot;?after=&quot; + after</span>
+<span class="fc" id="L344">                    + (rev &gt;= 0 ? &quot;&amp;rev=&quot; + rev : &quot;&quot;), null, bearer());</span>
+<span class="pc bpc" id="L345" title="1 of 2 branches missed.">            if (c == null) {</span>
+<span class="nc" id="L346">                wait = Math.min(30000, wait * 2);</span>
+<span class="nc" id="L347">                continue;</span>
+            }
+<span class="fc" id="L349">            boolean got = ingest(c, true);</span>
+<span class="fc bfc" id="L350" title="All 2 branches covered.">            wait = got ? Math.max(700, config.getPollMillis() / 2)</span>
+<span class="fc" id="L351">                    : Math.min(config.getPollMillis() * 4, wait + config.getPollMillis() / 2);</span>
+<span class="fc" id="L352">        }</span>
+    }
+
+    /// Takes a conversation reply from the server; true when it held anything new.
+    boolean ingest(Map c, boolean notify) {
+<span class="fc" id="L357">        synchronized (this) {</span>
+<span class="fc" id="L358">            needsEmail = SupportJson.bool(c, &quot;needsEmail&quot;);</span>
+<span class="fc" id="L359">            signedIn = SupportJson.bool(c, &quot;signedIn&quot;);</span>
+<span class="fc" id="L360">            emailVerified = SupportJson.bool(c, &quot;emailVerified&quot;);</span>
+<span class="fc" id="L361">            away = SupportJson.bool(c, &quot;away&quot;);</span>
+<span class="fc" id="L362">            backAt = SupportJson.num(c, &quot;backAt&quot;);</span>
+<span class="pc bpc" id="L363" title="1 of 2 branches missed.">            if (SupportJson.num(c, &quot;rating&quot;) &gt; 0) {</span>
+<span class="nc" id="L364">                rating = (int) SupportJson.num(c, &quot;rating&quot;);</span>
+            }
+<span class="pc bpc" id="L366" title="1 of 2 branches missed.">            if (SupportJson.str(c, &quot;email&quot;) != null) {</span>
+<span class="nc" id="L367">                email = SupportJson.str(c, &quot;email&quot;);</span>
+            }
+<span class="fc bfc" id="L369" title="All 2 branches covered.">            if (SupportJson.bool(c, &quot;human&quot;)) {</span>
+<span class="fc" id="L370">                handedOff = true;</span>
+            }
+<span class="fc" id="L372">            aiActive = SupportJson.bool(c, &quot;aiActive&quot;);</span>
+<span class="pc bpc" id="L373" title="1 of 2 branches missed.">            if (SupportJson.str(c, &quot;assistantName&quot;) != null) {</span>
+<span class="nc" id="L374">                assistantName = SupportJson.str(c, &quot;assistantName&quot;);</span>
+<span class="nc" id="L375">                assistant.setDisplayName(assistantName);</span>
+            }
+<span class="pc bpc" id="L377" title="1 of 2 branches missed.">            if (SupportJson.str(c, &quot;team&quot;) != null) {</span>
+<span class="nc" id="L378">                teamName = SupportJson.str(c, &quot;team&quot;);</span>
+            }
+<span class="fc" id="L380">        }</span>
+<span class="fc" id="L381">        applyRevisions(c);</span>
+<span class="fc" id="L382">        typingFrom(SupportJson.str(c, &quot;agentTyping&quot;));</span>
+<span class="fc" id="L383">        List list = SupportJson.list(c, &quot;messages&quot;);</span>
+<span class="fc" id="L384">        boolean any = false;</span>
+<span class="pc bpc" id="L385" title="1 of 2 branches missed.">        if (list != null) {</span>
+<span class="fc bfc" id="L386" title="All 2 branches covered.">            for (Object o : list) {</span>
+<span class="pc bpc" id="L387" title="1 of 2 branches missed.">                if (o instanceof Map) {</span>
+<span class="fc" id="L388">                    ConversationMessage m = fromServer((Map) o);</span>
+<span class="fc bfc" id="L389" title="All 2 branches covered.">                    if (m != null) {</span>
+<span class="fc" id="L390">                        hydrate(m);</span>
+<span class="fc" id="L391">                        any = true;</span>
+<span class="fc" id="L392">                        fireMessageReceived(conversation, m);</span>
+<span class="fc bfc" id="L393" title="All 4 branches covered.">                        if (notify &amp;&amp; m.getDirection() == Direction.INCOMING) {</span>
+<span class="fc" id="L394">                            notifyIfAway(m);</span>
+                        }
+                    }
+                }
+<span class="fc" id="L398">            }</span>
+        }
+        // The read receipt is applied after the messages: on a restore the
+        // transcript is still empty before the loop, and a later poll with
+        // the same seenAt returns early, so applying it first would leave the
+        // restored outgoing messages unread for good.
+<span class="fc" id="L404">        seenUpTo(SupportJson.num(c, &quot;seenAt&quot;));</span>
+<span class="fc" id="L405">        fireConversationUpdated(conversation);</span>
+<span class="fc" id="L406">        return any;</span>
+    }
+
+    /// The id of the newest &quot;how did we do&quot; line; a conversation closed
+    /// twice asks twice, and only the newest offers the stars.
+    synchronized String getLastRatePrompt() {
+<span class="nc" id="L412">        return lastRatePrompt;</span>
+    }
+
+    /// The id of the proactive message the user answered; the server opens
+    /// the conversation with that message and the team sees it in the context.
+    synchronized void setProactive(String ruleId) {
+<span class="nc" id="L418">        proactive = ruleId;</span>
+<span class="nc" id="L419">    }</span>
+
+    /// The proactive rules the server offers: maps with `id`, `text`,
+    /// optionally `form` and `page`, and `after` in seconds. Blocks; empty
+    /// without a server, while the team is away, or when unreachable.
+    static List proactiveRules(String server) {
+<span class="pc bpc" id="L425" title="1 of 2 branches missed.">        Map r = server == null ? null : SupportJson.call(&quot;GET&quot;, server + &quot;/api/proactive&quot;, null, null);</span>
+<span class="pc bpc" id="L426" title="1 of 2 branches missed.">        List l = r == null ? null : SupportJson.list(r, &quot;rules&quot;);</span>
+<span class="pc bpc" id="L427" title="1 of 2 branches missed.">        return l == null ? new ArrayList() : l;</span>
+    }
+
+    /// Whether this device has a conversation with that server already.
+    static boolean hasConversation(String server) {
+<span class="fc bfc" id="L432" title="All 2 branches covered.">        return Preferences.get(PREF + &quot;conversation.&quot; + server, null) != null;</span>
+    }
+
+    /// Whether the team said it is away (quiet mode or outside its hours).
+    public synchronized boolean isAway() {
+<span class="fc" id="L437">        return away;</span>
+    }
+
+    /// When the team is back by its hours, or 0 when it didn't say.
+    public synchronized long getBackAt() {
+<span class="nc" id="L442">        return backAt;</span>
+    }
+
+    /// The user's rating of the conversation, one to five, or 0.
+    public synchronized int getRating() {
+<span class="nc" id="L447">        return rating;</span>
+    }
+
+    /// Rates the conversation, once, after the team resolves it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `stars`: one to five
+    ///
+    /// - `comment`: optional
+    ///
+    /// #### Returns
+    ///
+    /// true when the server recorded it
+    public AsyncResource&lt;Boolean&gt; rate(final int stars, final String comment) {
+<span class="nc" id="L462">        return run(new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() {
+<span class="nc bnc" id="L465" title="All 4 branches missed.">                if (config.getServer() == null || getServerId() == null) {</span>
+<span class="nc" id="L466">                    return Boolean.FALSE;</span>
+                }
+<span class="nc bnc" id="L468" title="All 2 branches missed.">                Map r = SupportJson.call(&quot;POST&quot;, url(&quot;rating&quot;), &quot;{\&quot;rating\&quot;:&quot; + stars</span>
+<span class="nc" id="L469">                        + &quot;,\&quot;comment\&quot;:&quot; + com.codename1.ai.ToolLoop.quoteJson(comment == null ? &quot;&quot; : comment)</span>
+<span class="nc" id="L470">                        + &quot;}&quot;, bearer());</span>
+<span class="nc bnc" id="L471" title="All 2 branches missed.">                if (r == null) {</span>
+<span class="nc" id="L472">                    return Boolean.FALSE;</span>
+                }
+<span class="nc" id="L474">                synchronized (SupportAccount.this) {</span>
+<span class="nc" id="L475">                    rating = stars;</span>
+<span class="nc" id="L476">                }</span>
+<span class="nc" id="L477">                SupportAnalytics.rated(stars);</span>
+<span class="nc" id="L478">                return Boolean.TRUE;</span>
+            }
+        });
+    }
+
+    /// The line a deleted message leaves behind.
+    static final String DELETED_TEXT = &quot;This message was deleted.&quot;;
+
+    /// Applies edits and deletes the server reports since the last poll.
+    void applyRevisions(Map c) {
+<span class="fc" id="L488">        List up = SupportJson.list(c, &quot;updated&quot;);</span>
+<span class="pc bpc" id="L489" title="1 of 2 branches missed.">        ConversationMessage[] changed = new ConversationMessage[up == null ? 0 : up.size()];</span>
+<span class="fc" id="L490">        boolean[] deleted = new boolean[changed.length];</span>
+<span class="fc" id="L491">        synchronized (this) {</span>
+<span class="pc bpc" id="L492" title="2 of 4 branches missed.">            if (SupportJson.num(c, &quot;rev&quot;) &gt; 0 || c.containsKey(&quot;rev&quot;)) {</span>
+<span class="nc" id="L493">                revision = Math.max(revision, SupportJson.num(c, &quot;rev&quot;));</span>
+            }
+<span class="pc bpc" id="L495" title="1 of 2 branches missed.">            for (int i = 0; i &lt; changed.length; i++) {</span>
+<span class="nc" id="L496">                Object o = up.get(i);</span>
+<span class="nc bnc" id="L497" title="All 2 branches missed.">                if (!(o instanceof Map)) {</span>
+<span class="nc" id="L498">                    continue;</span>
+                }
+<span class="nc" id="L500">                Map u = (Map) o;</span>
+<span class="nc" id="L501">                ConversationMessage m = byKey.get(&quot;s&quot; + SupportJson.num(u, &quot;id&quot;));</span>
+<span class="nc bnc" id="L502" title="All 2 branches missed.">                if (m == null) {</span>
+<span class="nc" id="L503">                    continue;</span>
+                }
+<span class="nc" id="L505">                deleted[i] = SupportJson.bool(u, &quot;deleted&quot;);</span>
+<span class="nc" id="L506">                String t = SupportJson.str(u, &quot;text&quot;);</span>
+<span class="nc bnc" id="L507" title="All 4 branches missed.">                m.setText(deleted[i] ? DELETED_TEXT : t == null ? &quot;&quot; : t);</span>
+<span class="nc bnc" id="L508" title="All 2 branches missed.">                m.setEdited(!deleted[i]);</span>
+<span class="nc" id="L509">                changed[i] = m;</span>
+            }
+<span class="fc" id="L511">        }</span>
+<span class="pc bpc" id="L512" title="1 of 2 branches missed.">        for (ConversationMessage m : changed) {</span>
+<span class="nc bnc" id="L513" title="All 2 branches missed.">            if (m != null) {</span>
+<span class="nc" id="L514">                fireMessageUpdated(conversation, m);</span>
+            }
+        }
+<span class="fc" id="L517">    }</span>
+
+    private String serverId(ConversationMessage m) throws java.io.IOException {
+<span class="nc" id="L520">        String id = m.getId();</span>
+<span class="nc bnc" id="L521" title="All 4 branches missed.">        if (id == null || !id.startsWith(&quot;s&quot;)) {</span>
+<span class="nc" id="L522">            throw new java.io.IOException(&quot;not sent yet&quot;);</span>
+        }
+<span class="nc" id="L524">        return id.substring(1);</span>
+    }
+
+    @Override
+    protected void doEdit(ConversationMessage message, String newText) throws Exception {
+<span class="nc bnc" id="L529" title="All 2 branches missed.">        if (SupportJson.call(&quot;POST&quot;, url(&quot;messages/&quot; + serverId(message) + &quot;/edit&quot;),</span>
+<span class="nc" id="L530">                SupportJson.obj(&quot;text&quot;, newText), bearer()) == null) {</span>
+<span class="nc" id="L531">            throw new java.io.IOException(&quot;edit refused&quot;);</span>
+        }
+<span class="nc" id="L533">    }</span>
+
+    /// The server lets a visitor change a message for fifteen minutes and
+    /// never once it is deleted.
+    @Override
+    public boolean canChange(ConversationMessage message) {
+<span class="nc bnc" id="L539" title="All 2 branches missed.">        return !DELETED_TEXT.equals(message.getText())</span>
+<span class="nc bnc" id="L540" title="All 2 branches missed.">                &amp;&amp; System.currentTimeMillis() - message.getTimestamp() &lt; CHANGE_WINDOW_MILLIS;</span>
+    }
+
+    static final long CHANGE_WINDOW_MILLIS = 15 * 60 * 1000L;
+
+    @Override
+    protected void doDelete(ConversationMessage message) throws Exception {
+<span class="nc bnc" id="L547" title="All 2 branches missed.">        if (SupportJson.call(&quot;POST&quot;, url(&quot;messages/&quot; + serverId(message) + &quot;/delete&quot;), &quot;{}&quot;,</span>
+<span class="nc" id="L548">                bearer()) == null) {</span>
+<span class="nc" id="L549">            throw new java.io.IOException(&quot;delete refused&quot;);</span>
+        }
+<span class="nc" id="L551">        message.setText(DELETED_TEXT);</span>
+<span class="nc" id="L552">        fireMessageUpdated(conversation, message);</span>
+<span class="nc" id="L553">    }</span>
+
+    /// Records a server message once; null when it was already shown.
+    synchronized ConversationMessage fromServer(Map o) {
+<span class="fc" id="L557">        return fromServer(o, true);</span>
+    }
+
+    /// `advance` is false for the answer to the visitor's own POST: a reply the
+    /// team wrote just before it has a lower id and has not been polled yet, so
+    /// moving the cursor past the POSTed message would skip that reply for
+    /// good. The next poll returns the POSTed message again and `seen` drops it.
+    synchronized ConversationMessage fromServer(Map o, boolean advance) {
+<span class="fc" id="L565">        long id = SupportJson.num(o, &quot;id&quot;);</span>
+<span class="pc bpc" id="L566" title="1 of 4 branches missed.">        if (advance &amp;&amp; id &gt; lastServerId) {</span>
+<span class="fc" id="L567">            lastServerId = id;</span>
+        }
+<span class="fc" id="L569">        String key = &quot;s&quot; + id;</span>
+<span class="fc bfc" id="L570" title="All 2 branches covered.">        if (seen.contains(key)) {</span>
+<span class="fc" id="L571">            return null;</span>
+        }
+<span class="fc" id="L573">        String author = SupportJson.str(o, &quot;author&quot;);</span>
+<span class="fc" id="L574">        String text = SupportJson.str(o, &quot;text&quot;);</span>
+<span class="pc bpc" id="L575" title="2 of 4 branches missed.">        if (text == null || &quot;note&quot;.equals(author)) {</span>
+<span class="nc" id="L576">            return null;</span>
+        }
+<span class="fc" id="L578">        Map payload = SupportJson.sub(o, &quot;payload&quot;);</span>
+        Participant who;
+<span class="fc" id="L580">        Direction d = Direction.INCOMING;</span>
+<span class="fc bfc" id="L581" title="All 2 branches covered.">        if (&quot;visitor&quot;.equals(author)) {</span>
+<span class="fc" id="L582">            who = getSelf();</span>
+<span class="fc" id="L583">            d = Direction.OUTGOING;</span>
+<span class="fc bfc" id="L584" title="All 2 branches covered.">        } else if (&quot;bot&quot;.equals(author)) {</span>
+<span class="fc" id="L585">            who = assistant;</span>
+<span class="fc bfc" id="L586" title="All 2 branches covered.">        } else if (&quot;agent&quot;.equals(author)) {</span>
+<span class="fc" id="L587">            String name = SupportJson.str(o, &quot;name&quot;);</span>
+<span class="pc bpc" id="L588" title="1 of 2 branches missed.">            name = name == null ? &quot;Support&quot; : name;</span>
+<span class="fc" id="L589">            who = agentNamed(name);</span>
+<span class="fc" id="L590">            handedOff = true;</span>
+<span class="fc" id="L591">        } else {</span>
+<span class="fc" id="L592">            who = desk;</span>
+<span class="fc" id="L593">            d = Direction.SYSTEM;</span>
+        }
+<span class="fc" id="L595">        ConversationMessage m = new ConversationMessage(key, conversation.getId(), who, d, text);</span>
+<span class="pc bpc" id="L596" title="1 of 2 branches missed.">        if (payload != null) {</span>
+<span class="nc" id="L597">            payloads.put(key, payload);</span>
+<span class="nc bnc" id="L598" title="All 2 branches missed.">            if (&quot;rate&quot;.equals(SupportJson.str(payload, &quot;event&quot;))) {</span>
+<span class="nc" id="L599">                lastRatePrompt = key;</span>
+            }
+<span class="nc bnc" id="L601" title="All 2 branches missed.">            if (&quot;file&quot;.equals(SupportJson.str(payload, &quot;type&quot;))) {</span>
+<span class="nc" id="L602">                String fid = SupportJson.str(payload, &quot;id&quot;);</span>
+<span class="nc" id="L603">                String mime = SupportJson.str(payload, &quot;mime&quot;);</span>
+<span class="nc bnc" id="L604" title="All 2 branches missed.">                String fileUrl = url(&quot;files/&quot; + SupportJson.encode(fid == null ? &quot;&quot; : fid));</span>
+<span class="nc bnc" id="L605" title="All 4 branches missed.">                if (mime != null &amp;&amp; mime.startsWith(&quot;image/&quot;)</span>
+<span class="nc bnc" id="L606" title="All 2 branches missed.">                        &amp;&amp; SupportJson.num(payload, &quot;size&quot;) &lt; 2 * 1024 * 1024) {</span>
+                    // fetched by hydrate(), outside this lock
+<span class="nc" id="L608">                    imageUrls.put(key, fileUrl);</span>
+                } else {
+<span class="nc" id="L610">                    m.addAttachment(new Attachment(text, mime, SupportJson.num(payload, &quot;size&quot;),</span>
+                            fileUrl));
+                }
+<span class="nc" id="L613">                m.setText(&quot;&quot;);</span>
+            }
+        }
+<span class="fc" id="L616">        long time = SupportJson.num(o, &quot;time&quot;);</span>
+<span class="pc bpc" id="L617" title="1 of 2 branches missed.">        m.setTimestamp(time &gt; 0 ? time : System.currentTimeMillis());</span>
+        // A message ingested after the receipt watermark already covers it
+        // starts READ; seenUpTo() only revisits messages when seenAt moves.
+<span class="pc bpc" id="L620" title="1 of 4 branches missed.">        m.setStatus(d == Direction.OUTGOING &amp;&amp; m.getTimestamp() &lt;= seenAt</span>
+                ? DeliveryStatus.READ : DeliveryStatus.SENT);
+<span class="fc" id="L622">        seen.add(key);</span>
+<span class="fc" id="L623">        byKey.put(key, m);</span>
+<span class="pc bpc" id="L624" title="1 of 2 branches missed.">        if (SupportJson.bool(o, &quot;deleted&quot;)) {</span>
+<span class="nc" id="L625">            m.setText(DELETED_TEXT);</span>
+        }
+<span class="pc bpc" id="L627" title="1 of 2 branches missed.">        m.setEdited(SupportJson.num(o, &quot;edited&quot;) &gt; 0);</span>
+<span class="fc" id="L628">        transcript.add(m);</span>
+<span class="fc" id="L629">        conversation.setLastMessage(m);</span>
+<span class="fc" id="L630">        return m;</span>
+    }
+
+    /// Downloads an image attachment so the chat shows the picture; a file
+    /// that cannot be fetched shows as a link.
+    void hydrate(ConversationMessage m) {
+        String u;
+        Map p;
+<span class="fc" id="L638">        synchronized (this) {</span>
+<span class="fc" id="L639">            u = imageUrls.remove(m.getId());</span>
+<span class="fc" id="L640">            p = payloads.get(m.getId());</span>
+<span class="fc" id="L641">        }</span>
+<span class="pc bpc" id="L642" title="1 of 2 branches missed.">        if (u == null) {</span>
+<span class="fc" id="L643">            return;</span>
+        }
+<span class="nc" id="L645">        String name = SupportJson.str(p, &quot;name&quot;);</span>
+<span class="nc" id="L646">        String mime = SupportJson.str(p, &quot;mime&quot;);</span>
+<span class="nc" id="L647">        byte[] data = SupportJson.download(u, bearer());</span>
+<span class="nc bnc" id="L648" title="All 2 branches missed.">        m.addAttachment(data != null ? new Attachment(name, mime, data)</span>
+<span class="nc" id="L649">                : new Attachment(name, mime, SupportJson.num(p, &quot;size&quot;), u));</span>
+<span class="nc" id="L650">    }</span>
+
+    private void typingFrom(String agent) {
+        String before;
+<span class="fc" id="L654">        synchronized (this) {</span>
+<span class="fc" id="L655">            before = agentTyping;</span>
+<span class="fc" id="L656">            agentTyping = agent;</span>
+<span class="fc" id="L657">        }</span>
+<span class="pc bpc" id="L658" title="4 of 6 branches missed.">        if (agent == null ? before == null : agent.equals(before)) {</span>
+<span class="fc" id="L659">            return;</span>
+        }
+<span class="nc bnc" id="L661" title="All 2 branches missed.">        Participant who = agent == null ? null : agentNamed(agent);</span>
+<span class="nc bnc" id="L662" title="All 4 branches missed.">        fireTyping(conversation, who == null ? desk : who, agent != null);</span>
+<span class="nc" id="L663">    }</span>
+
+    private synchronized Participant agentNamed(String name) {
+<span class="fc" id="L666">        Participant who = agents.get(name);</span>
+<span class="pc bpc" id="L667" title="1 of 2 branches missed.">        if (who == null) {</span>
+<span class="fc" id="L668">            who = new Participant(AGENT_PREFIX + name, name);</span>
+<span class="fc" id="L669">            agents.put(name, who);</span>
+<span class="fc" id="L670">            conversation.addParticipant(who);</span>
+        }
+<span class="fc" id="L672">        return who;</span>
+    }
+
+    private void seenUpTo(long t) {
+<span class="fc" id="L676">        List&lt;ConversationMessage&gt; changed = new ArrayList&lt;ConversationMessage&gt;();</span>
+<span class="fc" id="L677">        synchronized (this) {</span>
+<span class="pc bpc" id="L678" title="1 of 2 branches missed.">            if (t &lt;= seenAt) {</span>
+<span class="fc" id="L679">                return;</span>
+            }
+<span class="nc" id="L681">            seenAt = t;</span>
+<span class="nc bnc" id="L682" title="All 2 branches missed.">            for (ConversationMessage m : transcript) {</span>
+<span class="nc bnc" id="L683" title="All 4 branches missed.">                if (m.getDirection() == Direction.OUTGOING &amp;&amp; m.getTimestamp() &lt;= t</span>
+<span class="nc bnc" id="L684" title="All 2 branches missed.">                        &amp;&amp; m.getStatus() != DeliveryStatus.READ) {</span>
+<span class="nc" id="L685">                    m.setStatus(DeliveryStatus.READ);</span>
+<span class="nc" id="L686">                    changed.add(m);</span>
+                }
+<span class="nc" id="L688">            }</span>
+<span class="nc" id="L689">        }</span>
+<span class="nc bnc" id="L690" title="All 2 branches missed.">        for (ConversationMessage m : changed) {</span>
+<span class="nc" id="L691">            fireMessageUpdated(conversation, m);</span>
+<span class="nc" id="L692">        }</span>
+<span class="nc" id="L693">    }</span>
+
+    /// The structured content of a message from the desk, or null: a map with
+    /// `type` `choices` (`options`), `card` (`title`, `body`, `url`,
+    /// `button`), `file` or `event`.
+    public synchronized Map getPayload(String messageId) {
+<span class="pc bpc" id="L699" title="1 of 2 branches missed.">        return messageId == null ? null : payloads.get(messageId);</span>
+    }
+
+    /// True while the AI assistant answers this conversation.
+    public synchronized boolean isAssistantActive() {
+<span class="pc bpc" id="L704" title="5 of 6 branches missed.">        return config.getServer() == null ? bot.isAvailable() &amp;&amp; !handedOff : aiActive;</span>
+    }
+
+    /// The team's name as the desk reports it.
+    public synchronized String getTeamName() {
+<span class="pc bpc" id="L709" title="1 of 2 branches missed.">        return teamName == null ? config.getAppName() : teamName;</span>
+    }
+
+    /// The assistant's name.
+    public synchronized String getAssistantName() {
+<span class="nc bnc" id="L714" title="All 2 branches missed.">        return assistantName == null ? &quot;AI assistant&quot; : assistantName;</span>
+    }
+
+    /// The human agents who have written in this conversation.
+    public synchronized List&lt;Participant&gt; getAgents() {
+<span class="fc" id="L719">        return new ArrayList&lt;Participant&gt;(agents.values());</span>
+    }
+
+    /// Shares what the user is typing with the team (see
+    /// [SupportConfig#shareDraft(boolean)]). Call it as the text changes; it
+    /// sends at most every 400ms and an empty draft at once.
+    public void updateDraft(final String draft) {
+<span class="nc bnc" id="L726" title="All 4 branches missed.">        if (config.getServer() == null || !config.isShareDraft()) {</span>
+<span class="nc" id="L727">            return;</span>
+        }
+<span class="nc bnc" id="L729" title="All 2 branches missed.">        final String d = draft == null ? &quot;&quot; : draft;</span>
+<span class="nc" id="L730">        long now = System.currentTimeMillis();</span>
+<span class="nc" id="L731">        synchronized (this) {</span>
+<span class="nc bnc" id="L732" title="All 4 branches missed.">            if (serverId == null || d.equals(lastDraft)</span>
+<span class="nc bnc" id="L733" title="All 4 branches missed.">                    || (d.length() &gt; 0 &amp;&amp; now - lastDraftAt &lt; 400)) {</span>
+<span class="nc" id="L734">                return;</span>
+            }
+<span class="nc" id="L736">            lastDraft = d;</span>
+<span class="nc" id="L737">            lastDraftAt = now;</span>
+<span class="nc" id="L738">        }</span>
+<span class="nc" id="L739">        run(new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() {
+<span class="nc bnc" id="L742" title="All 2 branches missed.">                return Boolean.valueOf(SupportJson.call(&quot;POST&quot;, url(&quot;typing&quot;),</span>
+<span class="nc" id="L743">                        SupportJson.obj(&quot;draft&quot;, d), bearer()) != null);</span>
+            }
+        });
+<span class="nc" id="L746">    }</span>
+
+    /// Sends a file, at most 5MB: an image shows in the chat, anything else
+    /// as a file the team downloads.
+    public AsyncResource&lt;Boolean&gt; sendFile(final String name, final byte[] data) {
+<span class="nc" id="L751">        return run(new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() {
+<span class="nc bnc" id="L754" title="All 6 branches missed.">                if (config.getServer() == null || data == null || data.length == 0) {</span>
+<span class="nc" id="L755">                    return Boolean.FALSE;</span>
+                }
+<span class="nc" id="L757">                Map m = SupportJson.upload(url(&quot;files&quot;), name, data, bearer());</span>
+<span class="nc bnc" id="L758" title="All 2 branches missed.">                if (m == null) {</span>
+<span class="nc" id="L759">                    return Boolean.FALSE;</span>
+                }
+<span class="nc" id="L761">                ConversationMessage sent = fromServer(m, false);</span>
+<span class="nc bnc" id="L762" title="All 2 branches missed.">                if (sent != null) {</span>
+<span class="nc" id="L763">                    hydrate(sent);</span>
+<span class="nc" id="L764">                    fireMessageReceived(conversation, sent);</span>
+                }
+<span class="nc" id="L766">                synchronized (pollLock) {</span>
+<span class="nc" id="L767">                    pollSoon = true;</span>
+<span class="nc" id="L768">                    pollLock.notifyAll();</span>
+<span class="nc" id="L769">                }</span>
+<span class="nc" id="L770">                return Boolean.TRUE;</span>
+            }
+        });
+    }
+
+    private void notifyIfAway(ConversationMessage m) {
+<span class="pc bpc" id="L776" title="2 of 4 branches missed.">        if (!config.isNotifyInBackground() || !Display.isInitialized()</span>
+<span class="fc bfc" id="L777" title="All 2 branches covered.">                || !Display.getInstance().isMinimized()) {</span>
+<span class="fc" id="L778">            return;</span>
+        }
+<span class="fc" id="L780">        LocalNotification n = new LocalNotification();</span>
+<span class="fc" id="L781">        n.setId(&quot;cn1support-&quot; + m.getId());</span>
+<span class="pc bpc" id="L782" title="1 of 2 branches missed.">        n.setAlertTitle(m.getSender() == null ? config.getAppName() : m.getSender().getDisplayName());</span>
+<span class="fc" id="L783">        String t = m.getText();</span>
+<span class="pc bpc" id="L784" title="1 of 2 branches missed.">        n.setAlertBody(t.length() &gt; 120 ? t.substring(0, 117) + &quot;...&quot; : t);</span>
+        try {
+<span class="fc" id="L786">            Display.getInstance().scheduleLocalNotification(n, System.currentTimeMillis() + 1000,</span>
+                    LocalNotification.REPEAT_NONE);
+<span class="nc" id="L788">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L789">            Log.e(e);</span>
+<span class="fc" id="L790">        }</span>
+<span class="fc" id="L791">    }</span>
+
+    @Override
+    protected List&lt;Conversation&gt; doListConversations(Folder folder) {
+<span class="nc" id="L795">        return Collections.singletonList(conversation);</span>
+    }
+
+    @Override
+    protected synchronized MessagePage doLoadMessages(Conversation c, String olderCursor, int limit) {
+<span class="pc bpc" id="L800" title="1 of 2 branches missed.">        int end = olderCursor == null ? transcript.size() : Integer.parseInt(olderCursor);</span>
+<span class="fc" id="L801">        end = Math.min(end, transcript.size());</span>
+<span class="fc" id="L802">        int start = Math.max(0, end - Math.max(1, limit));</span>
+<span class="pc bpc" id="L803" title="1 of 2 branches missed.">        return new MessagePage(new ArrayList&lt;ConversationMessage&gt;(transcript.subList(start, end)),</span>
+<span class="pc" id="L804">                start &gt; 0 ? String.valueOf(start) : null);</span>
+    }
+
+    @Override
+    protected ConversationMessage doSend(Conversation c, Draft draft) throws Exception {
+<span class="fc" id="L809">        String text = draft.getText().trim();</span>
+<span class="pc bpc" id="L810" title="1 of 2 branches missed.">        if (text.length() == 0) {</span>
+<span class="nc" id="L811">            throw new IllegalArgumentException(&quot;empty message&quot;);</span>
+        }
+<span class="fc" id="L813">        SupportAnalytics.messageSent();</span>
+<span class="fc bfc" id="L814" title="All 2 branches covered.">        if (config.getServer() != null) {</span>
+<span class="fc" id="L815">            Map m = SupportJson.call(&quot;POST&quot;, url(&quot;messages&quot;), SupportJson.obj(&quot;text&quot;, text), bearer());</span>
+<span class="pc bpc" id="L816" title="1 of 2 branches missed.">            if (m == null) {</span>
+<span class="nc" id="L817">                throw new java.io.IOException(&quot;the message could not be sent&quot;);</span>
+            }
+<span class="fc" id="L819">            ConversationMessage sent = fromServer(m, false);</span>
+<span class="pc bpc" id="L820" title="1 of 2 branches missed.">            if (sent != null) {</span>
+                // The echo every listener sees; a binding matches it to its
+                // pending bubble by the client id. A message sent through the
+                // API rather than the composer appears only through this,
+                // since the poll that returns it again finds it already seen.
+<span class="fc" id="L825">                sent.setClientId(draft.getClientId());</span>
+<span class="fc" id="L826">                fireMessageReceived(conversation, sent);</span>
+            }
+<span class="fc" id="L828">            synchronized (pollLock) {</span>
+<span class="fc" id="L829">                pollSoon = true;</span>
+<span class="fc" id="L830">                pollLock.notifyAll();</span>
+<span class="fc" id="L831">            }</span>
+<span class="pc bpc" id="L832" title="1 of 2 branches missed.">            if (sent == null) {</span>
+<span class="nc" id="L833">                synchronized (this) {</span>
+<span class="nc" id="L834">                    sent = find(&quot;s&quot; + SupportJson.num(m, &quot;id&quot;));</span>
+<span class="nc" id="L835">                }</span>
+            }
+<span class="fc" id="L837">            fireConversationUpdated(conversation);</span>
+<span class="fc" id="L838">            return sent;</span>
+        }
+        final ConversationMessage sent;
+<span class="fc" id="L841">        synchronized (this) {</span>
+<span class="fc" id="L842">            sent = record(&quot;l&quot; + (localIds++), getSelf(), Direction.OUTGOING, text);</span>
+<span class="fc" id="L843">        }</span>
+<span class="fc" id="L844">        sent.setClientId(draft.getClientId());</span>
+<span class="fc" id="L845">        fireMessageReceived(conversation, sent);</span>
+        List&lt;ChatMessage&gt; history;
+<span class="fc" id="L847">        synchronized (this) {</span>
+<span class="fc" id="L848">            history = new ArrayList&lt;ChatMessage&gt;(botHistory);</span>
+<span class="fc" id="L849">        }</span>
+<span class="fc" id="L850">        fireTyping(conversation, assistant, true);</span>
+<span class="fc" id="L851">        SupportBot.Reply reply = bot.answer(history, text);</span>
+<span class="fc" id="L852">        fireTyping(conversation, assistant, false);</span>
+<span class="fc" id="L853">        synchronized (this) {</span>
+<span class="fc" id="L854">            botHistory.add(ChatMessage.user(text));</span>
+<span class="pc bpc" id="L855" title="1 of 2 branches missed.">            if (reply.getText().length() &gt; 0) {</span>
+<span class="fc" id="L856">                botHistory.add(ChatMessage.assistant(reply.getText()));</span>
+            }
+<span class="fc" id="L858">        }</span>
+<span class="pc bpc" id="L859" title="1 of 2 branches missed.">        if (reply.getText().length() &gt; 0) {</span>
+<span class="fc" id="L860">            fireMessageReceived(conversation, record(&quot;l&quot; + (localIds++), assistant,</span>
+<span class="fc" id="L861">                    Direction.INCOMING, reply.getText()));</span>
+        }
+<span class="fc bfc" id="L863" title="All 2 branches covered.">        if (reply.isHandoff()) {</span>
+<span class="fc" id="L864">            handOffLocally();</span>
+        }
+<span class="fc" id="L866">        return sent;</span>
+    }
+
+    private void handOffLocally() {
+        String notice;
+<span class="fc" id="L871">        synchronized (this) {</span>
+<span class="pc bpc" id="L872" title="1 of 2 branches missed.">            if (handedOff) {</span>
+<span class="nc" id="L873">                return;</span>
+            }
+<span class="fc" id="L875">            handedOff = true;</span>
+<span class="fc bfc" id="L876" title="All 2 branches covered.">            notice = config.getSupportEmail() == null</span>
+<span class="fc" id="L877">                    ? SupportUi.t(&quot;support.chat.noTeam&quot;, &quot;I can't reach a member of the team from here, sorry.&quot;)</span>
+<span class="fc" id="L878">                    : SupportUi.t(&quot;support.chat.emailHandoff&quot;, &quot;A member of the team can take it from here by&quot;</span>
+                    + &quot; email. Use \&quot;Email the team\&quot; to send them this conversation.&quot;);
+<span class="fc" id="L880">        }</span>
+<span class="fc" id="L881">        fireMessageReceived(conversation, record(&quot;l&quot; + (localIds++), desk, Direction.INCOMING, notice));</span>
+<span class="fc" id="L882">        fireConversationUpdated(conversation);</span>
+<span class="fc" id="L883">    }</span>
+
+    private ConversationMessage find(String id) {
+<span class="nc bnc" id="L886" title="All 2 branches missed.">        for (ConversationMessage m : transcript) {</span>
+<span class="nc bnc" id="L887" title="All 2 branches missed.">            if (m.getId().equals(id)) {</span>
+<span class="nc" id="L888">                return m;</span>
+            }
+<span class="nc" id="L890">        }</span>
+<span class="nc" id="L891">        return null;</span>
+    }
+
+    private synchronized ConversationMessage record(String id, Participant who, Direction d, String text) {
+<span class="fc" id="L895">        ConversationMessage m = new ConversationMessage(id, conversation.getId(), who, d, text);</span>
+<span class="fc" id="L896">        m.setTimestamp(System.currentTimeMillis());</span>
+<span class="fc" id="L897">        m.setStatus(DeliveryStatus.SENT);</span>
+<span class="fc" id="L898">        transcript.add(m);</span>
+<span class="fc" id="L899">        conversation.setLastMessage(m);</span>
+<span class="fc" id="L900">        return m;</span>
+    }
+
+    /// Asks for a person. On a backend the conversation goes to the team's
+    /// inbox; on the device the user is offered the support address.
+    public AsyncResource&lt;Boolean&gt; requestHuman() {
+<span class="fc" id="L906">        return run(new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() {
+<span class="pc bpc" id="L909" title="1 of 2 branches missed.">                if (config.getServer() == null) {</span>
+<span class="nc" id="L910">                    handOffLocally();</span>
+<span class="nc" id="L911">                    return Boolean.TRUE;</span>
+                }
+<span class="pc bpc" id="L913" title="1 of 2 branches missed.">                boolean ok = SupportJson.call(&quot;POST&quot;, url(&quot;human&quot;), &quot;{}&quot;, bearer()) != null;</span>
+<span class="pc bpc" id="L914" title="1 of 2 branches missed.">                if (ok) {</span>
+<span class="fc" id="L915">                    SupportAnalytics.handoff();</span>
+                }
+<span class="fc" id="L917">                synchronized (pollLock) {</span>
+<span class="fc" id="L918">                    pollSoon = true;</span>
+<span class="fc" id="L919">                    pollLock.notifyAll();</span>
+<span class="fc" id="L920">                }</span>
+<span class="fc" id="L921">                return Boolean.valueOf(ok);</span>
+            }
+        });
+    }
+
+    /// The token sent with every request, the app's own session with your
+    /// server, or null.
+    synchronized String bearer() {
+<span class="fc bfc" id="L929" title="All 2 branches covered.">        return authToken != null ? authToken : config.getAuthToken();</span>
+    }
+
+    /// Whether the user is signed in to your server, so the team knows who
+    /// they are. A user who only typed an email address is not.
+    public synchronized boolean isSignedIn() {
+<span class="fc" id="L935">        return signedIn;</span>
+    }
+
+    /// Whether [#getEmail] came from the user's account rather than from what
+    /// they typed.
+    public synchronized boolean isEmailVerified() {
+<span class="nc" id="L941">        return emailVerified;</span>
+    }
+
+    /// Signs the chat in after the user signed in to your app: the token is
+    /// sent with every request from now on, and the conversation moves to
+    /// their account. False when the server didn't accept the token.
+    ///
+    /// #### Parameters
+    ///
+    /// - `token`: the session token your server issued, sent as a bearer
+    ///   token like your app's other requests
+    public AsyncResource&lt;Boolean&gt; signIn(final String token) {
+<span class="fc" id="L953">        return run(new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() {
+<span class="fc" id="L956">                synchronized (SupportAccount.this) {</span>
+<span class="fc" id="L957">                    authToken = token;</span>
+<span class="fc" id="L958">                }</span>
+<span class="pc bpc" id="L959" title="2 of 4 branches missed.">                if (config.getServer() == null || getServerId() == null) {</span>
+<span class="nc" id="L960">                    return Boolean.TRUE;</span>
+                }
+<span class="fc" id="L962">                Map r = SupportJson.call(&quot;POST&quot;, url(&quot;account&quot;), &quot;{}&quot;, bearer());</span>
+<span class="pc bpc" id="L963" title="1 of 2 branches missed.">                if (r == null) {</span>
+<span class="fc" id="L964">                    return Boolean.FALSE;</span>
+                }
+<span class="nc" id="L966">                SupportAnalytics.signedIn();</span>
+<span class="nc" id="L967">                synchronized (pollLock) {</span>
+<span class="nc" id="L968">                    pollSoon = true;</span>
+<span class="nc" id="L969">                    pollLock.notifyAll();</span>
+<span class="nc" id="L970">                }</span>
+<span class="nc" id="L971">                return Boolean.TRUE;</span>
+            }
+        });
+    }
+
+    /// Gives the team an address to reply to. False when the server refused
+    /// it as not an address.
+    public AsyncResource&lt;Boolean&gt; setEmail(final String address) {
+<span class="fc" id="L979">        return run(new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() {
+<span class="pc bpc" id="L982" title="1 of 2 branches missed.">                String a = address == null ? &quot;&quot; : address.trim();</span>
+<span class="pc bpc" id="L983" title="1 of 4 branches missed.">                if (a.indexOf('@') &lt; 1 || a.indexOf(' ') &gt;= 0) {</span>
+<span class="fc" id="L984">                    return Boolean.FALSE;</span>
+                }
+<span class="pc bpc" id="L986" title="1 of 2 branches missed.">                if (config.getServer() != null</span>
+<span class="pc bpc" id="L987" title="1 of 2 branches missed.">                        &amp;&amp; SupportJson.call(&quot;POST&quot;, url(&quot;email&quot;), SupportJson.obj(&quot;email&quot;, a), bearer()) == null) {</span>
+<span class="nc" id="L988">                    return Boolean.FALSE;</span>
+                }
+<span class="fc" id="L990">                synchronized (SupportAccount.this) {</span>
+<span class="fc" id="L991">                    email = a;</span>
+<span class="fc" id="L992">                }</span>
+<span class="fc" id="L993">                SupportAnalytics.emailLeft();</span>
+<span class="fc" id="L994">                fireConversationUpdated(conversation);</span>
+<span class="fc" id="L995">                return Boolean.TRUE;</span>
+            }
+        });
+    }
+
+    /// Emails the transcript to the user's address (a backend chat).
+    public AsyncResource&lt;Boolean&gt; emailTranscript() {
+<span class="nc" id="L1002">        return run(new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() {
+<span class="nc bnc" id="L1005" title="All 2 branches missed.">                return Boolean.valueOf(config.getServer() != null</span>
+<span class="nc bnc" id="L1006" title="All 2 branches missed.">                        &amp;&amp; SupportJson.call(&quot;POST&quot;, url(&quot;transcript&quot;), &quot;{}&quot;, bearer()) != null);</span>
+            }
+        });
+    }
+
+    /// Lets the backend notify this device by push when the team replies:
+    /// call it with the key from `PushCallback.registeredForPush`.
+    public AsyncResource&lt;Boolean&gt; registerPush(final String deviceKey) {
+<span class="fc" id="L1014">        return run(new Task&lt;Boolean&gt;() {</span>
+            @Override
+            public Boolean run() {
+<span class="pc bpc" id="L1017" title="2 of 4 branches missed.">                return Boolean.valueOf(config.getServer() != null &amp;&amp; deviceKey != null</span>
+<span class="pc bpc" id="L1018" title="1 of 2 branches missed.">                        &amp;&amp; SupportJson.call(&quot;POST&quot;, url(&quot;push&quot;), SupportJson.obj(&quot;deviceKey&quot;, deviceKey), bearer()) != null);</span>
+            }
+        });
+    }
+
+    /// The conversation as plain text, for an email.
+    public synchronized String transcriptText() {
+<span class="fc" id="L1025">        StringBuilder b = new StringBuilder();</span>
+<span class="fc bfc" id="L1026" title="All 2 branches covered.">        for (ConversationMessage m : transcript) {</span>
+<span class="pc bpc" id="L1027" title="1 of 2 branches missed.">            b.append(m.getSender() == null ? &quot;&quot; : m.getSender().getDisplayName()).append(&quot;: &quot;)</span>
+<span class="fc" id="L1028">                    .append(m.getText()).append(&quot;\n\n&quot;);</span>
+<span class="fc" id="L1029">        }</span>
+<span class="fc" id="L1030">        return b.toString();</span>
+    }
+
+    /// Whether this device already has a conversation on that server, so a
+    /// launcher can follow it before the user opens the chat again.
+    static boolean hasConversation(SupportConfig config) {
+<span class="fc bfc" id="L1036" title="All 2 branches covered.">        return config.getServer() != null</span>
+<span class="fc bfc" id="L1037" title="All 2 branches covered.">                &amp;&amp; Preferences.get(PREF + &quot;conversation.&quot; + config.getServer(), null) != null;</span>
+    }
+
+    /// Forgets this device's anonymous visitor identity; the next
+    /// conversation starts under a new one.
+    public static void forgetVisitor() {
+<span class="fc" id="L1043">        Preferences.delete(PREF + &quot;visitor&quot;);</span>
+<span class="fc" id="L1044">    }</span>
+
+    private static int sessionGeneration;
+
+    // doConnect() runs on a network thread and signOut() on the EDT, so the
+    // counter is read and bumped under the class lock, like the rest of this
+    // class's cross-thread state.
+    private static synchronized int currentSession() {
+<span class="fc" id="L1052">        return sessionGeneration;</span>
+    }
+
+    /// Ends the current session: a connect still in flight does not save the
+    /// conversation it creates. Called by a sign-out.
+    static synchronized void endSession() {
+<span class="fc" id="L1058">        sessionGeneration++;</span>
+<span class="fc" id="L1059">    }</span>
+
+    /// Clears this device as the stored conversation's push target on the
+    /// server, so a signed-out device stops receiving its reply previews.
+    /// The URL and the token are taken now, before a sign-out discards them;
+    /// the request runs on its own thread. The backend stores the missing
+    /// `deviceKey` of an empty body as no target.
+    static void revokePush(SupportConfig config, String bearer) {
+<span class="nc" id="L1067">        String server = config.getServer();</span>
+<span class="nc bnc" id="L1068" title="All 2 branches missed.">        String id = server == null ? null : Preferences.get(PREF + &quot;conversation.&quot; + server, null);</span>
+<span class="nc bnc" id="L1069" title="All 2 branches missed.">        if (id == null) {</span>
+<span class="nc" id="L1070">            return;</span>
+        }
+<span class="nc" id="L1072">        final String url = server + &quot;/api/conversations/&quot; + SupportJson.encode(id) + &quot;/push&quot;;</span>
+<span class="nc" id="L1073">        final String token = bearer;</span>
+<span class="nc" id="L1074">        new Thread(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L1077">                SupportJson.call(&quot;POST&quot;, url, &quot;{}&quot;, token);</span>
+<span class="nc" id="L1078">            }</span>
+<span class="nc" id="L1079">        }, &quot;support-push-revoke&quot;).start();</span>
+<span class="nc" id="L1080">    }</span>
+
+    /// Forgets the stored conversation, so the next connect starts a new one.
+    public static void forgetConversation(String server) {
+<span class="fc" id="L1084">        Preferences.delete(PREF + &quot;conversation.&quot; + server);</span>
+<span class="fc" id="L1085">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

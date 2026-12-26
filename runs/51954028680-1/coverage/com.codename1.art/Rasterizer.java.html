@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Rasterizer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">Rasterizer.java</span></div><h1>Rasterizer.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import java.util.Arrays;
+
+/// Scan converts flattened paths into anti-aliased coverage.
+///
+/// Each pixel row is sampled on four sub-scanlines; along each sub-scanline coverage is
+/// exact, so edges are smooth in both directions. Both fill rules are supported.
+final class Rasterizer {
+    private static final int SUB = 4;
+
+    private Rasterizer() {
+    }
+
+    /// Fills `p` and returns its coverage, clipped to `clip` (x, y, w, h).
+    static Mask fill(Polylines p, int[] clip) {
+<span class="fc" id="L39">        double[] b = p.bounds();</span>
+<span class="pc bpc" id="L40" title="1 of 2 branches missed.">        if (b == null) {</span>
+<span class="nc" id="L41">            return new Mask(clip[0], clip[1], 0, 0);</span>
+        }
+<span class="fc" id="L43">        int x0 = Math.max(clip[0], (int) Math.floor(b[0]));</span>
+<span class="fc" id="L44">        int y0 = Math.max(clip[1], (int) Math.floor(b[1]));</span>
+<span class="fc" id="L45">        int x1 = Math.min(clip[0] + clip[2], (int) Math.ceil(b[2]) + 1);</span>
+<span class="fc" id="L46">        int y1 = Math.min(clip[1] + clip[3], (int) Math.ceil(b[3]) + 1);</span>
+<span class="pc bpc" id="L47" title="2 of 4 branches missed.">        if (x1 &lt;= x0 || y1 &lt;= y0) {</span>
+<span class="nc" id="L48">            return new Mask(x0, y0, 0, 0);</span>
+        }
+<span class="fc" id="L50">        Mask m = new Mask(x0, y0, x1 - x0, y1 - y0);</span>
+<span class="fc" id="L51">        int ec = 0;</span>
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        for (int i = 0; i &lt; p.lines.size(); i++) {</span>
+<span class="fc" id="L53">            ec += p.lines.get(i).length / 2;</span>
+        }
+<span class="fc" id="L55">        double[] ex0 = new double[ec];</span>
+<span class="fc" id="L56">        double[] ey0 = new double[ec];</span>
+<span class="fc" id="L57">        double[] ex1 = new double[ec];</span>
+<span class="fc" id="L58">        double[] ey1 = new double[ec];</span>
+<span class="fc" id="L59">        int[] dir = new int[ec];</span>
+<span class="fc" id="L60">        int n = 0;</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        for (int i = 0; i &lt; p.lines.size(); i++) {</span>
+<span class="fc" id="L62">            double[] l = p.lines.get(i);</span>
+<span class="fc" id="L63">            int cnt = l.length / 2;</span>
+<span class="fc bfc" id="L64" title="All 2 branches covered.">            for (int j = 0; j &lt; cnt; j++) {</span>
+<span class="fc" id="L65">                int k = (j + 1) % cnt;</span>
+<span class="fc" id="L66">                double ay = l[j * 2 + 1];</span>
+<span class="fc" id="L67">                double by = l[k * 2 + 1];</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">                if (ay == by) {</span>
+<span class="fc" id="L69">                    continue;</span>
+                }
+<span class="fc bfc" id="L71" title="All 2 branches covered.">                if (ay &lt; by) {</span>
+<span class="fc" id="L72">                    ex0[n] = l[j * 2];</span>
+<span class="fc" id="L73">                    ey0[n] = ay;</span>
+<span class="fc" id="L74">                    ex1[n] = l[k * 2];</span>
+<span class="fc" id="L75">                    ey1[n] = by;</span>
+<span class="fc" id="L76">                    dir[n] = 1;</span>
+                } else {
+<span class="fc" id="L78">                    ex0[n] = l[k * 2];</span>
+<span class="fc" id="L79">                    ey0[n] = by;</span>
+<span class="fc" id="L80">                    ex1[n] = l[j * 2];</span>
+<span class="fc" id="L81">                    ey1[n] = ay;</span>
+<span class="fc" id="L82">                    dir[n] = -1;</span>
+                }
+<span class="fc" id="L84">                n++;</span>
+            }
+        }
+<span class="fc" id="L87">        Integer[] order = new Integer[n];</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L89">            order[i] = Integer.valueOf(i);</span>
+        }
+<span class="fc" id="L91">        final double[] sortKey = ey0;</span>
+<span class="fc" id="L92">        Arrays.sort(order, new java.util.Comparator&lt;Integer&gt;() {</span>
+            @Override
+            public int compare(Integer o1, Integer o2) {
+<span class="fc" id="L95">                return Double.compare(sortKey[o1.intValue()], sortKey[o2.intValue()]);</span>
+            }
+        });
+<span class="fc" id="L98">        int[] active = new int[n];</span>
+<span class="fc" id="L99">        int activeN = 0;</span>
+<span class="fc" id="L100">        int next = 0;</span>
+<span class="fc" id="L101">        double[] xs = new double[n];</span>
+<span class="fc" id="L102">        int[] ds = new int[n];</span>
+<span class="fc" id="L103">        float[] acc = new float[m.w + 2];</span>
+<span class="fc" id="L104">        int w = m.w;</span>
+<span class="fc bfc" id="L105" title="All 2 branches covered.">        for (int row = y0; row &lt; y1; row++) {</span>
+<span class="fc" id="L106">            Arrays.fill(acc, 0);</span>
+<span class="fc" id="L107">            boolean any = false;</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">            for (int s = 0; s &lt; SUB; s++) {</span>
+<span class="fc" id="L109">                double sy = row + (s + 0.5) / SUB;</span>
+<span class="fc bfc" id="L110" title="All 4 branches covered.">                while (next &lt; n &amp;&amp; ey0[order[next].intValue()] &lt;= sy) {</span>
+<span class="fc" id="L111">                    active[activeN++] = order[next].intValue();</span>
+<span class="fc" id="L112">                    next++;</span>
+                }
+<span class="fc" id="L114">                int cn = 0;</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">                for (int i = 0; i &lt; activeN; i++) {</span>
+<span class="fc" id="L116">                    int e = active[i];</span>
+<span class="fc bfc" id="L117" title="All 2 branches covered.">                    if (ey1[e] &lt;= sy) {</span>
+<span class="fc" id="L118">                        active[i] = active[--activeN];</span>
+<span class="fc" id="L119">                        i--;</span>
+<span class="fc" id="L120">                        continue;</span>
+                    }
+<span class="pc bpc" id="L122" title="1 of 2 branches missed.">                    if (ey0[e] &gt; sy) {</span>
+<span class="nc" id="L123">                        continue;</span>
+                    }
+<span class="fc" id="L125">                    xs[cn] = ex0[e] + (sy - ey0[e]) * (ex1[e] - ex0[e]) / (ey1[e] - ey0[e]);</span>
+<span class="fc" id="L126">                    ds[cn] = dir[e];</span>
+<span class="fc" id="L127">                    cn++;</span>
+                }
+<span class="fc bfc" id="L129" title="All 2 branches covered.">                if (cn &lt; 2) {</span>
+<span class="fc" id="L130">                    continue;</span>
+                }
+<span class="fc" id="L132">                sortCrossings(xs, ds, cn);</span>
+<span class="fc" id="L133">                int wind = 0;</span>
+<span class="fc bfc" id="L134" title="All 2 branches covered.">                for (int i = 0; i &lt; cn - 1; i++) {</span>
+<span class="fc" id="L135">                    wind += ds[i];</span>
+<span class="pc bpc" id="L136" title="4 of 6 branches missed.">                    boolean inside = p.evenOdd ? (wind &amp; 1) != 0 : wind != 0;</span>
+<span class="pc bpc" id="L137" title="1 of 2 branches missed.">                    if (inside) {</span>
+<span class="fc" id="L138">                        any = true;</span>
+<span class="fc" id="L139">                        span(acc, xs[i] - x0, xs[i + 1] - x0, w);</span>
+                    }
+                }
+            }
+<span class="fc bfc" id="L143" title="All 2 branches covered.">            if (!any) {</span>
+<span class="fc" id="L144">                continue;</span>
+            }
+<span class="fc" id="L146">            int base = (row - y0) * w;</span>
+<span class="fc bfc" id="L147" title="All 2 branches covered.">            for (int i = 0; i &lt; w; i++) {</span>
+<span class="fc" id="L148">                float v = acc[i] / SUB;</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">                if (v &gt; 0) {</span>
+<span class="fc" id="L150">                    int c = (int) (v * 255 + 0.5f);</span>
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">                    m.a[base + i] = (byte) (c &gt; 255 ? 255 : c);</span>
+                }
+            }
+        }
+<span class="fc" id="L155">        return m;</span>
+    }
+
+    private static void span(float[] acc, double a, double b, int w) {
+<span class="pc bpc" id="L159" title="2 of 4 branches missed.">        if (b &lt;= 0 || a &gt;= w) {</span>
+<span class="nc" id="L160">            return;</span>
+        }
+<span class="fc bfc" id="L162" title="All 2 branches covered.">        if (a &lt; 0) {</span>
+<span class="fc" id="L163">            a = 0;</span>
+        }
+<span class="fc bfc" id="L165" title="All 2 branches covered.">        if (b &gt; w) {</span>
+<span class="fc" id="L166">            b = w;</span>
+        }
+<span class="fc" id="L168">        int ia = (int) a;</span>
+<span class="fc" id="L169">        int ib = (int) b;</span>
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">        if (ia == ib) {</span>
+<span class="nc" id="L171">            acc[ia] += (float) (b - a);</span>
+<span class="nc" id="L172">            return;</span>
+        }
+<span class="fc" id="L174">        acc[ia] += (float) (ia + 1 - a);</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">        for (int i = ia + 1; i &lt; ib; i++) {</span>
+<span class="fc" id="L176">            acc[i] += 1;</span>
+        }
+<span class="fc bfc" id="L178" title="All 2 branches covered.">        if (ib &lt; w) {</span>
+<span class="fc" id="L179">            acc[ib] += (float) (b - ib);</span>
+        }
+<span class="fc" id="L181">    }</span>
+
+    private static void sortCrossings(double[] xs, int[] ds, int n) {
+<span class="fc bfc" id="L184" title="All 2 branches covered.">        for (int i = 1; i &lt; n; i++) {</span>
+<span class="fc" id="L185">            double x = xs[i];</span>
+<span class="fc" id="L186">            int d = ds[i];</span>
+<span class="fc" id="L187">            int j = i - 1;</span>
+<span class="fc bfc" id="L188" title="All 4 branches covered.">            while (j &gt;= 0 &amp;&amp; xs[j] &gt; x) {</span>
+<span class="fc" id="L189">                xs[j + 1] = xs[j];</span>
+<span class="fc" id="L190">                ds[j + 1] = ds[j];</span>
+<span class="fc" id="L191">                j--;</span>
+            }
+<span class="fc" id="L193">            xs[j + 1] = x;</span>
+<span class="fc" id="L194">            ds[j + 1] = d;</span>
+        }
+<span class="fc" id="L196">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

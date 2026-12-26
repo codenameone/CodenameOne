@@ -1,0 +1,454 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ServerDatabase.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.db</a> &gt; <span class="el_source">ServerDatabase.java</span></div><h1>ServerDatabase.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.db;
+
+import com.codename1.db.sql.Dialect;
+import com.codename1.db.sql.QueryRows;
+import com.codename1.db.sql.ServerSession;
+import com.codename1.ui.Display;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+
+/// A [Database] on a database server rather than a local SQLite file: the base
+/// of [PostgresDatabase], [MySqlDatabase], [SqlServerDatabase] and
+/// [OracleDatabase].
+///
+/// Pick the engine by constructing its class. Only the engines an application
+/// names are in it; there is no driver lookup and no URL to parse.
+///
+/// ```java
+/// String password = Preferences.get(&quot;dbPassword&quot;, &quot;&quot;);
+/// Database db = new PostgresDatabase(&quot;db.example.com&quot;, 5432, &quot;inventory&quot;, &quot;app&quot;, password);
+/// try {
+///     Cursor c = db.executeQuery(&quot;SELECT id, name FROM item WHERE price &lt; ?&quot;, 10.0);
+///     while (c.next()) {
+///         Row r = c.getRow();
+///         Log.p(r.getLong(0) + &quot; &quot; + r.getString(1));
+///     }
+///     c.close();
+/// } finally {
+///     db.close();
+/// }
+/// ```
+///
+/// Every call waits on the network, so none may run on the EDT: they throw
+/// there. Statements use `?` for parameters on every engine. Rows are read whole
+/// when the query returns, so a cursor can move in both directions.
+///
+/// The connection is plain TCP. This platform's sockets have no TLS, so
+/// `sslMode` must be `disable`, written out: the password and every row cross the
+/// network unencrypted, so nothing chooses that for the caller. Any other mode,
+/// `prefer` included, is refused rather than quietly downgraded. Reach a server over a network you trust, or
+/// through a tunnel.
+public class ServerDatabase extends Database {
+    private final ServerSession session;
+
+    /// Connects and signs in.
+    ///
+    /// #### Parameters
+    ///
+    /// - `connector`: the engine, for example `Postgres.CONNECTOR`
+    ///
+    /// - `sslMode`: `disable`; anything else is refused
+    ///
+    /// - `timeoutMillis`: how long connecting may take, and each wait for the server
+    ///   after it (signing in, a query's reply); 0 for no limit
+    protected ServerDatabase(ServerSession.Connector connector, String host, int port,
+                             String database, String user, String password, String sslMode,
+<span class="fc" id="L82">                             int timeoutMillis) throws IOException {</span>
+<span class="fc" id="L83">        refuseEdt();</span>
+<span class="fc" id="L84">        ClientSqlPlatform.install();</span>
+<span class="fc" id="L85">        this.session = connector.connect(host, port, database, user, password,</span>
+<span class="fc" id="L86">                plainMode(sslMode), null, timeoutMillis, timeoutMillis);</span>
+<span class="fc" id="L87">    }</span>
+
+    private static String plainMode(String sslMode) throws IOException {
+<span class="fc bfc" id="L90" title="All 4 branches covered.">        if (sslMode != null &amp;&amp; (&quot;disable&quot;.equalsIgnoreCase(sslMode.trim())</span>
+<span class="pc bpc" id="L91" title="1 of 2 branches missed.">                || &quot;disabled&quot;.equalsIgnoreCase(sslMode.trim()))) {</span>
+<span class="fc" id="L92">            return &quot;disable&quot;;</span>
+        }
+<span class="fc" id="L94">        throw new IOException(&quot;sslMode=&quot; + sslMode + &quot; asks for TLS, which this platform's &quot;</span>
+                + &quot;sockets do not provide. Pass \&quot;disable\&quot; to connect unencrypted, over a &quot;
+                + &quot;network you trust or a tunnel.&quot;);
+    }
+
+    private static void refuseEdt() throws IOException {
+<span class="pc bpc" id="L100" title="1 of 4 branches missed.">        if (Display.isInitialized() &amp;&amp; Display.getInstance().isEdt()) {</span>
+<span class="fc" id="L101">            throw new IOException(&quot;A server database waits on the network and cannot be &quot;</span>
+                    + &quot;used on the EDT; call it from a background thread&quot;);
+        }
+<span class="fc" id="L104">    }</span>
+
+    /// The SQL dialect of the server this session is connected to.
+    public Dialect getDialect() {
+<span class="nc" id="L108">        return session.dialect();</span>
+    }
+
+    @Override
+    public void beginTransaction() throws IOException {
+<span class="fc" id="L113">        refuseEdt();</span>
+<span class="fc" id="L114">        session.begin();</span>
+<span class="fc" id="L115">        inTransaction = true;</span>
+<span class="fc" id="L116">    }</span>
+
+    @Override
+    public void commitTransaction() throws IOException {
+<span class="nc" id="L120">        refuseEdt();</span>
+        try {
+<span class="nc" id="L122">            session.commit();</span>
+        } finally {
+            // Whatever the server answered, this session's transaction is over:
+            // a failed COMMIT has rolled back or lost the connection.
+<span class="nc" id="L126">            inTransaction = false;</span>
+        }
+<span class="nc" id="L128">    }</span>
+
+    @Override
+    public void rollbackTransaction() throws IOException {
+<span class="fc" id="L132">        refuseEdt();</span>
+        try {
+<span class="fc" id="L134">            session.rollback();</span>
+        } finally {
+            // Whatever the server answered, this session's transaction is over:
+            // a failed COMMIT has rolled back or lost the connection.
+<span class="fc" id="L138">            inTransaction = false;</span>
+        }
+<span class="fc" id="L140">    }</span>
+
+    @Override
+    public void close() {
+<span class="fc" id="L144">        session.close();</span>
+<span class="fc" id="L145">    }</span>
+
+    /// True once the session is closed or its connection was lost.
+    public boolean isClosed() {
+<span class="fc" id="L149">        return session.isClosed();</span>
+    }
+
+    @Override
+    public void execute(String sql) throws IOException {
+<span class="nc" id="L154">        run(sql, null);</span>
+<span class="nc" id="L155">    }</span>
+
+    @Override
+    public void execute(String sql, String[] params) throws IOException {
+<span class="nc" id="L159">        run(sql, params);</span>
+<span class="nc" id="L160">    }</span>
+
+    @Override
+    public void execute(String sql, Object... params) throws IOException {
+<span class="nc" id="L164">        run(sql, params);</span>
+<span class="nc" id="L165">    }</span>
+
+    /// Runs a statement and returns the number of rows it changed.
+    public int executeUpdate(String sql, Object... params) throws IOException {
+<span class="fc" id="L169">        return run(sql, params);</span>
+    }
+
+    @Override
+    public Cursor executeQuery(String sql) throws IOException {
+<span class="nc" id="L174">        return query(sql, null);</span>
+    }
+
+    @Override
+    public Cursor executeQuery(String sql, String[] params) throws IOException {
+<span class="nc" id="L179">        return query(sql, params);</span>
+    }
+
+    @Override
+    public Cursor executeQuery(String sql, Object... params) throws IOException {
+<span class="fc" id="L184">        return query(sql, params);</span>
+    }
+
+    private int run(String sql, Object[] params) throws IOException {
+<span class="fc" id="L188">        refuseEdt();</span>
+<span class="fc" id="L189">        return session.execute(bind(sql, params), params);</span>
+    }
+
+    private Cursor query(String sql, Object[] params) throws IOException {
+<span class="fc" id="L193">        refuseEdt();</span>
+<span class="fc" id="L194">        return new ListCursor(session.query(bind(sql, params), params));</span>
+    }
+
+    private String bind(String sql, Object[] params) throws IOException {
+<span class="pc bpc" id="L198" title="1 of 2 branches missed.">        if (params != null) {</span>
+<span class="fc bfc" id="L199" title="All 2 branches covered.">            for (int i = 0; i &lt; params.length; i++) {</span>
+<span class="fc" id="L200">                Object p = params[i];</span>
+<span class="pc bpc" id="L201" title="8 of 20 branches missed.">                if (p != null &amp;&amp; !(p instanceof String) &amp;&amp; !(p instanceof byte[])</span>
+                        &amp;&amp; !(p instanceof Long) &amp;&amp; !(p instanceof Integer)
+                        &amp;&amp; !(p instanceof Short) &amp;&amp; !(p instanceof Byte)
+                        &amp;&amp; !(p instanceof Double) &amp;&amp; !(p instanceof Float)
+                        &amp;&amp; !(p instanceof Boolean)) {
+<span class="fc" id="L206">                    throw new IOException(&quot;Parameter &quot; + (i + 1) + &quot; is a &quot;</span>
+<span class="fc" id="L207">                            + p.getClass().getName() + &quot;; bind a String, a number, a &quot;</span>
+                            + &quot;Boolean, a byte[] or null&quot;);
+                }
+            }
+        }
+<span class="pc bpc" id="L212" title="1 of 2 branches missed.">        return session.dialect().bind(sql, params == null ? 0 : params.length);</span>
+    }
+
+    /// A cursor over rows already read.
+    private static final class ListCursor implements Cursor, CursorExt {
+        private final List rows;
+        private final String[] names;
+<span class="fc" id="L219">        private int position = -1;</span>
+        private boolean closed;
+
+<span class="fc" id="L222">        ListCursor(List rows) throws IOException {</span>
+<span class="fc" id="L223">            this.rows = rows;</span>
+<span class="fc" id="L224">            List&lt;String&gt; columns = new ArrayList&lt;String&gt;();</span>
+<span class="pc bpc" id="L225" title="1 of 2 branches missed.">            String[] labels = rows instanceof QueryRows ? ((QueryRows) rows).getColumnNames() : null;</span>
+<span class="pc bpc" id="L226" title="1 of 2 branches missed.">            if (labels != null) {</span>
+<span class="nc bnc" id="L227" title="All 2 branches missed.">                for (String label : labels) {</span>
+<span class="nc bnc" id="L228" title="All 2 branches missed.">                    if (columns.contains(label)) {</span>
+                        // A row is a map by label, so a repeated label keeps one value.
+<span class="nc" id="L230">                        throw new IOException(&quot;The query returns two columns labelled &quot;</span>
+                                + label + &quot;; give them distinct aliases&quot;);
+                    }
+<span class="nc" id="L233">                    columns.add(label);</span>
+                }
+<span class="pc bpc" id="L235" title="1 of 2 branches missed.">            } else if (!rows.isEmpty()) {</span>
+<span class="fc" id="L236">                Iterator it = ((Map) rows.get(0)).keySet().iterator();</span>
+<span class="fc bfc" id="L237" title="All 2 branches covered.">                while (it.hasNext()) {</span>
+<span class="fc" id="L238">                    columns.add(String.valueOf(it.next()));</span>
+                }
+            }
+<span class="fc" id="L241">            names = columns.toArray(new String[columns.size()]);</span>
+<span class="fc" id="L242">        }</span>
+
+        private void open() throws IOException {
+<span class="fc bfc" id="L245" title="All 2 branches covered.">            if (closed) {</span>
+<span class="fc" id="L246">                throw new IOException(&quot;The cursor is closed&quot;);</span>
+            }
+<span class="fc" id="L248">        }</span>
+
+        @Override
+        public boolean first() throws IOException {
+<span class="nc" id="L252">            return position(0);</span>
+        }
+
+        @Override
+        public boolean last() throws IOException {
+<span class="nc" id="L257">            return position(rows.size() - 1);</span>
+        }
+
+        @Override
+        public boolean next() throws IOException {
+<span class="fc" id="L262">            open();</span>
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">            if (position &lt; rows.size()) {</span>
+<span class="fc" id="L264">                position++;</span>
+            }
+<span class="fc bfc" id="L266" title="All 2 branches covered.">            return position &lt; rows.size();</span>
+        }
+
+        @Override
+        public boolean prev() throws IOException {
+<span class="fc" id="L271">            open();</span>
+<span class="pc bpc" id="L272" title="1 of 2 branches missed.">            if (position &gt;= 0) {</span>
+<span class="fc" id="L273">                position--;</span>
+            }
+<span class="pc bpc" id="L275" title="1 of 2 branches missed.">            return position &gt;= 0;</span>
+        }
+
+        @Override
+        public int getColumnIndex(String columnName) throws IOException {
+<span class="pc bpc" id="L280" title="1 of 2 branches missed.">            for (int i = 0; i &lt; names.length; i++) {</span>
+<span class="fc bfc" id="L281" title="All 2 branches covered.">                if (names[i].equalsIgnoreCase(columnName)) {</span>
+<span class="fc" id="L282">                    return i;</span>
+                }
+            }
+<span class="nc" id="L285">            return -1;</span>
+        }
+
+        @Override
+        public String getColumnName(int columnIndex) throws IOException {
+<span class="pc bpc" id="L290" title="2 of 4 branches missed.">            if (columnIndex &lt; 0 || columnIndex &gt;= names.length) {</span>
+<span class="nc" id="L291">                throw new IOException(&quot;No column &quot; + columnIndex);</span>
+            }
+<span class="fc" id="L293">            return names[columnIndex];</span>
+        }
+
+        @Override
+        public int getColumnCount() {
+<span class="fc" id="L298">            return names.length;</span>
+        }
+
+        @Override
+        public int getPosition() {
+<span class="nc" id="L303">            return position;</span>
+        }
+
+        @Override
+        public boolean position(int row) throws IOException {
+<span class="nc" id="L308">            open();</span>
+<span class="nc bnc" id="L309" title="All 4 branches missed.">            if (row &lt; 0 || row &gt;= rows.size()) {</span>
+<span class="nc" id="L310">                return false;</span>
+            }
+<span class="nc" id="L312">            position = row;</span>
+<span class="nc" id="L313">            return true;</span>
+        }
+
+        @Override
+        public void close() {
+<span class="fc" id="L318">            closed = true;</span>
+<span class="fc" id="L319">        }</span>
+
+        @Override
+        public Row getRow() throws IOException {
+<span class="fc" id="L323">            open();</span>
+<span class="pc bpc" id="L324" title="2 of 4 branches missed.">            if (position &lt; 0 || position &gt;= rows.size()) {</span>
+<span class="nc" id="L325">                throw new IOException(&quot;The cursor is not on a row&quot;);</span>
+            }
+<span class="fc" id="L327">            return new MapRow((Map) rows.get(position), names);</span>
+        }
+
+        @Override
+        public void beforeFirst() {
+<span class="nc" id="L332">            position = -1;</span>
+<span class="nc" id="L333">        }</span>
+
+        @Override
+        public int getCount() {
+<span class="fc" id="L337">            return rows.size();</span>
+        }
+    }
+
+    private static final class MapRow implements Row, RowExt {
+        private final Map row;
+        private final String[] names;
+        private boolean lastNull;
+
+<span class="fc" id="L346">        MapRow(Map row, String[] names) {</span>
+<span class="fc" id="L347">            this.row = row;</span>
+<span class="fc" id="L348">            this.names = names;</span>
+<span class="fc" id="L349">        }</span>
+
+        private Object value(int index) throws IOException {
+<span class="pc bpc" id="L352" title="2 of 4 branches missed.">            if (index &lt; 0 || index &gt;= names.length) {</span>
+<span class="nc" id="L353">                throw new IOException(&quot;No column &quot; + index);</span>
+            }
+<span class="fc" id="L355">            Object v = row.get(names[index]);</span>
+<span class="fc bfc" id="L356" title="All 2 branches covered.">            lastNull = v == null;</span>
+<span class="fc" id="L357">            return v;</span>
+        }
+
+        private Number number(int index) throws IOException {
+<span class="fc" id="L361">            Object v = value(index);</span>
+<span class="pc bpc" id="L362" title="1 of 2 branches missed.">            if (v == null) {</span>
+<span class="nc" id="L363">                return Long.valueOf(0);</span>
+            }
+<span class="fc bfc" id="L365" title="All 2 branches covered.">            if (v instanceof Number) {</span>
+<span class="fc" id="L366">                return (Number) v;</span>
+            }
+<span class="pc bpc" id="L368" title="1 of 2 branches missed.">            if (v instanceof String) {</span>
+<span class="fc" id="L369">                String s = ((String) v).trim();</span>
+                try {
+<span class="pc bpc" id="L371" title="5 of 6 branches missed.">                    if (s.indexOf('.') &gt;= 0 || s.indexOf('e') &gt;= 0 || s.indexOf('E') &gt;= 0) {</span>
+<span class="fc" id="L372">                        return Double.valueOf(Double.parseDouble(s));</span>
+                    }
+<span class="nc" id="L374">                    return Long.valueOf(Long.parseLong(s));</span>
+<span class="nc" id="L375">                } catch (NumberFormatException e) {</span>
+<span class="nc" id="L376">                    IOException io = new IOException(&quot;Column &quot; + names[index] + &quot; is not a number: &quot; + s);</span>
+<span class="nc" id="L377">                    io.initCause(e);</span>
+<span class="nc" id="L378">                    throw io;</span>
+                }
+            }
+<span class="nc" id="L381">            throw new IOException(&quot;Column &quot; + names[index] + &quot; is not a number&quot;);</span>
+        }
+
+        @Override
+        public byte[] getBlob(int index) throws IOException {
+<span class="fc" id="L386">            Object v = value(index);</span>
+<span class="pc bpc" id="L387" title="3 of 4 branches missed.">            if (v == null || v instanceof byte[]) {</span>
+<span class="fc" id="L388">                return (byte[]) v;</span>
+            }
+<span class="nc" id="L390">            return String.valueOf(v).getBytes(&quot;UTF-8&quot;);</span>
+        }
+
+        @Override
+        public double getDouble(int index) throws IOException {
+<span class="fc" id="L395">            return number(index).doubleValue();</span>
+        }
+
+        @Override
+        public float getFloat(int index) throws IOException {
+<span class="nc" id="L400">            return number(index).floatValue();</span>
+        }
+
+        @Override
+        public int getInteger(int index) throws IOException {
+<span class="nc" id="L405">            return number(index).intValue();</span>
+        }
+
+        @Override
+        public long getLong(int index) throws IOException {
+<span class="fc" id="L410">            return number(index).longValue();</span>
+        }
+
+        @Override
+        public short getShort(int index) throws IOException {
+<span class="nc" id="L415">            return number(index).shortValue();</span>
+        }
+
+        @Override
+        public String getString(int index) throws IOException {
+<span class="fc" id="L420">            Object v = value(index);</span>
+<span class="fc bfc" id="L421" title="All 2 branches covered.">            if (v == null) {</span>
+<span class="fc" id="L422">                return null;</span>
+            }
+<span class="pc bpc" id="L424" title="1 of 2 branches missed.">            if (v instanceof byte[]) {</span>
+<span class="nc" id="L425">                return new String((byte[]) v, &quot;UTF-8&quot;);</span>
+            }
+<span class="fc" id="L427">            return String.valueOf(v);</span>
+        }
+
+        @Override
+        public int getColumnType(int index) throws IOException {
+<span class="fc" id="L432">            Object v = value(index);</span>
+<span class="fc bfc" id="L433" title="All 2 branches covered.">            if (v == null) {</span>
+<span class="fc" id="L434">                return Database.COLUMN_NULL;</span>
+            }
+<span class="pc bpc" id="L436" title="2 of 4 branches missed.">            if (v instanceof Long || v instanceof Integer) {</span>
+<span class="nc" id="L437">                return Database.COLUMN_INTEGER;</span>
+            }
+<span class="pc bpc" id="L439" title="2 of 4 branches missed.">            if (v instanceof Double || v instanceof Float) {</span>
+<span class="nc" id="L440">                return Database.COLUMN_FLOAT;</span>
+            }
+<span class="pc bpc" id="L442" title="1 of 2 branches missed.">            if (v instanceof byte[]) {</span>
+<span class="fc" id="L443">                return Database.COLUMN_BLOB;</span>
+            }
+<span class="nc" id="L445">            return Database.COLUMN_TEXT;</span>
+        }
+
+        @Override
+        public boolean wasNull() {
+<span class="fc" id="L450">            return lastNull;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

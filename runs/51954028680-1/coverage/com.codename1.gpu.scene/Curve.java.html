@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Curve.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">Curve.java</span></div><h1>Curve.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.util.MathUtil;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A 3D curve from t = 0 to 1, as three.js `Curve`: subclasses define
+/// `getPoint`, and paths, tubes and camera rails build on it. See
+/// `CatmullRomCurve3`, `LineCurve3`, `QuadraticBezierCurve3` and
+/// `CubicBezierCurve3`.
+<span class="fc" id="L34">public abstract class Curve {</span>
+    private static final int LENGTH_DIVISIONS = 200;
+    private float[] lengths;
+
+    /// Writes the point at a parameter into `target`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: 0 to 1
+    ///
+    /// - `target`: receives the point
+    ///
+    /// #### Returns
+    ///
+    /// `target`
+    public abstract Vector3 getPoint(float t, Vector3 target);
+
+    /// Returns `divisions + 1` points at even steps of `t`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `divisions`: the number of steps
+    ///
+    /// #### Returns
+    ///
+    /// the points
+    public List&lt;Vector3&gt; getPoints(int divisions) {
+<span class="nc" id="L61">        List&lt;Vector3&gt; out = new ArrayList&lt;Vector3&gt;();</span>
+<span class="nc bnc" id="L62" title="All 2 branches missed.">        for (int i = 0; i &lt;= divisions; i++) {</span>
+<span class="nc" id="L63">            out.add(getPoint((float) i / divisions, new Vector3()));</span>
+        }
+<span class="nc" id="L65">        return out;</span>
+    }
+
+    /// Returns `divisions + 1` points at even distances along the curve.
+    ///
+    /// #### Parameters
+    ///
+    /// - `divisions`: the number of steps
+    ///
+    /// #### Returns
+    ///
+    /// the points
+    public List&lt;Vector3&gt; getSpacedPoints(int divisions) {
+<span class="nc" id="L78">        List&lt;Vector3&gt; out = new ArrayList&lt;Vector3&gt;();</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">        for (int i = 0; i &lt;= divisions; i++) {</span>
+<span class="nc" id="L80">            out.add(getPointAt((float) i / divisions, new Vector3()));</span>
+        }
+<span class="nc" id="L82">        return out;</span>
+    }
+
+    /// Writes the point at a fraction of the curve's length into `target`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `u`: 0 to 1 of the length
+    ///
+    /// - `target`: receives the point
+    ///
+    /// #### Returns
+    ///
+    /// `target`
+    public Vector3 getPointAt(float u, Vector3 target) {
+<span class="fc" id="L97">        return getPoint(getUtoTmapping(u), target);</span>
+    }
+
+    /// Returns the approximate length.
+    ///
+    /// #### Returns
+    ///
+    /// the length
+    public float getLength() {
+<span class="fc" id="L106">        float[] l = getLengths();</span>
+<span class="fc" id="L107">        return l[l.length - 1];</span>
+    }
+
+    /// Forgets the cached lengths; call after moving control points.
+    public void updateArcLengths() {
+<span class="nc" id="L112">        lengths = null;</span>
+<span class="nc" id="L113">    }</span>
+
+    /// Writes the unit tangent at a parameter into `target`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: 0 to 1
+    ///
+    /// - `target`: receives the tangent
+    ///
+    /// #### Returns
+    ///
+    /// `target`
+    public Vector3 getTangent(float t, Vector3 target) {
+<span class="fc" id="L127">        float d = 0.0001f;</span>
+<span class="fc" id="L128">        float t1 = Math.max(0f, t - d);</span>
+<span class="fc" id="L129">        float t2 = Math.min(1f, t + d);</span>
+<span class="fc" id="L130">        Vector3 a = getPoint(t1, new Vector3());</span>
+<span class="fc" id="L131">        getPoint(t2, target);</span>
+<span class="fc" id="L132">        return target.sub(a).normalize();</span>
+    }
+
+    /// Writes the unit tangent at a fraction of the length into `target`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `u`: 0 to 1 of the length
+    ///
+    /// - `target`: receives the tangent
+    ///
+    /// #### Returns
+    ///
+    /// `target`
+    public Vector3 getTangentAt(float u, Vector3 target) {
+<span class="fc" id="L147">        return getTangent(getUtoTmapping(u), target);</span>
+    }
+
+    private float[] getLengths() {
+<span class="fc bfc" id="L151" title="All 2 branches covered.">        if (lengths == null) {</span>
+<span class="fc" id="L152">            float[] l = new float[LENGTH_DIVISIONS + 1];</span>
+<span class="fc" id="L153">            Vector3 last = getPoint(0f, new Vector3());</span>
+<span class="fc" id="L154">            Vector3 p = new Vector3();</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">            for (int i = 1; i &lt;= LENGTH_DIVISIONS; i++) {</span>
+<span class="fc" id="L156">                getPoint((float) i / LENGTH_DIVISIONS, p);</span>
+<span class="fc" id="L157">                l[i] = l[i - 1] + p.distanceTo(last);</span>
+<span class="fc" id="L158">                last.copyFrom(p);</span>
+            }
+<span class="fc" id="L160">            lengths = l;</span>
+        }
+<span class="fc" id="L162">        return lengths;</span>
+    }
+
+    /// Maps a fraction of the length to the parameter `t` that reaches it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `u`: 0 to 1 of the length
+    ///
+    /// #### Returns
+    ///
+    /// the parameter
+    public float getUtoTmapping(float u) {
+<span class="fc" id="L175">        float[] l = getLengths();</span>
+<span class="fc" id="L176">        float target = Math.max(0f, Math.min(1f, u)) * l[l.length - 1];</span>
+<span class="fc" id="L177">        int lo = 0;</span>
+<span class="fc" id="L178">        int hi = l.length - 1;</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        while (lo &lt; hi - 1) {</span>
+<span class="fc" id="L180">            int mid = (lo + hi) &gt;&gt;&gt; 1;</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">            if (l[mid] &lt; target) {</span>
+<span class="fc" id="L182">                lo = mid;</span>
+            } else {
+<span class="fc" id="L184">                hi = mid;</span>
+            }
+<span class="fc" id="L186">        }</span>
+<span class="fc" id="L187">        float seg = l[hi] - l[lo];</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">        float f = seg &gt; 0f ? (target - l[lo]) / seg : 0f;</span>
+<span class="fc" id="L189">        return (lo + f) / (l.length - 1);</span>
+    }
+
+    /// Computes rotation minimizing frames at `segments + 1` even steps along
+    /// the length, as three.js `computeFrenetFrames`; what `TubeGeometry` and
+    /// `ExtrudeGeometry` sweep along.
+    ///
+    /// #### Parameters
+    ///
+    /// - `segments`: the number of steps
+    ///
+    /// - `closed`: whether the frames should meet without a twist at the end
+    ///
+    /// #### Returns
+    ///
+    /// the frames
+    public FrenetFrames computeFrenetFrames(int segments, boolean closed) {
+<span class="fc" id="L206">        FrenetFrames f = new FrenetFrames(segments + 1);</span>
+<span class="fc bfc" id="L207" title="All 2 branches covered.">        for (int i = 0; i &lt;= segments; i++) {</span>
+<span class="fc" id="L208">            getTangentAt((float) i / segments, f.tangents[i]);</span>
+        }
+        // the first normal: perpendicular to the tangent, off its smallest axis
+<span class="fc" id="L211">        Vector3 t0 = f.tangents[0];</span>
+<span class="fc" id="L212">        float ax = Math.abs(t0.x);</span>
+<span class="fc" id="L213">        float ay = Math.abs(t0.y);</span>
+<span class="fc" id="L214">        float az = Math.abs(t0.z);</span>
+<span class="pc bpc" id="L215" title="2 of 6 branches missed.">        Vector3 axis = ax &lt;= ay &amp;&amp; ax &lt;= az ? new Vector3(1f, 0f, 0f)</span>
+                : ay &lt;= az ? new Vector3(0f, 1f, 0f) : new Vector3(0f, 0f, 1f);
+<span class="fc" id="L217">        Vector3 v = t0.copy().cross(axis).normalize();</span>
+<span class="fc" id="L218">        f.normals[0].copyFrom(t0).cross(v);</span>
+<span class="fc" id="L219">        f.binormals[0].copyFrom(t0).cross(f.normals[0]);</span>
+<span class="fc bfc" id="L220" title="All 2 branches covered.">        for (int i = 1; i &lt;= segments; i++) {</span>
+<span class="fc" id="L221">            f.normals[i].copyFrom(f.normals[i - 1]);</span>
+<span class="fc" id="L222">            Vector3 c = f.tangents[i - 1].copy().cross(f.tangents[i]);</span>
+<span class="fc bfc" id="L223" title="All 2 branches covered.">            if (c.length() &gt; 1e-6f) {</span>
+<span class="fc" id="L224">                c.normalize();</span>
+<span class="fc" id="L225">                float d = Math.max(-1f, Math.min(1f, f.tangents[i - 1].dot(f.tangents[i])));</span>
+<span class="fc" id="L226">                rotate(f.normals[i], c, (float) MathUtil.acos(d));</span>
+            }
+<span class="fc" id="L228">            f.binormals[i].copyFrom(f.tangents[i]).cross(f.normals[i]);</span>
+        }
+<span class="pc bpc" id="L230" title="1 of 2 branches missed.">        if (closed) {</span>
+<span class="nc" id="L231">            float d = Math.max(-1f, Math.min(1f, f.normals[0].dot(f.normals[segments])));</span>
+<span class="nc" id="L232">            float theta = (float) MathUtil.acos(d) / segments;</span>
+<span class="nc bnc" id="L233" title="All 2 branches missed.">            if (f.tangents[0].dot(f.normals[0].copy().cross(f.normals[segments])) &gt; 0f) {</span>
+<span class="nc" id="L234">                theta = -theta;</span>
+            }
+<span class="nc bnc" id="L236" title="All 2 branches missed.">            for (int i = 1; i &lt;= segments; i++) {</span>
+<span class="nc" id="L237">                rotate(f.normals[i], f.tangents[i], theta * i);</span>
+<span class="nc" id="L238">                f.binormals[i].copyFrom(f.tangents[i]).cross(f.normals[i]);</span>
+            }
+        }
+<span class="fc" id="L241">        return f;</span>
+    }
+
+    // Rodrigues: v rotated by angle around the unit axis k
+    private static void rotate(Vector3 v, Vector3 k, float angle) {
+<span class="fc" id="L246">        float c = (float) Math.cos(angle);</span>
+<span class="fc" id="L247">        float s = (float) Math.sin(angle);</span>
+<span class="fc" id="L248">        float d = k.dot(v) * (1f - c);</span>
+<span class="fc" id="L249">        float cx = k.y * v.z - k.z * v.y;</span>
+<span class="fc" id="L250">        float cy = k.z * v.x - k.x * v.z;</span>
+<span class="fc" id="L251">        float cz = k.x * v.y - k.y * v.x;</span>
+<span class="fc" id="L252">        v.set(v.x * c + cx * s + k.x * d, v.y * c + cy * s + k.y * d, v.z * c + cz * s + k.z * d);</span>
+<span class="fc" id="L253">    }</span>
+
+    /// The frames `computeFrenetFrames` returns.
+    public static final class FrenetFrames {
+        /// The unit tangent at each step.
+        public final Vector3[] tangents;
+        /// The unit normal at each step.
+        public final Vector3[] normals;
+        /// The unit binormal at each step.
+        public final Vector3[] binormals;
+
+<span class="fc" id="L264">        FrenetFrames(int n) {</span>
+<span class="fc" id="L265">            tangents = new Vector3[n];</span>
+<span class="fc" id="L266">            normals = new Vector3[n];</span>
+<span class="fc" id="L267">            binormals = new Vector3[n];</span>
+<span class="fc bfc" id="L268" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L269">                tangents[i] = new Vector3();</span>
+<span class="fc" id="L270">                normals[i] = new Vector3();</span>
+<span class="fc" id="L271">                binormals[i] = new Vector3();</span>
+            }
+<span class="fc" id="L273">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

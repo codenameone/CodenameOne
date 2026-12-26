@@ -1,0 +1,1108 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AppUpdates.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.system</a> &gt; <span class="el_source">AppUpdates.java</span></div><h1>AppUpdates.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.system;
+
+import com.codename1.io.ConnectionRequest;
+import com.codename1.io.JSONParser;
+import com.codename1.io.NetworkManager;
+import com.codename1.io.Preferences;
+import com.codename1.io.Util;
+import com.codename1.ui.CN;
+import com.codename1.ui.Dialog;
+import com.codename1.ui.Display;
+import com.codename1.ui.plaf.UIManager;
+import com.codename1.util.SuccessCallback;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+/// Checks whether a newer version of the app is in the store, decides how
+/// strongly the user should be pushed to install it, and helps them do so.
+///
+/// Two sources are combined:
+///
+/// - **The store.** On Android the check uses Google Play in-app updates,
+///   which the build adds when this class is referenced. Everywhere else it
+///   asks the App Store lookup service for the version published under the
+///   bundle id. A web application has no store: its newer version is the one
+///   deployed on its server, see below.
+/// - **The update policy.** A minimum and a recommended version, set for the
+///   app in the Codename One cloud console (App updates, under Build) or
+///   through the `codenameone-cloud` MCP server, and fetched by the app on
+///   every check. The latest version is filled in by the cloud when one of
+///   the app's store submissions is approved. The cloud serves policies on
+///   the Basic plan and higher; on a lower plan, including after a downgrade,
+///   it answers an empty policy and the app falls back to the store version
+///   alone. An app that manages its own configuration can set the same values
+///   with `#setPolicy(String, String)`, which needs no plan.
+///
+/// The result carries an update level: `#LEVEL_NONE`, `#LEVEL_AVAILABLE`,
+/// `#LEVEL_RECOMMENDED` or `#LEVEL_REQUIRED`. The last policy fetched is
+/// remembered, so a required update still holds when the device is offline.
+///
+/// The simplest use is one call from `start()`, which shows a dismissible
+/// prompt for a recommended update and a prompt that cannot be dismissed for
+/// a required one:
+///
+/// ```java
+/// public void start() {
+///     // show the first form ...
+///     AppUpdates.enforce();
+/// }
+/// ```
+///
+/// Or read the level and decide yourself:
+///
+/// ```java
+/// AppUpdates.check(new SuccessCallback&lt;AppUpdates.UpdateInfo&gt;() {
+///     public void onSucess(AppUpdates.UpdateInfo info) {
+///         if (info.getLevel() &gt;= AppUpdates.LEVEL_RECOMMENDED) {
+///             AppUpdates.openStore();
+///         }
+///     }
+/// });
+/// ```
+///
+/// A browser downloads a new version of a web application in the background and
+/// keeps running the old one until all of its tabs are closed. `#check(SuccessCallback)`
+/// answers whether such a version is ready, and `#startUpdate(boolean)` switches
+/// to it and reloads the page. The application is also told without asking: a
+/// listener added with `com.codename1.ui.CN#addMessageListener` gets the message
+/// `cn1-update-ready` (code 428) when a new version has been downloaded, or after
+/// `start()` when one was ready before.
+///
+/// The prompt's text comes from the theme's localization bundle under the
+/// keys `cn1.appUpdate.title`, `cn1.appUpdate.recommended`,
+/// `cn1.appUpdate.required`, `cn1.appUpdate.update` and `cn1.appUpdate.later`;
+/// a message set in the policy replaces the body text.
+public final class AppUpdates {
+
+    /// No update: the app is current, or nothing is known.
+    public static final int LEVEL_NONE = 0;
+
+    /// A newer version exists; nothing asks the user to install it.
+    public static final int LEVEL_AVAILABLE = 1;
+
+    /// The app is older than the recommended version: the user should
+    /// update, and may decline.
+    public static final int LEVEL_RECOMMENDED = 2;
+
+    /// The app is older than the minimum version: it must be updated before
+    /// it is used.
+    public static final int LEVEL_REQUIRED = 3;
+
+    static final String POLICY_PATH = &quot;/api/v2/app-updates/policy&quot;;
+    private static final String DEFAULT_BASE_URL = &quot;https://cloud.codenameone.com&quot;;
+    private static final String PREF = &quot;cn1AppUpdates.&quot;;
+    private static final int DEFAULT_RECOMMEND_INTERVAL_HOURS = 24;
+
+<span class="fc" id="L124">    private static final ProviderHolder PROVIDER = new ProviderHolder();</span>
+
+    private AppUpdates() {
+    }
+
+    /// The result of `#check(SuccessCallback)`.
+    public static final class UpdateInfo {
+        private final boolean available;
+        private final String storeVersion;
+        private final String storeUrl;
+        private final int level;
+        private final String minimumVersion;
+        private final String recommendedVersion;
+        private final String message;
+        private final int recommendIntervalHours;
+
+        /// Creates a result with no policy: the level is `#LEVEL_AVAILABLE`
+        /// when `available` is true and `#LEVEL_NONE` otherwise.
+        ///
+        /// #### Parameters
+        ///
+        /// - `available`: true when the store has a newer version
+        ///
+        /// - `storeVersion`: the store version, or null when unknown
+        ///
+        /// - `storeUrl`: the store page, or null when unknown
+        public UpdateInfo(boolean available, String storeVersion, String storeUrl) {
+<span class="fc bfc" id="L151" title="All 2 branches covered.">            this(available ? LEVEL_AVAILABLE : LEVEL_NONE, storeVersion, storeUrl, null, null, null,</span>
+                    DEFAULT_RECOMMEND_INTERVAL_HOURS);
+<span class="fc" id="L153">        }</span>
+
+        /// Creates a result with an update level.
+        ///
+        /// #### Parameters
+        ///
+        /// - `level`: one of the `LEVEL_` constants
+        ///
+        /// - `storeVersion`: the newest published version, or null
+        ///
+        /// - `storeUrl`: the store page, or null
+        ///
+        /// - `minimumVersion`: the policy's minimum version, or null
+        ///
+        /// - `recommendedVersion`: the policy's recommended version, or null
+        ///
+        /// - `message`: text to show the user instead of the default, or null
+        ///
+        /// - `recommendIntervalHours`: hours before a declined recommended
+        ///   update is offered again
+        public UpdateInfo(int level, String storeVersion, String storeUrl, String minimumVersion,
+<span class="fc" id="L174">                          String recommendedVersion, String message, int recommendIntervalHours) {</span>
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">            this.level = level &lt; LEVEL_NONE ? LEVEL_NONE : Math.min(level, LEVEL_REQUIRED);</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">            this.available = this.level &gt; LEVEL_NONE;</span>
+<span class="fc" id="L177">            this.storeVersion = storeVersion;</span>
+<span class="fc" id="L178">            this.storeUrl = storeUrl;</span>
+<span class="fc" id="L179">            this.minimumVersion = minimumVersion;</span>
+<span class="fc" id="L180">            this.recommendedVersion = recommendedVersion;</span>
+<span class="fc" id="L181">            this.message = message;</span>
+<span class="fc" id="L182">            this.recommendIntervalHours = recommendIntervalHours;</span>
+<span class="fc" id="L183">        }</span>
+
+        /// True when a newer version is available at any level.
+        ///
+        /// #### Returns
+        ///
+        /// true when an update is available
+        public boolean isUpdateAvailable() {
+<span class="fc" id="L191">            return available;</span>
+        }
+
+        /// How strongly the user should be pushed to update.
+        ///
+        /// #### Returns
+        ///
+        /// one of `#LEVEL_NONE`, `#LEVEL_AVAILABLE`, `#LEVEL_RECOMMENDED`,
+        /// `#LEVEL_REQUIRED`
+        public int getLevel() {
+<span class="fc" id="L201">            return level;</span>
+        }
+
+        /// True when the app must be updated before it is used.
+        ///
+        /// #### Returns
+        ///
+        /// true for `#LEVEL_REQUIRED`
+        public boolean isUpdateRequired() {
+<span class="pc bpc" id="L210" title="1 of 2 branches missed.">            return level == LEVEL_REQUIRED;</span>
+        }
+
+        /// The newest published version.
+        ///
+        /// #### Returns
+        ///
+        /// the version string, or null when unknown
+        public String getStoreVersion() {
+<span class="fc" id="L219">            return storeVersion;</span>
+        }
+
+        /// The store page of the app.
+        ///
+        /// #### Returns
+        ///
+        /// the URL, or null
+        public String getStoreUrl() {
+<span class="fc" id="L228">            return storeUrl;</span>
+        }
+
+        /// The policy's minimum version; older versions must update.
+        ///
+        /// #### Returns
+        ///
+        /// the version, or null when there is no minimum
+        public String getMinimumVersion() {
+<span class="fc" id="L237">            return minimumVersion;</span>
+        }
+
+        /// The policy's recommended version; older versions should update.
+        ///
+        /// #### Returns
+        ///
+        /// the version, or null when there is none
+        public String getRecommendedVersion() {
+<span class="nc" id="L246">            return recommendedVersion;</span>
+        }
+
+        /// Text the policy asks to show the user.
+        ///
+        /// #### Returns
+        ///
+        /// the message, or null for the default text
+        public String getMessage() {
+<span class="nc" id="L255">            return message;</span>
+        }
+
+        /// Hours before a declined recommended update is offered again by
+        /// `#enforce()`.
+        ///
+        /// #### Returns
+        ///
+        /// the interval in hours
+        public int getRecommendIntervalHours() {
+<span class="fc" id="L265">            return recommendIntervalHours;</span>
+        }
+    }
+
+    /// A platform update service. The Android build registers the Google Play
+    /// one and the JavaScript port the one for web applications; applications do
+    /// not normally implement this.
+    public interface Provider {
+        /// Checks for an update and answers on any thread.
+        ///
+        /// #### Parameters
+        ///
+        /// - `callback`: receives the result
+        void check(SuccessCallback&lt;UpdateInfo&gt; callback);
+
+        /// Starts the update flow.
+        ///
+        /// #### Parameters
+        ///
+        /// - `immediate`: true for a blocking update, false to download in
+        ///   the background
+        ///
+        /// #### Returns
+        ///
+        /// true when the flow started
+        boolean startUpdate(boolean immediate);
+    }
+
+    /// Registers the platform provider. Internal: for ports and generated code,
+    /// which inject the platform implementation here; applications do not call it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `provider`: the provider, or null for the store lookup
+    public static void setProvider(Provider provider) {
+<span class="fc" id="L300">        PROVIDER.provider = provider;</span>
+<span class="fc" id="L301">    }</span>
+
+    /// Sets the update policy locally, for an app that keeps it in its own
+    /// configuration (its own server, `com.codename1.cloud.RemoteConfig`)
+    /// rather than in the Codename One cloud. A local policy replaces the
+    /// cloud's and stops the cloud request. Pass two nulls to go back to the
+    /// cloud policy.
+    ///
+    /// #### Parameters
+    ///
+    /// - `minimumVersion`: versions older than this must update, or null
+    ///
+    /// - `recommendedVersion`: versions older than this should update, or null
+    public static void setPolicy(String minimumVersion, String recommendedVersion) {
+<span class="pc bpc" id="L315" title="1 of 4 branches missed.">        PROVIDER.localPolicy = minimumVersion == null &amp;&amp; recommendedVersion == null</span>
+                ? null : new Policy(minimumVersion, recommendedVersion, null, null, null,
+                DEFAULT_RECOMMEND_INTERVAL_HOURS);
+<span class="fc" id="L318">    }</span>
+
+    /// Checks for a newer version and works out the update level. The
+    /// callback is called once, on the EDT. Nothing here fails: when the store
+    /// and the policy service are both unreachable the result uses the last
+    /// policy fetched, or has `#LEVEL_NONE`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `callback`: receives the result
+    public static void check(SuccessCallback&lt;UpdateInfo&gt; callback) {
+<span class="pc bpc" id="L329" title="1 of 2 branches missed.">        if (callback == null) {</span>
+<span class="nc" id="L330">            throw new IllegalArgumentException(&quot;callback is required&quot;);</span>
+        }
+<span class="fc" id="L332">        final SuccessCallback&lt;UpdateInfo&gt; edt = new EdtCallback(callback);</span>
+<span class="fc" id="L333">        final String current = Display.getInstance().getProperty(&quot;AppVersion&quot;, null);</span>
+<span class="fc" id="L334">        Policy local = PROVIDER.localPolicy;</span>
+<span class="fc bfc" id="L335" title="All 2 branches covered.">        if (local != null) {</span>
+<span class="fc" id="L336">            checkStore(new Merge(local, current, edt));</span>
+<span class="fc" id="L337">            return;</span>
+        }
+<span class="fc" id="L339">        String buildKey = Display.getInstance().getProperty(&quot;build_key&quot;, null);</span>
+<span class="fc" id="L340">        String packageName = Display.getInstance().getProperty(&quot;package_name&quot;, null);</span>
+<span class="pc bpc" id="L341" title="3 of 4 branches missed.">        if (isEmpty(buildKey) || isEmpty(packageName)) {</span>
+<span class="fc" id="L342">            checkStore(new Merge(loadCachedPolicy(), current, edt));</span>
+<span class="fc" id="L343">            return;</span>
+        }
+<span class="nc" id="L345">        PolicyRequest r = new PolicyRequest(current, edt);</span>
+<span class="nc" id="L346">        r.setUrl(policyEndpoint());</span>
+<span class="nc" id="L347">        r.setPost(false);</span>
+<span class="nc" id="L348">        r.addArgument(&quot;buildKey&quot;, buildKey);</span>
+<span class="nc" id="L349">        r.addArgument(&quot;packageName&quot;, packageName);</span>
+<span class="nc" id="L350">        r.addArgument(&quot;platform&quot;, platformId());</span>
+<span class="nc" id="L351">        String installer = Display.getInstance().getProperty(&quot;AppInstaller&quot;, null);</span>
+<span class="nc bnc" id="L352" title="All 2 branches missed.">        if (installer != null) {</span>
+<span class="nc" id="L353">            r.addArgument(&quot;installer&quot;, installer);</span>
+        }
+<span class="nc" id="L355">        String store = Display.getInstance().getProperty(&quot;AppStore&quot;, null);</span>
+<span class="nc bnc" id="L356" title="All 2 branches missed.">        if (store != null) {</span>
+<span class="nc" id="L357">            r.addArgument(&quot;store&quot;, store);</span>
+        }
+<span class="nc bnc" id="L359" title="All 2 branches missed.">        if (current != null) {</span>
+<span class="nc" id="L360">            r.addArgument(&quot;version&quot;, current);</span>
+        }
+        // Silent: an app's global network-error listener (the archetype's shows a dialog) must
+        // not fire for a background check. Silent also means a refused connection reaches no
+        // handler of the request, so a timer answers from the cached policy instead; without
+        // it an offline launch would skip a cached required gate.
+<span class="nc" id="L366">        r.setFailSilently(true);</span>
+<span class="nc" id="L367">        r.setTimeout(POLICY_TIMEOUT_MS);</span>
+<span class="nc" id="L368">        final PolicyRequest req = r;</span>
+<span class="nc" id="L369">        CN.setTimeout(POLICY_TIMEOUT_MS + 2000, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L372">                req.finishFromCache();</span>
+<span class="nc" id="L373">            }</span>
+        });
+<span class="nc" id="L375">        NetworkManager.getInstance().addToQueue(r);</span>
+<span class="nc" id="L376">    }</span>
+
+    /// Checks for an update and prompts the user according to its level: a
+    /// dismissible prompt for `#LEVEL_RECOMMENDED`, shown again once the
+    /// policy's interval has passed, and for `#LEVEL_REQUIRED` a prompt with
+    /// no way out but the store, shown again whenever the user comes back
+    /// without updating. Call it from `start()` after showing the first form,
+    /// so it runs on every launch and resume.
+    public static void enforce() {
+<span class="nc" id="L385">        enforce(null);</span>
+<span class="nc" id="L386">    }</span>
+
+    /// Like `#enforce()`, and passes the result on after any prompt was
+    /// handled. For a required update that is the fresh result that let the user
+    /// past the gate. While another call's required prompt holds the gate, this
+    /// call does not prompt again and its callback receives the required result at
+    /// once: it is a decision to wait for, not permission to proceed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `callback`: receives the result, or null
+    public static void enforce(final SuccessCallback&lt;UpdateInfo&gt; callback) {
+<span class="nc" id="L398">        check(new SuccessCallback&lt;UpdateInfo&gt;() {</span>
+            @Override
+            public void onSucess(UpdateInfo info) {
+<span class="nc" id="L401">                UpdateInfo decided = prompt(info);</span>
+<span class="nc bnc" id="L402" title="All 2 branches missed.">                if (callback != null) {</span>
+<span class="nc" id="L403">                    callback.onSucess(decided);</span>
+                }
+<span class="nc" id="L405">            }</span>
+        });
+<span class="nc" id="L407">    }</span>
+
+    /// Shows the prompt the level calls for and answers the result that decided it.
+    static UpdateInfo prompt(UpdateInfo info) {
+<span class="nc bnc" id="L411" title="All 4 branches missed.">        if (info.getLevel() == LEVEL_REQUIRED &amp;&amp; hasNowhereToUpdate(info.getStoreUrl())) {</span>
+            // Every path to a required result passes here, the cached policy an offline launch
+            // adopts included, so this is where a gate with no way out is refused.
+<span class="nc" id="L414">            info = new UpdateInfo(LEVEL_RECOMMENDED, info.getStoreVersion(), info.getStoreUrl(),</span>
+<span class="nc" id="L415">                    info.getMinimumVersion(), info.getRecommendedVersion(), info.getMessage(),</span>
+<span class="nc" id="L416">                    info.getRecommendIntervalHours());</span>
+        }
+<span class="nc bnc" id="L418" title="All 2 branches missed.">        if (info.getLevel() == LEVEL_REQUIRED) {</span>
+<span class="nc bnc" id="L419" title="All 2 branches missed.">            if (PROVIDER.prompting) {</span>
+<span class="nc" id="L420">                return info;</span>
+            }
+<span class="nc" id="L422">            PROVIDER.prompting = true;</span>
+            try {
+<span class="nc bnc" id="L424" title="All 2 branches missed.">                String body = info.getMessage() != null ? info.getMessage()</span>
+<span class="nc" id="L425">                        : text(&quot;cn1.appUpdate.required&quot;, &quot;This version is no longer supported. Please update to continue.&quot;);</span>
+                // Every way out of the dialog leads to the store, and the loop
+                // brings the prompt back when the user returns without updating.
+                // Play and the App Store always have a way to update (the Play flow,
+                // the listing, the lookup's page), so the loop has no exit on purpose;
+                // a store with none was turned into a prompt above.
+<span class="nc bnc" id="L431" title="All 2 branches missed.">                while (PROVIDER.requiredGate) {</span>
+<span class="nc" id="L432">                    Dialog.show(text(&quot;cn1.appUpdate.title&quot;, &quot;Update&quot;), body,</span>
+<span class="nc" id="L433">                            text(&quot;cn1.appUpdate.update&quot;, &quot;Update&quot;), null);</span>
+<span class="nc" id="L434">                    startUpdate(true);</span>
+                    // Ask again before closing the gate on the user once more: the developer
+                    // may have lowered the minimum, removed the policy or lost the plan that
+                    // serves it, and a user already behind the prompt must be let out.
+<span class="nc" id="L438">                    UpdateInfo fresh = recheck();</span>
+<span class="nc bnc" id="L439" title="All 4 branches missed.">                    if (fresh != null &amp;&amp; fresh.getLevel() != LEVEL_REQUIRED) {</span>
+<span class="nc" id="L440">                        return fresh;</span>
+                    }
+<span class="nc" id="L442">                }</span>
+            } finally {
+<span class="nc" id="L444">                PROVIDER.prompting = false;</span>
+            }
+<span class="nc" id="L446">            return info;</span>
+        }
+<span class="nc bnc" id="L448" title="All 2 branches missed.">        if (info.getLevel() == LEVEL_RECOMMENDED) {</span>
+<span class="nc bnc" id="L449" title="All 2 branches missed.">            String key = PREF + &quot;declined.&quot; + (info.getRecommendedVersion() == null ? &quot;&quot; : info.getRecommendedVersion());</span>
+<span class="nc" id="L450">            long declined = Preferences.get(key, 0L);</span>
+<span class="nc" id="L451">            long interval = info.getRecommendIntervalHours() * 3600000L;</span>
+<span class="nc bnc" id="L452" title="All 4 branches missed.">            if (declined &gt; 0 &amp;&amp; System.currentTimeMillis() - declined &lt; interval) {</span>
+<span class="nc" id="L453">                return info;</span>
+            }
+<span class="nc bnc" id="L455" title="All 2 branches missed.">            String body = info.getMessage() != null ? info.getMessage()</span>
+<span class="nc" id="L456">                    : text(&quot;cn1.appUpdate.recommended&quot;, &quot;A new version is available. Update now?&quot;);</span>
+<span class="nc bnc" id="L457" title="All 2 branches missed.">            if (Dialog.show(text(&quot;cn1.appUpdate.title&quot;, &quot;Update&quot;), body,</span>
+<span class="nc" id="L458">                    text(&quot;cn1.appUpdate.update&quot;, &quot;Update&quot;), text(&quot;cn1.appUpdate.later&quot;, &quot;Later&quot;))) {</span>
+<span class="nc" id="L459">                startUpdate(false);</span>
+            } else {
+<span class="nc" id="L461">                Preferences.set(key, System.currentTimeMillis());</span>
+            }
+        }
+<span class="nc" id="L464">        return info;</span>
+    }
+
+    /// Runs a fresh check and blocks (through `invokeAndBlock`) until it answers.
+    /// No answer within the timeout keeps the gate closed: the cached policy
+    /// still says the version is required.
+    /// A fresh result, or null when none arrived in time (the gate then stays closed).
+    private static UpdateInfo recheck() {
+<span class="nc" id="L472">        final AtomicReference&lt;UpdateInfo&gt; level = new AtomicReference&lt;UpdateInfo&gt;();</span>
+<span class="nc" id="L473">        check(new SuccessCallback&lt;UpdateInfo&gt;() {</span>
+            @Override
+            public void onSucess(UpdateInfo info) {
+<span class="nc" id="L476">                level.set(info);</span>
+<span class="nc" id="L477">            }</span>
+        });
+<span class="nc" id="L479">        final long deadline = System.currentTimeMillis() + RECHECK_TIMEOUT_MS;</span>
+        // Events are dropped while waiting: the required dialog has closed, and the form under
+        // it must not take input before the answer decides whether the gate opens again.
+<span class="nc" id="L482">        Display.getInstance().invokeAndBlock(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc bnc" id="L485" title="All 4 branches missed.">                while (level.get() == null &amp;&amp; System.currentTimeMillis() &lt; deadline) {</span>
+<span class="nc" id="L486">                    Util.sleep(100);</span>
+                }
+<span class="nc" id="L488">            }</span>
+        }, true);
+<span class="nc" id="L490">        return level.get();</span>
+    }
+
+    /// How long a policy request may take before the cached policy answers.
+    private static final int POLICY_TIMEOUT_MS = 8000;
+
+    /// Covers both stages end to end: the policy stage is answered (from the cache at worst) by
+    /// its timer, then the store stage gets its own timer of the same length. A shorter wait
+    /// expired while a lowered policy was still waiting on a silent store lookup, and the late
+    /// answer reached nobody, so the gate stayed closed on every retry.
+    private static final long RECHECK_TIMEOUT_MS = 2L * (POLICY_TIMEOUT_MS + 2000) + 2000;
+
+    /// Starts the update: Play's update flow on Android, the switch to a new
+    /// version that is ready in a web application, or the store page otherwise
+    /// (see `#openStore()`). The switch reloads the page, so save the user's work
+    /// first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `immediate`: on Android, true for Play's blocking flow; ignored
+    ///   elsewhere
+    ///
+    /// #### Returns
+    ///
+    /// true when a flow or store page was opened, or the page is about to reload
+    public static boolean startUpdate(boolean immediate) {
+<span class="fc" id="L516">        Provider p = PROVIDER.provider;</span>
+        // The provider is Google Play's update flow; an install from another store updates there.
+<span class="pc bpc" id="L518" title="3 of 6 branches missed.">        if (p != null &amp;&amp; isPlayInstall() &amp;&amp; p.startUpdate(immediate)) {</span>
+<span class="fc" id="L519">            return true;</span>
+        }
+<span class="nc" id="L521">        return openStore();</span>
+    }
+
+    /// Opens the app's page in the store, with no update flow. The page is
+    /// the one the update policy names (the cloud keeps one per store), else the
+    /// one an earlier `#check(SuccessCallback)` found, else on Android the page in
+    /// the store that installed the app, when that store documents one: Google
+    /// Play, Amazon and RuStore. Installs from Huawei, Samsung or ONE store need
+    /// the policy's store page.
+    ///
+    /// #### Returns
+    ///
+    /// true when a store page was opened
+    public static boolean openStore() {
+<span class="nc" id="L535">        String url = getStoreUrl();</span>
+<span class="nc bnc" id="L536" title="All 2 branches missed.">        if (url == null) {</span>
+<span class="nc" id="L537">            return false;</span>
+        }
+<span class="nc" id="L539">        CN.execute(url);</span>
+<span class="nc" id="L540">        return true;</span>
+    }
+
+    /// The store page `#openStore()` opens.
+    ///
+    /// #### Returns
+    ///
+    /// the URL, or null when none is known yet
+    public static String getStoreUrl() {
+<span class="fc" id="L549">        Policy local = PROVIDER.localPolicy;</span>
+<span class="pc bpc" id="L550" title="1 of 4 branches missed.">        if (local != null &amp;&amp; local.storeUrl != null) {</span>
+<span class="nc" id="L551">            return local.storeUrl;</span>
+        }
+<span class="fc" id="L553">        String url = loadCachedPolicy().storeUrl;</span>
+<span class="fc bfc" id="L554" title="All 2 branches covered.">        if (!isEmpty(url)) {</span>
+<span class="fc" id="L555">            return url;</span>
+        }
+<span class="pc bpc" id="L557" title="1 of 2 branches missed.">        if (PROVIDER.storeUrl != null) {</span>
+<span class="nc" id="L558">            return PROVIDER.storeUrl;</span>
+        }
+        // A page a store lookup found on an earlier run: the required gate must still have
+        // somewhere to send the user when this launch is offline.
+<span class="fc" id="L562">        url = Preferences.get(PREF + &quot;storeUrl&quot;, (String) null);</span>
+<span class="pc bpc" id="L563" title="1 of 2 branches missed.">        if (!isEmpty(url)) {</span>
+<span class="fc" id="L564">            return url;</span>
+        }
+<span class="nc" id="L566">        String bundleId = Display.getInstance().getProperty(&quot;package_name&quot;, null);</span>
+<span class="nc bnc" id="L567" title="All 4 branches missed.">        if (!isEmpty(bundleId) &amp;&amp; &quot;and&quot;.equals(CN.getPlatformName())) {</span>
+<span class="nc" id="L568">            return androidStoreUrl(CN.getProperty(&quot;AppStore&quot;, null), bundleId);</span>
+        }
+<span class="nc" id="L570">        return null;</span>
+    }
+
+    /// Drops the store page learned from lookups (memory and preferences); for tests.
+    static void forgetStoreUrl() {
+<span class="fc" id="L575">        PROVIDER.storeUrl = null;</span>
+<span class="fc" id="L576">        Preferences.delete(PREF + &quot;storeUrl&quot;);</span>
+<span class="fc" id="L577">    }</span>
+
+    /// Whether, on Android, Google Play serves this install's updates: Play's own installs, and
+    /// installs no store claims (a sideload or a development install), which read Play's policy.
+    /// True off Android, where the platform's one store and update provider apply.
+    static boolean isPlayInstall() {
+<span class="pc bpc" id="L583" title="1 of 2 branches missed.">        if (!&quot;and&quot;.equals(CN.getPlatformName())) {</span>
+<span class="fc" id="L584">            return true;</span>
+        }
+<span class="nc" id="L586">        String store = CN.getProperty(&quot;AppStore&quot;, null);</span>
+<span class="nc bnc" id="L587" title="All 4 branches missed.">        return store == null || &quot;play&quot;.equals(store);</span>
+    }
+
+    /// No destination for the Update button: no page from the policy, no page a store lookup
+    /// found (now or on an earlier run) and, on Android, no documented page for the installing
+    /// store (Huawei, Samsung, ONE store) and no Play update flow. Holds on every platform: an
+    /// iOS app with a local minimum and a failed lookup has no page either. An Update button that
+    /// opens nothing would lock the app for good, so a required update is asked instead.
+    static boolean hasNowhereToUpdate(String url) {
+<span class="nc bnc" id="L596" title="All 2 branches missed.">        if (!isEmpty(url)) {</span>
+<span class="nc" id="L597">            return false;</span>
+        }
+<span class="nc bnc" id="L599" title="All 6 branches missed.">        if (&quot;and&quot;.equals(CN.getPlatformName()) &amp;&amp; isPlayInstall() &amp;&amp; PROVIDER.provider != null) {</span>
+<span class="nc" id="L600">            return false;</span>
+        }
+<span class="nc" id="L602">        return isEmpty(getStoreUrl());</span>
+    }
+
+    /// The page of `packageName` in the Android store that installed it (the `AppStore`
+    /// property's names), from each store's documented package-name link: Play's listing,
+    /// Amazon's web link, which the Amazon Appstore app claims when installed and a browser opens
+    /// otherwise (a bare `amzn://` link opens nothing without the app), RuStore's catalog page, which opens the RuStore app when it
+    /// is installed. Huawei, Samsung and ONE store document no package-name detail link (ONE
+    /// store's pages use its own product ids), so for them the policy's store page is the only
+    /// one; null, rather than sending their users to Play.
+    static String androidStoreUrl(String store, String packageName) {
+<span class="pc bpc" id="L613" title="1 of 4 branches missed.">        if (store == null || &quot;play&quot;.equals(store)) {</span>
+<span class="fc" id="L614">            return &quot;market://details?id=&quot; + packageName;</span>
+        }
+<span class="fc bfc" id="L616" title="All 2 branches covered.">        if (&quot;amazon&quot;.equals(store)) {</span>
+<span class="fc" id="L617">            return &quot;https://www.amazon.com/gp/mas/dl/android?p=&quot; + packageName;</span>
+        }
+<span class="fc bfc" id="L619" title="All 2 branches covered.">        if (&quot;rustore&quot;.equals(store)) {</span>
+<span class="fc" id="L620">            return &quot;https://www.rustore.ru/catalog/app/&quot; + packageName;</span>
+        }
+<span class="fc" id="L622">        return null;</span>
+    }
+
+    /// Compares two dotted version strings numerically.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: a version such as `1.10.2`
+    ///
+    /// - `b`: another version
+    ///
+    /// #### Returns
+    ///
+    /// a negative number, zero or a positive number as `a` is older, equal or
+    /// newer than `b`
+    public static int compareVersions(String a, String b) {
+<span class="pc bpc" id="L638" title="1 of 2 branches missed.">        String[] pa = Util.split(a == null ? &quot;&quot; : a, &quot;.&quot;);</span>
+<span class="pc bpc" id="L639" title="1 of 2 branches missed.">        String[] pb = Util.split(b == null ? &quot;&quot; : b, &quot;.&quot;);</span>
+<span class="fc" id="L640">        int len = Math.max(pa.length, pb.length);</span>
+<span class="fc bfc" id="L641" title="All 2 branches covered.">        for (int i = 0; i &lt; len; i++) {</span>
+<span class="fc bfc" id="L642" title="All 2 branches covered.">            int va = i &lt; pa.length ? leadingNumber(pa[i]) : 0;</span>
+<span class="fc bfc" id="L643" title="All 2 branches covered.">            int vb = i &lt; pb.length ? leadingNumber(pb[i]) : 0;</span>
+<span class="fc bfc" id="L644" title="All 2 branches covered.">            if (va != vb) {</span>
+<span class="fc bfc" id="L645" title="All 2 branches covered.">                return va &lt; vb ? -1 : 1;</span>
+            }
+        }
+<span class="fc" id="L648">        return 0;</span>
+    }
+
+    /// The level of `current` against a policy and the store. Unknown values
+    /// never raise the level: with no current version nothing is required.
+    static int resolveLevel(String current, String minimum, String recommended, String latest,
+                            boolean storeSaysNewer) {
+<span class="fc bfc" id="L655" title="All 2 branches covered.">        if (isEmpty(current)) {</span>
+<span class="fc bfc" id="L656" title="All 2 branches covered.">            return storeSaysNewer ? LEVEL_AVAILABLE : LEVEL_NONE;</span>
+        }
+<span class="fc bfc" id="L658" title="All 4 branches covered.">        if (!isEmpty(minimum) &amp;&amp; compareVersions(current, minimum) &lt; 0) {</span>
+<span class="fc" id="L659">            return LEVEL_REQUIRED;</span>
+        }
+<span class="fc bfc" id="L661" title="All 4 branches covered.">        if (!isEmpty(recommended) &amp;&amp; compareVersions(current, recommended) &lt; 0) {</span>
+<span class="fc" id="L662">            return LEVEL_RECOMMENDED;</span>
+        }
+<span class="fc bfc" id="L664" title="All 6 branches covered.">        if (storeSaysNewer || (!isEmpty(latest) &amp;&amp; compareVersions(current, latest) &lt; 0)) {</span>
+<span class="fc" id="L665">            return LEVEL_AVAILABLE;</span>
+        }
+<span class="fc" id="L667">        return LEVEL_NONE;</span>
+    }
+
+    /// A store approval is not a release: an App Store build can wait for the developer to
+    /// release it, or roll out in phases. When the store itself reports a live version older
+    /// than the minimum, the user cannot update yet, so the gate becomes a prompt instead of
+    /// locking the app. An unknown store version (offline, no lookup) keeps the gate.
+    static int capToStore(int level, String minimum, String storeVersion) {
+<span class="pc bpc" id="L675" title="1 of 6 branches missed.">        if (level == LEVEL_REQUIRED &amp;&amp; !isEmpty(storeVersion) &amp;&amp; !isEmpty(minimum)</span>
+<span class="fc bfc" id="L676" title="All 2 branches covered.">                &amp;&amp; compareVersions(storeVersion, minimum) &lt; 0) {</span>
+<span class="fc" id="L677">            return LEVEL_RECOMMENDED;</span>
+        }
+<span class="fc" id="L679">        return level;</span>
+    }
+
+    /// Android's counterpart of [#capToStore]. Google Play's publishing API reports a release
+    /// as rolled out while it is still in review, so the cloud cannot know when Play sells a
+    /// version; Play's in-app update answer can. It carries a version code whenever Play
+    /// answered (and none on a failure, or on an install from another store, which Play does not
+    /// serve), so an answer saying no update is available means there is nothing to install:
+    /// a gate becomes a prompt and an announcement nothing.
+    static int capToPlay(int level, UpdateInfo play) {
+<span class="pc bpc" id="L689" title="1 of 6 branches missed.">        if (play == null || play.isUpdateAvailable() || isEmpty(play.getStoreVersion())) {</span>
+<span class="fc" id="L690">            return level;</span>
+        }
+<span class="fc bfc" id="L692" title="All 2 branches covered.">        if (level == LEVEL_REQUIRED) {</span>
+<span class="fc" id="L693">            return LEVEL_RECOMMENDED;</span>
+        }
+<span class="pc bpc" id="L695" title="1 of 2 branches missed.">        return level == LEVEL_AVAILABLE ? LEVEL_NONE : level;</span>
+    }
+
+    private static int leadingNumber(String s) {
+<span class="fc" id="L699">        int v = 0;</span>
+<span class="fc bfc" id="L700" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L701">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L702" title="1 of 4 branches missed.">            if (c &lt; '0' || c &gt; '9') {</span>
+<span class="fc" id="L703">                break;</span>
+            }
+<span class="fc" id="L705">            int d = c - '0';</span>
+<span class="fc bfc" id="L706" title="All 2 branches covered.">            if (v &gt; (MAX_COMPONENT - d) / 10) {</span>
+                // A date-style component (20241219123) would overflow an int and could go
+                // negative. Saturate instead; the server compares with the same cap, so both
+                // sides rank versions alike.
+<span class="fc" id="L710">                return MAX_COMPONENT;</span>
+            }
+<span class="fc" id="L712">            v = v * 10 + d;</span>
+        }
+<span class="fc" id="L714">        return v;</span>
+    }
+
+    /// The largest value a version component counts as: nine digits.
+    static final int MAX_COMPONENT = 999999999;
+
+    private static boolean isEmpty(String s) {
+<span class="fc bfc" id="L721" title="All 4 branches covered.">        return s == null || s.length() == 0;</span>
+    }
+
+    private static String text(String key, String def) {
+<span class="nc" id="L725">        return UIManager.getInstance().localize(key, def);</span>
+    }
+
+    static String platformId() {
+<span class="nc" id="L729">        String p = CN.getPlatformName();</span>
+<span class="nc bnc" id="L730" title="All 2 branches missed.">        if (&quot;and&quot;.equals(p)) {</span>
+<span class="nc" id="L731">            return &quot;android&quot;;</span>
+        }
+<span class="nc bnc" id="L733" title="All 2 branches missed.">        return p == null ? &quot;&quot; : p;</span>
+    }
+
+    private static String policyEndpoint() {
+<span class="nc" id="L737">        String base = Display.getInstance().getProperty(&quot;cloudServerURL&quot;, DEFAULT_BASE_URL);</span>
+<span class="nc bnc" id="L738" title="All 2 branches missed.">        if (isEmpty(base)) {</span>
+<span class="nc" id="L739">            base = DEFAULT_BASE_URL;</span>
+        }
+<span class="nc bnc" id="L741" title="All 2 branches missed.">        if (base.endsWith(&quot;/&quot;)) {</span>
+<span class="nc" id="L742">            base = base.substring(0, base.length() - 1);</span>
+        }
+<span class="nc" id="L744">        return base + POLICY_PATH;</span>
+    }
+
+    static UpdateInfo parseLookup(Map&lt;String, Object&gt; json, String currentVersion) {
+<span class="fc" id="L748">        Object results = json.get(&quot;results&quot;);</span>
+<span class="pc bpc" id="L749" title="1 of 4 branches missed.">        if (!(results instanceof List) || ((List) results).isEmpty()) {</span>
+<span class="fc" id="L750">            return new UpdateInfo(false, null, null);</span>
+        }
+<span class="fc" id="L752">        Object first = ((List) results).get(0);</span>
+<span class="pc bpc" id="L753" title="1 of 2 branches missed.">        if (!(first instanceof Map)) {</span>
+<span class="nc" id="L754">            return new UpdateInfo(false, null, null);</span>
+        }
+<span class="fc" id="L756">        Map m = (Map) first;</span>
+<span class="fc" id="L757">        String version = str(m.get(&quot;version&quot;));</span>
+<span class="fc" id="L758">        String url = str(m.get(&quot;trackViewUrl&quot;));</span>
+<span class="pc bpc" id="L759" title="2 of 4 branches missed.">        boolean newer = version != null &amp;&amp; currentVersion != null</span>
+<span class="fc bfc" id="L760" title="All 2 branches covered.">                &amp;&amp; compareVersions(version, currentVersion) &gt; 0;</span>
+<span class="fc" id="L761">        return new UpdateInfo(newer, version, url);</span>
+    }
+
+    /// Whether a parsed response came from the policy service, which marks
+    /// every answer, the empty one included, with `&quot;v&quot;: 1`.
+    static boolean isPolicyAnswer(Map&lt;String, Object&gt; json) {
+<span class="fc bfc" id="L767" title="All 2 branches covered.">        if (json == null) {</span>
+<span class="fc" id="L768">            return false;</span>
+        }
+<span class="fc" id="L770">        Object v = json.get(&quot;v&quot;);</span>
+<span class="pc bpc" id="L771" title="1 of 4 branches missed.">        return v instanceof Number &amp;&amp; ((Number) v).intValue() == 1;</span>
+    }
+
+    static Policy parsePolicy(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L775">        Object interval = json.get(&quot;recommendIntervalHours&quot;);</span>
+<span class="fc bfc" id="L776" title="All 2 branches covered.">        int hours = interval instanceof Number ? ((Number) interval).intValue() : DEFAULT_RECOMMEND_INTERVAL_HOURS;</span>
+<span class="fc" id="L777">        return new Policy(str(json.get(&quot;minimumVersion&quot;)), str(json.get(&quot;recommendedVersion&quot;)),</span>
+<span class="pc bpc" id="L778" title="1 of 2 branches missed.">                str(json.get(&quot;latestVersion&quot;)), str(json.get(&quot;storeUrl&quot;)), str(json.get(&quot;message&quot;)),</span>
+                hours &gt; 0 ? hours : DEFAULT_RECOMMEND_INTERVAL_HOURS);
+    }
+
+    private static String str(Object o) {
+<span class="fc bfc" id="L783" title="All 2 branches covered.">        if (!(o instanceof String)) {</span>
+<span class="fc" id="L784">            return null;</span>
+        }
+<span class="fc" id="L786">        String s = (String) o;</span>
+<span class="fc bfc" id="L787" title="All 2 branches covered.">        return s.length() == 0 ? null : s;</span>
+    }
+
+    /// Saves the policy as one value, so an interrupted save can never leave a new minimum
+    /// paired with an old store URL: the device enforces it offline, so only a combination
+    /// some policy actually sent may be read back.
+    static void savePolicy(Policy p) {
+<span class="fc" id="L794">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L795">        b.append(p.recommendIntervalHours).append(';');</span>
+<span class="fc" id="L796">        field(b, p.minimumVersion);</span>
+<span class="fc" id="L797">        field(b, p.recommendedVersion);</span>
+<span class="fc" id="L798">        field(b, p.latestVersion);</span>
+<span class="fc" id="L799">        field(b, p.storeUrl);</span>
+<span class="fc" id="L800">        field(b, p.message);</span>
+<span class="fc" id="L801">        Preferences.set(PREF + &quot;policy&quot;, b.toString());</span>
+<span class="fc" id="L802">    }</span>
+
+    /// Length-prefixed, so any text (separators and newlines included) survives; &quot;-&quot; is null.
+    private static void field(StringBuilder b, String v) {
+<span class="fc bfc" id="L806" title="All 2 branches covered.">        if (v == null) {</span>
+<span class="fc" id="L807">            b.append(&quot;-;&quot;);</span>
+        } else {
+<span class="fc" id="L809">            b.append(v.length()).append(':').append(v);</span>
+        }
+<span class="fc" id="L811">    }</span>
+
+    static Policy loadCachedPolicy() {
+<span class="fc" id="L814">        String s = Preferences.get(PREF + &quot;policy&quot;, (String) null);</span>
+<span class="fc" id="L815">        String[] f = new String[5];</span>
+<span class="fc" id="L816">        int hours = DEFAULT_RECOMMEND_INTERVAL_HOURS;</span>
+<span class="fc bfc" id="L817" title="All 2 branches covered.">        if (s != null) {</span>
+<span class="fc" id="L818">            int semi = s.indexOf(';');</span>
+<span class="fc" id="L819">            int pos = semi + 1;</span>
+            try {
+<span class="fc" id="L821">                hours = Integer.parseInt(s.substring(0, semi));</span>
+<span class="fc bfc" id="L822" title="All 2 branches covered.">                for (int i = 0; i &lt; f.length; i++) {</span>
+<span class="fc bfc" id="L823" title="All 2 branches covered.">                    if (s.charAt(pos) == '-') {</span>
+<span class="fc" id="L824">                        pos += 2;</span>
+<span class="fc" id="L825">                        continue;</span>
+                    }
+<span class="fc" id="L827">                    int colon = s.indexOf(':', pos);</span>
+<span class="fc" id="L828">                    int len = Integer.parseInt(s.substring(pos, colon));</span>
+<span class="fc" id="L829">                    f[i] = s.substring(colon + 1, colon + 1 + len);</span>
+<span class="fc" id="L830">                    pos = colon + 1 + len;</span>
+                }
+<span class="nc" id="L832">            } catch (RuntimeException e) {</span>
+                // Unreadable (never written by this code): no cached policy at all, rather than
+                // a part of one.
+<span class="nc" id="L835">                f = new String[5];</span>
+<span class="nc" id="L836">                hours = DEFAULT_RECOMMEND_INTERVAL_HOURS;</span>
+<span class="fc" id="L837">            }</span>
+        }
+<span class="fc" id="L839">        return new Policy(f[0], f[1], f[2], f[3], f[4], hours);</span>
+    }
+
+    private static void checkStore(SuccessCallback&lt;UpdateInfo&gt; target) {
+        // The policy is adopted whether or not the store answers: a lookup or provider that never
+        // calls back (a refused silent connection, a provider stuck offline) answers &quot;unknown&quot;
+        // after a deadline, so a cached gate still closes offline and a lowered one still opens.
+<span class="fc" id="L846">        final AtomicBoolean answered = new AtomicBoolean();</span>
+<span class="fc" id="L847">        final SuccessCallback&lt;UpdateInfo&gt; deliver = target;</span>
+<span class="fc" id="L848">        final SuccessCallback&lt;UpdateInfo&gt; callback = new SuccessCallback&lt;UpdateInfo&gt;() {</span>
+            @Override
+            public void onSucess(UpdateInfo info) {
+<span class="fc bfc" id="L851" title="All 2 branches covered.">                if (answered.compareAndSet(false, true)) {</span>
+<span class="pc bpc" id="L852" title="1 of 2 branches missed.">                    deliver.onSucess(info == null ? new UpdateInfo(false, null, null) : info);</span>
+                }
+<span class="fc" id="L854">            }</span>
+        };
+<span class="fc" id="L856">        CN.setTimeout(POLICY_TIMEOUT_MS + 2000, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L859">                callback.onSucess(null);</span>
+<span class="fc" id="L860">            }</span>
+        });
+<span class="fc" id="L862">        Provider p = PROVIDER.provider;</span>
+<span class="pc bpc" id="L863" title="1 of 2 branches missed.">        if (p != null) {</span>
+<span class="fc" id="L864">            p.check(callback);</span>
+<span class="fc" id="L865">            return;</span>
+        }
+<span class="nc" id="L867">        String bundleId = Display.getInstance().getProperty(&quot;package_name&quot;, null);</span>
+<span class="nc" id="L868">        String current = Display.getInstance().getProperty(&quot;AppVersion&quot;, null);</span>
+<span class="nc bnc" id="L869" title="All 4 branches missed.">        if (isEmpty(bundleId) || &quot;and&quot;.equals(CN.getPlatformName())) {</span>
+            // The lookup service lists App Store apps only; an Android package
+            // name there is at best somebody else's app.
+<span class="nc" id="L872">            callback.onSucess(new UpdateInfo(false, null, null));</span>
+<span class="nc" id="L873">            return;</span>
+        }
+<span class="nc" id="L875">        LookupRequest r = new LookupRequest(current, callback);</span>
+<span class="nc" id="L876">        r.setUrl(&quot;https://itunes.apple.com/lookup&quot;);</span>
+<span class="nc" id="L877">        r.setPost(false);</span>
+<span class="nc" id="L878">        r.addArgument(&quot;bundleId&quot;, bundleId);</span>
+<span class="nc" id="L879">        r.setFailSilently(true);</span>
+<span class="nc" id="L880">        r.setTimeout(POLICY_TIMEOUT_MS);</span>
+<span class="nc" id="L881">        NetworkManager.getInstance().addToQueue(r);</span>
+<span class="nc" id="L882">    }</span>
+
+    /// An update policy: what the cloud answers, or what `setPolicy` set.
+    static final class Policy {
+        final String minimumVersion;
+        final String recommendedVersion;
+        final String latestVersion;
+        final String storeUrl;
+        final String message;
+        final int recommendIntervalHours;
+
+        Policy(String minimumVersion, String recommendedVersion, String latestVersion, String storeUrl,
+<span class="fc" id="L894">                String message, int recommendIntervalHours) {</span>
+<span class="fc" id="L895">            this.minimumVersion = minimumVersion;</span>
+<span class="fc" id="L896">            this.recommendedVersion = recommendedVersion;</span>
+<span class="fc" id="L897">            this.latestVersion = latestVersion;</span>
+<span class="fc" id="L898">            this.storeUrl = storeUrl;</span>
+<span class="fc" id="L899">            this.message = message;</span>
+<span class="fc" id="L900">            this.recommendIntervalHours = recommendIntervalHours;</span>
+<span class="fc" id="L901">        }</span>
+    }
+
+    /// Combines the store's answer with a policy into the final result.
+    static final class Merge implements SuccessCallback&lt;UpdateInfo&gt; {
+        private final Policy policy;
+        private final String current;
+        private final SuccessCallback&lt;UpdateInfo&gt; target;
+
+<span class="fc" id="L910">        Merge(Policy policy, String current, SuccessCallback&lt;UpdateInfo&gt; target) {</span>
+<span class="fc" id="L911">            this.policy = policy;</span>
+<span class="fc" id="L912">            this.current = current;</span>
+<span class="fc" id="L913">            this.target = target;</span>
+<span class="fc" id="L914">        }</span>
+
+        @Override
+        public void onSucess(UpdateInfo store) {
+<span class="pc bpc" id="L918" title="1 of 2 branches missed.">            UpdateInfo s = store == null ? new UpdateInfo(false, null, null) : store;</span>
+<span class="fc bfc" id="L919" title="All 2 branches covered.">            if (s.getStoreUrl() != null) {</span>
+<span class="fc" id="L920">                PROVIDER.storeUrl = s.getStoreUrl();</span>
+<span class="fc" id="L921">                Preferences.set(PREF + &quot;storeUrl&quot;, s.getStoreUrl());</span>
+            }
+<span class="fc" id="L923">            int level = resolveLevel(current, policy.minimumVersion, policy.recommendedVersion,</span>
+<span class="fc" id="L924">                    policy.latestVersion, s.isUpdateAvailable());</span>
+<span class="pc bpc" id="L925" title="1 of 2 branches missed.">            if (!&quot;and&quot;.equals(CN.getPlatformName())) {</span>
+                // Play answers a version code, not the version name a policy is written in, so
+                // the two cannot be compared; Play's immediate flow only offers what this user
+                // can actually install.
+<span class="fc" id="L929">                level = capToStore(level, policy.minimumVersion, s.getStoreVersion());</span>
+                // The cloud records an approval, the store attests availability: when the store
+                // answers and sells nothing newer, there is nothing to offer yet.
+<span class="pc bpc" id="L932" title="3 of 6 branches missed.">                if (level == LEVEL_AVAILABLE &amp;&amp; !isEmpty(s.getStoreVersion()) &amp;&amp; !isEmpty(current)</span>
+<span class="nc bnc" id="L933" title="All 2 branches missed.">                        &amp;&amp; compareVersions(current, s.getStoreVersion()) &gt;= 0) {</span>
+<span class="nc" id="L934">                    level = LEVEL_NONE;</span>
+                }
+            } else {
+                // Play Core answers &quot;not available&quot; for an install another store made too; that
+                // says nothing about the store that install updates from.
+<span class="nc bnc" id="L939" title="All 2 branches missed.">                if (isPlayInstall()) {</span>
+<span class="nc" id="L940">                    level = capToPlay(level, s);</span>
+                }
+            }
+<span class="fc" id="L943">            String version = s.getStoreVersion();</span>
+<span class="pc bpc" id="L944" title="2 of 6 branches missed.">            if (version == null || (policy.latestVersion != null &amp;&amp; compareVersions(policy.latestVersion, version) &gt; 0)) {</span>
+<span class="fc" id="L945">                version = policy.latestVersion;</span>
+            }
+<span class="fc bfc" id="L947" title="All 2 branches covered.">            String url = policy.storeUrl != null ? policy.storeUrl : s.getStoreUrl();</span>
+<span class="pc bpc" id="L948" title="3 of 4 branches missed.">            if (level == LEVEL_REQUIRED &amp;&amp; hasNowhereToUpdate(url)) {</span>
+<span class="nc" id="L949">                level = LEVEL_RECOMMENDED;</span>
+            }
+<span class="fc" id="L951">            target.onSucess(new UpdateInfo(level, version, url, policy.minimumVersion,</span>
+                    policy.recommendedVersion, policy.message, policy.recommendIntervalHours));
+<span class="fc" id="L953">        }</span>
+    }
+
+<span class="fc" id="L956">    private static final class ProviderHolder {</span>
+        private Provider provider;
+        private String storeUrl;
+        private Policy localPolicy;
+        private boolean prompting;
+<span class="fc" id="L961">        private boolean requiredGate = true;</span>
+    }
+
+    private static final class PolicyRequest extends ConnectionRequest {
+        private final String current;
+        private final SuccessCallback&lt;UpdateInfo&gt; callback;
+        private Policy result;
+        /// One answer per check, whichever comes first: the response, an error or the timer.
+<span class="nc" id="L969">        private final AtomicBoolean answered = new AtomicBoolean();</span>
+
+<span class="nc" id="L971">        PolicyRequest(String current, SuccessCallback&lt;UpdateInfo&gt; callback) {</span>
+<span class="nc" id="L972">            this.current = current;</span>
+<span class="nc" id="L973">            this.callback = callback;</span>
+<span class="nc" id="L974">        }</span>
+
+        // Identity: two checks are separate requests, and ConnectionRequest's
+        // value equality would let the queue merge them.
+        @Override
+        public boolean equals(Object o) {
+<span class="nc bnc" id="L980" title="All 2 branches missed.">            return o == this; //NOPMD CompareObjectsWithEquals</span>
+        }
+
+        @Override
+        public int hashCode() {
+<span class="nc" id="L985">            return System.identityHashCode(this);</span>
+        }
+
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+<span class="nc" id="L990">            Map&lt;String, Object&gt; json = new JSONParser().parseJSON(new InputStreamReader(input, &quot;UTF-8&quot;));</span>
+            // Only an answer from the policy service replaces the cache. A captive portal or a
+            // proxy's page also answers 200, and saving what it parsed to would clear a
+            // required gate; without the marker the cached policy stays in force.
+<span class="nc bnc" id="L994" title="All 2 branches missed.">            result = isPolicyAnswer(json) ? parsePolicy(json) : null;</span>
+<span class="nc" id="L995">        }</span>
+
+        @Override
+        protected void postResponse() {
+<span class="nc bnc" id="L999" title="All 2 branches missed.">            if (!answered.compareAndSet(false, true)) {</span>
+<span class="nc" id="L1000">                return;</span>
+            }
+<span class="nc" id="L1002">            Policy p = result;</span>
+<span class="nc bnc" id="L1003" title="All 2 branches missed.">            if (p == null) {</span>
+<span class="nc" id="L1004">                p = loadCachedPolicy();</span>
+            } else {
+<span class="nc" id="L1006">                savePolicy(p);</span>
+            }
+<span class="nc" id="L1008">            checkStore(new Merge(p, current, callback));</span>
+<span class="nc" id="L1009">        }</span>
+
+        void finishFromCache() {
+<span class="nc bnc" id="L1012" title="All 2 branches missed.">            if (answered.compareAndSet(false, true)) {</span>
+<span class="nc" id="L1013">                checkStore(new Merge(loadCachedPolicy(), current, callback));</span>
+            }
+<span class="nc" id="L1015">        }</span>
+
+        @Override
+        protected void handleErrorResponseCode(int code, String message) {
+<span class="nc" id="L1019">            finishFromCache();</span>
+<span class="nc" id="L1020">        }</span>
+
+        @Override
+        protected void handleIOException(IOException err) {
+<span class="nc" id="L1024">            finishFromCache();</span>
+<span class="nc" id="L1025">        }</span>
+    }
+
+    private static final class LookupRequest extends ConnectionRequest {
+        private final String current;
+        private final SuccessCallback&lt;UpdateInfo&gt; callback;
+        private UpdateInfo result;
+<span class="nc" id="L1032">        private final AtomicBoolean answered = new AtomicBoolean();</span>
+
+<span class="nc" id="L1034">        LookupRequest(String current, SuccessCallback&lt;UpdateInfo&gt; callback) {</span>
+<span class="nc" id="L1035">            this.current = current;</span>
+<span class="nc" id="L1036">            this.callback = callback;</span>
+<span class="nc" id="L1037">        }</span>
+
+        // Identity: two transfers of the same URL are separate requests, and
+        // ConnectionRequest's value equality would let the queue merge them.
+        @Override
+        public boolean equals(Object o) {
+<span class="nc bnc" id="L1043" title="All 2 branches missed.">            return o == this; //NOPMD CompareObjectsWithEquals</span>
+        }
+
+        @Override
+        public int hashCode() {
+<span class="nc" id="L1048">            return System.identityHashCode(this);</span>
+        }
+
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+<span class="nc" id="L1053">            Map&lt;String, Object&gt; json = new JSONParser().parseJSON(new InputStreamReader(input, &quot;UTF-8&quot;));</span>
+<span class="nc" id="L1054">            result = parseLookup(json, current);</span>
+<span class="nc" id="L1055">        }</span>
+
+        @Override
+        protected void postResponse() {
+<span class="nc" id="L1059">            deliver(result);</span>
+<span class="nc" id="L1060">        }</span>
+
+        /// Answers once, whichever of the response, an error or the timer comes first.
+        void deliver(UpdateInfo info) {
+<span class="nc bnc" id="L1064" title="All 2 branches missed.">            if (answered.compareAndSet(false, true)) {</span>
+<span class="nc bnc" id="L1065" title="All 2 branches missed.">                callback.onSucess(info == null ? new UpdateInfo(false, null, null) : info);</span>
+            }
+<span class="nc" id="L1067">        }</span>
+
+        @Override
+        protected void handleErrorResponseCode(int code, String message) {
+<span class="nc" id="L1071">            deliver(null);</span>
+<span class="nc" id="L1072">        }</span>
+
+        @Override
+        protected void handleIOException(IOException err) {
+<span class="nc" id="L1076">            deliver(null);</span>
+<span class="nc" id="L1077">        }</span>
+    }
+
+    private static final class EdtCallback implements SuccessCallback&lt;UpdateInfo&gt; {
+        private final SuccessCallback&lt;UpdateInfo&gt; target;
+
+<span class="fc" id="L1083">        EdtCallback(SuccessCallback&lt;UpdateInfo&gt; target) {</span>
+<span class="fc" id="L1084">            this.target = target;</span>
+<span class="fc" id="L1085">        }</span>
+
+        @Override
+        public void onSucess(UpdateInfo value) {
+<span class="fc" id="L1089">            CN.callSerially(new Deliver(target, value));</span>
+<span class="fc" id="L1090">        }</span>
+    }
+
+    private static final class Deliver implements Runnable {
+        private final SuccessCallback&lt;UpdateInfo&gt; target;
+        private final UpdateInfo value;
+
+<span class="fc" id="L1097">        Deliver(SuccessCallback&lt;UpdateInfo&gt; target, UpdateInfo value) {</span>
+<span class="fc" id="L1098">            this.target = target;</span>
+<span class="fc" id="L1099">            this.value = value;</span>
+<span class="fc" id="L1100">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L1104">            target.onSucess(value);</span>
+<span class="fc" id="L1105">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

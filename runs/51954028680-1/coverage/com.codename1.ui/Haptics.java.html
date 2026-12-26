@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Haptics.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui</a> &gt; <span class="el_source">Haptics.java</span></div><h1>Haptics.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui;
+
+/// Typed haptic feedback: impacts, selection ticks and notification
+/// feedback, mapped to the platform's own effects.
+///
+/// On iOS these are the `UIImpactFeedbackGenerator`,
+/// `UISelectionFeedbackGenerator` and `UINotificationFeedbackGenerator`
+/// effects. On Android they are the view's haptic feedback constants. Where
+/// a port has no typed haptics the call falls back to
+/// `Display#vibrate(int)` with a duration that matches the type, and where
+/// the device has no vibrator nothing happens.
+///
+/// Referencing this class makes the Android build declare the `VIBRATE`
+/// permission.
+///
+/// ```java
+/// Button save = new Button(&quot;Save&quot;);
+/// save.addActionListener(e -&gt; Haptics.notification(Haptics.SUCCESS));
+/// ```
+public final class Haptics {
+    /// A light impact, for small elements snapping into place.
+    public static final int LIGHT = 1;
+    /// A medium impact.
+    public static final int MEDIUM = 2;
+    /// A heavy impact, for large elements colliding.
+    public static final int HEAVY = 3;
+    /// A soft, damped impact.
+    public static final int SOFT = 4;
+    /// A rigid, sharp impact.
+    public static final int RIGID = 5;
+    /// A selection change tick, such as a picker moving one row.
+    public static final int SELECTION = 10;
+    /// A task completed successfully.
+    public static final int SUCCESS = 20;
+    /// A task produced a warning.
+    public static final int WARNING = 21;
+    /// A task failed.
+    public static final int ERROR = 22;
+
+    private Haptics() {
+    }
+
+    /// True when the platform plays typed haptics. When false, every method
+    /// here still works and falls back to a short vibration.
+    ///
+    /// #### Returns
+    ///
+    /// true when typed haptics are available
+    public static boolean isSupported() {
+<span class="pc bpc" id="L72" title="2 of 4 branches missed.">        return Display.impl != null &amp;&amp; Display.impl.getFeaturePlatforms().getDeviceServices().isHapticsSupported();</span>
+    }
+
+    /// Plays an impact.
+    ///
+    /// #### Parameters
+    ///
+    /// - `style`: `LIGHT`, `MEDIUM`, `HEAVY`, `SOFT` or `RIGID`
+    public static void impact(int style) {
+<span class="pc bpc" id="L81" title="1 of 4 branches missed.">        if (style &lt; LIGHT || style &gt; RIGID) {</span>
+<span class="fc" id="L82">            throw new IllegalArgumentException(&quot;Not an impact style: &quot; + style);</span>
+        }
+<span class="fc" id="L84">        play(style);</span>
+<span class="fc" id="L85">    }</span>
+
+    /// Plays a selection change tick.
+    public static void selection() {
+<span class="fc" id="L89">        play(SELECTION);</span>
+<span class="fc" id="L90">    }</span>
+
+    /// Plays notification feedback.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: `SUCCESS`, `WARNING` or `ERROR`
+    public static void notification(int type) {
+<span class="pc bpc" id="L98" title="1 of 4 branches missed.">        if (type &lt; SUCCESS || type &gt; ERROR) {</span>
+<span class="fc" id="L99">            throw new IllegalArgumentException(&quot;Not a notification type: &quot; + type);</span>
+        }
+<span class="fc" id="L101">        play(type);</span>
+<span class="fc" id="L102">    }</span>
+
+    /// Plays a vibration pattern. Android plays it as a waveform; iOS plays
+    /// an impact at the start of every &quot;on&quot; segment; elsewhere the first
+    /// &quot;on&quot; segment becomes a plain vibration.
+    ///
+    /// #### Parameters
+    ///
+    /// - `timings`: alternating off and on durations in milliseconds,
+    ///   starting with an off duration, such as `{0, 40, 60, 40}`
+    public static void pattern(long[] timings) {
+<span class="pc bpc" id="L113" title="1 of 4 branches missed.">        if (timings == null || timings.length == 0) {</span>
+<span class="fc" id="L114">            throw new IllegalArgumentException(&quot;timings are required&quot;);</span>
+        }
+<span class="fc bfc" id="L116" title="All 2 branches covered.">        for (int i = 0; i &lt; timings.length; i++) {</span>
+<span class="fc bfc" id="L117" title="All 2 branches covered.">            if (timings[i] &lt; 0) {</span>
+<span class="fc" id="L118">                throw new IllegalArgumentException(&quot;Negative timing at &quot; + i);</span>
+            }
+        }
+<span class="pc bpc" id="L121" title="1 of 2 branches missed.">        if (Display.impl != null) {</span>
+<span class="fc" id="L122">            Display.impl.getFeaturePlatforms().getDeviceServices().hapticPattern(timings);</span>
+        }
+<span class="fc" id="L124">    }</span>
+
+    /// The vibration length, in milliseconds, used for a type when the
+    /// platform has no typed haptics.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: a type constant of this class
+    ///
+    /// #### Returns
+    ///
+    /// the fallback duration in milliseconds
+    public static int fallbackDuration(int type) {
+<span class="pc bpc" id="L137" title="1 of 6 branches missed.">        switch (type) {</span>
+            case LIGHT:
+            case SOFT:
+            case SELECTION:
+<span class="fc" id="L141">                return 10;</span>
+            case HEAVY:
+<span class="fc" id="L143">                return 35;</span>
+            case SUCCESS:
+<span class="fc" id="L145">                return 30;</span>
+            case WARNING:
+<span class="nc" id="L147">                return 50;</span>
+            case ERROR:
+<span class="fc" id="L149">                return 70;</span>
+            default:
+<span class="fc" id="L151">                return 20;</span>
+        }
+    }
+
+    private static void play(int type) {
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">        if (Display.impl == null) {</span>
+<span class="nc" id="L157">            return;</span>
+        }
+<span class="pc bpc" id="L159" title="1 of 2 branches missed.">        if (Display.impl.getFeaturePlatforms().getDeviceServices().isHapticsSupported()) {</span>
+<span class="nc" id="L160">            Display.impl.getFeaturePlatforms().getDeviceServices().hapticFeedback(type);</span>
+        } else {
+<span class="fc" id="L162">            Display.impl.vibrate(fallbackDuration(type));</span>
+        }
+<span class="fc" id="L164">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BlockXml.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">BlockXml.java</span></div><h1>BlockXml.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import com.codename1.impl.xml.XmlOut;
+import com.codename1.impl.xml.XmlScanner;
+import java.io.IOException;
+import java.util.List;
+import java.util.Set;
+
+/// The `.cn1doc` XML of a list of blocks, for formats that hold document text inside their own
+/// files. A slide's text box is a list of blocks, and `.cn1slides` stores it in exactly the
+/// vocabulary `.cn1doc` stores a document body in, so both read and write it the same way.
+///
+/// Not an end-user API: it works on the internal XML reader and writer of the office formats.
+public final class BlockXml {
+    private BlockXml() {
+    }
+
+    /// Writes blocks as `.cn1doc` elements.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the writer, inside an element of the caller's
+    ///
+    /// - `blocks`: the blocks
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when writing fails
+    public static void write(XmlOut x, List&lt;Block&gt; blocks) throws IOException {
+<span class="fc" id="L52">        NativeFormat.blocks(x, blocks);</span>
+<span class="fc" id="L53">    }</span>
+
+    /// Reads the block whose start tag the scanner is on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the scanner, on a start tag
+    ///
+    /// - `out`: receives the block
+    ///
+    /// - `ids`: the ids read so far, shared by everything in one file; a repeated id is an
+    ///   error
+    ///
+    /// #### Returns
+    ///
+    /// false when the element is not a block, and the caller should skip it
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the block is damaged
+    public static boolean read(XmlScanner x, List&lt;Block&gt; out, Set&lt;String&gt; ids) throws IOException {
+<span class="fc" id="L74">        return NativeFormat.block(x, out, ids);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

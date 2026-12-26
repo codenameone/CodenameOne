@@ -1,0 +1,421 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WebAuthnClient.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.io.webauthn</a> &gt; <span class="el_source">WebAuthnClient.java</span></div><h1>WebAuthnClient.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012-2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ *
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation. Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.io.webauthn;
+
+import com.codename1.util.AsyncResource;
+
+/// Modern WebAuthn / passkey client. Wraps the OS public-key credential APIs
+/// (`ASAuthorizationPlatformPublicKeyCredentialProvider` on iOS 16+ and
+/// macOS, `androidx.credentials.CredentialManager` on Android API 28+,
+/// `navigator.credentials` in the browser, `webauthn.dll` on native Windows,
+/// and a test authenticator in the simulator) behind a
+/// portable, JSON-friendly Java surface so you can talk to any relying-party
+/// server -- your own backend, Auth0, Firebase, or one of the WebAuthn server
+/// libraries -- with the same code.
+///
+/// ### When to reach for this class
+///
+/// - Your app talks to *your own* backend and you want to add passkeys for
+///   passwordless sign-in / step-up auth.
+/// - You are wiring up a passkey flow against Auth0 or Firebase that those
+///   providers' OIDC ceremonies don't already give you for free. (When the
+///   user signs into Google / Apple / Microsoft via [com.codename1.io.oidc.OidcClient],
+///   the IdP handles the passkey on its end -- you get the resulting tokens
+///   without ever calling this class.)
+///
+/// ### Typical registration flow
+///
+/// ```java
+/// // 1. Ask your server for the registration challenge JSON.
+/// AsyncResource&lt;String&gt; challenge = httpPost(&quot;/passkey/register/start&quot;, body);
+///
+/// // 2. Hand it to the OS for the actual passkey creation.
+/// PublicKeyCredentialCreationOptions opts =
+///         PublicKeyCredentialCreationOptions.fromJson(challenge.get());
+///
+/// WebAuthnClient.getInstance().create(opts)
+///         .ready(new SuccessCallback&lt;PublicKeyCredential&gt;() {
+///             public void onSucess(PublicKeyCredential cred) {
+///                 // 3. Forward the authenticator response back to the server.
+///                 httpPost(&quot;/passkey/register/verify&quot;, cred.toJson());
+///             }
+///         });
+/// ```
+///
+/// ### Typical sign-in flow
+///
+/// Symmetrical: ask the server for an assertion challenge, hand to
+/// [#get(PublicKeyCredentialRequestOptions)], POST the response back. The
+/// server verifies the signature and returns a session token.
+///
+/// ### Passkeys in autofill
+///
+/// [#getConditional(PublicKeyCredentialRequestOptions)] is the W3C
+/// `mediation: &quot;conditional&quot;` request: no sheet appears, and the platform
+/// lists the user's passkeys beside saved passwords while a field hinted
+/// `AutofillHint.withPasskeys(AutofillHint.USERNAME)` is being edited.
+/// Start it when the sign-in form is shown, cancel the returned resource
+/// when the form is left, and keep a sign-in button that calls [#get] for
+/// devices where [#isConditionalSupported()] is false:
+///
+/// ```java
+/// TextField username = new TextField();
+/// username.setAutofillHint(AutofillHint.withPasskeys(AutofillHint.USERNAME));
+/// if (WebAuthnClient.isConditionalSupported()) {
+///     // The options come from your relying-party server.
+///     PublicKeyCredentialRequestOptions options = PublicKeyCredentialRequestOptions.fromJson(
+///             &quot;{\&quot;challenge\&quot;:\&quot;Y2hhbGxlbmdl\&quot;,\&quot;rpId\&quot;:\&quot;example.com\&quot;}&quot;);
+///     AsyncResource&lt;PublicKeyCredential&gt; pending =
+///             WebAuthnClient.getInstance().getConditional(options);
+///     pending.ready(cred -&gt; Log.p(&quot;Signed in as &quot; + cred.getId()));
+/// }
+/// ```
+///
+/// ### What this class deliberately does NOT do
+///
+/// - **Verify the attestation / assertion.** That is the relying party's
+///   responsibility -- it requires the server-side credential record and a
+///   counter check that only the RP can do safely. Use a server library:
+///   `webauthn4j` (Java), `@simplewebauthn/server` (Node), `webauthn-rs`
+///   (Rust), or your IdP's built-in verifier.
+/// - **Replace OIDC.** Most apps using [com.codename1.io.oidc.OidcClient]
+///   already get passkey-backed sign-in for free (the IdP handles the
+///   passkey ceremony). Use this class when you specifically have your own
+///   relying party.
+///
+public final class WebAuthnClient {
+
+<span class="fc" id="L109">    private static WebAuthnClient INSTANCE = new WebAuthnClient();</span>
+    private static WebAuthnNative provider;
+
+    private WebAuthnClient() {}
+
+    public static WebAuthnClient getInstance() {
+<span class="fc" id="L115">        return INSTANCE;</span>
+    }
+
+    /// `true` when a native, OS-level passkey implementation is available on
+    /// the current platform. When `false`, [#create] and [#get] fail with
+    /// [WebAuthnException#NOT_IMPLEMENTED] so the caller can present a
+    /// fallback UI.
+    public static boolean isSupported() {
+<span class="fc" id="L123">        WebAuthnNative n = getProvider();</span>
+<span class="pc bpc" id="L124" title="1 of 4 branches missed.">        return n != null &amp;&amp; n.isSupported();</span>
+    }
+
+    /// `true` when the platform can offer passkeys in its autofill suggestions,
+    /// so [#getConditional(PublicKeyCredentialRequestOptions)] can be used.
+    ///
+    /// #### Returns
+    ///
+    /// true when conditional requests are supported
+    public static boolean isConditionalSupported() {
+<span class="fc" id="L134">        WebAuthnNative n = getProvider();</span>
+<span class="pc bpc" id="L135" title="2 of 4 branches missed.">        return n instanceof WebAuthnConditionalNative &amp;&amp; n.isSupported()</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">                &amp;&amp; ((WebAuthnConditionalNative) n).isConditionalSupported();</span>
+    }
+
+    /// Registers a port-supplied [WebAuthnNative] implementation. Called at
+    /// app startup by the platform port (`WebAuthnNativeImpl.init()`).
+    /// Cn1lib authors can also call this to plug in a custom implementation
+    /// (e.g. a USB-HID security-key driver). Pass `null` to revert to &quot;no
+    /// platform support&quot;.
+    public static void setProvider(WebAuthnNative p) {
+<span class="fc" id="L145">        synchronized (WebAuthnClient.class) {</span>
+<span class="fc" id="L146">            provider = p;</span>
+<span class="fc" id="L147">        }</span>
+<span class="fc" id="L148">    }</span>
+
+    /// The registered provider, for [RestoreCredentials].
+    static WebAuthnNative provider() {
+<span class="fc" id="L152">        return getProvider();</span>
+    }
+
+    private static WebAuthnNative getProvider() {
+<span class="fc" id="L156">        synchronized (WebAuthnClient.class) {</span>
+<span class="fc" id="L157">            return provider;</span>
+        }
+    }
+
+    /// Drives the W3C `navigator.credentials.create()` ceremony with the
+    /// given options. The returned [AsyncResource] completes with the
+    /// authenticator's [PublicKeyCredential] response, or errors with
+    /// [WebAuthnException] (e.g. [WebAuthnException#NOT_ALLOWED] when the
+    /// user dismisses the OS sheet).
+    ///
+    /// **The work is done off the EDT** -- a background thread blocks on the
+    /// native call. Callers can attach `.ready()` and `.except()` listeners
+    /// without worrying about thread affinity; both fire on the EDT.
+    public AsyncResource&lt;PublicKeyCredential&gt; create(final PublicKeyCredentialCreationOptions options) {
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">        if (options == null) {</span>
+<span class="nc" id="L172">            throw new IllegalArgumentException(&quot;options must not be null&quot;);</span>
+        }
+<span class="fc" id="L174">        final AsyncResource&lt;PublicKeyCredential&gt; out = new AsyncResource&lt;PublicKeyCredential&gt;();</span>
+<span class="fc" id="L175">        final WebAuthnNative p = getProvider();</span>
+<span class="pc bpc" id="L176" title="1 of 4 branches missed.">        if (p == null || !p.isSupported()) {</span>
+<span class="fc" id="L177">            out.error(new WebAuthnException(WebAuthnException.NOT_IMPLEMENTED,</span>
+                    &quot;WebAuthn is not available on this platform&quot;));
+<span class="fc" id="L179">            return out;</span>
+        }
+<span class="fc" id="L181">        cancelPendingConditional();</span>
+<span class="fc" id="L182">        Runnable task = new CreateRunnable(p, options.toJson(), out);</span>
+<span class="fc" id="L183">        new Thread(task, &quot;WebAuthnCreate&quot;).start();</span>
+<span class="fc" id="L184">        return out;</span>
+    }
+
+    /// Drives the W3C `navigator.credentials.get()` ceremony with the given
+    /// options. Symmetrical to [#create(PublicKeyCredentialCreationOptions)].
+    public AsyncResource&lt;PublicKeyCredential&gt; get(final PublicKeyCredentialRequestOptions options) {
+<span class="pc bpc" id="L190" title="1 of 2 branches missed.">        if (options == null) {</span>
+<span class="nc" id="L191">            throw new IllegalArgumentException(&quot;options must not be null&quot;);</span>
+        }
+<span class="fc" id="L193">        final AsyncResource&lt;PublicKeyCredential&gt; out = new AsyncResource&lt;PublicKeyCredential&gt;();</span>
+<span class="fc" id="L194">        final WebAuthnNative p = getProvider();</span>
+<span class="pc bpc" id="L195" title="1 of 4 branches missed.">        if (p == null || !p.isSupported()) {</span>
+<span class="fc" id="L196">            out.error(new WebAuthnException(WebAuthnException.NOT_IMPLEMENTED,</span>
+                    &quot;WebAuthn is not available on this platform&quot;));
+<span class="fc" id="L198">            return out;</span>
+        }
+<span class="fc" id="L200">        cancelPendingConditional();</span>
+<span class="fc" id="L201">        Runnable task = new GetRunnable(p, options.toJson(), out);</span>
+<span class="fc" id="L202">        new Thread(task, &quot;WebAuthnGet&quot;).start();</span>
+<span class="fc" id="L203">        return out;</span>
+    }
+
+    /// Starts a conditional sign-in: the W3C `navigator.credentials.get()`
+    /// with `mediation: &quot;conditional&quot;`. No sheet is shown. While the request
+    /// is pending, editing a field hinted
+    /// `com.codename1.ui.AutofillHint#withPasskeys(String)` lists the
+    /// relying party's passkeys in the platform's suggestions, and choosing
+    /// one completes the returned resource with the assertion.
+    ///
+    /// Cancel the resource when the form is left; that ends the request. Only
+    /// one conditional request is pending at a time, and starting one cancels
+    /// the previous. Fails with [WebAuthnException#NOT_IMPLEMENTED] where
+    /// [#isConditionalSupported()] is false.
+    ///
+    /// #### Parameters
+    ///
+    /// - `options`: the relying party's request options
+    ///
+    /// #### Returns
+    ///
+    /// the pending assertion
+    public AsyncResource&lt;PublicKeyCredential&gt; getConditional(final PublicKeyCredentialRequestOptions options) {
+<span class="pc bpc" id="L226" title="1 of 2 branches missed.">        if (options == null) {</span>
+<span class="nc" id="L227">            throw new IllegalArgumentException(&quot;options must not be null&quot;);</span>
+        }
+<span class="fc" id="L229">        final WebAuthnNative p = getProvider();</span>
+<span class="pc bpc" id="L230" title="1 of 4 branches missed.">        if (!(p instanceof WebAuthnConditionalNative) || !isConditionalSupported()) {</span>
+<span class="fc" id="L231">            AsyncResource&lt;PublicKeyCredential&gt; out = new AsyncResource&lt;PublicKeyCredential&gt;();</span>
+<span class="fc" id="L232">            out.error(new WebAuthnException(WebAuthnException.NOT_IMPLEMENTED,</span>
+                    &quot;Passkeys in autofill are not available on this platform&quot;));
+<span class="fc" id="L234">            return out;</span>
+        }
+<span class="fc" id="L236">        final WebAuthnConditionalNative cp = (WebAuthnConditionalNative) p;</span>
+        ConditionalResource out;
+        ConditionalResource previous;
+<span class="fc" id="L239">        synchronized (WebAuthnClient.class) {</span>
+<span class="fc" id="L240">            out = new ConditionalResource(cp, ++conditionalIds);</span>
+<span class="fc" id="L241">            previous = pendingConditional;</span>
+<span class="fc" id="L242">            pendingConditional = out;</span>
+<span class="fc" id="L243">        }</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        if (previous != null) {</span>
+<span class="fc" id="L245">            previous.cancel(false);</span>
+        }
+<span class="fc" id="L247">        new Thread(new ConditionalRunnable(cp, options.toJson(), out), &quot;WebAuthnConditional&quot;).start();</span>
+<span class="fc" id="L248">        return out;</span>
+    }
+
+    private static ConditionalResource pendingConditional;
+
+    /// The id of the newest conditional request. Ids let a provider tell a cancellation from the
+    /// request that replaced it, and refuse a request whose cancellation arrived first.
+    private static int conditionalIds;
+
+    /// Ends a pending conditional request before a modal ceremony starts. A browser rejects a
+    /// second `navigator.credentials.get()` while one is pending, and Android and iOS keep only
+    /// one authorization in flight, so the modal request would otherwise fail or be ignored.
+    private static void cancelPendingConditional() {
+        ConditionalResource previous;
+<span class="fc" id="L262">        synchronized (WebAuthnClient.class) {</span>
+<span class="fc" id="L263">            previous = pendingConditional;</span>
+<span class="fc" id="L264">            pendingConditional = null;</span>
+<span class="fc" id="L265">        }</span>
+<span class="fc bfc" id="L266" title="All 2 branches covered.">        if (previous != null) {</span>
+<span class="fc" id="L267">            previous.cancel(false);</span>
+        }
+<span class="fc" id="L269">    }</span>
+
+    /// A pending conditional request; cancelling it ends the native request.
+    private static final class ConditionalResource extends AsyncResource&lt;PublicKeyCredential&gt; {
+        private final WebAuthnConditionalNative provider;
+        private final int id;
+
+<span class="fc" id="L276">        ConditionalResource(WebAuthnConditionalNative provider, int id) {</span>
+<span class="fc" id="L277">            this.provider = provider;</span>
+<span class="fc" id="L278">            this.id = id;</span>
+<span class="fc" id="L279">        }</span>
+
+        /// Guards `settled`. A cancel and a result race (the form closes as the user picks a
+        /// passkey); whichever claims the request first wins, so a cancelled request never then
+        /// reports a credential to a sign-in flow that has left. Callbacks run outside it.
+<span class="fc" id="L284">        private final Object monitor = new Object();</span>
+        private boolean settled;
+
+        private boolean claim() {
+<span class="fc" id="L288">            synchronized (monitor) {</span>
+<span class="fc bfc" id="L289" title="All 2 branches covered.">                if (settled) {</span>
+<span class="fc" id="L290">                    return false;</span>
+                }
+<span class="fc" id="L292">                settled = true;</span>
+<span class="fc" id="L293">                return true;</span>
+            }
+        }
+
+        @Override
+        public boolean cancel(boolean mayInterruptIfRunning) {
+<span class="fc bfc" id="L299" title="All 2 branches covered.">            if (!claim()) {</span>
+<span class="fc" id="L300">                return false;</span>
+            }
+<span class="fc" id="L302">            boolean r = super.cancel(mayInterruptIfRunning);</span>
+<span class="fc" id="L303">            provider.cancelConditional(id);</span>
+<span class="fc" id="L304">            return r;</span>
+        }
+
+        void publish(PublicKeyCredential credential) {
+<span class="fc bfc" id="L308" title="All 2 branches covered.">            if (claim()) {</span>
+<span class="fc" id="L309">                complete(credential);</span>
+            }
+<span class="fc" id="L311">        }</span>
+
+        void fail(Throwable t) {
+<span class="nc bnc" id="L314" title="All 2 branches missed.">            if (claim()) {</span>
+<span class="nc" id="L315">                error(t);</span>
+            }
+<span class="nc" id="L317">        }</span>
+    }
+
+    private static final class ConditionalRunnable implements Runnable {
+        private final WebAuthnConditionalNative provider;
+        private final String optionsJson;
+        private final ConditionalResource out;
+
+        ConditionalRunnable(WebAuthnConditionalNative provider, String optionsJson,
+<span class="fc" id="L326">                            ConditionalResource out) {</span>
+<span class="fc" id="L327">            this.provider = provider;</span>
+<span class="fc" id="L328">            this.optionsJson = optionsJson;</span>
+<span class="fc" id="L329">            this.out = out;</span>
+<span class="fc" id="L330">        }</span>
+
+        @Override
+        public void run() {
+            try {
+<span class="fc" id="L335">                String responseJson = provider.getPasskeyConditional(out.id, optionsJson);</span>
+<span class="fc bfc" id="L336" title="All 2 branches covered.">                if (responseJson == null) {</span>
+<span class="fc" id="L337">                    out.cancel(false);</span>
+<span class="fc" id="L338">                    return;</span>
+                }
+<span class="fc" id="L340">                out.publish(PublicKeyCredential.fromJson(responseJson));</span>
+<span class="nc" id="L341">            } catch (WebAuthnException wae) {</span>
+<span class="nc" id="L342">                out.fail(wae);</span>
+<span class="nc" id="L343">            } catch (Throwable t) {</span>
+<span class="nc" id="L344">                out.fail(new WebAuthnException(WebAuthnException.TRANSPORT_ERROR,</span>
+<span class="nc" id="L345">                        &quot;Native conditional passkey get failed: &quot; + t.getMessage(), t));</span>
+            } finally {
+<span class="fc" id="L347">                synchronized (WebAuthnClient.class) {</span>
+<span class="fc bfc" id="L348" title="All 2 branches covered.">                    if (pendingConditional == out) { //NOPMD CompareObjectsWithEquals - identity: only this request clears itself</span>
+<span class="fc" id="L349">                        pendingConditional = null;</span>
+                    }
+<span class="fc" id="L351">                }</span>
+            }
+<span class="fc" id="L353">        }</span>
+    }
+
+    /// Static-nested runnable wrappers (over anonymous inner classes) so
+    /// SpotBugs SIC_INNER_SHOULD_BE_STATIC_ANON stays quiet and so the
+    /// thread doesn't pin a [WebAuthnClient] reference.
+    private static final class CreateRunnable implements Runnable {
+        private final WebAuthnNative provider;
+        private final String optionsJson;
+        private final AsyncResource&lt;PublicKeyCredential&gt; out;
+
+        CreateRunnable(WebAuthnNative provider, String optionsJson,
+<span class="fc" id="L365">                       AsyncResource&lt;PublicKeyCredential&gt; out) {</span>
+<span class="fc" id="L366">            this.provider = provider;</span>
+<span class="fc" id="L367">            this.optionsJson = optionsJson;</span>
+<span class="fc" id="L368">            this.out = out;</span>
+<span class="fc" id="L369">        }</span>
+
+        @Override
+        public void run() {
+            try {
+<span class="fc" id="L374">                String responseJson = provider.createPasskey(optionsJson);</span>
+<span class="pc bpc" id="L375" title="1 of 2 branches missed.">                if (responseJson == null) {</span>
+<span class="nc" id="L376">                    out.error(new WebAuthnException(WebAuthnException.NOT_ALLOWED,</span>
+                            &quot;Passkey registration sheet was dismissed&quot;));
+<span class="nc" id="L378">                    return;</span>
+                }
+<span class="fc" id="L380">                out.complete(PublicKeyCredential.fromJson(responseJson));</span>
+<span class="fc" id="L381">            } catch (WebAuthnException wae) {</span>
+<span class="fc" id="L382">                out.error(wae);</span>
+<span class="nc" id="L383">            } catch (Throwable t) {</span>
+<span class="nc" id="L384">                out.error(new WebAuthnException(WebAuthnException.TRANSPORT_ERROR,</span>
+<span class="nc" id="L385">                        &quot;Native passkey create failed: &quot; + t.getMessage(), t));</span>
+<span class="fc" id="L386">            }</span>
+<span class="fc" id="L387">        }</span>
+    }
+
+    private static final class GetRunnable implements Runnable {
+        private final WebAuthnNative provider;
+        private final String optionsJson;
+        private final AsyncResource&lt;PublicKeyCredential&gt; out;
+
+        GetRunnable(WebAuthnNative provider, String optionsJson,
+<span class="fc" id="L396">                    AsyncResource&lt;PublicKeyCredential&gt; out) {</span>
+<span class="fc" id="L397">            this.provider = provider;</span>
+<span class="fc" id="L398">            this.optionsJson = optionsJson;</span>
+<span class="fc" id="L399">            this.out = out;</span>
+<span class="fc" id="L400">        }</span>
+
+        @Override
+        public void run() {
+            try {
+<span class="fc" id="L405">                String responseJson = provider.getPasskey(optionsJson);</span>
+<span class="fc bfc" id="L406" title="All 2 branches covered.">                if (responseJson == null) {</span>
+<span class="fc" id="L407">                    out.error(new WebAuthnException(WebAuthnException.NOT_ALLOWED,</span>
+                            &quot;Passkey sign-in sheet was dismissed&quot;));
+<span class="fc" id="L409">                    return;</span>
+                }
+<span class="fc" id="L411">                out.complete(PublicKeyCredential.fromJson(responseJson));</span>
+<span class="nc" id="L412">            } catch (WebAuthnException wae) {</span>
+<span class="nc" id="L413">                out.error(wae);</span>
+<span class="nc" id="L414">            } catch (Throwable t) {</span>
+<span class="nc" id="L415">                out.error(new WebAuthnException(WebAuthnException.TRANSPORT_ERROR,</span>
+<span class="nc" id="L416">                        &quot;Native passkey get failed: &quot; + t.getMessage(), t));</span>
+<span class="pc" id="L417">            }</span>
+<span class="fc" id="L418">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

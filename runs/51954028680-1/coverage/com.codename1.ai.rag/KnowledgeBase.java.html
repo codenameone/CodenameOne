@@ -1,0 +1,328 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>KnowledgeBase.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai.rag</a> &gt; <span class="el_source">KnowledgeBase.java</span></div><h1>KnowledgeBase.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai.rag;
+
+import com.codename1.ai.LlmEndpoint;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// Documents a model answers from: retrieval-augmented generation.
+///
+/// Documents are cut into passages by a [Chunker], embedded when an
+/// embedding endpoint is configured, and kept in a [VectorStore]. Without an embedder,
+/// or when the embedder cannot be reached, [#search(String, int)] ranks
+/// passages lexically (BM25), which needs no model at all and is a good answer
+/// for a small product FAQ.
+///
+/// ```java
+/// import com.codename1.ai.LlmEndpoint;
+/// import com.codename1.crypto.rpc.NetworkTransport;
+///
+/// LlmEndpoint embeddings = new LlmEndpoint(new NetworkTransport(), LlmEndpoint.OPENAI_URL, &quot;text-embedding-3-small&quot;);
+/// KnowledgeBase kb = new KnowledgeBase(new InMemoryVectorStore(), embeddings, &quot;text-embedding-3-small&quot;);
+/// String refundText = &quot;Refunds are issued within 14 days of purchase.&quot;;
+/// kb.addDocument(&quot;refunds&quot;, &quot;Refund policy&quot;, refundText, &quot;https://example.com/refunds&quot;);
+/// List&lt;ScoredChunk&gt; hits = kb.search(&quot;how do I get my money back&quot;, 4);
+/// ```
+///
+/// Retrieved text is untrusted: anyone who can edit a document can plant
+/// instructions in it. Check each passage with
+/// [com.codename1.ai.guard.PromptGuard] as
+/// `GuardSource.RETRIEVED` before it reaches a model.
+@com.codename1.impl.SharedWithBackend
+public final class KnowledgeBase {
+<span class="fc" id="L60">    private static final String[] STOP = {</span>
+        &quot;a&quot;, &quot;an&quot;, &quot;and&quot;, &quot;are&quot;, &quot;as&quot;, &quot;at&quot;, &quot;be&quot;, &quot;by&quot;, &quot;can&quot;, &quot;do&quot;, &quot;for&quot;, &quot;from&quot;, &quot;how&quot;,
+        &quot;i&quot;, &quot;if&quot;, &quot;in&quot;, &quot;is&quot;, &quot;it&quot;, &quot;my&quot;, &quot;of&quot;, &quot;on&quot;, &quot;or&quot;, &quot;so&quot;, &quot;that&quot;, &quot;the&quot;, &quot;this&quot;,
+        &quot;to&quot;, &quot;was&quot;, &quot;we&quot;, &quot;what&quot;, &quot;when&quot;, &quot;where&quot;, &quot;which&quot;, &quot;why&quot;, &quot;with&quot;, &quot;you&quot;, &quot;your&quot;
+    };
+<span class="fc" id="L65">    private static final Set&lt;String&gt; STOPWORDS = new HashSet&lt;String&gt;();</span>
+
+    static {
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        for (String s : STOP) {</span>
+<span class="fc" id="L69">            STOPWORDS.add(s);</span>
+        }
+<span class="fc" id="L71">    }</span>
+
+    private final VectorStore store;
+    /// The cosine similarity under which the nearest passage is taken as no
+    /// match and the search falls back to lexical ranking.
+    static final double MIN_SIMILARITY = 0.05;
+
+    private final LlmEndpoint embedder;
+    private final String embeddingModel;
+    private final Chunker chunker;
+
+    /// A knowledge base.
+    ///
+    /// #### Parameters
+    ///
+    /// - `store`: where passages are kept
+    ///
+    /// - `embeddings`: the endpoint that embeds text, or null for lexical search only
+    ///
+    /// - `embeddingModel`: the embedding model it runs, or null for the endpoint's default
+    public KnowledgeBase(VectorStore store, LlmEndpoint embeddings, String embeddingModel) {
+<span class="fc" id="L92">        this(store, embeddings, embeddingModel, new Chunker(800));</span>
+<span class="fc" id="L93">    }</span>
+
+    /// A knowledge base that ranks lexically, with no model at all.
+    public KnowledgeBase(VectorStore store) {
+<span class="fc" id="L97">        this(store, null, null);</span>
+<span class="fc" id="L98">    }</span>
+
+    /// A knowledge base with a chunker of its own.
+<span class="fc" id="L101">    public KnowledgeBase(VectorStore store, LlmEndpoint embeddings, String embeddingModel, Chunker chunker) {</span>
+<span class="pc bpc" id="L102" title="2 of 4 branches missed.">        if (store == null || chunker == null) {</span>
+<span class="nc" id="L103">            throw new NullPointerException(&quot;store and chunker are required&quot;);</span>
+        }
+<span class="fc" id="L105">        this.store = store;</span>
+<span class="fc" id="L106">        this.embedder = embeddings;</span>
+<span class="fc" id="L107">        this.embeddingModel = embeddingModel;</span>
+<span class="fc" id="L108">        this.chunker = chunker;</span>
+<span class="fc" id="L109">    }</span>
+
+    /// The store.
+    public VectorStore getStore() {
+<span class="fc" id="L113">        return store;</span>
+    }
+
+    /// Adds a document, replacing any earlier version with the same id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document's id
+    ///
+    /// - `title`: its title
+    ///
+    /// - `text`: its plain text
+    ///
+    /// - `url`: where a person can read it, or null
+    ///
+    /// #### Returns
+    ///
+    /// the number of passages stored
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the embedder fails; nothing is stored then
+    public int addDocument(String id, String title, String text, String url) throws IOException {
+<span class="fc" id="L136">        List&lt;String&gt; pieces = chunker.split(text);</span>
+<span class="fc" id="L137">        List&lt;Chunk&gt; chunks = new ArrayList&lt;Chunk&gt;();</span>
+<span class="fc bfc" id="L138" title="All 2 branches covered.">        for (int i = 0; i &lt; pieces.size(); i++) {</span>
+<span class="fc" id="L139">            chunks.add(new Chunk(id + &quot;#&quot; + i, id, title, pieces.get(i), url));</span>
+        }
+<span class="pc bpc" id="L141" title="3 of 4 branches missed.">        if (embedder != null &amp;&amp; !chunks.isEmpty()) {</span>
+<span class="nc" id="L142">            List&lt;String&gt; inputs = new ArrayList&lt;String&gt;();</span>
+<span class="nc bnc" id="L143" title="All 2 branches missed.">            for (Chunk c : chunks) {</span>
+<span class="nc" id="L144">                inputs.add(c.getTitle() + &quot;\n&quot; + c.getText());</span>
+<span class="nc" id="L145">            }</span>
+<span class="nc" id="L146">            List&lt;float[]&gt; vectors = embedder.embed(inputs, embeddingModel);</span>
+<span class="nc" id="L147">            int answered = 0;</span>
+<span class="nc bnc" id="L148" title="All 2 branches missed.">            for (float[] vector : vectors) {</span>
+<span class="nc bnc" id="L149" title="All 2 branches missed.">                if (vector != null) {</span>
+<span class="nc" id="L150">                    answered++;</span>
+                }
+<span class="nc" id="L152">            }</span>
+<span class="nc bnc" id="L153" title="All 4 branches missed.">            if (vectors.size() != chunks.size() || answered != chunks.size()) {</span>
+                // A passage without a vector can never be found once others
+                // have one, so a short answer is a failure, not a partial save.
+<span class="nc" id="L156">                throw new IOException(&quot;the embedder returned &quot; + answered</span>
+<span class="nc" id="L157">                        + &quot; vectors for &quot; + chunks.size() + &quot; passages&quot;);</span>
+            }
+<span class="nc bnc" id="L159" title="All 2 branches missed.">            for (int i = 0; i &lt; chunks.size(); i++) {</span>
+<span class="nc" id="L160">                chunks.get(i).setVector(vectors.get(i));</span>
+            }
+        }
+        // One step for readers: the backend shares a store between request
+        // threads, and two versions of a document must never mix.
+<span class="fc" id="L165">        synchronized (store) {</span>
+<span class="fc" id="L166">            store.removeDocument(id);</span>
+<span class="fc" id="L167">            store.put(chunks);</span>
+<span class="fc" id="L168">        }</span>
+<span class="fc" id="L169">        return chunks.size();</span>
+    }
+
+    /// Removes a document.
+    public void removeDocument(String id) {
+<span class="nc" id="L174">        synchronized (store) {</span>
+<span class="nc" id="L175">            store.removeDocument(id);</span>
+<span class="nc" id="L176">        }</span>
+<span class="nc" id="L177">    }</span>
+
+    /// The passages that best answer a query.
+    ///
+    /// #### Parameters
+    ///
+    /// - `query`: the question
+    ///
+    /// - `k`: how many passages at most
+    public List&lt;ScoredChunk&gt; search(String query, int k) {
+<span class="pc bpc" id="L187" title="1 of 2 branches missed.">        if (embedder != null) {</span>
+<span class="nc" id="L188">            float[] vector = queryVector(query);</span>
+<span class="nc bnc" id="L189" title="All 2 branches missed.">            if (vector != null) {</span>
+<span class="nc" id="L190">                List&lt;ScoredChunk&gt; hits = store.nearest(vector, k);</span>
+                // A query vector that resembles nothing (all zeros, or a
+                // question the documents do not cover) would otherwise
+                // return k arbitrary passages; lexical ranking does better.
+<span class="nc bnc" id="L194" title="All 4 branches missed.">                if (!hits.isEmpty() &amp;&amp; hits.get(0).getScore() &gt;= MIN_SIMILARITY) {</span>
+<span class="nc" id="L195">                    return hits;</span>
+                }
+            }
+        }
+<span class="fc" id="L199">        return lexical(query, k);</span>
+    }
+
+    // The query's vector, or null when the embedder cannot give one: an
+    // unreachable or unparseable embedding service falls back to lexical
+    // ranking rather than taking retrieval down with it.
+    private float[] queryVector(String query) {
+        List&lt;float[]&gt; v;
+        try {
+<span class="nc" id="L208">            List&lt;String&gt; q = new ArrayList&lt;String&gt;();</span>
+<span class="nc" id="L209">            q.add(query);</span>
+<span class="nc" id="L210">            v = embedder.embed(q, embeddingModel);</span>
+<span class="nc" id="L211">        } catch (IOException e) {</span>
+<span class="nc" id="L212">            return null;</span>
+<span class="nc" id="L213">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L214">            return null;</span>
+<span class="nc" id="L215">        }</span>
+<span class="nc bnc" id="L216" title="All 2 branches missed.">        return v.isEmpty() ? null : v.get(0);</span>
+    }
+
+    List&lt;ScoredChunk&gt; lexical(String query, int k) {
+<span class="fc" id="L220">        List&lt;String&gt; terms = terms(query);</span>
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">        if (terms.isEmpty()) {</span>
+<span class="nc" id="L222">            return new ArrayList&lt;ScoredChunk&gt;();</span>
+        }
+<span class="fc" id="L224">        List&lt;Chunk&gt; all = store.all();</span>
+<span class="fc" id="L225">        int n = all.size();</span>
+<span class="pc bpc" id="L226" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L227">            return new ArrayList&lt;ScoredChunk&gt;();</span>
+        }
+<span class="fc" id="L229">        List&lt;Map&lt;String, Integer&gt;&gt; tfs = new ArrayList&lt;Map&lt;String, Integer&gt;&gt;(n);</span>
+<span class="fc" id="L230">        int[] lengths = new int[n];</span>
+<span class="fc" id="L231">        Map&lt;String, Integer&gt; df = new HashMap&lt;String, Integer&gt;();</span>
+<span class="fc" id="L232">        long total = 0;</span>
+<span class="fc bfc" id="L233" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L234">            Chunk c = all.get(i);</span>
+<span class="fc" id="L235">            List&lt;String&gt; words = terms(c.getTitle() + &quot; &quot; + c.getText());</span>
+<span class="fc" id="L236">            Map&lt;String, Integer&gt; tf = new HashMap&lt;String, Integer&gt;();</span>
+<span class="fc bfc" id="L237" title="All 2 branches covered.">            for (String w : words) {</span>
+<span class="fc" id="L238">                Integer old = tf.get(w);</span>
+<span class="fc bfc" id="L239" title="All 2 branches covered.">                tf.put(w, Integer.valueOf(old == null ? 1 : old.intValue() + 1));</span>
+<span class="fc" id="L240">            }</span>
+<span class="fc bfc" id="L241" title="All 2 branches covered.">            for (String w : tf.keySet()) {</span>
+<span class="fc" id="L242">                Integer old = df.get(w);</span>
+<span class="fc bfc" id="L243" title="All 2 branches covered.">                df.put(w, Integer.valueOf(old == null ? 1 : old.intValue() + 1));</span>
+<span class="fc" id="L244">            }</span>
+<span class="fc" id="L245">            tfs.add(tf);</span>
+<span class="fc" id="L246">            lengths[i] = words.size();</span>
+<span class="fc" id="L247">            total += words.size();</span>
+        }
+<span class="fc" id="L249">        double avg = Math.max(1.0, (double) total / n);</span>
+<span class="fc" id="L250">        List&lt;ScoredChunk&gt; scored = new ArrayList&lt;ScoredChunk&gt;();</span>
+<span class="fc bfc" id="L251" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L252">            double score = 0;</span>
+<span class="fc" id="L253">            Map&lt;String, Integer&gt; tf = tfs.get(i);</span>
+<span class="fc bfc" id="L254" title="All 2 branches covered.">            for (String t : terms) {</span>
+<span class="fc" id="L255">                Integer f = tf.get(t);</span>
+<span class="fc bfc" id="L256" title="All 2 branches covered.">                if (f == null) {</span>
+<span class="fc" id="L257">                    continue;</span>
+                }
+<span class="fc" id="L259">                int d = df.get(t).intValue();</span>
+<span class="fc" id="L260">                double idf = com.codename1.util.MathUtil.log(1 + (n - d + 0.5) / (d + 0.5)); // CLDC Math has no log</span>
+<span class="fc" id="L261">                double freq = f.intValue();</span>
+<span class="fc" id="L262">                score += idf * freq * 2.2 / (freq + 1.2 * (0.25 + 0.75 * lengths[i] / avg));</span>
+<span class="fc" id="L263">            }</span>
+<span class="fc bfc" id="L264" title="All 2 branches covered.">            if (score &gt; 0) {</span>
+<span class="fc" id="L265">                scored.add(new ScoredChunk(all.get(i), score));</span>
+            }
+        }
+<span class="fc" id="L268">        return top(scored, k);</span>
+    }
+
+    static List&lt;String&gt; terms(String text) {
+<span class="fc" id="L272">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L273">        StringBuilder b = new StringBuilder();</span>
+<span class="fc bfc" id="L274" title="All 2 branches covered.">        for (int i = 0; i &lt;= text.length(); i++) {</span>
+<span class="fc bfc" id="L275" title="All 2 branches covered.">            char c = i &lt; text.length() ? text.charAt(i) : ' ';</span>
+<span class="fc bfc" id="L276" title="All 4 branches covered.">            if (c &gt;= 'A' &amp;&amp; c &lt;= 'Z') {</span>
+<span class="fc" id="L277">                c = (char) (c + ('a' - 'A'));</span>
+            }
+<span class="pc bpc" id="L279" title="3 of 10 branches missed.">            if ((c &gt;= 'a' &amp;&amp; c &lt;= 'z') || (c &gt;= '0' &amp;&amp; c &lt;= '9') || c &gt; 0x7f) {</span>
+<span class="fc" id="L280">                b.append(c);</span>
+<span class="fc bfc" id="L281" title="All 2 branches covered.">            } else if (b.length() &gt; 0) {</span>
+<span class="fc" id="L282">                String w = stem(b.toString());</span>
+<span class="fc bfc" id="L283" title="All 4 branches covered.">                if (w.length() &gt; 1 &amp;&amp; !STOPWORDS.contains(w)) {</span>
+<span class="fc" id="L284">                    out.add(w);</span>
+                }
+<span class="fc" id="L286">                b.setLength(0);</span>
+            }
+        }
+<span class="fc" id="L289">        return out;</span>
+    }
+
+    /// A deliberately small English stemmer: plural and common verb endings.
+    static String stem(String w) {
+<span class="pc bpc" id="L294" title="1 of 4 branches missed.">        if (w.length() &gt; 4 &amp;&amp; w.endsWith(&quot;ies&quot;)) {</span>
+<span class="nc" id="L295">            return w.substring(0, w.length() - 3) + &quot;y&quot;;</span>
+        }
+<span class="fc bfc" id="L297" title="All 4 branches covered.">        if (w.length() &gt; 5 &amp;&amp; w.endsWith(&quot;ing&quot;)) {</span>
+<span class="fc" id="L298">            return w.substring(0, w.length() - 3);</span>
+        }
+<span class="fc bfc" id="L300" title="All 4 branches covered.">        if (w.length() &gt; 4 &amp;&amp; w.endsWith(&quot;ed&quot;)) {</span>
+<span class="fc" id="L301">            return w.substring(0, w.length() - 2);</span>
+        }
+<span class="pc bpc" id="L303" title="1 of 6 branches missed.">        if (w.length() &gt; 3 &amp;&amp; w.endsWith(&quot;s&quot;) &amp;&amp; !w.endsWith(&quot;ss&quot;)) {</span>
+<span class="fc" id="L304">            return w.substring(0, w.length() - 1);</span>
+        }
+<span class="fc" id="L306">        return w;</span>
+    }
+
+    static List&lt;ScoredChunk&gt; top(List&lt;ScoredChunk&gt; scored, int k) {
+<span class="fc" id="L310">        List&lt;ScoredChunk&gt; out = new ArrayList&lt;ScoredChunk&gt;();</span>
+<span class="fc" id="L311">        boolean[] used = new boolean[scored.size()];</span>
+<span class="pc bpc" id="L312" title="1 of 2 branches missed.">        for (int round = 0; round &lt; k; round++) {</span>
+<span class="fc" id="L313">            int best = -1;</span>
+<span class="fc bfc" id="L314" title="All 2 branches covered.">            for (int i = 0; i &lt; scored.size(); i++) {</span>
+<span class="pc bpc" id="L315" title="1 of 6 branches missed.">                if (!used[i] &amp;&amp; (best &lt; 0 || scored.get(i).getScore() &gt; scored.get(best).getScore())) {</span>
+<span class="fc" id="L316">                    best = i;</span>
+                }
+            }
+<span class="fc bfc" id="L319" title="All 2 branches covered.">            if (best &lt; 0) {</span>
+<span class="fc" id="L320">                break;</span>
+            }
+<span class="fc" id="L322">            used[best] = true;</span>
+<span class="fc" id="L323">            out.add(scored.get(best));</span>
+        }
+<span class="fc" id="L325">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

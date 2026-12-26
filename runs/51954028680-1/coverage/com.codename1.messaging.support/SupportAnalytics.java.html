@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SupportAnalytics.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging.support</a> &gt; <span class="el_source">SupportAnalytics.java</span></div><h1>SupportAnalytics.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging.support;
+
+import com.codename1.analytics.Analytics;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/// The support chat's events, sent through [Analytics] to whatever providers
+/// the app registered, under the category `support`. They carry counts and
+/// states only, never a message's text, a name or an address, so they need
+/// no more consent than the app's other analytics, and they are dropped when
+/// that consent is missing.
+///
+/// | Event | Parameters |
+/// |---|---|
+/// | `support_open` | `source`: `launcher` or `form` |
+/// | `support_message` | `channel`: `app` |
+/// | `support_handoff` | none |
+/// | `support_email` | none |
+/// | `support_signed_in` | none |
+/// | `support_rating` | `rating`: 1 to 5 |
+/// | `support_proactive` | `rule`: the rule's id, `action`: `shown` or `opened` |
+final class SupportAnalytics {
+    static final String CATEGORY = &quot;support&quot;;
+
+    private SupportAnalytics() {
+    }
+
+    @SuppressWarnings(&quot;deprecation&quot;)
+    static void event(String name, String key, Object value) {
+<span class="fc" id="L53">        Map&lt;String, Object&gt; p = null;</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        if (key != null) {</span>
+<span class="fc" id="L55">            p = new HashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L56">            p.put(key, value);</span>
+        }
+<span class="fc" id="L58">        Analytics.autoEvent(name, CATEGORY, p);</span>
+<span class="fc" id="L59">    }</span>
+
+    @SuppressWarnings(&quot;deprecation&quot;)
+    static void proactive(String rule, String action) {
+<span class="nc" id="L63">        Map&lt;String, Object&gt; p = new HashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L64">        p.put(&quot;rule&quot;, rule);</span>
+<span class="nc" id="L65">        p.put(&quot;action&quot;, action);</span>
+<span class="nc" id="L66">        Analytics.autoEvent(&quot;support_proactive&quot;, CATEGORY, p);</span>
+<span class="nc" id="L67">    }</span>
+
+    static void opened(String source) {
+<span class="fc" id="L70">        event(&quot;support_open&quot;, &quot;source&quot;, source);</span>
+<span class="fc" id="L71">    }</span>
+
+    static void messageSent() {
+<span class="fc" id="L74">        event(&quot;support_message&quot;, &quot;channel&quot;, &quot;app&quot;);</span>
+<span class="fc" id="L75">    }</span>
+
+    static void handoff() {
+<span class="fc" id="L78">        event(&quot;support_handoff&quot;, null, null);</span>
+<span class="fc" id="L79">    }</span>
+
+    static void emailLeft() {
+<span class="fc" id="L82">        event(&quot;support_email&quot;, null, null);</span>
+<span class="fc" id="L83">    }</span>
+
+    static void signedIn() {
+<span class="nc" id="L86">        event(&quot;support_signed_in&quot;, null, null);</span>
+<span class="nc" id="L87">    }</span>
+
+    static void rated(int stars) {
+<span class="nc" id="L90">        event(&quot;support_rating&quot;, &quot;rating&quot;, Integer.valueOf(stars));</span>
+<span class="nc" id="L91">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

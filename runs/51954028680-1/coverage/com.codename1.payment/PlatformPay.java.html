@@ -1,0 +1,498 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PlatformPay.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment</a> &gt; <span class="el_source">PlatformPay.java</span></div><h1>PlatformPay.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment;
+
+import com.codename1.impl.CodenameOneImplementation;
+import com.codename1.io.JSONParser;
+import com.codename1.ui.CN;
+import com.codename1.util.SuccessCallback;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Apple Pay and Google Pay: shows the platform payment sheet and hands back
+/// the encrypted payment token for the app's payment service provider (PSP).
+///
+/// This class never charges anyone. It returns the token the wallet produced,
+/// and the app sends that token to its server, which passes it to Stripe,
+/// Adyen, Braintree or another PSP. In-app purchases of digital goods go
+/// through `Purchase` instead; the stores do not allow wallet payments for
+/// those.
+///
+/// Referencing this class makes the build add PassKit on iOS and
+/// `play-services-wallet` on Android. On iOS the merchant ids go in the
+/// `ios.applePayMerchantIds` build hint, which writes the
+/// `com.apple.developer.in-app-payments` entitlement; the Android build
+/// installs the Google Pay provider.
+///
+/// ```java
+/// PlatformPay.Request req = new PlatformPay.Request(&quot;Coffee&quot;, &quot;4.50&quot;, &quot;USD&quot;, &quot;US&quot;);
+/// req.setMerchantId(&quot;merchant.com.example.shop&quot;);
+/// req.setGateway(&quot;stripe&quot;, &quot;pk_test_123&quot;);
+/// PlatformPay.requestPayment(req, new SuccessCallback&lt;PlatformPay.Result&gt;() {
+///     public void onSucess(PlatformPay.Result r) {
+///         if (r.getStatus() == PlatformPay.Result.SUCCESS) {
+///             Log.p(&quot;Send to the PSP: &quot; + r.getToken());
+///             // Once the server answers, close the sheet with the outcome:
+///             r.complete(true);
+///         }
+///     }
+/// });
+/// ```
+///
+/// On iOS the Apple Pay sheet stays up, showing progress, until the app calls
+/// `Result#complete(boolean)` with the outcome of the charge. If the app does
+/// not call it within 30 seconds the sheet reports a failure. Google Pay closes
+/// its sheet as soon as it hands over the token, so there `complete` does
+/// nothing.
+public final class PlatformPay {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+<span class="fc" id="L79">        implInstance = impl;</span>
+<span class="fc" id="L80">    }</span>
+
+<span class="fc" id="L82">    private static final ProviderHolder PROVIDER = new ProviderHolder();</span>
+
+    private PlatformPay() {
+    }
+
+    /// The wallet integration of a port that needs a dependency the port jar
+    /// cannot carry. The Android build installs the Google Pay provider; apps
+    /// and tests may install their own.
+    public interface Provider {
+        /// Answers whether the user can pay with the wallet.
+        ///
+        /// #### Parameters
+        ///
+        /// - `googlePayJson`: the Google Pay `IsReadyToPayRequest` JSON
+        ///
+        /// - `test`: true for the wallet's test environment
+        ///
+        /// - `callback`: receives the answer
+        void isReadyToPay(String googlePayJson, boolean test, SuccessCallback&lt;Boolean&gt; callback);
+
+        /// Shows the payment sheet.
+        ///
+        /// #### Parameters
+        ///
+        /// - `googlePayJson`: the Google Pay `PaymentDataRequest` JSON
+        ///
+        /// - `test`: true for the wallet's test environment
+        ///
+        /// - `callback`: receives the encoded result, see `Result#decode(String)`
+        void requestPayment(String googlePayJson, boolean test, SuccessCallback&lt;String&gt; callback);
+    }
+
+    /// Installs the wallet provider, or removes it with null. Internal: for ports
+    /// and generated code, which inject the platform implementation here;
+    /// applications do not call it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `provider`: the provider
+    public static void setProvider(Provider provider) {
+<span class="fc" id="L122">        PROVIDER.provider = provider;</span>
+<span class="fc" id="L123">    }</span>
+
+    /// Answers whether this platform has a wallet integration at all.
+    ///
+    /// #### Returns
+    ///
+    /// true on iOS with PassKit and on Android with the Google Pay provider
+    public static boolean isSupported() {
+<span class="pc bpc" id="L131" title="1 of 2 branches missed.">        if (PROVIDER.provider != null) {</span>
+<span class="fc" id="L132">            return true;</span>
+        }
+<span class="nc" id="L134">        CodenameOneImplementation impl = implInstance;</span>
+<span class="nc bnc" id="L135" title="All 4 branches missed.">        return impl != null &amp;&amp; impl.getFeaturePlatforms().getPay().isPlatformPaySupported();</span>
+    }
+
+    /// Answers whether the user can pay for this request, for example to
+    /// decide whether to show an Apple Pay or Google Pay button.
+    ///
+    /// #### Parameters
+    ///
+    /// - `request`: the payment the button would start
+    ///
+    /// - `callback`: receives the answer on the EDT
+    public static void isReadyToPay(Request request, SuccessCallback&lt;Boolean&gt; callback) {
+<span class="nc bnc" id="L147" title="All 4 branches missed.">        if (request == null || callback == null) {</span>
+<span class="nc" id="L148">            throw new IllegalArgumentException(&quot;request and callback are required&quot;);</span>
+        }
+<span class="nc" id="L150">        SuccessCallback&lt;Boolean&gt; edt = new EdtCallback&lt;Boolean&gt;(callback);</span>
+<span class="nc" id="L151">        Provider p = PROVIDER.provider;</span>
+<span class="nc bnc" id="L152" title="All 2 branches missed.">        if (p != null) {</span>
+<span class="nc" id="L153">            p.isReadyToPay(request.toGoogleReadyJson(), request.test, edt);</span>
+<span class="nc" id="L154">            return;</span>
+        }
+<span class="nc" id="L156">        CodenameOneImplementation impl = implInstance;</span>
+<span class="nc bnc" id="L157" title="All 4 branches missed.">        if (impl == null || !impl.getFeaturePlatforms().getPay().isPlatformPaySupported()) {</span>
+<span class="nc" id="L158">            edt.onSucess(Boolean.FALSE);</span>
+<span class="nc" id="L159">            return;</span>
+        }
+<span class="nc" id="L161">        impl.getFeaturePlatforms().getPay().isPlatformPayReady(request.merchantId, request.joinNetworks(), edt);</span>
+<span class="nc" id="L162">    }</span>
+
+    /// Shows the platform payment sheet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `request`: what to charge
+    ///
+    /// - `callback`: receives the result on the EDT
+    public static void requestPayment(Request request, SuccessCallback&lt;Result&gt; callback) {
+<span class="pc bpc" id="L172" title="2 of 4 branches missed.">        if (request == null || callback == null) {</span>
+<span class="nc" id="L173">            throw new IllegalArgumentException(&quot;request and callback are required&quot;);</span>
+        }
+<span class="fc" id="L175">        Provider p = PROVIDER.provider;</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">        if (p != null) {</span>
+<span class="fc" id="L177">            p.requestPayment(request.toGooglePayJson(), request.test,</span>
+                    new DecodeCallback(new EdtCallback&lt;Result&gt;(callback), false));
+<span class="fc" id="L179">            return;</span>
+        }
+<span class="fc" id="L181">        SuccessCallback&lt;String&gt; decode = new DecodeCallback(new EdtCallback&lt;Result&gt;(callback), true);</span>
+<span class="fc" id="L182">        CodenameOneImplementation impl = implInstance;</span>
+<span class="pc bpc" id="L183" title="2 of 4 branches missed.">        if (impl == null || !impl.getFeaturePlatforms().getPay().isPlatformPaySupported()) {</span>
+<span class="nc" id="L184">            decode.onSucess(&quot;error:Platform payments are not supported here&quot;);</span>
+<span class="nc" id="L185">            return;</span>
+        }
+<span class="fc" id="L187">        impl.getFeaturePlatforms().getPay().requestPlatformPayment(request.merchantId, request.countryCode, request.currencyCode,</span>
+<span class="fc" id="L188">                request.label, request.amount, request.joinNetworks(), decode);</span>
+<span class="fc" id="L189">    }</span>
+
+    /// A single payment: one total, in one currency.
+    public static final class Request {
+        private final String label;
+        private final String amount;
+        private final String currencyCode;
+        private final String countryCode;
+        private String merchantId;
+        private String merchantName;
+        private String gateway;
+        private String gatewayMerchantId;
+<span class="fc" id="L201">        private String[] networks = {&quot;VISA&quot;, &quot;MASTERCARD&quot;, &quot;AMEX&quot;, &quot;DISCOVER&quot;};</span>
+        private boolean test;
+
+        /// Creates a request.
+        ///
+        /// #### Parameters
+        ///
+        /// - `label`: the line the sheet shows next to the total
+        ///
+        /// - `amount`: the total as a decimal string, such as `&quot;4.50&quot;`
+        ///
+        /// - `currencyCode`: the ISO 4217 currency, such as `&quot;USD&quot;`
+        ///
+        /// - `countryCode`: the ISO 3166 country of the merchant, such as `&quot;US&quot;`
+<span class="fc" id="L215">        public Request(String label, String amount, String currencyCode, String countryCode) {</span>
+<span class="fc" id="L216">            this.label = label;</span>
+<span class="fc" id="L217">            this.amount = amount;</span>
+<span class="fc" id="L218">            this.currencyCode = currencyCode;</span>
+<span class="fc" id="L219">            this.countryCode = countryCode;</span>
+<span class="fc" id="L220">        }</span>
+
+        /// Sets the Apple Pay merchant id. It must be granted by the app.s
+        /// `com.apple.developer.in-app-payments` entitlement.
+        ///
+        /// #### Parameters
+        ///
+        /// - `merchantId`: the merchant id, such as `merchant.com.example`
+        public void setMerchantId(String merchantId) {
+<span class="nc" id="L229">            this.merchantId = merchantId;</span>
+<span class="nc" id="L230">        }</span>
+
+        /// Sets the merchant name Google Pay shows.
+        ///
+        /// #### Parameters
+        ///
+        /// - `merchantName`: the name
+        public void setMerchantName(String merchantName) {
+<span class="nc" id="L238">            this.merchantName = merchantName;</span>
+<span class="nc" id="L239">        }</span>
+
+        /// Sets the PSP that will decrypt the Google Pay token.
+        ///
+        /// #### Parameters
+        ///
+        /// - `gateway`: the Google Pay gateway id, such as `stripe`
+        ///
+        /// - `gatewayMerchantId`: the account id at that gateway
+        public void setGateway(String gateway, String gatewayMerchantId) {
+<span class="fc" id="L249">            this.gateway = gateway;</span>
+<span class="fc" id="L250">            this.gatewayMerchantId = gatewayMerchantId;</span>
+<span class="fc" id="L251">        }</span>
+
+        /// Sets the card networks to accept: `VISA`, `MASTERCARD`, `AMEX`,
+        /// `DISCOVER`, `JCB` or `INTERAC`.
+        ///
+        /// #### Parameters
+        ///
+        /// - `networks`: the networks
+        public void setNetworks(String... networks) {
+<span class="fc" id="L260">            this.networks = networks;</span>
+<span class="fc" id="L261">        }</span>
+
+        /// Uses the wallet's test environment (Google Pay only; Apple Pay
+        /// uses a sandbox account instead).
+        ///
+        /// #### Parameters
+        ///
+        /// - `test`: true for test payments
+        public void setTest(boolean test) {
+<span class="nc" id="L270">            this.test = test;</span>
+<span class="nc" id="L271">        }</span>
+
+        String joinNetworks() {
+<span class="fc" id="L274">            StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L275" title="All 2 branches covered.">            for (int i = 0; i &lt; networks.length; i++) {</span>
+<span class="fc bfc" id="L276" title="All 2 branches covered.">                if (i &gt; 0) {</span>
+<span class="fc" id="L277">                    sb.append(',');</span>
+                }
+<span class="fc" id="L279">                sb.append(networks[i]);</span>
+            }
+<span class="fc" id="L281">            return sb.toString();</span>
+        }
+
+        private Map&lt;String, Object&gt; cardMethod(boolean withToken) {
+<span class="fc" id="L285">            List&lt;Object&gt; auth = new ArrayList&lt;Object&gt;();</span>
+<span class="fc" id="L286">            auth.add(&quot;PAN_ONLY&quot;);</span>
+<span class="fc" id="L287">            auth.add(&quot;CRYPTOGRAM_3DS&quot;);</span>
+<span class="fc" id="L288">            List&lt;Object&gt; nets = new ArrayList&lt;Object&gt;();</span>
+<span class="fc bfc" id="L289" title="All 2 branches covered.">            for (String e : networks) {</span>
+<span class="fc" id="L290">                nets.add(e);</span>
+            }
+<span class="fc" id="L292">            Map&lt;String, Object&gt; params = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L293">            params.put(&quot;allowedAuthMethods&quot;, auth);</span>
+<span class="fc" id="L294">            params.put(&quot;allowedCardNetworks&quot;, nets);</span>
+<span class="fc" id="L295">            Map&lt;String, Object&gt; m = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L296">            m.put(&quot;type&quot;, &quot;CARD&quot;);</span>
+<span class="fc" id="L297">            m.put(&quot;parameters&quot;, params);</span>
+<span class="fc bfc" id="L298" title="All 2 branches covered.">            if (withToken) {</span>
+<span class="fc" id="L299">                Map&lt;String, Object&gt; tp = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc bfc" id="L300" title="All 2 branches covered.">                tp.put(&quot;gateway&quot;, gateway == null ? &quot;example&quot; : gateway);</span>
+<span class="fc bfc" id="L301" title="All 2 branches covered.">                tp.put(&quot;gatewayMerchantId&quot;, gatewayMerchantId == null ? &quot;&quot; : gatewayMerchantId);</span>
+<span class="fc" id="L302">                Map&lt;String, Object&gt; spec = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L303">                spec.put(&quot;type&quot;, &quot;PAYMENT_GATEWAY&quot;);</span>
+<span class="fc" id="L304">                spec.put(&quot;parameters&quot;, tp);</span>
+<span class="fc" id="L305">                m.put(&quot;tokenizationSpecification&quot;, spec);</span>
+            }
+<span class="fc" id="L307">            return m;</span>
+        }
+
+        private Map&lt;String, Object&gt; googleRequest(boolean withToken) {
+<span class="fc" id="L311">            List&lt;Object&gt; methods = new ArrayList&lt;Object&gt;();</span>
+<span class="fc" id="L312">            methods.add(cardMethod(withToken));</span>
+<span class="fc" id="L313">            Map&lt;String, Object&gt; m = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L314">            m.put(&quot;apiVersion&quot;, Long.valueOf(2));</span>
+<span class="fc" id="L315">            m.put(&quot;apiVersionMinor&quot;, Long.valueOf(0));</span>
+<span class="fc" id="L316">            m.put(&quot;allowedPaymentMethods&quot;, methods);</span>
+<span class="fc" id="L317">            return m;</span>
+        }
+
+        /// The Google Pay `IsReadyToPayRequest` this request maps to.
+        ///
+        /// #### Returns
+        ///
+        /// the JSON text
+        public String toGoogleReadyJson() {
+<span class="fc" id="L326">            return JSONParser.toJson(googleRequest(false));</span>
+        }
+
+        /// The Google Pay `PaymentDataRequest` this request maps to.
+        ///
+        /// #### Returns
+        ///
+        /// the JSON text
+        public String toGooglePayJson() {
+<span class="fc" id="L335">            Map&lt;String, Object&gt; m = googleRequest(true);</span>
+<span class="fc" id="L336">            Map&lt;String, Object&gt; tx = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L337">            tx.put(&quot;totalPriceStatus&quot;, &quot;FINAL&quot;);</span>
+<span class="pc bpc" id="L338" title="1 of 2 branches missed.">            tx.put(&quot;totalPriceLabel&quot;, label == null ? &quot;&quot; : label);</span>
+<span class="pc bpc" id="L339" title="1 of 2 branches missed.">            tx.put(&quot;totalPrice&quot;, amount == null ? &quot;&quot; : amount);</span>
+<span class="pc bpc" id="L340" title="1 of 2 branches missed.">            tx.put(&quot;currencyCode&quot;, currencyCode == null ? &quot;&quot; : currencyCode);</span>
+<span class="pc bpc" id="L341" title="1 of 2 branches missed.">            tx.put(&quot;countryCode&quot;, countryCode == null ? &quot;&quot; : countryCode);</span>
+<span class="fc" id="L342">            m.put(&quot;transactionInfo&quot;, tx);</span>
+<span class="pc bpc" id="L343" title="1 of 2 branches missed.">            if (merchantName != null) {</span>
+<span class="nc" id="L344">                Map&lt;String, Object&gt; mi = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L345">                mi.put(&quot;merchantName&quot;, merchantName);</span>
+<span class="nc" id="L346">                m.put(&quot;merchantInfo&quot;, mi);</span>
+            }
+<span class="fc" id="L348">            return JSONParser.toJson(m);</span>
+        }
+    }
+
+
+    /// The outcome of `#requestPayment(Request, SuccessCallback)`.
+    public static final class Result {
+        /// The user authorized the payment; `#getToken()` holds the token.
+        public static final int SUCCESS = 0;
+
+        /// The user dismissed the sheet.
+        public static final int CANCELLED = 1;
+
+        /// The wallet failed; `#getError()` says why.
+        public static final int FAILED = 2;
+
+        private final int status;
+        private final String token;
+        private final String error;
+        private boolean throughPort;
+        private boolean completed;
+
+<span class="fc" id="L370">        Result(int status, String token, String error) {</span>
+<span class="fc" id="L371">            this.status = status;</span>
+<span class="fc" id="L372">            this.token = token;</span>
+<span class="fc" id="L373">            this.error = error;</span>
+<span class="fc" id="L374">        }</span>
+
+        /// Reports whether the app's server charged the token, which closes the
+        /// Apple Pay sheet with a success or a failure mark. Call it once, after
+        /// a `SUCCESS` result, when the payment service provider has answered.
+        /// Later calls, and calls on any other result, do nothing. Without a
+        /// call the iOS sheet reports a failure after 30 seconds. Google Pay
+        /// needs no call; it does nothing there.
+        ///
+        /// #### Parameters
+        ///
+        /// - `success`: true when the charge went through
+        public void complete(boolean success) {
+<span class="fc bfc" id="L387" title="All 4 branches covered.">            if (completed || status != SUCCESS) {</span>
+<span class="fc" id="L388">                return;</span>
+            }
+<span class="fc" id="L390">            completed = true;</span>
+<span class="fc bfc" id="L391" title="All 2 branches covered.">            if (throughPort) {</span>
+<span class="fc" id="L392">                CodenameOneImplementation impl = implInstance;</span>
+<span class="pc bpc" id="L393" title="1 of 2 branches missed.">                if (impl != null) {</span>
+<span class="fc" id="L394">                    impl.getFeaturePlatforms().getPay().completePlatformPayment(success);</span>
+                }
+            }
+<span class="fc" id="L397">        }</span>
+
+        /// Decodes the string a port reports: `ok:` followed by the token,
+        /// `cancel`, or `error:` followed by a message.
+        ///
+        /// #### Parameters
+        ///
+        /// - `s`: the encoded result
+        ///
+        /// #### Returns
+        ///
+        /// the result
+        public static Result decode(String s) {
+<span class="pc bpc" id="L410" title="1 of 4 branches missed.">            if (s != null &amp;&amp; s.startsWith(&quot;ok:&quot;)) {</span>
+<span class="fc" id="L411">                return new Result(SUCCESS, s.substring(3), null);</span>
+            }
+<span class="pc bpc" id="L413" title="1 of 4 branches missed.">            if (s != null &amp;&amp; s.startsWith(&quot;cancel&quot;)) {</span>
+<span class="fc" id="L414">                return new Result(CANCELLED, null, null);</span>
+            }
+<span class="pc bpc" id="L416" title="2 of 4 branches missed.">            String msg = s != null &amp;&amp; s.startsWith(&quot;error:&quot;) ? s.substring(6) : s;</span>
+<span class="fc" id="L417">            return new Result(FAILED, null, msg);</span>
+        }
+
+        /// The status: `SUCCESS`, `CANCELLED` or `FAILED`.
+        ///
+        /// #### Returns
+        ///
+        /// the status
+        public int getStatus() {
+<span class="fc" id="L426">            return status;</span>
+        }
+
+        /// The payment token to forward to the PSP: the Apple Pay
+        /// `paymentData` JSON, or the Google Pay `PaymentData` JSON.
+        ///
+        /// #### Returns
+        ///
+        /// the token, or null unless the status is `SUCCESS`
+        public String getToken() {
+<span class="fc" id="L436">            return token;</span>
+        }
+
+        /// The error message of a failed payment.
+        ///
+        /// #### Returns
+        ///
+        /// the message, or null
+        public String getError() {
+<span class="fc" id="L445">            return error;</span>
+        }
+    }
+
+    private static final class ProviderHolder {
+        private Provider provider;
+    }
+
+    private static final class DecodeCallback implements SuccessCallback&lt;String&gt; {
+        private final SuccessCallback&lt;Result&gt; target;
+        private final boolean throughPort;
+
+<span class="fc" id="L457">        DecodeCallback(SuccessCallback&lt;Result&gt; target, boolean throughPort) {</span>
+<span class="fc" id="L458">            this.target = target;</span>
+<span class="fc" id="L459">            this.throughPort = throughPort;</span>
+<span class="fc" id="L460">        }</span>
+
+        @Override
+        public void onSucess(String value) {
+<span class="fc" id="L464">            Result r = Result.decode(value);</span>
+<span class="fc" id="L465">            r.throughPort = throughPort;</span>
+<span class="fc" id="L466">            target.onSucess(r);</span>
+<span class="fc" id="L467">        }</span>
+    }
+
+    private static final class EdtCallback&lt;T&gt; implements SuccessCallback&lt;T&gt; {
+        private final SuccessCallback&lt;T&gt; target;
+
+<span class="fc" id="L473">        EdtCallback(SuccessCallback&lt;T&gt; target) {</span>
+<span class="fc" id="L474">            this.target = target;</span>
+<span class="fc" id="L475">        }</span>
+
+        @Override
+        public void onSucess(T value) {
+<span class="fc" id="L479">            CN.callSerially(new Deliver&lt;T&gt;(target, value));</span>
+<span class="fc" id="L480">        }</span>
+    }
+
+    private static final class Deliver&lt;T&gt; implements Runnable {
+        private final SuccessCallback&lt;T&gt; target;
+        private final T value;
+
+<span class="fc" id="L487">        Deliver(SuccessCallback&lt;T&gt; target, T value) {</span>
+<span class="fc" id="L488">            this.target = target;</span>
+<span class="fc" id="L489">            this.value = value;</span>
+<span class="fc" id="L490">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L494">            target.onSucess(value);</span>
+<span class="fc" id="L495">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

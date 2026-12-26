@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Linkify.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.util</a> &gt; <span class="el_source">Linkify.java</span></div><h1>Linkify.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.util;
+
+import com.codename1.ui.Display;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Finds web addresses, email addresses and phone numbers in plain text.
+///
+/// ```java
+/// String message = &quot;Write to support@example.com or call +1 555 123 4567&quot;;
+/// List&lt;Linkify.Link&gt; links = Linkify.find(message);
+/// for (Linkify.Link l : links) {
+///     Log.p(l.getText() + &quot; -&gt; &quot; + l.getUri());
+/// }
+/// ```
+///
+/// A web address starts with `http://`, `https://` or `www.`, matched in any
+/// case. A bare domain such as `example.com` is not taken for one, so a
+/// sentence that names a file is left alone. Punctuation at the end of a
+/// match, such as the period ending a sentence, is not part of it. A phone
+/// number is 7 to 15 digits, optionally led by `+` and broken by spaces,
+/// dashes, dots or parentheses. `SpanLabel.setAutoLink(true)` makes the
+/// links in a label tappable.
+public final class Linkify {
+    /// Web addresses.
+    public static final int URL = 1;
+    /// Email addresses.
+    public static final int EMAIL = 2;
+    /// Phone numbers.
+    public static final int PHONE = 4;
+    /// Every kind.
+    public static final int ALL = URL | EMAIL | PHONE;
+
+    private Linkify() {
+    }
+
+    /// A link found in a text.
+    public static final class Link {
+        private final int start;
+        private final int end;
+        private final int type;
+        private final String text;
+
+<span class="fc" id="L67">        Link(String source, int start, int end, int type) {</span>
+<span class="fc" id="L68">            this.start = start;</span>
+<span class="fc" id="L69">            this.end = end;</span>
+<span class="fc" id="L70">            this.type = type;</span>
+<span class="fc" id="L71">            this.text = source.substring(start, end);</span>
+<span class="fc" id="L72">        }</span>
+
+        /// Where the link starts in the text.
+        public int getStart() {
+<span class="nc" id="L76">            return start;</span>
+        }
+
+        /// Where the link ends in the text, exclusive.
+        public int getEnd() {
+<span class="nc" id="L81">            return end;</span>
+        }
+
+        /// `URL`, `EMAIL` or `PHONE`.
+        public int getType() {
+<span class="fc" id="L86">            return type;</span>
+        }
+
+        /// The link as written in the text.
+        public String getText() {
+<span class="fc" id="L91">            return text;</span>
+        }
+
+        /// The link as a URI `Display.execute` opens: the address with
+        /// `https://` added when it has no scheme, `mailto:` before an email
+        /// and `tel:` before the digits of a phone number.
+        public String getUri() {
+<span class="fc bfc" id="L98" title="All 2 branches covered.">            if (type == EMAIL) {</span>
+<span class="fc" id="L99">                return &quot;mailto:&quot; + text;</span>
+            }
+<span class="fc bfc" id="L101" title="All 2 branches covered.">            if (type == PHONE) {</span>
+<span class="fc" id="L102">                StringBuilder sb = new StringBuilder(&quot;tel:&quot;);</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">                for (int i = 0; i &lt; text.length(); i++) {</span>
+<span class="fc" id="L104">                    char c = text.charAt(i);</span>
+<span class="pc bpc" id="L105" title="1 of 6 branches missed.">                    if (c == '+' || (c &gt;= '0' &amp;&amp; c &lt;= '9')) {</span>
+<span class="fc" id="L106">                        sb.append(c);</span>
+                    }
+                }
+<span class="fc" id="L109">                return sb.toString();</span>
+            }
+<span class="pc bpc" id="L111" title="1 of 2 branches missed.">            if (text.regionMatches(true, 0, &quot;www.&quot;, 0, 4)) {</span>
+<span class="fc" id="L112">                return &quot;https://&quot; + text;</span>
+            }
+<span class="nc" id="L114">            return text;</span>
+        }
+
+        /// Opens the link with `Display.execute`.
+        public void open() {
+<span class="nc" id="L119">            Display.getInstance().execute(getUri());</span>
+<span class="nc" id="L120">        }</span>
+    }
+
+    /// Finds every kind of link in a text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text to search
+    ///
+    /// #### Returns
+    ///
+    /// the links in the order they appear
+    public static List&lt;Link&gt; find(String text) {
+<span class="fc" id="L133">        return find(text, ALL);</span>
+    }
+
+    /// Finds the links of some kinds in a text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text to search
+    /// - `types`: `URL`, `EMAIL` and `PHONE` or-ed together
+    ///
+    /// #### Returns
+    ///
+    /// the links in the order they appear
+    public static List&lt;Link&gt; find(String text, int types) {
+<span class="fc" id="L147">        List&lt;Link&gt; out = new ArrayList&lt;Link&gt;();</span>
+<span class="pc bpc" id="L148" title="2 of 4 branches missed.">        if (text == null || text.length() == 0) {</span>
+<span class="nc" id="L149">            return out;</span>
+        }
+<span class="fc" id="L151">        int n = text.length();</span>
+<span class="fc" id="L152">        int i = 0;</span>
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        while (i &lt; n) {</span>
+<span class="pc bpc" id="L154" title="1 of 4 branches missed.">            while (i &lt; n &amp;&amp; isSpace(text.charAt(i))) {</span>
+<span class="fc" id="L155">                i++;</span>
+            }
+<span class="fc" id="L157">            int s = i;</span>
+<span class="fc bfc" id="L158" title="All 4 branches covered.">            while (i &lt; n &amp;&amp; !isSpace(text.charAt(i))) {</span>
+<span class="fc" id="L159">                i++;</span>
+            }
+<span class="fc" id="L161">            int e = i;</span>
+<span class="pc bpc" id="L162" title="1 of 4 branches missed.">            while (s &lt; e &amp;&amp; isLeading(text.charAt(s))) {</span>
+<span class="fc" id="L163">                s++;</span>
+            }
+<span class="pc bpc" id="L165" title="1 of 4 branches missed.">            while (e &gt; s &amp;&amp; isTrailing(text.charAt(e - 1))) {</span>
+<span class="fc" id="L166">                e--;</span>
+            }
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">            if (e &lt;= s) {</span>
+<span class="nc" id="L169">                continue;</span>
+            }
+<span class="fc bfc" id="L171" title="All 4 branches covered.">            if ((types &amp; URL) != 0 &amp;&amp; isWebStart(text, s)) {</span>
+<span class="fc" id="L172">                out.add(new Link(text, s, e, URL));</span>
+<span class="fc bfc" id="L173" title="All 4 branches covered.">            } else if ((types &amp; EMAIL) != 0 &amp;&amp; isEmail(text, s, e)) {</span>
+<span class="fc" id="L174">                out.add(new Link(text, s, e, EMAIL));</span>
+            }
+<span class="fc" id="L176">        }</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">        if ((types &amp; PHONE) != 0) {</span>
+<span class="fc" id="L178">            findPhones(text, out);</span>
+        }
+<span class="fc" id="L180">        return out;</span>
+    }
+
+    private static boolean isWebStart(String t, int s) {
+<span class="pc bpc" id="L184" title="1 of 2 branches missed.">        return t.regionMatches(true, s, &quot;http://&quot;, 0, 7)</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">                || t.regionMatches(true, s, &quot;https://&quot;, 0, 8)</span>
+<span class="fc bfc" id="L186" title="All 2 branches covered.">                || t.regionMatches(true, s, &quot;www.&quot;, 0, 4);</span>
+    }
+
+    private static boolean isEmail(String t, int s, int e) {
+<span class="fc" id="L190">        int at = t.indexOf('@', s);</span>
+<span class="pc bpc" id="L191" title="3 of 8 branches missed.">        if (at &lt;= s || at &gt;= e - 3 || t.indexOf('@', at + 1) &gt;= 0 &amp;&amp; t.indexOf('@', at + 1) &lt; e) {</span>
+<span class="fc" id="L192">            return false;</span>
+        }
+<span class="fc bfc" id="L194" title="All 2 branches covered.">        for (int i = s; i &lt; at; i++) {</span>
+<span class="fc" id="L195">            char c = t.charAt(i);</span>
+<span class="pc bpc" id="L196" title="9 of 12 branches missed.">            if (!isAlnum(c) &amp;&amp; c != '.' &amp;&amp; c != '_' &amp;&amp; c != '-' &amp;&amp; c != '+' &amp;&amp; c != '%') {</span>
+<span class="nc" id="L197">                return false;</span>
+            }
+        }
+<span class="fc" id="L200">        boolean dot = false;</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">        for (int i = at + 1; i &lt; e; i++) {</span>
+<span class="fc" id="L202">            char c = t.charAt(i);</span>
+<span class="fc bfc" id="L203" title="All 2 branches covered.">            if (c == '.') {</span>
+<span class="pc bpc" id="L204" title="2 of 4 branches missed.">                if (i == at + 1 || t.charAt(i - 1) == '.') {</span>
+<span class="nc" id="L205">                    return false;</span>
+                }
+<span class="fc" id="L207">                dot = true;</span>
+<span class="pc bpc" id="L208" title="3 of 4 branches missed.">            } else if (!isAlnum(c) &amp;&amp; c != '-') {</span>
+<span class="nc" id="L209">                return false;</span>
+            }
+        }
+<span class="pc bpc" id="L212" title="2 of 4 branches missed.">        return dot &amp;&amp; t.charAt(e - 1) != '.';</span>
+    }
+
+    private static void findPhones(String t, List&lt;Link&gt; out) {
+<span class="fc" id="L216">        int n = t.length();</span>
+<span class="fc" id="L217">        int i = 0;</span>
+<span class="fc bfc" id="L218" title="All 2 branches covered.">        while (i &lt; n) {</span>
+<span class="fc" id="L219">            char c = t.charAt(i);</span>
+<span class="fc bfc" id="L220" title="All 4 branches covered.">            boolean boundary = i == 0 || !isAlnum(t.charAt(i - 1));</span>
+<span class="pc bpc" id="L221" title="1 of 8 branches missed.">            if (!boundary || !(c == '+' || c == '(' || isDigit(c))) {</span>
+<span class="fc" id="L222">                i++;</span>
+<span class="fc" id="L223">                continue;</span>
+            }
+<span class="fc" id="L225">            int s = i;</span>
+<span class="fc" id="L226">            int j = i;</span>
+<span class="fc" id="L227">            int digits = 0;</span>
+<span class="fc" id="L228">            int others = 0;</span>
+<span class="fc bfc" id="L229" title="All 2 branches covered.">            if (c == '+') {</span>
+<span class="fc" id="L230">                j++;</span>
+            }
+<span class="fc bfc" id="L232" title="All 2 branches covered.">            while (j &lt; n) {</span>
+<span class="fc" id="L233">                char d = t.charAt(j);</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">                if (isDigit(d)) {</span>
+<span class="fc" id="L235">                    digits++;</span>
+<span class="fc bfc" id="L236" title="All 8 branches covered.">                } else if (d == ' ' || d == '-' || d == '(' || d == ')') {</span>
+<span class="fc" id="L237">                    others++;</span>
+<span class="fc bfc" id="L238" title="All 2 branches covered.">                } else if (d != '.') {</span>
+                    // Dots are counted once the run is trimmed.
+<span class="fc" id="L240">                    break;</span>
+                }
+<span class="fc" id="L242">                j++;</span>
+<span class="fc" id="L243">            }</span>
+<span class="fc" id="L244">            int e = j;</span>
+<span class="pc bpc" id="L245" title="1 of 4 branches missed.">            while (e &gt; s &amp;&amp; !isDigit(t.charAt(e - 1))) {</span>
+<span class="fc" id="L246">                e--;</span>
+            }
+<span class="pc bpc" id="L248" title="3 of 6 branches missed.">            boolean letterAfter = e &lt; n &amp;&amp; isAlnum(t.charAt(e)) &amp;&amp; e == j;</span>
+            // One dot alone is a decimal number, not a phone number.
+<span class="fc" id="L250">            int innerDots = 0;</span>
+<span class="fc bfc" id="L251" title="All 2 branches covered.">            for (int k = s; k &lt; e; k++) {</span>
+<span class="fc bfc" id="L252" title="All 2 branches covered.">                if (t.charAt(k) == '.') {</span>
+<span class="fc" id="L253">                    innerDots++;</span>
+                }
+            }
+<span class="pc bpc" id="L256" title="1 of 4 branches missed.">            boolean decimal = innerDots == 1 &amp;&amp; others == 0;</span>
+            // Three dots or more is an IP address or a version; two stay legal for
+            // the 555.123.4567 style. A colon right after the run means a time
+            // (&quot;2026-12-02 10:30&quot; runs to &quot;10&quot;), and an ISO date is never a number.
+<span class="fc bfc" id="L260" title="All 6 branches covered.">            boolean notPhone = innerDots &gt;= 3 || (e &lt; n &amp;&amp; t.charAt(e) == ':')</span>
+<span class="pc bpc" id="L261" title="1 of 2 branches missed.">                    || hasIsoDate(t, s, e);</span>
+<span class="pc bpc" id="L262" title="2 of 10 branches missed.">            if (digits &gt;= 7 &amp;&amp; digits &lt;= 15 &amp;&amp; !letterAfter &amp;&amp; !decimal &amp;&amp; !notPhone</span>
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">                    &amp;&amp; !overlaps(out, s, e)) {</span>
+<span class="pc bpc" id="L264" title="3 of 4 branches missed.">                if (t.charAt(s) == '(' &amp;&amp; t.indexOf(')', s) &lt; 0) {</span>
+<span class="nc" id="L265">                    s++;</span>
+                }
+<span class="fc" id="L267">                insert(out, new Link(t, s, e, PHONE));</span>
+            }
+<span class="fc" id="L269">            i = Math.max(j, i + 1);</span>
+<span class="fc" id="L270">        }</span>
+<span class="fc" id="L271">    }</span>
+
+    // dddd-dd-dd (or with slashes) anywhere in [s, e)
+    private static boolean hasIsoDate(String t, int s, int e) {
+<span class="fc bfc" id="L275" title="All 2 branches covered.">        for (int k = s; k + 10 &lt;= e; k++) {</span>
+<span class="fc" id="L276">            char sep = t.charAt(k + 4);</span>
+<span class="pc bpc" id="L277" title="4 of 6 branches missed.">            if ((sep == '-' || sep == '/') &amp;&amp; t.charAt(k + 7) == sep</span>
+<span class="nc bnc" id="L278" title="All 4 branches missed.">                    &amp;&amp; isDigit(t.charAt(k)) &amp;&amp; isDigit(t.charAt(k + 1))</span>
+<span class="nc bnc" id="L279" title="All 4 branches missed.">                    &amp;&amp; isDigit(t.charAt(k + 2)) &amp;&amp; isDigit(t.charAt(k + 3))</span>
+<span class="nc bnc" id="L280" title="All 4 branches missed.">                    &amp;&amp; isDigit(t.charAt(k + 5)) &amp;&amp; isDigit(t.charAt(k + 6))</span>
+<span class="nc bnc" id="L281" title="All 4 branches missed.">                    &amp;&amp; isDigit(t.charAt(k + 8)) &amp;&amp; isDigit(t.charAt(k + 9))) {</span>
+<span class="nc" id="L282">                return true;</span>
+            }
+        }
+<span class="fc" id="L285">        return false;</span>
+    }
+
+    private static boolean overlaps(List&lt;Link&gt; links, int s, int e) {
+<span class="fc bfc" id="L289" title="All 2 branches covered.">        for (Link l : links) {</span>
+<span class="pc bpc" id="L290" title="1 of 4 branches missed.">            if (s &lt; l.end &amp;&amp; e &gt; l.start) {</span>
+<span class="nc" id="L291">                return true;</span>
+            }
+<span class="fc" id="L293">        }</span>
+<span class="fc" id="L294">        return false;</span>
+    }
+
+    private static void insert(List&lt;Link&gt; links, Link l) {
+<span class="fc" id="L298">        int i = 0;</span>
+<span class="fc bfc" id="L299" title="All 4 branches covered.">        while (i &lt; links.size() &amp;&amp; links.get(i).start &lt; l.start) {</span>
+<span class="fc" id="L300">            i++;</span>
+        }
+<span class="fc" id="L302">        links.add(i, l);</span>
+<span class="fc" id="L303">    }</span>
+
+    private static boolean isSpace(char c) {
+<span class="pc bpc" id="L306" title="3 of 8 branches missed.">        return c == ' ' || c == '\n' || c == '\t' || c == '\r';</span>
+    }
+
+    private static boolean isLeading(char c) {
+<span class="pc bpc" id="L310" title="4 of 10 branches missed.">        return c == '(' || c == '&lt;' || c == '&quot;' || c == '\'' || c == '[';</span>
+    }
+
+    private static boolean isTrailing(char c) {
+<span class="pc bpc" id="L314" title="7 of 22 branches missed.">        return c == '.' || c == ',' || c == ';' || c == ':' || c == '!' || c == '?'</span>
+                || c == ')' || c == '&gt;' || c == '&quot;' || c == '\'' || c == ']';
+    }
+
+    private static boolean isDigit(char c) {
+<span class="fc bfc" id="L319" title="All 4 branches covered.">        return c &gt;= '0' &amp;&amp; c &lt;= '9';</span>
+    }
+
+    private static boolean isAlnum(char c) {
+<span class="pc bpc" id="L323" title="2 of 10 branches missed.">        return isDigit(c) || (c &gt;= 'a' &amp;&amp; c &lt;= 'z') || (c &gt;= 'A' &amp;&amp; c &lt;= 'Z');</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

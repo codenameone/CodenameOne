@@ -1,0 +1,774 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StepFlow.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">StepFlow.java</span></div><h1>StepFlow.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.Button;
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Font;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Label;
+import com.codename1.ui.animations.CommonTransitions;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.GridLayout;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.util.EventDispatcher;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A multi-step flow: a checkout, a sign-up or a setup wizard. Each step has a
+/// title, an optional subtitle and a body; a row of numbered markers shows
+/// where the user is, and Back and Continue buttons move between the steps.
+/// It is Flutter's `Stepper`, Material's stepper and the MUI `Stepper`.
+///
+/// ```java
+/// TextField address = new TextField(&quot;&quot;, &quot;Address&quot;);
+/// StepFlow flow = new StepFlow()
+///         .addStep(&quot;Shipping&quot;, &quot;Where it goes&quot;, address)
+///         .addStep(&quot;Payment&quot;, null, new Label(&quot;Card on file&quot;))
+///         .addStep(&quot;Review&quot;, null, new Label(&quot;Everything looks right&quot;));
+/// flow.setStepValidator((f, step) -&gt; step != 0 || address.getText().length() &gt; 0);
+/// flow.addFinishListener(e -&gt; Log.p(&quot;Order placed&quot;));
+/// Form form = new Form(&quot;Checkout&quot;, new BorderLayout());
+/// form.add(BorderLayout.CENTER, flow);
+/// form.show();
+/// ```
+///
+/// Steps before the current one are done and show a check, the current one is
+/// filled and later ones are faded. `#setError(int, boolean)` marks a step as
+/// failed and `#setStepEnabled(int, boolean)` skips it. A validator runs before
+/// the user leaves a step forwards; when it refuses, the step is marked as an
+/// error and the flow stays where it is. Going back never validates.
+///
+/// By default the markers run across the top and the body of the current step
+/// fills the space below them. `new StepFlow(true)` lays the steps out in a
+/// column instead, with the current step's body and buttons opening under its
+/// title, the layout Flutter calls a vertical stepper.
+///
+/// For a read-only progress display with no bodies (order tracking, a
+/// delivery status) use `ActivityTimeline`. The numeric `Stepper` control is
+/// unrelated.
+///
+/// UIIDs: `StepFlow` for the whole component, `StepFlowHeader` for the row of
+/// markers, `StepFlowTitle` and `StepFlowSubtitle` for a step's texts,
+/// `StepFlowContent` for the body, `StepFlowNavigation` for the button bar,
+/// `StepFlowBackButton` and `StepFlowNextButton` for its buttons. The marker
+/// colours follow the theme's `Slider` colours unless `StepFlowMarker` is
+/// styled; `StepFlowMarkerError` sets the error colour.
+public class StepFlow extends Container {
+    /// The step's position relative to the current one decides how it is
+    /// drawn: before it is done.
+    public static final int DONE = 0;
+    /// The step being shown.
+    public static final int CURRENT = 1;
+    /// A step after the current one.
+    public static final int PENDING = 2;
+    /// A step marked as failed with `#setError(int, boolean)`.
+    public static final int ERROR = 3;
+    /// A step turned off with `#setStepEnabled(int, boolean)`.
+    public static final int DISABLED = 4;
+
+    /// Decides whether the user may leave a step forwards.
+    public interface StepValidator {
+        /// Called before the flow moves forwards from `step`.
+        ///
+        /// #### Parameters
+        ///
+        /// - `flow`: the flow
+        ///
+        /// - `step`: the index of the step being left
+        ///
+        /// #### Returns
+        ///
+        /// true to allow the move, false to stay and mark the step as an error
+        boolean validate(StepFlow flow, int step);
+    }
+
+    private final boolean vertical;
+<span class="fc" id="L115">    private final List&lt;Step&gt; steps = new ArrayList&lt;Step&gt;();</span>
+    private final Container header;
+    private final Container contentHolder;
+    private final Container navigation;
+    private final Button backButton;
+    private final Button nextButton;
+<span class="fc" id="L121">    private final EventDispatcher stepListeners = new EventDispatcher();</span>
+<span class="fc" id="L122">    private final EventDispatcher finishListeners = new EventDispatcher();</span>
+    private StepValidator validator;
+<span class="fc" id="L124">    private int current = -1;</span>
+<span class="fc" id="L125">    private boolean tapToJump = true;</span>
+<span class="fc" id="L126">    private boolean animated = true;</span>
+<span class="fc" id="L127">    private boolean navigationVisible = true;</span>
+<span class="fc" id="L128">    private String nextText = &quot;Continue&quot;;</span>
+<span class="fc" id="L129">    private String finishText = &quot;Finish&quot;;</span>
+
+    /// An empty flow with its markers across the top.
+    public StepFlow() {
+<span class="fc" id="L133">        this(false);</span>
+<span class="fc" id="L134">    }</span>
+
+    /// An empty flow.
+    ///
+    /// #### Parameters
+    ///
+    /// - `vertical`: true to stack the steps in a column, with the current
+    ///   step's body under its title; false for markers across the top
+    public StepFlow(boolean vertical) {
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        super(vertical ? BoxLayout.y() : new BorderLayout());</span>
+<span class="fc" id="L144">        this.vertical = vertical;</span>
+<span class="fc" id="L145">        setUIID(&quot;StepFlow&quot;);</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">        header = new Container(vertical ? BoxLayout.y() : new GridLayout(1, 1));</span>
+<span class="fc" id="L147">        header.setUIID(themed(&quot;StepFlowHeader&quot;, &quot;Container&quot;));</span>
+<span class="fc" id="L148">        contentHolder = new Container(new BorderLayout());</span>
+<span class="fc" id="L149">        contentHolder.setUIID(themed(&quot;StepFlowContent&quot;, &quot;Container&quot;));</span>
+<span class="fc" id="L150">        backButton = new Button(&quot;Back&quot;, themed(&quot;StepFlowBackButton&quot;, &quot;Button&quot;));</span>
+<span class="fc" id="L151">        nextButton = new Button(nextText, themed(&quot;StepFlowNextButton&quot;,</span>
+<span class="pc bpc" id="L152" title="1 of 2 branches missed.">                getUIManager().isThemeStyleDefined(&quot;RaisedButton&quot;) ? &quot;RaisedButton&quot; : &quot;Button&quot;));</span>
+<span class="fc" id="L153">        backButton.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L156">                back();</span>
+<span class="nc" id="L157">            }</span>
+        });
+<span class="fc" id="L159">        nextButton.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L162">                next();</span>
+<span class="nc" id="L163">            }</span>
+        });
+<span class="fc" id="L165">        navigation = BorderLayout.centerEastWest(null, nextButton, backButton);</span>
+<span class="fc" id="L166">        navigation.setUIID(themed(&quot;StepFlowNavigation&quot;, &quot;Container&quot;));</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">        if (vertical) {</span>
+<span class="fc" id="L168">            add(header);</span>
+        } else {
+<span class="fc" id="L170">            add(BorderLayout.NORTH, header);</span>
+<span class="fc" id="L171">            add(BorderLayout.CENTER, contentHolder);</span>
+<span class="fc" id="L172">            add(BorderLayout.SOUTH, navigation);</span>
+        }
+<span class="fc" id="L174">    }</span>
+
+    @Override
+    protected void initUnselectedStyle(Style unselectedStyle) {
+<span class="fc" id="L178">        super.initUnselectedStyle(unselectedStyle);</span>
+<span class="pc bpc" id="L179" title="2 of 4 branches missed.">        if (unselectedStyle != null &amp;&amp; !getUIManager().isThemeStyleDefined(getUIID())) {</span>
+<span class="fc" id="L180">            unselectedStyle.setBgTransparency(0);</span>
+        }
+<span class="fc" id="L182">    }</span>
+
+    private String themed(String uiid, String fallback) {
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">        return getUIManager().isThemeStyleDefined(uiid) ? uiid : fallback;</span>
+    }
+
+    /// Whether the steps are stacked in a column.
+    ///
+    /// #### Returns
+    ///
+    /// true for a vertical flow
+    public boolean isVertical() {
+<span class="nc" id="L194">        return vertical;</span>
+    }
+
+    /// Adds a step at the end. The first step added becomes the current one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the step's title
+    ///
+    /// - `subtitle`: a short line under the title, or null
+    ///
+    /// - `content`: the step's body, or null for a step with no body
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public StepFlow addStep(String title, String subtitle, Component content) {
+<span class="fc" id="L211">        final Step step = new Step(steps.size(), title, subtitle, content);</span>
+<span class="fc" id="L212">        steps.add(step);</span>
+<span class="fc bfc" id="L213" title="All 2 branches covered.">        if (vertical) {</span>
+<span class="fc" id="L214">            header.add(step.row);</span>
+        } else {
+<span class="fc" id="L216">            header.add(step.row);</span>
+<span class="fc" id="L217">            header.setLayout(new GridLayout(1, steps.size()));</span>
+        }
+<span class="fc bfc" id="L219" title="All 2 branches covered.">        if (current &lt; 0) {</span>
+<span class="fc" id="L220">            showStep(0, false, false);</span>
+        } else {
+<span class="fc" id="L222">            refresh();</span>
+        }
+<span class="fc" id="L224">        return this;</span>
+    }
+
+    /// Removes every step.
+    public void clearSteps() {
+        // a vertical flow parents the navigation and the step bodies' content
+        // inside the old step rows; detach them so they can be added again
+<span class="fc" id="L231">        navigation.remove();</span>
+<span class="fc bfc" id="L232" title="All 2 branches covered.">        for (Step e : steps) {</span>
+<span class="fc" id="L233">            Component c = e.content;</span>
+<span class="pc bpc" id="L234" title="1 of 2 branches missed.">            if (c != null) {</span>
+<span class="fc" id="L235">                c.remove();</span>
+            }
+<span class="fc" id="L237">        }</span>
+<span class="fc" id="L238">        steps.clear();</span>
+<span class="fc" id="L239">        header.removeAll();</span>
+<span class="fc" id="L240">        contentHolder.removeAll();</span>
+<span class="fc" id="L241">        current = -1;</span>
+<span class="fc" id="L242">    }</span>
+
+    /// The number of steps.
+    ///
+    /// #### Returns
+    ///
+    /// the step count
+    public int getStepCount() {
+<span class="fc" id="L250">        return steps.size();</span>
+    }
+
+    /// The index of the step being shown.
+    ///
+    /// #### Returns
+    ///
+    /// the current step, or -1 when the flow is empty
+    public int getCurrentStep() {
+<span class="fc" id="L259">        return current;</span>
+    }
+
+    /// Shows a step without running the validator. Use it to restore a flow or
+    /// to move the user from code; the user's own moves go through `#next()`,
+    /// `#back()` and taps on the markers.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the step to show
+    public void setCurrentStep(int index) {
+<span class="fc" id="L270">        checkIndex(index);</span>
+<span class="pc bpc" id="L271" title="1 of 2 branches missed.">        if (index != current) {</span>
+<span class="pc bpc" id="L272" title="1 of 2 branches missed.">            showStep(index, index &lt; current, true);</span>
+        }
+<span class="fc" id="L274">    }</span>
+
+    /// How a step is drawn now: `#DONE`, `#CURRENT`, `#PENDING`, `#ERROR` or
+    /// `#DISABLED`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the step's index
+    ///
+    /// #### Returns
+    ///
+    /// the step's state
+    public int getState(int index) {
+<span class="fc" id="L287">        checkIndex(index);</span>
+<span class="fc" id="L288">        Step s = steps.get(index);</span>
+<span class="fc bfc" id="L289" title="All 2 branches covered.">        if (!s.enabled) {</span>
+<span class="fc" id="L290">            return DISABLED;</span>
+        }
+<span class="fc bfc" id="L292" title="All 2 branches covered.">        if (s.error) {</span>
+<span class="fc" id="L293">            return ERROR;</span>
+        }
+<span class="fc bfc" id="L295" title="All 2 branches covered.">        if (index == current) {</span>
+<span class="fc" id="L296">            return CURRENT;</span>
+        }
+<span class="fc bfc" id="L298" title="All 2 branches covered.">        return index &lt; current ? DONE : PENDING;</span>
+    }
+
+    /// Marks a step as failed, or clears the mark. A step the validator refused
+    /// is marked automatically and cleared when it next passes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the step's index
+    ///
+    /// - `error`: true to show the step as an error
+    public void setError(int index, boolean error) {
+<span class="nc" id="L310">        checkIndex(index);</span>
+<span class="nc" id="L311">        steps.get(index).error = error;</span>
+<span class="nc" id="L312">        refresh();</span>
+<span class="nc" id="L313">    }</span>
+
+    /// Turns a step on or off. `#next()` and `#back()` skip a disabled step,
+    /// and a tap on it does nothing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the step's index
+    ///
+    /// - `enabled`: false to skip the step
+    public void setStepEnabled(int index, boolean enabled) {
+<span class="fc" id="L324">        checkIndex(index);</span>
+<span class="fc" id="L325">        steps.get(index).enabled = enabled;</span>
+<span class="fc" id="L326">        refresh();</span>
+<span class="fc" id="L327">    }</span>
+
+    /// Whether a step is on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the step's index
+    ///
+    /// #### Returns
+    ///
+    /// false when the step is skipped
+    public boolean isStepEnabled(int index) {
+<span class="nc" id="L339">        checkIndex(index);</span>
+<span class="nc" id="L340">        return steps.get(index).enabled;</span>
+    }
+
+    /// The body of a step.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the step's index
+    ///
+    /// #### Returns
+    ///
+    /// the component passed to `#addStep(String, String, Component)`
+    public Component getStepContent(int index) {
+<span class="fc" id="L353">        checkIndex(index);</span>
+<span class="fc" id="L354">        return steps.get(index).content;</span>
+    }
+
+    /// Sets the validator that runs before the user moves forwards.
+    ///
+    /// #### Parameters
+    ///
+    /// - `validator`: the validator, or null to allow every move
+    public void setStepValidator(StepValidator validator) {
+<span class="fc" id="L363">        this.validator = validator;</span>
+<span class="fc" id="L364">    }</span>
+
+    /// Whether a tap on a step's marker or title moves to it. Moving back is
+    /// always allowed; moving forwards validates every step in between. On by
+    /// default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tapToJump`: false to move only with the buttons
+    public void setTapToJump(boolean tapToJump) {
+<span class="nc" id="L374">        this.tapToJump = tapToJump;</span>
+<span class="nc" id="L375">    }</span>
+
+    /// Whether taps on the steps move to them.
+    ///
+    /// #### Returns
+    ///
+    /// true when a tap moves to the step
+    public boolean isTapToJump() {
+<span class="nc" id="L383">        return tapToJump;</span>
+    }
+
+    /// Whether moving between steps slides the body. On by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `animated`: false to switch bodies at once
+    public void setAnimated(boolean animated) {
+<span class="fc" id="L392">        this.animated = animated;</span>
+<span class="fc" id="L393">    }</span>
+
+    /// Shows or hides the Back and Continue buttons, for a flow driven from
+    /// the application's own buttons through `#next()` and `#back()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `visible`: false to hide the button bar
+    public void setNavigationVisible(boolean visible) {
+<span class="nc" id="L402">        navigationVisible = visible;</span>
+<span class="nc bnc" id="L403" title="All 2 branches missed.">        navigation.setHidden(!visible);</span>
+<span class="nc" id="L404">        navigation.setVisible(visible);</span>
+<span class="nc" id="L405">        revalidateLater();</span>
+<span class="nc" id="L406">    }</span>
+
+    /// Sets the button texts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `back`: the Back button's text
+    ///
+    /// - `next`: the text of the button that moves forwards
+    ///
+    /// - `finish`: the text that button shows on the last step
+    public void setButtonTexts(String back, String next, String finish) {
+<span class="nc" id="L418">        backButton.setText(back);</span>
+<span class="nc" id="L419">        nextText = next;</span>
+<span class="nc" id="L420">        finishText = finish;</span>
+<span class="nc" id="L421">        refresh();</span>
+<span class="nc" id="L422">    }</span>
+
+    /// The Back button, to restyle it or give it an icon.
+    ///
+    /// #### Returns
+    ///
+    /// the Back button
+    public Button getBackButton() {
+<span class="nc" id="L430">        return backButton;</span>
+    }
+
+    /// The Continue / Finish button.
+    ///
+    /// #### Returns
+    ///
+    /// the button that moves forwards
+    public Button getNextButton() {
+<span class="fc" id="L439">        return nextButton;</span>
+    }
+
+    /// Listens for the current step changing. The event's source is this
+    /// flow; read `#getCurrentStep()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addStepListener(ActionListener l) {
+<span class="fc" id="L449">        stepListeners.addListener(l);</span>
+<span class="fc" id="L450">    }</span>
+
+    /// Removes a step listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeStepListener(ActionListener l) {
+<span class="nc" id="L458">        stepListeners.removeListener(l);</span>
+<span class="nc" id="L459">    }</span>
+
+    /// Listens for the user finishing the flow: Continue pressed on the last
+    /// step after it validated.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addFinishListener(ActionListener l) {
+<span class="fc" id="L468">        finishListeners.addListener(l);</span>
+<span class="fc" id="L469">    }</span>
+
+    /// Removes a finish listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeFinishListener(ActionListener l) {
+<span class="nc" id="L477">        finishListeners.removeListener(l);</span>
+<span class="nc" id="L478">    }</span>
+
+    /// Moves to the next enabled step after validating the current one. On the
+    /// last step it validates and then notifies the finish listeners.
+    ///
+    /// #### Returns
+    ///
+    /// true if the flow moved on or finished
+    public boolean next() {
+<span class="pc bpc" id="L487" title="1 of 4 branches missed.">        if (current &lt; 0 || !validate(current)) {</span>
+<span class="fc" id="L488">            return false;</span>
+        }
+<span class="fc" id="L490">        int target = nextEnabled(current, 1);</span>
+<span class="fc bfc" id="L491" title="All 2 branches covered.">        if (target &lt; 0) {</span>
+<span class="fc" id="L492">            finishListeners.fireActionEvent(new ActionEvent(this));</span>
+<span class="fc" id="L493">            return true;</span>
+        }
+<span class="fc" id="L495">        showStep(target, false, true);</span>
+<span class="fc" id="L496">        return true;</span>
+    }
+
+    /// Moves to the previous enabled step, without validating.
+    ///
+    /// #### Returns
+    ///
+    /// false when there is no earlier step
+    public boolean back() {
+<span class="pc bpc" id="L505" title="1 of 2 branches missed.">        int target = current &lt; 0 ? -1 : nextEnabled(current, -1);</span>
+<span class="fc bfc" id="L506" title="All 2 branches covered.">        if (target &lt; 0) {</span>
+<span class="fc" id="L507">            return false;</span>
+        }
+<span class="fc" id="L509">        showStep(target, true, true);</span>
+<span class="fc" id="L510">        return true;</span>
+    }
+
+    private boolean validate(int index) {
+<span class="fc" id="L514">        Step s = steps.get(index);</span>
+<span class="fc bfc" id="L515" title="All 4 branches covered.">        if (validator != null &amp;&amp; !validator.validate(this, index)) {</span>
+<span class="fc" id="L516">            s.error = true;</span>
+<span class="fc" id="L517">            refresh();</span>
+<span class="fc" id="L518">            return false;</span>
+        }
+<span class="fc bfc" id="L520" title="All 2 branches covered.">        if (s.error) {</span>
+<span class="fc" id="L521">            s.error = false;</span>
+<span class="fc" id="L522">            refresh();</span>
+        }
+<span class="fc" id="L524">        return true;</span>
+    }
+
+    private int nextEnabled(int from, int dir) {
+<span class="fc bfc" id="L528" title="All 4 branches covered.">        for (int i = from + dir; i &gt;= 0 &amp;&amp; i &lt; steps.size(); i += dir) {</span>
+<span class="fc bfc" id="L529" title="All 2 branches covered.">            if (steps.get(i).enabled) {</span>
+<span class="fc" id="L530">                return i;</span>
+            }
+        }
+<span class="fc" id="L533">        return -1;</span>
+    }
+
+    private void jumpTo(int index) {
+<span class="nc bnc" id="L537" title="All 6 branches missed.">        if (!tapToJump || index == current || !steps.get(index).enabled) {</span>
+<span class="nc" id="L538">            return;</span>
+        }
+<span class="nc bnc" id="L540" title="All 2 branches missed.">        if (index &gt; current) {</span>
+<span class="nc bnc" id="L541" title="All 2 branches missed.">            for (int i = current; i &lt; index; i++) {</span>
+<span class="nc bnc" id="L542" title="All 4 branches missed.">                if (steps.get(i).enabled &amp;&amp; !validate(i)) {</span>
+<span class="nc bnc" id="L543" title="All 2 branches missed.">                    if (i != current) {</span>
+<span class="nc" id="L544">                        showStep(i, false, true);</span>
+                    }
+<span class="nc" id="L546">                    return;</span>
+                }
+            }
+        }
+<span class="nc bnc" id="L550" title="All 2 branches missed.">        showStep(index, index &lt; current, true);</span>
+<span class="nc" id="L551">    }</span>
+
+    private void checkIndex(int index) {
+<span class="pc bpc" id="L554" title="2 of 4 branches missed.">        if (index &lt; 0 || index &gt;= steps.size()) {</span>
+<span class="nc" id="L555">            throw new IndexOutOfBoundsException(&quot;Step &quot; + index + &quot; of &quot; + steps.size());</span>
+        }
+<span class="fc" id="L557">    }</span>
+
+    private boolean canAnimate() {
+<span class="pc bpc" id="L560" title="3 of 6 branches missed.">        return animated &amp;&amp; isInitialized() &amp;&amp; getComponentForm() != null</span>
+<span class="pc bnc" id="L561" title="All 2 branches missed.">                &amp;&amp; getComponentForm().isVisible();</span>
+    }
+
+    private void showStep(int index, boolean backwards, boolean notify) {
+<span class="fc" id="L565">        int previous = current;</span>
+<span class="fc" id="L566">        current = index;</span>
+<span class="fc" id="L567">        Step step = steps.get(index);</span>
+<span class="fc bfc" id="L568" title="All 2 branches covered.">        if (vertical) {</span>
+<span class="pc bpc" id="L569" title="1 of 4 branches missed.">            if (previous &gt;= 0 &amp;&amp; previous &lt; steps.size()) {</span>
+<span class="fc" id="L570">                steps.get(previous).body.removeAll();</span>
+            }
+<span class="pc bpc" id="L572" title="1 of 2 branches missed.">            if (step.content != null) {</span>
+<span class="fc" id="L573">                step.body.add(step.content);</span>
+            }
+<span class="fc" id="L575">            step.body.add(navigation);</span>
+<span class="fc" id="L576">            refresh();</span>
+<span class="pc bpc" id="L577" title="1 of 2 branches missed.">            if (canAnimate()) {</span>
+<span class="nc" id="L578">                animateLayout(200);</span>
+            } else {
+<span class="fc" id="L580">                revalidateLater();</span>
+            }
+        } else {
+<span class="pc bpc" id="L583" title="1 of 2 branches missed.">            Component content = step.content == null ? new Container() : step.content;</span>
+<span class="fc bfc" id="L584" title="All 2 branches covered.">            Component old = contentHolder.getComponentCount() &gt; 0</span>
+<span class="fc" id="L585">                    ? contentHolder.getComponentAt(0) : null;</span>
+<span class="fc" id="L586">            refresh();</span>
+<span class="fc bfc" id="L587" title="All 2 branches covered.">            if (old == null) {</span>
+<span class="fc" id="L588">                contentHolder.add(BorderLayout.CENTER, content);</span>
+<span class="fc" id="L589">                revalidateLater();</span>
+<span class="pc bpc" id="L590" title="1 of 2 branches missed.">            } else if (old != content) { //NOPMD CompareObjectsWithEquals - the same component instance, not an equal one</span>
+<span class="pc bpc" id="L591" title="1 of 2 branches missed.">                if (canAnimate()) {</span>
+<span class="nc" id="L592">                    contentHolder.replace(old, content, CommonTransitions.createSlide(</span>
+                            CommonTransitions.SLIDE_HORIZONTAL, backwards, 250));
+                } else {
+<span class="fc" id="L595">                    contentHolder.replace(old, content, null);</span>
+<span class="fc" id="L596">                    revalidateLater();</span>
+                }
+            }
+        }
+<span class="pc bpc" id="L600" title="1 of 4 branches missed.">        if (notify &amp;&amp; previous != index) {</span>
+<span class="fc" id="L601">            stepListeners.fireActionEvent(new ActionEvent(this));</span>
+        }
+<span class="fc" id="L603">    }</span>
+
+    private void refresh() {
+<span class="fc" id="L606">        int n = steps.size();</span>
+<span class="fc bfc" id="L607" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L608">            Step s = steps.get(i);</span>
+<span class="fc bfc" id="L609" title="All 2 branches covered.">            s.marker.first = i == 0;</span>
+<span class="fc bfc" id="L610" title="All 2 branches covered.">            s.marker.last = i == n - 1;</span>
+<span class="fc" id="L611">            s.title.setEnabled(s.enabled);</span>
+        }
+<span class="pc bpc" id="L613" title="1 of 4 branches missed.">        boolean hasBack = current &gt;= 0 &amp;&amp; nextEnabled(current, -1) &gt;= 0;</span>
+<span class="fc" id="L614">        backButton.setVisible(hasBack);</span>
+<span class="fc" id="L615">        backButton.setEnabled(hasBack);</span>
+<span class="pc bpc" id="L616" title="1 of 4 branches missed.">        boolean last = current &gt;= 0 &amp;&amp; nextEnabled(current, 1) &lt; 0;</span>
+<span class="fc bfc" id="L617" title="All 2 branches covered.">        nextButton.setText(last ? finishText : nextText);</span>
+<span class="pc bpc" id="L618" title="2 of 4 branches missed.">        navigation.setHidden(!navigationVisible || current &lt; 0);</span>
+<span class="fc" id="L619">        repaint();</span>
+<span class="fc" id="L620">    }</span>
+
+    /// One step: the marker, the texts and, in a vertical flow, the body.
+    private final class Step {
+        final int index;
+        final Component content;
+        final Marker marker;
+        final Button title;
+        final Container row;
+        final Container body;
+        boolean error;
+<span class="fc" id="L631">        boolean enabled = true;</span>
+
+<span class="fc" id="L633">        Step(int index, String titleText, String subtitle, Component content) {</span>
+<span class="fc" id="L634">            this.index = index;</span>
+<span class="fc" id="L635">            this.content = content;</span>
+<span class="fc" id="L636">            marker = new Marker(this);</span>
+<span class="pc bpc" id="L637" title="1 of 2 branches missed.">            title = new Button(titleText == null ? &quot;&quot; : titleText,</span>
+<span class="fc" id="L638">                    themed(&quot;StepFlowTitle&quot;, &quot;Label&quot;));</span>
+<span class="fc" id="L639">            title.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L642">                    jumpTo(Step.this.index);</span>
+<span class="nc" id="L643">                }</span>
+            });
+<span class="fc" id="L645">            Container texts = new Container(BoxLayout.y());</span>
+<span class="fc" id="L646">            texts.add(title);</span>
+<span class="fc" id="L647">            Label sub = null;</span>
+<span class="fc bfc" id="L648" title="All 2 branches covered.">            if (subtitle != null) {</span>
+<span class="fc" id="L649">                sub = new Label(subtitle, themed(&quot;StepFlowSubtitle&quot;, &quot;Label&quot;));</span>
+<span class="fc" id="L650">                texts.add(sub);</span>
+            }
+<span class="fc" id="L652">            body = new Container(BoxLayout.y());</span>
+<span class="fc bfc" id="L653" title="All 2 branches covered.">            if (vertical) {</span>
+<span class="fc" id="L654">                Container center = BoxLayout.encloseY(texts, body);</span>
+<span class="fc" id="L655">                row = BorderLayout.center(center).add(BorderLayout.WEST, marker);</span>
+<span class="fc" id="L656">            } else {</span>
+<span class="fc" id="L657">                title.getAllStyles().setAlignment(CENTER);</span>
+<span class="fc bfc" id="L658" title="All 2 branches covered.">                if (sub != null) {</span>
+<span class="fc" id="L659">                    sub.getAllStyles().setAlignment(CENTER);</span>
+                }
+<span class="fc" id="L661">                row = BorderLayout.center(texts).add(BorderLayout.NORTH, marker);</span>
+            }
+            // The title button leads the row, so a tap anywhere on the step --
+            // marker included -- is one press, and accessibility reads one item.
+<span class="fc" id="L665">            row.setLeadComponent(title);</span>
+<span class="fc" id="L666">        }</span>
+    }
+
+    /// The numbered dot and the connecting line beside a step.
+    private final class Marker extends Component {
+        final Step step;
+        boolean first;
+        boolean last;
+
+<span class="fc" id="L675">        Marker(Step step) {</span>
+<span class="fc" id="L676">            this.step = step;</span>
+<span class="fc" id="L677">            setUIID(&quot;Container&quot;);</span>
+<span class="fc" id="L678">            getAllStyles().setBgTransparency(0);</span>
+<span class="fc" id="L679">        }</span>
+
+        @Override
+        protected Dimension calcPreferredSize() {
+<span class="fc bfc" id="L683" title="All 2 branches covered.">            if (vertical) {</span>
+<span class="fc" id="L684">                return new Dimension(CN.convertToPixels(10), CN.convertToPixels(8));</span>
+            }
+<span class="fc" id="L686">            return new Dimension(CN.convertToPixels(8), CN.convertToPixels(8));</span>
+        }
+
+        @Override
+        public void paint(Graphics g) {
+<span class="fc" id="L691">            int state = getState(step.index);</span>
+<span class="fc" id="L692">            int dot = CN.convertToPixels(6);</span>
+<span class="fc" id="L693">            int line = Math.max(1, CN.convertToPixels(0.4f));</span>
+<span class="fc" id="L694">            int cx = getX() + getWidth() / 2;</span>
+<span class="fc" id="L695">            int cy = getY() + CN.convertToPixels(1) + dot / 2;</span>
+<span class="fc" id="L696">            int accent = Palette.accent(StepFlow.this, &quot;StepFlowMarker&quot;);</span>
+<span class="fc" id="L697">            int faded = Palette.track(StepFlow.this, &quot;StepFlowMarker&quot;);</span>
+<span class="pc bpc" id="L698" title="1 of 2 branches missed.">            int errorColor = getUIManager().isThemeStyleDefined(&quot;StepFlowMarkerError&quot;)</span>
+<span class="pc" id="L699">                    ? getUIManager().getComponentStyle(&quot;StepFlowMarkerError&quot;).getFgColor() : 0xb3261e;</span>
+<span class="fc" id="L700">            int color = g.getColor();</span>
+<span class="fc" id="L701">            Font font = g.getFont();</span>
+<span class="fc" id="L702">            boolean aa = g.isAntiAliased();</span>
+<span class="fc" id="L703">            g.setAntiAliased(true);</span>
+<span class="fc" id="L704">            int gap = dot / 2 + CN.convertToPixels(1);</span>
+<span class="pc bpc" id="L705" title="1 of 2 branches missed.">            if (vertical) {</span>
+                // the line runs down the whole row, body included, past the dot
+<span class="fc bfc" id="L707" title="All 2 branches covered.">                if (!first) {</span>
+<span class="fc bfc" id="L708" title="All 2 branches covered.">                    g.setColor(step.index &lt;= current ? accent : faded);</span>
+<span class="fc" id="L709">                    g.fillRect(cx - line / 2, getY(), line, Math.max(0, cy - gap - getY()));</span>
+                }
+<span class="fc bfc" id="L711" title="All 2 branches covered.">                if (!last) {</span>
+<span class="fc bfc" id="L712" title="All 2 branches covered.">                    g.setColor(step.index &lt; current ? accent : faded);</span>
+<span class="fc" id="L713">                    int y = cy + gap;</span>
+<span class="fc" id="L714">                    g.fillRect(cx - line / 2, y, line, Math.max(0, getY() + getHeight() - y));</span>
+<span class="fc" id="L715">                }</span>
+            } else {
+<span class="nc" id="L717">                boolean rtl = StepFlow.this.isRTL();</span>
+<span class="nc" id="L718">                int leftEnd = cx - gap;</span>
+<span class="nc" id="L719">                int rightStart = cx + gap;</span>
+<span class="nc bnc" id="L720" title="All 2 branches missed.">                int before = step.index &lt;= current ? accent : faded;</span>
+<span class="nc bnc" id="L721" title="All 2 branches missed.">                int after = step.index &lt; current ? accent : faded;</span>
+<span class="nc bnc" id="L722" title="All 2 branches missed.">                if (!first) {</span>
+<span class="nc" id="L723">                    g.setColor(before);</span>
+<span class="nc bnc" id="L724" title="All 2 branches missed.">                    if (rtl) {</span>
+<span class="nc" id="L725">                        g.fillRect(rightStart, cy - line / 2, getX() + getWidth() - rightStart, line);</span>
+                    } else {
+<span class="nc" id="L727">                        g.fillRect(getX(), cy - line / 2, Math.max(0, leftEnd - getX()), line);</span>
+                    }
+                }
+<span class="nc bnc" id="L730" title="All 2 branches missed.">                if (!last) {</span>
+<span class="nc" id="L731">                    g.setColor(after);</span>
+<span class="nc bnc" id="L732" title="All 2 branches missed.">                    if (rtl) {</span>
+<span class="nc" id="L733">                        g.fillRect(getX(), cy - line / 2, Math.max(0, leftEnd - getX()), line);</span>
+                    } else {
+<span class="nc" id="L735">                        g.fillRect(rightStart, cy - line / 2, getX() + getWidth() - rightStart, line);</span>
+                    }
+                }
+            }
+            int fill;
+<span class="pc bpc" id="L740" title="1 of 3 branches missed.">            switch (state) {</span>
+                case ERROR:
+<span class="nc" id="L742">                    fill = errorColor;</span>
+<span class="nc" id="L743">                    break;</span>
+                case DONE:
+                case CURRENT:
+<span class="fc" id="L746">                    fill = accent;</span>
+<span class="fc" id="L747">                    break;</span>
+                default:
+<span class="fc" id="L749">                    fill = faded;</span>
+                    break;
+            }
+<span class="fc" id="L752">            g.setColor(fill);</span>
+<span class="fc" id="L753">            g.fillArc(cx - dot / 2, cy - dot / 2, dot, dot, 0, 360);</span>
+<span class="fc bfc" id="L754" title="All 2 branches covered.">            int ink = Palette.isDark(fill) ? 0xffffff : 0x000000;</span>
+<span class="fc" id="L755">            g.setColor(ink);</span>
+<span class="pc bpc" id="L756" title="1 of 4 branches missed.">            if (state == DONE || state == ERROR) {</span>
+<span class="fc" id="L757">                Font icons = FontImage.getMaterialDesignFont().derive(dot * 0.7f, Font.STYLE_PLAIN);</span>
+<span class="fc" id="L758">                g.setFont(icons);</span>
+<span class="pc bpc" id="L759" title="1 of 2 branches missed.">                String glyph = String.valueOf(state == DONE ? FontImage.MATERIAL_CHECK</span>
+                        : FontImage.MATERIAL_PRIORITY_HIGH);
+<span class="fc" id="L761">                g.drawString(glyph, cx - icons.stringWidth(glyph) / 2, cy - icons.getHeight() / 2);</span>
+<span class="fc" id="L762">            } else {</span>
+<span class="fc" id="L763">                Font f = getUIManager().getComponentStyle(themed(&quot;StepFlowTitle&quot;, &quot;Label&quot;)).getFont();</span>
+<span class="fc" id="L764">                g.setFont(f);</span>
+<span class="fc" id="L765">                String n = String.valueOf(step.index + 1);</span>
+<span class="fc" id="L766">                g.drawString(n, cx - f.stringWidth(n) / 2, cy - f.getHeight() / 2);</span>
+            }
+<span class="fc" id="L768">            g.setFont(font);</span>
+<span class="fc" id="L769">            g.setColor(color);</span>
+<span class="fc" id="L770">            g.setAntiAliased(aa);</span>
+<span class="fc" id="L771">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

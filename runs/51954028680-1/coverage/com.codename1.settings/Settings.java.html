@@ -1,0 +1,389 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Settings.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.settings</a> &gt; <span class="el_source">Settings.java</span></div><h1>Settings.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.settings;
+
+import com.codename1.io.Preferences;
+import com.codename1.ui.CN;
+import com.codename1.ui.Command;
+import com.codename1.ui.Display;
+import com.codename1.ui.Form;
+import com.codename1.ui.Toolbar;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// The application's settings: one registry of `Setting` objects, a generated
+/// settings screen for them and a command that opens it from the right place
+/// on every platform.
+///
+/// Declare a setting once and it is persisted, shown and kept in sync. The
+/// shortest way is an annotated class, which the build turns into
+/// registrations before the application starts:
+///
+/// ```java
+/// @PreferenceGroup(&quot;Display&quot;)
+/// public class DisplayPrefs {
+///     @Preference(title = &quot;Dark mode&quot;)
+///     public static boolean darkMode;
+///
+///     @Preference(title = &quot;Font size&quot;, min = 10, max = 24)
+///     public static int fontSize = 14;
+///
+///     @Preference(title = &quot;Server&quot;, visibility = SettingVisibility.DEBUG,
+///             choices = {&quot;production&quot;, &quot;staging&quot;})
+///     public static String server = &quot;production&quot;;
+/// }
+/// ```
+///
+/// The fields always hold the current value, so the application reads
+/// `DisplayPrefs.fontSize` as it would any field. The same settings can be
+/// declared at run time instead:
+///
+/// ```java
+/// import com.codename1.settings.Settings;
+///
+/// Settings.group(&quot;Display&quot;)
+///         .bool(&quot;darkMode&quot;, &quot;Dark mode&quot;, false)
+///         .integer(&quot;fontSize&quot;, &quot;Font size&quot;, 14, 10, 24);
+/// ```
+///
+/// Then add the command to a form, which on a desktop build puts &quot;Settings...&quot;
+/// in the macOS application menu, under Tools on Windows and under Edit on
+/// Linux, and in the overflow menu on a phone:
+///
+/// ```java
+/// import com.codename1.settings.Settings;
+/// import com.codename1.ui.Form;
+///
+/// Form form = new Form(&quot;Notes&quot;);
+/// Settings.install(form);
+/// ```
+///
+/// Settings marked `Setting#VISIBILITY_DEBUG` stay hidden until they are
+/// unlocked, see `DebugUnlock`. Everything here runs on the EDT.
+public final class Settings {
+    private static final String DEBUG_UNLOCKED_KEY = &quot;cn1.settings.debugUnlocked&quot;;
+
+<span class="fc" id="L89">    private static final ArrayList&lt;Setting&gt; SETTINGS = new ArrayList&lt;Setting&gt;();</span>
+<span class="fc" id="L90">    private static DebugUnlock debugUnlock = DebugUnlock.tapSequence(7);</span>
+    private static String title;
+    private static String versionText;
+
+    private Settings() {
+    }
+
+    /// Registers a setting. A setting registered earlier under the same key is
+    /// replaced, so registering the same declarations twice is harmless.
+    ///
+    /// #### Parameters
+    ///
+    /// - `setting`: the setting
+    ///
+    /// #### Returns
+    ///
+    /// the setting
+    public static Setting add(Setting setting) {
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        for (int i = 0; i &lt; SETTINGS.size(); i++) {</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">            if (SETTINGS.get(i).getKey().equals(setting.getKey())) {</span>
+                // The replaced setting must stop listening, or its listeners keep
+                // firing (and it stays reachable) through Preferences.
+<span class="fc" id="L112">                SETTINGS.get(i).detach();</span>
+<span class="fc" id="L113">                SETTINGS.set(i, setting);</span>
+<span class="fc" id="L114">                return setting;</span>
+            }
+        }
+<span class="fc" id="L117">        SETTINGS.add(setting);</span>
+<span class="fc" id="L118">        return setting;</span>
+    }
+
+    /// Unregisters the setting stored under `key` and drops its change
+    /// listeners. Its stored value is kept.
+    ///
+    /// #### Returns
+    ///
+    /// the removed setting, or null
+    public static Setting remove(String key) {
+<span class="pc bpc" id="L128" title="1 of 2 branches missed.">        for (int i = 0; i &lt; SETTINGS.size(); i++) {</span>
+<span class="pc bpc" id="L129" title="1 of 2 branches missed.">            if (SETTINGS.get(i).getKey().equals(key)) {</span>
+<span class="fc" id="L130">                Setting removed = SETTINGS.remove(i);</span>
+                // Like a replaced one, a removed setting stops listening.
+<span class="fc" id="L132">                removed.detach();</span>
+<span class="fc" id="L133">                return removed;</span>
+            }
+        }
+<span class="nc" id="L136">        return null;</span>
+    }
+
+    /// The setting stored under `key`, or null.
+    public static Setting get(String key) {
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">        for (Setting s : SETTINGS) {</span>
+<span class="fc bfc" id="L142" title="All 2 branches covered.">            if (s.getKey().equals(key)) {</span>
+<span class="fc" id="L143">                return s;</span>
+            }
+<span class="fc" id="L145">        }</span>
+<span class="nc" id="L146">        return null;</span>
+    }
+
+    /// Every registered setting, in registration order.
+    public static List&lt;Setting&gt; getAll() {
+<span class="fc" id="L151">        return new ArrayList&lt;Setting&gt;(SETTINGS);</span>
+    }
+
+    /// Forgets every stored value, so each setting answers its default again.
+    public static void resetAll() {
+<span class="nc bnc" id="L156" title="All 2 branches missed.">        for (Setting s : SETTINGS) {</span>
+<span class="nc" id="L157">            s.reset();</span>
+<span class="nc" id="L158">        }</span>
+<span class="nc" id="L159">    }</span>
+
+    /// Starts declaring settings in a section of the settings screen.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the section's title, or null for the general section
+    ///
+    /// #### Returns
+    ///
+    /// a builder that registers each setting as it is declared
+    public static Group group(String name) {
+<span class="fc" id="L171">        return new Group(name);</span>
+    }
+
+    /// Sets how debug settings are unlocked, see `DebugUnlock`.
+    public static void setDebugUnlock(DebugUnlock policy) {
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">        if (policy == null) {</span>
+<span class="nc" id="L177">            throw new IllegalArgumentException(&quot;Use DebugUnlock.never() to turn debug settings off&quot;);</span>
+        }
+<span class="fc" id="L179">        debugUnlock = policy;</span>
+<span class="fc" id="L180">    }</span>
+
+    /// The policy that unlocks debug settings.
+    public static DebugUnlock getDebugUnlock() {
+<span class="fc" id="L184">        return debugUnlock;</span>
+    }
+
+    /// True when settings marked `Setting#VISIBILITY_DEBUG` are shown.
+    public static boolean isDebugUnlocked() {
+<span class="fc bfc" id="L189" title="All 3 branches covered.">        switch (debugUnlock.getMode()) {</span>
+            case DebugUnlock.NEVER:
+<span class="fc" id="L191">                return false;</span>
+            case DebugUnlock.ALWAYS:
+<span class="fc" id="L193">                return true;</span>
+            default:
+<span class="pc bpc" id="L195" title="3 of 4 branches missed.">                if (debugUnlock.isUnlockedInSimulator() &amp;&amp; isSimulator()) {</span>
+<span class="nc" id="L196">                    return true;</span>
+                }
+<span class="fc bfc" id="L198" title="All 2 branches covered.">                return Preferences.get(DEBUG_UNLOCKED_KEY, (String) null) != null;</span>
+        }
+    }
+
+    private static boolean isSimulator() {
+<span class="nc bnc" id="L203" title="All 4 branches missed.">        return Display.isInitialized() &amp;&amp; CN.isSimulator();</span>
+    }
+
+    /// Unlocks or hides the debug settings, remembered across launches. Has no
+    /// effect under `DebugUnlock#never()` or `DebugUnlock#always()`. The
+    /// settings screen calls this itself; an application may call it from a
+    /// gesture of its own.
+    public static void setDebugUnlocked(boolean unlocked) {
+<span class="fc bfc" id="L211" title="All 2 branches covered.">        if (unlocked) {</span>
+<span class="fc" id="L212">            Preferences.set(DEBUG_UNLOCKED_KEY, true);</span>
+        } else {
+<span class="fc" id="L214">            Preferences.delete(DEBUG_UNLOCKED_KEY);</span>
+        }
+<span class="fc" id="L216">    }</span>
+
+    /// True when `setting` is shown given the current unlock state and whether
+    /// advanced settings are requested.
+    static boolean isVisible(Setting setting, boolean advanced) {
+<span class="fc bfc" id="L221" title="All 3 branches covered.">        switch (setting.getVisibility()) {</span>
+            case Setting.VISIBILITY_DEBUG:
+<span class="fc" id="L223">                return isDebugUnlocked();</span>
+            case Setting.VISIBILITY_ADVANCED:
+<span class="fc" id="L225">                return advanced;</span>
+            default:
+<span class="fc" id="L227">                return true;</span>
+        }
+    }
+
+    /// The settings screen's title; null means the platform's own name for the
+    /// settings command (Settings, Options or Preferences).
+    public static void setTitle(String t) {
+<span class="nc" id="L234">        title = t;</span>
+<span class="nc" id="L235">    }</span>
+
+    static String getTitle() {
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">        if (title != null) {</span>
+<span class="nc" id="L239">            return title;</span>
+        }
+        // The menu label says &quot;Settings...&quot; because it opens a window; the
+        // window's own title does not carry the ellipsis.
+<span class="fc" id="L243">        String name = createCommand().getCommandName();</span>
+<span class="pc bpc" id="L244" title="1 of 2 branches missed.">        if (name.endsWith(&quot;...&quot;)) {</span>
+<span class="nc" id="L245">            return name.substring(0, name.length() - 3);</span>
+        }
+<span class="pc bpc" id="L247" title="2 of 4 branches missed.">        if (name.length() &gt; 0 &amp;&amp; name.charAt(name.length() - 1) == (char) 0x2026) {</span>
+<span class="nc" id="L248">            return name.substring(0, name.length() - 1);</span>
+        }
+<span class="fc" id="L250">        return name;</span>
+    }
+
+    /// The text of the version row at the bottom of the settings screen, which
+    /// is also what the user taps to unlock debug settings. Defaults to the
+    /// application's name and version.
+    public static void setVersionText(String text) {
+<span class="fc" id="L257">        versionText = text;</span>
+<span class="fc" id="L258">    }</span>
+
+    static String getVersionText() {
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        if (versionText != null) {</span>
+<span class="fc" id="L262">            return versionText;</span>
+        }
+<span class="fc" id="L264">        Display d = Display.getInstance();</span>
+<span class="fc" id="L265">        String name = d.getProperty(&quot;AppName&quot;, &quot;&quot;);</span>
+<span class="fc" id="L266">        String version = d.getProperty(&quot;AppVersion&quot;, &quot;&quot;);</span>
+<span class="fc" id="L267">        String text = (name + &quot; &quot; + version).trim();</span>
+<span class="pc bpc" id="L268" title="1 of 2 branches missed.">        return text.length() == 0 ? &quot;Version&quot; : text;</span>
+    }
+
+    /// Creates the command that opens the settings screen. It carries
+    /// `Command#DESKTOP_ROLE_SETTINGS`, so a desktop build's native menu bar
+    /// places it the way the platform's own applications do.
+    public static Command createCommand() {
+<span class="fc" id="L275">        return Command.createDesktopRole(Command.DESKTOP_ROLE_SETTINGS, new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L278">                show();</span>
+<span class="nc" id="L279">            }</span>
+        });
+    }
+
+    /// Adds the settings command to `form`: its overflow menu on a phone or
+    /// tablet, the native menu bar on a desktop build that has one.
+    ///
+    /// #### Returns
+    ///
+    /// the command that was added
+    public static Command install(Form form) {
+<span class="fc" id="L290">        Command cmd = createCommand();</span>
+<span class="fc" id="L291">        Toolbar tb = form.getToolbar();</span>
+<span class="pc bpc" id="L292" title="1 of 2 branches missed.">        if (tb == null) {</span>
+<span class="fc" id="L293">            tb = new Toolbar();</span>
+<span class="fc" id="L294">            form.setToolbar(tb);</span>
+        }
+<span class="fc" id="L296">        tb.addCommandToOverflowMenu(cmd);</span>
+<span class="fc" id="L297">        return cmd;</span>
+    }
+
+    /// Opens the generated settings screen; its back command returns to the
+    /// form that was showing.
+    public static void show() {
+<span class="nc" id="L303">        Form current = Display.getInstance().getCurrent();</span>
+<span class="nc" id="L304">        new SettingsForm(current).show();</span>
+<span class="nc" id="L305">    }</span>
+
+    /// Declares settings in one section, registering each as it goes. Returned
+    /// by `Settings#group(String)`.
+    public static final class Group {
+        private final String name;
+<span class="fc" id="L311">        private int visibility = Setting.VISIBILITY_NORMAL;</span>
+        private Setting last;
+
+<span class="fc" id="L314">        Group(String name) {</span>
+<span class="fc" id="L315">            this.name = name;</span>
+<span class="fc" id="L316">        }</span>
+
+        /// The settings declared after this call get `v`, one of the
+        /// `Setting.VISIBILITY_*` constants.
+        public Group visibility(int v) {
+<span class="fc" id="L321">            this.visibility = v;</span>
+<span class="fc" id="L322">            return this;</span>
+        }
+
+        /// Settings declared after this call are debug settings.
+        public Group debug() {
+<span class="fc" id="L327">            return visibility(Setting.VISIBILITY_DEBUG);</span>
+        }
+
+        /// Settings declared after this call are advanced settings.
+        public Group advanced() {
+<span class="nc" id="L332">            return visibility(Setting.VISIBILITY_ADVANCED);</span>
+        }
+
+        private Group put(Setting s) {
+<span class="fc" id="L336">            s.setGroup(name);</span>
+<span class="fc" id="L337">            s.setVisibility(visibility);</span>
+<span class="fc" id="L338">            last = s;</span>
+<span class="fc" id="L339">            add(s);</span>
+<span class="fc" id="L340">            return this;</span>
+        }
+
+        /// Sets the description of the setting declared last.
+        public Group describe(String description) {
+<span class="pc bpc" id="L345" title="1 of 2 branches missed.">            if (last == null) {</span>
+<span class="nc" id="L346">                throw new IllegalStateException(&quot;Declare a setting before describing it&quot;);</span>
+            }
+<span class="fc" id="L348">            last.setDescription(description);</span>
+<span class="fc" id="L349">            return this;</span>
+        }
+
+        /// Declares an on/off setting, see `BooleanSetting`.
+        public Group bool(String key, String title, boolean defaultValue) {
+<span class="fc" id="L354">            return put(new BooleanSetting(key, title, defaultValue));</span>
+        }
+
+        /// Declares a whole number within a range, see `IntSetting`.
+        public Group integer(String key, String title, int defaultValue, int min, int max) {
+<span class="fc" id="L359">            return put(new IntSetting(key, title, defaultValue, min, max));</span>
+        }
+
+        /// Declares a decimal number within a range, see `DoubleSetting`.
+        public Group decimal(String key, String title, double defaultValue, double min, double max) {
+<span class="nc" id="L364">            return put(new DoubleSetting(key, title, defaultValue, min, max));</span>
+        }
+
+        /// Declares a free text setting, see `TextSetting`.
+        public Group text(String key, String title, String defaultValue) {
+<span class="nc" id="L369">            return put(new TextSetting(key, title, defaultValue));</span>
+        }
+
+        /// Declares a choice among fixed values shown as themselves, see
+        /// `ChoiceSetting`.
+        public Group choice(String key, String title, String defaultValue, String... values) {
+<span class="fc" id="L375">            return put(new ChoiceSetting(key, title, defaultValue, values, null));</span>
+        }
+
+        /// Declares a button that runs `action`, see `ActionSetting`.
+        public Group action(String key, String title, Runnable action) {
+<span class="nc" id="L380">            return put(new ActionSetting(key, title, action));</span>
+        }
+
+        /// Declares a setting built by hand.
+        public Group setting(Setting s) {
+<span class="nc" id="L385">            return put(s);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

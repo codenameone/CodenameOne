@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Revision.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">Revision.java</span></div><h1>Revision.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+/// A tracked change on a run of text: who inserted or deleted it and when. A deleted run stays in
+/// the text until the revision is accepted or rejected, and readers of the document's plain text
+/// skip it.
+public final class Revision {
+    /// Text that was inserted.
+    public static final String INSERT = &quot;insert&quot;;
+
+    /// Text that was deleted.
+    public static final String DELETE = &quot;delete&quot;;
+
+    /// The revision's id.
+    public final String id;
+
+    /// `INSERT` or `DELETE`.
+    public final String kind;
+
+    /// Who made the change.
+    public final String author;
+
+    /// When, as an ISO 8601 date and time, or empty.
+    public final String date;
+
+    /// Creates a revision.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id, or null
+    ///
+    /// - `kind`: `INSERT` or `DELETE`; anything else means `INSERT`
+    ///
+    /// - `author`: the author, or null
+    ///
+    /// - `date`: the date, or null
+<span class="fc" id="L58">    public Revision(String id, String kind, String author, String date) {</span>
+<span class="pc bpc" id="L59" title="1 of 2 branches missed.">        this.id = id == null ? &quot;&quot; : id;</span>
+<span class="fc bfc" id="L60" title="All 2 branches covered.">        this.kind = DELETE.equals(kind) ? DELETE : INSERT;</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        this.author = author == null ? &quot;&quot; : author;</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        this.date = date == null ? &quot;&quot; : date;</span>
+<span class="fc" id="L63">    }</span>
+
+    /// Whether this is a deletion.
+    ///
+    /// #### Returns
+    ///
+    /// true for `DELETE`
+    public boolean isDeletion() {
+<span class="fc" id="L71">        return DELETE.equals(kind);</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        if (!(o instanceof Revision)) {</span>
+<span class="fc" id="L77">            return false;</span>
+        }
+<span class="fc" id="L79">        Revision r = (Revision) o;</span>
+<span class="pc bpc" id="L80" title="3 of 8 branches missed.">        return id.equals(r.id) &amp;&amp; kind.equals(r.kind) &amp;&amp; author.equals(r.author) &amp;&amp; date.equals(r.date);</span>
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc" id="L85">        return (id.hashCode() * 31 + kind.hashCode()) * 31 + author.hashCode();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

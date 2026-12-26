@@ -1,0 +1,1031 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PptxReader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">PptxReader.java</span></div><h1>PptxReader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.impl.office.ZipParts;
+import com.codename1.impl.xml.XmlScanner;
+import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Picture;
+import com.codename1.wordprocessing.Table;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// Reads a PowerPoint 2007 or later `.pptx` (Office Open XML PresentationML).
+///
+/// Masters and layouts have no place in the model, so everything a slide takes from them --
+/// placeholder positions, text styles, background, the art drawn behind the slide -- is
+/// resolved into the slide itself. Anything that cannot be converted is left out with a
+/// warning on the presentation; a damaged shape loses that shape, never the file.
+final class PptxReader {
+    private static final String KIND = &quot;PowerPoint presentation&quot;;
+    private static final int MAX_SLIDES = 5000;
+    private static final int MAX_RELS = 10000;
+    private static final int MAX_GROUP_DEPTH = 32;
+    private static final int MAX_WARNINGS = 200;
+    private static final int MAX_SHAPES = 20000;
+    private static final double EMU = 1 / 12700.0;
+
+    /// One XML part with its relationships.
+    static final class Part {
+        final String name;
+        final PptxNode root;
+<span class="fc" id="L60">        final Map&lt;String, String&gt; targets = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L61">        final Map&lt;String, String&gt; externals = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L62">        final Map&lt;String, String&gt; types = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L63">        final List&lt;String&gt; order = new ArrayList&lt;String&gt;();</span>
+
+<span class="fc" id="L65">        Part(String name, PptxNode root) {</span>
+<span class="fc" id="L66">            this.name = name;</span>
+<span class="fc" id="L67">            this.root = root;</span>
+<span class="fc" id="L68">        }</span>
+
+        /// The part a relationship points at inside the package, or null.
+        String target(String id) {
+<span class="fc" id="L72">            return targets.get(id);</span>
+        }
+
+        /// The target of an external relationship (a hyperlink), or null.
+        String external(String id) {
+<span class="fc" id="L77">            return externals.get(id);</span>
+        }
+
+        /// The first internal target of a relationship type ending with `suffix`.
+        String byType(String suffix) {
+<span class="fc bfc" id="L82" title="All 2 branches covered.">            for (String id : order) {</span>
+<span class="fc" id="L83">                String t = types.get(id);</span>
+<span class="pc bpc" id="L84" title="2 of 6 branches missed.">                if (t != null &amp;&amp; t.endsWith(suffix) &amp;&amp; targets.get(id) != null) {</span>
+<span class="fc" id="L85">                    return targets.get(id);</span>
+                }
+<span class="fc" id="L87">            }</span>
+<span class="fc" id="L88">            return null;</span>
+        }
+    }
+
+    /// What a slide's shapes are read against.
+<span class="fc" id="L93">    private static final class Context {</span>
+        Part part;
+        Part layout;
+        Part master;
+        boolean inherited;
+<span class="fc" id="L98">        final Set&lt;String&gt; used = new HashSet&lt;String&gt;();</span>
+<span class="fc" id="L99">        final Map&lt;String, String&gt; spids = new HashMap&lt;String, String&gt;();</span>
+        int shapes;
+    }
+
+    private final Map&lt;String, byte[]&gt; parts;
+<span class="fc" id="L104">    private final long[] budget = {XmlScanner.MAX_DOCUMENT};</span>
+<span class="fc" id="L105">    private final Map&lt;String, Part&gt; cache = new HashMap&lt;String, Part&gt;();</span>
+<span class="fc" id="L106">    private final Set&lt;String&gt; warnings = new LinkedHashSet&lt;String&gt;();</span>
+<span class="fc" id="L107">    private final List&lt;String&gt; raw = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L108">    Theme theme = Theme.DEFAULT;</span>
+    private long seq;
+    private long maxNumber;
+<span class="fc" id="L111">    private float slideWidth = 960;</span>
+<span class="fc" id="L112">    private float slideHeight = 540;</span>
+
+<span class="fc" id="L114">    private PptxReader(Map&lt;String, byte[]&gt; parts) {</span>
+<span class="fc" id="L115">        this.parts = parts;</span>
+<span class="fc" id="L116">    }</span>
+
+    static Presentation read(InputStream in) throws IOException {
+<span class="fc" id="L119">        return new PptxReader(ZipParts.read(in, KIND)).run();</span>
+    }
+
+    void warn(String s) {
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">        if (warnings.size() &lt; MAX_WARNINGS) {</span>
+<span class="fc" id="L124">            warnings.add(s);</span>
+        }
+<span class="fc" id="L126">    }</span>
+
+    String nextId(char prefix) {
+<span class="fc" id="L129">        seq++;</span>
+<span class="fc" id="L130">        return String.valueOf(prefix) + seq;</span>
+    }
+
+    byte[] data(String name) {
+<span class="fc" id="L134">        return parts.get(name);</span>
+    }
+
+    private Presentation run() throws IOException {
+<span class="fc" id="L138">        Part pkg = rels(new Part(&quot;&quot;, null));</span>
+<span class="fc" id="L139">        String main = pkg.byType(&quot;/officeDocument&quot;);</span>
+<span class="fc bfc" id="L140" title="All 2 branches covered.">        if (main == null) {</span>
+<span class="fc" id="L141">            main = &quot;ppt/presentation.xml&quot;;</span>
+        }
+<span class="fc" id="L143">        Part pres = part(main);</span>
+<span class="pc bpc" id="L144" title="1 of 4 branches missed.">        if (pres == null || !&quot;presentation&quot;.equals(pres.root.name)) {</span>
+<span class="fc" id="L145">            throw new IOException(&quot;Not a &quot; + KIND + &quot;: it has no presentation part&quot;);</span>
+        }
+<span class="fc" id="L147">        PptxNode size = pres.root.child(&quot;sldSz&quot;);</span>
+<span class="fc bfc" id="L148" title="All 2 branches covered.">        if (size != null) {</span>
+<span class="fc" id="L149">            float w = PptxDrawing.pt(size.num(&quot;cx&quot;, 12192000));</span>
+<span class="fc" id="L150">            float h = PptxDrawing.pt(size.num(&quot;cy&quot;, 6858000));</span>
+<span class="pc bpc" id="L151" title="3 of 8 branches missed.">            if (w &gt; 0 &amp;&amp; h &gt; 0 &amp;&amp; w &lt;= 100000 &amp;&amp; h &lt;= 100000) {</span>
+<span class="fc" id="L152">                slideWidth = w;</span>
+<span class="fc" id="L153">                slideHeight = h;</span>
+            } else {
+<span class="fc" id="L155">                warn(&quot;A slide size out of range was replaced by 16:9&quot;);</span>
+            }
+        }
+<span class="fc" id="L158">        String themePath = pres.byType(&quot;/theme&quot;);</span>
+<span class="fc" id="L159">        List&lt;String&gt; slidePaths = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L160">        PptxNode list = pres.root.child(&quot;sldIdLst&quot;);</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">        if (list != null) {</span>
+<span class="fc" id="L162">            List&lt;PptxNode&gt; ids = list.all(&quot;sldId&quot;);</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">            for (PptxNode item : ids) {</span>
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">                if (slidePaths.size() &gt;= MAX_SLIDES) {</span>
+<span class="nc" id="L165">                    warn(&quot;Slides past &quot; + MAX_SLIDES + &quot; were left out&quot;);</span>
+<span class="nc" id="L166">                    break;</span>
+                }
+<span class="fc" id="L168">                String t = pres.target(item.attr(&quot;r:id&quot;));</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">                if (t == null) {</span>
+<span class="fc" id="L170">                    warn(&quot;A slide the presentation lists is missing&quot;);</span>
+                } else {
+<span class="fc" id="L172">                    slidePaths.add(t);</span>
+                }
+<span class="fc" id="L174">            }</span>
+        }
+<span class="fc bfc" id="L176" title="All 4 branches covered.">        if (themePath == null &amp;&amp; !slidePaths.isEmpty()) {</span>
+<span class="fc" id="L177">            Part s = part(slidePaths.get(0));</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">            Part l = s == null ? null : related(s, &quot;/slideLayout&quot;);</span>
+<span class="pc bpc" id="L179" title="1 of 2 branches missed.">            Part m = l == null ? null : related(l, &quot;/slideMaster&quot;);</span>
+<span class="pc bpc" id="L180" title="1 of 2 branches missed.">            themePath = m == null ? null : m.byType(&quot;/theme&quot;);</span>
+        }
+<span class="fc bfc" id="L182" title="All 2 branches covered.">        Part th = themePath == null ? null : part(themePath);</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        if (th != null) {</span>
+<span class="fc" id="L184">            theme = theme(th.root);</span>
+        }
+<span class="fc" id="L186">        String title = null;</span>
+<span class="fc" id="L187">        String corePath = pkg.byType(&quot;/core-properties&quot;);</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">        Part core = part(corePath == null ? &quot;docProps/core.xml&quot; : corePath);</span>
+<span class="pc bpc" id="L189" title="1 of 4 branches missed.">        if (core != null &amp;&amp; core.root.child(&quot;title&quot;) != null) {</span>
+<span class="fc" id="L190">            String t = core.root.child(&quot;title&quot;).text().trim();</span>
+<span class="pc bpc" id="L191" title="1 of 2 branches missed.">            title = t.length() == 0 ? null : t;</span>
+        }
+<span class="fc" id="L193">        List&lt;Slide&gt; slides = new ArrayList&lt;Slide&gt;();</span>
+<span class="fc bfc" id="L194" title="All 2 branches covered.">        for (String item : slidePaths) {</span>
+            try {
+<span class="fc" id="L196">                Slide s = slide(item, slides.size() + 1);</span>
+<span class="pc bpc" id="L197" title="1 of 2 branches missed.">                if (s != null) {</span>
+<span class="fc" id="L198">                    slides.add(s);</span>
+                }
+<span class="nc" id="L200">            } catch (RuntimeException e) { //NOPMD AvoidCatchingGenericException - one damaged slide must not lose the file</span>
+<span class="nc" id="L201">                warn(&quot;A slide that could not be read was left out: &quot; + e.getMessage());</span>
+<span class="fc" id="L202">            }</span>
+<span class="fc" id="L203">        }</span>
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">        for (String item : raw) {</span>
+<span class="nc" id="L205">            warn(item);</span>
+<span class="nc" id="L206">        }</span>
+<span class="fc" id="L207">        long next = Math.max(seq, Math.max(maxNumber, slides.size())) + 1;</span>
+<span class="fc" id="L208">        return new Presentation(slideWidth, slideHeight, slides, theme, title, next,</span>
+                new ArrayList&lt;String&gt;(warnings));
+    }
+
+    private Part part(String name) {
+<span class="pc bpc" id="L213" title="1 of 2 branches missed.">        if (name == null) {</span>
+<span class="nc" id="L214">            return null;</span>
+        }
+<span class="fc bfc" id="L216" title="All 2 branches covered.">        if (cache.containsKey(name)) {</span>
+<span class="fc" id="L217">            return cache.get(name);</span>
+        }
+<span class="fc" id="L219">        cache.put(name, null);</span>
+<span class="fc" id="L220">        byte[] data = parts.get(name);</span>
+<span class="fc bfc" id="L221" title="All 2 branches covered.">        if (data == null) {</span>
+<span class="fc" id="L222">            return null;</span>
+        }
+        PptxNode root;
+        try {
+<span class="fc" id="L226">            root = PptxNode.parse(data, budget, raw);</span>
+<span class="nc" id="L227">        } catch (IOException e) {</span>
+<span class="nc" id="L228">            warn(&quot;The damaged part &quot; + name + &quot; was left out&quot;);</span>
+<span class="nc" id="L229">            return null;</span>
+<span class="fc" id="L230">        }</span>
+<span class="pc bpc" id="L231" title="1 of 2 branches missed.">        if (root == null) {</span>
+<span class="nc" id="L232">            warn(&quot;The empty part &quot; + name + &quot; was left out&quot;);</span>
+<span class="nc" id="L233">            return null;</span>
+        }
+<span class="fc" id="L235">        Part p = rels(new Part(name, root));</span>
+<span class="fc" id="L236">        cache.put(name, p);</span>
+<span class="fc" id="L237">        return p;</span>
+    }
+
+    private Part related(Part p, String type) {
+<span class="fc" id="L241">        String t = p.byType(type);</span>
+<span class="fc bfc" id="L242" title="All 4 branches covered.">        if (t == null || t.equals(p.name)) {</span>
+<span class="fc" id="L243">            return null;</span>
+        }
+<span class="fc" id="L245">        return part(t);</span>
+    }
+
+    private Part rels(Part p) {
+<span class="fc" id="L249">        int slash = p.name.lastIndexOf('/');</span>
+<span class="fc" id="L250">        String relsName = p.name.substring(0, slash + 1) + &quot;_rels/&quot;</span>
+<span class="fc" id="L251">                + p.name.substring(slash + 1) + &quot;.rels&quot;;</span>
+<span class="fc" id="L252">        byte[] data = parts.get(relsName);</span>
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        if (data == null) {</span>
+<span class="fc" id="L254">            return p;</span>
+        }
+        PptxNode root;
+        try {
+<span class="fc" id="L258">            root = PptxNode.parse(data, budget, raw);</span>
+<span class="nc" id="L259">        } catch (IOException e) {</span>
+<span class="nc" id="L260">            warn(&quot;The damaged relationships &quot; + relsName + &quot; were ignored&quot;);</span>
+<span class="nc" id="L261">            return p;</span>
+<span class="fc" id="L262">        }</span>
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">        if (root == null) {</span>
+<span class="nc" id="L264">            return p;</span>
+        }
+<span class="fc" id="L266">        List&lt;PptxNode&gt; all = root.all(&quot;Relationship&quot;);</span>
+<span class="pc bpc" id="L267" title="1 of 4 branches missed.">        for (int i = 0; i &lt; all.size() &amp;&amp; i &lt; MAX_RELS; i++) {</span>
+<span class="fc" id="L268">            PptxNode r = all.get(i);</span>
+<span class="fc" id="L269">            String id = r.attr(&quot;Id&quot;);</span>
+<span class="fc" id="L270">            String target = r.attr(&quot;Target&quot;);</span>
+<span class="pc bpc" id="L271" title="2 of 4 branches missed.">            if (id == null || target == null) {</span>
+<span class="nc" id="L272">                continue;</span>
+            }
+<span class="fc" id="L274">            p.order.add(id);</span>
+<span class="pc bpc" id="L275" title="1 of 2 branches missed.">            p.types.put(id, r.attr(&quot;Type&quot;) == null ? &quot;&quot; : r.attr(&quot;Type&quot;));</span>
+<span class="fc bfc" id="L276" title="All 2 branches covered.">            if (&quot;External&quot;.equals(r.attr(&quot;TargetMode&quot;))) {</span>
+<span class="fc" id="L277">                p.externals.put(id, target);</span>
+<span class="fc bfc" id="L278" title="All 2 branches covered.">            } else if (escapes(p.name, target)) {</span>
+<span class="fc" id="L279">                warn(&quot;A relationship pointing outside the file was ignored&quot;);</span>
+            } else {
+<span class="fc" id="L281">                p.targets.put(id, ZipParts.resolve(p.name, target));</span>
+            }
+        }
+<span class="fc" id="L284">        return p;</span>
+    }
+
+    private static boolean escapes(String base, String target) {
+<span class="pc bpc" id="L288" title="1 of 2 branches missed.">        if (target.startsWith(&quot;/&quot;)) {</span>
+<span class="nc bnc" id="L289" title="All 4 branches missed.">            return target.indexOf(&quot;/../&quot;) &gt;= 0 || target.endsWith(&quot;/..&quot;);</span>
+        }
+<span class="fc" id="L291">        int depth = 0;</span>
+<span class="fc bfc" id="L292" title="All 2 branches covered.">        for (int i = 0; i &lt; base.length(); i++) {</span>
+<span class="fc bfc" id="L293" title="All 2 branches covered.">            if (base.charAt(i) == '/') {</span>
+<span class="fc" id="L294">                depth++;</span>
+            }
+        }
+<span class="fc" id="L297">        int start = 0;</span>
+<span class="fc bfc" id="L298" title="All 2 branches covered.">        for (int i = 0; i &lt;= target.length(); i++) {</span>
+<span class="fc bfc" id="L299" title="All 4 branches covered.">            if (i == target.length() || target.charAt(i) == '/') {</span>
+<span class="fc" id="L300">                String seg = target.substring(start, i);</span>
+<span class="fc" id="L301">                start = i + 1;</span>
+<span class="fc bfc" id="L302" title="All 2 branches covered.">                if (&quot;..&quot;.equals(seg)) {</span>
+<span class="fc" id="L303">                    depth--;</span>
+<span class="fc bfc" id="L304" title="All 2 branches covered.">                    if (depth &lt; 0) {</span>
+<span class="fc" id="L305">                        return true;</span>
+                    }
+<span class="pc bpc" id="L307" title="2 of 6 branches missed.">                } else if (seg.length() &gt; 0 &amp;&amp; !&quot;.&quot;.equals(seg) &amp;&amp; i &lt; target.length()) {</span>
+<span class="fc" id="L308">                    depth++;</span>
+                }
+            }
+        }
+<span class="fc" id="L312">        return false;</span>
+    }
+
+    private Theme theme(PptxNode root) {
+<span class="fc" id="L316">        PptxNode el = root.child(&quot;themeElements&quot;);</span>
+<span class="pc bpc" id="L317" title="1 of 2 branches missed.">        if (el == null) {</span>
+<span class="nc" id="L318">            return Theme.DEFAULT;</span>
+        }
+<span class="fc" id="L320">        int[] colors = new int[12];</span>
+<span class="fc bfc" id="L321" title="All 2 branches covered.">        for (int i = 0; i &lt; 12; i++) {</span>
+<span class="fc" id="L322">            colors[i] = Theme.DEFAULT.color(i);</span>
+        }
+<span class="fc" id="L324">        PptxNode scheme = el.child(&quot;clrScheme&quot;);</span>
+<span class="pc bpc" id="L325" title="1 of 2 branches missed.">        if (scheme != null) {</span>
+<span class="fc bfc" id="L326" title="All 2 branches covered.">            for (int i = 0; i &lt; Theme.NAMES.length; i++) {</span>
+<span class="fc" id="L327">                PptxNode c = scheme.child(Theme.NAMES[i]);</span>
+<span class="fc" id="L328">                long v = PptxDrawing.color(c, this, PptxDrawing.NONE);</span>
+<span class="fc bfc" id="L329" title="All 2 branches covered.">                if (v != PptxDrawing.NONE) {</span>
+<span class="fc" id="L330">                    colors[i] = PptxDrawing.rgb(v);</span>
+                }
+            }
+        }
+<span class="fc" id="L334">        String major = null;</span>
+<span class="fc" id="L335">        String minor = null;</span>
+<span class="fc" id="L336">        PptxNode fonts = el.child(&quot;fontScheme&quot;);</span>
+<span class="pc bpc" id="L337" title="1 of 2 branches missed.">        if (fonts != null) {</span>
+<span class="fc" id="L338">            PptxNode mj = fonts.path(&quot;majorFont&quot;, &quot;latin&quot;);</span>
+<span class="fc" id="L339">            PptxNode mn = fonts.path(&quot;minorFont&quot;, &quot;latin&quot;);</span>
+<span class="pc bpc" id="L340" title="1 of 2 branches missed.">            major = mj == null ? null : mj.attr(&quot;typeface&quot;);</span>
+<span class="pc bpc" id="L341" title="1 of 2 branches missed.">            minor = mn == null ? null : mn.attr(&quot;typeface&quot;);</span>
+        }
+<span class="fc" id="L343">        return new Theme(root.attr(&quot;name&quot;), colors, major, minor);</span>
+    }
+
+    private Slide slide(String path, int n) {
+<span class="fc" id="L347">        Part sp = part(path);</span>
+<span class="pc bpc" id="L348" title="2 of 4 branches missed.">        if (sp == null || !&quot;sld&quot;.equals(sp.root.name)) {</span>
+<span class="nc" id="L349">            warn(&quot;A slide part that is missing or not a slide was left out&quot;);</span>
+<span class="nc" id="L350">            return null;</span>
+        }
+<span class="fc" id="L352">        Context c = new Context();</span>
+<span class="fc" id="L353">        c.part = sp;</span>
+<span class="fc" id="L354">        c.layout = related(sp, &quot;/slideLayout&quot;);</span>
+<span class="fc bfc" id="L355" title="All 2 branches covered.">        if (c.layout == null) {</span>
+<span class="fc" id="L356">            warn(&quot;A slide whose layout is missing was read without one&quot;);</span>
+        } else {
+<span class="fc" id="L358">            c.master = related(c.layout, &quot;/slideMaster&quot;);</span>
+<span class="fc bfc" id="L359" title="All 2 branches covered.">            if (c.master == null) {</span>
+<span class="fc" id="L360">                warn(&quot;A layout whose master is missing was read without one&quot;);</span>
+            }
+        }
+<span class="fc" id="L363">        PptxNode cSld = sp.root.child(&quot;cSld&quot;);</span>
+<span class="pc bpc" id="L364" title="2 of 4 branches missed.">        List&lt;SlideElement&gt; own = cSld == null || cSld.child(&quot;spTree&quot;) == null</span>
+                ? new ArrayList&lt;SlideElement&gt;()
+<span class="fc" id="L366">                : shapes(cSld.child(&quot;spTree&quot;), c, identity(), 0);</span>
+<span class="fc" id="L367">        List&lt;SlideElement&gt; elements = new ArrayList&lt;SlideElement&gt;();</span>
+<span class="pc bpc" id="L368" title="1 of 2 branches missed.">        if (!&quot;0&quot;.equals(sp.root.attr(&quot;showMasterSp&quot;))) {</span>
+<span class="fc" id="L369">            Part keep = c.part;</span>
+<span class="fc" id="L370">            c.inherited = true;</span>
+<span class="pc bpc" id="L371" title="1 of 4 branches missed.">            if (c.master != null &amp;&amp; c.layout != null</span>
+<span class="pc bpc" id="L372" title="1 of 2 branches missed.">                    &amp;&amp; !&quot;0&quot;.equals(c.layout.root.attr(&quot;showMasterSp&quot;))) {</span>
+<span class="fc" id="L373">                c.part = c.master;</span>
+<span class="fc" id="L374">                elements.addAll(shapes(c.master.root.path(&quot;cSld&quot;, &quot;spTree&quot;), c, identity(), 0));</span>
+            }
+<span class="fc bfc" id="L376" title="All 2 branches covered.">            if (c.layout != null) {</span>
+<span class="fc" id="L377">                c.part = c.layout;</span>
+<span class="fc" id="L378">                elements.addAll(shapes(c.layout.root.path(&quot;cSld&quot;, &quot;spTree&quot;), c, identity(), 0));</span>
+            }
+<span class="fc" id="L380">            c.part = keep;</span>
+<span class="fc" id="L381">            c.inherited = false;</span>
+        }
+<span class="fc" id="L383">        elements.addAll(own);</span>
+<span class="fc" id="L384">        Fill bg = background(sp);</span>
+<span class="fc bfc" id="L385" title="All 4 branches covered.">        if (bg == null &amp;&amp; c.layout != null) {</span>
+<span class="fc" id="L386">            bg = background(c.layout);</span>
+        }
+<span class="fc bfc" id="L388" title="All 4 branches covered.">        if (bg == null &amp;&amp; c.master != null) {</span>
+<span class="fc" id="L389">            bg = background(c.master);</span>
+        }
+<span class="fc bfc" id="L391" title="All 4 branches covered.">        String layoutName = c.layout == null || c.layout.root.child(&quot;cSld&quot;) == null ? null</span>
+<span class="fc" id="L392">                : c.layout.root.child(&quot;cSld&quot;).attr(&quot;name&quot;);</span>
+<span class="fc" id="L393">        return new Slide(&quot;s&quot; + n, layoutName, bg, elements, notes(sp), transition(sp.root),</span>
+<span class="fc" id="L394">                builds(sp.root, c), &quot;0&quot;.equals(sp.root.attr(&quot;show&quot;)));</span>
+    }
+
+    private static double[] identity() {
+<span class="fc" id="L398">        return new double[] {EMU, 0, EMU, 0};</span>
+    }
+
+    private List&lt;SlideElement&gt; shapes(PptxNode tree, Context c, double[] xf, int depth) {
+<span class="fc" id="L402">        List&lt;SlideElement&gt; out = new ArrayList&lt;SlideElement&gt;();</span>
+<span class="fc bfc" id="L403" title="All 2 branches covered.">        if (tree == null) {</span>
+<span class="fc" id="L404">            return out;</span>
+        }
+<span class="fc bfc" id="L406" title="All 2 branches covered.">        for (PptxNode s : tree.children) {</span>
+<span class="pc bpc" id="L407" title="1 of 2 branches missed.">            if (++c.shapes &gt; MAX_SHAPES) { //NOPMD AssignmentInOperand - the count bounds a hostile slide</span>
+<span class="nc" id="L408">                warn(&quot;Shapes past &quot; + MAX_SHAPES + &quot; on a slide were left out&quot;);</span>
+<span class="nc" id="L409">                return out;</span>
+            }
+<span class="pc bpc" id="L411" title="1 of 2 branches missed.">            if (&quot;AlternateContent&quot;.equals(s.name)) {</span>
+<span class="nc" id="L412">                PptxNode pick = s.child(&quot;Fallback&quot;);</span>
+<span class="nc bnc" id="L413" title="All 2 branches missed.">                if (pick == null) {</span>
+<span class="nc" id="L414">                    pick = s.child(&quot;Choice&quot;);</span>
+                }
+<span class="nc" id="L416">                out.addAll(shapes(pick, c, xf, depth + 1));</span>
+<span class="nc" id="L417">                continue;</span>
+            }
+            try {
+<span class="fc" id="L420">                SlideElement e = shape(s, c, xf, depth);</span>
+<span class="fc bfc" id="L421" title="All 2 branches covered.">                if (e != null) {</span>
+<span class="fc" id="L422">                    out.add(e);</span>
+                }
+<span class="nc" id="L424">            } catch (RuntimeException e) { //NOPMD AvoidCatchingGenericException - one damaged shape must not lose the slide</span>
+<span class="nc" id="L425">                warn(&quot;A shape that could not be read was left out: &quot; + e.getMessage());</span>
+<span class="fc" id="L426">            }</span>
+<span class="fc" id="L427">        }</span>
+<span class="fc" id="L428">        return out;</span>
+    }
+
+    private SlideElement shape(PptxNode s, Context c, double[] xf, int depth) {
+<span class="fc" id="L432">        String n = s.name;</span>
+<span class="fc bfc" id="L433" title="All 4 branches covered.">        if (&quot;sp&quot;.equals(n) || &quot;cxnSp&quot;.equals(n)) {</span>
+<span class="fc" id="L434">            return sp(s, c, xf);</span>
+        }
+<span class="fc bfc" id="L436" title="All 2 branches covered.">        if (&quot;pic&quot;.equals(n)) {</span>
+<span class="fc" id="L437">            return pic(s, c, xf);</span>
+        }
+<span class="fc bfc" id="L439" title="All 2 branches covered.">        if (&quot;graphicFrame&quot;.equals(n)) {</span>
+<span class="fc" id="L440">            return frame(s, c, xf);</span>
+        }
+<span class="fc bfc" id="L442" title="All 2 branches covered.">        if (&quot;grpSp&quot;.equals(n)) {</span>
+<span class="fc" id="L443">            return group(s, c, xf, depth);</span>
+        }
+<span class="pc bpc" id="L445" title="3 of 6 branches missed.">        if (&quot;nvGrpSpPr&quot;.equals(n) || &quot;grpSpPr&quot;.equals(n) || &quot;extLst&quot;.equals(n)) {</span>
+<span class="fc" id="L446">            return null;</span>
+        }
+<span class="nc" id="L448">        warn(&quot;Slide content of kind &quot; + n + &quot; was left out&quot;);</span>
+<span class="nc" id="L449">        return null;</span>
+    }
+
+    private String id(PptxNode cNvPr, Context c) {
+<span class="pc bpc" id="L453" title="1 of 2 branches missed.">        String rawId = cNvPr == null ? null : cNvPr.attr(&quot;id&quot;);</span>
+        String base;
+<span class="pc bpc" id="L455" title="4 of 8 branches missed.">        if (rawId != null &amp;&amp; rawId.length() &gt; 0 &amp;&amp; rawId.length() &lt; 10 &amp;&amp; digits(rawId)) {</span>
+<span class="fc" id="L456">            base = &quot;e&quot; + rawId;</span>
+<span class="fc" id="L457">            maxNumber = Math.max(maxNumber, Long.parseLong(rawId));</span>
+        } else {
+<span class="nc" id="L459">            base = nextId('e');</span>
+        }
+<span class="fc" id="L461">        String id = base;</span>
+<span class="pc bpc" id="L462" title="1 of 2 branches missed.">        for (int k = 2; c.used.contains(id); k++) {</span>
+<span class="nc" id="L463">            id = base + &quot;_&quot; + k;</span>
+        }
+<span class="fc" id="L465">        c.used.add(id);</span>
+<span class="pc bpc" id="L466" title="1 of 4 branches missed.">        if (!c.inherited &amp;&amp; rawId != null) {</span>
+<span class="fc" id="L467">            c.spids.put(rawId, id);</span>
+        }
+<span class="fc" id="L469">        return id;</span>
+    }
+
+    private static boolean digits(String s) {
+<span class="fc bfc" id="L473" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="pc bpc" id="L474" title="2 of 4 branches missed.">            if (s.charAt(i) &lt; '0' || s.charAt(i) &gt; '9') {</span>
+<span class="nc" id="L475">                return false;</span>
+            }
+        }
+<span class="fc" id="L478">        return true;</span>
+    }
+
+    private static String name(PptxNode cNvPr) {
+<span class="pc bpc" id="L482" title="1 of 2 branches missed.">        return cNvPr == null ? null : cNvPr.attr(&quot;name&quot;);</span>
+    }
+
+    private static PptxNode nv(PptxNode s) {
+<span class="fc bfc" id="L486" title="All 2 branches covered.">        for (PptxNode c : s.children) {</span>
+<span class="pc bpc" id="L487" title="1 of 4 branches missed.">            if (c.name.startsWith(&quot;nv&quot;) &amp;&amp; c.name.endsWith(&quot;Pr&quot;)) {</span>
+<span class="fc" id="L488">                return c;</span>
+            }
+<span class="fc" id="L490">        }</span>
+<span class="fc" id="L491">        return null;</span>
+    }
+
+    /// x, y, w, h, rot, flipH, flipV of an `xfrm`, or null.
+    private static float[] place(PptxNode xfrm, double[] xf) {
+<span class="fc bfc" id="L496" title="All 2 branches covered.">        if (xfrm == null) {</span>
+<span class="fc" id="L497">            return null;</span>
+        }
+<span class="fc" id="L499">        PptxNode off = xfrm.child(&quot;off&quot;);</span>
+<span class="fc" id="L500">        PptxNode ext = xfrm.child(&quot;ext&quot;);</span>
+<span class="pc bpc" id="L501" title="2 of 4 branches missed.">        if (off == null || ext == null) {</span>
+<span class="nc" id="L502">            return null;</span>
+        }
+<span class="fc" id="L504">        float rot = (float) (xfrm.num(&quot;rot&quot;, 0) / 60000.0);</span>
+<span class="fc" id="L505">        return new float[] {(float) (xf[0] * off.num(&quot;x&quot;, 0) + xf[1]),</span>
+<span class="fc" id="L506">            (float) (xf[2] * off.num(&quot;y&quot;, 0) + xf[3]),</span>
+<span class="fc" id="L507">            (float) Math.max(0, xf[0] * ext.num(&quot;cx&quot;, 0)),</span>
+<span class="fc" id="L508">            (float) Math.max(0, xf[2] * ext.num(&quot;cy&quot;, 0)), rot,</span>
+<span class="pc bpc" id="L509" title="2 of 4 branches missed.">            xfrm.flag(&quot;flipH&quot;, false) ? 1 : 0, xfrm.flag(&quot;flipV&quot;, false) ? 1 : 0};</span>
+    }
+
+    private static String normalType(String t, boolean master) {
+<span class="pc bpc" id="L513" title="1 of 4 branches missed.">        if (t == null || &quot;obj&quot;.equals(t)) {</span>
+<span class="fc" id="L514">            return &quot;body&quot;;</span>
+        }
+<span class="pc bpc" id="L516" title="1 of 2 branches missed.">        if (&quot;ctrTitle&quot;.equals(t)) {</span>
+<span class="nc" id="L517">            return &quot;title&quot;;</span>
+        }
+<span class="pc bpc" id="L519" title="1 of 4 branches missed.">        if (master &amp;&amp; &quot;subTitle&quot;.equals(t)) {</span>
+<span class="nc" id="L520">            return &quot;body&quot;;</span>
+        }
+<span class="fc" id="L522">        return t;</span>
+    }
+
+    /// The placeholder shape in a layout or master that `ph` inherits from.
+    private static PptxNode findPh(Part p, PptxNode ph, boolean byIdx) {
+<span class="pc bpc" id="L527" title="2 of 4 branches missed.">        if (p == null || ph == null) {</span>
+<span class="nc" id="L528">            return null;</span>
+        }
+<span class="fc" id="L530">        PptxNode tree = p.root.path(&quot;cSld&quot;, &quot;spTree&quot;);</span>
+<span class="pc bpc" id="L531" title="1 of 2 branches missed.">        if (tree == null) {</span>
+<span class="nc" id="L532">            return null;</span>
+        }
+<span class="fc" id="L534">        String idx = ph.attr(&quot;idx&quot;);</span>
+<span class="fc" id="L535">        String type = ph.attr(&quot;type&quot;);</span>
+<span class="fc" id="L536">        PptxNode loose = null;</span>
+<span class="fc bfc" id="L537" title="All 2 branches covered.">        for (int pass = 0; pass &lt; 3; pass++) {</span>
+<span class="fc bfc" id="L538" title="All 2 branches covered.">            for (PptxNode s : tree.children) {</span>
+<span class="fc" id="L539">                PptxNode nv = nv(s);</span>
+<span class="fc bfc" id="L540" title="All 2 branches covered.">                PptxNode other = nv == null ? null : nv.path(&quot;nvPr&quot;, &quot;ph&quot;);</span>
+<span class="fc bfc" id="L541" title="All 2 branches covered.">                if (other == null) {</span>
+<span class="fc" id="L542">                    continue;</span>
+                }
+<span class="fc bfc" id="L544" title="All 2 branches covered.">                if (pass == 0) {</span>
+<span class="fc bfc" id="L545" title="All 6 branches covered.">                    if (byIdx &amp;&amp; idx != null &amp;&amp; idx.equals(other.attr(&quot;idx&quot;))) {</span>
+<span class="fc" id="L546">                        return s;</span>
+                    }
+<span class="fc bfc" id="L548" title="All 2 branches covered.">                } else if (pass == 1) {</span>
+<span class="fc bfc" id="L549" title="All 2 branches covered.">                    if (normalType(type, false).equals(normalType(other.attr(&quot;type&quot;), false))) {</span>
+<span class="fc" id="L550">                        return s;</span>
+                    }
+<span class="pc bpc" id="L552" title="1 of 2 branches missed.">                } else if (loose == null &amp;&amp; normalType(type, true)</span>
+<span class="pc bpc" id="L553" title="1 of 2 branches missed.">                        .equals(normalType(other.attr(&quot;type&quot;), true))) {</span>
+<span class="nc" id="L554">                    loose = s;</span>
+                }
+<span class="fc" id="L556">            }</span>
+        }
+<span class="fc" id="L558">        return loose;</span>
+    }
+
+    private static PptxNode phOf(PptxNode shape) {
+<span class="fc bfc" id="L562" title="All 2 branches covered.">        PptxNode nv = shape == null ? null : nv(shape);</span>
+<span class="fc bfc" id="L563" title="All 2 branches covered.">        return nv == null ? null : nv.path(&quot;nvPr&quot;, &quot;ph&quot;);</span>
+    }
+
+    private static String placeholderName(PptxNode ph) {
+<span class="fc bfc" id="L567" title="All 2 branches covered.">        if (ph == null) {</span>
+<span class="fc" id="L568">            return null;</span>
+        }
+<span class="fc" id="L570">        String t = normalType(ph.attr(&quot;type&quot;), false);</span>
+<span class="fc bfc" id="L571" title="All 2 branches covered.">        if (&quot;title&quot;.equals(t)) {</span>
+<span class="fc" id="L572">            return ShapeElement.TITLE;</span>
+        }
+<span class="pc bpc" id="L574" title="1 of 2 branches missed.">        if (&quot;subTitle&quot;.equals(t)) {</span>
+<span class="nc" id="L575">            return ShapeElement.SUBTITLE;</span>
+        }
+<span class="pc bpc" id="L577" title="1 of 2 branches missed.">        return &quot;body&quot;.equals(t) ? ShapeElement.BODY : t;</span>
+    }
+
+    private SlideElement sp(PptxNode s, Context c, double[] xf) {
+<span class="fc" id="L581">        PptxNode nv = nv(s);</span>
+<span class="pc bpc" id="L582" title="1 of 2 branches missed.">        PptxNode cNvPr = nv == null ? null : nv.child(&quot;cNvPr&quot;);</span>
+<span class="pc bpc" id="L583" title="1 of 2 branches missed.">        PptxNode ph = nv == null ? null : nv.path(&quot;nvPr&quot;, &quot;ph&quot;);</span>
+<span class="fc bfc" id="L584" title="All 4 branches covered.">        if (c.inherited &amp;&amp; ph != null) {</span>
+<span class="fc" id="L585">            return null;</span>
+        }
+<span class="fc" id="L587">        PptxNode layoutPh = null;</span>
+<span class="fc" id="L588">        PptxNode masterPh = null;</span>
+<span class="fc bfc" id="L589" title="All 2 branches covered.">        if (ph != null) {</span>
+<span class="fc" id="L590">            layoutPh = findPh(c.layout, ph, true);</span>
+<span class="fc" id="L591">            PptxNode lp = phOf(layoutPh);</span>
+<span class="fc bfc" id="L592" title="All 2 branches covered.">            masterPh = findPh(c.master, lp == null ? ph : lp, false);</span>
+        }
+<span class="fc" id="L594">        PptxNode[] chain = {masterPh, layoutPh, s};</span>
+<span class="fc" id="L595">        PptxNode spPr = s.child(&quot;spPr&quot;);</span>
+<span class="fc" id="L596">        float[] at = null;</span>
+<span class="pc bpc" id="L597" title="1 of 4 branches missed.">        for (int i = 2; i &gt;= 0 &amp;&amp; at == null; i--) {</span>
+<span class="fc" id="L598">            PptxNode src = chain[i];</span>
+<span class="pc bpc" id="L599" title="1 of 2 branches missed.">            at = src == null ? null : place(src.path(&quot;spPr&quot;, &quot;xfrm&quot;), xf);</span>
+        }
+<span class="pc bpc" id="L601" title="1 of 2 branches missed.">        if (at == null) {</span>
+<span class="nc" id="L602">            warn(&quot;A shape with no position was left out&quot;);</span>
+<span class="nc" id="L603">            return null;</span>
+        }
+<span class="fc" id="L605">        String geometry = &quot;rect&quot;;</span>
+<span class="fc" id="L606">        float[] adjust = null;</span>
+<span class="fc bfc" id="L607" title="All 2 branches covered.">        for (int i = 0; i &lt; 3; i++) {</span>
+<span class="fc bfc" id="L608" title="All 2 branches covered.">            PptxNode props = chain[i] == null ? null : chain[i].child(&quot;spPr&quot;);</span>
+<span class="fc bfc" id="L609" title="All 2 branches covered.">            PptxNode prst = props == null ? null : props.child(&quot;prstGeom&quot;);</span>
+<span class="pc bpc" id="L610" title="1 of 4 branches missed.">            if (prst != null &amp;&amp; prst.attr(&quot;prst&quot;) != null) {</span>
+<span class="fc" id="L611">                geometry = prst.attr(&quot;prst&quot;);</span>
+<span class="fc" id="L612">                adjust = adjust(prst.child(&quot;avLst&quot;));</span>
+<span class="fc bfc" id="L613" title="All 4 branches covered.">            } else if (props != null &amp;&amp; props.child(&quot;custGeom&quot;) != null) {</span>
+<span class="fc" id="L614">                geometry = &quot;rect&quot;;</span>
+<span class="fc" id="L615">                adjust = null;</span>
+<span class="fc" id="L616">                warn(&quot;A freeform shape was read as a rectangle&quot;);</span>
+            }
+        }
+<span class="fc" id="L619">        PptxNode style = s.child(&quot;style&quot;);</span>
+<span class="pc bpc" id="L620" title="1 of 2 branches missed.">        long fillRef = PptxDrawing.color(style == null ? null : style.child(&quot;fillRef&quot;), this,</span>
+                PptxDrawing.NONE);
+<span class="pc bpc" id="L622" title="1 of 2 branches missed.">        long lnRef = PptxDrawing.color(style == null ? null : style.child(&quot;lnRef&quot;), this,</span>
+                PptxDrawing.NONE);
+<span class="fc" id="L624">        Fill fill = null;</span>
+<span class="fc bfc" id="L625" title="All 4 branches covered.">        for (int i = 2; i &gt;= 0 &amp;&amp; fill == null; i--) {</span>
+<span class="fc bfc" id="L626" title="All 2 branches covered.">            PptxNode props = chain[i] == null ? null : chain[i].child(&quot;spPr&quot;);</span>
+<span class="fc bfc" id="L627" title="All 4 branches covered.">            fill = PptxDrawing.fill(props, this, i == 2 ? c.part : i == 1 ? c.layout : c.master,</span>
+                    fillRef, at[2], at[3]);
+        }
+<span class="pc bpc" id="L630" title="3 of 6 branches missed.">        if (fill == null &amp;&amp; fillRef != PptxDrawing.NONE &amp;&amp; style != null</span>
+<span class="nc bnc" id="L631" title="All 2 branches missed.">                &amp;&amp; style.child(&quot;fillRef&quot;).num(&quot;idx&quot;, 0) &gt; 0) {</span>
+<span class="nc" id="L632">            fill = Fill.solid(PptxDrawing.rgb(fillRef)).withAlpha(PptxDrawing.alpha(fillRef));</span>
+        }
+<span class="fc" id="L634">        LineStyle line = null;</span>
+<span class="pc bpc" id="L635" title="3 of 4 branches missed.">        if (lnRef != PptxDrawing.NONE &amp;&amp; style != null</span>
+<span class="nc bnc" id="L636" title="All 2 branches missed.">                &amp;&amp; style.child(&quot;lnRef&quot;).num(&quot;idx&quot;, 0) &gt; 0) {</span>
+<span class="nc" id="L637">            line = new LineStyle(PptxDrawing.rgb(lnRef), 0.75f);</span>
+        }
+<span class="fc bfc" id="L639" title="All 2 branches covered.">        for (int i = 0; i &lt; 3; i++) {</span>
+<span class="fc bfc" id="L640" title="All 2 branches covered.">            PptxNode props = chain[i] == null ? null : chain[i].child(&quot;spPr&quot;);</span>
+<span class="fc bfc" id="L641" title="All 2 branches covered.">            line = PptxDrawing.line(props == null ? null : props.child(&quot;ln&quot;), this, lnRef, line);</span>
+        }
+<span class="fc" id="L643">        PptxDrawing.Cascade cascade = new PptxDrawing.Cascade();</span>
+<span class="fc bfc" id="L644" title="All 4 branches covered.">        String type = ph == null ? null : normalType(phOf(layoutPh) != null</span>
+<span class="fc" id="L645">                ? phOf(layoutPh).attr(&quot;type&quot;) : ph.attr(&quot;type&quot;), false);</span>
+<span class="fc" id="L646">        cascade.title = &quot;title&quot;.equals(type);</span>
+<span class="fc bfc" id="L647" title="All 2 branches covered.">        PptxNode txStyles = c.master == null ? null : c.master.root.child(&quot;txStyles&quot;);</span>
+<span class="fc bfc" id="L648" title="All 2 branches covered.">        if (txStyles != null) {</span>
+<span class="fc bfc" id="L649" title="All 4 branches covered.">            String which = ph == null ? &quot;otherStyle&quot; : cascade.title ? &quot;titleStyle&quot;</span>
+<span class="pc bpc" id="L650" title="3 of 4 branches missed.">                    : &quot;body&quot;.equals(type) || &quot;subTitle&quot;.equals(type) ? &quot;bodyStyle&quot; : &quot;otherStyle&quot;;</span>
+<span class="fc bfc" id="L651" title="All 2 branches covered.">            if (txStyles.child(which) != null) {</span>
+<span class="fc" id="L652">                cascade.lists.add(txStyles.child(which));</span>
+            }
+        }
+<span class="fc bfc" id="L655" title="All 2 branches covered.">        for (int i = 0; i &lt; 2; i++) {</span>
+<span class="fc bfc" id="L656" title="All 2 branches covered.">            PptxNode body = chain[i] == null ? null : chain[i].child(&quot;txBody&quot;);</span>
+<span class="fc bfc" id="L657" title="All 2 branches covered.">            if (body != null) {</span>
+<span class="pc bpc" id="L658" title="1 of 2 branches missed.">                if (body.child(&quot;lstStyle&quot;) != null) {</span>
+<span class="nc" id="L659">                    cascade.lists.add(body.child(&quot;lstStyle&quot;));</span>
+                }
+<span class="pc bpc" id="L661" title="1 of 2 branches missed.">                if (body.child(&quot;bodyPr&quot;) != null) {</span>
+<span class="fc" id="L662">                    cascade.bodies.add(body.child(&quot;bodyPr&quot;));</span>
+                }
+            }
+        }
+<span class="pc bpc" id="L666" title="1 of 2 branches missed.">        cascade.fontColor = PptxDrawing.color(style == null ? null : style.child(&quot;fontRef&quot;),</span>
+                this, PptxDrawing.NONE);
+<span class="fc" id="L668">        TextFrame text = PptxDrawing.text(s.child(&quot;txBody&quot;), cascade, this, c.part);</span>
+<span class="fc" id="L669">        String geom = geometry;</span>
+<span class="pc bpc" id="L670" title="1 of 4 branches missed.">        if (&quot;cxnSp&quot;.equals(s.name) &amp;&amp; &quot;straightConnector1&quot;.equals(geom)) {</span>
+<span class="nc" id="L671">            geom = &quot;line&quot;;</span>
+        }
+<span class="pc bpc" id="L673" title="3 of 4 branches missed.">        if (spPr == null &amp;&amp; ph == null) {</span>
+<span class="nc" id="L674">            warn(&quot;A shape with no properties was read with defaults&quot;);</span>
+        }
+<span class="pc bpc" id="L676" title="2 of 4 branches missed.">        return new ShapeElement(id(cNvPr, c), name(cNvPr), geom, at[0], at[1], at[2], at[3],</span>
+<span class="fc" id="L677">                at[4], at[5] &gt; 0, at[6] &gt; 0, fill, line, text, placeholderName(ph), adjust);</span>
+    }
+
+    private static float[] adjust(PptxNode avLst) {
+<span class="pc bpc" id="L681" title="1 of 2 branches missed.">        if (avLst == null) {</span>
+<span class="nc" id="L682">            return null;</span>
+        }
+<span class="fc" id="L684">        List&lt;PptxNode&gt; gds = avLst.all(&quot;gd&quot;);</span>
+<span class="fc" id="L685">        int n = Math.min(16, gds.size());</span>
+<span class="fc" id="L686">        float[] out = new float[n];</span>
+<span class="fc bfc" id="L687" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L688">            String f = gds.get(i).attr(&quot;fmla&quot;);</span>
+<span class="fc" id="L689">            double v = 0;</span>
+<span class="pc bpc" id="L690" title="2 of 4 branches missed.">            if (f != null &amp;&amp; f.startsWith(&quot;val &quot;)) {</span>
+<span class="fc" id="L691">                v = PptxNode.number(f.substring(4), 0) / 100000.0;</span>
+            }
+<span class="fc" id="L693">            out[i] = (float) Math.max(-100, Math.min(100, v));</span>
+        }
+<span class="fc" id="L695">        return out;</span>
+    }
+
+    private SlideElement pic(PptxNode s, Context c, double[] xf) {
+<span class="fc" id="L699">        PptxNode nv = nv(s);</span>
+<span class="pc bpc" id="L700" title="1 of 2 branches missed.">        PptxNode cNvPr = nv == null ? null : nv.child(&quot;cNvPr&quot;);</span>
+<span class="pc bpc" id="L701" title="1 of 2 branches missed.">        PptxNode ph = nv == null ? null : nv.path(&quot;nvPr&quot;, &quot;ph&quot;);</span>
+<span class="pc bpc" id="L702" title="3 of 4 branches missed.">        if (c.inherited &amp;&amp; ph != null) {</span>
+<span class="nc" id="L703">            return null;</span>
+        }
+<span class="fc" id="L705">        float[] at = place(s.path(&quot;spPr&quot;, &quot;xfrm&quot;), xf);</span>
+<span class="pc bpc" id="L706" title="3 of 4 branches missed.">        if (at == null &amp;&amp; ph != null) {</span>
+<span class="nc" id="L707">            PptxNode lph = findPh(c.layout, ph, true);</span>
+<span class="nc bnc" id="L708" title="All 2 branches missed.">            at = lph == null ? null : place(lph.path(&quot;spPr&quot;, &quot;xfrm&quot;), xf);</span>
+<span class="nc bnc" id="L709" title="All 2 branches missed.">            if (at == null) {</span>
+<span class="nc" id="L710">                PptxNode mph = findPh(c.master, ph, false);</span>
+<span class="nc bnc" id="L711" title="All 2 branches missed.">                at = mph == null ? null : place(mph.path(&quot;spPr&quot;, &quot;xfrm&quot;), xf);</span>
+            }
+        }
+<span class="pc bpc" id="L714" title="1 of 2 branches missed.">        if (at == null) {</span>
+<span class="nc" id="L715">            warn(&quot;A picture with no position was left out&quot;);</span>
+<span class="nc" id="L716">            return null;</span>
+        }
+<span class="pc bpc" id="L718" title="3 of 6 branches missed.">        if (nv != null &amp;&amp; nv.child(&quot;nvPr&quot;) != null &amp;&amp; (nv.child(&quot;nvPr&quot;).child(&quot;videoFile&quot;) != null</span>
+<span class="pc bpc" id="L719" title="1 of 2 branches missed.">                || nv.child(&quot;nvPr&quot;).child(&quot;audioFile&quot;) != null)) {</span>
+<span class="nc" id="L720">            warn(&quot;Video and audio were read as their poster pictures&quot;);</span>
+        }
+<span class="fc" id="L722">        PptxNode blipFill = s.child(&quot;blipFill&quot;);</span>
+<span class="pc bpc" id="L723" title="2 of 4 branches missed.">        Picture p = blipFill == null ? null : PptxDrawing.picture(blipFill, this, c.part, at[2],</span>
+<span class="fc" id="L724">                at[3], cNvPr == null ? null : cNvPr.attr(&quot;descr&quot;));</span>
+<span class="pc bpc" id="L725" title="1 of 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L726">            return null;</span>
+        }
+<span class="fc" id="L728">        PptxNode src = blipFill.child(&quot;srcRect&quot;);</span>
+<span class="fc" id="L729">        float[] crop = new float[4];</span>
+<span class="pc bpc" id="L730" title="1 of 2 branches missed.">        if (src != null) {</span>
+<span class="fc" id="L731">            String[] k = {&quot;l&quot;, &quot;t&quot;, &quot;r&quot;, &quot;b&quot;};</span>
+<span class="fc bfc" id="L732" title="All 2 branches covered.">            for (int i = 0; i &lt; 4; i++) {</span>
+<span class="fc" id="L733">                crop[i] = (float) Math.max(0, Math.min(0.99, src.num(k[i], 0) / 100000.0));</span>
+            }
+        }
+<span class="fc" id="L736">        LineStyle line = PptxDrawing.line(s.path(&quot;spPr&quot;, &quot;ln&quot;), this, PptxDrawing.NONE, null);</span>
+<span class="pc bpc" id="L737" title="2 of 4 branches missed.">        return new PictureElement(id(cNvPr, c), name(cNvPr), p, at[0], at[1], at[2], at[3],</span>
+                at[4], at[5] &gt; 0, at[6] &gt; 0, crop[0], crop[1], crop[2], crop[3], line);
+    }
+
+    private SlideElement frame(PptxNode s, Context c, double[] xf) {
+<span class="fc" id="L742">        PptxNode nv = nv(s);</span>
+<span class="pc bpc" id="L743" title="1 of 2 branches missed.">        PptxNode cNvPr = nv == null ? null : nv.child(&quot;cNvPr&quot;);</span>
+<span class="fc" id="L744">        float[] at = place(s.child(&quot;xfrm&quot;), xf);</span>
+<span class="pc bpc" id="L745" title="1 of 2 branches missed.">        if (at == null) {</span>
+<span class="nc" id="L746">            warn(&quot;A table or chart with no position was left out&quot;);</span>
+<span class="nc" id="L747">            return null;</span>
+        }
+<span class="fc" id="L749">        PptxNode data = s.path(&quot;graphic&quot;, &quot;graphicData&quot;);</span>
+<span class="pc bpc" id="L750" title="1 of 2 branches missed.">        if (data == null) {</span>
+<span class="nc" id="L751">            warn(&quot;An empty graphic frame was left out&quot;);</span>
+<span class="nc" id="L752">            return null;</span>
+        }
+<span class="fc" id="L754">        PptxNode tbl = data.child(&quot;tbl&quot;);</span>
+<span class="fc bfc" id="L755" title="All 2 branches covered.">        if (tbl != null) {</span>
+<span class="fc" id="L756">            Table t = PptxChartReader.table(tbl, this, c.part, new PptxDrawing.Cascade());</span>
+<span class="pc bpc" id="L757" title="1 of 2 branches missed.">            return t == null ? null : new TableElement(id(cNvPr, c), name(cNvPr), t, at[0],</span>
+                    at[1], at[2], at[3], at[4]);
+        }
+<span class="fc" id="L760">        PptxNode chart = data.child(&quot;chart&quot;);</span>
+<span class="pc bpc" id="L761" title="1 of 2 branches missed.">        if (chart != null) {</span>
+<span class="fc" id="L762">            String target = c.part.target(chart.attr(&quot;r:id&quot;));</span>
+<span class="pc bpc" id="L763" title="1 of 2 branches missed.">            Part cp = target == null ? null : part(target);</span>
+<span class="pc bpc" id="L764" title="1 of 2 branches missed.">            if (cp == null) {</span>
+<span class="nc" id="L765">                warn(&quot;A chart whose data is missing was left out&quot;);</span>
+<span class="nc" id="L766">                return null;</span>
+            }
+<span class="fc" id="L768">            return PptxChartReader.chart(cp.root, id(cNvPr, c), name(cNvPr), at[0], at[1], at[2],</span>
+                    at[3], this);
+        }
+<span class="nc bnc" id="L771" title="All 2 branches missed.">        if (data.child(&quot;relIds&quot;) != null) {</span>
+<span class="nc" id="L772">            warn(&quot;A SmartArt diagram was left out&quot;);</span>
+<span class="nc bnc" id="L773" title="All 4 branches missed.">        } else if (data.child(&quot;oleObj&quot;) != null || data.find(&quot;oleObj&quot;) != null) {</span>
+<span class="nc" id="L774">            warn(&quot;An embedded object was left out&quot;);</span>
+        } else {
+<span class="nc" id="L776">            warn(&quot;A graphic frame of an unknown kind was left out&quot;);</span>
+        }
+<span class="nc" id="L778">        return null;</span>
+    }
+
+    private SlideElement group(PptxNode s, Context c, double[] xf, int depth) {
+<span class="fc bfc" id="L782" title="All 2 branches covered.">        if (depth &gt;= MAX_GROUP_DEPTH) {</span>
+<span class="fc" id="L783">            warn(&quot;Groups nested deeper than &quot; + MAX_GROUP_DEPTH + &quot; were left out&quot;);</span>
+<span class="fc" id="L784">            return null;</span>
+        }
+<span class="fc" id="L786">        PptxNode nv = nv(s);</span>
+<span class="pc bpc" id="L787" title="1 of 2 branches missed.">        PptxNode cNvPr = nv == null ? null : nv.child(&quot;cNvPr&quot;);</span>
+<span class="fc" id="L788">        PptxNode xfrm = s.path(&quot;grpSpPr&quot;, &quot;xfrm&quot;);</span>
+<span class="fc" id="L789">        double[] inner = xf;</span>
+<span class="fc" id="L790">        float[] at = place(xfrm, xf);</span>
+<span class="pc bpc" id="L791" title="1 of 4 branches missed.">        if (xfrm != null &amp;&amp; at != null) {</span>
+<span class="fc" id="L792">            PptxNode off = xfrm.child(&quot;off&quot;);</span>
+<span class="fc" id="L793">            PptxNode ext = xfrm.child(&quot;ext&quot;);</span>
+<span class="fc" id="L794">            PptxNode chOff = xfrm.child(&quot;chOff&quot;);</span>
+<span class="fc" id="L795">            PptxNode chExt = xfrm.child(&quot;chExt&quot;);</span>
+<span class="fc" id="L796">            double sx = 1;</span>
+<span class="fc" id="L797">            double sy = 1;</span>
+<span class="fc" id="L798">            double cx = 0;</span>
+<span class="fc" id="L799">            double cy = 0;</span>
+<span class="pc bpc" id="L800" title="2 of 4 branches missed.">            if (chOff != null &amp;&amp; chExt != null) {</span>
+<span class="fc" id="L801">                double ccx = chExt.num(&quot;cx&quot;, 0);</span>
+<span class="fc" id="L802">                double ccy = chExt.num(&quot;cy&quot;, 0);</span>
+<span class="pc bpc" id="L803" title="1 of 2 branches missed.">                sx = ccx &gt; 0 ? ext.num(&quot;cx&quot;, 0) / ccx : 1;</span>
+<span class="pc bpc" id="L804" title="1 of 2 branches missed.">                sy = ccy &gt; 0 ? ext.num(&quot;cy&quot;, 0) / ccy : 1;</span>
+<span class="fc" id="L805">                cx = chOff.num(&quot;x&quot;, 0);</span>
+<span class="fc" id="L806">                cy = chOff.num(&quot;y&quot;, 0);</span>
+            }
+<span class="fc" id="L808">            inner = new double[] {xf[0] * sx, xf[0] * (off.num(&quot;x&quot;, 0) - cx * sx) + xf[1],</span>
+<span class="fc" id="L809">                xf[2] * sy, xf[2] * (off.num(&quot;y&quot;, 0) - cy * sy) + xf[3]};</span>
+        }
+<span class="fc" id="L811">        String id = id(cNvPr, c);</span>
+<span class="fc" id="L812">        List&lt;SlideElement&gt; kids = shapes(s, c, inner, depth + 1);</span>
+<span class="fc bfc" id="L813" title="All 2 branches covered.">        if (kids.isEmpty()) {</span>
+<span class="fc" id="L814">            return null;</span>
+        }
+<span class="pc bpc" id="L816" title="1 of 2 branches missed.">        if (at == null) {</span>
+<span class="nc" id="L817">            GroupElement g = GroupElement.of(id, kids);</span>
+<span class="nc" id="L818">            return new GroupElement(id, name(cNvPr), kids, g.x, g.y, g.width, g.height, 0,</span>
+                    false, false);
+        }
+<span class="pc bpc" id="L821" title="2 of 4 branches missed.">        return new GroupElement(id, name(cNvPr), kids, at[0], at[1], at[2], at[3], at[4],</span>
+                at[5] &gt; 0, at[6] &gt; 0);
+    }
+
+    private Fill background(Part p) {
+<span class="fc" id="L826">        PptxNode bg = p.root.path(&quot;cSld&quot;, &quot;bg&quot;);</span>
+<span class="fc bfc" id="L827" title="All 2 branches covered.">        if (bg == null) {</span>
+<span class="fc" id="L828">            return null;</span>
+        }
+<span class="fc" id="L830">        PptxNode pr = bg.child(&quot;bgPr&quot;);</span>
+<span class="pc bpc" id="L831" title="1 of 2 branches missed.">        if (pr != null) {</span>
+<span class="fc" id="L832">            Fill f = PptxDrawing.fill(pr, this, p, PptxDrawing.NONE, slideWidth, slideHeight);</span>
+<span class="pc bpc" id="L833" title="1 of 2 branches missed.">            if (f != null) {</span>
+<span class="fc" id="L834">                return f;</span>
+            }
+        }
+<span class="nc" id="L837">        PptxNode ref = bg.child(&quot;bgRef&quot;);</span>
+<span class="nc bnc" id="L838" title="All 2 branches missed.">        if (ref != null) {</span>
+<span class="nc" id="L839">            long c = PptxDrawing.color(ref, this, PptxDrawing.NONE);</span>
+<span class="nc bnc" id="L840" title="All 2 branches missed.">            if (c != PptxDrawing.NONE) {</span>
+<span class="nc bnc" id="L841" title="All 2 branches missed.">                if (ref.num(&quot;idx&quot;, 0) &gt; 1001) {</span>
+<span class="nc" id="L842">                    warn(&quot;A theme background was read as its main color&quot;);</span>
+                }
+<span class="nc" id="L844">                return Fill.solid(PptxDrawing.rgb(c));</span>
+            }
+        }
+<span class="nc" id="L847">        return null;</span>
+    }
+
+    private List&lt;Block&gt; notes(Part sp) {
+<span class="fc" id="L851">        Part np = related(sp, &quot;/notesSlide&quot;);</span>
+<span class="fc bfc" id="L852" title="All 2 branches covered.">        if (np == null) {</span>
+<span class="fc" id="L853">            return null;</span>
+        }
+<span class="fc" id="L855">        PptxNode tree = np.root.path(&quot;cSld&quot;, &quot;spTree&quot;);</span>
+<span class="pc bpc" id="L856" title="1 of 2 branches missed.">        if (tree == null) {</span>
+<span class="nc" id="L857">            return null;</span>
+        }
+<span class="fc" id="L859">        List&lt;PptxNode&gt; shapes = tree.all(&quot;sp&quot;);</span>
+<span class="pc bpc" id="L860" title="1 of 2 branches missed.">        for (PptxNode item : shapes) {</span>
+<span class="fc" id="L861">            PptxNode ph = phOf(item);</span>
+<span class="pc bpc" id="L862" title="1 of 4 branches missed.">            if (ph != null &amp;&amp; &quot;body&quot;.equals(ph.attr(&quot;type&quot;))) {</span>
+<span class="fc" id="L863">                return PptxDrawing.blocks(item.child(&quot;txBody&quot;),</span>
+                        new PptxDrawing.Cascade(), this, np);
+            }
+<span class="fc" id="L866">        }</span>
+<span class="nc" id="L867">        return null;</span>
+    }
+
+    private Transition transition(PptxNode sld) {
+<span class="fc" id="L871">        PptxNode t = sld.child(&quot;transition&quot;);</span>
+<span class="fc" id="L872">        PptxNode alt = sld.child(&quot;AlternateContent&quot;);</span>
+<span class="fc bfc" id="L873" title="All 4 branches covered.">        if (t == null &amp;&amp; alt != null) {</span>
+<span class="fc" id="L874">            PptxNode choice = alt.child(&quot;Choice&quot;);</span>
+<span class="pc bpc" id="L875" title="1 of 2 branches missed.">            PptxNode ct = choice == null ? null : choice.child(&quot;transition&quot;);</span>
+<span class="pc bpc" id="L876" title="2 of 4 branches missed.">            if (ct != null &amp;&amp; kind(ct) != null) {</span>
+<span class="fc" id="L877">                t = ct;</span>
+            } else {
+<span class="nc" id="L879">                PptxNode fb = alt.child(&quot;Fallback&quot;);</span>
+<span class="nc bnc" id="L880" title="All 2 branches missed.">                t = fb == null ? ct : fb.child(&quot;transition&quot;);</span>
+            }
+        }
+<span class="fc bfc" id="L883" title="All 2 branches covered.">        if (t == null) {</span>
+<span class="fc" id="L884">            return null;</span>
+        }
+<span class="fc" id="L886">        String spd = t.attr(&quot;spd&quot;);</span>
+<span class="fc bfc" id="L887" title="All 4 branches covered.">        int duration = &quot;slow&quot;.equals(spd) ? 1000 : &quot;med&quot;.equals(spd) ? 750 : 500;</span>
+<span class="fc bfc" id="L888" title="All 2 branches covered.">        if (t.attr(&quot;dur&quot;) != null) {</span>
+<span class="fc" id="L889">            duration = (int) Math.max(0, Math.min(60000, t.num(&quot;dur&quot;, duration)));</span>
+        }
+<span class="fc" id="L891">        boolean click = t.flag(&quot;advClick&quot;, true);</span>
+<span class="fc bfc" id="L892" title="All 2 branches covered.">        int after = t.attr(&quot;advTm&quot;) == null ? -1</span>
+<span class="fc" id="L893">                : (int) Math.max(0, Math.min(Integer.MAX_VALUE, t.num(&quot;advTm&quot;, 0)));</span>
+<span class="fc" id="L894">        String type = Transition.NONE;</span>
+<span class="fc" id="L895">        String dir = Transition.FROM_RIGHT;</span>
+<span class="fc" id="L896">        PptxNode effect = null;</span>
+<span class="pc bpc" id="L897" title="1 of 2 branches missed.">        for (PptxNode e : t.children) {</span>
+<span class="pc bpc" id="L898" title="2 of 4 branches missed.">            if (!&quot;sndAc&quot;.equals(e.name) &amp;&amp; !&quot;extLst&quot;.equals(e.name)) {</span>
+<span class="fc" id="L899">                effect = e;</span>
+<span class="fc" id="L900">                break;</span>
+            }
+<span class="nc" id="L902">        }</span>
+<span class="pc bpc" id="L903" title="1 of 2 branches missed.">        if (effect != null) {</span>
+<span class="fc" id="L904">            String k = kind(t);</span>
+<span class="pc bpc" id="L905" title="1 of 2 branches missed.">            if (k == null) {</span>
+<span class="nc" id="L906">                warn(&quot;A slide transition of kind &quot; + effect.name + &quot; was read as a fade&quot;);</span>
+<span class="nc" id="L907">                type = Transition.FADE;</span>
+            } else {
+<span class="fc" id="L909">                type = k;</span>
+            }
+<span class="fc" id="L911">            String d = effect.attr(&quot;dir&quot;);</span>
+            // OOXML names the way the slide moves, the model where it comes from: dir=&quot;l&quot;
+            // slides toward the left, in from the right, which is the default
+<span class="pc bpc" id="L914" title="1 of 2 branches missed.">            if (&quot;r&quot;.equals(d)) {</span>
+<span class="nc" id="L915">                dir = Transition.FROM_LEFT;</span>
+<span class="fc bfc" id="L916" title="All 2 branches covered.">            } else if (&quot;u&quot;.equals(d)) {</span>
+<span class="fc" id="L917">                dir = Transition.FROM_BOTTOM;</span>
+<span class="pc bpc" id="L918" title="1 of 2 branches missed.">            } else if (&quot;d&quot;.equals(d)) {</span>
+<span class="nc" id="L919">                dir = Transition.FROM_TOP;</span>
+            }
+<span class="pc bnc" id="L921" title="All 4 branches missed.">        } else if (after &lt; 0 &amp;&amp; click) {</span>
+<span class="nc" id="L922">            return null;</span>
+        }
+<span class="fc" id="L924">        return new Transition(type, duration, dir, click, after);</span>
+    }
+
+    private static String kind(PptxNode t) {
+<span class="pc bpc" id="L928" title="1 of 2 branches missed.">        for (int i = 0; i &lt; t.children.size(); i++) {</span>
+<span class="fc" id="L929">            String n = t.children.get(i).name;</span>
+<span class="pc bpc" id="L930" title="1 of 4 branches missed.">            if (&quot;fade&quot;.equals(n) || &quot;dissolve&quot;.equals(n)) {</span>
+<span class="fc" id="L931">                return Transition.FADE;</span>
+            }
+<span class="pc bpc" id="L933" title="1 of 2 branches missed.">            if (&quot;push&quot;.equals(n)) {</span>
+<span class="fc" id="L934">                return Transition.PUSH;</span>
+            }
+<span class="nc bnc" id="L936" title="All 2 branches missed.">            if (&quot;cover&quot;.equals(n)) {</span>
+<span class="nc" id="L937">                return Transition.COVER;</span>
+            }
+<span class="nc bnc" id="L939" title="All 2 branches missed.">            if (&quot;pull&quot;.equals(n)) {</span>
+<span class="nc" id="L940">                return Transition.UNCOVER;</span>
+            }
+<span class="nc bnc" id="L942" title="All 2 branches missed.">            if (&quot;wipe&quot;.equals(n)) {</span>
+<span class="nc" id="L943">                return Transition.WIPE;</span>
+            }
+<span class="nc bnc" id="L945" title="All 2 branches missed.">            if (&quot;zoom&quot;.equals(n)) {</span>
+<span class="nc" id="L946">                return Transition.ZOOM;</span>
+            }
+        }
+<span class="nc" id="L949">        return null;</span>
+    }
+
+    private List&lt;Build&gt; builds(PptxNode sld, Context c) {
+<span class="fc" id="L953">        PptxNode timing = sld.child(&quot;timing&quot;);</span>
+<span class="fc" id="L954">        List&lt;Build&gt; out = new ArrayList&lt;Build&gt;();</span>
+<span class="fc bfc" id="L955" title="All 2 branches covered.">        if (timing != null) {</span>
+<span class="fc" id="L956">            collect(timing, c, out, 0);</span>
+        }
+<span class="fc" id="L958">        return out;</span>
+    }
+
+    private void collect(PptxNode at, Context c, List&lt;Build&gt; out, int depth) {
+<span class="pc bpc" id="L962" title="2 of 4 branches missed.">        if (depth &gt; 64 || out.size() &gt;= 1000) {</span>
+<span class="nc" id="L963">            return;</span>
+        }
+<span class="fc bfc" id="L965" title="All 4 branches covered.">        if (&quot;cTn&quot;.equals(at.name) &amp;&amp; at.attr(&quot;presetClass&quot;) != null) {</span>
+<span class="fc" id="L966">            Build b = build(at, c);</span>
+<span class="pc bpc" id="L967" title="1 of 2 branches missed.">            if (b != null) {</span>
+<span class="fc" id="L968">                out.add(b);</span>
+            }
+<span class="fc" id="L970">            return;</span>
+        }
+<span class="fc bfc" id="L972" title="All 2 branches covered.">        for (int i = 0; i &lt; at.children.size(); i++) {</span>
+<span class="fc" id="L973">            collect(at.children.get(i), c, out, depth + 1);</span>
+        }
+<span class="fc" id="L975">    }</span>
+
+    private Build build(PptxNode ctn, Context c) {
+<span class="fc" id="L978">        String cls = ctn.attr(&quot;presetClass&quot;);</span>
+        String kind;
+<span class="pc bpc" id="L980" title="1 of 2 branches missed.">        if (&quot;entr&quot;.equals(cls)) {</span>
+<span class="fc" id="L981">            kind = Build.ENTRANCE;</span>
+<span class="nc bnc" id="L982" title="All 2 branches missed.">        } else if (&quot;exit&quot;.equals(cls)) {</span>
+<span class="nc" id="L983">            kind = Build.EXIT;</span>
+<span class="nc bnc" id="L984" title="All 2 branches missed.">        } else if (&quot;emph&quot;.equals(cls)) {</span>
+<span class="nc" id="L985">            kind = Build.EMPHASIS;</span>
+        } else {
+<span class="nc" id="L987">            warn(&quot;An animation of class &quot; + cls + &quot; was left out&quot;);</span>
+<span class="nc" id="L988">            return null;</span>
+        }
+<span class="fc" id="L990">        PptxNode tgt = ctn.find(&quot;spTgt&quot;);</span>
+<span class="pc bpc" id="L991" title="1 of 2 branches missed.">        String elementId = tgt == null ? null : c.spids.get(tgt.attr(&quot;spid&quot;));</span>
+<span class="pc bpc" id="L992" title="1 of 2 branches missed.">        if (elementId == null) {</span>
+<span class="nc" id="L993">            warn(&quot;An animation of a shape that is not on its slide was left out&quot;);</span>
+<span class="nc" id="L994">            return null;</span>
+        }
+<span class="fc" id="L996">        int preset = (int) ctn.num(&quot;presetID&quot;, 1);</span>
+        String effect;
+<span class="pc bpc" id="L998" title="1 of 2 branches missed.">        if (preset == 1) {</span>
+<span class="nc" id="L999">            effect = Build.APPEAR;</span>
+<span class="fc bfc" id="L1000" title="All 2 branches covered.">        } else if (preset == 10) {</span>
+<span class="fc" id="L1001">            effect = Build.FADE;</span>
+<span class="pc bpc" id="L1002" title="1 of 2 branches missed.">        } else if (preset == 2) {</span>
+<span class="nc" id="L1003">            effect = Build.FLY;</span>
+<span class="pc bpc" id="L1004" title="2 of 4 branches missed.">        } else if (preset == 53 || preset == 23) {</span>
+<span class="nc" id="L1005">            effect = Build.ZOOM;</span>
+<span class="pc bpc" id="L1006" title="1 of 2 branches missed.">        } else if (preset == 22) {</span>
+<span class="fc" id="L1007">            effect = Build.WIPE;</span>
+        } else {
+<span class="nc" id="L1009">            warn(&quot;An animation effect PowerPoint numbers &quot; + preset + &quot; was read as a fade&quot;);</span>
+<span class="nc" id="L1010">            effect = Build.FADE;</span>
+        }
+<span class="fc" id="L1012">        String node = ctn.attr(&quot;nodeType&quot;);</span>
+<span class="pc bpc" id="L1013" title="1 of 2 branches missed.">        String trigger = &quot;withEffect&quot;.equals(node) ? Build.WITH_PREVIOUS</span>
+<span class="fc bfc" id="L1014" title="All 2 branches covered.">                : &quot;afterEffect&quot;.equals(node) ? Build.AFTER_PREVIOUS : Build.ON_CLICK;</span>
+<span class="fc" id="L1015">        int duration = 500;</span>
+<span class="fc" id="L1016">        PptxNode inner = ctn.find(&quot;cTn&quot;);</span>
+<span class="pc bpc" id="L1017" title="2 of 4 branches missed.">        if (inner != null &amp;&amp; inner.attr(&quot;dur&quot;) != null) {</span>
+<span class="fc" id="L1018">            duration = (int) Math.max(0, Math.min(60000, inner.num(&quot;dur&quot;, 500)));</span>
+        }
+<span class="fc" id="L1020">        int delay = 0;</span>
+<span class="fc" id="L1021">        PptxNode cond = ctn.path(&quot;stCondLst&quot;, &quot;cond&quot;);</span>
+<span class="fc bfc" id="L1022" title="All 2 branches covered.">        if (cond != null) {</span>
+<span class="fc" id="L1023">            delay = (int) Math.max(0, Math.min(60000, cond.num(&quot;delay&quot;, 0)));</span>
+        }
+<span class="fc" id="L1025">        int sub = (int) ctn.num(&quot;presetSubtype&quot;, 0);</span>
+<span class="pc bpc" id="L1026" title="3 of 6 branches missed.">        String dir = sub == 8 ? Transition.FROM_LEFT : sub == 2 ? Transition.FROM_RIGHT</span>
+                : sub == 1 ? Transition.FROM_TOP : Transition.FROM_BOTTOM;
+<span class="fc" id="L1028">        return new Build(elementId, kind, effect, trigger, duration, delay, dir);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

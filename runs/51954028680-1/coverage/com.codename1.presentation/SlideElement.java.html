@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SlideElement.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">SlideElement.java</span></div><h1>SlideElement.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+/// Something placed on a slide: a shape, a picture, a table, a chart, a diagram or a group of
+/// them. Every element has an id unique in its presentation, a box in points from the slide's
+/// top left corner, and a rotation about the box's centre. Elements are immutable; the
+/// `with...` methods answer changed copies.
+public abstract class SlideElement {
+    /// The id, unique within the presentation.
+    public final String id;
+
+    /// A name for people and screen readers, or null.
+    public final String name;
+
+    /// The box's left edge in points.
+    public final float x;
+
+    /// The box's top edge in points.
+    public final float y;
+
+    /// The box's width in points, at least 0.
+    public final float width;
+
+    /// The box's height in points, at least 0.
+    public final float height;
+
+    /// Clockwise rotation in degrees about the box's centre.
+    public final float rotation;
+
+    /// True when mirrored left to right.
+    public final boolean flipH;
+
+    /// True when mirrored top to bottom.
+    public final boolean flipV;
+
+    /// Base constructor.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id, not empty
+    ///
+    /// - `name`: a name, or null
+    ///
+    /// - `x`: left edge in points
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// - `rotation`: degrees clockwise
+    ///
+    /// - `flipH`: mirrored horizontally
+    ///
+    /// - `flipV`: mirrored vertically
+    protected SlideElement(String id, String name, float x, float y, float width, float height,
+<span class="fc" id="L79">            float rotation, boolean flipH, boolean flipV) {</span>
+<span class="pc bpc" id="L80" title="2 of 4 branches missed.">        if (id == null || id.length() == 0) {</span>
+<span class="nc" id="L81">            throw new IllegalArgumentException(&quot;An element needs an id&quot;);</span>
+        }
+<span class="fc" id="L83">        this.id = id;</span>
+<span class="fc" id="L84">        this.name = name;</span>
+<span class="fc" id="L85">        this.x = finite(x);</span>
+<span class="fc" id="L86">        this.y = finite(y);</span>
+<span class="fc" id="L87">        this.width = Math.max(0, finite(width));</span>
+<span class="fc" id="L88">        this.height = Math.max(0, finite(height));</span>
+<span class="fc" id="L89">        float r = finite(rotation) % 360;</span>
+<span class="pc bpc" id="L90" title="1 of 2 branches missed.">        this.rotation = r &lt; 0 ? r + 360 : r;</span>
+<span class="fc" id="L91">        this.flipH = flipH;</span>
+<span class="fc" id="L92">        this.flipV = flipV;</span>
+<span class="fc" id="L93">    }</span>
+
+    private static float finite(float f) {
+<span class="pc bpc" id="L96" title="2 of 4 branches missed.">        return Float.isNaN(f) || Float.isInfinite(f) ? 0 : f;</span>
+    }
+
+    /// This element moved, resized, rotated or flipped.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left edge
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// - `rotation`: degrees clockwise
+    ///
+    /// - `flipH`: mirrored horizontally
+    ///
+    /// - `flipV`: mirrored vertically
+    ///
+    /// #### Returns
+    ///
+    /// the changed element
+    public abstract SlideElement withTransform(float x, float y, float width, float height,
+            float rotation, boolean flipH, boolean flipV);
+
+    /// This element with another id, for copies.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the id
+    ///
+    /// #### Returns
+    ///
+    /// the element
+    public abstract SlideElement withId(String value);
+
+    /// This element moved and resized, keeping its rotation and flips.
+    ///
+    /// #### Parameters
+    ///
+    /// - `nx`: left edge
+    ///
+    /// - `ny`: top edge
+    ///
+    /// - `nw`: width
+    ///
+    /// - `nh`: height
+    ///
+    /// #### Returns
+    ///
+    /// the element
+    public SlideElement withBounds(float nx, float ny, float nw, float nh) {
+<span class="fc" id="L150">        return withTransform(nx, ny, nw, nh, rotation, flipH, flipV);</span>
+    }
+
+    /// This element rotated to an angle.
+    ///
+    /// #### Parameters
+    ///
+    /// - `degrees`: clockwise
+    ///
+    /// #### Returns
+    ///
+    /// the element
+    public SlideElement withRotation(float degrees) {
+<span class="fc" id="L163">        return withTransform(x, y, width, height, degrees, flipH, flipV);</span>
+    }
+
+    /// The text of the element for search, outlines and screen readers.
+    ///
+    /// #### Returns
+    ///
+    /// the text, empty when there is none
+    public String plainText() {
+<span class="nc" id="L172">        return &quot;&quot;;</span>
+    }
+
+    /// True when the point, in slide points, is inside the element's rotated box.
+    ///
+    /// #### Parameters
+    ///
+    /// - `px`: x
+    ///
+    /// - `py`: y
+    ///
+    /// #### Returns
+    ///
+    /// true when inside
+    public boolean contains(float px, float py) {
+<span class="nc" id="L187">        float cx = x + width / 2;</span>
+<span class="nc" id="L188">        float cy = y + height / 2;</span>
+<span class="nc" id="L189">        double a = -Math.toRadians(rotation);</span>
+<span class="nc" id="L190">        double dx = px - cx;</span>
+<span class="nc" id="L191">        double dy = py - cy;</span>
+<span class="nc" id="L192">        double rx = dx * Math.cos(a) - dy * Math.sin(a);</span>
+<span class="nc" id="L193">        double ry = dx * Math.sin(a) + dy * Math.cos(a);</span>
+<span class="nc bnc" id="L194" title="All 4 branches missed.">        return Math.abs(rx) &lt;= width / 2 + 0.5 &amp;&amp; Math.abs(ry) &lt;= height / 2 + 0.5;</span>
+    }
+
+    /// True when the base fields equal another element's.
+    ///
+    /// #### Parameters
+    ///
+    /// - `e`: the other
+    ///
+    /// #### Returns
+    ///
+    /// true when equal
+    protected final boolean sameFrame(SlideElement e) {
+<span class="pc bpc" id="L207" title="2 of 8 branches missed.">        return id.equals(e.id) &amp;&amp; (name == null ? e.name == null : name.equals(e.name))</span>
+<span class="pc bpc" id="L208" title="3 of 8 branches missed.">                &amp;&amp; Float.floatToIntBits(x) == Float.floatToIntBits(e.x) &amp;&amp; Float.floatToIntBits(y) == Float.floatToIntBits(e.y) &amp;&amp; Float.floatToIntBits(width) == Float.floatToIntBits(e.width) &amp;&amp; Float.floatToIntBits(height) == Float.floatToIntBits(e.height)</span>
+<span class="pc bpc" id="L209" title="3 of 6 branches missed.">                &amp;&amp; Float.floatToIntBits(rotation) == Float.floatToIntBits(e.rotation) &amp;&amp; flipH == e.flipH &amp;&amp; flipV == e.flipV;</span>
+    }
+
+    /// A hash of the base fields.
+    ///
+    /// #### Returns
+    ///
+    /// the hash
+    protected final int frameHash() {
+<span class="fc" id="L218">        return ((id.hashCode() * 31 + Float.floatToIntBits(x)) * 31 + Float.floatToIntBits(y))</span>
+<span class="fc" id="L219">                * 31 + Float.floatToIntBits(width) * 7 + Float.floatToIntBits(height);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

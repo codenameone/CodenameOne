@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Vector3.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">Vector3.java</span></div><h1>Vector3.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// A mutable 3D vector, shaped like three.js `Vector3`. Every mutator returns
+/// `this` so calls chain the way they do in JavaScript. `clone()` is spelled
+/// `copy()` here: device code must never rely on `Object.clone()`.
+public final class Vector3 {
+    /// The x component.
+    public float x;
+    /// The y component.
+    public float y;
+    /// The z component.
+    public float z;
+
+    /// Creates the zero vector.
+<span class="fc" id="L37">    public Vector3() {</span>
+<span class="fc" id="L38">    }</span>
+
+    /// Creates a vector from its components.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the x component
+    ///
+    /// - `y`: the y component
+    ///
+    /// - `z`: the z component
+<span class="fc" id="L49">    public Vector3(float x, float y, float z) {</span>
+<span class="fc" id="L50">        this.x = x;</span>
+<span class="fc" id="L51">        this.y = y;</span>
+<span class="fc" id="L52">        this.z = z;</span>
+<span class="fc" id="L53">    }</span>
+
+    /// Sets every component.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the x component
+    ///
+    /// - `y`: the y component
+    ///
+    /// - `z`: the z component
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector3 set(float x, float y, float z) {
+<span class="fc" id="L69">        this.x = x;</span>
+<span class="fc" id="L70">        this.y = y;</span>
+<span class="fc" id="L71">        this.z = z;</span>
+<span class="fc" id="L72">        return this;</span>
+    }
+
+    /// Sets all three components to one value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the value
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector3 setScalar(float s) {
+<span class="nc" id="L85">        return set(s, s, s);</span>
+    }
+
+    /// Copies another vector into this one (three.js `copy(v)`).
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the source
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector3 copyFrom(Vector3 v) {
+<span class="fc" id="L98">        return set(v.x, v.y, v.z);</span>
+    }
+
+    /// Returns a new vector equal to this one (three.js `clone()`).
+    ///
+    /// #### Returns
+    ///
+    /// a new vector
+    public Vector3 copy() {
+<span class="fc" id="L107">        return new Vector3(x, y, z);</span>
+    }
+
+    /// Adds another vector.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the vector to add
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector3 add(Vector3 v) {
+<span class="fc" id="L120">        return set(x + v.x, y + v.y, z + v.z);</span>
+    }
+
+    /// Subtracts another vector.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the vector to subtract
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector3 sub(Vector3 v) {
+<span class="fc" id="L133">        return set(x - v.x, y - v.y, z - v.z);</span>
+    }
+
+    /// Multiplies every component by a scalar.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the scalar
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector3 multiplyScalar(float s) {
+<span class="fc" id="L146">        return set(x * s, y * s, z * s);</span>
+    }
+
+    /// The dot product with another vector.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the other vector
+    ///
+    /// #### Returns
+    ///
+    /// the dot product
+    public float dot(Vector3 v) {
+<span class="fc" id="L159">        return x * v.x + y * v.y + z * v.z;</span>
+    }
+
+    /// Sets this vector to the cross product of itself and another.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the right hand operand
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector3 cross(Vector3 v) {
+<span class="fc" id="L172">        return set(y * v.z - z * v.y, z * v.x - x * v.z, x * v.y - y * v.x);</span>
+    }
+
+    /// The Euclidean length.
+    ///
+    /// #### Returns
+    ///
+    /// the length
+    public float length() {
+<span class="fc" id="L181">        return (float) Math.sqrt(x * x + y * y + z * z);</span>
+    }
+
+    /// The distance to another point.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the other point
+    ///
+    /// #### Returns
+    ///
+    /// the distance
+    public float distanceTo(Vector3 v) {
+<span class="fc" id="L194">        float dx = x - v.x;</span>
+<span class="fc" id="L195">        float dy = y - v.y;</span>
+<span class="fc" id="L196">        float dz = z - v.z;</span>
+<span class="fc" id="L197">        return (float) Math.sqrt(dx * dx + dy * dy + dz * dz);</span>
+    }
+
+    /// Scales this vector to length 1; the zero vector is left as it is.
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector3 normalize() {
+<span class="fc" id="L206">        float l = length();</span>
+<span class="pc bpc" id="L207" title="1 of 2 branches missed.">        return l &gt; 0f ? multiplyScalar(1f / l) : this;</span>
+    }
+
+    /// Moves this vector toward another by a fraction.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the target
+    ///
+    /// - `alpha`: 0 keeps this vector, 1 lands on `v`
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector3 lerp(Vector3 v, float alpha) {
+<span class="fc" id="L222">        return set(x + (v.x - x) * alpha, y + (v.y - y) * alpha, z + (v.z - z) * alpha);</span>
+    }
+
+    /// Transforms this vector as a point by a column-major 4x4 matrix,
+    /// including the perspective divide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the 16 element matrix
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector3 applyMatrix4(float[] m) {
+<span class="fc" id="L236">        float px = x;</span>
+<span class="fc" id="L237">        float py = y;</span>
+<span class="fc" id="L238">        float pz = z;</span>
+<span class="fc" id="L239">        float w = m[3] * px + m[7] * py + m[11] * pz + m[15];</span>
+<span class="pc bpc" id="L240" title="1 of 2 branches missed.">        if (w == 0f) {</span>
+<span class="nc" id="L241">            w = 1f;</span>
+        }
+<span class="fc" id="L243">        return set((m[0] * px + m[4] * py + m[8] * pz + m[12]) / w,</span>
+                (m[1] * px + m[5] * py + m[9] * pz + m[13]) / w,
+                (m[2] * px + m[6] * py + m[10] * pz + m[14]) / w);
+    }
+
+    /// Rotates this vector as a direction by a column-major 4x4 matrix,
+    /// ignoring translation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the 16 element matrix
+    ///
+    /// #### Returns
+    ///
+    /// this vector
+    public Vector3 transformDirection(float[] m) {
+<span class="nc" id="L259">        float px = x;</span>
+<span class="nc" id="L260">        float py = y;</span>
+<span class="nc" id="L261">        float pz = z;</span>
+<span class="nc" id="L262">        set(m[0] * px + m[4] * py + m[8] * pz,</span>
+                m[1] * px + m[5] * py + m[9] * pz,
+                m[2] * px + m[6] * py + m[10] * pz);
+<span class="nc" id="L265">        return normalize();</span>
+    }
+
+    @Override
+    public String toString() {
+<span class="nc" id="L270">        return &quot;(&quot; + x + &quot;, &quot; + y + &quot;, &quot; + z + &quot;)&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

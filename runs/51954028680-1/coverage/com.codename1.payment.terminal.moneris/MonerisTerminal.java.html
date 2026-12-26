@@ -1,0 +1,646 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MonerisTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.moneris</a> &gt; <span class="el_source">MonerisTerminal.java</span></div><h1>MonerisTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.moneris;
+
+import com.codename1.payment.terminal.CardReceipt;
+import com.codename1.payment.terminal.HttpTerminalTransport;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalFactory;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRefundRequest;
+import com.codename1.payment.terminal.TerminalRegistry;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.TerminalSettings;
+import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.ui.CN;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.number;
+import static com.codename1.payment.terminal.ProviderSupport.parseJson;
+
+/// A Moneris Go terminal, driven through the Moneris Go Cloud API (version
+/// 3.0).
+///
+/// Every operation is one POST to Moneris' cloud, which forwards it to the
+/// terminal and answers with a receipt URL; this class then polls that URL
+/// (every two seconds, the floor Moneris asks for) until the transaction is
+/// complete. It is plain HTTPS and JSON, so it works on every platform with
+/// no native SDK. Moneris' postback alternative needs a public HTTPS server
+/// and is not used.
+///
+/// #### Credentials
+///
+/// The cloud API takes the store ID, an API token and the integration
+/// configuration code in the request body. The API token must not ship in an
+/// app a customer can install: pass null and point [#setApiBase(String)] at
+/// your own server, which adds `apiToken` to the body and forwards it to
+/// Moneris. Use `https://ippostest.moneris.com/v3/Terminal/` as the base for
+/// Moneris' testing environment.
+///
+/// ```java
+/// String apiToken = null; // null: your server adds the token
+/// MonerisTerminal terminal = new MonerisTerminal(&quot;store5&quot;, &quot;E1023456&quot;, &quot;ABC123&quot;, apiToken);
+/// terminal.collect(new TerminalPaymentRequest(1250, &quot;CAD&quot;).setReference(&quot;order-7&quot;))
+///         .ready(result -&gt; System.out.println(result));
+/// ```
+///
+/// #### What it does
+///
+/// - Sales (`purchase`) and pre-authorizations (`preAuthorization`),
+///   completed with [#capture(String, long, String)] (`completion`).
+/// - [#reverse(String)] voids a transaction (`void`).
+/// - [#refund(TerminalRefundRequest)] is a card present refund
+///   (`independentRefund`): the card holder presents the card again and it
+///   names no original transaction, so only unlinked refunds are accepted.
+/// - A tip amount the till already knows is sent with the sale.
+///
+/// Moneris documents cancelling a transaction from the POS only for its
+/// direct (local network) integration, not for the cloud, so [#cancel()]
+/// does nothing; cancel on the terminal instead. Moneris documents no
+/// transaction lookup for the cloud either.
+///
+/// Moneris' void and completion name both the original order ID and its
+/// transaction ID, so the transaction ID this class reports is the two joined
+/// as `orderId:transactionId`; pass it back unchanged. The order ID is the
+/// request's reference when there is one (Moneris wants it unique per
+/// transaction), otherwise a generated one. Amounts are in cents.
+public class MonerisTerminal extends PaymentTerminal {
+    private static final String API = &quot;https://ippos.moneris.com/v3/Terminal/&quot;;
+    /// Retries of a request whose answer was lost, with the same idempotency key.
+    private static final int RETRIES = 3;
+<span class="fc" id="L100">    private static final Random RANDOM = new Random();</span>
+
+    private final String storeId;
+    private final String terminalId;
+    private final String istConfigCode;
+    private String apiToken;
+<span class="fc" id="L106">    private String apiBase = API;</span>
+<span class="fc" id="L107">    private TerminalTransport transport = new HttpTerminalTransport();</span>
+<span class="fc" id="L108">    private int pollInterval = 2000;</span>
+<span class="fc" id="L109">    private long maxWait = 5 * 60 * 1000L;</span>
+    private Op current;
+
+    /// #### Parameters
+    ///
+    /// - `storeId`: the Moneris store ID
+    ///
+    /// - `terminalId`: the terminal's ID, as printed on it
+    ///
+    /// - `istConfigCode`: the integration configuration code Moneris issued
+    ///
+    /// - `apiToken`: the API token; may be null when your own server adds it
+<span class="fc" id="L121">    public MonerisTerminal(String storeId, String terminalId, String istConfigCode, String apiToken) {</span>
+<span class="pc bpc" id="L122" title="2 of 4 branches missed.">        if (storeId == null || storeId.length() == 0) {</span>
+<span class="nc" id="L123">            throw new IllegalArgumentException(&quot;storeId&quot;);</span>
+        }
+<span class="pc bpc" id="L125" title="2 of 4 branches missed.">        if (terminalId == null || terminalId.length() == 0) {</span>
+<span class="nc" id="L126">            throw new IllegalArgumentException(&quot;terminalId&quot;);</span>
+        }
+<span class="pc bpc" id="L128" title="2 of 4 branches missed.">        if (istConfigCode == null || istConfigCode.length() == 0) {</span>
+<span class="nc" id="L129">            throw new IllegalArgumentException(&quot;istConfigCode&quot;);</span>
+        }
+<span class="fc" id="L131">        this.storeId = storeId;</span>
+<span class="fc" id="L132">        this.terminalId = terminalId;</span>
+<span class="fc" id="L133">        this.istConfigCode = istConfigCode;</span>
+<span class="fc" id="L134">        this.apiToken = apiToken;</span>
+<span class="fc" id="L135">    }</span>
+
+    /// Replaces the API token.
+    ///
+    /// #### Parameters
+    ///
+    /// - `apiToken`: the token, or null when your server adds it
+    public void setApiToken(String apiToken) {
+<span class="nc" id="L143">        this.apiToken = apiToken;</span>
+<span class="nc" id="L144">    }</span>
+
+    /// Sends requests to another URL, such as Moneris' testing environment
+    /// or a server of yours that adds the token.
+    ///
+    /// #### Parameters
+    ///
+    /// - `apiBase`: the full URL requests are posted to
+    public void setApiBase(String apiBase) {
+<span class="fc" id="L153">        this.apiBase = apiBase;</span>
+<span class="fc" id="L154">    }</span>
+
+    /// Replaces the HTTP transport.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: the transport
+    public void setTransport(TerminalTransport transport) {
+<span class="fc" id="L162">        this.transport = transport;</span>
+<span class="fc" id="L163">    }</span>
+
+    /// How often the receipt URL is read, in milliseconds. Defaults to two
+    /// seconds, the shortest interval Moneris allows.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pollInterval`: the interval in milliseconds
+    public void setPollInterval(int pollInterval) {
+<span class="nc" id="L172">        this.pollInterval = pollInterval;</span>
+<span class="nc" id="L173">    }</span>
+
+    /// How long a transaction may stay incomplete before it is reported as an
+    /// unknown outcome. Defaults to five minutes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxWait`: the limit in milliseconds
+    public void setMaxWait(long maxWait) {
+<span class="fc" id="L182">        this.maxWait = maxWait;</span>
+<span class="fc" id="L183">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="fc bfc" id="L187" title="All 2 branches covered.">        switch (operation) {</span>
+            case SALE:
+            case PRE_AUTHORIZATION:
+            case CAPTURE:
+            case REVERSAL:
+            case UNLINKED_REFUND:
+            case RECEIPT_DATA:
+<span class="fc" id="L194">                return true;</span>
+            default:
+<span class="fc" id="L196">                return false;</span>
+        }
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L202">        TerminalOperation missing = missingCapability(request);</span>
+<span class="pc bpc" id="L203" title="1 of 2 branches missed.">        if (missing != null) {</span>
+<span class="nc" id="L204">            return unsupported(missing);</span>
+        }
+<span class="fc bfc" id="L206" title="All 2 branches covered.">        String orderId = request.getReference() != null ? request.getReference() : newId();</span>
+<span class="fc bfc" id="L207" title="All 2 branches covered.">        StringBuilder item = item(request.isPreAuthorization() ? &quot;preAuthorization&quot; : &quot;purchase&quot;, orderId);</span>
+<span class="fc" id="L208">        item.append(&quot;,\&quot;totalAmount\&quot;:&quot;).append(JSONWriter.toJson(String.valueOf(request.getAmount())));</span>
+<span class="fc bfc" id="L209" title="All 2 branches covered.">        if (request.getTipAmount() &gt; 0) {</span>
+<span class="fc" id="L210">            item.append(&quot;,\&quot;tipAmount\&quot;:&quot;).append(JSONWriter.toJson(String.valueOf(request.getTipAmount())));</span>
+        }
+<span class="fc" id="L212">        return run(orderId, item, request.getReference());</span>
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; capture(String transactionId, long amount, String currency) {
+<span class="fc" id="L217">        String[] ids = splitId(transactionId);</span>
+<span class="pc bpc" id="L218" title="1 of 2 branches missed.">        if (ids == null) {</span>
+<span class="nc" id="L219">            return failed(new IllegalArgumentException(&quot;transactionId&quot;));</span>
+        }
+<span class="fc" id="L221">        StringBuilder item = item(&quot;completion&quot;, ids[0]);</span>
+<span class="fc" id="L222">        item.append(&quot;,\&quot;transactionId\&quot;:&quot;).append(JSONWriter.toJson(ids[1]))</span>
+<span class="fc" id="L223">                .append(&quot;,\&quot;totalAmount\&quot;:&quot;).append(JSONWriter.toJson(String.valueOf(amount)));</span>
+<span class="fc" id="L224">        return run(ids[0], item, null);</span>
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; reverse(String transactionId) {
+<span class="fc" id="L229">        String[] ids = splitId(transactionId);</span>
+<span class="fc bfc" id="L230" title="All 2 branches covered.">        if (ids == null) {</span>
+<span class="fc" id="L231">            return failed(new IllegalArgumentException(&quot;transactionId&quot;));</span>
+        }
+<span class="fc" id="L233">        StringBuilder item = item(&quot;void&quot;, ids[0]);</span>
+<span class="fc" id="L234">        item.append(&quot;,\&quot;transactionId\&quot;:&quot;).append(JSONWriter.toJson(ids[1]));</span>
+<span class="fc" id="L235">        return run(ids[0], item, null);</span>
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; refund(TerminalRefundRequest request) {
+<span class="fc bfc" id="L240" title="All 2 branches covered.">        if (!request.isUnlinked()) {</span>
+            // Moneris Go's cloud refund is card present and names no
+            // original transaction; refusing a linked request is more honest
+            // than silently dropping the link.
+<span class="fc" id="L244">            return unsupported(TerminalOperation.REFUND);</span>
+        }
+<span class="pc bpc" id="L246" title="1 of 2 branches missed.">        String orderId = request.getReference() != null ? request.getReference() : newId();</span>
+<span class="fc" id="L247">        StringBuilder item = item(&quot;independentRefund&quot;, orderId);</span>
+<span class="fc" id="L248">        item.append(&quot;,\&quot;totalAmount\&quot;:&quot;).append(JSONWriter.toJson(String.valueOf(request.getAmount())));</span>
+<span class="fc" id="L249">        return run(orderId, item, request.getReference());</span>
+    }
+
+    /// Does nothing: Moneris documents POS cancellation for its direct
+    /// integration only, not for the cloud. Cancel on the terminal.
+    @Override
+    public void cancel() {
+        // Not available through the cloud API.
+<span class="fc" id="L257">    }</span>
+
+    private StringBuilder item(String action, String orderId) {
+<span class="fc" id="L260">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L261">        b.append(&quot;{\&quot;orderId\&quot;:&quot;).append(JSONWriter.toJson(orderId))</span>
+<span class="fc" id="L262">                .append(&quot;,\&quot;idempotencyKey\&quot;:&quot;).append(JSONWriter.toJson(newId()))</span>
+<span class="fc" id="L263">                .append(&quot;,\&quot;terminalId\&quot;:&quot;).append(JSONWriter.toJson(terminalId))</span>
+<span class="fc" id="L264">                .append(&quot;,\&quot;action\&quot;:&quot;).append(JSONWriter.toJson(action));</span>
+<span class="fc" id="L265">        return b;</span>
+    }
+
+    private String envelope(StringBuilder item) {
+<span class="fc" id="L269">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L270">        b.append(&quot;{\&quot;apiVersion\&quot;:\&quot;3.0\&quot;&quot;);</span>
+<span class="fc bfc" id="L271" title="All 2 branches covered.">        if (apiToken != null) {</span>
+<span class="fc" id="L272">            b.append(&quot;,\&quot;apiToken\&quot;:&quot;).append(JSONWriter.toJson(apiToken));</span>
+        }
+<span class="fc" id="L274">        b.append(&quot;,\&quot;storeId\&quot;:&quot;).append(JSONWriter.toJson(storeId))</span>
+<span class="fc" id="L275">                .append(&quot;,\&quot;istConfigCode\&quot;:&quot;).append(JSONWriter.toJson(istConfigCode))</span>
+<span class="fc" id="L276">                .append(&quot;,\&quot;polling\&quot;:\&quot;true\&quot;&quot;)</span>
+<span class="fc" id="L277">                .append(&quot;,\&quot;dataId\&quot;:&quot;).append(JSONWriter.toJson(newId()))</span>
+<span class="fc" id="L278">                .append(&quot;,\&quot;dataTimestamp\&quot;:&quot;).append(JSONWriter.toJson(timestamp()))</span>
+<span class="fc" id="L279">                .append(&quot;,\&quot;data\&quot;:{\&quot;request\&quot;:[&quot;).append(item).append(&quot;}]}}&quot;);</span>
+<span class="fc" id="L280">        return b.toString();</span>
+    }
+
+    private AsyncResource&lt;TerminalResult&gt; run(String orderId, StringBuilder item, String reference) {
+<span class="fc" id="L284">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L285" title="1 of 2 branches missed.">        if (current != null) {</span>
+<span class="nc" id="L286">            out.error(new IllegalStateException(&quot;An operation is already in progress on &quot; + terminalId));</span>
+<span class="nc" id="L287">            return out;</span>
+        }
+<span class="fc" id="L289">        Op op = new Op(out, orderId, reference);</span>
+<span class="fc" id="L290">        op.giveUpAt = System.currentTimeMillis() + maxWait;</span>
+<span class="fc" id="L291">        current = op;</span>
+<span class="fc" id="L292">        send(op, envelope(item), 0);</span>
+<span class="fc" id="L293">        return out;</span>
+    }
+
+    private void send(final Op op, final String body, final int attempt) {
+<span class="fc" id="L297">        transport.send(&quot;POST&quot;, apiBase, new HashMap&lt;String, String&gt;(), &quot;application/json&quot;, body,</span>
+<span class="fc" id="L298">                new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="pc bpc" id="L301" title="1 of 4 branches missed.">                        if (status == 429 || status &gt;= 500) {</span>
+                            // The request may have reached the terminal; the
+                            // idempotency key makes a retry safe.
+<span class="fc" id="L304">                            lost(op, body, attempt, new IOException(&quot;Moneris answered HTTP &quot; + status));</span>
+<span class="fc" id="L305">                            return;</span>
+                        }
+<span class="fc" id="L307">                        accepted(op, attempt, status, parseJson(text));</span>
+<span class="fc" id="L308">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="fc" id="L312">                        lost(op, body, attempt, error);</span>
+<span class="fc" id="L313">                    }</span>
+                });
+<span class="fc" id="L315">    }</span>
+
+    private void accepted(Op op, int attempt, int status, Map&lt;String, Object&gt; json) {
+<span class="pc bpc" id="L318" title="1 of 2 branches missed.">        Map&lt;String, Object&gt; r = json == null ? null : response(json);</span>
+<span class="pc bpc" id="L319" title="1 of 2 branches missed.">        String code = r == null ? null : code(r, json);</span>
+<span class="pc bpc" id="L320" title="1 of 2 branches missed.">        String url = r == null ? null : string(r.get(&quot;receiptUrl&quot;));</span>
+<span class="pc bpc" id="L321" title="1 of 4 branches missed.">        boolean ok = status &gt;= 200 &amp;&amp; status &lt; 300;</span>
+<span class="pc bpc" id="L322" title="2 of 4 branches missed.">        boolean duplicate = &quot;5202&quot;.equals(code) || &quot;5206&quot;.equals(code);</span>
+<span class="pc bpc" id="L323" title="3 of 8 branches missed.">        if (ok &amp;&amp; url != null &amp;&amp; (&quot;5201&quot;.equals(code) || duplicate)) {</span>
+<span class="fc" id="L324">            op.receiptUrl = url;</span>
+<span class="fc" id="L325">            schedulePoll(op);</span>
+<span class="pc bpc" id="L326" title="2 of 6 branches missed.">        } else if (ok &amp;&amp; r != null &amp;&amp; &quot;true&quot;.equals(string(r.get(&quot;completed&quot;)))) {</span>
+<span class="nc" id="L327">            complete(op, r, json);</span>
+<span class="pc bpc" id="L328" title="1 of 6 branches missed.">        } else if (attempt &gt; 0 || (ok &amp;&amp; r == null)) {</span>
+            // A retry of a request whose first answer was lost: whatever it
+            // says (duplicate, terminal busy), the first one may be running
+            // on the terminal. An accepted answer we cannot read is the same.
+<span class="fc" id="L332">            unknown(op, null);</span>
+        } else {
+            // Validation failed (bad parameter, terminal busy): the terminal
+            // never started the transaction.
+<span class="fc" id="L336">            fail(op, new IOException(message(r, json, status)));</span>
+        }
+<span class="fc" id="L338">    }</span>
+
+    private void lost(final Op op, final String body, final int attempt, Throwable why) {
+<span class="fc bfc" id="L341" title="All 2 branches covered.">        if (attempt &gt;= RETRIES) {</span>
+<span class="fc" id="L342">            unknown(op, why);</span>
+<span class="fc" id="L343">            return;</span>
+        }
+<span class="fc" id="L345">        schedule(pollInterval, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L348">                send(op, body, attempt + 1);</span>
+<span class="fc" id="L349">            }</span>
+        });
+<span class="fc" id="L351">    }</span>
+
+    private void unknown(Op op, Throwable why) {
+<span class="fc" id="L354">        TerminalOutcomeUnknownException e = new TerminalOutcomeUnknownException(&quot;Moneris did not report how order &quot;</span>
+                + op.orderId + &quot; ended; check the terminal or the Moneris portal before charging again&quot;, op.orderId);
+<span class="fc bfc" id="L356" title="All 2 branches covered.">        if (why != null) {</span>
+<span class="fc" id="L357">            e.initCause(why);</span>
+        }
+<span class="fc" id="L359">        fail(op, e);</span>
+<span class="fc" id="L360">    }</span>
+
+    private void schedulePoll(final Op op) {
+<span class="fc" id="L363">        schedule(pollInterval, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L366">                poll(op);</span>
+<span class="fc" id="L367">            }</span>
+        });
+<span class="fc" id="L369">    }</span>
+
+    private void poll(final Op op) {
+<span class="pc bpc" id="L372" title="1 of 2 branches missed.">        if (op.done) {</span>
+<span class="nc" id="L373">            return;</span>
+        }
+<span class="fc bfc" id="L375" title="All 2 branches covered.">        if (System.currentTimeMillis() &gt; op.giveUpAt) {</span>
+<span class="fc" id="L376">            unknown(op, null);</span>
+<span class="fc" id="L377">            return;</span>
+        }
+<span class="fc" id="L379">        transport.send(&quot;GET&quot;, op.receiptUrl, new HashMap&lt;String, String&gt;(), null, null,</span>
+<span class="fc" id="L380">                new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="pc bpc" id="L383" title="1 of 2 branches missed.">                        if (op.done) {</span>
+<span class="nc" id="L384">                            return;</span>
+                        }
+<span class="pc bpc" id="L386" title="1 of 2 branches missed.">                        Map&lt;String, Object&gt; json = status == 200 ? parseJson(text) : null;</span>
+<span class="pc bpc" id="L387" title="1 of 2 branches missed.">                        Map&lt;String, Object&gt; r = json == null ? null : response(json);</span>
+<span class="pc bpc" id="L388" title="1 of 4 branches missed.">                        if (r != null &amp;&amp; &quot;true&quot;.equals(string(r.get(&quot;completed&quot;)))) {</span>
+<span class="fc" id="L389">                            complete(op, r, json);</span>
+                        } else {
+<span class="fc" id="L391">                            schedulePoll(op);</span>
+                        }
+<span class="fc" id="L393">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="nc bnc" id="L397" title="All 2 branches missed.">                        if (!op.done) {</span>
+<span class="nc" id="L398">                            schedulePoll(op);</span>
+                        }
+<span class="nc" id="L400">                    }</span>
+                });
+<span class="fc" id="L402">    }</span>
+
+    private void complete(Op op, Map&lt;String, Object&gt; r, Map&lt;String, Object&gt; json) {
+<span class="fc" id="L405">        String code = code(r, json);</span>
+<span class="fc" id="L406">        TerminalResult.Status st = status(code);</span>
+<span class="fc bfc" id="L407" title="All 2 branches covered.">        if (st != null) {</span>
+<span class="fc" id="L408">            finish(op, result(r, json, st, op.reference));</span>
+<span class="pc bpc" id="L409" title="2 of 4 branches missed.">        } else if (op.receiptUrl != null &amp;&amp; &quot;5456&quot;.equals(code)) {</span>
+            // &quot;Declined - retry in progress&quot;: the terminal is still at it.
+<span class="nc" id="L411">            schedulePoll(op);</span>
+        } else {
+<span class="fc" id="L413">            unknown(op, null);</span>
+        }
+<span class="fc" id="L415">    }</span>
+
+    /// Maps a Moneris status code to an outcome; null when the code does not
+    /// prove one. Package-private for the tests.
+    static TerminalResult.Status status(String code) {
+<span class="pc bpc" id="L420" title="2 of 6 branches missed.">        if (&quot;5207&quot;.equals(code) || &quot;5210&quot;.equals(code) || &quot;5211&quot;.equals(code)) {</span>
+<span class="fc" id="L421">            return TerminalResult.Status.APPROVED;</span>
+        }
+<span class="pc bpc" id="L423" title="3 of 8 branches missed.">        if (&quot;5220&quot;.equals(code) || &quot;5451&quot;.equals(code) || &quot;5452&quot;.equals(code) || &quot;5455&quot;.equals(code)</span>
+<span class="pc bpc" id="L424" title="1 of 2 branches missed.">                || &quot;5465&quot;.equals(code)) {</span>
+<span class="fc" id="L425">            return TerminalResult.Status.CANCELED;</span>
+        }
+<span class="pc bpc" id="L427" title="3 of 8 branches missed.">        if (&quot;5450&quot;.equals(code) || &quot;5454&quot;.equals(code) || &quot;5464&quot;.equals(code) || &quot;5472&quot;.equals(code)) {</span>
+<span class="fc" id="L428">            return TerminalResult.Status.DECLINED;</span>
+        }
+        // 5453 &quot;Not Completed&quot;, 5476 &quot;Communication error&quot; and anything
+        // undocumented do not say whether the host approved: unknown.
+<span class="fc" id="L432">        return null;</span>
+    }
+
+    private static TerminalResult result(Map&lt;String, Object&gt; r, Map&lt;String, Object&gt; json,
+            TerminalResult.Status st, String reference) {
+<span class="fc" id="L437">        String orderId = string(r.get(&quot;orderId&quot;));</span>
+<span class="fc" id="L438">        String txn = string(r.get(&quot;transactionId&quot;));</span>
+<span class="pc bpc" id="L439" title="2 of 4 branches missed.">        String id = orderId != null &amp;&amp; txn != null ? orderId + &quot;:&quot; + txn : txn;</span>
+<span class="fc" id="L440">        String status = string(r.get(&quot;status&quot;));</span>
+<span class="pc bpc" id="L441" title="1 of 2 branches missed.">        TerminalResult.Builder b = new TerminalResult.Builder(st).transactionId(id)</span>
+<span class="pc bfc" id="L442" title="All 2 branches covered.">                .message(status != null ? status : message(null, json, 200))</span>
+<span class="fc" id="L443">                .reference(reference != null ? reference : orderId);</span>
+<span class="fc" id="L444">        long approved = number(r.get(&quot;approvedAmount&quot;));</span>
+<span class="pc bpc" id="L445" title="1 of 2 branches missed.">        if (approved &lt; 0) {</span>
+<span class="nc" id="L446">            approved = number(r.get(&quot;totalAmount&quot;));</span>
+        }
+<span class="pc bpc" id="L448" title="1 of 2 branches missed.">        if (approved &gt;= 0) {</span>
+<span class="fc" id="L449">            b.amount(approved, null);</span>
+        }
+<span class="fc" id="L451">        long tip = number(r.get(&quot;tipAmount&quot;));</span>
+<span class="pc bpc" id="L452" title="1 of 2 branches missed.">        if (tip &gt; 0) {</span>
+<span class="fc" id="L453">            b.tip(tip);</span>
+        }
+<span class="fc bfc" id="L455" title="All 2 branches covered.">        if (st == TerminalResult.Status.APPROVED) {</span>
+<span class="fc" id="L456">            CardReceipt c = new CardReceipt();</span>
+<span class="fc" id="L457">            c.setBrand(string(r.get(&quot;cardType&quot;)));</span>
+<span class="fc" id="L458">            c.setMaskedPan(string(r.get(&quot;maskedPan&quot;)));</span>
+<span class="fc" id="L459">            c.setAuthorizationCode(string(r.get(&quot;authCode&quot;)));</span>
+<span class="fc" id="L460">            c.setTerminalId(string(r.get(&quot;terminalId&quot;)));</span>
+<span class="fc" id="L461">            String text = string(r.get(&quot;receipt&quot;));</span>
+<span class="pc bpc" id="L462" title="1 of 2 branches missed.">            if (text != null) {</span>
+<span class="fc" id="L463">                c.setCustomerReceipt(lines(text));</span>
+            }
+<span class="fc" id="L465">            b.receipt(c);</span>
+        }
+<span class="fc" id="L467">        return b.build();</span>
+    }
+
+    /// The cloud's `receipt` wrapper when there is one, else the JSON itself.
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private static Map&lt;String, Object&gt; root(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L473">        Object wrapped = json.get(&quot;receipt&quot;);</span>
+<span class="fc bfc" id="L474" title="All 2 branches covered.">        return wrapped instanceof Map ? (Map&lt;String, Object&gt;) wrapped : json;</span>
+    }
+
+    /// The first `data.response` entry, else the root.
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private static Map&lt;String, Object&gt; response(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L480">        Map&lt;String, Object&gt; root = root(json);</span>
+<span class="fc" id="L481">        Object data = root.get(&quot;data&quot;);</span>
+<span class="fc bfc" id="L482" title="All 2 branches covered.">        if (data instanceof Map) {</span>
+<span class="fc" id="L483">            Object list = ((Map&lt;String, Object&gt;) data).get(&quot;response&quot;);</span>
+<span class="pc bpc" id="L484" title="2 of 4 branches missed.">            if (list instanceof List &amp;&amp; !((List&lt;Object&gt;) list).isEmpty()) {</span>
+<span class="fc" id="L485">                Object first = ((List&lt;Object&gt;) list).get(0);</span>
+<span class="pc bpc" id="L486" title="1 of 2 branches missed.">                if (first instanceof Map) {</span>
+<span class="fc" id="L487">                    return (Map&lt;String, Object&gt;) first;</span>
+                }
+            }
+        }
+<span class="fc" id="L491">        return root;</span>
+    }
+
+    private static String code(Map&lt;String, Object&gt; r, Map&lt;String, Object&gt; json) {
+<span class="fc" id="L495">        String c = string(r.get(&quot;statusCode&quot;));</span>
+<span class="fc bfc" id="L496" title="All 2 branches covered.">        return c != null ? c : string(root(json).get(&quot;statusCode&quot;));</span>
+    }
+
+    private static String message(Map&lt;String, Object&gt; r, Map&lt;String, Object&gt; json, int status) {
+<span class="pc bpc" id="L500" title="1 of 2 branches missed.">        String m = r == null ? null : string(r.get(&quot;status&quot;));</span>
+<span class="pc bpc" id="L501" title="1 of 4 branches missed.">        if (m == null &amp;&amp; json != null) {</span>
+<span class="fc" id="L502">            m = string(root(json).get(&quot;status&quot;));</span>
+        }
+<span class="fc bfc" id="L504" title="All 2 branches covered.">        return m != null ? m : &quot;Moneris answered HTTP &quot; + status;</span>
+    }
+
+    private static String[] splitId(String transactionId) {
+<span class="pc bpc" id="L508" title="1 of 2 branches missed.">        if (transactionId == null) {</span>
+<span class="nc" id="L509">            return null;</span>
+        }
+<span class="fc" id="L511">        int i = transactionId.lastIndexOf(':');</span>
+<span class="pc bpc" id="L512" title="1 of 4 branches missed.">        if (i &lt;= 0 || i == transactionId.length() - 1) {</span>
+<span class="fc" id="L513">            return null;</span>
+        }
+<span class="fc" id="L515">        return new String[] {transactionId.substring(0, i), transactionId.substring(i + 1)};</span>
+    }
+
+    private static String[] lines(String text) {
+<span class="fc" id="L519">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L520">        int start = 0;</span>
+<span class="fc bfc" id="L521" title="All 2 branches covered.">        for (int i = 0; i &lt;= text.length(); i++) {</span>
+<span class="fc bfc" id="L522" title="All 4 branches covered.">            if (i == text.length() || text.charAt(i) == '\n') {</span>
+<span class="pc bpc" id="L523" title="2 of 4 branches missed.">                int end = i &gt; start &amp;&amp; text.charAt(i - 1) == '\r' ? i - 1 : i;</span>
+<span class="fc" id="L524">                out.add(text.substring(start, end));</span>
+<span class="fc" id="L525">                start = i + 1;</span>
+            }
+        }
+<span class="fc" id="L528">        return out.toArray(new String[out.size()]);</span>
+    }
+
+    private static String timestamp() {
+<span class="fc" id="L532">        Calendar c = Calendar.getInstance();</span>
+<span class="fc" id="L533">        StringBuilder b = new StringBuilder(19);</span>
+<span class="fc" id="L534">        b.append(c.get(Calendar.YEAR)).append('-');</span>
+<span class="fc" id="L535">        pad(b, c.get(Calendar.MONTH) + 1).append('-');</span>
+<span class="fc" id="L536">        pad(b, c.get(Calendar.DAY_OF_MONTH)).append(' ');</span>
+<span class="fc" id="L537">        pad(b, c.get(Calendar.HOUR_OF_DAY)).append(':');</span>
+<span class="fc" id="L538">        pad(b, c.get(Calendar.MINUTE)).append(':');</span>
+<span class="fc" id="L539">        pad(b, c.get(Calendar.SECOND));</span>
+<span class="fc" id="L540">        return b.toString();</span>
+    }
+
+    private static StringBuilder pad(StringBuilder b, int v) {
+<span class="pc bpc" id="L544" title="1 of 2 branches missed.">        if (v &lt; 10) {</span>
+<span class="nc" id="L545">            b.append('0');</span>
+        }
+<span class="fc" id="L547">        return b.append(v);</span>
+    }
+
+    /// A random 32 digit hex identifier (Moneris allows up to 50 characters).
+    static String newId() {
+<span class="fc" id="L552">        StringBuilder b = new StringBuilder(32);</span>
+<span class="fc bfc" id="L553" title="All 2 branches covered.">        for (int i = 0; i &lt; 32; i++) {</span>
+<span class="fc" id="L554">            b.append(Character.forDigit(RANDOM.nextInt(16), 16));</span>
+        }
+<span class="fc" id="L556">        return b.toString();</span>
+    }
+
+    /// Runs `task` on the EDT after `delay` milliseconds. Overridable so a
+    /// subclass can drive the polling from its own clock.
+    ///
+    /// #### Parameters
+    ///
+    /// - `delay`: the delay in milliseconds
+    ///
+    /// - `task`: what to run
+    protected void schedule(int delay, Runnable task) {
+<span class="nc" id="L568">        CN.setTimeout(delay, task);</span>
+<span class="nc" id="L569">    }</span>
+
+    private void finish(Op op, TerminalResult r) {
+<span class="pc bpc" id="L572" title="1 of 2 branches missed.">        if (op.done) {</span>
+<span class="nc" id="L573">            return;</span>
+        }
+<span class="fc" id="L575">        op.done = true;</span>
+<span class="pc bpc" id="L576" title="1 of 2 branches missed.">        if (current == op) { //NOPMD CompareObjectsWithEquals - identity: is this still the operation in flight</span>
+<span class="fc" id="L577">            current = null;</span>
+        }
+<span class="fc" id="L579">        op.out.complete(r);</span>
+<span class="fc" id="L580">    }</span>
+
+    private void fail(Op op, Throwable t) {
+<span class="pc bpc" id="L583" title="1 of 2 branches missed.">        if (op.done) {</span>
+<span class="nc" id="L584">            return;</span>
+        }
+<span class="fc" id="L586">        op.done = true;</span>
+<span class="pc bpc" id="L587" title="1 of 2 branches missed.">        if (current == op) { //NOPMD CompareObjectsWithEquals - identity: is this still the operation in flight</span>
+<span class="fc" id="L588">            current = null;</span>
+        }
+<span class="fc" id="L590">        op.out.error(t);</span>
+<span class="fc" id="L591">    }</span>
+
+
+
+
+    private static String string(Object o) {
+<span class="fc bfc" id="L597" title="All 2 branches covered.">        if (o instanceof String) {</span>
+<span class="fc" id="L598">            return (String) o;</span>
+        }
+        // Fields Moneris documents as strings may still arrive as numbers.
+<span class="pc bpc" id="L601" title="2 of 4 branches missed.">        return o instanceof Number || o instanceof Boolean ? String.valueOf(o) : null;</span>
+    }
+
+    /// One operation's state.
+    static final class Op {
+        final AsyncResource&lt;TerminalResult&gt; out;
+        final String orderId;
+        final String reference;
+        String receiptUrl;
+        long giveUpAt;
+        boolean done;
+
+<span class="fc" id="L613">        Op(AsyncResource&lt;TerminalResult&gt; out, String orderId, String reference) {</span>
+<span class="fc" id="L614">            this.out = out;</span>
+<span class="fc" id="L615">            this.orderId = orderId;</span>
+<span class="fc" id="L616">            this.reference = reference;</span>
+<span class="fc" id="L617">        }</span>
+    }
+
+    /// Registers this provider with [TerminalRegistry] as &quot;moneris&quot;. Its
+    /// settings:
+    ///
+    /// - `storeId`: the Moneris store ID (required)
+    /// - `terminalId`: the terminal's ID (required)
+    /// - `istConfigCode`: the integration configuration code (required)
+    /// - `apiToken`: the API token, or absent when your server adds it
+    /// - `apiBase`: another URL to post to, such as Moneris' testing
+    ///   environment or your server; defaults to Moneris' production cloud
+    public static void register() {
+<span class="fc" id="L630">        TerminalRegistry.register(&quot;moneris&quot;, new Factory());</span>
+<span class="fc" id="L631">    }</span>
+
+    private static final class Factory implements TerminalFactory {
+        @Override
+        public PaymentTerminal create(TerminalSettings s) {
+<span class="fc" id="L636">            MonerisTerminal t = new MonerisTerminal(s.require(&quot;storeId&quot;), s.require(&quot;terminalId&quot;),</span>
+<span class="fc" id="L637">                    s.require(&quot;istConfigCode&quot;), s.get(&quot;apiToken&quot;));</span>
+<span class="fc" id="L638">            String base = s.get(&quot;apiBase&quot;);</span>
+<span class="pc bpc" id="L639" title="1 of 2 branches missed.">            if (base != null) {</span>
+<span class="fc" id="L640">                t.setApiBase(base);</span>
+            }
+<span class="fc" id="L642">            return t;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

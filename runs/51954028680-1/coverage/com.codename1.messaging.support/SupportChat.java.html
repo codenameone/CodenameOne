@@ -1,0 +1,937 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SupportChat.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging.support</a> &gt; <span class="el_source">SupportChat.java</span></div><h1>SupportChat.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging.support;
+
+import com.codename1.components.Avatar;
+import com.codename1.components.ChatBubble;
+import com.codename1.components.ChatView;
+import com.codename1.components.MessagingBinding;
+import com.codename1.components.SpanLabel;
+import com.codename1.components.ToastBar;
+import com.codename1.io.FileSystemStorage;
+import com.codename1.io.Util;
+import com.codename1.messaging.ChatEntry;
+import com.codename1.messaging.Direction;
+import com.codename1.messaging.Message;
+import com.codename1.messaging.MessagingEvent;
+import com.codename1.messaging.MessagingListener;
+import com.codename1.messaging.Participant;
+import com.codename1.ui.Button;
+import com.codename1.ui.Command;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Display;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Form;
+import com.codename1.ui.Label;
+import com.codename1.ui.TextField;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.DataChangedListener;
+import com.codename1.ui.events.ScrollListener;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.plaf.Border;
+import com.codename1.ui.plaf.Style;
+import com.codename1.util.SuccessCallback;
+
+import java.io.InputStream;
+import java.util.List;
+import java.util.Map;
+
+/// A ready-made support chat: a `ChatView` over a [SupportAccount].
+///
+/// The header always says who is answering: the AI assistant (with an AI
+/// badge and a &quot;Talk to a person&quot; button), a named member of the team, or
+/// &quot;waiting for a person&quot;. Every message shows who wrote it: the user's own on
+/// the right, the team's on the left with the agent's name, the assistant's
+/// in its own colour with an AI label, and changes such as &quot;Dana joined&quot; as a
+/// centred line. When the team needs an address to reply to, a card asks for
+/// it and folds into a small chip once the user scrolls or dismisses it.
+///
+/// ```java
+/// SupportChat.show(new SupportConfig(&quot;Acme Notes&quot;).server(&quot;https://api.acme.example/support&quot;));
+/// ```
+///
+/// [#createComponent(SupportConfig)] gives the same chat as a component to
+/// place in a form of the app's own.
+public final class SupportChat extends Container {
+    /// The assistant's colour, behind its avatar and its bubbles' edge.
+    static final int AI_COLOR = 0x7c3aed;
+
+    private final SupportAccount account;
+    private final SupportView view;
+<span class="fc" id="L85">    private final Container header = new Container(new BorderLayout());</span>
+<span class="fc" id="L86">    private final Avatar headerAvatar = new Avatar();</span>
+<span class="fc" id="L87">    private final Label headerTitle = new Label();</span>
+<span class="fc" id="L88">    private final Label headerSubtitle = new Label();</span>
+<span class="fc" id="L89">    private final Button human = new Button(SupportUi.t(&quot;support.chat.talkToPerson&quot;, &quot;Talk to a person&quot;));</span>
+<span class="fc" id="L90">    private final Container banner = new Container(BoxLayout.y());</span>
+<span class="fc" id="L91">    private final Container trust = new Container(new BorderLayout());</span>
+    private boolean trustShown;
+<span class="fc" id="L93">    private final Button emailChip = new Button(SupportUi.t(&quot;support.chat.emailChip&quot;,</span>
+            &quot;Get replies by email&quot;));
+    private MessagingBinding binding;
+    // set by dispose(); the connect callbacks run later on the EDT and check it
+    private boolean disposed;
+    private boolean ready;
+    private boolean emailAsked;
+    private boolean emailCollapsed;
+    private boolean emailWanted;
+<span class="fc" id="L102">    private final MessagingListener listener = new MessagingListener() {</span>
+        @Override
+        public void messagingEvent(MessagingEvent e) {
+<span class="fc bfc" id="L105" title="All 2 branches covered.">            if (e.getType() == MessagingEvent.Type.CONVERSATION_UPDATED</span>
+<span class="fc bfc" id="L106" title="All 2 branches covered.">                    || e.getType() == MessagingEvent.Type.MESSAGE_RECEIVED</span>
+<span class="pc bpc" id="L107" title="1 of 2 branches missed.">                    || e.getType() == MessagingEvent.Type.TYPING) {</span>
+<span class="fc" id="L108">                Display.getInstance().callSerially(new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="fc" id="L111">                        refreshHeader();</span>
+<span class="fc" id="L112">                        refreshBanner();</span>
+<span class="fc" id="L113">                    }</span>
+                });
+            }
+<span class="fc" id="L116">        }</span>
+    };
+
+    private SupportChat(SupportConfig config) {
+<span class="fc" id="L120">        super(new BorderLayout());</span>
+<span class="pc bpc" id="L121" title="2 of 4 branches missed.">        if (SupportUi.use(this, &quot;SupportChat&quot;, &quot;Container&quot;) &amp;&amp; SupportUi.dark()) {</span>
+<span class="nc" id="L122">            getAllStyles().setBgColor(SupportUi.surface());</span>
+<span class="nc" id="L123">            getAllStyles().setBgTransparency(255);</span>
+        }
+<span class="fc" id="L125">        account = new SupportAccount(config);</span>
+<span class="fc" id="L126">        view = new SupportView(account, this);</span>
+<span class="fc" id="L127">        buildHeader();</span>
+<span class="fc" id="L128">        Container north = BoxLayout.encloseY(header, trust, banner);</span>
+<span class="fc" id="L129">        add(BorderLayout.NORTH, north);</span>
+<span class="fc" id="L130">        add(BorderLayout.CENTER, view);</span>
+<span class="fc" id="L131">        account.addListener(listener);</span>
+<span class="fc" id="L132">        view.addMessagesScrollListener(new ScrollListener() {</span>
+            @Override
+            public void scrollChanged(int x, int y, int oldX, int oldY) {
+<span class="pc bpc" id="L135" title="4 of 8 branches missed.">                if (y != oldY &amp;&amp; oldY &gt; 0 &amp;&amp; emailWanted &amp;&amp; !emailCollapsed) {</span>
+<span class="nc" id="L136">                    collapseEmail();</span>
+                }
+<span class="fc" id="L138">            }</span>
+        });
+<span class="fc" id="L140">        view.addAttachmentListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L143">                SupportJson.openAttachment(view.getSelectedAttachment(), account.bearer());</span>
+<span class="nc" id="L144">            }</span>
+        });
+<span class="fc" id="L146">        account.connect().ready(new SuccessCallback&lt;Boolean&gt;() {</span>
+            @Override
+            public void onSucess(Boolean value) {
+                // left while the connect was pending: dispose() found no
+                // binding, so one made now would never be unbound
+<span class="fc bfc" id="L151" title="All 2 branches covered.">                if (disposed) {</span>
+<span class="fc" id="L152">                    return;</span>
+                }
+<span class="fc" id="L154">                binding = MessagingBinding.bind(view, account, account.getConversation());</span>
+<span class="fc" id="L155">                ready = true;</span>
+<span class="fc" id="L156">                String push = account.getConfig().getPushKey();</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">                if (push != null) {</span>
+<span class="fc" id="L158">                    account.registerPush(push);</span>
+                }
+<span class="fc" id="L160">                wireComposer();</span>
+<span class="fc" id="L161">                refreshHeader();</span>
+<span class="fc" id="L162">            }</span>
+<span class="fc" id="L163">        }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable err) {
+<span class="nc bnc" id="L166" title="All 2 branches missed.">                if (disposed) {</span>
+<span class="nc" id="L167">                    return;</span>
+                }
+<span class="nc" id="L169">                banner.removeAll();</span>
+<span class="nc" id="L170">                banner.add(new SpanLabel(SupportUi.t(&quot;support.chat.unreachable&quot;,</span>
+                        &quot;Support is not reachable right now. Try again later.&quot;)));
+<span class="nc" id="L172">                revalidateLater();</span>
+<span class="nc" id="L173">            }</span>
+        });
+<span class="fc" id="L175">    }</span>
+
+    private void buildHeader() {
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">        if (SupportUi.use(header, &quot;SupportHeader&quot;, &quot;Container&quot;)) {</span>
+<span class="fc" id="L179">            Style hs = header.getAllStyles();</span>
+<span class="fc" id="L180">            hs.setBgColor(SupportUi.surface());</span>
+<span class="fc" id="L181">            hs.setBgTransparency(255);</span>
+<span class="fc" id="L182">            hs.setPaddingUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="fc" id="L183">            hs.setPadding(2, 2, 3, 3);</span>
+<span class="fc" id="L184">            hs.setBorder(Border.createCompoundBorder(null, Border.createLineBorder(1, SupportUi.line()), null,</span>
+                    null));
+        }
+<span class="fc" id="L187">        headerAvatar.setSize(9);</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">        if (SupportUi.use(headerTitle, &quot;SupportHeaderTitle&quot;, &quot;Label&quot;)) {</span>
+<span class="fc" id="L189">            headerTitle.getAllStyles().setFont(com.codename1.ui.Font.createSystemFont(</span>
+                    com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_BOLD,
+                    com.codename1.ui.Font.SIZE_MEDIUM));
+<span class="pc bpc" id="L192" title="1 of 2 branches missed.">            if (SupportUi.dark()) {</span>
+<span class="nc" id="L193">                headerTitle.getAllStyles().setFgColor(SupportUi.ink());</span>
+            }
+        }
+<span class="fc" id="L196">        headerSubtitle.setEndsWith3Points(true);</span>
+<span class="fc" id="L197">        headerTitle.setEndsWith3Points(true);</span>
+<span class="pc bpc" id="L198" title="1 of 2 branches missed.">        if (SupportUi.use(headerSubtitle, &quot;SupportHeaderSubtitle&quot;, &quot;Label&quot;)) {</span>
+<span class="fc" id="L199">            headerSubtitle.getAllStyles().setFgColor(SupportUi.muted());</span>
+<span class="fc" id="L200">            headerSubtitle.getAllStyles().setFont(com.codename1.ui.Font.createSystemFont(</span>
+                    com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_PLAIN,
+                    com.codename1.ui.Font.SIZE_SMALL));
+        }
+<span class="fc" id="L204">        Container text = BoxLayout.encloseY(headerTitle, headerSubtitle,</span>
+<span class="fc" id="L205">                FlowLayout.encloseIn(human));</span>
+<span class="fc" id="L206">        pill(human, &quot;SupportHumanButton&quot;, SupportUi.ai(), 0xffffff);</span>
+<span class="fc" id="L207">        human.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L210">                requestHuman();</span>
+<span class="nc" id="L211">            }</span>
+        });
+<span class="fc" id="L213">        Container west = new Container(new FlowLayout(Component.LEFT, Component.CENTER));</span>
+<span class="fc" id="L214">        west.add(headerAvatar);</span>
+<span class="fc" id="L215">        header.add(BorderLayout.WEST, west);</span>
+<span class="fc" id="L216">        header.add(BorderLayout.CENTER, text);</span>
+<span class="fc" id="L217">        pill(emailChip, &quot;SupportSecondaryButton&quot;, SupportUi.indigoBg(), SupportUi.indigoInk());</span>
+<span class="fc" id="L218">        FontImage.setMaterialIcon(emailChip, FontImage.MATERIAL_MAIL_OUTLINE);</span>
+<span class="fc" id="L219">        emailChip.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L222">                emailCollapsed = false;</span>
+<span class="nc" id="L223">                showEmailCard();</span>
+<span class="nc" id="L224">            }</span>
+        });
+<span class="fc" id="L226">    }</span>
+
+    /// A rounded button in the built-in look, or the theme's `uiid` when the
+    /// theme defines it.
+    static void pill(Button b, String uiid, int bg, int fg) {
+<span class="pc bpc" id="L231" title="1 of 2 branches missed.">        if (!SupportUi.use(b, uiid, &quot;Button&quot;)) {</span>
+<span class="nc" id="L232">            return;</span>
+        }
+<span class="fc" id="L234">        Style s = b.getAllStyles();</span>
+<span class="fc" id="L235">        s.setBgColor(bg);</span>
+<span class="fc" id="L236">        s.setBgTransparency(255);</span>
+<span class="fc" id="L237">        s.setFgColor(fg);</span>
+<span class="fc" id="L238">        s.setBorder(com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(3)</span>
+<span class="fc" id="L239">                .strokeOpacity(0));</span>
+<span class="fc" id="L240">        s.setPaddingUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="fc" id="L241">        s.setPadding(1, 1, 3, 3);</span>
+<span class="fc" id="L242">        s.setMarginUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="fc" id="L243">        s.setMargin(1, 1, 1, 1);</span>
+<span class="fc" id="L244">        s.setFont(com.codename1.ui.Font.createSystemFont(com.codename1.ui.Font.FACE_SYSTEM,</span>
+                com.codename1.ui.Font.STYLE_BOLD, com.codename1.ui.Font.SIZE_SMALL));
+<span class="fc" id="L246">    }</span>
+
+    private void wireComposer() {
+<span class="fc" id="L249">        view.getInput().setEmojiEnabled(true);</span>
+<span class="fc" id="L250">        final TextField field = view.getInput().getField();</span>
+<span class="fc" id="L251">        field.addDataChangedListener(new DataChangedListener() {</span>
+            @Override
+            public void dataChanged(int type, int index) {
+<span class="nc" id="L254">                account.updateDraft(field.getText());</span>
+<span class="nc" id="L255">            }</span>
+        });
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">        if (account.getConfig().getServer() != null) {</span>
+<span class="fc" id="L258">            view.setOnAttach(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L261">                    pickFile();</span>
+<span class="nc" id="L262">                }</span>
+            });
+        }
+<span class="fc" id="L265">    }</span>
+
+    private void pickFile() {
+<span class="nc" id="L268">        Display.getInstance().openGallery(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc bnc" id="L271" title="All 4 branches missed.">                if (evt == null || !(evt.getSource() instanceof String)) {</span>
+<span class="nc" id="L272">                    return;</span>
+                }
+<span class="nc" id="L274">                String path = (String) evt.getSource();</span>
+                try {
+<span class="nc" id="L276">                    FileSystemStorage fs = FileSystemStorage.getInstance();</span>
+<span class="nc bnc" id="L277" title="All 2 branches missed.">                    if (fs.getLength(path) &gt; 5L * 1024 * 1024) {</span>
+<span class="nc" id="L278">                        ToastBar.showErrorMessage(SupportUi.t(&quot;support.chat.fileTooLarge&quot;,</span>
+                                &quot;That file is larger than 5MB.&quot;));
+<span class="nc" id="L280">                        return;</span>
+                    }
+<span class="nc" id="L282">                    InputStream in = fs.openInputStream(path); //NOPMD CloseResource - closed in the finally below</span>
+                    byte[] data;
+                    try {
+<span class="nc" id="L285">                        data = Util.readInputStream(in);</span>
+                    } finally {
+<span class="nc" id="L287">                        Util.cleanup(in);</span>
+                    }
+<span class="nc" id="L289">                    String name = path.substring(path.lastIndexOf('/') + 1);</span>
+<span class="nc" id="L290">                    account.sendFile(name, data).ready(new SuccessCallback&lt;Boolean&gt;() {</span>
+                        @Override
+                        public void onSucess(Boolean ok) {
+<span class="nc bnc" id="L293" title="All 2 branches missed.">                            if (!ok.booleanValue()) {</span>
+<span class="nc" id="L294">                                ToastBar.showErrorMessage(SupportUi.t(&quot;support.chat.fileNotSent&quot;,</span>
+                                        &quot;The file could not be sent.&quot;));
+                            }
+<span class="nc" id="L297">                        }</span>
+                    });
+<span class="nc" id="L299">                } catch (java.io.IOException e) {</span>
+<span class="nc" id="L300">                    ToastBar.showErrorMessage(SupportUi.t(&quot;support.chat.fileNotRead&quot;,</span>
+                            &quot;The file could not be read.&quot;));
+<span class="nc" id="L302">                }</span>
+<span class="nc" id="L303">            }</span>
+        }, Display.GALLERY_IMAGE);
+<span class="nc" id="L305">    }</span>
+
+    /// The chat as a component.
+    public static SupportChat createComponent(SupportConfig config) {
+<span class="fc" id="L309">        return new SupportChat(config);</span>
+    }
+
+    /// Gives the form a toolbar when the app has not turned on the global
+    /// one, so the back and header commands have somewhere to go.
+    static void ensureToolbar(Form f) {
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">        if (f.getToolbar() == null) {</span>
+            // a toolbar installed after the title would show none
+<span class="fc" id="L317">            String title = f.getTitle();</span>
+<span class="fc" id="L318">            f.setToolbar(new com.codename1.ui.Toolbar());</span>
+<span class="pc bpc" id="L319" title="1 of 4 branches missed.">            if (title != null &amp;&amp; title.length() &gt; 0) {</span>
+<span class="fc" id="L320">                f.getToolbar().setTitle(title);</span>
+            }
+        }
+<span class="fc" id="L323">    }</span>
+
+    /// Shows the chat in a form of its own, with a back command to the current
+    /// form and an email-transcript action; answers the form.
+    public static Form show(SupportConfig config) {
+<span class="nc" id="L328">        final Form previous = Display.getInstance().getCurrent();</span>
+<span class="nc" id="L329">        final SupportChat chat = new SupportChat(config);</span>
+<span class="nc" id="L330">        SupportAnalytics.opened(&quot;form&quot;);</span>
+<span class="nc" id="L331">        Form f = new Form(SupportUi.f(&quot;support.chat.formTitle&quot;, &quot;{0} Support&quot;, config.getAppName()),</span>
+                new BorderLayout());
+<span class="nc" id="L333">        ensureToolbar(f);</span>
+<span class="nc" id="L334">        f.add(BorderLayout.CENTER, chat);</span>
+<span class="nc" id="L335">        Command transcript = new Command(&quot;&quot;) {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L338">                chat.emailTranscript();</span>
+<span class="nc" id="L339">            }</span>
+        };
+<span class="nc" id="L341">        transcript.putClientProperty(&quot;TitleCommand&quot;, Boolean.TRUE);</span>
+<span class="nc" id="L342">        f.getToolbar().addMaterialCommandToRightBar(&quot;&quot;, FontImage.MATERIAL_FORWARD_TO_INBOX,</span>
+<span class="nc" id="L343">                new ActionListener() {</span>
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L346">                        chat.emailTranscript();</span>
+<span class="nc" id="L347">                    }</span>
+                });
+<span class="nc bnc" id="L349" title="All 2 branches missed.">        if (previous != null) {</span>
+<span class="nc" id="L350">            f.getToolbar().setBackCommand(new Command(SupportUi.t(&quot;support.chat.back&quot;, &quot;Back&quot;)) {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L353">                    chat.dispose();</span>
+<span class="nc" id="L354">                    previous.showBack();</span>
+<span class="nc" id="L355">                }</span>
+            });
+        }
+<span class="nc" id="L358">        f.show();</span>
+<span class="nc" id="L359">        return f;</span>
+    }
+
+    /// True once the conversation is loaded; messages before that are history.
+    boolean isReady() {
+<span class="fc" id="L364">        return ready;</span>
+    }
+
+    /// Adds a button at the end of the header, which [SupportLauncher] uses to
+    /// fold the chat back into its bubble.
+    void addHeaderAction(char icon, String label, ActionListener action) {
+<span class="fc" id="L370">        Button b = new Button();</span>
+<span class="pc bpc" id="L371" title="1 of 2 branches missed.">        if (SupportUi.use(b, &quot;SupportHeaderAction&quot;, &quot;Label&quot;)) {</span>
+<span class="fc" id="L372">            b.getAllStyles().setFgColor(SupportUi.muted());</span>
+        }
+<span class="fc" id="L374">        FontImage.setMaterialIcon(b, icon, 4);</span>
+<span class="fc" id="L375">        b.setAccessibilityText(label);</span>
+<span class="fc" id="L376">        b.addActionListener(action);</span>
+<span class="fc" id="L377">        Container east = new Container(new FlowLayout(Component.RIGHT, Component.CENTER));</span>
+<span class="fc" id="L378">        east.add(b);</span>
+<span class="fc" id="L379">        header.add(BorderLayout.EAST, east);</span>
+<span class="fc" id="L380">    }</span>
+
+    /// The account behind the chat.
+    public SupportAccount getAccount() {
+<span class="fc" id="L384">        return account;</span>
+    }
+
+    /// The chat view.
+    public ChatView getChatView() {
+<span class="fc" id="L389">        return view;</span>
+    }
+
+    /// Asks for a person.
+    public void requestHuman() {
+<span class="nc" id="L394">        human.setEnabled(false);</span>
+<span class="nc" id="L395">        account.requestHuman();</span>
+<span class="nc" id="L396">    }</span>
+
+    /// Sends the transcript by email: from the backend to the user's address,
+    /// asking for it first; on the device through the mail app to the
+    /// configured support address.
+    public void emailTranscript() {
+<span class="nc" id="L402">        SupportConfig cfg = account.getConfig();</span>
+<span class="nc bnc" id="L403" title="All 2 branches missed.">        if (cfg.getServer() == null) {</span>
+<span class="nc bnc" id="L404" title="All 2 branches missed.">            if (cfg.getSupportEmail() == null) {</span>
+<span class="nc" id="L405">                ToastBar.showErrorMessage(SupportUi.t(&quot;support.chat.noSupportAddress&quot;,</span>
+                        &quot;There is no support address to send it to.&quot;));
+<span class="nc" id="L407">                return;</span>
+            }
+<span class="nc" id="L409">            Display.getInstance().sendMessage(new String[] {cfg.getSupportEmail()},</span>
+<span class="nc" id="L410">                    SupportUi.f(&quot;support.chat.mailSubject&quot;, &quot;{0} support&quot;, cfg.getAppName()), new Message(account.transcriptText()));</span>
+<span class="nc" id="L411">            return;</span>
+        }
+<span class="nc bnc" id="L413" title="All 2 branches missed.">        if (account.getEmail() == null) {</span>
+<span class="nc" id="L414">            emailAsked = false;</span>
+<span class="nc" id="L415">            askForEmail(SupportUi.t(&quot;support.chat.transcriptWhere&quot;, &quot;Where should we send the transcript?&quot;), true);</span>
+<span class="nc" id="L416">            return;</span>
+        }
+<span class="nc" id="L418">        account.emailTranscript().ready(new SuccessCallback&lt;Boolean&gt;() {</span>
+            @Override
+            public void onSucess(Boolean ok) {
+<span class="nc bnc" id="L421" title="All 2 branches missed.">                ToastBar.showInfoMessage(ok.booleanValue()</span>
+<span class="nc" id="L422">                        ? SupportUi.f(&quot;support.chat.transcriptSent&quot;, &quot;Transcript sent to {0}&quot;, account.getEmail())</span>
+<span class="nc" id="L423">                        : SupportUi.t(&quot;support.chat.transcriptFailed&quot;, &quot;The transcript could not be sent.&quot;));</span>
+<span class="nc" id="L424">            }</span>
+        });
+<span class="nc" id="L426">    }</span>
+
+    /// Stops polling and releases the view.
+    public void dispose() {
+<span class="fc" id="L430">        disposed = true;</span>
+<span class="fc" id="L431">        account.removeListener(listener);</span>
+<span class="fc bfc" id="L432" title="All 2 branches covered.">        if (binding != null) {</span>
+<span class="fc" id="L433">            binding.unbind();</span>
+        }
+<span class="fc" id="L435">        account.disconnect();</span>
+<span class="fc" id="L436">    }</span>
+
+    void refreshHeader() {
+<span class="fc" id="L439">        String team = account.getTeamName();</span>
+<span class="fc" id="L440">        Participant agent = null;</span>
+<span class="fc" id="L441">        List&lt;Participant&gt; agents = account.getAgents();</span>
+<span class="fc bfc" id="L442" title="All 2 branches covered.">        if (!agents.isEmpty()) {</span>
+<span class="fc" id="L443">            agent = agents.get(agents.size() - 1);</span>
+        }
+<span class="fc" id="L445">        boolean ai = account.isAssistantActive();</span>
+<span class="pc bpc" id="L446" title="1 of 2 branches missed.">        if (ai) {</span>
+<span class="nc" id="L447">            headerAvatar.setPersonName(account.getAssistantName());</span>
+<span class="nc" id="L448">            headerAvatar.setInitials(&quot;AI&quot;);</span>
+<span class="nc" id="L449">            headerAvatar.setRingColor(AI_COLOR);</span>
+<span class="nc" id="L450">            headerTitle.setText(account.getAssistantName());</span>
+<span class="nc" id="L451">            headerSubtitle.setText(SupportUi.f(&quot;support.chat.assistantSubtitle&quot;, &quot;AI assistant \u00b7 {0}&quot;, team));</span>
+<span class="fc bfc" id="L452" title="All 2 branches covered.">        } else if (agent != null) {</span>
+<span class="fc" id="L453">            headerAvatar.setPersonName(agent.getDisplayName());</span>
+<span class="fc" id="L454">            headerAvatar.setInitials(Avatar.initials(agent.getDisplayName()));</span>
+<span class="fc" id="L455">            headerAvatar.setRingColor(0x16a34a);</span>
+<span class="fc" id="L456">            headerTitle.setText(agent.getDisplayName());</span>
+<span class="fc" id="L457">            headerSubtitle.setText(SupportUi.f(&quot;support.chat.teamSubtitle&quot;, &quot;{0} team&quot;, team));</span>
+        } else {
+<span class="fc" id="L459">            headerAvatar.setPersonName(team);</span>
+<span class="fc" id="L460">            headerAvatar.setInitials(Avatar.initials(team));</span>
+<span class="fc" id="L461">            headerAvatar.setRingColor(0xf59e0b);</span>
+<span class="fc" id="L462">            headerTitle.setText(team);</span>
+<span class="pc bpc" id="L463" title="1 of 2 branches missed.">            headerSubtitle.setText(account.isAway() ? awayText(account.getBackAt())</span>
+<span class="pc bpc" id="L464" title="1 of 2 branches missed.">                    : account.isHandedOff()</span>
+<span class="pc" id="L465">                    ? SupportUi.t(&quot;support.chat.waiting&quot;, &quot;Waiting for a person. We'll reply here.&quot;)</span>
+<span class="fc" id="L466">                    : SupportUi.t(&quot;support.chat.replyTime&quot;, &quot;We typically reply in a few minutes.&quot;));</span>
+        }
+<span class="pc bpc" id="L468" title="3 of 4 branches missed.">        human.setHidden(!ai || account.getConfig().getServer() == null</span>
+<span class="pc bnc" id="L469" title="All 2 branches missed.">                &amp;&amp; account.getConfig().getSupportEmail() == null);</span>
+<span class="fc" id="L470">        human.setEnabled(true);</span>
+<span class="fc" id="L471">        header.revalidateLater();</span>
+<span class="fc" id="L472">    }</span>
+
+    /// The line under the header that tells a signed-out user the team can't
+    /// tell who they are, so the chat is no place for passwords or account
+    /// details. Shown once a person is involved or an address was typed.
+    void refreshTrust() {
+<span class="fc" id="L478">        SupportConfig cfg = account.getConfig();</span>
+<span class="pc bpc" id="L479" title="2 of 4 branches missed.">        boolean show = cfg.getServer() != null &amp;&amp; !account.isSignedIn()</span>
+<span class="pc bpc" id="L480" title="1 of 4 branches missed.">                &amp;&amp; (account.isHandedOff() || account.getEmail() != null);</span>
+<span class="fc bfc" id="L481" title="All 2 branches covered.">        if (show == trustShown) {</span>
+<span class="fc" id="L482">            return;</span>
+        }
+<span class="fc" id="L484">        trustShown = show;</span>
+<span class="fc" id="L485">        trust.removeAll();</span>
+<span class="pc bpc" id="L486" title="1 of 2 branches missed.">        if (show) {</span>
+<span class="fc" id="L487">            boolean builtIn = SupportUi.use(trust, &quot;SupportTrustBanner&quot;, &quot;Container&quot;);</span>
+<span class="pc bpc" id="L488" title="1 of 2 branches missed.">            if (builtIn) {</span>
+<span class="fc" id="L489">                Style ts = trust.getAllStyles();</span>
+<span class="fc" id="L490">                ts.setBgColor(SupportUi.warnBg());</span>
+<span class="fc" id="L491">                ts.setBgTransparency(255);</span>
+<span class="fc" id="L492">                ts.setPaddingUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="fc" id="L493">                ts.setPadding(1, 1, 3, 3);</span>
+            }
+<span class="fc" id="L495">            Label icon = new Label();</span>
+<span class="fc" id="L496">            FontImage.setMaterialIcon(icon, FontImage.MATERIAL_LOCK_OPEN, 3);</span>
+<span class="fc" id="L497">            icon.getAllStyles().setFgColor(SupportUi.c(0xb45309, 0xfbbf24));</span>
+<span class="fc" id="L498">            SpanLabel text = new SpanLabel(SupportUi.t(&quot;support.chat.notSignedIn&quot;,</span>
+                    &quot;You're not signed in, so we can't confirm who you are.&quot;
+                    + &quot; Don't share passwords or payment details here.&quot;));
+<span class="fc" id="L501">            text.getTextAllStyles().setFgColor(SupportUi.warnInk());</span>
+<span class="fc" id="L502">            text.getTextAllStyles().setFont(com.codename1.ui.Font.createSystemFont(</span>
+                    com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_PLAIN,
+                    com.codename1.ui.Font.SIZE_SMALL));
+<span class="fc" id="L505">            trust.add(BorderLayout.WEST, icon).add(BorderLayout.CENTER, text);</span>
+<span class="pc bpc" id="L506" title="1 of 2 branches missed.">            if (cfg.hasSignIn()) {</span>
+<span class="nc" id="L507">                Button b = new Button(SupportUi.t(&quot;support.chat.signIn&quot;, &quot;Sign in&quot;));</span>
+<span class="nc" id="L508">                pill(b, &quot;SupportSignInButton&quot;, SupportUi.c(0xb45309, 0xd97706), 0xffffff);</span>
+<span class="nc" id="L509">                b.addActionListener(new ActionListener() {</span>
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L512">                        signIn();</span>
+<span class="nc" id="L513">                    }</span>
+                });
+<span class="nc" id="L515">                trust.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(b));</span>
+            }
+<span class="fc" id="L517">        } else {</span>
+<span class="nc" id="L518">            trust.getAllStyles().setPadding(0, 0, 0, 0);</span>
+        }
+<span class="fc" id="L520">        revalidateLater();</span>
+<span class="fc" id="L521">    }</span>
+
+    void refreshBanner() {
+<span class="fc" id="L524">        refreshTrust();</span>
+<span class="fc" id="L525">        SupportConfig cfg = account.getConfig();</span>
+<span class="pc bpc" id="L526" title="1 of 2 branches missed.">        if (cfg.getServer() == null) {</span>
+<span class="nc bnc" id="L527" title="All 6 branches missed.">            if (account.isHandedOff() &amp;&amp; cfg.getSupportEmail() != null &amp;&amp; banner.getComponentCount() == 0) {</span>
+<span class="nc" id="L528">                Button b = new Button(SupportUi.t(&quot;support.chat.emailTeam&quot;, &quot;Email the team&quot;));</span>
+<span class="nc" id="L529">                pill(b, &quot;SupportSecondaryButton&quot;, SupportUi.indigoBg(), SupportUi.indigoInk());</span>
+<span class="nc" id="L530">                b.addActionListener(new ActionListener() {</span>
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L533">                        emailTranscript();</span>
+<span class="nc" id="L534">                    }</span>
+                });
+<span class="nc" id="L536">                banner.add(FlowLayout.encloseCenter(b));</span>
+<span class="nc" id="L537">                revalidateLater();</span>
+            }
+<span class="nc" id="L539">            return;</span>
+        }
+<span class="pc bpc" id="L541" title="5 of 6 branches missed.">        if (account.isEmailNeeded() &amp;&amp; account.getEmail() == null &amp;&amp; !emailAsked) {</span>
+<span class="nc" id="L542">            askForEmail(SupportUi.t(&quot;support.chat.leaveEmail&quot;, &quot;Leave your email and we'll let you know when&quot;</span>
+                    + &quot; the team replies, even if you close the app.&quot;), false);
+        }
+<span class="fc" id="L545">    }</span>
+
+    private boolean pendingTranscript;
+    private String emailPrompt;
+
+    private void askForEmail(String prompt, boolean thenSendTranscript) {
+<span class="nc" id="L551">        emailAsked = true;</span>
+<span class="nc" id="L552">        emailWanted = true;</span>
+<span class="nc" id="L553">        emailCollapsed = false;</span>
+<span class="nc" id="L554">        emailPrompt = prompt;</span>
+<span class="nc" id="L555">        pendingTranscript = thenSendTranscript;</span>
+<span class="nc" id="L556">        showEmailCard();</span>
+<span class="nc" id="L557">    }</span>
+
+    void collapseEmail() {
+<span class="nc" id="L560">        emailCollapsed = true;</span>
+<span class="nc" id="L561">        banner.removeAll();</span>
+<span class="nc bnc" id="L562" title="All 2 branches missed.">        if (emailWanted) {</span>
+<span class="nc" id="L563">            banner.add(FlowLayout.encloseCenter(emailChip));</span>
+        }
+<span class="nc" id="L565">        revalidateLater();</span>
+<span class="nc" id="L566">    }</span>
+
+    private void showEmailCard() {
+<span class="nc" id="L569">        banner.removeAll();</span>
+<span class="nc" id="L570">        Container card = new Container(new BorderLayout());</span>
+<span class="nc bnc" id="L571" title="All 2 branches missed.">        if (SupportUi.use(card, &quot;SupportEmailCard&quot;, &quot;Container&quot;)) {</span>
+<span class="nc" id="L572">            Style cs = card.getAllStyles();</span>
+<span class="nc" id="L573">            cs.setBgColor(SupportUi.c(0xf8fafc, 0x1f2937));</span>
+<span class="nc" id="L574">            cs.setBgTransparency(255);</span>
+<span class="nc" id="L575">            cs.setBorder(com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(2)</span>
+<span class="nc" id="L576">                    .strokeColor(SupportUi.line()).strokeOpacity(255));</span>
+<span class="nc" id="L577">            cs.setPaddingUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="nc" id="L578">            cs.setPadding(2, 2, 3, 2);</span>
+<span class="nc" id="L579">            cs.setMarginUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="nc" id="L580">            cs.setMargin(1, 1, 2, 2);</span>
+        }
+<span class="nc" id="L582">        SpanLabel text = new SpanLabel(emailPrompt);</span>
+<span class="nc" id="L583">        text.getTextAllStyles().setFgColor(SupportUi.body());</span>
+<span class="nc" id="L584">        text.getTextAllStyles().setFont(com.codename1.ui.Font.createSystemFont(</span>
+                com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_PLAIN,
+                com.codename1.ui.Font.SIZE_SMALL));
+<span class="nc" id="L587">        Button close = new Button();</span>
+<span class="nc bnc" id="L588" title="All 4 branches missed.">        if (SupportUi.use(close, &quot;SupportHeaderAction&quot;, &quot;Label&quot;) &amp;&amp; SupportUi.dark()) {</span>
+<span class="nc" id="L589">            close.getAllStyles().setFgColor(SupportUi.muted());</span>
+        }
+<span class="nc" id="L591">        close.setAccessibilityText(SupportUi.t(&quot;support.launcher.close&quot;, &quot;Close&quot;));</span>
+<span class="nc" id="L592">        FontImage.setMaterialIcon(close, FontImage.MATERIAL_CLOSE);</span>
+<span class="nc" id="L593">        close.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L596">                collapseEmail();</span>
+<span class="nc" id="L597">            }</span>
+        });
+<span class="nc" id="L599">        final TextField field = new TextField(&quot;&quot;, SupportUi.t(&quot;support.chat.emailHint&quot;, &quot;you@example.com&quot;), 20,</span>
+                TextField.EMAILADDR);
+<span class="nc" id="L601">        Button save = new Button(SupportUi.t(&quot;support.chat.save&quot;, &quot;Save&quot;));</span>
+<span class="nc" id="L602">        pill(save, &quot;SupportPrimaryButton&quot;, SupportUi.brand(), 0xffffff);</span>
+<span class="nc" id="L603">        save.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L606">                account.setEmail(field.getText()).ready(new SuccessCallback&lt;Boolean&gt;() {</span>
+                    @Override
+                    public void onSucess(Boolean ok) {
+<span class="nc bnc" id="L609" title="All 2 branches missed.">                        if (!ok.booleanValue()) {</span>
+<span class="nc" id="L610">                            ToastBar.showErrorMessage(SupportUi.t(&quot;support.chat.badEmail&quot;,</span>
+                                    &quot;That doesn't look like an email address.&quot;));
+<span class="nc" id="L612">                            return;</span>
+                        }
+<span class="nc" id="L614">                        emailWanted = false;</span>
+<span class="nc" id="L615">                        banner.removeAll();</span>
+<span class="nc" id="L616">                        revalidateLater();</span>
+<span class="nc bnc" id="L617" title="All 2 branches missed.">                        if (pendingTranscript) {</span>
+<span class="nc" id="L618">                            pendingTranscript = false;</span>
+<span class="nc" id="L619">                            emailTranscript();</span>
+                        }
+<span class="nc" id="L621">                    }</span>
+                });
+<span class="nc" id="L623">            }</span>
+        });
+<span class="nc" id="L625">        Container body = BoxLayout.encloseY(text);</span>
+<span class="nc bnc" id="L626" title="All 4 branches missed.">        if (account.getConfig().hasSignIn() &amp;&amp; !account.isSignedIn()) {</span>
+<span class="nc" id="L627">            Button in = new Button(SupportUi.t(&quot;support.chat.signIn&quot;, &quot;Sign in&quot;));</span>
+<span class="nc" id="L628">            pill(in, &quot;SupportPrimaryButton&quot;, SupportUi.brand(), 0xffffff);</span>
+<span class="nc" id="L629">            in.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L632">                    signIn();</span>
+<span class="nc" id="L633">                }</span>
+            });
+<span class="nc" id="L635">            body.add(FlowLayout.encloseIn(in));</span>
+<span class="nc" id="L636">            SpanLabel or = new SpanLabel(SupportUi.t(&quot;support.chat.orEmail&quot;, &quot;Or leave an email address.&quot;</span>
+                    + &quot; Anyone can type one, so we won't discuss your account by email alone.&quot;));
+<span class="nc" id="L638">            or.getTextAllStyles().setFgColor(SupportUi.muted());</span>
+<span class="nc" id="L639">            or.getTextAllStyles().setFont(text.getTextAllStyles().getFont());</span>
+<span class="nc" id="L640">            body.add(or);</span>
+        }
+<span class="nc" id="L642">        body.add(BorderLayout.centerEastWest(field, save, null));</span>
+<span class="nc" id="L643">        card.add(BorderLayout.CENTER, body);</span>
+<span class="nc" id="L644">        card.add(BorderLayout.EAST, close);</span>
+<span class="nc" id="L645">        banner.add(card);</span>
+<span class="nc" id="L646">        revalidateLater();</span>
+<span class="nc" id="L647">    }</span>
+
+    static String awayText(long back) {
+<span class="nc bnc" id="L650" title="All 2 branches missed.">        if (back &lt;= 0) {</span>
+<span class="nc" id="L651">            return SupportUi.t(&quot;support.chat.away&quot;, &quot;The team is away. We'll reply by email.&quot;);</span>
+        }
+<span class="nc" id="L653">        return SupportUi.f(&quot;support.chat.awayUntil&quot;, &quot;Away, back {0}&quot;,</span>
+<span class="nc" id="L654">                new com.codename1.l10n.SimpleDateFormat(&quot;EEE HH:mm&quot;).format(new java.util.Date(back)));</span>
+    }
+
+    /// Runs the configuration's sign-in action, handing a one-argument
+    /// action this chat's account.
+    void signIn() {
+<span class="fc" id="L660">        SupportConfig cfg = account.getConfig();</span>
+<span class="pc bpc" id="L661" title="1 of 2 branches missed.">        if (cfg.getSignInCallback() != null) {</span>
+<span class="fc" id="L662">            cfg.getSignInCallback().onSucess(account);</span>
+<span class="nc bnc" id="L663" title="All 2 branches missed.">        } else if (cfg.getSignInAction() != null) {</span>
+<span class="nc" id="L664">            cfg.getSignInAction().run();</span>
+        }
+<span class="fc" id="L666">    }</span>
+
+    /// Sends a quick reply the team offered, as the user's message.
+    void choose(String option) {
+<span class="nc" id="L670">        view.getInput().setText(option);</span>
+<span class="nc" id="L671">        Button send = view.getInput().getSendButton();</span>
+<span class="nc" id="L672">        send.pressed();</span>
+<span class="nc" id="L673">        send.released();</span>
+<span class="nc" id="L674">    }</span>
+
+    /// The conversation view, styled by who wrote each message.
+    static final class SupportView extends ChatView {
+        private final SupportAccount account;
+        private final SupportChat chat;
+
+<span class="fc" id="L681">        SupportView(SupportAccount account, SupportChat chat) {</span>
+<span class="fc" id="L682">            this.account = account;</span>
+<span class="fc" id="L683">            this.chat = chat;</span>
+<span class="fc" id="L684">        }</span>
+
+        @Override
+        protected Avatar createAvatar(Participant sender) {
+<span class="fc" id="L688">            Avatar a = super.createAvatar(sender);</span>
+<span class="pc bpc" id="L689" title="1 of 4 branches missed.">            if (sender != null &amp;&amp; SupportAccount.ASSISTANT_ID.equals(sender.getId())) {</span>
+<span class="fc" id="L690">                a.setInitials(&quot;AI&quot;);</span>
+<span class="fc" id="L691">                a.setRingColor(AI_COLOR);</span>
+            }
+<span class="fc" id="L693">            return a;</span>
+        }
+
+        @Override
+        protected String senderLabel(ChatEntry entry) {
+<span class="fc" id="L698">            Participant p = entry.getSender();</span>
+<span class="pc bpc" id="L699" title="1 of 2 branches missed.">            if (p == null) {</span>
+<span class="nc" id="L700">                return &quot;&quot;;</span>
+            }
+<span class="pc bpc" id="L702" title="1 of 2 branches missed.">            String name = p.getDisplayName() == null ? &quot;&quot; : p.getDisplayName();</span>
+<span class="fc bfc" id="L703" title="All 2 branches covered.">            if (SupportAccount.ASSISTANT_ID.equals(p.getId())) {</span>
+<span class="fc" id="L704">                return name + &quot;  \u00b7  &quot; + SupportUi.t(&quot;support.chat.aiLabel&quot;, &quot;AI assistant&quot;);</span>
+            }
+<span class="pc bpc" id="L706" title="2 of 4 branches missed.">            if (p.getId() != null &amp;&amp; p.getId().startsWith(SupportAccount.AGENT_PREFIX)) {</span>
+<span class="fc" id="L707">                return name + &quot;  \u00b7  &quot; + account.getTeamName();</span>
+            }
+<span class="nc" id="L709">            return name;</span>
+        }
+
+        @Override
+        protected ChatBubble createBubble(ChatEntry entry) {
+<span class="fc" id="L714">            SupportBubble b = new SupportBubble(entry);</span>
+<span class="fc" id="L715">            Participant p = entry.getSender();</span>
+<span class="pc bpc" id="L716" title="1 of 2 branches missed.">            if (entry.getDirection() == Direction.SYSTEM) {</span>
+                // An event line: no bubble, small grey centred text.
+<span class="nc" id="L718">                Style s = b.getAllStyles();</span>
+<span class="nc" id="L719">                s.setBgTransparency(0);</span>
+<span class="nc" id="L720">                s.setBorder(Border.createEmpty());</span>
+<span class="nc" id="L721">                com.codename1.ui.TextArea body = b.body();</span>
+<span class="nc" id="L722">                body.setAlignment(Component.CENTER);</span>
+<span class="nc" id="L723">                Style bs = body.getAllStyles();</span>
+<span class="nc bnc" id="L724" title="All 2 branches missed.">                if (SupportUi.themed(&quot;SupportEventText&quot;)) {</span>
+<span class="nc" id="L725">                    body.setUIID(&quot;SupportEventText&quot;);</span>
+                } else {
+<span class="nc" id="L727">                    bs.setFgColor(SupportUi.muted());</span>
+<span class="nc" id="L728">                    bs.setAlignment(Component.CENTER);</span>
+<span class="nc" id="L729">                    bs.setFont(com.codename1.ui.Font.createSystemFont(com.codename1.ui.Font.FACE_SYSTEM,</span>
+                            com.codename1.ui.Font.STYLE_PLAIN, com.codename1.ui.Font.SIZE_SMALL));
+                }
+<span class="nc" id="L732">                b.hideFooter();</span>
+<span class="nc" id="L733">                Map ev = account.getPayload(entry.getId());</span>
+<span class="nc bnc" id="L734" title="All 4 branches missed.">                if (ev != null &amp;&amp; &quot;rate&quot;.equals(SupportJson.str(ev, &quot;event&quot;))</span>
+<span class="nc bnc" id="L735" title="All 2 branches missed.">                        &amp;&amp; entry.getId().equals(account.getLastRatePrompt())) {</span>
+<span class="nc" id="L736">                    b.addExtra(rating());</span>
+                }
+<span class="nc" id="L738">                return b;</span>
+            }
+<span class="pc bpc" id="L740" title="2 of 4 branches missed.">            if (entry.getDirection() == Direction.INCOMING &amp;&amp; p != null) {</span>
+<span class="fc" id="L741">                boolean ai = SupportAccount.ASSISTANT_ID.equals(p.getId());</span>
+<span class="fc bfc" id="L742" title="All 2 branches covered.">                String uiid = ai ? &quot;SupportAssistantBubble&quot; : &quot;SupportAgentBubble&quot;;</span>
+<span class="pc bpc" id="L743" title="1 of 2 branches missed.">                if (SupportUi.themed(uiid)) {</span>
+<span class="nc" id="L744">                    b.setUIID(uiid);</span>
+                } else {
+<span class="fc" id="L746">                    Style s = b.getAllStyles();</span>
+<span class="fc bfc" id="L747" title="All 2 branches covered.">                    s.setBgColor(ai ? SupportUi.aiBg() : SupportUi.surface());</span>
+<span class="fc" id="L748">                    s.setBgTransparency(255);</span>
+<span class="fc bfc" id="L749" title="All 2 branches covered.">                    s.setBorder(com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(3)</span>
+<span class="fc" id="L750">                            .strokeColor(ai ? SupportUi.aiLine() : SupportUi.c(0xd1d5db, 0x4b5563))</span>
+<span class="fc" id="L751">                            .strokeOpacity(255).stroke(1, false));</span>
+<span class="fc" id="L752">                    b.textColor(SupportUi.ink());</span>
+                }
+<span class="fc" id="L754">                b.clearInnerBackgrounds();</span>
+            }
+<span class="fc" id="L756">            Map payload = account.getPayload(entry.getId());</span>
+<span class="pc bpc" id="L757" title="1 of 2 branches missed.">            if (payload != null) {</span>
+<span class="nc" id="L758">                String type = SupportJson.str(payload, &quot;type&quot;);</span>
+<span class="nc bnc" id="L759" title="All 2 branches missed.">                if (&quot;choices&quot;.equals(type)) {</span>
+<span class="nc" id="L760">                    b.addExtra(choices(SupportJson.list(payload, &quot;options&quot;)));</span>
+<span class="nc bnc" id="L761" title="All 2 branches missed.">                } else if (&quot;card&quot;.equals(type)) {</span>
+                    // the card carries its own title; the text repeats it
+<span class="nc" id="L763">                    b.body().setHidden(true);</span>
+<span class="nc" id="L764">                    b.addExtra(card(payload));</span>
+                }
+            }
+<span class="fc" id="L767">            return b;</span>
+        }
+
+        /// One to five stars and an optional comment, after the team resolves
+        /// the conversation. Rated once; then it thanks the user.
+        private Component rating() {
+<span class="nc" id="L773">            final Container box = BoxLayout.encloseY();</span>
+<span class="nc" id="L774">            box.setName(&quot;rating&quot;);</span>
+<span class="nc bnc" id="L775" title="All 2 branches missed.">            if (account.getRating() &gt; 0) {</span>
+<span class="nc" id="L776">                box.add(new Label(SupportUi.f(&quot;support.chat.rated&quot;, &quot;Thanks for rating us {0} of 5.&quot;,</span>
+<span class="nc" id="L777">                        String.valueOf(account.getRating()))));</span>
+<span class="nc" id="L778">                return box;</span>
+            }
+<span class="nc" id="L780">            final Container stars = new Container(new FlowLayout(Component.CENTER));</span>
+<span class="nc" id="L781">            final com.codename1.ui.TextArea note = new com.codename1.ui.TextArea(2, 20);</span>
+<span class="nc" id="L782">            note.setHint(SupportUi.t(&quot;support.chat.ratingNote&quot;, &quot;Anything to add? (optional)&quot;));</span>
+<span class="nc" id="L783">            note.setMaxSize(1000);</span>
+<span class="nc" id="L784">            final Button send = new Button(SupportUi.t(&quot;support.chat.sendRating&quot;, &quot;Send rating&quot;));</span>
+<span class="nc" id="L785">            pill(send, &quot;SupportPrimaryButton&quot;, SupportUi.brand(), 0xffffff);</span>
+<span class="nc" id="L786">            note.setHidden(true);</span>
+<span class="nc" id="L787">            send.setHidden(true);</span>
+<span class="nc" id="L788">            final int[] picked = {0};</span>
+<span class="nc bnc" id="L789" title="All 2 branches missed.">            for (int i = 1; i &lt;= 5; i++) {</span>
+<span class="nc" id="L790">                final int n = i;</span>
+<span class="nc" id="L791">                final Button star = new Button();</span>
+<span class="nc" id="L792">                FontImage.setMaterialIcon(star, FontImage.MATERIAL_STAR_BORDER, 4);</span>
+<span class="nc" id="L793">                star.getAllStyles().setFgColor(0xf59e0b);</span>
+<span class="nc" id="L794">                star.getAllStyles().setBgTransparency(0);</span>
+<span class="nc" id="L795">                star.getAllStyles().setBorder(Border.createEmpty());</span>
+<span class="nc" id="L796">                star.setAccessibilityText(SupportUi.f(&quot;support.chat.starOf&quot;, &quot;{0} of 5&quot;, String.valueOf(n)));</span>
+<span class="nc" id="L797">                star.addActionListener(new ActionListener() {</span>
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L800">                        picked[0] = n;</span>
+<span class="nc bnc" id="L801" title="All 2 branches missed.">                        for (int j = 0; j &lt; stars.getComponentCount(); j++) {</span>
+<span class="nc bnc" id="L802" title="All 2 branches missed.">                            FontImage.setMaterialIcon((Button) stars.getComponentAt(j), j &lt; n</span>
+                                    ? FontImage.MATERIAL_STAR : FontImage.MATERIAL_STAR_BORDER, 4);
+                        }
+<span class="nc" id="L805">                        note.setHidden(false);</span>
+<span class="nc" id="L806">                        send.setHidden(false);</span>
+<span class="nc" id="L807">                        box.getParent().revalidateLater();</span>
+<span class="nc" id="L808">                    }</span>
+                });
+<span class="nc" id="L810">                stars.add(star);</span>
+            }
+<span class="nc" id="L812">            send.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L815">                    send.setEnabled(false);</span>
+<span class="nc" id="L816">                    account.rate(picked[0], note.getText()).ready(new SuccessCallback&lt;Boolean&gt;() {</span>
+                        @Override
+                        public void onSucess(Boolean ok) {
+<span class="nc" id="L819">                            box.removeAll();</span>
+<span class="nc bnc" id="L820" title="All 2 branches missed.">                            box.add(new Label(ok.booleanValue()</span>
+<span class="nc" id="L821">                                    ? SupportUi.f(&quot;support.chat.rated&quot;, &quot;Thanks for rating us {0} of 5.&quot;,</span>
+<span class="nc" id="L822">                                            String.valueOf(picked[0]))</span>
+<span class="nc" id="L823">                                    : SupportUi.t(&quot;support.chat.ratingFailed&quot;, &quot;We couldn't send your rating.&quot;)));</span>
+<span class="nc" id="L824">                            box.getParent().revalidateLater();</span>
+<span class="nc" id="L825">                        }</span>
+                    });
+<span class="nc" id="L827">                }</span>
+            });
+<span class="nc" id="L829">            box.add(new Label(SupportUi.t(&quot;support.chat.howDidWeDo&quot;, &quot;How did we do?&quot;)));</span>
+<span class="nc" id="L830">            box.add(stars);</span>
+<span class="nc" id="L831">            box.add(note);</span>
+<span class="nc" id="L832">            box.add(send);</span>
+<span class="nc" id="L833">            return box;</span>
+        }
+
+        private Component choices(List options) {
+<span class="nc" id="L837">            Container row = new Container(new FlowLayout());</span>
+<span class="nc bnc" id="L838" title="All 2 branches missed.">            if (options == null) {</span>
+<span class="nc" id="L839">                return row;</span>
+            }
+<span class="nc bnc" id="L841" title="All 2 branches missed.">            for (Object o : options) {</span>
+<span class="nc" id="L842">                final String text = String.valueOf(o);</span>
+<span class="nc" id="L843">                final Button b = new Button(text);</span>
+<span class="nc" id="L844">                pill(b, &quot;SupportChoiceButton&quot;, SupportUi.surface(), SupportUi.brand());</span>
+<span class="nc bnc" id="L845" title="All 2 branches missed.">                if (!SupportUi.themed(&quot;SupportChoiceButton&quot;)) {</span>
+<span class="nc" id="L846">                    b.getAllStyles().setBorder(com.codename1.ui.plaf.RoundRectBorder.create()</span>
+<span class="nc" id="L847">                            .cornerRadius(3).strokeColor(SupportUi.brand()).strokeOpacity(255));</span>
+                }
+<span class="nc" id="L849">                b.addActionListener(new ActionListener() {</span>
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L852">                        chat.choose(text);</span>
+<span class="nc" id="L853">                    }</span>
+                });
+<span class="nc" id="L855">                row.add(b);</span>
+<span class="nc" id="L856">            }</span>
+<span class="nc" id="L857">            return row;</span>
+        }
+
+        private Component card(Map p) {
+<span class="nc" id="L861">            Container c = new Container(BoxLayout.y());</span>
+<span class="nc" id="L862">            Label title = new Label(SupportJson.str(p, &quot;title&quot;));</span>
+<span class="nc" id="L863">            title.getAllStyles().setFont(com.codename1.ui.Font.createSystemFont(</span>
+                    com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_BOLD,
+                    com.codename1.ui.Font.SIZE_MEDIUM));
+<span class="nc" id="L866">            c.add(title);</span>
+<span class="nc" id="L867">            String body = SupportJson.str(p, &quot;body&quot;);</span>
+<span class="nc bnc" id="L868" title="All 4 branches missed.">            if (body != null &amp;&amp; body.length() &gt; 0) {</span>
+<span class="nc" id="L869">                c.add(new SpanLabel(body));</span>
+            }
+<span class="nc" id="L871">            final String url = SupportJson.str(p, &quot;url&quot;);</span>
+<span class="nc bnc" id="L872" title="All 6 branches missed.">            if (url != null &amp;&amp; (url.startsWith(&quot;https://&quot;) || url.startsWith(&quot;http://&quot;))) {</span>
+<span class="nc bnc" id="L873" title="All 2 branches missed.">                Button open = new Button(SupportJson.str(p, &quot;button&quot;) == null</span>
+<span class="nc" id="L874">                        ? SupportUi.t(&quot;support.chat.open&quot;, &quot;Open&quot;)</span>
+<span class="nc" id="L875">                        : SupportJson.str(p, &quot;button&quot;));</span>
+<span class="nc" id="L876">                pill(open, &quot;SupportPrimaryButton&quot;, SupportUi.brand(), 0xffffff);</span>
+<span class="nc" id="L877">                open.addActionListener(new ActionListener() {</span>
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L880">                        Display.getInstance().execute(url);</span>
+<span class="nc" id="L881">                    }</span>
+                });
+<span class="nc" id="L883">                c.add(FlowLayout.encloseIn(open));</span>
+            }
+<span class="nc" id="L885">            return c;</span>
+        }
+    }
+
+    /// A bubble that can carry quick replies or a card under its text.
+    static final class SupportBubble extends ChatBubble {
+        SupportBubble(ChatEntry entry) {
+<span class="fc" id="L892">            super(entry);</span>
+<span class="fc" id="L893">        }</span>
+
+        void addExtra(Component extra) {
+<span class="nc" id="L896">            Component body = getBody();</span>
+<span class="nc bnc" id="L897" title="All 2 branches missed.">            if (body.getParent() != this) { // NOPMD CompareObjectsWithEquals - identity of the parent</span>
+<span class="nc" id="L898">                return;</span>
+            }
+<span class="nc" id="L900">            Container column = new Container(BoxLayout.y());</span>
+<span class="nc" id="L901">            replace(body, column, null);</span>
+<span class="nc" id="L902">            column.add(body);</span>
+<span class="nc" id="L903">            column.add(extra);</span>
+<span class="nc" id="L904">        }</span>
+
+        com.codename1.ui.TextArea body() {
+<span class="nc" id="L907">            return getBody();</span>
+        }
+
+        void hideFooter() {
+<span class="nc" id="L911">            Component south = ((BorderLayout) getLayout()).getSouth();</span>
+<span class="nc bnc" id="L912" title="All 2 branches missed.">            if (south != null) {</span>
+<span class="nc" id="L913">                south.setHidden(true);</span>
+            }
+<span class="nc" id="L915">        }</span>
+
+        /// The meta line and the text sit on the bubble's own colour.
+        void clearInnerBackgrounds() {
+<span class="fc" id="L919">            clear(this);</span>
+<span class="fc" id="L920">        }</span>
+
+        private static void clear(Container c) {
+<span class="fc bfc" id="L923" title="All 2 branches covered.">            for (int i = 0; i &lt; c.getComponentCount(); i++) {</span>
+<span class="fc" id="L924">                Component k = c.getComponentAt(i);</span>
+<span class="fc" id="L925">                k.getAllStyles().setBgTransparency(0);</span>
+<span class="fc bfc" id="L926" title="All 2 branches covered.">                if (k instanceof Container) {</span>
+<span class="fc" id="L927">                    clear((Container) k);</span>
+                }
+            }
+<span class="fc" id="L930">        }</span>
+
+        void textColor(int rgb) {
+<span class="fc" id="L933">            getBody().getAllStyles().setFgColor(rgb);</span>
+<span class="fc" id="L934">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

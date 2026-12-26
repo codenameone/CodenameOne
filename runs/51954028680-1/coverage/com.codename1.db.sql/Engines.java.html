@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Engines.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.db.sql</a> &gt; <span class="el_source">Engines.java</span></div><h1>Engines.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.db.sql;
+
+
+/// The server engines a database URL can name: their schemes, canonical names
+/// and default ports.
+///
+/// Nothing here opens a connection or decides which engines an application
+/// carries -- that is whichever engine classes it names (see
+/// [ServerSession.Connector]). This class knows every engine's URL scheme all
+/// the same, so that a URL naming an engine is recognised as one rather than
+/// opened as a SQLite file called &quot;postgres:&quot;.
+@com.codename1.impl.SharedWithBackend
+public final class Engines {
+    /// No server engine: SQLite alone.
+    public static final String SQLITE = &quot;sqlite&quot;;
+    public static final String POSTGRES = &quot;postgres&quot;;
+    /// MySQL and MariaDB, which share a protocol and one client.
+    public static final String MYSQL = &quot;mysql&quot;;
+    public static final String SQLSERVER = &quot;sqlserver&quot;;
+    public static final String ORACLE = &quot;oracle&quot;;
+
+    private Engines() {
+    }
+
+    /// The engine whose scheme the URL opens with, or null when it has none of
+    /// them and is therefore a SQLite path.
+    ///
+    /// RFC 3986 makes a scheme case insensitive. regionMatches rather than
+    /// toLowerCase: String.toLowerCase is locale sensitive and this runtime has
+    /// no Locale to ask for the root one, so on a Turkish host the I of a
+    /// scheme folds to a dotless i and stops matching.
+    public static String named(String url) {
+<span class="nc bnc" id="L55" title="All 2 branches missed.">        if (url == null) {</span>
+<span class="nc" id="L56">            return null;</span>
+        }
+<span class="nc" id="L58">        url = url.trim();</span>
+<span class="nc bnc" id="L59" title="All 4 branches missed.">        if (hasScheme(url, &quot;postgres://&quot;) || hasScheme(url, &quot;postgresql://&quot;)) {</span>
+<span class="nc" id="L60">            return POSTGRES;</span>
+        }
+<span class="nc bnc" id="L62" title="All 4 branches missed.">        if (hasScheme(url, &quot;mysql://&quot;) || hasScheme(url, &quot;mariadb://&quot;)) {</span>
+<span class="nc" id="L63">            return MYSQL;</span>
+        }
+<span class="nc bnc" id="L65" title="All 4 branches missed.">        if (hasScheme(url, &quot;sqlserver://&quot;) || hasScheme(url, &quot;mssql://&quot;)) {</span>
+<span class="nc" id="L66">            return SQLSERVER;</span>
+        }
+<span class="nc bnc" id="L68" title="All 2 branches missed.">        if (hasScheme(url, &quot;oracle://&quot;)) {</span>
+<span class="nc" id="L69">            return ORACLE;</span>
+        }
+<span class="nc" id="L71">        return null;</span>
+    }
+
+    /// The port an engine listens on when the URL gives none.
+    public static int defaultPort(String engine) {
+<span class="nc bnc" id="L76" title="All 2 branches missed.">        if (POSTGRES.equals(engine)) {</span>
+<span class="nc" id="L77">            return 5432;</span>
+        }
+<span class="nc bnc" id="L79" title="All 2 branches missed.">        if (MYSQL.equals(engine)) {</span>
+<span class="nc" id="L80">            return 3306;</span>
+        }
+<span class="nc bnc" id="L82" title="All 2 branches missed.">        if (SQLSERVER.equals(engine)) {</span>
+<span class="nc" id="L83">            return 1433;</span>
+        }
+<span class="nc" id="L85">        return 1521;</span>
+    }
+
+    /// The canonical name of an engine as the build property spells it, or null
+    /// for a name that is none of them. &quot;postgresql&quot;, &quot;mariadb&quot; and &quot;mssql&quot; are
+    /// accepted for the engines they mean.
+    public static String canonical(String name) {
+<span class="nc bnc" id="L92" title="All 2 branches missed.">        if (name == null) {</span>
+<span class="nc" id="L93">            return null;</span>
+        }
+<span class="nc" id="L95">        String trimmed = name.trim();</span>
+<span class="nc bnc" id="L96" title="All 4 branches missed.">        if (SQLITE.equalsIgnoreCase(trimmed) || &quot;none&quot;.equalsIgnoreCase(trimmed)) {</span>
+<span class="nc" id="L97">            return SQLITE;</span>
+        }
+<span class="nc bnc" id="L99" title="All 4 branches missed.">        if (POSTGRES.equalsIgnoreCase(trimmed) || &quot;postgresql&quot;.equalsIgnoreCase(trimmed)) {</span>
+<span class="nc" id="L100">            return POSTGRES;</span>
+        }
+<span class="nc bnc" id="L102" title="All 4 branches missed.">        if (MYSQL.equalsIgnoreCase(trimmed) || &quot;mariadb&quot;.equalsIgnoreCase(trimmed)) {</span>
+<span class="nc" id="L103">            return MYSQL;</span>
+        }
+<span class="nc bnc" id="L105" title="All 4 branches missed.">        if (SQLSERVER.equalsIgnoreCase(trimmed) || &quot;mssql&quot;.equalsIgnoreCase(trimmed)) {</span>
+<span class="nc" id="L106">            return SQLSERVER;</span>
+        }
+<span class="nc bnc" id="L108" title="All 2 branches missed.">        if (ORACLE.equalsIgnoreCase(trimmed)) {</span>
+<span class="nc" id="L109">            return ORACLE;</span>
+        }
+<span class="nc" id="L111">        return null;</span>
+    }
+
+    private static boolean hasScheme(String url, String scheme) {
+<span class="nc bnc" id="L115" title="All 2 branches missed.">        return url.length() &gt;= scheme.length()</span>
+<span class="nc bnc" id="L116" title="All 2 branches missed.">                &amp;&amp; url.regionMatches(true, 0, scheme, 0, scheme.length());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

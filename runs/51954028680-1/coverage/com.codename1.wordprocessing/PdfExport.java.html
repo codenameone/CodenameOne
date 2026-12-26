@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PdfExport.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">PdfExport.java</span></div><h1>PdfExport.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import com.codename1.pdf.PdfCanvas;
+import com.codename1.pdf.PdfDocument;
+import com.codename1.pdf.PdfImage;
+import com.codename1.pdf.PdfPage;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Writes a laid out document as PDF, page for page as `DocumentView` shows it.
+///
+/// ```java
+/// DocumentModel model = new DocumentModel(new Document());
+/// model.insertBlock(0, new Paragraph(model.newId('p'), RichText.of(&quot;Quarterly review&quot;)));
+/// PdfMeasurer fonts = new PdfMeasurer();
+/// ByteArrayOutputStream out = new ByteArrayOutputStream();
+/// try {
+///     PdfExport.write(new DocumentLayout(model.getDocument(), fonts), fonts, out);
+///     Log.p(&quot;PDF bytes: &quot; + out.size());
+/// } catch (IOException e) {
+///     Log.e(e);
+/// }
+/// ```
+///
+/// Links become link annotations, tracked insertions are underlined and deletions struck
+/// through, and an embedded component is drawn from its snapshot, or as an empty frame when it
+/// has none. Pictures other than PNG and JPEG are drawn as frames.
+public final class PdfExport {
+    private static final int INSERT_COLOR = 0x1f6feb;
+    private static final int DELETE_COLOR = 0xc0392b;
+
+    private PdfExport() {
+    }
+
+    /// Lays a document out with the standard PDF fonts and writes it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the document
+    ///
+    /// - `out`: the stream; it is flushed but not closed
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream fails
+    public static void write(Document doc, OutputStream out) throws IOException {
+<span class="fc" id="L73">        PdfMeasurer fonts = new PdfMeasurer();</span>
+<span class="fc" id="L74">        PdfDocument pdf = toPdf(new DocumentLayout(doc, fonts), fonts);</span>
+<span class="pc bpc" id="L75" title="2 of 4 branches missed.">        if (doc.title != null &amp;&amp; doc.title.length() &gt; 0) {</span>
+<span class="fc" id="L76">            pdf.setTitle(doc.title);</span>
+        }
+<span class="fc" id="L78">        pdf.save(out);</span>
+<span class="fc" id="L79">        out.flush();</span>
+<span class="fc" id="L80">    }</span>
+
+    /// Writes a layout.
+    ///
+    /// #### Parameters
+    ///
+    /// - `layout`: the layout; for the text to fit its lines it should have been made with
+    ///   `fonts`
+    ///
+    /// - `fonts`: the fonts text is drawn in
+    ///
+    /// - `out`: the stream; it is flushed but not closed
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream fails
+    public static void write(DocumentLayout layout, PdfMeasurer fonts, OutputStream out)
+            throws IOException {
+<span class="nc" id="L98">        toPdf(layout, fonts).save(out);</span>
+<span class="nc" id="L99">        out.flush();</span>
+<span class="nc" id="L100">    }</span>
+
+    /// Draws a layout into a new PDF document, for callers that add metadata or pages of
+    /// their own before saving.
+    ///
+    /// #### Parameters
+    ///
+    /// - `layout`: the layout
+    ///
+    /// - `fonts`: the fonts text is drawn in
+    ///
+    /// #### Returns
+    ///
+    /// the PDF document
+    public static PdfDocument toPdf(DocumentLayout layout, PdfMeasurer fonts) {
+<span class="fc" id="L115">        PdfDocument pdf = new PdfDocument();</span>
+<span class="fc" id="L116">        Map&lt;String, PdfImage&gt; images = new HashMap&lt;String, PdfImage&gt;();</span>
+<span class="fc bfc" id="L117" title="All 2 branches covered.">        for (int i = 0; i &lt; layout.getPageCount(); i++) {</span>
+<span class="fc" id="L118">            LayoutPage lp = layout.getPage(i);</span>
+<span class="fc" id="L119">            PdfPage page = pdf.addPage(lp.getWidth(), lp.getHeight());</span>
+<span class="fc" id="L120">            PdfCanvas c = page.getCanvas();</span>
+<span class="fc bfc" id="L121" title="All 2 branches covered.">            for (LayoutItem it : lp.getItems()) {</span>
+<span class="fc" id="L122">                paint(page, c, it, fonts, images);</span>
+<span class="fc" id="L123">            }</span>
+        }
+<span class="fc" id="L125">        return pdf;</span>
+    }
+
+    /// Draws laid out items on a PDF canvas, the way a page of a document is drawn. Callers
+    /// that place text of their own on a page -- a slide's text boxes -- translate the canvas
+    /// to the box and call this.
+    ///
+    /// #### Parameters
+    ///
+    /// - `page`: the page, which receives the links of linked text
+    ///
+    /// - `c`: the canvas
+    ///
+    /// - `items`: the items, in points
+    ///
+    /// - `fonts`: the fonts the items were measured with
+    ///
+    /// - `images`: decoded images by picture, shared across calls so each is embedded once
+    public static void drawItems(PdfPage page, PdfCanvas c, List&lt;LayoutItem&gt; items,
+            PdfMeasurer fonts, Map&lt;String, PdfImage&gt; images) {
+<span class="fc bfc" id="L145" title="All 2 branches covered.">        for (LayoutItem it : items) {</span>
+<span class="fc" id="L146">            paint(page, c, it, fonts, images);</span>
+<span class="fc" id="L147">        }</span>
+<span class="fc" id="L148">    }</span>
+
+    private static void paint(PdfPage page, PdfCanvas c, LayoutItem it, PdfMeasurer fonts,
+            Map&lt;String, PdfImage&gt; images) {
+<span class="pc bpc" id="L152" title="2 of 6 branches missed.">        switch (it.kind) {</span>
+            case LayoutItem.FILL:
+<span class="nc" id="L154">                c.setFillColor(it.color).fillRect(it.x, it.y, it.width, it.height);</span>
+<span class="nc" id="L155">                break;</span>
+            case LayoutItem.LINE:
+<span class="fc" id="L157">                c.setStrokeColor(it.color).setLineWidth(0.5f)</span>
+<span class="fc" id="L158">                        .drawLine(it.x, it.y, it.x + it.width, it.y + it.height);</span>
+<span class="fc" id="L159">                break;</span>
+            case LayoutItem.TEXT:
+<span class="fc" id="L161">                text(page, c, it, fonts);</span>
+<span class="fc" id="L162">                break;</span>
+            case LayoutItem.PICTURE:
+<span class="fc" id="L164">                image(c, it, it.picture, images);</span>
+<span class="fc" id="L165">                break;</span>
+            case LayoutItem.COMPONENT:
+<span class="fc" id="L167">                Picture snap = it.component.toPicture(&quot;snapshot&quot;);</span>
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">                if (snap != null) {</span>
+<span class="fc" id="L169">                    image(c, it, snap, images);</span>
+                } else {
+<span class="nc" id="L171">                    frame(c, it);</span>
+                }
+<span class="nc" id="L173">                break;</span>
+            default:
+                break;
+        }
+<span class="fc" id="L177">    }</span>
+
+    private static void text(PdfPage page, PdfCanvas c, LayoutItem it, PdfMeasurer fonts) {
+<span class="fc" id="L180">        String s = it.text;</span>
+<span class="pc bpc" id="L181" title="2 of 4 branches missed.">        if (s == null || s.length() == 0) {</span>
+<span class="nc" id="L182">            return;</span>
+        }
+<span class="fc" id="L184">        TextStyle st = it.style;</span>
+<span class="fc" id="L185">        Revision r = st.revision;</span>
+<span class="fc bfc" id="L186" title="All 4 branches covered.">        int color = r == null ? st.color : r.isDeletion() ? DELETE_COLOR : INSERT_COLOR;</span>
+<span class="fc" id="L187">        float size = PdfMeasurer.drawnSize(st);</span>
+<span class="fc" id="L188">        c.setFillColor(color).setFont(fonts.font(st), size).drawText(s, it.x, it.baseline);</span>
+<span class="fc" id="L189">        String trimmed = s;</span>
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        while (trimmed.endsWith(&quot; &quot;)) {</span>
+<span class="fc" id="L191">            trimmed = trimmed.substring(0, trimmed.length() - 1);</span>
+        }
+<span class="fc" id="L193">        float w = fonts.width(trimmed, st);</span>
+<span class="pc bpc" id="L194" title="2 of 8 branches missed.">        boolean underline = st.underline || r != null &amp;&amp; !r.isDeletion()</span>
+<span class="pc bpc" id="L195" title="1 of 2 branches missed.">                || st.link != null &amp;&amp; st.link.length() &gt; 0;</span>
+<span class="fc bfc" id="L196" title="All 4 branches covered.">        if (underline &amp;&amp; w &gt; 0) {</span>
+<span class="fc" id="L197">            c.setStrokeColor(color).setLineWidth(Math.max(0.5f, size / 18))</span>
+<span class="fc" id="L198">                    .drawLine(it.x, it.baseline + size * 0.12f, it.x + w,</span>
+                            it.baseline + size * 0.12f);
+        }
+<span class="pc bpc" id="L201" title="1 of 8 branches missed.">        if ((st.strike || r != null &amp;&amp; r.isDeletion()) &amp;&amp; w &gt; 0) {</span>
+<span class="fc" id="L202">            float y = it.baseline - size * 0.3f;</span>
+<span class="fc" id="L203">            c.setStrokeColor(color).setLineWidth(Math.max(0.5f, size / 18))</span>
+<span class="fc" id="L204">                    .drawLine(it.x, y, it.x + w, y);</span>
+        }
+<span class="pc bpc" id="L206" title="6 of 8 branches missed.">        if (st.link != null &amp;&amp; st.link.length() &gt; 0 &amp;&amp; !st.link.startsWith(&quot;#&quot;) &amp;&amp; w &gt; 0) {</span>
+<span class="nc" id="L207">            page.addLink(it.x, it.y, w, it.height, st.link);</span>
+        }
+<span class="fc" id="L209">    }</span>
+
+    private static void image(PdfCanvas c, LayoutItem it, Picture p,
+            Map&lt;String, PdfImage&gt; images) {
+<span class="fc" id="L213">        String key = p.id + &quot;:&quot; + p.dataLength() + &quot;:&quot; + p.hashCode();</span>
+<span class="fc" id="L214">        PdfImage img = images.get(key);</span>
+<span class="pc bpc" id="L215" title="2 of 4 branches missed.">        if (img == null &amp;&amp; !images.containsKey(key)) {</span>
+<span class="pc bpc" id="L216" title="3 of 4 branches missed.">            if (&quot;image/png&quot;.equals(p.mimeType) || &quot;image/jpeg&quot;.equals(p.mimeType)) {</span>
+                try {
+<span class="nc" id="L218">                    img = PdfImage.create(p.data());</span>
+<span class="fc" id="L219">                } catch (IOException e) {</span>
+<span class="fc" id="L220">                    img = null;</span>
+<span class="nc" id="L221">                }</span>
+            }
+<span class="fc" id="L223">            images.put(key, img);</span>
+        }
+<span class="pc bpc" id="L225" title="1 of 2 branches missed.">        if (img != null) {</span>
+<span class="nc" id="L226">            c.drawImage(img, it.x, it.y, it.width, it.height);</span>
+        } else {
+<span class="fc" id="L228">            frame(c, it);</span>
+        }
+<span class="fc" id="L230">    }</span>
+
+    private static void frame(PdfCanvas c, LayoutItem it) {
+<span class="fc" id="L233">        c.setStrokeColor(0x9aa3ad).setLineWidth(0.5f).strokeRect(it.x, it.y, it.width,</span>
+                it.height);
+<span class="fc" id="L235">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

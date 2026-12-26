@@ -1,0 +1,333 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MailServerSettings.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mail</a> &gt; <span class="el_source">MailServerSettings.java</span></div><h1>MailServerSettings.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mail;
+
+/// Where and how to reach a mail server: host, port, encryption, timeouts and
+/// credentials. Used by `com.codename1.mail.store.ImapStore`,
+/// `com.codename1.mail.store.Pop3Store` and `com.codename1.mail.smtp.SmtpConnection`.
+///
+/// Setters return this object, so settings read as one statement:
+///
+/// ```java
+/// MailServerSettings imapSettings(String password) {
+///     return new MailServerSettings(&quot;imap.example.com&quot;, new SocketConnector())
+///             .setCredentials(&quot;me@example.com&quot;, password);
+/// }
+/// ```
+@com.codename1.impl.SharedWithBackend
+public final class MailServerSettings {
+    /// How the connection is encrypted.
+<span class="fc" id="L40">    public enum Security {</span>
+        /// TLS from the first byte (IMAP 993, POP3 995, SMTP 465).
+<span class="fc" id="L42">        TLS,</span>
+
+        /// Plain at first, then upgraded with STARTTLS (IMAP 143, POP3 110, SMTP 587).
+        /// Refused when the server does not offer it.
+<span class="fc" id="L46">        STARTTLS,</span>
+
+        /// Not encrypted. Credentials are refused unless
+        /// [MailServerSettings#setAllowInsecureAuth(boolean)] says otherwise.
+<span class="fc" id="L50">        NONE</span>
+    }
+
+    private final String host;
+    private final StreamConnector connector;
+<span class="fc" id="L55">    private Security security = Security.TLS;</span>
+    private int port;
+<span class="fc" id="L57">    private int connectTimeout = 10000;</span>
+<span class="fc" id="L58">    private int readTimeout = 60000;</span>
+    private boolean allowInsecureAuth;
+<span class="fc" id="L60">    private int maxMessageSize = 52428800;</span>
+    private String username;
+    private String password;
+    private String accessToken;
+    private String authMechanism;
+
+    /// Creates settings for `host`, encrypted with TLS on the protocol's
+    /// standard port.
+    ///
+    /// #### Parameters
+    ///
+    /// - `host`: the server
+    ///
+    /// - `connector`: what opens the connection
+<span class="fc" id="L74">    public MailServerSettings(String host, StreamConnector connector) {</span>
+<span class="pc bpc" id="L75" title="3 of 6 branches missed.">        if (host == null || host.length() == 0 || connector == null) {</span>
+<span class="nc" id="L76">            throw new IllegalArgumentException(&quot;host and connector are required&quot;);</span>
+        }
+<span class="fc" id="L78">        this.host = host;</span>
+<span class="fc" id="L79">        this.connector = connector;</span>
+<span class="fc" id="L80">    }</span>
+
+    /// The server.
+    ///
+    /// #### Returns
+    ///
+    /// the host name
+    public String getHost() {
+<span class="fc" id="L88">        return host;</span>
+    }
+
+    /// What opens the connection.
+    ///
+    /// #### Returns
+    ///
+    /// the connector
+    public StreamConnector getConnector() {
+<span class="fc" id="L97">        return connector;</span>
+    }
+
+    /// How the connection is encrypted.
+    ///
+    /// #### Returns
+    ///
+    /// the security mode
+    public Security getSecurity() {
+<span class="fc" id="L106">        return security;</span>
+    }
+
+    /// Sets how the connection is encrypted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `security`: the mode
+    ///
+    /// #### Returns
+    ///
+    /// this object
+    public MailServerSettings setSecurity(Security security) {
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">        this.security = security == null ? Security.TLS : security;</span>
+<span class="fc" id="L120">        return this;</span>
+    }
+
+    /// The port set, or the protocol's standard one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tlsPort`: the protocol's standard port for [Security#TLS]
+    ///
+    /// - `plainPort`: its standard port otherwise
+    ///
+    /// #### Returns
+    ///
+    /// the port to connect to
+    public int getPort(int tlsPort, int plainPort) {
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">        if (port &gt; 0) {</span>
+<span class="nc" id="L136">            return port;</span>
+        }
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">        return security == Security.TLS ? tlsPort : plainPort;</span>
+    }
+
+    /// Sets the port; 0 means the protocol's standard port.
+    ///
+    /// #### Parameters
+    ///
+    /// - `port`: the port
+    ///
+    /// #### Returns
+    ///
+    /// this object
+    public MailServerSettings setPort(int port) {
+<span class="nc" id="L151">        this.port = port;</span>
+<span class="nc" id="L152">        return this;</span>
+    }
+
+    /// How long to wait for the connection, in milliseconds.
+    ///
+    /// #### Returns
+    ///
+    /// the timeout
+    public int getConnectTimeout() {
+<span class="fc" id="L161">        return connectTimeout;</span>
+    }
+
+    /// Sets the connect timeout.
+    ///
+    /// #### Parameters
+    ///
+    /// - `millis`: the timeout
+    ///
+    /// #### Returns
+    ///
+    /// this object
+    public MailServerSettings setConnectTimeout(int millis) {
+<span class="nc" id="L174">        this.connectTimeout = millis;</span>
+<span class="nc" id="L175">        return this;</span>
+    }
+
+    /// How long to wait for a reply, in milliseconds; 0 waits forever.
+    ///
+    /// #### Returns
+    ///
+    /// the timeout
+    public int getReadTimeout() {
+<span class="fc" id="L184">        return readTimeout;</span>
+    }
+
+    /// Sets the read timeout.
+    ///
+    /// #### Parameters
+    ///
+    /// - `millis`: the timeout, 0 for none
+    ///
+    /// #### Returns
+    ///
+    /// this object
+    public MailServerSettings setReadTimeout(int millis) {
+<span class="nc" id="L197">        this.readTimeout = millis;</span>
+<span class="nc" id="L198">        return this;</span>
+    }
+
+    /// Whether credentials may go over an unencrypted connection.
+    ///
+    /// #### Returns
+    ///
+    /// true if allowed
+    public boolean isAllowInsecureAuth() {
+<span class="fc" id="L207">        return allowInsecureAuth;</span>
+    }
+
+    /// Allows credentials over an unencrypted connection. Only for a server on
+    /// a trusted network.
+    ///
+    /// #### Parameters
+    ///
+    /// - `allow`: true to allow
+    ///
+    /// #### Returns
+    ///
+    /// this object
+    public MailServerSettings setAllowInsecureAuth(boolean allow) {
+<span class="fc" id="L221">        this.allowInsecureAuth = allow;</span>
+<span class="fc" id="L222">        return this;</span>
+    }
+
+    /// The largest message or line accepted from the server, in bytes.
+    ///
+    /// #### Returns
+    ///
+    /// the limit
+    public int getMaxMessageSize() {
+<span class="fc" id="L231">        return maxMessageSize;</span>
+    }
+
+    /// Sets the largest message accepted from the server.
+    ///
+    /// #### Parameters
+    ///
+    /// - `bytes`: the limit
+    ///
+    /// #### Returns
+    ///
+    /// this object
+    public MailServerSettings setMaxMessageSize(int bytes) {
+<span class="fc" id="L244">        this.maxMessageSize = bytes;</span>
+<span class="fc" id="L245">        return this;</span>
+    }
+
+    /// The user to sign in as.
+    ///
+    /// #### Returns
+    ///
+    /// the user, or null to not sign in
+    public String getUsername() {
+<span class="fc" id="L254">        return username;</span>
+    }
+
+    /// The password.
+    ///
+    /// #### Returns
+    ///
+    /// the password, or null
+    public String getPassword() {
+<span class="fc" id="L263">        return password;</span>
+    }
+
+    /// Signs in with a user name and password.
+    ///
+    /// #### Parameters
+    ///
+    /// - `username`: the user
+    ///
+    /// - `password`: the password
+    ///
+    /// #### Returns
+    ///
+    /// this object
+    public MailServerSettings setCredentials(String username, String password) {
+<span class="fc" id="L278">        this.username = username;</span>
+<span class="fc" id="L279">        this.password = password;</span>
+<span class="fc" id="L280">        return this;</span>
+    }
+
+    /// The OAuth access token, for XOAUTH2.
+    ///
+    /// #### Returns
+    ///
+    /// the token, or null
+    public String getAccessToken() {
+<span class="fc" id="L289">        return accessToken;</span>
+    }
+
+    /// Signs in with XOAUTH2 (Gmail, Outlook) instead of a password. Get the
+    /// token with `com.codename1.io.Oauth2`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `username`: the user
+    ///
+    /// - `accessToken`: the token
+    ///
+    /// #### Returns
+    ///
+    /// this object
+    public MailServerSettings setAccessToken(String username, String accessToken) {
+<span class="nc" id="L305">        this.username = username;</span>
+<span class="nc" id="L306">        this.accessToken = accessToken;</span>
+<span class="nc" id="L307">        return this;</span>
+    }
+
+    /// The password mechanism: `login` or `plain`, or null for the protocol's default.
+    ///
+    /// #### Returns
+    ///
+    /// the mechanism
+    public String getAuthMechanism() {
+<span class="fc" id="L316">        return authMechanism;</span>
+    }
+
+    /// Sets the password mechanism.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mechanism`: `login`, `plain`, or null
+    ///
+    /// #### Returns
+    ///
+    /// this object
+    public MailServerSettings setAuthMechanism(String mechanism) {
+<span class="nc" id="L329">        this.authMechanism = mechanism;</span>
+<span class="nc" id="L330">        return this;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

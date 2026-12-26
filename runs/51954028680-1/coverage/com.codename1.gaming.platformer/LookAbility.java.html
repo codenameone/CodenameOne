@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LookAbility.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">LookAbility.java</span></div><h1>LookAbility.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// Looking up and down: holding up, or down, while standing still for `delayTicks`
+/// sets a look direction that a camera pans by (see `getLook()`).
+@com.codename1.impl.SharedWithBackend
+<span class="nc" id="L29">public class LookAbility extends Ability {</span>
+    /// Ticks of holding before the camera pans.
+<span class="nc" id="L31">    public int delayTicks = 30;</span>
+
+    private int held;
+    private int look;
+
+    @Override
+    public void process(Actor c, PlatformWorld world) {
+<span class="nc" id="L38">        Body b = c.getBody();</span>
+<span class="nc" id="L39">        int v = Input.vertical(c.getInput());</span>
+<span class="nc bnc" id="L40" title="All 6 branches missed.">        if (v != 0 &amp;&amp; b.isGrounded() &amp;&amp; Input.horizontal(c.getInput()) == 0</span>
+<span class="nc bnc" id="L41" title="All 2 branches missed.">                &amp;&amp; c.getState() != MovementState.CLIMBING) {</span>
+<span class="nc" id="L42">            held++;</span>
+        } else {
+<span class="nc" id="L44">            held = 0;</span>
+        }
+<span class="nc bnc" id="L46" title="All 2 branches missed.">        look = held &gt;= delayTicks ? v : 0;</span>
+<span class="nc" id="L47">    }</span>
+
+    /// The look direction: -1 up, 1 down, 0 neither.
+    ///
+    /// #### Returns
+    ///
+    /// the direction
+    public int getLook() {
+<span class="nc" id="L55">        return look;</span>
+    }
+
+    @Override
+    public long hashState(long h) {
+<span class="nc" id="L60">        return mix(mix(h, held), look);</span>
+    }
+
+    @Override
+    public void reset() {
+<span class="nc" id="L65">        held = 0;</span>
+<span class="nc" id="L66">        look = 0;</span>
+<span class="nc" id="L67">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

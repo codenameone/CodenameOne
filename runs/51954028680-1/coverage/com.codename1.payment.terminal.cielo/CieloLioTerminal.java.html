@@ -1,0 +1,520 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CieloLioTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.cielo</a> &gt; <span class="el_source">CieloLioTerminal.java</span></div><h1>CieloLioTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.cielo;
+
+import com.codename1.io.JSONParser;
+import com.codename1.io.Util;
+import com.codename1.payment.terminal.CardReceipt;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalFactory;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRegistry;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.TerminalSettings;
+import com.codename1.ui.CN;
+import com.codename1.ui.Display;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.Base64;
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import com.codename1.io.JSONWriter;
+
+/// A Cielo LIO terminal, driven by an app that runs on the LIO itself
+/// through the LIO deep link integration.
+///
+/// A sale opens `lio://payment` with the order as Base64 JSON; the LIO's
+/// payment app takes the card and then opens the app's own callback URL with
+/// the result. The app must route that URL to [#onCallback(String)], which
+/// completes the pending operation. Register the callback scheme as the
+/// Android intent filter the LIO documentation describes, and pass every URL
+/// the app is opened with (for example from `AppArg` in `start()`) to
+/// [#onCallback(String)]; it returns false for URLs that are not its own.
+///
+/// ```java
+/// CieloLioTerminal terminal = new CieloLioTerminal(&quot;my-client-id&quot;, &quot;my-access-token&quot;, &quot;order://response&quot;);
+/// terminal.collect(new TerminalPaymentRequest(1000, &quot;BRL&quot;).setReference(&quot;order-7&quot;))
+///         .ready(result -&gt; System.out.println(result));
+/// // later, when the app is opened with the callback URL:
+/// String openedWith = &quot;order://response?response=e30%3D&amp;responsecode=0&quot;;
+/// terminal.onCallback(openedWith);
+/// ```
+///
+/// #### Credentials
+///
+/// The deep link carries the Client-ID and access token from Cielo's
+/// developer portal in the request itself, so they live on the LIO. The LIO
+/// is the merchant's own device, not a customer's phone; still, fetch them
+/// from your server rather than compiling them into the app.
+///
+/// #### What it does
+///
+/// - Sales in Brazilian reais. [#setPaymentCode(String)] fixes the payment
+///   method (such as `CREDITO_AVISTA` or `DEBITO_AVISTA`); otherwise the
+///   card holder picks it on the LIO.
+/// - [#reverse(String)] cancels a payment through `lio://payment-reversal`.
+///
+/// The transaction ID this class reports joins what the reversal needs:
+/// `orderId:cieloCode:authCode:amount`; pass it back unchanged. If the
+/// callback never arrives within [#setMaxWait(long)], the operation fails
+/// with [TerminalOutcomeUnknownException]: the payment may have gone
+/// through, so check the LIO's order list before charging again.
+/// [#cancel()] cannot stop the LIO's payment screen; cancel on the device.
+///
+/// Cielo also documents an Order Manager REST API, but it only stages orders
+/// that an operator then opens and pays by hand on the LIO, and its published
+/// order fields and status table disagree with each other; it is not used.
+public class CieloLioTerminal extends PaymentTerminal {
+<span class="fc" id="L92">    private static final Random RANDOM = new Random();</span>
+
+    private String clientId;
+    private String accessToken;
+    private final String callbackUrl;
+    private String merchantCode;
+    private String paymentCode;
+<span class="fc" id="L99">    private long maxWait = 10 * 60 * 1000L;</span>
+    private Pending current;
+
+    /// #### Parameters
+    ///
+    /// - `clientId`: the Client-ID from Cielo's developer portal
+    ///
+    /// - `accessToken`: the access token from Cielo's developer portal
+    ///
+    /// - `callbackUrl`: the URL the LIO opens with the result, in a scheme
+    ///   this app handles, such as `order://response`
+<span class="fc" id="L110">    public CieloLioTerminal(String clientId, String accessToken, String callbackUrl) {</span>
+<span class="pc bpc" id="L111" title="2 of 4 branches missed.">        if (clientId == null || clientId.length() == 0) {</span>
+<span class="nc" id="L112">            throw new IllegalArgumentException(&quot;clientId&quot;);</span>
+        }
+<span class="pc bpc" id="L114" title="2 of 4 branches missed.">        if (accessToken == null || accessToken.length() == 0) {</span>
+<span class="nc" id="L115">            throw new IllegalArgumentException(&quot;accessToken&quot;);</span>
+        }
+<span class="pc bpc" id="L117" title="2 of 4 branches missed.">        if (callbackUrl == null || callbackUrl.length() == 0) {</span>
+<span class="nc" id="L118">            throw new IllegalArgumentException(&quot;callbackUrl&quot;);</span>
+        }
+<span class="fc" id="L120">        this.clientId = clientId;</span>
+<span class="fc" id="L121">        this.accessToken = accessToken;</span>
+<span class="fc" id="L122">        this.callbackUrl = callbackUrl;</span>
+<span class="fc" id="L123">    }</span>
+
+    /// Replaces the credentials, such as when the access token is renewed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `clientId`: the Client-ID
+    ///
+    /// - `accessToken`: the access token
+    public void setCredentials(String clientId, String accessToken) {
+<span class="nc" id="L133">        this.clientId = clientId;</span>
+<span class="nc" id="L134">        this.accessToken = accessToken;</span>
+<span class="nc" id="L135">    }</span>
+
+    /// Sets the 16 digit establishment code, for a LIO serving several
+    /// establishments.
+    ///
+    /// #### Parameters
+    ///
+    /// - `merchantCode`: the establishment code, or null for the default
+    public void setMerchantCode(String merchantCode) {
+<span class="fc" id="L144">        this.merchantCode = merchantCode;</span>
+<span class="fc" id="L145">    }</span>
+
+    /// Fixes the payment method, such as `CREDITO_AVISTA`, `DEBITO_AVISTA`
+    /// or `PIX`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `paymentCode`: the Cielo payment code, or null to let the card
+    ///   holder choose
+    public void setPaymentCode(String paymentCode) {
+<span class="fc" id="L155">        this.paymentCode = paymentCode;</span>
+<span class="fc" id="L156">    }</span>
+
+    /// How long to wait for the callback before reporting an unknown
+    /// outcome. Defaults to ten minutes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxWait`: the limit in milliseconds
+    public void setMaxWait(long maxWait) {
+<span class="nc" id="L165">        this.maxWait = maxWait;</span>
+<span class="nc" id="L166">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="fc bfc" id="L170" title="All 2 branches covered.">        switch (operation) {</span>
+            case SALE:
+            case REVERSAL:
+            case RECEIPT_DATA:
+<span class="fc" id="L174">                return true;</span>
+            default:
+<span class="fc" id="L176">                return false;</span>
+        }
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L182">        TerminalOperation missing = missingCapability(request);</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        if (missing != null) {</span>
+<span class="fc" id="L184">            return unsupported(missing);</span>
+        }
+<span class="fc bfc" id="L186" title="All 2 branches covered.">        if (!&quot;BRL&quot;.equalsIgnoreCase(request.getCurrency())) {</span>
+<span class="fc" id="L187">            return failed(new IllegalArgumentException(&quot;The LIO charges in BRL only, not &quot; + request.getCurrency()));</span>
+        }
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        String reference = request.getReference() != null ? request.getReference() : newReference();</span>
+<span class="fc" id="L190">        String amount = String.valueOf(request.getAmount());</span>
+<span class="fc" id="L191">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L192">        b.append(&quot;{\&quot;accessToken\&quot;:&quot;).append(JSONWriter.toJson(accessToken))</span>
+<span class="fc" id="L193">                .append(&quot;,\&quot;clientID\&quot;:&quot;).append(JSONWriter.toJson(clientId))</span>
+<span class="fc" id="L194">                .append(&quot;,\&quot;reference\&quot;:&quot;).append(JSONWriter.toJson(reference))</span>
+<span class="fc" id="L195">                .append(&quot;,\&quot;value\&quot;:&quot;).append(JSONWriter.toJson(amount));</span>
+<span class="pc bpc" id="L196" title="1 of 2 branches missed.">        if (merchantCode != null) {</span>
+<span class="nc" id="L197">            b.append(&quot;,\&quot;merchantCode\&quot;:&quot;).append(JSONWriter.toJson(merchantCode));</span>
+        }
+<span class="fc bfc" id="L199" title="All 2 branches covered.">        if (paymentCode != null) {</span>
+<span class="fc" id="L200">            b.append(&quot;,\&quot;paymentCode\&quot;:&quot;).append(JSONWriter.toJson(paymentCode));</span>
+        }
+        // Cielo's field table gives unitPrice in cents while one example
+        // shows reais; the order total (&quot;value&quot;) is in cents either way, so
+        // the single item carries the same cents value.
+<span class="fc" id="L205">        b.append(&quot;,\&quot;items\&quot;:[{\&quot;sku\&quot;:&quot;).append(JSONWriter.toJson(reference))</span>
+<span class="fc" id="L206">                .append(&quot;,\&quot;name\&quot;:&quot;).append(JSONWriter.toJson(reference))</span>
+<span class="fc" id="L207">                .append(&quot;,\&quot;unitPrice\&quot;:&quot;).append(amount)</span>
+<span class="fc" id="L208">                .append(&quot;,\&quot;quantity\&quot;:1,\&quot;unitOfMeasure\&quot;:\&quot;UNIDADE\&quot;}]}&quot;);</span>
+<span class="fc" id="L209">        return start(&quot;lio://payment&quot;, b.toString(), reference, false);</span>
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; reverse(String transactionId) {
+<span class="pc bpc" id="L214" title="1 of 2 branches missed.">        String[] parts = transactionId == null ? null : Util.split(transactionId, &quot;:&quot;);</span>
+<span class="pc bpc" id="L215" title="3 of 8 branches missed.">        if (parts == null || parts.length != 4 || parts[0].length() == 0 || !digits(parts[3])) {</span>
+<span class="fc" id="L216">            return failed(new IllegalArgumentException(&quot;transactionId&quot;));</span>
+        }
+<span class="fc" id="L218">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L219">        b.append(&quot;{\&quot;id\&quot;:&quot;).append(JSONWriter.toJson(parts[0]))</span>
+<span class="fc" id="L220">                .append(&quot;,\&quot;clientID\&quot;:&quot;).append(JSONWriter.toJson(clientId))</span>
+<span class="fc" id="L221">                .append(&quot;,\&quot;accessToken\&quot;:&quot;).append(JSONWriter.toJson(accessToken))</span>
+<span class="fc" id="L222">                .append(&quot;,\&quot;cieloCode\&quot;:&quot;).append(JSONWriter.toJson(parts[1]))</span>
+<span class="fc" id="L223">                .append(&quot;,\&quot;authCode\&quot;:&quot;).append(JSONWriter.toJson(parts[2]))</span>
+<span class="fc" id="L224">                .append(&quot;,\&quot;value\&quot;:&quot;).append(parts[3]).append('}');</span>
+<span class="fc" id="L225">        return start(&quot;lio://payment-reversal&quot;, b.toString(), parts[0], true);</span>
+    }
+
+    /// Does nothing: the deep link integration has no way to withdraw a
+    /// request the LIO's payment app is showing. Cancel on the device; the
+    /// callback then reports the cancellation.
+    @Override
+    public void cancel() {
+        // Not available through the deep link.
+<span class="fc" id="L234">    }</span>
+
+    /// Completes the pending operation from the URL the LIO opened this app
+    /// with.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the URL the app was opened with
+    ///
+    /// #### Returns
+    ///
+    /// true if the URL was this terminal's callback and settled the pending
+    /// operation; false for any other URL, or when nothing is pending
+    public boolean onCallback(String url) {
+<span class="fc" id="L248">        Pending p = current;</span>
+<span class="pc bpc" id="L249" title="1 of 6 branches missed.">        if (url == null || p == null || !url.startsWith(callbackUrl)) {</span>
+<span class="fc" id="L250">            return false;</span>
+        }
+<span class="fc" id="L252">        String response = param(url, &quot;response&quot;);</span>
+<span class="pc bpc" id="L253" title="1 of 2 branches missed.">        Map&lt;String, Object&gt; json = response == null ? null : decode(response);</span>
+<span class="fc bfc" id="L254" title="All 2 branches covered.">        if (json == null) {</span>
+<span class="fc" id="L255">            unknown(p, &quot;The LIO's answer could not be read&quot;);</span>
+<span class="fc" id="L256">            return true;</span>
+        }
+<span class="fc" id="L258">        Object code = json.get(&quot;code&quot;);</span>
+<span class="pc bpc" id="L259" title="1 of 4 branches missed.">        if (code != null &amp;&amp; json.get(&quot;payments&quot;) == null) {</span>
+            // Errors carry a code and a reason whatever responsecode says:
+            // Cielo's own error example arrives with responsecode=0.
+<span class="fc" id="L262">            String reason = string(json.get(&quot;reason&quot;));</span>
+<span class="fc" id="L263">            String c = String.valueOf(code);</span>
+<span class="pc bpc" id="L264" title="1 of 4 branches missed.">            if (&quot;1&quot;.equals(c) || &quot;1.0&quot;.equals(c)) {</span>
+<span class="fc" id="L265">                finish(p, new TerminalResult(TerminalResult.Status.CANCELED, null, reason));</span>
+<span class="pc bpc" id="L266" title="1 of 4 branches missed.">            } else if (&quot;3&quot;.equals(c) || &quot;3.0&quot;.equals(c)) {</span>
+<span class="fc" id="L267">                finish(p, new TerminalResult(TerminalResult.Status.DECLINED, null, reason));</span>
+            } else {
+                // 2 (generic error, invalid request) and 4 (authentication):
+                // the LIO refused the request before taking a card.
+<span class="pc bpc" id="L271" title="1 of 2 branches missed.">                fail(p, new IOException(reason != null ? reason : &quot;The LIO answered code &quot; + c));</span>
+            }
+<span class="fc" id="L273">            return true;</span>
+        }
+<span class="fc" id="L275">        Map&lt;String, Object&gt; payment = firstPayment(json);</span>
+<span class="pc bpc" id="L276" title="1 of 2 branches missed.">        if (payment == null) {</span>
+<span class="nc" id="L277">            unknown(p, &quot;The LIO answered without a payment&quot;);</span>
+<span class="nc" id="L278">            return true;</span>
+        }
+<span class="fc" id="L280">        finish(p, result(json, payment, p.reference));</span>
+<span class="fc" id="L281">        return true;</span>
+    }
+
+    private AsyncResource&lt;TerminalResult&gt; start(String base, String request, String reference, boolean reversal) {
+<span class="fc" id="L285">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="fc bfc" id="L286" title="All 2 branches covered.">        if (current != null) {</span>
+<span class="fc" id="L287">            out.error(new IllegalStateException(&quot;An operation is already in progress on the LIO&quot;));</span>
+<span class="fc" id="L288">            return out;</span>
+        }
+<span class="fc" id="L290">        final Pending p = new Pending(out, reference, reversal);</span>
+<span class="fc" id="L291">        current = p;</span>
+        String encoded;
+        try {
+<span class="fc" id="L294">            encoded = Base64.encodeNoNewline(request.getBytes(&quot;UTF-8&quot;));</span>
+<span class="nc" id="L295">        } catch (UnsupportedEncodingException e) {</span>
+<span class="nc" id="L296">            current = null;</span>
+<span class="nc" id="L297">            out.error(e);</span>
+<span class="nc" id="L298">            return out;</span>
+<span class="fc" id="L299">        }</span>
+        // Cielo's examples paste the Base64 raw; its '+', '/' and '=' are
+        // URL encoded here, which Android's query parsing decodes.
+<span class="fc" id="L302">        launch(base + &quot;?request=&quot; + Util.encodeUrl(encoded) + &quot;&amp;urlCallback=&quot; + Util.encodeUrl(callbackUrl));</span>
+<span class="fc" id="L303">        schedule((int) Math.min(Integer.MAX_VALUE, Math.max(0, maxWait)), new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc bfc" id="L306" title="All 2 branches covered.">                if (!p.done) {</span>
+<span class="fc" id="L307">                    unknown(p, &quot;The LIO did not answer&quot;);</span>
+                }
+<span class="fc" id="L309">            }</span>
+        });
+<span class="fc" id="L311">        return out;</span>
+    }
+
+    /// Opens a deep link on the LIO. Overridable for tests.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the deep link
+    protected void launch(String url) {
+<span class="nc" id="L320">        Display.getInstance().execute(url);</span>
+<span class="nc" id="L321">    }</span>
+
+    /// Runs `task` on the EDT after `delay` milliseconds. Overridable so a
+    /// subclass can drive the timeout from its own clock.
+    ///
+    /// #### Parameters
+    ///
+    /// - `delay`: the delay in milliseconds
+    ///
+    /// - `task`: what to run
+    protected void schedule(int delay, Runnable task) {
+<span class="nc" id="L332">        CN.setTimeout(delay, task);</span>
+<span class="nc" id="L333">    }</span>
+
+    private static TerminalResult result(Map&lt;String, Object&gt; order, Map&lt;String, Object&gt; payment, String reference) {
+<span class="fc" id="L336">        String orderId = string(order.get(&quot;id&quot;));</span>
+<span class="fc" id="L337">        String cieloCode = string(payment.get(&quot;cieloCode&quot;));</span>
+<span class="fc" id="L338">        String authCode = string(payment.get(&quot;authCode&quot;));</span>
+<span class="fc" id="L339">        long amount = number(payment.get(&quot;amount&quot;));</span>
+<span class="pc bpc" id="L340" title="1 of 2 branches missed.">        if (amount &lt; 0) {</span>
+<span class="nc" id="L341">            amount = number(order.get(&quot;paidAmount&quot;));</span>
+        }
+<span class="pc bpc" id="L343" title="4 of 8 branches missed.">        String id = orderId == null ? null : orderId + &quot;:&quot; + (cieloCode == null ? &quot;&quot; : cieloCode) + &quot;:&quot;</span>
+                + (authCode == null ? &quot;&quot; : authCode) + &quot;:&quot; + (amount &lt; 0 ? 0 : amount);
+<span class="fc" id="L345">        TerminalResult.Builder b = new TerminalResult.Builder(TerminalResult.Status.APPROVED).transactionId(id)</span>
+<span class="fc" id="L346">                .reference(reference);</span>
+<span class="pc bpc" id="L347" title="1 of 2 branches missed.">        if (amount &gt;= 0) {</span>
+<span class="fc" id="L348">            b.amount(amount, &quot;BRL&quot;);</span>
+        }
+<span class="fc" id="L350">        CardReceipt c = new CardReceipt();</span>
+<span class="fc" id="L351">        c.setBrand(string(payment.get(&quot;brand&quot;)));</span>
+<span class="fc" id="L352">        c.setMaskedPan(string(payment.get(&quot;mask&quot;)));</span>
+<span class="fc" id="L353">        c.setAuthorizationCode(authCode);</span>
+<span class="fc" id="L354">        c.setMerchantId(string(payment.get(&quot;merchantCode&quot;)));</span>
+<span class="fc" id="L355">        Object fields = payment.get(&quot;paymentFields&quot;);</span>
+<span class="pc bpc" id="L356" title="1 of 2 branches missed.">        if (fields instanceof Map) {</span>
+<span class="fc" id="L357">            Map&lt;?, ?&gt; f = (Map&lt;?, ?&gt;) fields;</span>
+<span class="fc" id="L358">            c.setApplicationLabel(string(f.get(&quot;cardLabelApplication&quot;)));</span>
+<span class="pc bpc" id="L359" title="1 of 2 branches missed.">            if (c.getMaskedPan() == null) {</span>
+<span class="nc" id="L360">                c.setMaskedPan(string(f.get(&quot;pan&quot;)));</span>
+            }
+        }
+<span class="fc" id="L363">        b.receipt(c);</span>
+<span class="fc" id="L364">        return b.build();</span>
+    }
+
+    private static Map&lt;String, Object&gt; firstPayment(Map&lt;String, Object&gt; json) {
+<span class="fc" id="L368">        Object list = json.get(&quot;payments&quot;);</span>
+<span class="pc bpc" id="L369" title="2 of 4 branches missed.">        if (list instanceof List &amp;&amp; !((List&lt;?&gt;) list).isEmpty()) {</span>
+<span class="fc" id="L370">            Object first = ((List&lt;?&gt;) list).get(0);</span>
+<span class="pc bpc" id="L371" title="1 of 2 branches missed.">            if (first instanceof Map) {</span>
+                @SuppressWarnings(&quot;unchecked&quot;)
+<span class="fc" id="L373">                Map&lt;String, Object&gt; m = (Map&lt;String, Object&gt;) first;</span>
+<span class="fc" id="L374">                return m;</span>
+            }
+        }
+<span class="nc" id="L377">        return null;</span>
+    }
+
+    /// The URL decoded value of a query parameter; null when absent.
+    static String param(String url, String name) {
+<span class="fc" id="L382">        int q = url.indexOf('?');</span>
+<span class="pc bpc" id="L383" title="1 of 2 branches missed.">        if (q &lt; 0) {</span>
+<span class="nc" id="L384">            return null;</span>
+        }
+<span class="pc bpc" id="L386" title="1 of 2 branches missed.">        for (String pair : Util.split(url.substring(q + 1), &quot;&amp;&quot;)) {</span>
+<span class="fc" id="L387">            int eq = pair.indexOf('=');</span>
+<span class="pc bpc" id="L388" title="1 of 4 branches missed.">            if (eq &gt; 0 &amp;&amp; name.equals(pair.substring(0, eq))) {</span>
+<span class="fc" id="L389">                return Util.decode(pair.substring(eq + 1), &quot;UTF-8&quot;, false);</span>
+            }
+        }
+<span class="nc" id="L392">        return null;</span>
+    }
+
+    private static Map&lt;String, Object&gt; decode(String base64) {
+        try {
+<span class="fc" id="L397">            byte[] bytes = Base64.decode(base64.getBytes(&quot;UTF-8&quot;));</span>
+<span class="fc bfc" id="L398" title="All 2 branches covered.">            if (bytes == null) {</span>
+<span class="fc" id="L399">                return null;</span>
+            }
+<span class="fc" id="L401">            return JSONParser.parseJSON(new String(bytes, &quot;UTF-8&quot;));</span>
+<span class="nc" id="L402">        } catch (IOException e) {</span>
+<span class="nc" id="L403">            return null;</span>
+        }
+    }
+
+    private void unknown(Pending p, String why) {
+<span class="pc bpc" id="L408" title="1 of 2 branches missed.">        fail(p, new TerminalOutcomeUnknownException(why + &quot;; check order &quot; + p.reference</span>
+                + &quot; in the LIO's order list before &quot; + (p.reversal ? &quot;cancelling&quot; : &quot;charging&quot;) + &quot; again&quot;,
+                p.reference));
+<span class="fc" id="L411">    }</span>
+
+    private void finish(Pending p, TerminalResult r) {
+<span class="pc bpc" id="L414" title="1 of 2 branches missed.">        if (p.done) {</span>
+<span class="nc" id="L415">            return;</span>
+        }
+<span class="fc" id="L417">        p.done = true;</span>
+<span class="pc bpc" id="L418" title="1 of 2 branches missed.">        if (current == p) { //NOPMD CompareObjectsWithEquals - identity: is this still the operation in flight</span>
+<span class="fc" id="L419">            current = null;</span>
+        }
+<span class="fc" id="L421">        p.out.complete(r);</span>
+<span class="fc" id="L422">    }</span>
+
+    private void fail(Pending p, Throwable t) {
+<span class="pc bpc" id="L425" title="1 of 2 branches missed.">        if (p.done) {</span>
+<span class="nc" id="L426">            return;</span>
+        }
+<span class="fc" id="L428">        p.done = true;</span>
+<span class="pc bpc" id="L429" title="1 of 2 branches missed.">        if (current == p) { //NOPMD CompareObjectsWithEquals - identity: is this still the operation in flight</span>
+<span class="fc" id="L430">            current = null;</span>
+        }
+<span class="fc" id="L432">        p.out.error(t);</span>
+<span class="fc" id="L433">    }</span>
+
+    private static String newReference() {
+<span class="fc" id="L436">        StringBuilder b = new StringBuilder(24);</span>
+<span class="fc bfc" id="L437" title="All 2 branches covered.">        for (int i = 0; i &lt; 24; i++) {</span>
+<span class="fc" id="L438">            b.append(Character.forDigit(RANDOM.nextInt(16), 16));</span>
+        }
+<span class="fc" id="L440">        return b.toString();</span>
+    }
+
+    private static boolean digits(String s) {
+<span class="pc bpc" id="L444" title="2 of 4 branches missed.">        if (s.length() == 0 || s.length() &gt; 18) {</span>
+<span class="nc" id="L445">            return false;</span>
+        }
+<span class="fc bfc" id="L447" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="pc bpc" id="L448" title="2 of 4 branches missed.">            if (s.charAt(i) &lt; '0' || s.charAt(i) &gt; '9') {</span>
+<span class="nc" id="L449">                return false;</span>
+            }
+        }
+<span class="fc" id="L452">        return true;</span>
+    }
+
+    private static long number(Object o) {
+<span class="pc bpc" id="L456" title="1 of 2 branches missed.">        if (o instanceof Number) {</span>
+<span class="fc" id="L457">            return ((Number) o).longValue();</span>
+        }
+<span class="nc bnc" id="L459" title="All 4 branches missed.">        if (o instanceof String &amp;&amp; digits((String) o)) {</span>
+<span class="nc" id="L460">            return Long.parseLong((String) o);</span>
+        }
+<span class="nc" id="L462">        return -1;</span>
+    }
+
+
+    private static String string(Object o) {
+<span class="pc bpc" id="L467" title="1 of 2 branches missed.">        if (o instanceof String) {</span>
+<span class="fc" id="L468">            return (String) o;</span>
+        }
+<span class="nc bnc" id="L470" title="All 2 branches missed.">        if (o instanceof Number) {</span>
+            // The parser reads JSON numbers as doubles; IDs and codes are integral.
+<span class="nc" id="L472">            double d = ((Number) o).doubleValue();</span>
+            // Above 2^53 the double has already lost digits: refuse it rather
+            // than hand back an ID that names another transaction.
+<span class="nc bnc" id="L475" title="All 2 branches missed.">            if (Math.abs(d) &gt;= 9007199254740992d) {</span>
+<span class="nc" id="L476">                return null;</span>
+            }
+<span class="nc bnc" id="L478" title="All 2 branches missed.">            return d == Math.floor(d) ? String.valueOf((long) d) : String.valueOf(d);</span>
+        }
+<span class="nc" id="L480">        return null;</span>
+    }
+
+    /// One operation waiting for the LIO's callback.
+    static final class Pending {
+        final AsyncResource&lt;TerminalResult&gt; out;
+        final String reference;
+        final boolean reversal;
+        boolean done;
+
+<span class="fc" id="L490">        Pending(AsyncResource&lt;TerminalResult&gt; out, String reference, boolean reversal) {</span>
+<span class="fc" id="L491">            this.out = out;</span>
+<span class="fc" id="L492">            this.reference = reference;</span>
+<span class="fc" id="L493">            this.reversal = reversal;</span>
+<span class="fc" id="L494">        }</span>
+    }
+
+    /// Registers this provider with [TerminalRegistry] as &quot;cielo&quot;. Its
+    /// settings:
+    ///
+    /// - `clientId`: the Client-ID from Cielo's developer portal (required)
+    /// - `accessToken`: the access token (required)
+    /// - `callbackUrl`: the URL the LIO opens with the result (required)
+    /// - `merchantCode`: the establishment code, for a LIO serving several
+    /// - `paymentCode`: a fixed payment method, such as `CREDITO_AVISTA`
+    public static void register() {
+<span class="fc" id="L506">        TerminalRegistry.register(&quot;cielo&quot;, new Factory());</span>
+<span class="fc" id="L507">    }</span>
+
+    private static final class Factory implements TerminalFactory {
+        @Override
+        public PaymentTerminal create(TerminalSettings s) {
+<span class="fc" id="L512">            CieloLioTerminal t = new CieloLioTerminal(s.require(&quot;clientId&quot;), s.require(&quot;accessToken&quot;),</span>
+<span class="fc" id="L513">                    s.require(&quot;callbackUrl&quot;));</span>
+<span class="fc" id="L514">            t.setMerchantCode(s.get(&quot;merchantCode&quot;));</span>
+<span class="fc" id="L515">            t.setPaymentCode(s.get(&quot;paymentCode&quot;));</span>
+<span class="fc" id="L516">            return t;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

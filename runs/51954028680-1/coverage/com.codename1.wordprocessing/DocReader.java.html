@@ -1,0 +1,2833 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DocReader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">DocReader.java</span></div><h1>DocReader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import com.codename1.impl.office.CompoundFile;
+import com.codename1.util.StringUtil;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// Word 97-2003 binary (`.doc`, MS-DOC) import. The compound file is decoded (FIB, piece table,
+/// CHPX/PAPX FKPs, stylesheet, lists, tables, sections, notes, fields, comments and inline pictures)
+/// and translated into the parts of an equivalent WordprocessingML package that `DocxReader` maps like
+/// any other DOCX. Reading is lenient and bounded: hostile input only ever yields an `IOException`.
+final class DocReader {
+    private static final int MAX_PIECES = 1000000;
+    private static final int MAX_BINS = 100000;
+    private static final int MAX_STYLES = 4096;
+    private static final int MAX_LISTS = 2000;
+    private static final int MAX_SECTIONS = 1024;
+    private static final int MAX_NOTES = 10000;
+    private static final int MAX_PARTS = 4096;
+    private static final int MAX_DEPTH = 16;
+    private static final long MAX_CHARS = 50000000L;
+    private static final String CP1252 =
+            &quot;\u20AC\uFFFD\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\uFFFD\u017D\uFFFD&quot;
+            + &quot;\uFFFD\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\uFFFD\u017E\u0178&quot;;
+    private static final String NS = &quot; xmlns:w=\&quot;http://schemas.openxmlformats.org/wordprocessingml/2006/main\&quot;&quot;
+            + &quot; xmlns:r=\&quot;http://schemas.openxmlformats.org/officeDocument/2006/relationships\&quot;&quot;
+            + &quot; xmlns:wp=\&quot;http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\&quot;&quot;;
+    private static final String REL = &quot;http://schemas.openxmlformats.org/officeDocument/2006/relationships/&quot;;
+    private static final String CT = &quot;application/vnd.openxmlformats-officedocument.wordprocessingml.&quot;;
+
+    /// Receives each sprm of a grpprl: its opcode and the operand's offset and length.
+    private abstract static class Prl {
+        abstract void op(int op, byte[] b, int at, int len);
+    }
+
+    private final byte[] word;
+    private final byte[] table;
+    private final byte[] data;
+    private final long[] pairs;
+    private final long ccpText;
+    private final long ccpFtn;
+    private final long ccpHdd;
+    private final long ccpAtn;
+    private final long ccpEdn;
+<span class="fc" id="L73">    private long[] cps = new long[0];</span>
+<span class="fc" id="L74">    private long[] pfc = new long[0];</span>
+<span class="fc" id="L75">    private boolean[] pcomp = new boolean[0];</span>
+<span class="fc" id="L76">    private int[] pprm = new int[0];</span>
+<span class="fc" id="L77">    private final List&lt;byte[]&gt; prc = new ArrayList&lt;byte[]&gt;();</span>
+    private long[] chpFcs;
+    private long[] chpPns;
+    private long[] papFcs;
+    private long[] papPns;
+<span class="fc" id="L82">    private final List&lt;String&gt; fonts = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L83">    private final List&lt;Style&gt; styles = new ArrayList&lt;Style&gt;();</span>
+<span class="fc" id="L84">    private String[] styleIds = new String[0];</span>
+    private int lfoCount;
+    private long next;
+    private long budget;
+    private int units;
+    private int papIstd;
+    private int papAt;
+    private int papLen;
+<span class="fc" id="L92">    private int cachePiece = -2;</span>
+<span class="fc" id="L93">    private final Map&lt;Long, String&gt; rprCache = new HashMap&lt;Long, String&gt;();</span>
+<span class="fc" id="L94">    private final Map&lt;Long, Integer&gt; footRefs = new HashMap&lt;Long, Integer&gt;();</span>
+<span class="fc" id="L95">    private final Map&lt;Long, Integer&gt; endRefs = new HashMap&lt;Long, Integer&gt;();</span>
+<span class="fc" id="L96">    private final Set&lt;Long&gt; sectEnds = new HashSet&lt;Long&gt;();</span>
+<span class="fc" id="L97">    private final LinkedHashMap&lt;String, byte[]&gt; parts = new LinkedHashMap&lt;String, byte[]&gt;();</span>
+<span class="fc" id="L98">    private final StringBuilder rels = new StringBuilder(); //NOPMD AvoidStringBufferField - a single-use writer owns its output</span>
+<span class="fc" id="L99">    private final StringBuilder types = new StringBuilder(); //NOPMD AvoidStringBufferField - a single-use writer owns its output</span>
+    private int pictures;
+    private int relIds;
+    /// Comment-range boundaries emitted before the main-text character at a CP.
+<span class="fc" id="L103">    private final Map&lt;Long, StringBuilder&gt; marks = new HashMap&lt;Long, StringBuilder&gt;();</span>
+<span class="fc" id="L104">    private final Map&lt;Long, Integer&gt; atnRefs = new HashMap&lt;Long, Integer&gt;();</span>
+<span class="fc" id="L105">    private final Map&lt;Long, String&gt; floats = new HashMap&lt;Long, String&gt;();</span>
+<span class="fc" id="L106">    private final List&lt;String&gt; rmAuthors = new ArrayList&lt;String&gt;();</span>
+    /// OfficeArt BLIP store entries as {FBSE body offset, length} in the table stream.
+<span class="fc" id="L108">    private final List&lt;long[]&gt; blips = new ArrayList&lt;long[]&gt;();</span>
+    /// Main-drawing shapes by spid: {spid, shape type, picture index (pib)}.
+<span class="fc" id="L110">    private final Map&lt;Long, long[]&gt; shapes = new HashMap&lt;Long, long[]&gt;();</span>
+    private int revIds;
+    private int floatIds;
+
+<span class="fc" id="L114">    private static final class Style {</span>
+        int stk;
+<span class="fc" id="L116">        int base = 0xFFF;</span>
+<span class="fc" id="L117">        String name = &quot;&quot;;</span>
+<span class="fc" id="L118">        byte[] papx = new byte[0];</span>
+<span class="fc" id="L119">        byte[] chpx = new byte[0];</span>
+    }
+
+<span class="fc" id="L122">    private static final class Chr {</span>
+        Boolean b;
+        Boolean i;
+        Boolean strike;
+        Boolean caps;
+        Boolean smallCaps;
+        Boolean vanish;
+        Boolean ins;
+        Boolean del;
+<span class="fc" id="L131">        int insBy = -1;</span>
+<span class="fc" id="L132">        int delBy = -1;</span>
+        long insAt;
+        long delAt;
+        String u;
+        String color;
+        String font;
+        String highlight;
+        String vert;
+        String style;
+        int sz;
+
+        String xml() {
+<span class="fc" id="L144">            StringBuilder s = new StringBuilder();</span>
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">            if (style != null) {</span>
+<span class="nc" id="L146">                s.append(&quot;&lt;w:rStyle w:val=\&quot;&quot;).append(style).append(&quot;\&quot;/&gt;&quot;);</span>
+            }
+<span class="fc bfc" id="L148" title="All 2 branches covered.">            if (font != null) {</span>
+<span class="fc" id="L149">                s.append(&quot;&lt;w:rFonts w:ascii=\&quot;&quot;)</span>
+<span class="fc" id="L150">                        .append(font)</span>
+<span class="fc" id="L151">                        .append(&quot;\&quot; w:hAnsi=\&quot;&quot;)</span>
+<span class="fc" id="L152">                        .append(font)</span>
+<span class="fc" id="L153">                        .append(&quot;\&quot; w:cs=\&quot;&quot;)</span>
+<span class="fc" id="L154">                        .append(font)</span>
+<span class="fc" id="L155">                        .append(&quot;\&quot;/&gt;&quot;);</span>
+            }
+<span class="fc" id="L157">            flag(s, &quot;b&quot;, b);</span>
+<span class="fc" id="L158">            flag(s, &quot;i&quot;, i);</span>
+<span class="fc" id="L159">            flag(s, &quot;caps&quot;, caps);</span>
+<span class="fc" id="L160">            flag(s, &quot;smallCaps&quot;, smallCaps);</span>
+<span class="fc" id="L161">            flag(s, &quot;strike&quot;, strike);</span>
+<span class="fc" id="L162">            flag(s, &quot;vanish&quot;, vanish);</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">            if (color != null) {</span>
+<span class="fc" id="L164">                s.append(&quot;&lt;w:color w:val=\&quot;&quot;).append(color).append(&quot;\&quot;/&gt;&quot;);</span>
+            }
+<span class="fc bfc" id="L166" title="All 2 branches covered.">            if (sz &gt; 0) {</span>
+<span class="fc" id="L167">                s.append(&quot;&lt;w:sz w:val=\&quot;&quot;).append(sz).append(&quot;\&quot;/&gt;&quot;);</span>
+            }
+<span class="pc bpc" id="L169" title="1 of 2 branches missed.">            if (highlight != null) {</span>
+<span class="nc" id="L170">                s.append(&quot;&lt;w:highlight w:val=\&quot;&quot;).append(highlight).append(&quot;\&quot;/&gt;&quot;);</span>
+            }
+<span class="fc bfc" id="L172" title="All 2 branches covered.">            if (u != null) {</span>
+<span class="fc" id="L173">                s.append(&quot;&lt;w:u w:val=\&quot;&quot;).append(u).append(&quot;\&quot;/&gt;&quot;);</span>
+            }
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">            if (vert != null) {</span>
+<span class="nc" id="L176">                s.append(&quot;&lt;w:vertAlign w:val=\&quot;&quot;).append(vert).append(&quot;\&quot;/&gt;&quot;);</span>
+            }
+<span class="fc bfc" id="L178" title="All 2 branches covered.">            return s.length() == 0 ? &quot;&quot; : &quot;&lt;w:rPr&gt;&quot; + s + &quot;&lt;/w:rPr&gt;&quot;;</span>
+        }
+
+        private static void flag(StringBuilder s, String name, Boolean v) {
+<span class="fc bfc" id="L182" title="All 2 branches covered.">            if (v != null) {</span>
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">                s.append(&quot;&lt;w:&quot;).append(name).append(v ? &quot;/&gt;&quot; : &quot; w:val=\&quot;0\&quot;/&gt;&quot;);</span>
+            }
+<span class="fc" id="L185">        }</span>
+    }
+
+<span class="fc" id="L188">    private static final class PPr {</span>
+        String jc;
+        String style;
+        Integer left;
+        Integer right;
+        Integer first;
+        Integer before;
+        Integer after;
+        Integer line;
+        String lineRule;
+        boolean keep;
+        boolean keepNext;
+        boolean pageBreak;
+        boolean inTable;
+        boolean ttp;
+        boolean innerTtp;
+        boolean borders;
+<span class="fc" id="L205">        int outline = -1;</span>
+        int ilvl;
+        int ilfo;
+        int itap;
+        int[] grid;
+        int[] merge;
+        /// Per-cell tcPr children (tcBorders from the TC80s, shd from the shading sprms).
+        String[] cellBorders;
+        String[] cellShd;
+        /// The paragraph mark's own tracked insertion or deletion (an empty w:ins/w:del element).
+        String markRev;
+
+        String xml(int lists) {
+<span class="fc" id="L218">            StringBuilder s = new StringBuilder();</span>
+<span class="fc bfc" id="L219" title="All 2 branches covered.">            if (style != null) {</span>
+<span class="fc" id="L220">                s.append(&quot;&lt;w:pStyle w:val=\&quot;&quot;).append(style).append(&quot;\&quot;/&gt;&quot;);</span>
+            }
+<span class="pc bpc" id="L222" title="1 of 2 branches missed.">            if (keepNext) {</span>
+<span class="nc" id="L223">                s.append(&quot;&lt;w:keepNext/&gt;&quot;);</span>
+            }
+<span class="pc bpc" id="L225" title="1 of 2 branches missed.">            if (keep) {</span>
+<span class="nc" id="L226">                s.append(&quot;&lt;w:keepLines/&gt;&quot;);</span>
+            }
+<span class="pc bpc" id="L228" title="1 of 2 branches missed.">            if (pageBreak) {</span>
+<span class="nc" id="L229">                s.append(&quot;&lt;w:pageBreakBefore/&gt;&quot;);</span>
+            }
+<span class="pc bpc" id="L231" title="4 of 8 branches missed.">            int num = ilfo &gt;= 1 &amp;&amp; ilfo &lt;= 0x7FE ? ilfo : ilfo &lt;= -1 &amp;&amp; ilfo &gt;= -0x7FE ? -ilfo : 0;</span>
+<span class="pc bpc" id="L232" title="1 of 4 branches missed.">            if (num &gt; 0 &amp;&amp; num &lt;= lists) {</span>
+<span class="fc" id="L233">                s.append(&quot;&lt;w:numPr&gt;&lt;w:ilvl w:val=\&quot;&quot;)</span>
+<span class="fc" id="L234">                        .append(Math.min(8, Math.max(0, ilvl)))</span>
+<span class="fc" id="L235">                        .append(&quot;\&quot;/&gt;&lt;w:numId w:val=\&quot;&quot;)</span>
+<span class="fc" id="L236">                        .append(num)</span>
+<span class="fc" id="L237">                        .append(&quot;\&quot;/&gt;&lt;/w:numPr&gt;&quot;);</span>
+            }
+<span class="pc bpc" id="L239" title="3 of 6 branches missed.">            if (before != null || after != null || line != null) {</span>
+<span class="nc" id="L240">                s.append(&quot;&lt;w:spacing&quot;);</span>
+<span class="nc bnc" id="L241" title="All 2 branches missed.">                if (before != null) {</span>
+<span class="nc" id="L242">                    s.append(&quot; w:before=\&quot;&quot;).append(before).append('&quot;');</span>
+                }
+<span class="nc bnc" id="L244" title="All 2 branches missed.">                if (after != null) {</span>
+<span class="nc" id="L245">                    s.append(&quot; w:after=\&quot;&quot;).append(after).append('&quot;');</span>
+                }
+<span class="nc bnc" id="L247" title="All 2 branches missed.">                if (line != null) {</span>
+<span class="nc" id="L248">                    s.append(&quot; w:line=\&quot;&quot;).append(line).append(&quot;\&quot; w:lineRule=\&quot;&quot;).append(lineRule).append('&quot;');</span>
+                }
+<span class="nc" id="L250">                s.append(&quot;/&gt;&quot;);</span>
+            }
+<span class="pc bpc" id="L252" title="2 of 6 branches missed.">            if (left != null || right != null || first != null) {</span>
+<span class="fc" id="L253">                s.append(&quot;&lt;w:ind&quot;);</span>
+<span class="pc bpc" id="L254" title="1 of 2 branches missed.">                if (left != null) {</span>
+<span class="fc" id="L255">                    s.append(&quot; w:left=\&quot;&quot;).append(left).append('&quot;');</span>
+                }
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">                if (right != null) {</span>
+<span class="nc" id="L258">                    s.append(&quot; w:right=\&quot;&quot;).append(right).append('&quot;');</span>
+                }
+<span class="pc bpc" id="L260" title="1 of 2 branches missed.">                if (first != null) {</span>
+<span class="nc bnc" id="L261" title="All 2 branches missed.">                    s.append(first &lt; 0 ? &quot; w:hanging=\&quot;&quot; : &quot; w:firstLine=\&quot;&quot;).append(Math.abs(first)).append('&quot;');</span>
+                }
+<span class="fc" id="L263">                s.append(&quot;/&gt;&quot;);</span>
+            }
+<span class="fc bfc" id="L265" title="All 2 branches covered.">            if (jc != null) {</span>
+<span class="fc" id="L266">                s.append(&quot;&lt;w:jc w:val=\&quot;&quot;).append(jc).append(&quot;\&quot;/&gt;&quot;);</span>
+            }
+<span class="pc bpc" id="L268" title="3 of 4 branches missed.">            if (outline &gt;= 0 &amp;&amp; outline &lt; 9) {</span>
+<span class="nc" id="L269">                s.append(&quot;&lt;w:outlineLvl w:val=\&quot;&quot;).append(outline).append(&quot;\&quot;/&gt;&quot;);</span>
+            }
+<span class="fc bfc" id="L271" title="All 2 branches covered.">            if (markRev != null) {</span>
+<span class="fc" id="L272">                s.append(&quot;&lt;w:rPr&gt;&quot;).append(markRev).append(&quot;&lt;/w:rPr&gt;&quot;);</span>
+            }
+<span class="fc" id="L274">            return s.toString();</span>
+        }
+    }
+
+<span class="fc" id="L278">    private static final class Para {</span>
+<span class="fc" id="L279">        final StringBuilder runs = new StringBuilder(); //NOPMD AvoidStringBufferField - a single-use writer owns its output</span>
+<span class="fc" id="L280">        String pPr = &quot;&quot;;</span>
+        String sect;
+        boolean cellEnd;
+        boolean rowEnd;
+        boolean borders;
+        int depth;
+        int[] grid;
+        int[] merge;
+        String[] cellBorders;
+        String[] cellShd;
+
+        String xml() {
+<span class="fc bfc" id="L292" title="All 2 branches covered.">            String props = sect == null ? pPr : pPr + sect;</span>
+<span class="fc bfc" id="L293" title="All 2 branches covered.">            return &quot;&lt;w:p&gt;&quot; + (props.length() == 0 ? &quot;&quot; : &quot;&lt;w:pPr&gt;&quot; + props + &quot;&lt;/w:pPr&gt;&quot;) + runs + &quot;&lt;/w:p&gt;&quot;;</span>
+        }
+    }
+
+<span class="fc" id="L297">    private DocReader(Map&lt;String, byte[]&gt; streams) throws IOException {</span>
+<span class="fc" id="L298">        byte[] w = streams.get(&quot;WordDocument&quot;);</span>
+<span class="pc bpc" id="L299" title="1 of 2 branches missed.">        if (w == null) {</span>
+<span class="nc" id="L300">            throw new IOException(&quot;Not a Word document: no WordDocument stream&quot;);</span>
+        }
+<span class="pc bpc" id="L302" title="1 of 2 branches missed.">        if (w.length &lt; 0x9A) {</span>
+<span class="nc" id="L303">            throw new IOException(&quot;Not a Word 97-2003 document&quot;);</span>
+        }
+<span class="fc" id="L305">        int ident = u16(w, 0);</span>
+<span class="pc bpc" id="L306" title="1 of 2 branches missed.">        if (ident == 0xA5DC) {</span>
+<span class="nc" id="L307">            throw new IOException(&quot;Word 6.0/95 documents are not supported&quot;);</span>
+        }
+<span class="fc bfc" id="L309" title="All 2 branches covered.">        if (ident != 0xA5EC) {</span>
+<span class="fc" id="L310">            throw new IOException(&quot;Not a Word 97-2003 document&quot;);</span>
+        }
+<span class="fc" id="L312">        int flags = u16(w, 0x0A);</span>
+<span class="fc bfc" id="L313" title="All 2 branches covered.">        if ((flags &amp; 0x0100) != 0) {</span>
+<span class="fc" id="L314">            throw new IOException(&quot;encrypted .doc files are not supported&quot;);</span>
+        }
+<span class="pc bpc" id="L316" title="1 of 4 branches missed.">        if (u16(w, 0x20) != 14 || u16(w, 0x3E) != 22) {</span>
+<span class="fc" id="L317">            throw new IOException(&quot;Damaged .doc file header&quot;);</span>
+        }
+<span class="fc" id="L319">        word = w;</span>
+<span class="fc" id="L320">        ccpText = ccp(3);</span>
+<span class="fc" id="L321">        ccpFtn = ccp(4);</span>
+<span class="fc" id="L322">        ccpHdd = ccp(5);</span>
+<span class="fc" id="L323">        ccpAtn = ccp(7);</span>
+<span class="fc" id="L324">        ccpEdn = ccp(8);</span>
+<span class="fc" id="L325">        int cb = u16(w, 0x98);</span>
+<span class="pc bpc" id="L326" title="2 of 4 branches missed.">        if (cb == 0 || w.length &lt; 0x9A + cb * 8) {</span>
+<span class="nc" id="L327">            throw new IOException(&quot;Damaged .doc file header&quot;);</span>
+        }
+<span class="fc" id="L329">        pairs = new long[cb * 2];</span>
+<span class="fc bfc" id="L330" title="All 2 branches covered.">        for (int i = 0; i &lt; pairs.length; i++) {</span>
+<span class="fc" id="L331">            pairs[i] = u32(w, 0x9A + i * 4);</span>
+        }
+<span class="pc bpc" id="L333" title="1 of 2 branches missed.">        boolean one = (flags &amp; 0x0200) != 0;</span>
+<span class="pc bpc" id="L334" title="1 of 2 branches missed.">        byte[] t = streams.get(one ? &quot;1Table&quot; : &quot;0Table&quot;);</span>
+<span class="pc bpc" id="L335" title="1 of 2 branches missed.">        if (t == null) {</span>
+<span class="nc bnc" id="L336" title="All 2 branches missed.">            t = streams.get(one ? &quot;0Table&quot; : &quot;1Table&quot;);</span>
+        }
+<span class="pc bpc" id="L338" title="1 of 2 branches missed.">        table = t == null ? new byte[0] : t;</span>
+<span class="fc" id="L339">        byte[] d = streams.get(&quot;Data&quot;);</span>
+<span class="fc bfc" id="L340" title="All 2 branches covered.">        data = d == null ? new byte[0] : d;</span>
+<span class="fc" id="L341">    }</span>
+
+    /// Reads a `.doc` file into a `Document`.
+    private static IOException damaged(String message, Throwable cause) {
+<span class="nc" id="L345">        IOException e = new IOException(message);</span>
+<span class="nc" id="L346">        e.initCause(cause);</span>
+<span class="nc" id="L347">        return e;</span>
+    }
+
+    static Document read(byte[] bytes) throws IOException {
+        try {
+<span class="fc" id="L352">            return DocxReader.read(convert(bytes));</span>
+<span class="nc" id="L353">        } catch (RuntimeException ex) {</span>
+<span class="nc" id="L354">            IOException e = new IOException(&quot;Unreadable .doc file: &quot; + ex.getMessage());</span>
+<span class="nc" id="L355">            e.initCause(ex);</span>
+<span class="nc" id="L356">            throw e;</span>
+        }
+    }
+
+    /// Translates a `.doc` file into the parts of an equivalent DOCX package.
+    static Map&lt;String, byte[]&gt; convert(byte[] bytes) throws IOException {
+<span class="fc bfc" id="L362" title="All 6 branches covered.">        if (bytes == null || bytes.length &lt; 512 || !CompoundFile.hasSignature(bytes)) {</span>
+<span class="fc" id="L363">            throw new IOException(&quot;Not a Word 97-2003 document&quot;);</span>
+        }
+        Map&lt;String, byte[]&gt; streams;
+        try {
+<span class="fc" id="L367">            streams = CompoundFile.read(bytes);</span>
+<span class="nc" id="L368">        } catch (RuntimeException ex) {</span>
+<span class="nc" id="L369">            throw damaged(&quot;Damaged .doc container&quot;, ex);</span>
+<span class="fc" id="L370">        }</span>
+        try {
+<span class="fc" id="L372">            return new DocReader(streams).build();</span>
+<span class="nc" id="L373">        } catch (RuntimeException ex) {</span>
+<span class="nc" id="L374">            throw damaged(&quot;Damaged .doc file: &quot; + ex, ex);</span>
+<span class="nc" id="L375">        } catch (OutOfMemoryError ex) {</span>
+<span class="nc" id="L376">            throw ex;</span>
+<span class="nc" id="L377">        } catch (VirtualMachineError ex) {</span>
+            // StackOverflowError is not in the CLDC library the core compiles against; out of
+            // memory is rethrown above, so this is the stack overflow
+<span class="nc" id="L380">            throw damaged(&quot;Damaged .doc file: &quot; + ex, ex);</span>
+        }
+    }
+
+    private long ccp(int i) {
+<span class="fc" id="L385">        int v = (int) u32(word, 0x40 + i * 4);</span>
+<span class="fc" id="L386">        return Math.max(0, v);</span>
+    }
+
+    private long[] pair(int i) {
+<span class="pc bpc" id="L390" title="1 of 4 branches missed.">        if (i * 2 + 1 &gt;= pairs.length || pairs[i * 2 + 1] == 0) {</span>
+<span class="fc" id="L391">            return null;</span>
+        }
+<span class="fc" id="L393">        return new long[] {pairs[i * 2], pairs[i * 2 + 1]};</span>
+    }
+
+    private Map&lt;String, byte[]&gt; build() throws IOException {
+<span class="fc" id="L397">        parsePieces();</span>
+<span class="fc" id="L398">        chpFcs = bins(12);</span>
+<span class="fc" id="L399">        chpPns = binPns;</span>
+<span class="fc" id="L400">        papFcs = bins(13);</span>
+<span class="fc" id="L401">        papPns = binPns;</span>
+<span class="fc" id="L402">        parseFonts();</span>
+<span class="fc" id="L403">        parseStyles();</span>
+<span class="fc" id="L404">        String numbering = numbering();</span>
+<span class="fc" id="L405">        rmAuthors.addAll(sttb(51, null));</span>
+<span class="fc" id="L406">        long ftnBase = ccpText;</span>
+<span class="fc" id="L407">        long ednBase = ccpText + ccpFtn + ccpHdd + ccpAtn;</span>
+<span class="fc" id="L408">        String footnotes = notes(2, 3, ftnBase, ccpFtn, &quot;footnote&quot;, footRefs);</span>
+<span class="fc" id="L409">        String endnotes = notes(46, 47, ednBase, ccpEdn, &quot;endnote&quot;, endRefs);</span>
+<span class="fc" id="L410">        String comments = comments();</span>
+<span class="fc" id="L411">        floats();</span>
+<span class="fc" id="L412">        List&lt;long[]&gt; sects = sections();</span>
+<span class="fc bfc" id="L413" title="All 2 branches covered.">        for (long[] s : sects) {</span>
+<span class="fc" id="L414">            sectEnds.add(s[0]);</span>
+<span class="fc" id="L415">        }</span>
+<span class="fc" id="L416">        List&lt;Ended&gt; paras = walkEnded(0, ccpText, null);</span>
+<span class="fc" id="L417">        int pi = 0;</span>
+<span class="fc bfc" id="L418" title="All 2 branches covered.">        for (int si = 0; si + 1 &lt; sects.size(); si++) {</span>
+<span class="fc" id="L419">            long end = sects.get(si)[0];</span>
+<span class="fc bfc" id="L420" title="All 4 branches covered.">            while (pi &lt; paras.size() &amp;&amp; paras.get(pi).end &lt; end) {</span>
+<span class="fc" id="L421">                pi++;</span>
+            }
+<span class="pc bpc" id="L423" title="1 of 4 branches missed.">            if (pi &lt; paras.size() &amp;&amp; paras.get(pi).end == end) {</span>
+<span class="fc" id="L424">                paras.get(pi).para.sect = sectPr(sects.get(si));</span>
+            }
+        }
+<span class="fc" id="L427">        ArrayList&lt;Para&gt; list = new ArrayList&lt;Para&gt;();</span>
+<span class="fc bfc" id="L428" title="All 2 branches covered.">        for (Ended e : paras) {</span>
+<span class="fc" id="L429">            list.add(e.para);</span>
+<span class="fc" id="L430">        }</span>
+<span class="fc" id="L431">        String body = blocks(list);</span>
+<span class="fc bfc" id="L432" title="All 2 branches covered.">        if (body.length() == 0) {</span>
+<span class="fc" id="L433">            body = &quot;&lt;w:p/&gt;&quot;;</span>
+        }
+<span class="fc" id="L435">        body += sectPr(sects.get(sects.size() - 1));</span>
+<span class="fc" id="L436">        parts.put(&quot;word/document.xml&quot;,</span>
+<span class="fc" id="L437">                StringUtil.getBytes(xmlDecl() + &quot;&lt;w:document&quot; + NS + &quot;&gt;&lt;w:body&gt;&quot; + body + &quot;&lt;/w:body&gt;&lt;/w:document&gt;&quot;));</span>
+<span class="fc" id="L438">        parts.put(&quot;word/styles.xml&quot;, StringUtil.getBytes(stylesXml()));</span>
+<span class="fc" id="L439">        rel(&quot;styles&quot;, &quot;styles.xml&quot;);</span>
+<span class="fc" id="L440">        override(&quot;/word/styles.xml&quot;, CT + &quot;styles+xml&quot;);</span>
+<span class="fc bfc" id="L441" title="All 2 branches covered.">        if (numbering != null) {</span>
+<span class="fc" id="L442">            parts.put(&quot;word/numbering.xml&quot;, StringUtil.getBytes(numbering));</span>
+<span class="fc" id="L443">            rel(&quot;numbering&quot;, &quot;numbering.xml&quot;);</span>
+<span class="fc" id="L444">            override(&quot;/word/numbering.xml&quot;, CT + &quot;numbering+xml&quot;);</span>
+        }
+<span class="fc bfc" id="L446" title="All 2 branches covered.">        if (footnotes != null) {</span>
+<span class="fc" id="L447">            parts.put(&quot;word/footnotes.xml&quot;, StringUtil.getBytes(footnotes));</span>
+<span class="fc" id="L448">            rel(&quot;footnotes&quot;, &quot;footnotes.xml&quot;);</span>
+<span class="fc" id="L449">            override(&quot;/word/footnotes.xml&quot;, CT + &quot;footnotes+xml&quot;);</span>
+        }
+<span class="pc bpc" id="L451" title="1 of 2 branches missed.">        if (endnotes != null) {</span>
+<span class="nc" id="L452">            parts.put(&quot;word/endnotes.xml&quot;, StringUtil.getBytes(endnotes));</span>
+<span class="nc" id="L453">            rel(&quot;endnotes&quot;, &quot;endnotes.xml&quot;);</span>
+<span class="nc" id="L454">            override(&quot;/word/endnotes.xml&quot;, CT + &quot;endnotes+xml&quot;);</span>
+        }
+<span class="fc bfc" id="L456" title="All 2 branches covered.">        if (comments != null) {</span>
+<span class="fc" id="L457">            parts.put(&quot;word/comments.xml&quot;, StringUtil.getBytes(comments));</span>
+<span class="fc" id="L458">            rel(&quot;comments&quot;, &quot;comments.xml&quot;);</span>
+<span class="fc" id="L459">            override(&quot;/word/comments.xml&quot;, CT + &quot;comments+xml&quot;);</span>
+        }
+<span class="fc" id="L461">        parts.put(&quot;word/_rels/document.xml.rels&quot;,</span>
+<span class="fc" id="L462">                StringUtil.getBytes(xmlDecl()</span>
+                        + &quot;&lt;Relationships xmlns=\&quot;http://schemas.openxmlformats.org/package/2006/relationships\&quot;&gt;&quot;
+                        + rels + &quot;&lt;/Relationships&gt;&quot;));
+<span class="fc" id="L465">        parts.put(&quot;_rels/.rels&quot;,</span>
+<span class="fc" id="L466">                StringUtil.getBytes(xmlDecl()</span>
+                        + &quot;&lt;Relationships xmlns=\&quot;http://schemas.openxmlformats.org/package/2006/relationships\&quot;&gt;&quot;
+                        + &quot;&lt;Relationship Id=\&quot;rId1\&quot; Type=\&quot;&quot; + REL
+                        + &quot;officeDocument\&quot; Target=\&quot;word/document.xml\&quot;/&gt;&lt;/Relationships&gt;&quot;));
+<span class="fc" id="L470">        parts.put(&quot;[Content_Types].xml&quot;,</span>
+<span class="fc" id="L471">                StringUtil.getBytes(xmlDecl() + &quot;&lt;Types xmlns=\&quot;http://schemas.openxmlformats.org/package/2006/content-types\&quot;&gt;&quot;</span>
+                        + (&quot;&lt;Default Extension=\&quot;rels\&quot; &quot;
+                           + &quot;ContentType=\&quot;application/vnd.openxmlformats-package.relationships+xml\&quot;/&gt;&quot;)
+                        + &quot;&lt;Default Extension=\&quot;xml\&quot; ContentType=\&quot;application/xml\&quot;/&gt;&quot;
+                        + &quot;&lt;Default Extension=\&quot;png\&quot; ContentType=\&quot;image/png\&quot;/&gt;&quot;
+                        + &quot;&lt;Default Extension=\&quot;jpeg\&quot; ContentType=\&quot;image/jpeg\&quot;/&gt;&quot;
+                        + &quot;&lt;Default Extension=\&quot;emf\&quot; ContentType=\&quot;image/x-emf\&quot;/&gt;&quot;
+                        + &quot;&lt;Default Extension=\&quot;wmf\&quot; ContentType=\&quot;image/x-wmf\&quot;/&gt;&quot;
+                        + &quot;&lt;Override PartName=\&quot;/word/document.xml\&quot; ContentType=\&quot;&quot; + CT + &quot;document.main+xml\&quot;/&gt;&quot;
+                        + types + &quot;&lt;/Types&gt;&quot;));
+<span class="fc" id="L481">        return parts;</span>
+    }
+
+    private static String xmlDecl() {
+<span class="fc" id="L485">        return &quot;&lt;?xml version=\&quot;1.0\&quot; encoding=\&quot;UTF-8\&quot; standalone=\&quot;yes\&quot;?&gt;&quot;;</span>
+    }
+
+    private String rel(String type, String target) {
+<span class="fc" id="L489">        String id = &quot;rIdB&quot; + (++relIds);</span>
+<span class="fc" id="L490">        rels.append(&quot;&lt;Relationship Id=\&quot;&quot;)</span>
+<span class="fc" id="L491">                .append(id)</span>
+<span class="fc" id="L492">                .append(&quot;\&quot; Type=\&quot;&quot;)</span>
+<span class="fc" id="L493">                .append(REL)</span>
+<span class="fc" id="L494">                .append(type)</span>
+<span class="fc" id="L495">                .append(&quot;\&quot; Target=\&quot;&quot;)</span>
+<span class="fc" id="L496">                .append(target)</span>
+<span class="fc" id="L497">                .append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L498">        return id;</span>
+    }
+
+    private void override(String part, String type) {
+<span class="fc" id="L502">        types.append(&quot;&lt;Override PartName=\&quot;&quot;).append(part).append(&quot;\&quot; ContentType=\&quot;&quot;).append(type).append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L503">    }</span>
+
+    // ---- byte helpers ----
+
+    private static int u8(byte[] b, long at) {
+<span class="pc bpc" id="L508" title="2 of 4 branches missed.">        return at &gt;= 0 &amp;&amp; at &lt; b.length ? b[(int) at] &amp; 0xff : 0;</span>
+    }
+
+    private static int u16(byte[] b, long at) {
+<span class="fc" id="L512">        return u8(b, at) | u8(b, at + 1) &lt;&lt; 8;</span>
+    }
+
+    private static int s16(byte[] b, long at) {
+<span class="fc" id="L516">        return (short) u16(b, at);</span>
+    }
+
+    private static long u32(byte[] b, long at) {
+<span class="fc" id="L520">        return u16(b, at) | ((long) u16(b, at + 2) &lt;&lt; 16);</span>
+    }
+
+    private static boolean in(byte[] b, long at, long len) {
+<span class="pc bpc" id="L524" title="2 of 6 branches missed.">        return at &gt;= 0 &amp;&amp; len &gt;= 0 &amp;&amp; at + len &lt;= b.length;</span>
+    }
+
+    private static byte[] copy(byte[] b, long at, long len) {
+<span class="pc bpc" id="L528" title="1 of 2 branches missed.">        if (!in(b, at, len)) {</span>
+<span class="nc" id="L529">            at = Math.max(0, Math.min(at, b.length));</span>
+<span class="nc" id="L530">            len = Math.max(0, Math.min(len, b.length - at));</span>
+        }
+<span class="fc" id="L532">        byte[] out = new byte[(int) len];</span>
+<span class="fc" id="L533">        System.arraycopy(b, (int) at, out, 0, (int) len);</span>
+<span class="fc" id="L534">        return out;</span>
+    }
+
+    /// Index of the last entry &lt;= v, or -1.
+    private static int floor(long[] a, int n, long v) {
+<span class="fc" id="L539">        int lo = 0;</span>
+<span class="fc" id="L540">        int hi = Math.min(n, a.length) - 1;</span>
+<span class="fc" id="L541">        int found = -1;</span>
+<span class="fc bfc" id="L542" title="All 2 branches covered.">        while (lo &lt;= hi) {</span>
+<span class="fc" id="L543">            int mid = (lo + hi) &gt;&gt;&gt; 1;</span>
+<span class="fc bfc" id="L544" title="All 2 branches covered.">            if (a[mid] &lt;= v) {</span>
+<span class="fc" id="L545">                found = mid;</span>
+<span class="fc" id="L546">                lo = mid + 1;</span>
+            } else {
+<span class="fc" id="L548">                hi = mid - 1;</span>
+            }
+<span class="fc" id="L550">        }</span>
+<span class="fc" id="L551">        return found;</span>
+    }
+
+    private static void sprms(byte[] b, int start, int len, Prl f) {
+<span class="fc" id="L555">        int i = start;</span>
+<span class="fc" id="L556">        int end = Math.min(b.length, start + len);</span>
+<span class="fc bfc" id="L557" title="All 2 branches covered.">        while (i + 2 &lt;= end) {</span>
+<span class="fc" id="L558">            int op = u16(b, i);</span>
+<span class="fc" id="L559">            int a = i + 2;</span>
+            int n;
+<span class="pc bpc" id="L561" title="1 of 2 branches missed.">            if (op == 0xC615) {</span>
+<span class="nc bnc" id="L562" title="All 2 branches missed.">                if (a &gt;= end) {</span>
+<span class="nc" id="L563">                    return;</span>
+                }
+<span class="nc" id="L565">                int first = u8(b, a);</span>
+<span class="nc bnc" id="L566" title="All 2 branches missed.">                if (first == 255) {</span>
+<span class="nc" id="L567">                    int del = u8(b, a + 1);</span>
+<span class="nc" id="L568">                    n = 1 + 1 + 4 * del + 1 + 3 * u8(b, a + 2 + 4 * del);</span>
+<span class="nc" id="L569">                } else {</span>
+<span class="nc" id="L570">                    n = 1 + first;</span>
+                }
+<span class="pc bfc" id="L572" title="All 2 branches covered.">            } else if (op == 0xD608) {</span>
+<span class="fc" id="L573">                n = 1 + u16(b, a);</span>
+            } else {
+<span class="pc bpc" id="L575" title="1 of 6 branches missed.">                switch (op &gt;&gt;&gt; 13) {</span>
+                    case 0:
+                    case 1:
+<span class="fc" id="L578">                        n = 1;</span>
+<span class="fc" id="L579">                        break;</span>
+                    case 2:
+                    case 4:
+                    case 5:
+<span class="fc" id="L583">                        n = 2;</span>
+<span class="fc" id="L584">                        break;</span>
+                    case 3:
+<span class="fc" id="L586">                        n = 4;</span>
+<span class="fc" id="L587">                        break;</span>
+                    case 7:
+<span class="fc" id="L589">                        n = 3;</span>
+<span class="fc" id="L590">                        break;</span>
+                    case 6:
+<span class="pc bpc" id="L592" title="1 of 2 branches missed.">                        if (a &gt;= end) {</span>
+<span class="nc" id="L593">                            return;</span>
+                        }
+<span class="fc" id="L595">                        n = 1 + u8(b, a);</span>
+<span class="fc" id="L596">                        break;</span>
+                    default:
+<span class="nc" id="L598">                        return;</span>
+                }
+            }
+<span class="fc bfc" id="L601" title="All 2 branches covered.">            if (a + n &gt; end) {</span>
+<span class="fc" id="L602">                return;</span>
+            }
+<span class="fc" id="L604">            f.op(op, b, a, n);</span>
+<span class="fc" id="L605">            i = a + n;</span>
+<span class="fc" id="L606">        }</span>
+<span class="fc" id="L607">    }</span>
+
+    // ---- piece table and FKPs ----
+
+    private void parsePieces() throws IOException {
+<span class="fc" id="L612">        long[] p = pair(33);</span>
+<span class="pc bpc" id="L613" title="2 of 4 branches missed.">        if (p == null || !in(table, p[0], p[1])) {</span>
+<span class="nc" id="L614">            throw new IOException(&quot;Damaged .doc file: no piece table&quot;);</span>
+        }
+<span class="fc" id="L616">        int i = (int) p[0];</span>
+<span class="fc" id="L617">        int end = (int) (p[0] + p[1]);</span>
+        int start;
+        int lcb;
+        while (true) {
+<span class="pc bpc" id="L621" title="1 of 2 branches missed.">            if (i &gt;= end) {</span>
+<span class="nc" id="L622">                throw new IOException(&quot;Damaged .doc piece table&quot;);</span>
+            }
+<span class="fc" id="L624">            int t = u8(table, i);</span>
+<span class="pc bpc" id="L625" title="1 of 2 branches missed.">            if (t == 1) {</span>
+<span class="nc" id="L626">                int cb = u16(table, i + 1);</span>
+<span class="nc bnc" id="L627" title="All 2 branches missed.">                if (i + 3 + cb &gt; end) {</span>
+<span class="nc" id="L628">                    throw new IOException(&quot;Damaged .doc piece table&quot;);</span>
+                }
+<span class="nc bnc" id="L630" title="All 2 branches missed.">                if (prc.size() &lt; MAX_PIECES) {</span>
+<span class="nc" id="L631">                    prc.add(copy(table, i + 3, cb));</span>
+                }
+<span class="nc" id="L633">                i += 3 + cb;</span>
+<span class="pc bfc" id="L634" title="All 2 branches covered.">            } else if (t == 2) {</span>
+<span class="fc" id="L635">                long l = u32(table, i + 1);</span>
+<span class="fc" id="L636">                start = i + 5;</span>
+<span class="fc bfc" id="L637" title="All 2 branches covered.">                if (start + l &gt; end) {</span>
+<span class="fc" id="L638">                    throw new IOException(&quot;Damaged .doc piece table&quot;);</span>
+                }
+<span class="fc" id="L640">                lcb = (int) l;</span>
+<span class="fc" id="L641">                break;</span>
+            } else {
+<span class="fc" id="L643">                throw new IOException(&quot;Damaged .doc piece table&quot;);</span>
+            }
+<span class="nc" id="L645">        }</span>
+<span class="pc bpc" id="L646" title="1 of 4 branches missed.">        if (lcb &lt; 4 || (lcb - 4) % 12 != 0) {</span>
+<span class="fc" id="L647">            throw new IOException(&quot;Damaged .doc piece table&quot;);</span>
+        }
+<span class="fc" id="L649">        int n = (lcb - 4) / 12;</span>
+<span class="pc bpc" id="L650" title="1 of 2 branches missed.">        if (n &gt; MAX_PIECES) {</span>
+<span class="nc" id="L651">            throw new IOException(&quot;Too many pieces in the .doc piece table&quot;);</span>
+        }
+<span class="fc" id="L653">        cps = new long[n + 1];</span>
+<span class="fc" id="L654">        pfc = new long[n];</span>
+<span class="fc" id="L655">        pcomp = new boolean[n];</span>
+<span class="fc" id="L656">        pprm = new int[n];</span>
+<span class="fc bfc" id="L657" title="All 2 branches covered.">        for (int j = 0; j &lt;= n; j++) {</span>
+<span class="fc bfc" id="L658" title="All 2 branches covered.">            cps[j] = Math.max(u32(table, start + j * 4), j == 0 ? 0 : cps[j - 1]);</span>
+        }
+<span class="fc bfc" id="L660" title="All 2 branches covered.">        for (int j = 0; j &lt; n; j++) {</span>
+<span class="fc" id="L661">            int at = start + (n + 1) * 4 + j * 8 + 2;</span>
+<span class="fc" id="L662">            long raw = u32(table, at);</span>
+<span class="fc" id="L663">            pfc[j] = raw &amp; 0x3FFFFFFFL;</span>
+<span class="fc bfc" id="L664" title="All 2 branches covered.">            pcomp[j] = (raw &amp; 0x40000000L) != 0;</span>
+<span class="fc" id="L665">            pprm[j] = u16(table, at + 4);</span>
+        }
+<span class="fc" id="L667">    }</span>
+
+    private int piece(long cp) {
+<span class="fc" id="L670">        int j = floor(cps, cps.length, cp);</span>
+<span class="pc bpc" id="L671" title="2 of 4 branches missed.">        return j &gt;= 0 &amp;&amp; j &lt; pfc.length ? j : -1;</span>
+    }
+
+    private long fcOf(long cp) {
+<span class="fc" id="L675">        int j = piece(cp);</span>
+<span class="pc bpc" id="L676" title="1 of 2 branches missed.">        if (j &lt; 0) {</span>
+<span class="nc" id="L677">            return -1;</span>
+        }
+<span class="fc" id="L679">        long off = cp - cps[j];</span>
+<span class="fc bfc" id="L680" title="All 2 branches covered.">        return pcomp[j] ? pfc[j] / 2 + off : pfc[j] + off * 2;</span>
+    }
+
+    /// The character at cp (sets units), or -1 with next set to the next readable cp.
+    private int charAt(long cp) {
+<span class="fc" id="L685">        int j = floor(cps, cps.length, cp);</span>
+<span class="fc bfc" id="L686" title="All 2 branches covered.">        if (j &lt; 0) {</span>
+<span class="pc bpc" id="L687" title="1 of 2 branches missed.">            next = cps.length &gt; 0 ? cps[0] : Long.MAX_VALUE;</span>
+<span class="fc" id="L688">            return -1;</span>
+        }
+<span class="pc bpc" id="L690" title="1 of 2 branches missed.">        if (j &gt;= pfc.length) {</span>
+<span class="nc" id="L691">            next = Long.MAX_VALUE;</span>
+<span class="nc" id="L692">            return -1;</span>
+        }
+<span class="fc" id="L694">        long nx = cps[j + 1];</span>
+<span class="fc" id="L695">        long off = cp - cps[j];</span>
+<span class="fc" id="L696">        units = 1;</span>
+<span class="fc bfc" id="L697" title="All 2 branches covered.">        if (pcomp[j]) {</span>
+<span class="fc" id="L698">            long at = pfc[j] / 2 + off;</span>
+<span class="pc bpc" id="L699" title="1 of 2 branches missed.">            if (at &gt;= word.length) {</span>
+<span class="nc" id="L700">                next = nx;</span>
+<span class="nc" id="L701">                return -1;</span>
+            }
+<span class="fc" id="L703">            int b = word[(int) at] &amp; 0xff;</span>
+<span class="fc bfc" id="L704" title="All 4 branches covered.">            return b &gt;= 0x80 &amp;&amp; b &lt; 0xA0 ? CP1252.charAt(b - 0x80) : b;</span>
+        }
+<span class="fc" id="L706">        long at = pfc[j] + off * 2;</span>
+<span class="fc bfc" id="L707" title="All 2 branches covered.">        if (at + 2 &gt; word.length) {</span>
+<span class="fc" id="L708">            next = nx;</span>
+<span class="fc" id="L709">            return -1;</span>
+        }
+<span class="fc" id="L711">        int u = u16(word, at);</span>
+<span class="pc bpc" id="L712" title="2 of 8 branches missed.">        if (u &gt;= 0xD800 &amp;&amp; u &lt; 0xDC00 &amp;&amp; cp + 1 &lt; nx &amp;&amp; at + 4 &lt;= word.length) {</span>
+<span class="fc" id="L713">            int lo = u16(word, at + 2);</span>
+<span class="pc bpc" id="L714" title="2 of 4 branches missed.">            if (lo &gt;= 0xDC00 &amp;&amp; lo &lt; 0xE000) {</span>
+<span class="fc" id="L715">                units = 2;</span>
+<span class="fc" id="L716">                return 0x10000 + ((u - 0xD800) &lt;&lt; 10) + (lo - 0xDC00);</span>
+            }
+        }
+<span class="pc bpc" id="L719" title="3 of 8 branches missed.">        if (u &gt;= 0xD800 &amp;&amp; u &lt; 0xE000 || u == 0xFFFE || u == 0xFFFF) {</span>
+<span class="nc" id="L720">            return 0xFFFD;</span>
+        }
+<span class="fc" id="L722">        return u;</span>
+    }
+
+    private long[] binPns;
+
+    private long[] bins(int pair) {
+<span class="fc" id="L728">        binPns = new long[0];</span>
+<span class="fc" id="L729">        long[] p = pair(pair);</span>
+<span class="pc bpc" id="L730" title="3 of 8 branches missed.">        if (p == null || p[1] &lt; 4 || (p[1] - 4) % 8 != 0 || !in(table, p[0], p[1])) {</span>
+<span class="fc" id="L731">            return new long[0];</span>
+        }
+<span class="fc" id="L733">        int n = (int) ((p[1] - 4) / 8);</span>
+<span class="pc bpc" id="L734" title="1 of 2 branches missed.">        if (n &gt; MAX_BINS) {</span>
+<span class="nc" id="L735">            return new long[0];</span>
+        }
+<span class="fc" id="L737">        long[] fcs = new long[n + 1];</span>
+<span class="fc" id="L738">        binPns = new long[n];</span>
+<span class="fc bfc" id="L739" title="All 2 branches covered.">        for (int i = 0; i &lt;= n; i++) {</span>
+<span class="fc" id="L740">            fcs[i] = u32(table, p[0] + i * 4);</span>
+        }
+<span class="fc bfc" id="L742" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L743">            binPns[i] = u32(table, p[0] + (n + 1) * 4 + i * 4) &amp; 0x3FFFFF;</span>
+        }
+<span class="fc" id="L745">        return fcs;</span>
+    }
+
+    private int page(long[] fcs, long[] pns, long fc) {
+<span class="fc" id="L749">        int j = floor(fcs, fcs.length, fc);</span>
+<span class="fc bfc" id="L750" title="All 4 branches covered.">        if (j &lt; 0 || j &gt;= pns.length) {</span>
+<span class="fc" id="L751">            return -1;</span>
+        }
+<span class="fc" id="L753">        long at = pns[j] * 512;</span>
+<span class="fc bfc" id="L754" title="All 2 branches covered.">        return in(word, at, 512) ? (int) at : -1;</span>
+    }
+
+    /// The CHPX grpprl {offset, length} in the WordDocument stream for fc, or null.
+    private int[] chpx(long fc) {
+<span class="fc" id="L759">        int page = page(chpFcs, chpPns, fc);</span>
+<span class="fc bfc" id="L760" title="All 2 branches covered.">        if (page &lt; 0) {</span>
+<span class="fc" id="L761">            return null;</span>
+        }
+<span class="fc" id="L763">        int crun = Math.min(u8(word, page + 511), 0x65);</span>
+<span class="fc" id="L764">        int j = -1;</span>
+<span class="pc bpc" id="L765" title="1 of 2 branches missed.">        for (int k = crun - 1; k &gt;= 0; k--) {</span>
+<span class="fc bfc" id="L766" title="All 2 branches covered.">            if (u32(word, page + k * 4) &lt;= fc) {</span>
+<span class="fc" id="L767">                j = k;</span>
+<span class="fc" id="L768">                break;</span>
+            }
+        }
+<span class="pc bpc" id="L771" title="1 of 2 branches missed.">        if (j &lt; 0) {</span>
+<span class="nc" id="L772">            return null;</span>
+        }
+<span class="fc" id="L774">        int off = u8(word, page + (crun + 1) * 4 + j);</span>
+<span class="fc bfc" id="L775" title="All 2 branches covered.">        if (off == 0) {</span>
+<span class="fc" id="L776">            return null;</span>
+        }
+<span class="fc" id="L778">        int at = page + off * 2;</span>
+<span class="fc" id="L779">        int cb = Math.min(u8(word, at), Math.max(0, 511 - off * 2));</span>
+<span class="fc" id="L780">        return new int[] {at + 1, cb};</span>
+    }
+
+    /// Locates the PAPX for fc into papIstd/papAt/papLen.
+    private void papx(long fc) {
+<span class="fc" id="L785">        papIstd = 0;</span>
+<span class="fc" id="L786">        papAt = 0;</span>
+<span class="fc" id="L787">        papLen = 0;</span>
+<span class="fc" id="L788">        int page = page(papFcs, papPns, fc);</span>
+<span class="fc bfc" id="L789" title="All 2 branches covered.">        if (page &lt; 0) {</span>
+<span class="fc" id="L790">            return;</span>
+        }
+<span class="fc" id="L792">        int crun = u8(word, page + 511);</span>
+<span class="fc" id="L793">        crun = Math.min(crun, (511 - (crun + 1) * 4) / 13);</span>
+<span class="fc" id="L794">        int j = -1;</span>
+<span class="fc bfc" id="L795" title="All 2 branches covered.">        for (int k = crun - 1; k &gt;= 0; k--) {</span>
+<span class="fc bfc" id="L796" title="All 2 branches covered.">            if (u32(word, page + k * 4) &lt;= fc) {</span>
+<span class="fc" id="L797">                j = k;</span>
+<span class="fc" id="L798">                break;</span>
+            }
+        }
+<span class="fc bfc" id="L801" title="All 2 branches covered.">        if (j &lt; 0) {</span>
+<span class="fc" id="L802">            return;</span>
+        }
+<span class="fc" id="L804">        int off = u8(word, page + (crun + 1) * 4 + j * 13);</span>
+<span class="pc bpc" id="L805" title="1 of 2 branches missed.">        if (off == 0) {</span>
+<span class="nc" id="L806">            return;</span>
+        }
+<span class="fc" id="L808">        int at = page + off * 2;</span>
+<span class="fc" id="L809">        int cb = u8(word, at);</span>
+        int dataAt;
+        int len;
+<span class="fc bfc" id="L812" title="All 2 branches covered.">        if (cb != 0) {</span>
+<span class="fc" id="L813">            dataAt = at + 1;</span>
+<span class="fc" id="L814">            len = 2 * cb - 1;</span>
+        } else {
+<span class="fc" id="L816">            dataAt = at + 2;</span>
+<span class="fc" id="L817">            len = 2 * u8(word, at + 1);</span>
+        }
+<span class="fc" id="L819">        len = Math.min(len, page + 512 - dataAt);</span>
+<span class="fc bfc" id="L820" title="All 2 branches covered.">        if (len &lt; 2) {</span>
+<span class="fc" id="L821">            return;</span>
+        }
+<span class="fc" id="L823">        papIstd = u16(word, dataAt);</span>
+<span class="fc" id="L824">        papAt = dataAt + 2;</span>
+<span class="fc" id="L825">        papLen = len - 2;</span>
+<span class="fc" id="L826">    }</span>
+
+    // ---- properties ----
+
+<span class="fc" id="L830">    private static final String[] ICO = {null, &quot;000000&quot;, &quot;0000FF&quot;, &quot;00FFFF&quot;, &quot;00FF00&quot;, &quot;FF00FF&quot;, &quot;FF0000&quot;, &quot;FFFF00&quot;,</span>
+            &quot;FFFFFF&quot;, &quot;000080&quot;, &quot;008080&quot;, &quot;008000&quot;, &quot;800080&quot;, &quot;800000&quot;, &quot;808000&quot;, &quot;808080&quot;, &quot;C0C0C0&quot;};
+<span class="fc" id="L832">    private static final String[] HIGHLIGHT = {null, &quot;black&quot;, &quot;blue&quot;, &quot;cyan&quot;, &quot;green&quot;, &quot;magenta&quot;, &quot;red&quot;, &quot;yellow&quot;,</span>
+            &quot;white&quot;, &quot;darkBlue&quot;, &quot;darkCyan&quot;, &quot;darkGreen&quot;, &quot;darkMagenta&quot;, &quot;darkRed&quot;, &quot;darkYellow&quot;, &quot;darkGray&quot;,
+            &quot;lightGray&quot;};
+
+    private static Boolean toggle(byte[] b, int at, Boolean old) {
+<span class="fc" id="L837">        int v = u8(b, at);</span>
+<span class="pc bpc" id="L838" title="2 of 4 branches missed.">        return v == 0 ? Boolean.FALSE : v == 0x80 ? old : Boolean.TRUE;</span>
+    }
+
+    private static String hex(int r, int g, int b) {
+<span class="fc" id="L842">        String s = Integer.toHexString(0x1000000 | r &lt;&lt; 16 | g &lt;&lt; 8 | b);</span>
+<span class="fc" id="L843">        StringBuilder out = new StringBuilder(6);</span>
+<span class="fc bfc" id="L844" title="All 2 branches covered.">        for (int i = 1; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L845">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L846" title="1 of 4 branches missed.">            out.append(c &gt;= 'a' &amp;&amp; c &lt;= 'f' ? (char) (c - 'a' + 'A') : c);</span>
+        }
+<span class="fc" id="L848">        return out.toString();</span>
+    }
+
+    private void applyChr(Chr c, int op, byte[] b, int a) {
+<span class="pc bpc" id="L852" title="9 of 22 branches missed.">        switch (op) {</span>
+            case 0x0801:
+<span class="fc" id="L854">                c.ins = toggle(b, a, c.ins);</span>
+<span class="fc" id="L855">                break;</span>
+            case 0x0800:
+<span class="fc" id="L857">                c.del = toggle(b, a, c.del);</span>
+<span class="fc" id="L858">                break;</span>
+            case 0x4804:
+<span class="fc" id="L860">                c.insBy = u16(b, a);</span>
+<span class="fc" id="L861">                break;</span>
+            case 0x6805:
+<span class="fc" id="L863">                c.insAt = u32(b, a);</span>
+<span class="fc" id="L864">                break;</span>
+            case 0x4863:
+<span class="fc" id="L866">                c.delBy = u16(b, a);</span>
+<span class="fc" id="L867">                break;</span>
+            case 0x6864:
+<span class="nc" id="L869">                c.delAt = u32(b, a);</span>
+<span class="nc" id="L870">                break;</span>
+            case 0x0835:
+<span class="fc" id="L872">                c.b = toggle(b, a, c.b);</span>
+<span class="fc" id="L873">                break;</span>
+            case 0x0836:
+<span class="fc" id="L875">                c.i = toggle(b, a, c.i);</span>
+<span class="fc" id="L876">                break;</span>
+            case 0x0837:
+<span class="fc" id="L878">                c.strike = toggle(b, a, c.strike);</span>
+<span class="fc" id="L879">                break;</span>
+            case 0x083A:
+<span class="nc" id="L881">                c.smallCaps = toggle(b, a, c.smallCaps);</span>
+<span class="nc" id="L882">                break;</span>
+            case 0x083B:
+<span class="nc" id="L884">                c.caps = toggle(b, a, c.caps);</span>
+<span class="nc" id="L885">                break;</span>
+            case 0x083C:
+<span class="nc" id="L887">                c.vanish = toggle(b, a, c.vanish);</span>
+<span class="nc" id="L888">                break;</span>
+            case 0x2A3E: {
+<span class="fc" id="L890">                int k = u8(b, a);</span>
+<span class="fc" id="L891">                String[] kul = {&quot;none&quot;, &quot;single&quot;, &quot;words&quot;, &quot;double&quot;, &quot;dotted&quot;, null, &quot;thick&quot;, &quot;dash&quot;, null, &quot;dotDash&quot;,</span>
+                        &quot;dotDotDash&quot;, &quot;wave&quot;};
+<span class="pc bpc" id="L893" title="2 of 4 branches missed.">                c.u = k &lt; kul.length &amp;&amp; kul[k] != null ? kul[k] : &quot;single&quot;;</span>
+<span class="fc" id="L894">                break;</span>
+            }
+            case 0x2A42: {
+<span class="nc" id="L897">                int k = u8(b, a);</span>
+<span class="nc bnc" id="L898" title="All 6 branches missed.">                c.color = k &gt; 0 &amp;&amp; k &lt; ICO.length ? ICO[k] : k == 0 ? &quot;auto&quot; : c.color;</span>
+<span class="nc" id="L899">                break;</span>
+            }
+            case 0x6870:
+<span class="pc bpc" id="L902" title="1 of 2 branches missed.">                c.color = u8(b, a + 3) != 0 ? &quot;auto&quot; : hex(u8(b, a), u8(b, a + 1), u8(b, a + 2));</span>
+<span class="fc" id="L903">                break;</span>
+            case 0x4A43: {
+<span class="fc" id="L905">                int v = u16(b, a);</span>
+<span class="pc bpc" id="L906" title="2 of 4 branches missed.">                if (v &gt; 0 &amp;&amp; v &lt;= 3276) {</span>
+<span class="fc" id="L907">                    c.sz = v;</span>
+                }
+                break;
+            }
+            case 0x4845: {
+<span class="nc" id="L912">                int v = (byte) u8(b, a);</span>
+<span class="nc bnc" id="L913" title="All 4 branches missed.">                c.vert = v &gt; 0 ? &quot;superscript&quot; : v &lt; 0 ? &quot;subscript&quot; : null;</span>
+<span class="nc" id="L914">                break;</span>
+            }
+            case 0x2A48: {
+<span class="nc" id="L917">                int v = u8(b, a);</span>
+<span class="nc bnc" id="L918" title="All 4 branches missed.">                c.vert = v == 1 ? &quot;superscript&quot; : v == 2 ? &quot;subscript&quot; : null;</span>
+<span class="nc" id="L919">                break;</span>
+            }
+            case 0x4A4F: {
+<span class="fc" id="L922">                int v = u16(b, a);</span>
+<span class="pc bpc" id="L923" title="2 of 4 branches missed.">                if (v &lt; fonts.size() &amp;&amp; fonts.get(v).length() &gt; 0) {</span>
+<span class="fc" id="L924">                    c.font = esc(fonts.get(v));</span>
+                }
+                break;
+            }
+            case 0x2A0C: {
+<span class="nc" id="L929">                int k = u8(b, a);</span>
+<span class="nc bnc" id="L930" title="All 4 branches missed.">                c.highlight = k &gt; 0 &amp;&amp; k &lt; HIGHLIGHT.length ? HIGHLIGHT[k] : null;</span>
+<span class="nc" id="L931">                break;</span>
+            }
+            case 0x4A30: {
+<span class="nc" id="L934">                int v = u16(b, a);</span>
+<span class="nc bnc" id="L935" title="All 10 branches missed.">                if (v &lt; styleIds.length &amp;&amp; styleIds[v] != null &amp;&amp; v &lt; styles.size() &amp;&amp; styles.get(v).stk == 2</span>
+                        &amp;&amp; v != 10) {
+<span class="nc" id="L937">                    c.style = styleIds[v];</span>
+                }
+                break;
+            }
+            default:
+        }
+<span class="fc" id="L943">    }</span>
+
+    private void applyPara(PPr p, int op, byte[] b, int a, int n) {
+<span class="pc bpc" id="L946" title="13 of 24 branches missed.">        switch (op) {</span>
+            case 0x2461:
+            case 0x2403: {
+<span class="fc" id="L949">                int v = u8(b, a);</span>
+<span class="pc bpc" id="L950" title="7 of 8 branches missed.">                p.jc = v == 1 ? &quot;center&quot; : v == 2 ? &quot;right&quot; : v == 3 || v == 4 ? &quot;both&quot; : &quot;left&quot;;</span>
+<span class="fc" id="L951">                break;</span>
+            }
+            case 0x845E:
+            case 0x840F:
+<span class="fc" id="L955">                p.left = s16(b, a);</span>
+<span class="fc" id="L956">                break;</span>
+            case 0x845D:
+            case 0x840E:
+<span class="nc" id="L959">                p.right = s16(b, a);</span>
+<span class="nc" id="L960">                break;</span>
+            case 0x8460:
+            case 0x8411:
+<span class="fc" id="L963">                p.first = s16(b, a);</span>
+<span class="fc" id="L964">                break;</span>
+            case 0xA413:
+<span class="nc" id="L966">                p.before = u16(b, a);</span>
+<span class="nc" id="L967">                break;</span>
+            case 0xA414:
+<span class="nc" id="L969">                p.after = u16(b, a);</span>
+<span class="nc" id="L970">                break;</span>
+            case 0x6412: {
+<span class="nc" id="L972">                int dya = s16(b, a);</span>
+<span class="nc" id="L973">                int mult = s16(b, a + 2);</span>
+<span class="nc bnc" id="L974" title="All 2 branches missed.">                if (mult != 0) {</span>
+<span class="nc" id="L975">                    p.line = Math.max(1, Math.abs(dya));</span>
+<span class="nc" id="L976">                    p.lineRule = &quot;auto&quot;;</span>
+                } else {
+<span class="nc" id="L978">                    p.line = Math.max(1, Math.abs(dya));</span>
+<span class="nc bnc" id="L979" title="All 2 branches missed.">                    p.lineRule = dya &lt; 0 ? &quot;exact&quot; : &quot;atLeast&quot;;</span>
+                }
+<span class="nc" id="L981">                break;</span>
+            }
+            case 0x2405:
+<span class="nc bnc" id="L984" title="All 2 branches missed.">                p.keep = u8(b, a) != 0;</span>
+<span class="nc" id="L985">                break;</span>
+            case 0x2406:
+<span class="nc bnc" id="L987" title="All 2 branches missed.">                p.keepNext = u8(b, a) != 0;</span>
+<span class="nc" id="L988">                break;</span>
+            case 0x2407:
+<span class="nc bnc" id="L990" title="All 2 branches missed.">                p.pageBreak = u8(b, a) != 0;</span>
+<span class="nc" id="L991">                break;</span>
+            case 0x2640:
+<span class="nc" id="L993">                p.outline = u8(b, a);</span>
+<span class="nc" id="L994">                break;</span>
+            case 0x260A:
+<span class="fc" id="L996">                p.ilvl = u8(b, a);</span>
+<span class="fc" id="L997">                break;</span>
+            case 0x460B:
+<span class="fc" id="L999">                p.ilfo = s16(b, a);</span>
+<span class="fc" id="L1000">                break;</span>
+            case 0x2416:
+<span class="pc bpc" id="L1002" title="1 of 2 branches missed.">                p.inTable = u8(b, a) != 0;</span>
+<span class="fc" id="L1003">                break;</span>
+            case 0x2417:
+<span class="pc bpc" id="L1005" title="1 of 2 branches missed.">                p.ttp = u8(b, a) != 0;</span>
+<span class="fc" id="L1006">                break;</span>
+            case 0x244C:
+<span class="pc bpc" id="L1008" title="1 of 2 branches missed.">                p.innerTtp = u8(b, a) != 0;</span>
+<span class="fc" id="L1009">                break;</span>
+            case 0x6649:
+<span class="fc" id="L1011">                p.itap = (int) Math.min(64, Math.max(0, (int) u32(b, a)));</span>
+<span class="pc bpc" id="L1012" title="1 of 2 branches missed.">                if (p.itap &gt; 0) {</span>
+<span class="fc" id="L1013">                    p.inTable = true;</span>
+                }
+                break;
+            case 0xD608: {
+<span class="fc" id="L1017">                int count = Math.min(63, u8(b, a + 2));</span>
+<span class="pc bpc" id="L1018" title="2 of 4 branches missed.">                if (count &lt; 1 || n &lt; 3 + (count + 1) * 2) {</span>
+<span class="nc" id="L1019">                    break;</span>
+                }
+<span class="fc" id="L1021">                p.grid = new int[count];</span>
+<span class="fc bfc" id="L1022" title="All 2 branches covered.">                for (int k = 0; k &lt; count; k++) {</span>
+<span class="fc" id="L1023">                    p.grid[k] = Math.max(1, s16(b, a + 3 + (k + 1) * 2) - s16(b, a + 3 + k * 2));</span>
+                }
+<span class="fc" id="L1025">                int tc = a + 3 + (count + 1) * 2;</span>
+<span class="fc" id="L1026">                p.cellBorders = new String[count];</span>
+<span class="pc bpc" id="L1027" title="1 of 4 branches missed.">                for (int k = 0; k &lt; count &amp;&amp; tc + k * 20 + 20 &lt;= a + n; k++) {</span>
+<span class="fc" id="L1028">                    StringBuilder cb = new StringBuilder();</span>
+<span class="fc bfc" id="L1029" title="All 2 branches covered.">                    for (int e = 0; e &lt; 4; e++) {</span>
+<span class="fc" id="L1030">                        long brc = u32(b, tc + k * 20 + 4 + e * 4);</span>
+<span class="pc bpc" id="L1031" title="1 of 4 branches missed.">                        if (brc != 0 &amp;&amp; brc != 0xFFFFFFFFL) {</span>
+<span class="fc" id="L1032">                            p.borders = true;</span>
+                        }
+                        // TC80 rgbrc: top, left, bottom, right Brc80s (nil = 0xFFFFFFFF, none = 0).
+<span class="pc bpc" id="L1035" title="1 of 2 branches missed.">                        if (brc != 0xFFFFFFFFL) {</span>
+<span class="fc" id="L1036">                            cb.append(brc80(new String[] {&quot;top&quot;, &quot;left&quot;, &quot;bottom&quot;, &quot;right&quot;}[e], brc));</span>
+                        }
+                    }
+<span class="pc bpc" id="L1039" title="1 of 2 branches missed.">                    if (cb.length() &gt; 0) {</span>
+<span class="fc" id="L1040">                        p.cellBorders[k] = &quot;&lt;w:tcBorders&gt;&quot; + cb + &quot;&lt;/w:tcBorders&gt;&quot;;</span>
+                    }
+                }
+                // TC80 flags: fFirstMerged, fMerged, fVertMerge (0x20), fVertRestart (0x40)
+<span class="fc" id="L1044">                p.merge = new int[64];</span>
+<span class="pc bpc" id="L1045" title="1 of 4 branches missed.">                for (int k = 0; k &lt; count &amp;&amp; tc + k * 20 + 2 &lt;= a + n; k++) {</span>
+<span class="fc" id="L1046">                    int g = u16(b, tc + k * 20);</span>
+<span class="fc bfc" id="L1047" title="All 4 branches covered.">                    p.merge[k] = (g &amp; 3) | ((g &amp; 0x20) != 0 ? 4 : 0) | ((g &amp; 0x40) != 0 ? 8 : 0);</span>
+                }
+<span class="fc" id="L1049">                break;</span>
+            }
+            case 0xD609:
+                // sprmTDefTableShd80: one Shd80 per cell.
+<span class="nc bnc" id="L1053" title="All 4 branches missed.">                for (int k = 0; k &lt; 63 &amp;&amp; 1 + k * 2 + 2 &lt;= n; k++) {</span>
+<span class="nc" id="L1054">                    cellShd(p, k, shd80(u16(b, a + 1 + k * 2)));</span>
+                }
+<span class="nc" id="L1056">                break;</span>
+            case 0xD612:
+                // sprmTDefTableShd: one 10-byte Shd per cell.
+<span class="nc bnc" id="L1059" title="All 4 branches missed.">                for (int k = 0; k &lt; 63 &amp;&amp; 1 + k * 10 + 10 &lt;= n; k++) {</span>
+<span class="nc" id="L1060">                    cellShd(p, k, shd(b, a + 1 + k * 10));</span>
+                }
+<span class="nc" id="L1062">                break;</span>
+            case 0xD62D: {
+                // sprmTSetShd: cb, itcFirst, itcLim, Shd.
+<span class="nc bnc" id="L1065" title="All 2 branches missed.">                if (n &lt; 13) {</span>
+<span class="nc" id="L1066">                    break;</span>
+                }
+<span class="nc" id="L1068">                String fill = shd(b, a + 3);</span>
+<span class="nc bnc" id="L1069" title="All 2 branches missed.">                for (int k = u8(b, a + 1); k &lt; Math.min(63, u8(b, a + 2)); k++) {</span>
+<span class="nc" id="L1070">                    cellShd(p, k, fill);</span>
+                }
+<span class="nc" id="L1072">                break;</span>
+            }
+            case 0x5624: {
+<span class="nc bnc" id="L1075" title="All 2 branches missed.">                if (p.merge == null) {</span>
+<span class="nc" id="L1076">                    p.merge = new int[64];</span>
+                }
+<span class="nc" id="L1078">                int f = u8(b, a);</span>
+<span class="nc" id="L1079">                int l = Math.min(p.merge.length, u8(b, a + 1));</span>
+<span class="nc bnc" id="L1080" title="All 2 branches missed.">                for (int k = f; k &lt; l; k++) {</span>
+<span class="nc bnc" id="L1081" title="All 2 branches missed.">                    p.merge[k] = (p.merge[k] &amp; ~3) | (k == f ? 1 : 2);</span>
+                }
+<span class="nc" id="L1083">                break;</span>
+            }
+            case 0xD62B: {
+<span class="nc bnc" id="L1086" title="All 2 branches missed.">                if (p.merge == null) {</span>
+<span class="nc" id="L1087">                    p.merge = new int[64];</span>
+                }
+<span class="nc" id="L1089">                int k = u8(b, a + 1);</span>
+<span class="nc" id="L1090">                int v = u8(b, a + 2);</span>
+<span class="nc bnc" id="L1091" title="All 2 branches missed.">                if (k &lt; p.merge.length) {</span>
+<span class="nc bnc" id="L1092" title="All 4 branches missed.">                    p.merge[k] = (p.merge[k] &amp; 3) | (v == 1 ? 4 : v == 3 ? 12 : 0);</span>
+                }
+                break;
+            }
+            default:
+        }
+<span class="fc" id="L1098">    }</span>
+
+    private void applyPrm(int j, final Chr c, final PPr p) {
+<span class="pc bpc" id="L1101" title="1 of 2 branches missed.">        if (j &lt; 0) {</span>
+<span class="nc" id="L1102">            return;</span>
+        }
+<span class="fc" id="L1104">        int prm = pprm[j];</span>
+<span class="fc bfc" id="L1105" title="All 2 branches covered.">        if ((prm &amp; 1) == 0) {</span>
+<span class="fc" id="L1106">            int isprm = (prm &gt;&gt; 1) &amp; 0x7F;</span>
+<span class="fc" id="L1107">            int op = fromPrm0(isprm);</span>
+<span class="pc bpc" id="L1108" title="1 of 2 branches missed.">            if (op == 0) {</span>
+<span class="fc" id="L1109">                return;</span>
+            }
+<span class="nc" id="L1111">            byte[] v = {(byte) (prm &gt;&gt; 8), 0};</span>
+<span class="nc bnc" id="L1112" title="All 4 branches missed.">            if (c != null &amp;&amp; (op &gt;&gt; 10 &amp; 7) == 2) {</span>
+<span class="nc" id="L1113">                applyChr(c, op, v, 0);</span>
+            }
+<span class="nc bnc" id="L1115" title="All 4 branches missed.">            if (p != null &amp;&amp; (op &gt;&gt; 10 &amp; 7) == 1) {</span>
+<span class="nc" id="L1116">                applyPara(p, op, v, 0, 1);</span>
+            }
+<span class="nc" id="L1118">        } else {</span>
+<span class="fc" id="L1119">            int idx = prm &gt;&gt; 1;</span>
+<span class="pc bpc" id="L1120" title="1 of 2 branches missed.">            if (idx &gt;= prc.size()) {</span>
+<span class="fc" id="L1121">                return;</span>
+            }
+<span class="nc" id="L1123">            byte[] g = prc.get(idx);</span>
+<span class="nc" id="L1124">            sprms(g, 0, g.length, new Prl() {</span>
+                @Override
+                void op(int op, byte[] b, int a, int n) {
+<span class="nc bnc" id="L1127" title="All 4 branches missed.">                    if (c != null &amp;&amp; (op &gt;&gt; 10 &amp; 7) == 2) {</span>
+<span class="nc" id="L1128">                        applyChr(c, op, b, a);</span>
+                    }
+<span class="nc bnc" id="L1130" title="All 4 branches missed.">                    if (p != null &amp;&amp; (op &gt;&gt; 10 &amp; 7) == 1) {</span>
+<span class="nc" id="L1131">                        applyPara(p, op, b, a, n);</span>
+                    }
+<span class="nc" id="L1133">                }</span>
+            });
+        }
+<span class="nc" id="L1136">    }</span>
+
+    private static void cellShd(PPr p, int k, String fill) {
+<span class="nc bnc" id="L1139" title="All 2 branches missed.">        if (fill == null) {</span>
+<span class="nc" id="L1140">            return;</span>
+        }
+<span class="nc bnc" id="L1142" title="All 2 branches missed.">        if (p.cellShd == null) {</span>
+<span class="nc" id="L1143">            p.cellShd = new String[63];</span>
+        }
+<span class="nc" id="L1145">        p.cellShd[k] = &quot;&lt;w:shd w:val=\&quot;clear\&quot; w:color=\&quot;auto\&quot; w:fill=\&quot;&quot; + fill + &quot;\&quot;/&gt;&quot;;</span>
+<span class="nc" id="L1146">    }</span>
+
+    /// A Shd80's fill (icoFore for solid, else icoBack); null when none.
+    private static String shd80(int v) {
+<span class="nc" id="L1150">        int fore = v &amp; 0x1F;</span>
+<span class="nc" id="L1151">        int back = v &gt;&gt; 5 &amp; 0x1F;</span>
+<span class="nc" id="L1152">        int ipat = v &gt;&gt; 10;</span>
+<span class="nc bnc" id="L1153" title="All 6 branches missed.">        if (ipat == 0 || (fore == 0x1F &amp;&amp; back == 0x1F)) {</span>
+<span class="nc" id="L1154">            return null;</span>
+        }
+<span class="nc bnc" id="L1156" title="All 2 branches missed.">        int k = ipat == 1 ? fore : back;</span>
+<span class="nc bnc" id="L1157" title="All 4 branches missed.">        return k &gt; 0 &amp;&amp; k &lt; ICO.length ? ICO[k] : null;</span>
+    }
+
+    /// A 10-byte Shd's fill (cvFore for solid, else cvBack); null when none.
+    private static String shd(byte[] b, int at) {
+<span class="nc" id="L1162">        int ipat = u16(b, at + 8);</span>
+<span class="nc bnc" id="L1163" title="All 4 branches missed.">        if (ipat == 0 || ipat == 0xFFFF) {</span>
+<span class="nc" id="L1164">            return null;</span>
+        }
+<span class="nc bnc" id="L1166" title="All 2 branches missed.">        int cv = ipat == 1 ? at : at + 4;</span>
+<span class="nc bnc" id="L1167" title="All 2 branches missed.">        if (u8(b, cv + 3) == 0xFF) {</span>
+<span class="nc" id="L1168">            return null;</span>
+        }
+<span class="nc" id="L1170">        return hex(u8(b, cv), u8(b, cv + 1), u8(b, cv + 2));</span>
+    }
+
+    /// One Brc80 as a tcBorders side: width in eighths of a point, brcType, ico colour.
+    private static String brc80(String side, long brc) {
+<span class="fc" id="L1175">        int w = (int) (brc &amp; 255);</span>
+<span class="fc" id="L1176">        int type = (int) (brc &gt;&gt; 8 &amp; 255);</span>
+<span class="fc" id="L1177">        int ico = (int) (brc &gt;&gt; 16 &amp; 255);</span>
+<span class="pc bpc" id="L1178" title="1 of 4 branches missed.">        if (type == 0 || w == 0) {</span>
+<span class="fc" id="L1179">            return &quot;&lt;w:&quot; + side + &quot; w:val=\&quot;nil\&quot;/&gt;&quot;;</span>
+        }
+<span class="nc bnc" id="L1181" title="All 10 branches missed.">        String val = type == 3            ? &quot;double&quot;</span>
+                : type == 6               ? &quot;dotted&quot;
+                : type == 7 || type == 22 ? &quot;dashed&quot;
+                : type == 5               ? &quot;thick&quot;
+                                          : &quot;single&quot;;
+<span class="nc bnc" id="L1186" title="All 4 branches missed.">        String color = ico &gt; 0 &amp;&amp; ico &lt; ICO.length ? ICO[ico] : &quot;auto&quot;;</span>
+<span class="nc" id="L1187">        return &quot;&lt;w:&quot; + side + &quot; w:val=\&quot;&quot; + val + &quot;\&quot; w:sz=\&quot;&quot; + Math.max(2, Math.min(96, w))</span>
+                + &quot;\&quot; w:space=\&quot;0\&quot; w:color=\&quot;&quot; + color + &quot;\&quot;/&gt;&quot;;
+    }
+
+    private static int fromPrm0(int isprm) {
+<span class="pc bpc" id="L1192" title="13 of 14 branches missed.">        switch (isprm) {</span>
+            case 0x05:
+<span class="nc" id="L1194">                return 0x2461;</span>
+            case 0x07:
+<span class="nc" id="L1196">                return 0x2405;</span>
+            case 0x08:
+<span class="nc" id="L1198">                return 0x2406;</span>
+            case 0x09:
+<span class="nc" id="L1200">                return 0x2407;</span>
+            case 0x4D:
+<span class="nc" id="L1202">                return 0x2A0C;</span>
+            case 0x55:
+<span class="nc" id="L1204">                return 0x0835;</span>
+            case 0x56:
+<span class="nc" id="L1206">                return 0x0836;</span>
+            case 0x57:
+<span class="nc" id="L1208">                return 0x0837;</span>
+            case 0x5A:
+<span class="nc" id="L1210">                return 0x083A;</span>
+            case 0x5B:
+<span class="nc" id="L1212">                return 0x083B;</span>
+            case 0x5C:
+<span class="nc" id="L1214">                return 0x083C;</span>
+            case 0x5E:
+<span class="nc" id="L1216">                return 0x2A3E;</span>
+            case 0x62:
+<span class="nc" id="L1218">                return 0x2A42;</span>
+            default:
+<span class="fc" id="L1220">                return 0;</span>
+        }
+    }
+
+    private String rpr(long cp) {
+<span class="fc" id="L1225">        int j = piece(cp);</span>
+<span class="fc bfc" id="L1226" title="All 2 branches covered.">        if (j != cachePiece) {</span>
+<span class="fc" id="L1227">            rprCache.clear();</span>
+<span class="fc" id="L1228">            cachePiece = j;</span>
+        }
+<span class="fc" id="L1230">        int[] r = chpx(fcOf(cp));</span>
+<span class="fc bfc" id="L1231" title="All 2 branches covered.">        long key = r == null ? -1 : (long) r[0] &lt;&lt; 8 | r[1];</span>
+<span class="fc" id="L1232">        String s = rprCache.get(key);</span>
+<span class="fc bfc" id="L1233" title="All 2 branches covered.">        if (s != null) {</span>
+<span class="fc" id="L1234">            return s;</span>
+        }
+<span class="fc" id="L1236">        final Chr c = new Chr();</span>
+<span class="fc bfc" id="L1237" title="All 2 branches covered.">        if (r != null) {</span>
+<span class="fc" id="L1238">            sprms(word, r[0], r[1], new Prl() {</span>
+                @Override
+                void op(int op, byte[] b, int a, int n) {
+<span class="fc" id="L1241">                    applyChr(c, op, b, a);</span>
+<span class="fc" id="L1242">                }</span>
+            });
+        }
+<span class="fc" id="L1245">        applyPrm(j, c, null);</span>
+<span class="fc" id="L1246">        s = revision(c) + c.xml();</span>
+<span class="fc" id="L1247">        rprCache.put(key, s);</span>
+<span class="fc" id="L1248">        return s;</span>
+    }
+
+    /// The paragraph mark's tracked insertion/deletion as an empty w:ins/w:del, or null.
+    private String markRevision(long cp) {
+<span class="fc" id="L1253">        int[] r = chpx(fcOf(cp));</span>
+<span class="fc" id="L1254">        final Chr c = new Chr();</span>
+<span class="fc bfc" id="L1255" title="All 2 branches covered.">        if (r != null) {</span>
+<span class="fc" id="L1256">            sprms(word, r[0], r[1], new Prl() {</span>
+                @Override
+                void op(int op, byte[] b, int a, int n) {
+<span class="fc" id="L1259">                    applyChr(c, op, b, a);</span>
+<span class="fc" id="L1260">                }</span>
+            });
+        }
+<span class="fc" id="L1263">        applyPrm(piece(cp), c, null);</span>
+<span class="fc" id="L1264">        String w = revision(c);</span>
+<span class="fc bfc" id="L1265" title="All 2 branches covered.">        if (w.length() == 0) {</span>
+<span class="fc" id="L1266">            return null;</span>
+        }
+<span class="fc" id="L1268">        return w.substring(0, 6) + &quot; w:id=\&quot;&quot; + ++revIds + &quot;\&quot;&quot; + w.substring(6, w.length() - 2) + &quot;/&gt;&quot;;</span>
+    }
+
+    // ---- fonts and styles ----
+
+    private void parseFonts() {
+<span class="fc" id="L1274">        long[] p = pair(15);</span>
+<span class="pc bpc" id="L1275" title="1 of 4 branches missed.">        if (p == null || !in(table, p[0], p[1])) {</span>
+<span class="fc" id="L1276">            return;</span>
+        }
+<span class="fc" id="L1278">        int base = (int) p[0];</span>
+<span class="fc" id="L1279">        int end = (int) (p[0] + p[1]);</span>
+<span class="fc" id="L1280">        int first = u16(table, base);</span>
+        int count;
+        int extra;
+        int at;
+<span class="pc bpc" id="L1284" title="1 of 2 branches missed.">        boolean ext = first == 0xFFFF;</span>
+<span class="pc bpc" id="L1285" title="1 of 2 branches missed.">        if (ext) {</span>
+<span class="nc" id="L1286">            count = u16(table, base + 2);</span>
+<span class="nc" id="L1287">            extra = u16(table, base + 4);</span>
+<span class="nc" id="L1288">            at = base + 6;</span>
+        } else {
+<span class="fc" id="L1290">            count = first;</span>
+<span class="fc" id="L1291">            extra = u16(table, base + 2);</span>
+<span class="fc" id="L1292">            at = base + 4;</span>
+        }
+<span class="fc bfc" id="L1294" title="All 4 branches covered.">        for (int i = 0; i &lt; Math.min(count, 1024) &amp;&amp; at &lt; end; i++) {</span>
+<span class="pc bpc" id="L1295" title="1 of 2 branches missed.">            int cb = ext ? u16(table, at) * 2 : u8(table, at);</span>
+<span class="pc bpc" id="L1296" title="1 of 2 branches missed.">            int start = at + (ext ? 2 : 1);</span>
+<span class="fc" id="L1297">            int stop = Math.min(start + cb, end);</span>
+<span class="fc" id="L1298">            StringBuilder name = new StringBuilder();</span>
+<span class="pc bpc" id="L1299" title="1 of 4 branches missed.">            for (int k = start + 39; k + 1 &lt; stop &amp;&amp; name.length() &lt; 64; k += 2) {</span>
+<span class="fc" id="L1300">                int u = u16(table, k);</span>
+<span class="fc bfc" id="L1301" title="All 2 branches covered.">                if (u == 0) {</span>
+<span class="fc" id="L1302">                    break;</span>
+                }
+<span class="fc bfc" id="L1304" title="All 4 branches covered.">                name.append(u &gt;= 0xD800 &amp;&amp; u &lt; 0xE000 ? '\uFFFD' : (char) u);</span>
+            }
+<span class="fc" id="L1306">            fonts.add(name.toString());</span>
+<span class="fc" id="L1307">            at = start + cb + extra;</span>
+        }
+<span class="fc" id="L1309">    }</span>
+
+    private void parseStyles() {
+<span class="fc" id="L1312">        long[] p = pair(1);</span>
+<span class="pc bpc" id="L1313" title="2 of 6 branches missed.">        if (p == null || !in(table, p[0], p[1]) || p[1] &lt; 4) {</span>
+<span class="fc" id="L1314">            styleIds = new String[0];</span>
+<span class="fc" id="L1315">            return;</span>
+        }
+<span class="fc" id="L1317">        int base = (int) p[0];</span>
+<span class="fc" id="L1318">        int end = (int) (p[0] + p[1]);</span>
+<span class="fc" id="L1319">        int cbStshi = u16(table, base);</span>
+<span class="fc" id="L1320">        int cstd = Math.min(u16(table, base + 2), MAX_STYLES);</span>
+<span class="pc bpc" id="L1321" title="1 of 2 branches missed.">        int cbBase = u16(table, base + 4) == 0x12 ? 18 : 10;</span>
+<span class="fc" id="L1322">        int at = base + 2 + cbStshi;</span>
+<span class="fc bfc" id="L1323" title="All 4 branches covered.">        for (int i = 0; i &lt; cstd &amp;&amp; at + 2 &lt;= end; i++) {</span>
+<span class="fc" id="L1324">            int cb = u16(table, at);</span>
+<span class="fc" id="L1325">            int std = at;</span>
+<span class="fc" id="L1326">            at = Math.min(end, at + 2 + cb);</span>
+<span class="fc" id="L1327">            Style st = new Style();</span>
+<span class="fc" id="L1328">            styles.add(st);</span>
+<span class="pc bpc" id="L1329" title="1 of 2 branches missed.">            if (cb &lt; cbBase) {</span>
+<span class="nc" id="L1330">                continue;</span>
+            }
+<span class="fc" id="L1332">            int stdEnd = at;</span>
+<span class="fc" id="L1333">            st.stk = Math.max(1, u8(table, std + 2 + 2) &amp; 0x0F);</span>
+<span class="fc" id="L1334">            st.base = u16(table, std + 2 + 2) &gt;&gt; 4;</span>
+<span class="fc" id="L1335">            int cupx = u16(table, std + 2 + 4) &amp; 0x0F;</span>
+<span class="fc" id="L1336">            int k = std + 2 + cbBase;</span>
+<span class="fc" id="L1337">            int cch = Math.min(256, u16(table, k));</span>
+<span class="fc" id="L1338">            StringBuilder name = new StringBuilder();</span>
+<span class="fc bfc" id="L1339" title="All 4 branches covered.">            for (int c = 0; c &lt; cch &amp;&amp; k + 2 + c * 2 + 1 &lt; stdEnd; c++) {</span>
+<span class="fc" id="L1340">                int u = u16(table, k + 2 + c * 2);</span>
+<span class="pc bpc" id="L1341" title="1 of 4 branches missed.">                name.append(u &gt;= 0xD800 &amp;&amp; u &lt; 0xE000 ? '\uFFFD' : (char) u);</span>
+            }
+<span class="fc" id="L1343">            st.name = name.toString();</span>
+<span class="fc" id="L1344">            k += 2 + cch * 2 + 2;</span>
+<span class="fc" id="L1345">            ArrayList&lt;byte[]&gt; upx = new ArrayList&lt;byte[]&gt;();</span>
+<span class="fc bfc" id="L1346" title="All 4 branches covered.">            for (int u = 0; u &lt; Math.min(cupx, 3) &amp;&amp; k + 2 &lt;= stdEnd; u++) {</span>
+<span class="fc" id="L1347">                int len = u16(table, k);</span>
+<span class="fc" id="L1348">                upx.add(copy(table, k + 2, Math.min(len, Math.max(0, stdEnd - k - 2))));</span>
+<span class="fc" id="L1349">                k += 2 + len + (len &amp; 1);</span>
+            }
+<span class="fc bfc" id="L1351" title="All 2 branches covered.">            if (st.stk == 1) {</span>
+<span class="pc bpc" id="L1352" title="2 of 4 branches missed.">                if (!upx.isEmpty() &amp;&amp; upx.get(0).length &gt;= 2) {</span>
+<span class="fc" id="L1353">                    st.papx = copy(upx.get(0), 2, upx.get(0).length - 2);</span>
+                }
+<span class="fc bfc" id="L1355" title="All 2 branches covered.">                if (upx.size() &gt; 1) {</span>
+<span class="fc" id="L1356">                    st.chpx = upx.get(1);</span>
+                }
+<span class="pc bpc" id="L1358" title="3 of 4 branches missed.">            } else if (st.stk == 2 &amp;&amp; !upx.isEmpty()) {</span>
+<span class="nc" id="L1359">                st.chpx = upx.get(0);</span>
+            }
+        }
+<span class="fc" id="L1362">        styleIds = new String[styles.size()];</span>
+<span class="fc" id="L1363">        HashSet&lt;String&gt; used = new HashSet&lt;String&gt;();</span>
+<span class="fc bfc" id="L1364" title="All 2 branches covered.">        for (int i = 0; i &lt; styles.size(); i++) {</span>
+<span class="fc" id="L1365">            Style st = styles.get(i);</span>
+<span class="pc bpc" id="L1366" title="1 of 6 branches missed.">            if (st.name.length() == 0 || (st.stk != 1 &amp;&amp; st.stk != 2)) {</span>
+<span class="fc" id="L1367">                continue;</span>
+            }
+<span class="fc" id="L1369">            String id = styleId(st.name);</span>
+<span class="pc bpc" id="L1370" title="1 of 2 branches missed.">            if (id.length() == 0) {</span>
+<span class="nc" id="L1371">                id = &quot;Style&quot; + i;</span>
+            }
+<span class="pc bpc" id="L1373" title="1 of 2 branches missed.">            if (!used.add(id)) {</span>
+<span class="nc" id="L1374">                id = id + i;</span>
+<span class="nc" id="L1375">                used.add(id);</span>
+            }
+<span class="fc" id="L1377">            styleIds[i] = id;</span>
+        }
+<span class="fc" id="L1379">    }</span>
+
+    static String styleId(String name) {
+<span class="fc" id="L1382">        StringBuilder s = new StringBuilder();</span>
+<span class="fc" id="L1383">        boolean up = true;</span>
+<span class="fc bfc" id="L1384" title="All 2 branches covered.">        for (int i = 0; i &lt; name.length(); i++) {</span>
+<span class="fc" id="L1385">            char c = name.charAt(i);</span>
+<span class="pc bpc" id="L1386" title="1 of 2 branches missed.">            if (c == ',') {</span>
+<span class="nc" id="L1387">                break;</span>
+            }
+<span class="pc bpc" id="L1389" title="1 of 12 branches missed.">            if ((c &gt;= 'a' &amp;&amp; c &lt;= 'z') || (c &gt;= 'A' &amp;&amp; c &lt;= 'Z') || (c &gt;= '0' &amp;&amp; c &lt;= '9')) {</span>
+<span class="fc bfc" id="L1390" title="All 2 branches covered.">                s.append(up ? Character.toUpperCase(c) : c);</span>
+<span class="fc" id="L1391">                up = false;</span>
+            } else {
+<span class="fc" id="L1393">                up = true;</span>
+            }
+        }
+<span class="fc" id="L1396">        return s.toString();</span>
+    }
+
+    private String stylesXml() {
+<span class="pc bpc" id="L1400" title="1 of 4 branches missed.">        String font = fonts.isEmpty() || fonts.get(0).length() == 0 ? &quot;Times New Roman&quot; : esc(fonts.get(0));</span>
+<span class="fc" id="L1401">        StringBuilder s =</span>
+                new StringBuilder(
+<span class="fc" id="L1403">                        xmlDecl() + &quot;&lt;w:styles&quot; + NS + &quot;&gt;&lt;w:docDefaults&gt;&lt;w:rPrDefault&gt;&lt;w:rPr&gt;&lt;w:rFonts w:ascii=\&quot;&quot;)</span>
+<span class="fc" id="L1404">                        .append(font)</span>
+<span class="fc" id="L1405">                        .append(&quot;\&quot; w:hAnsi=\&quot;&quot;)</span>
+<span class="fc" id="L1406">                        .append(font)</span>
+<span class="fc" id="L1407">                        .append(&quot;\&quot;/&gt;&lt;w:sz w:val=\&quot;20\&quot;/&gt;&lt;/w:rPr&gt;&lt;/w:rPrDefault&gt;&lt;w:pPrDefault/&gt;&lt;/w:docDefaults&gt;&quot;);</span>
+<span class="fc bfc" id="L1408" title="All 2 branches covered.">        for (int i = 0; i &lt; styles.size(); i++) {</span>
+<span class="fc bfc" id="L1409" title="All 2 branches covered.">            if (styleIds[i] == null) {</span>
+<span class="fc" id="L1410">                continue;</span>
+            }
+<span class="fc" id="L1412">            Style st = styles.get(i);</span>
+<span class="pc bpc" id="L1413" title="1 of 2 branches missed.">            String type = st.stk == 1 ? &quot;paragraph&quot; : &quot;character&quot;;</span>
+<span class="fc" id="L1414">            s.append(&quot;&lt;w:style w:type=\&quot;&quot;).append(type).append(&quot;\&quot; w:styleId=\&quot;&quot;).append(styleIds[i]).append('&quot;');</span>
+<span class="pc bpc" id="L1415" title="1 of 4 branches missed.">            if (i == 0 || i == 10) {</span>
+<span class="fc" id="L1416">                s.append(&quot; w:default=\&quot;1\&quot;&quot;);</span>
+            }
+<span class="fc" id="L1418">            s.append(&quot;&gt;&lt;w:name w:val=\&quot;&quot;).append(esc(st.name)).append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="pc bpc" id="L1419" title="2 of 6 branches missed.">            if (st.base &lt; styles.size() &amp;&amp; st.base != i &amp;&amp; styleIds[st.base] != null</span>
+<span class="pc bpc" id="L1420" title="1 of 2 branches missed.">                    &amp;&amp; styles.get(st.base).stk == st.stk) {</span>
+<span class="fc" id="L1421">                s.append(&quot;&lt;w:basedOn w:val=\&quot;&quot;).append(styleIds[st.base]).append(&quot;\&quot;/&gt;&quot;);</span>
+            }
+<span class="pc bpc" id="L1423" title="1 of 2 branches missed.">            if (st.stk == 1) {</span>
+<span class="fc" id="L1424">                final PPr p = new PPr();</span>
+<span class="fc" id="L1425">                sprms(st.papx, 0, st.papx.length, new Prl() {</span>
+                    @Override
+                    void op(int op, byte[] b, int a, int n) {
+<span class="fc" id="L1428">                        applyPara(p, op, b, a, n);</span>
+<span class="fc" id="L1429">                    }</span>
+                });
+<span class="fc" id="L1431">                String x = p.xml(lfoCount);</span>
+<span class="fc bfc" id="L1432" title="All 2 branches covered.">                if (x.length() &gt; 0) {</span>
+<span class="fc" id="L1433">                    s.append(&quot;&lt;w:pPr&gt;&quot;).append(x).append(&quot;&lt;/w:pPr&gt;&quot;);</span>
+                }
+            }
+<span class="fc" id="L1436">            final Chr c = new Chr();</span>
+<span class="fc" id="L1437">            sprms(st.chpx, 0, st.chpx.length, new Prl() {</span>
+                @Override
+                void op(int op, byte[] b, int a, int n) {
+<span class="fc" id="L1440">                    applyChr(c, op, b, a);</span>
+<span class="fc" id="L1441">                }</span>
+            });
+<span class="fc" id="L1443">            c.style = null;</span>
+<span class="fc" id="L1444">            s.append(c.xml()).append(&quot;&lt;/w:style&gt;&quot;);</span>
+        }
+<span class="fc" id="L1446">        return s.append(&quot;&lt;/w:styles&gt;&quot;).toString();</span>
+    }
+
+    // ---- lists ----
+
+    private static final class Lvl {
+        long start;
+        int nfc;
+        int jc;
+        int follow;
+        int len;
+        byte[] papx;
+        byte[] chpx;
+        int[] xst;
+    }
+
+    private Lvl lvl(int at) {
+<span class="pc bpc" id="L1463" title="1 of 2 branches missed.">        if (!in(table, at, 28)) {</span>
+<span class="nc" id="L1464">            return null;</span>
+        }
+<span class="fc" id="L1466">        Lvl l = new Lvl();</span>
+<span class="fc" id="L1467">        l.start = Math.min(u32(table, at), 0x7FFF);</span>
+<span class="fc" id="L1468">        l.nfc = u8(table, at + 4);</span>
+<span class="fc" id="L1469">        l.jc = u8(table, at + 5) &amp; 3;</span>
+<span class="fc" id="L1470">        l.follow = u8(table, at + 15);</span>
+<span class="fc" id="L1471">        int cbChpx = u8(table, at + 24);</span>
+<span class="fc" id="L1472">        int cbPapx = u8(table, at + 25);</span>
+<span class="fc" id="L1473">        int k = at + 28;</span>
+<span class="fc" id="L1474">        l.papx = copy(table, k, cbPapx);</span>
+<span class="fc" id="L1475">        k += cbPapx;</span>
+<span class="fc" id="L1476">        l.chpx = copy(table, k, cbChpx);</span>
+<span class="fc" id="L1477">        k += cbChpx;</span>
+<span class="fc" id="L1478">        int cch = Math.min(64, u16(table, k));</span>
+<span class="pc bpc" id="L1479" title="1 of 2 branches missed.">        if (!in(table, k + 2, cch * 2L)) {</span>
+<span class="nc" id="L1480">            return null;</span>
+        }
+<span class="fc" id="L1482">        l.xst = new int[cch];</span>
+<span class="fc bfc" id="L1483" title="All 2 branches covered.">        for (int i = 0; i &lt; cch; i++) {</span>
+<span class="fc" id="L1484">            l.xst[i] = u16(table, k + 2 + i * 2);</span>
+        }
+<span class="fc" id="L1486">        l.len = 28 + cbPapx + cbChpx + 2 + cch * 2;</span>
+<span class="fc" id="L1487">        return l;</span>
+    }
+
+    private static String numFmt(int nfc) {
+<span class="pc bpc" id="L1491" title="10 of 12 branches missed.">        switch (nfc) {</span>
+            case 0:
+<span class="fc" id="L1493">                return &quot;decimal&quot;;</span>
+            case 1:
+<span class="nc" id="L1495">                return &quot;upperRoman&quot;;</span>
+            case 2:
+<span class="nc" id="L1497">                return &quot;lowerRoman&quot;;</span>
+            case 3:
+<span class="nc" id="L1499">                return &quot;upperLetter&quot;;</span>
+            case 4:
+<span class="nc" id="L1501">                return &quot;lowerLetter&quot;;</span>
+            case 5:
+<span class="nc" id="L1503">                return &quot;ordinal&quot;;</span>
+            case 6:
+<span class="nc" id="L1505">                return &quot;cardinalText&quot;;</span>
+            case 7:
+<span class="nc" id="L1507">                return &quot;ordinalText&quot;;</span>
+            case 22:
+<span class="nc" id="L1509">                return &quot;decimalZero&quot;;</span>
+            case 23:
+<span class="fc" id="L1511">                return &quot;bullet&quot;;</span>
+            case 255:
+<span class="nc" id="L1513">                return &quot;none&quot;;</span>
+            default:
+<span class="nc" id="L1515">                return &quot;decimal&quot;;</span>
+        }
+    }
+
+    private static char bullet(int c) {
+<span class="pc bpc" id="L1520" title="4 of 5 branches missed.">        switch (c &amp; 0x0FFF) {</span>
+            case 0xB7:
+<span class="fc" id="L1522">                return '\u2022';</span>
+            case 0xA7:
+<span class="nc" id="L1524">                return '\u25AA';</span>
+            case 0x6F:
+<span class="nc" id="L1526">                return '\u25CB';</span>
+            case 0x77:
+            case 0x78:
+<span class="nc" id="L1529">                return '\u25CF';</span>
+            default:
+<span class="nc bnc" id="L1531" title="All 8 branches missed.">                return c &gt;= 0xF000 || c &lt; 0x20 || (c &gt;= 0xD800 &amp;&amp; c &lt; 0xE000) ? '\u2022' : (char) c;</span>
+        }
+    }
+
+    private String lvlXml(Lvl l, int ilvl) {
+<span class="fc" id="L1536">        StringBuilder s = new StringBuilder(&quot;&lt;w:lvl w:ilvl=\&quot;&quot;)</span>
+<span class="fc" id="L1537">                                  .append(ilvl)</span>
+<span class="fc" id="L1538">                                  .append(&quot;\&quot;&gt;&lt;w:start w:val=\&quot;&quot;)</span>
+<span class="fc" id="L1539">                                  .append(l.start)</span>
+<span class="fc" id="L1540">                                  .append(&quot;\&quot;/&gt;&lt;w:numFmt w:val=\&quot;&quot;)</span>
+<span class="fc" id="L1541">                                  .append(numFmt(l.nfc))</span>
+<span class="pc bpc" id="L1542" title="2 of 4 branches missed.">                                  .append(&quot;\&quot;/&gt;&lt;w:suff w:val=\&quot;&quot;)</span>
+<span class="fc" id="L1543">                                  .append(l.follow == 1           ? &quot;space&quot;</span>
+                                                  : l.follow == 2 ? &quot;nothing&quot;
+                                                                  : &quot;tab&quot;)
+<span class="fc" id="L1546">                                  .append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L1547">        StringBuilder text = new StringBuilder();</span>
+<span class="fc bfc" id="L1548" title="All 2 branches covered.">        boolean bulleted = l.nfc == 23;</span>
+<span class="fc bfc" id="L1549" title="All 2 branches covered.">        for (int c : l.xst) {</span>
+<span class="pc bpc" id="L1550" title="1 of 4 branches missed.">            if (c &lt; 9 &amp;&amp; !bulleted) {</span>
+<span class="fc" id="L1551">                text.append('%').append(c + 1);</span>
+            } else {
+<span class="pc bpc" id="L1553" title="4 of 8 branches missed.">                text.append(bulleted ? bullet(c) : c &lt; 0x20 || (c &gt;= 0xD800 &amp;&amp; c &lt; 0xE000) ? '\uFFFD' : (char) c);</span>
+            }
+        }
+<span class="fc" id="L1556">        s.append(&quot;&lt;w:lvlText w:val=\&quot;&quot;)</span>
+<span class="fc" id="L1557">                .append(esc(text.toString()))</span>
+<span class="pc bpc" id="L1558" title="1 of 4 branches missed.">                .append(&quot;\&quot;/&gt;&lt;w:lvlJc w:val=\&quot;&quot;)</span>
+<span class="fc" id="L1559">                .append(l.jc == 1           ? &quot;center&quot;</span>
+                                : l.jc == 2 ? &quot;right&quot;
+                                            : &quot;left&quot;)
+<span class="fc" id="L1562">                .append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L1563">        final PPr p = new PPr();</span>
+<span class="fc" id="L1564">        sprms(l.papx, 0, l.papx.length, new Prl() {</span>
+            @Override
+            void op(int op, byte[] b, int a, int n) {
+<span class="fc" id="L1567">                applyPara(p, op, b, a, n);</span>
+<span class="fc" id="L1568">            }</span>
+        });
+<span class="pc bpc" id="L1570" title="1 of 4 branches missed.">        if (p.left != null || p.first != null) {</span>
+<span class="fc" id="L1571">            s.append(&quot;&lt;w:pPr&gt;&lt;w:ind&quot;);</span>
+<span class="pc bpc" id="L1572" title="1 of 2 branches missed.">            if (p.left != null) {</span>
+<span class="fc" id="L1573">                s.append(&quot; w:left=\&quot;&quot;).append(p.left).append('&quot;');</span>
+            }
+<span class="fc bfc" id="L1575" title="All 2 branches covered.">            if (p.first != null) {</span>
+<span class="pc bpc" id="L1576" title="1 of 2 branches missed.">                s.append(p.first &lt; 0 ? &quot; w:hanging=\&quot;&quot; : &quot; w:firstLine=\&quot;&quot;).append(Math.abs(p.first)).append('&quot;');</span>
+            }
+<span class="fc" id="L1578">            s.append(&quot;/&gt;&lt;/w:pPr&gt;&quot;);</span>
+        }
+<span class="fc" id="L1580">        final Chr c = new Chr();</span>
+<span class="fc" id="L1581">        sprms(l.chpx, 0, l.chpx.length, new Prl() {</span>
+            @Override
+            void op(int op, byte[] b, int a, int n) {
+<span class="nc" id="L1584">                applyChr(c, op, b, a);</span>
+<span class="nc" id="L1585">            }</span>
+        });
+<span class="fc bfc" id="L1587" title="All 2 branches covered.">        if (bulleted) {</span>
+<span class="fc" id="L1588">            c.font = null;</span>
+        }
+<span class="fc" id="L1590">        c.style = null;</span>
+<span class="fc" id="L1591">        return s.append(c.xml()).append(&quot;&lt;/w:lvl&gt;&quot;).toString();</span>
+    }
+
+    private String numbering() {
+<span class="fc" id="L1595">        long[] p = pair(73);</span>
+<span class="fc bfc" id="L1596" title="All 2 branches covered.">        if (p == null) {</span>
+<span class="fc" id="L1597">            return null;</span>
+        }
+<span class="fc" id="L1599">        int at = (int) Math.min(p[0], Integer.MAX_VALUE);</span>
+<span class="fc" id="L1600">        int count = u16(table, at);</span>
+<span class="pc bpc" id="L1601" title="2 of 6 branches missed.">        if (count == 0 || count &gt; MAX_LISTS || !in(table, at, 2 + count * 28L)) {</span>
+<span class="fc" id="L1602">            return null;</span>
+        }
+<span class="fc" id="L1604">        long[] lsids = new long[count];</span>
+<span class="fc" id="L1605">        StringBuilder abstracts = new StringBuilder();</span>
+<span class="fc" id="L1606">        int off = at + 2 + count * 28;</span>
+<span class="fc" id="L1607">        ArrayList&lt;List&lt;Lvl&gt;&gt; levels = new ArrayList&lt;List&lt;Lvl&gt;&gt;();</span>
+<span class="fc bfc" id="L1608" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L1609">            int f = at + 2 + i * 28;</span>
+<span class="fc" id="L1610">            lsids[i] = u32(table, f);</span>
+<span class="pc bpc" id="L1611" title="1 of 2 branches missed.">            boolean simple = (u8(table, f + 26) &amp; 1) != 0;</span>
+<span class="fc" id="L1612">            ArrayList&lt;Lvl&gt; ls = new ArrayList&lt;Lvl&gt;();</span>
+<span class="pc bpc" id="L1613" title="1 of 4 branches missed.">            for (int k = 0; k &lt; (simple ? 1 : 9); k++) {</span>
+<span class="fc" id="L1614">                Lvl l = lvl(off);</span>
+<span class="pc bpc" id="L1615" title="1 of 2 branches missed.">                if (l == null) {</span>
+<span class="nc" id="L1616">                    break;</span>
+                }
+<span class="fc" id="L1618">                ls.add(l);</span>
+<span class="fc" id="L1619">                off += l.len;</span>
+            }
+<span class="fc" id="L1621">            levels.add(ls);</span>
+        }
+<span class="fc bfc" id="L1623" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L1624">            abstracts.append(&quot;&lt;w:abstractNum w:abstractNumId=\&quot;&quot;).append(i).append(&quot;\&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L1625" title="All 2 branches covered.">            for (int k = 0; k &lt; levels.get(i).size(); k++) {</span>
+<span class="fc" id="L1626">                abstracts.append(lvlXml(levels.get(i).get(k), k));</span>
+            }
+<span class="fc" id="L1628">            abstracts.append(&quot;&lt;/w:abstractNum&gt;&quot;);</span>
+        }
+<span class="fc" id="L1630">        StringBuilder nums = new StringBuilder();</span>
+<span class="fc" id="L1631">        long[] q = pair(74);</span>
+<span class="pc bpc" id="L1632" title="1 of 2 branches missed.">        if (q != null) {</span>
+<span class="fc" id="L1633">            int lat = (int) Math.min(q[0], Integer.MAX_VALUE);</span>
+<span class="fc" id="L1634">            int mac = (int) Math.min(u32(table, lat), MAX_LISTS);</span>
+<span class="pc bpc" id="L1635" title="1 of 2 branches missed.">            if (!in(table, lat, 4 + mac * 16L)) {</span>
+<span class="nc" id="L1636">                mac = 0;</span>
+            }
+<span class="fc" id="L1638">            int dat = lat + 4 + mac * 16;</span>
+<span class="fc" id="L1639">            int abstractIds = count;</span>
+<span class="fc bfc" id="L1640" title="All 2 branches covered.">            for (int i = 0; i &lt; mac; i++) {</span>
+<span class="fc" id="L1641">                int f = lat + 4 + i * 16;</span>
+<span class="fc" id="L1642">                int clfolvl = u8(table, f + 12);</span>
+<span class="fc" id="L1643">                int def = -1;</span>
+<span class="fc" id="L1644">                long lsid = u32(table, f);</span>
+<span class="fc bfc" id="L1645" title="All 4 branches covered.">                for (int k = 0; k &lt; count &amp;&amp; def &lt; 0; k++) {</span>
+<span class="fc bfc" id="L1646" title="All 2 branches covered.">                    if (lsids[k] == lsid) {</span>
+<span class="fc" id="L1647">                        def = k;</span>
+                    }
+                }
+<span class="fc" id="L1650">                StringBuilder overrides = new StringBuilder();</span>
+<span class="fc" id="L1651">                Lvl[] formatted = new Lvl[9];</span>
+<span class="fc bfc" id="L1652" title="All 2 branches covered.">                if (clfolvl &gt; 0) {</span>
+<span class="fc" id="L1653">                    dat += 4;</span>
+<span class="pc bpc" id="L1654" title="1 of 2 branches missed.">                    for (int k = 0; k &lt; clfolvl; k++) {</span>
+<span class="pc bpc" id="L1655" title="1 of 2 branches missed.">                        if (!in(table, dat, 8)) {</span>
+<span class="fc" id="L1656">                            break;</span>
+                        }
+<span class="nc" id="L1658">                        long start = Math.min(u32(table, dat), 0x7FFF);</span>
+<span class="nc" id="L1659">                        int flags = u8(table, dat + 4);</span>
+<span class="nc" id="L1660">                        int ilvl = flags &amp; 0x0F;</span>
+<span class="nc" id="L1661">                        dat += 8;</span>
+<span class="nc bnc" id="L1662" title="All 2 branches missed.">                        if ((flags &amp; 0x20) != 0) {</span>
+<span class="nc" id="L1663">                            Lvl l = lvl(dat);</span>
+<span class="nc bnc" id="L1664" title="All 2 branches missed.">                            if (l == null) {</span>
+<span class="nc" id="L1665">                                break;</span>
+                            }
+<span class="nc" id="L1667">                            dat += l.len;</span>
+<span class="nc bnc" id="L1668" title="All 2 branches missed.">                            if (ilvl &lt; 9) {</span>
+<span class="nc" id="L1669">                                formatted[ilvl] = l;</span>
+                            }
+                        }
+<span class="nc bnc" id="L1672" title="All 4 branches missed.">                        if ((flags &amp; 0x10) != 0 &amp;&amp; ilvl &lt; 9) {</span>
+<span class="nc" id="L1673">                            overrides.append(&quot;&lt;w:lvlOverride w:ilvl=\&quot;&quot;)</span>
+<span class="nc" id="L1674">                                    .append(ilvl)</span>
+<span class="nc" id="L1675">                                    .append(&quot;\&quot;&gt;&lt;w:startOverride w:val=\&quot;&quot;)</span>
+<span class="nc" id="L1676">                                    .append(start)</span>
+<span class="nc" id="L1677">                                    .append(&quot;\&quot;/&gt;&lt;/w:lvlOverride&gt;&quot;);</span>
+                        }
+                    }
+                } else {
+<span class="fc" id="L1681">                    dat += 4;</span>
+                }
+<span class="fc bfc" id="L1683" title="All 2 branches covered.">                if (def &lt; 0) {</span>
+<span class="fc" id="L1684">                    def = 0;</span>
+                }
+<span class="fc" id="L1686">                int abstractId = def;</span>
+<span class="fc" id="L1687">                boolean anyFormat = false;</span>
+<span class="fc bfc" id="L1688" title="All 2 branches covered.">                for (Lvl l : formatted) {</span>
+<span class="pc bpc" id="L1689" title="1 of 2 branches missed.">                    anyFormat |= l != null;</span>
+                }
+<span class="pc bpc" id="L1691" title="1 of 2 branches missed.">                if (anyFormat) {</span>
+<span class="nc" id="L1692">                    abstractId = abstractIds++;</span>
+<span class="nc" id="L1693">                    abstracts.append(&quot;&lt;w:abstractNum w:abstractNumId=\&quot;&quot;).append(abstractId).append(&quot;\&quot;&gt;&quot;);</span>
+<span class="nc bnc" id="L1694" title="All 2 branches missed.">                    for (int k = 0; k &lt; levels.get(def).size(); k++) {</span>
+<span class="nc bnc" id="L1695" title="All 2 branches missed.">                        abstracts.append(lvlXml(formatted[k] != null ? formatted[k] : levels.get(def).get(k), k));</span>
+                    }
+<span class="nc" id="L1697">                    abstracts.append(&quot;&lt;/w:abstractNum&gt;&quot;);</span>
+                }
+<span class="fc" id="L1699">                nums.append(&quot;&lt;w:num w:numId=\&quot;&quot;)</span>
+<span class="fc" id="L1700">                        .append(i + 1)</span>
+<span class="fc" id="L1701">                        .append(&quot;\&quot;&gt;&lt;w:abstractNumId w:val=\&quot;&quot;)</span>
+<span class="fc" id="L1702">                        .append(abstractId)</span>
+<span class="fc" id="L1703">                        .append(&quot;\&quot;/&gt;&quot;)</span>
+<span class="fc" id="L1704">                        .append(overrides)</span>
+<span class="fc" id="L1705">                        .append(&quot;&lt;/w:num&gt;&quot;);</span>
+<span class="fc" id="L1706">                lfoCount = i + 1;</span>
+            }
+        }
+<span class="pc bpc" id="L1709" title="1 of 2 branches missed.">        if (lfoCount == 0) {</span>
+<span class="nc" id="L1710">            return null;</span>
+        }
+<span class="fc" id="L1712">        return xmlDecl() + &quot;&lt;w:numbering&quot; + NS + &quot;&gt;&quot; + abstracts + nums + &quot;&lt;/w:numbering&gt;&quot;;</span>
+    }
+
+    // ---- PLCs, notes and sections ----
+
+    /// The CPs of a PLC with data elements of the given size.
+    private List&lt;long[]&gt; plc(int pair, int size) {
+<span class="fc" id="L1719">        ArrayList&lt;long[]&gt; out = new ArrayList&lt;long[]&gt;();</span>
+<span class="fc" id="L1720">        long[] p = pair(pair);</span>
+<span class="pc bpc" id="L1721" title="1 of 6 branches missed.">        if (p == null || p[1] &lt; 4 || !in(table, p[0], p[1])) {</span>
+<span class="fc" id="L1722">            return out;</span>
+        }
+<span class="fc" id="L1724">        long n = (p[1] - size) / (4 + size);</span>
+<span class="fc bfc" id="L1725" title="All 2 branches covered.">        for (int i = 0; i &lt;= Math.min(n, MAX_SECTIONS * 6 + 12L + MAX_NOTES); i++) {</span>
+<span class="fc bfc" id="L1726" title="All 2 branches covered.">            if (p[0] + i * 4L + 4 &gt; p[0] + p[1]) {</span>
+<span class="fc" id="L1727">                break;</span>
+            }
+<span class="fc" id="L1729">            out.add(new long[] {u32(table, p[0] + i * 4L)});</span>
+        }
+<span class="fc" id="L1731">        return out;</span>
+    }
+
+    private String notes(int refPair, int txtPair, long base, long len, String kind, Map&lt;Long, Integer&gt; refs)
+            throws IOException {
+<span class="fc" id="L1736">        List&lt;long[]&gt; cp = plc(refPair, 2);</span>
+<span class="fc" id="L1737">        List&lt;long[]&gt; txt = plc(txtPair, 0);</span>
+<span class="fc bfc" id="L1738" title="All 4 branches covered.">        if (txt.size() &lt; 2 || cp.isEmpty()) {</span>
+<span class="fc" id="L1739">            return null;</span>
+        }
+<span class="fc" id="L1741">        StringBuilder s = new StringBuilder(xmlDecl() + &quot;&lt;w:&quot; + kind + &quot;s&quot; + NS + &quot;&gt;&quot;);</span>
+<span class="fc" id="L1742">        s.append(&quot;&lt;w:&quot;)</span>
+<span class="fc" id="L1743">                .append(kind)</span>
+<span class="fc" id="L1744">                .append(&quot; w:type=\&quot;separator\&quot; w:id=\&quot;-1\&quot;&gt;&lt;w:p&gt;&lt;w:r&gt;&lt;w:separator/&gt;&lt;/w:r&gt;&lt;/w:p&gt;&lt;/w:&quot;)</span>
+<span class="fc" id="L1745">                .append(kind)</span>
+<span class="fc" id="L1746">                .append('&gt;');</span>
+<span class="fc" id="L1747">        s.append(&quot;&lt;w:&quot;)</span>
+<span class="fc" id="L1748">                .append(kind)</span>
+<span class="fc" id="L1749">                .append(&quot; w:type=\&quot;continuationSeparator\&quot; &quot;</span>
+                        + &quot;w:id=\&quot;0\&quot;&gt;&lt;w:p&gt;&lt;w:r&gt;&lt;w:continuationSeparator/&gt;&lt;/w:r&gt;&lt;/w:p&gt;&lt;/w:&quot;)
+<span class="fc" id="L1751">                .append(kind)</span>
+<span class="fc" id="L1752">                .append('&gt;');</span>
+<span class="fc" id="L1753">        int id = 0;</span>
+<span class="fc" id="L1754">        long n = (pair(refPair)[1] - 4) / 6;</span>
+<span class="pc bpc" id="L1755" title="1 of 4 branches missed.">        for (int i = 0; i &lt; Math.min(n, MAX_NOTES) &amp;&amp; i + 1 &lt; txt.size(); i++) {</span>
+<span class="fc" id="L1756">            long a = Math.min(txt.get(i)[0], len);</span>
+<span class="fc" id="L1757">            long b = Math.min(txt.get(i + 1)[0], len);</span>
+<span class="pc bpc" id="L1758" title="1 of 2 branches missed.">            if (b &lt;= a) {</span>
+<span class="nc" id="L1759">                continue;</span>
+            }
+<span class="fc" id="L1761">            String body = blocks(walk(base + a, base + b, kind));</span>
+<span class="fc bfc" id="L1762" title="All 2 branches covered.">            if (body.length() == 0) {</span>
+<span class="fc" id="L1763">                continue;</span>
+            }
+<span class="fc" id="L1765">            refs.put(cp.get(i)[0], ++id);</span>
+<span class="fc" id="L1766">            s.append(&quot;&lt;w:&quot;)</span>
+<span class="fc" id="L1767">                    .append(kind)</span>
+<span class="fc" id="L1768">                    .append(&quot; w:id=\&quot;&quot;)</span>
+<span class="fc" id="L1769">                    .append(id)</span>
+<span class="fc" id="L1770">                    .append(&quot;\&quot;&gt;&quot;)</span>
+<span class="fc" id="L1771">                    .append(body)</span>
+<span class="fc" id="L1772">                    .append(&quot;&lt;/w:&quot;)</span>
+<span class="fc" id="L1773">                    .append(kind)</span>
+<span class="fc" id="L1774">                    .append('&gt;');</span>
+        }
+<span class="fc bfc" id="L1776" title="All 2 branches covered.">        return id == 0 ? null : s.append(&quot;&lt;/w:&quot;).append(kind).append(&quot;s&gt;&quot;).toString();</span>
+    }
+
+    /// Sections as {endCp, bkc, titlePg, cols, pgnStart, orient, hdr, ftr, w, h, left, right, top, bottom, gutter}.
+    private List&lt;long[]&gt; sections() {
+<span class="fc" id="L1781">        ArrayList&lt;long[]&gt; out = new ArrayList&lt;long[]&gt;();</span>
+<span class="fc" id="L1782">        long[] p = pair(6);</span>
+<span class="pc bpc" id="L1783" title="3 of 8 branches missed.">        if (p != null &amp;&amp; p[1] &gt;= 4 &amp;&amp; (p[1] - 4) % 16 == 0 &amp;&amp; in(table, p[0], p[1])) {</span>
+<span class="fc" id="L1784">            int n = (int) Math.min((p[1] - 4) / 16, MAX_SECTIONS);</span>
+<span class="fc" id="L1785">            long total = (p[1] - 4) / 16;</span>
+<span class="fc bfc" id="L1786" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L1787">                final long[] s = {u32(table, p[0] + (i + 1) * 4L), 2, 0, 1, -1, 0, 720, 720, 12240, 15840, 1800, 1800,</span>
+                        1440, 1440, 0};
+<span class="fc" id="L1789">                long fcSepx = u32(table, p[0] + (total + 1) * 4 + i * 12L + 2);</span>
+<span class="pc bpc" id="L1790" title="1 of 4 branches missed.">                if (fcSepx != 0xFFFFFFFFL &amp;&amp; in(word, fcSepx, 2)) {</span>
+<span class="fc" id="L1791">                    int cb = u16(word, fcSepx);</span>
+<span class="fc bfc" id="L1792" title="All 2 branches covered.">                    if (in(word, fcSepx + 2, cb)) {</span>
+<span class="fc" id="L1793">                        sprms(word, (int) fcSepx + 2, cb, new Prl() {</span>
+                            @Override
+                            void op(int op, byte[] b, int a, int len) {
+<span class="fc" id="L1796">                                section(s, op, b, a);</span>
+<span class="fc" id="L1797">                            }</span>
+                        });
+                    }
+                }
+<span class="fc" id="L1801">                out.add(s);</span>
+            }
+        }
+<span class="fc bfc" id="L1804" title="All 2 branches covered.">        if (out.isEmpty()) {</span>
+<span class="fc" id="L1805">            out.add(new long[] {ccpText, 2, 0, 1, -1, 0, 720, 720, 12240, 15840, 1800, 1800, 1440, 1440, 0});</span>
+        }
+<span class="fc" id="L1807">        return out;</span>
+    }
+
+    private static void section(long[] s, int op, byte[] b, int a) {
+<span class="pc bpc" id="L1811" title="12 of 15 branches missed.">        switch (op) {</span>
+            case 0x3009:
+<span class="fc" id="L1813">                s[1] = u8(b, a);</span>
+<span class="fc" id="L1814">                break;</span>
+            case 0x300A:
+<span class="nc" id="L1816">                s[2] = u8(b, a);</span>
+<span class="nc" id="L1817">                break;</span>
+            case 0x500B:
+<span class="nc" id="L1819">                s[3] = Math.min(44, Math.max(1, s16(b, a) + 1));</span>
+<span class="nc" id="L1820">                break;</span>
+            case 0x300C:
+<span class="nc" id="L1822">                s[4] = Math.max(0, s16(b, a));</span>
+<span class="nc" id="L1823">                break;</span>
+            case 0x301D:
+<span class="nc" id="L1825">                s[5] = u8(b, a);</span>
+<span class="nc" id="L1826">                break;</span>
+            case 0xB017:
+<span class="nc" id="L1828">                s[6] = clampTw(u16(b, a));</span>
+<span class="nc" id="L1829">                break;</span>
+            case 0xB018:
+<span class="nc" id="L1831">                s[7] = clampTw(u16(b, a));</span>
+<span class="nc" id="L1832">                break;</span>
+            case 0xB01F:
+<span class="nc" id="L1834">                s[8] = Math.max(144, clampTw(u16(b, a)));</span>
+<span class="nc" id="L1835">                break;</span>
+            case 0xB020:
+<span class="nc" id="L1837">                s[9] = Math.max(144, clampTw(u16(b, a)));</span>
+<span class="nc" id="L1838">                break;</span>
+            case 0xB021:
+<span class="fc" id="L1840">                s[10] = clampTw(u16(b, a));</span>
+<span class="fc" id="L1841">                break;</span>
+            case 0xB022:
+<span class="nc" id="L1843">                s[11] = clampTw(u16(b, a));</span>
+<span class="nc" id="L1844">                break;</span>
+            case 0x9023:
+<span class="nc" id="L1846">                s[12] = s16(b, a);</span>
+<span class="nc" id="L1847">                break;</span>
+            case 0x9024:
+<span class="nc" id="L1849">                s[13] = s16(b, a);</span>
+<span class="nc" id="L1850">                break;</span>
+            case 0xB025:
+<span class="nc" id="L1852">                s[14] = clampTw(u16(b, a));</span>
+<span class="nc" id="L1853">                break;</span>
+            default:
+        }
+<span class="fc" id="L1856">    }</span>
+
+    private static long clampTw(int v) {
+<span class="fc" id="L1859">        return Math.max(0, Math.min(31680, v));</span>
+    }
+
+    private static String sectPr(long[] s) {
+<span class="fc" id="L1863">        StringBuilder x = new StringBuilder(&quot;&lt;w:sectPr&gt;&quot;);</span>
+<span class="fc" id="L1864">        int bkc = (int) s[1];</span>
+<span class="pc bpc" id="L1865" title="4 of 8 branches missed.">        x.append(&quot;&lt;w:type w:val=\&quot;&quot;)</span>
+<span class="fc" id="L1866">                .append(bkc == 0           ? &quot;continuous&quot;</span>
+                                : bkc == 1 ? &quot;nextColumn&quot;
+                                : bkc == 3 ? &quot;evenPage&quot;
+                                : bkc == 4 ? &quot;oddPage&quot;
+                                           : &quot;nextPage&quot;)
+<span class="fc" id="L1871">                .append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="pc bpc" id="L1872" title="3 of 6 branches missed.">        boolean landscape = s[5] == 2 || (s[5] == 0 &amp;&amp; s[8] &gt; s[9]);</span>
+<span class="fc" id="L1873">        x.append(&quot;&lt;w:pgSz w:w=\&quot;&quot;).append(s[8]).append(&quot;\&quot; w:h=\&quot;&quot;).append(s[9]).append('&quot;');</span>
+<span class="pc bpc" id="L1874" title="1 of 2 branches missed.">        if (landscape) {</span>
+<span class="nc" id="L1875">            x.append(&quot; w:orient=\&quot;landscape\&quot;&quot;);</span>
+        }
+<span class="fc" id="L1877">        x.append(&quot;/&gt;&lt;w:pgMar w:top=\&quot;&quot;)</span>
+<span class="fc" id="L1878">                .append(s[12])</span>
+<span class="fc" id="L1879">                .append(&quot;\&quot; w:right=\&quot;&quot;)</span>
+<span class="fc" id="L1880">                .append(s[11])</span>
+<span class="fc" id="L1881">                .append(&quot;\&quot; w:bottom=\&quot;&quot;)</span>
+<span class="fc" id="L1882">                .append(s[13])</span>
+<span class="fc" id="L1883">                .append(&quot;\&quot; w:left=\&quot;&quot;)</span>
+<span class="fc" id="L1884">                .append(s[10])</span>
+<span class="fc" id="L1885">                .append(&quot;\&quot; w:header=\&quot;&quot;)</span>
+<span class="fc" id="L1886">                .append(s[6])</span>
+<span class="fc" id="L1887">                .append(&quot;\&quot; w:footer=\&quot;&quot;)</span>
+<span class="fc" id="L1888">                .append(s[7])</span>
+<span class="fc" id="L1889">                .append(&quot;\&quot; w:gutter=\&quot;&quot;)</span>
+<span class="fc" id="L1890">                .append(s[14])</span>
+<span class="fc" id="L1891">                .append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="pc bpc" id="L1892" title="1 of 2 branches missed.">        if (s[4] &gt;= 0) {</span>
+<span class="nc" id="L1893">            x.append(&quot;&lt;w:pgNumType w:start=\&quot;&quot;).append(s[4]).append(&quot;\&quot;/&gt;&quot;);</span>
+        }
+<span class="pc bpc" id="L1895" title="1 of 2 branches missed.">        if (s[3] &gt; 1) {</span>
+<span class="nc" id="L1896">            x.append(&quot;&lt;w:cols w:num=\&quot;&quot;).append(s[3]).append(&quot;\&quot;/&gt;&quot;);</span>
+        }
+<span class="pc bpc" id="L1898" title="1 of 2 branches missed.">        if (s[2] != 0) {</span>
+<span class="nc" id="L1899">            x.append(&quot;&lt;w:titlePg/&gt;&quot;);</span>
+        }
+<span class="fc" id="L1901">        return x.append(&quot;&lt;/w:sectPr&gt;&quot;).toString();</span>
+    }
+
+    // ---- text walk ----
+
+    private static final class Ended {
+        final Para para;
+        final long end;
+
+<span class="fc" id="L1910">        Ended(Para para, long end) {</span>
+<span class="fc" id="L1911">            this.para = para;</span>
+<span class="fc" id="L1912">            this.end = end;</span>
+<span class="fc" id="L1913">        }</span>
+    }
+
+    /// Builds runs for one paragraph, merging equal formatting.
+    private final class Runs {
+        final StringBuilder out; //NOPMD AvoidStringBufferField - a single-use writer owns its output
+<span class="fc" id="L1919">        String rPr = &quot;&quot;;</span>
+        boolean instr;
+<span class="fc" id="L1921">        final StringBuilder text = new StringBuilder(); //NOPMD AvoidStringBufferField - a single-use writer owns its output</span>
+
+<span class="fc" id="L1923">        Runs(StringBuilder out) {</span>
+<span class="fc" id="L1924">            this.out = out;</span>
+<span class="fc" id="L1925">        }</span>
+
+        void text(int c, String props, boolean instruction) {
+<span class="pc bpc" id="L1928" title="1 of 6 branches missed.">            if (text.length() &gt; 0 &amp;&amp; (!props.equals(rPr) || instruction != instr)) {</span>
+<span class="fc" id="L1929">                flush();</span>
+            }
+<span class="fc" id="L1931">            rPr = props;</span>
+<span class="fc" id="L1932">            instr = instruction;</span>
+<span class="pc bpc" id="L1933" title="1 of 2 branches missed.">            if (c == '&amp;') {</span>
+<span class="nc" id="L1934">                text.append(&quot;&amp;amp;&quot;);</span>
+<span class="pc bpc" id="L1935" title="1 of 2 branches missed.">            } else if (c == '&lt;') {</span>
+<span class="nc" id="L1936">                text.append(&quot;&amp;lt;&quot;);</span>
+<span class="pc bpc" id="L1937" title="1 of 2 branches missed.">            } else if (c == '&gt;') {</span>
+<span class="nc" id="L1938">                text.append(&quot;&amp;gt;&quot;);</span>
+<span class="fc bfc" id="L1939" title="All 2 branches covered.">            } else if (c &gt;= 0x10000) {</span>
+<span class="fc" id="L1940">                text.append((char) (0xD800 + ((c - 0x10000) &gt;&gt; 10))).append((char) (0xDC00 + ((c - 0x10000) &amp; 0x3FF)));</span>
+            } else {
+<span class="fc" id="L1942">                text.append((char) c);</span>
+            }
+<span class="fc" id="L1944">        }</span>
+
+        void element(String props, String inner) {
+<span class="fc" id="L1947">            flush();</span>
+<span class="fc" id="L1948">            int cut = props.indexOf(1);</span>
+<span class="pc bpc" id="L1949" title="1 of 2 branches missed.">            if (cut &gt;= 0) {</span>
+<span class="nc" id="L1950">                open(props.substring(0, cut));</span>
+            }
+<span class="pc bpc" id="L1952" title="1 of 2 branches missed.">            out.append(&quot;&lt;w:r&gt;&quot;).append(cut &lt; 0 ? props : props.substring(cut + 1)).append(inner).append(&quot;&lt;/w:r&gt;&quot;);</span>
+<span class="pc bpc" id="L1953" title="1 of 2 branches missed.">            if (cut &gt;= 0) {</span>
+<span class="nc bnc" id="L1954" title="All 2 branches missed.">                out.append(props.startsWith(&quot;&lt;w:del&quot;) ? &quot;&lt;/w:del&gt;&quot; : &quot;&lt;/w:ins&gt;&quot;);</span>
+            }
+<span class="fc" id="L1956">        }</span>
+
+        /// Opens a revision wrapper (the props before the char 1 marker), giving it a unique id.
+        private void open(String wrap) {
+<span class="fc" id="L1960">            out.append(wrap.substring(0, 6)).append(&quot; w:id=\&quot;&quot;).append(++revIds).append('&quot;').append(wrap.substring(6));</span>
+<span class="fc" id="L1961">        }</span>
+
+        void flush() {
+<span class="fc bfc" id="L1964" title="All 2 branches covered.">            if (text.length() == 0) {</span>
+<span class="fc" id="L1965">                return;</span>
+            }
+<span class="fc" id="L1967">            int cut = rPr.indexOf(1);</span>
+<span class="fc bfc" id="L1968" title="All 4 branches covered.">            boolean del = cut &gt;= 0 &amp;&amp; rPr.startsWith(&quot;&lt;w:del&quot;);</span>
+<span class="pc bpc" id="L1969" title="3 of 6 branches missed.">            String tag = instr ? (del ? &quot;w:delInstrText&quot; : &quot;w:instrText&quot;) : del ? &quot;w:delText&quot; : &quot;w:t&quot;;</span>
+<span class="fc bfc" id="L1970" title="All 2 branches covered.">            if (cut &gt;= 0) {</span>
+<span class="fc" id="L1971">                open(rPr.substring(0, cut));</span>
+            }
+<span class="fc bfc" id="L1973" title="All 2 branches covered.">            out.append(&quot;&lt;w:r&gt;&quot;)</span>
+<span class="fc" id="L1974">                    .append(cut &lt; 0 ? rPr : rPr.substring(cut + 1))</span>
+<span class="fc" id="L1975">                    .append('&lt;')</span>
+<span class="fc" id="L1976">                    .append(tag)</span>
+<span class="fc" id="L1977">                    .append(&quot; xml:space=\&quot;preserve\&quot;&gt;&quot;)</span>
+<span class="fc" id="L1978">                    .append(text)</span>
+<span class="fc" id="L1979">                    .append(&quot;&lt;/&quot;)</span>
+<span class="fc" id="L1980">                    .append(tag)</span>
+<span class="fc" id="L1981">                    .append(&quot;&gt;&lt;/w:r&gt;&quot;);</span>
+<span class="fc bfc" id="L1982" title="All 2 branches covered.">            if (cut &gt;= 0) {</span>
+<span class="fc bfc" id="L1983" title="All 2 branches covered.">                out.append(del ? &quot;&lt;/w:del&gt;&quot; : &quot;&lt;/w:ins&gt;&quot;);</span>
+            }
+<span class="fc" id="L1985">            text.setLength(0);</span>
+<span class="fc" id="L1986">        }</span>
+    }
+
+    private List&lt;Para&gt; walk(long a, long b, String noteKind) throws IOException {
+<span class="fc" id="L1990">        ArrayList&lt;Para&gt; out = new ArrayList&lt;Para&gt;();</span>
+<span class="fc bfc" id="L1991" title="All 2 branches covered.">        for (Ended e : walkEnded(a, b, noteKind)) {</span>
+<span class="fc" id="L1992">            out.add(e.para);</span>
+<span class="fc" id="L1993">        }</span>
+<span class="fc" id="L1994">        return out;</span>
+    }
+
+    private List&lt;Ended&gt; walkEnded(long a, long b, String noteKind) throws IOException {
+<span class="fc" id="L1998">        ArrayList&lt;Ended&gt; out = new ArrayList&lt;Ended&gt;();</span>
+<span class="pc bpc" id="L1999" title="1 of 2 branches missed.">        long end = Math.min(b, cps.length == 0 ? 0 : cps[cps.length - 1]);</span>
+<span class="fc" id="L2000">        long cp = a;</span>
+<span class="fc" id="L2001">        Para para = new Para();</span>
+<span class="fc" id="L2002">        Runs runs = new Runs(para.runs);</span>
+<span class="fc" id="L2003">        ArrayList&lt;Boolean&gt; fields = new ArrayList&lt;Boolean&gt;();</span>
+<span class="pc bpc" id="L2004" title="1 of 4 branches missed.">        boolean main = noteKind == null &amp;&amp; a == 0;</span>
+<span class="fc bfc" id="L2005" title="All 2 branches covered.">        while (cp &lt; end) {</span>
+<span class="fc" id="L2006">            int c = charAt(cp);</span>
+<span class="fc bfc" id="L2007" title="All 2 branches covered.">            if (c &lt; 0) {</span>
+<span class="fc" id="L2008">                cp = Math.max(cp + 1, next);</span>
+<span class="fc" id="L2009">                continue;</span>
+            }
+<span class="pc bpc" id="L2011" title="1 of 2 branches missed.">            if (++budget &gt; MAX_CHARS) { //NOPMD AssignmentInOperand - the budget bounds a hostile file</span>
+<span class="nc" id="L2012">                throw new IOException(&quot;The .doc file is too large&quot;);</span>
+            }
+<span class="fc bfc" id="L2014" title="All 4 branches covered.">            if (main &amp;&amp; !marks.isEmpty()) {</span>
+<span class="fc" id="L2015">                StringBuilder m = marks.get(cp);</span>
+<span class="fc bfc" id="L2016" title="All 2 branches covered.">                if (m != null) {</span>
+<span class="fc" id="L2017">                    runs.flush();</span>
+<span class="fc" id="L2018">                    para.runs.append(m);</span>
+                }
+            }
+<span class="fc" id="L2021">            int step = units;</span>
+<span class="pc bpc" id="L2022" title="1 of 6 branches missed.">            boolean sectMark = c == 12 &amp;&amp; main &amp;&amp; sectEnds.contains(cp + 1);</span>
+<span class="pc bpc" id="L2023" title="3 of 4 branches missed.">            boolean instr = !fields.isEmpty() &amp;&amp; fields.get(fields.size() - 1);</span>
+<span class="fc bfc" id="L2024" title="All 6 branches covered.">            if (c == 13 || c == 7 || sectMark) {</span>
+<span class="fc" id="L2025">                runs.flush();</span>
+<span class="fc" id="L2026">                papx(fcOf(cp));</span>
+<span class="fc" id="L2027">                final PPr p = new PPr();</span>
+<span class="fc" id="L2028">                int istd = papIstd;</span>
+<span class="fc bfc" id="L2029" title="All 2 branches covered.">                if (papLen &gt; 0) {</span>
+<span class="fc" id="L2030">                    sprms(word, papAt, papLen, new Prl() {</span>
+                        @Override
+                        void op(int op, byte[] b, int a, int n) {
+<span class="fc" id="L2033">                            applyPara(p, op, b, a, n);</span>
+<span class="fc" id="L2034">                        }</span>
+                    });
+                }
+<span class="fc" id="L2037">                applyPrm(piece(cp), null, p);</span>
+<span class="pc bpc" id="L2038" title="1 of 8 branches missed.">                if (istd &lt; styleIds.length &amp;&amp; styleIds[istd] != null &amp;&amp; styles.get(istd).stk == 1 &amp;&amp; istd != 0) {</span>
+<span class="fc" id="L2039">                    p.style = styleIds[istd];</span>
+                }
+<span class="fc" id="L2041">                para.borders = p.borders;</span>
+<span class="fc bfc" id="L2042" title="All 2 branches covered.">                para.depth = p.inTable ? Math.max(1, Math.min(MAX_DEPTH, p.itap)) : 0;</span>
+<span class="fc bfc" id="L2043" title="All 2 branches covered.">                if (para.depth &gt; 1) {</span>
+                    // nested table: inner row ends carry sprmPFInnerTtp on a paragraph mark
+<span class="fc bfc" id="L2045" title="All 2 branches covered.">                    if (p.innerTtp) {</span>
+<span class="fc" id="L2046">                        para.rowEnd = true;</span>
+<span class="pc bpc" id="L2047" title="1 of 2 branches missed.">                    } else if (c == 7) {</span>
+<span class="fc" id="L2048">                        para.cellEnd = true;</span>
+                    }
+<span class="fc bfc" id="L2050" title="All 2 branches covered.">                } else if (p.inTable) {</span>
+<span class="fc bfc" id="L2051" title="All 2 branches covered.">                    if (p.ttp) {</span>
+<span class="fc" id="L2052">                        para.rowEnd = true;</span>
+<span class="pc bpc" id="L2053" title="1 of 2 branches missed.">                    } else if (c == 7) {</span>
+<span class="fc" id="L2054">                        para.cellEnd = true;</span>
+                    }
+                }
+<span class="fc" id="L2057">                para.grid = p.grid;</span>
+<span class="fc" id="L2058">                para.merge = p.merge;</span>
+<span class="fc" id="L2059">                para.cellBorders = p.cellBorders;</span>
+<span class="fc" id="L2060">                para.cellShd = p.cellShd;</span>
+<span class="fc" id="L2061">                p.markRev = markRevision(cp);</span>
+<span class="fc" id="L2062">                para.pPr = p.xml(lfoCount);</span>
+<span class="fc" id="L2063">                out.add(new Ended(para, cp + 1));</span>
+<span class="fc" id="L2064">                para = new Para();</span>
+<span class="fc" id="L2065">                runs = new Runs(para.runs);</span>
+<span class="fc" id="L2066">                cp += step;</span>
+<span class="fc" id="L2067">                continue;</span>
+            }
+<span class="pc bpc" id="L2069" title="9 of 14 branches missed.">            switch (c) {</span>
+                case 0x13:
+<span class="nc" id="L2071">                    runs.element(&quot;&quot;, &quot;&lt;w:fldChar w:fldCharType=\&quot;begin\&quot;/&gt;&quot;);</span>
+<span class="nc" id="L2072">                    fields.add(Boolean.TRUE);</span>
+<span class="nc" id="L2073">                    break;</span>
+                case 0x14:
+<span class="nc bnc" id="L2075" title="All 2 branches missed.">                    if (instr) {</span>
+<span class="nc" id="L2076">                        fields.set(fields.size() - 1, Boolean.FALSE);</span>
+<span class="nc" id="L2077">                        runs.element(&quot;&quot;, &quot;&lt;w:fldChar w:fldCharType=\&quot;separate\&quot;/&gt;&quot;);</span>
+                    }
+                    break;
+                case 0x15:
+<span class="nc bnc" id="L2081" title="All 2 branches missed.">                    if (!fields.isEmpty()) {</span>
+<span class="nc" id="L2082">                        fields.remove(fields.size() - 1);</span>
+<span class="nc" id="L2083">                        runs.element(&quot;&quot;, &quot;&lt;w:fldChar w:fldCharType=\&quot;end\&quot;/&gt;&quot;);</span>
+                    }
+                    break;
+                case 0x01: {
+<span class="fc" id="L2087">                    int[] r = chpx(fcOf(cp));</span>
+<span class="fc" id="L2088">                    final long[] loc = {-1};</span>
+<span class="fc bfc" id="L2089" title="All 2 branches covered.">                    if (r != null) {</span>
+<span class="fc" id="L2090">                        sprms(word, r[0], r[1], new Prl() {</span>
+                            @Override
+                            void op(int op, byte[] bb, int at, int n) {
+<span class="fc bfc" id="L2093" title="All 2 branches covered.">                                if (op == 0x6A03) {</span>
+<span class="fc" id="L2094">                                    loc[0] = u32(bb, at);</span>
+                                }
+<span class="fc" id="L2096">                            }</span>
+                        });
+                    }
+<span class="pc bpc" id="L2099" title="1 of 4 branches missed.">                    String pic = loc[0] &gt;= 0 &amp;&amp; !instr ? picture(loc[0]) : null;</span>
+<span class="fc bfc" id="L2100" title="All 2 branches covered.">                    if (pic != null) {</span>
+<span class="fc" id="L2101">                        runs.element(rpr(cp), pic);</span>
+                    }
+                    break;
+                }
+                case 0x05: {
+<span class="fc bfc" id="L2106" title="All 2 branches covered.">                    Integer id = main ? atnRefs.get(cp) : null;</span>
+<span class="fc bfc" id="L2107" title="All 2 branches covered.">                    if (id != null) {</span>
+<span class="fc" id="L2108">                        runs.element(&quot;&quot;, &quot;&lt;w:commentReference w:id=\&quot;&quot; + id + &quot;\&quot;/&gt;&quot;);</span>
+                    }
+                    break;
+                }
+                case 0x08: {
+<span class="nc bnc" id="L2113" title="All 2 branches missed.">                    String f = noteKind == null ? floats.get(cp) : null;</span>
+<span class="nc bnc" id="L2114" title="All 2 branches missed.">                    if (f != null) {</span>
+<span class="nc" id="L2115">                        runs.element(rpr(cp), f);</span>
+                    }
+                    break;
+                }
+                case 0x02:
+<span class="pc bpc" id="L2120" title="1 of 4 branches missed.">                    if (noteKind != null &amp;&amp; !&quot;comment&quot;.equals(noteKind)) {</span>
+<span class="fc" id="L2121">                        runs.element(&quot;&lt;w:rPr&gt;&lt;w:vertAlign w:val=\&quot;superscript\&quot;/&gt;&lt;/w:rPr&gt;&quot;, &quot;&lt;w:&quot; + noteKind + &quot;Ref/&gt;&quot;);</span>
+<span class="pc bpc" id="L2122" title="1 of 2 branches missed.">                    } else if (main) {</span>
+<span class="fc" id="L2123">                        Integer f = footRefs.get(cp);</span>
+<span class="fc" id="L2124">                        Integer e = endRefs.get(cp);</span>
+<span class="fc bfc" id="L2125" title="All 2 branches covered.">                        if (f != null) {</span>
+<span class="fc" id="L2126">                            runs.element(&quot;&lt;w:rPr&gt;&lt;w:vertAlign w:val=\&quot;superscript\&quot;/&gt;&lt;/w:rPr&gt;&quot;,</span>
+                                    &quot;&lt;w:footnoteReference w:id=\&quot;&quot; + f + &quot;\&quot;/&gt;&quot;);
+<span class="pc bpc" id="L2128" title="1 of 2 branches missed.">                        } else if (e != null) {</span>
+<span class="nc" id="L2129">                            runs.element(&quot;&lt;w:rPr&gt;&lt;w:vertAlign w:val=\&quot;superscript\&quot;/&gt;&lt;/w:rPr&gt;&quot;,</span>
+                                    &quot;&lt;w:endnoteReference w:id=\&quot;&quot; + e + &quot;\&quot;/&gt;&quot;);
+                        }
+<span class="fc" id="L2132">                    }</span>
+                    break;
+                case 0x09:
+<span class="nc bnc" id="L2135" title="All 2 branches missed.">                    if (instr) {</span>
+<span class="nc" id="L2136">                        runs.text(' ', rpr(cp), true);</span>
+                    } else {
+<span class="nc" id="L2138">                        runs.element(rpr(cp), &quot;&lt;w:tab/&gt;&quot;);</span>
+                    }
+<span class="nc" id="L2140">                    break;</span>
+                case 0x0B:
+<span class="nc" id="L2142">                    runs.element(rpr(cp), &quot;&lt;w:br/&gt;&quot;);</span>
+<span class="nc" id="L2143">                    break;</span>
+                case 0x0C:
+<span class="fc" id="L2145">                    runs.element(rpr(cp), &quot;&lt;w:br w:type=\&quot;page\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L2146">                    break;</span>
+                case 0x0E:
+<span class="nc" id="L2148">                    runs.element(rpr(cp), &quot;&lt;w:br w:type=\&quot;column\&quot;/&gt;&quot;);</span>
+<span class="nc" id="L2149">                    break;</span>
+                case 0x1E:
+<span class="nc" id="L2151">                    runs.element(rpr(cp), &quot;&lt;w:noBreakHyphen/&gt;&quot;);</span>
+<span class="nc" id="L2152">                    break;</span>
+                case 0x1F:
+<span class="nc" id="L2154">                    runs.element(rpr(cp), &quot;&lt;w:softHyphen/&gt;&quot;);</span>
+<span class="nc" id="L2155">                    break;</span>
+                default:
+<span class="fc bfc" id="L2157" title="All 2 branches covered.">                    if (c &gt;= 0x20) {</span>
+<span class="fc" id="L2158">                        runs.text(c, rpr(cp), instr);</span>
+                    }
+            }
+<span class="fc" id="L2161">            cp += step;</span>
+<span class="fc" id="L2162">        }</span>
+<span class="fc" id="L2163">        runs.flush();</span>
+<span class="pc bpc" id="L2164" title="1 of 2 branches missed.">        for (int i = 0; i &lt; fields.size(); i++) { //NOPMD ForLoopCanBeForeach - only the count matters</span>
+<span class="nc" id="L2165">            runs.element(&quot;&quot;, &quot;&lt;w:fldChar w:fldCharType=\&quot;end\&quot;/&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L2167" title="All 2 branches covered.">        if (para.runs.length() &gt; 0) {</span>
+<span class="fc" id="L2168">            out.add(new Ended(para, end));</span>
+        }
+<span class="fc" id="L2170">        return out;</span>
+    }
+
+    private String blocks(List&lt;Para&gt; ps) {
+<span class="fc" id="L2174">        return content(ps, 0);</span>
+    }
+
+    /// Paragraphs at table depth level, with deeper runs rendered as (nested) tables.
+    private String content(List&lt;Para&gt; ps, int level) {
+<span class="fc" id="L2179">        StringBuilder out = new StringBuilder();</span>
+<span class="fc bfc" id="L2180" title="All 2 branches covered.">        for (int i = 0; i &lt; ps.size();) {</span>
+<span class="fc bfc" id="L2181" title="All 2 branches covered.">            if (ps.get(i).depth &gt; level) {</span>
+<span class="fc" id="L2182">                int j = i;</span>
+<span class="fc bfc" id="L2183" title="All 4 branches covered.">                while (j &lt; ps.size() &amp;&amp; ps.get(j).depth &gt; level) {</span>
+<span class="fc" id="L2184">                    j++;</span>
+                }
+<span class="fc" id="L2186">                out.append(table(ps.subList(i, j), level + 1));</span>
+<span class="fc" id="L2187">                i = j;</span>
+<span class="fc" id="L2188">            } else {</span>
+<span class="fc" id="L2189">                out.append(ps.get(i++).xml());</span>
+            }
+        }
+<span class="fc" id="L2192">        return out.toString();</span>
+    }
+
+    private String table(List&lt;Para&gt; ps, int level) {
+<span class="fc" id="L2196">        StringBuilder rows = new StringBuilder();</span>
+<span class="fc" id="L2197">        ArrayList&lt;String&gt; cells = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L2198">        ArrayList&lt;Para&gt; cell = new ArrayList&lt;Para&gt;();</span>
+<span class="fc" id="L2199">        int[] grid = null;</span>
+<span class="fc" id="L2200">        boolean borders = false;</span>
+<span class="fc bfc" id="L2201" title="All 2 branches covered.">        for (Para p : ps) {</span>
+<span class="fc bfc" id="L2202" title="All 2 branches covered.">            boolean own = p.depth == level;</span>
+<span class="fc bfc" id="L2203" title="All 4 branches covered.">            if (own &amp;&amp; p.rowEnd) {</span>
+<span class="pc bpc" id="L2204" title="1 of 2 branches missed.">                if (!cell.isEmpty()) {</span>
+<span class="nc" id="L2205">                    cells.add(content(cell, level));</span>
+                }
+<span class="fc" id="L2207">                cell.clear();</span>
+<span class="fc bfc" id="L2208" title="All 2 branches covered.">                if (p.runs.length() &gt; 0) {</span>
+                    // Bookmark and comment boundaries on the row-end mark close in the row's last cell.
+<span class="fc" id="L2210">                    int last = cells.size() - 1;</span>
+<span class="pc bpc" id="L2211" title="1 of 2 branches missed.">                    String c = last &lt; 0 ? &quot;&quot; : cells.get(last);</span>
+<span class="fc" id="L2212">                    int at = c.lastIndexOf(&quot;&lt;/w:p&gt;&quot;);</span>
+<span class="pc bpc" id="L2213" title="3 of 4 branches missed.">                    if (at &lt; 0 || c.endsWith(&quot;&lt;/w:tbl&gt;&quot;)) {</span>
+<span class="fc" id="L2214">                        c = c + &quot;&lt;w:p&gt;&quot; + p.runs + &quot;&lt;/w:p&gt;&quot;;</span>
+                    } else {
+<span class="nc" id="L2216">                        c = c.substring(0, at) + p.runs + c.substring(at);</span>
+                    }
+<span class="pc bpc" id="L2218" title="1 of 2 branches missed.">                    if (last &lt; 0) {</span>
+<span class="fc" id="L2219">                        cells.add(c);</span>
+                    } else {
+<span class="nc" id="L2221">                        cells.set(last, c);</span>
+                    }
+                }
+<span class="fc" id="L2224">                rows.append(row(cells, p.grid, p.merge, p.cellBorders, p.cellShd));</span>
+<span class="pc bpc" id="L2225" title="1 of 6 branches missed.">                if (grid == null || (p.grid != null &amp;&amp; p.grid.length &gt; grid.length)) {</span>
+<span class="fc" id="L2226">                    grid = p.grid;</span>
+                }
+<span class="fc" id="L2228">                borders |= p.borders;</span>
+<span class="fc" id="L2229">                cells.clear();</span>
+<span class="fc" id="L2230">                continue;</span>
+            }
+<span class="fc" id="L2232">            cell.add(p);</span>
+<span class="pc bpc" id="L2233" title="1 of 4 branches missed.">            if (own &amp;&amp; p.cellEnd) {</span>
+<span class="fc" id="L2234">                cells.add(content(cell, level));</span>
+<span class="fc" id="L2235">                cell.clear();</span>
+            }
+<span class="fc" id="L2237">        }</span>
+<span class="fc bfc" id="L2238" title="All 2 branches covered.">        if (!cell.isEmpty()) {</span>
+<span class="fc" id="L2239">            cells.add(content(cell, level));</span>
+        }
+<span class="fc bfc" id="L2241" title="All 2 branches covered.">        if (!cells.isEmpty()) {</span>
+<span class="fc" id="L2242">            rows.append(row(cells, grid, null, null, null));</span>
+        }
+<span class="pc bpc" id="L2244" title="1 of 2 branches missed.">        if (rows.length() == 0) {</span>
+<span class="nc" id="L2245">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L2247">        StringBuilder s = new StringBuilder(&quot;&lt;w:tbl&gt;&lt;w:tblPr&gt;&lt;w:tblW w:w=\&quot;0\&quot; w:type=\&quot;auto\&quot;/&gt;&quot;);</span>
+<span class="fc bfc" id="L2248" title="All 2 branches covered.">        if (borders) {</span>
+<span class="fc" id="L2249">            s.append(&quot;&lt;w:tblBorders&gt;&quot;);</span>
+<span class="fc bfc" id="L2250" title="All 2 branches covered.">            for (String side : new String[] {&quot;top&quot;, &quot;left&quot;, &quot;bottom&quot;, &quot;right&quot;, &quot;insideH&quot;, &quot;insideV&quot;}) {</span>
+<span class="fc" id="L2251">                s.append(&quot;&lt;w:&quot;).append(side).append(&quot; w:val=\&quot;single\&quot; w:sz=\&quot;4\&quot; w:space=\&quot;0\&quot; w:color=\&quot;auto\&quot;/&gt;&quot;);</span>
+            }
+<span class="fc" id="L2253">            s.append(&quot;&lt;/w:tblBorders&gt;&quot;);</span>
+        }
+<span class="fc" id="L2255">        s.append(&quot;&lt;/w:tblPr&gt;&lt;w:tblGrid&gt;&quot;);</span>
+<span class="fc bfc" id="L2256" title="All 2 branches covered.">        if (grid != null) {</span>
+<span class="fc bfc" id="L2257" title="All 2 branches covered.">            for (int w : grid) {</span>
+<span class="fc" id="L2258">                s.append(&quot;&lt;w:gridCol w:w=\&quot;&quot;).append(w).append(&quot;\&quot;/&gt;&quot;);</span>
+            }
+        }
+<span class="fc" id="L2261">        return s.append(&quot;&lt;/w:tblGrid&gt;&quot;).append(rows).append(&quot;&lt;/w:tbl&gt;&quot;).toString();</span>
+    }
+
+    /// One row. merge holds per-cell flags from the TAP: 1 first of a horizontal merge, 2 merged into
+    /// the previous cell, 4 vertically merged, 8 vertical merge restart.
+    ///
+    private static String row(List&lt;String&gt; cells, int[] grid, int[] merge, String[] borders, String[] shd) {
+<span class="fc" id="L2268">        StringBuilder s = new StringBuilder(&quot;&lt;w:tr&gt;&quot;);</span>
+<span class="fc bfc" id="L2269" title="All 2 branches covered.">        if (cells.isEmpty()) {</span>
+<span class="fc" id="L2270">            s.append(&quot;&lt;w:tc&gt;&lt;w:p/&gt;&lt;/w:tc&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L2272" title="All 2 branches covered.">        for (int i = 0; i &lt; cells.size();) {</span>
+<span class="pc bpc" id="L2273" title="1 of 4 branches missed.">            int m = merge != null &amp;&amp; i &lt; merge.length ? merge[i] : 0;</span>
+<span class="fc" id="L2274">            StringBuilder body = new StringBuilder(cells.get(i));</span>
+<span class="fc" id="L2275">            int span = 1;</span>
+<span class="fc bfc" id="L2276" title="All 4 branches covered.">            int w = grid != null &amp;&amp; i &lt; grid.length ? grid[i] : 0;</span>
+<span class="pc bpc" id="L2277" title="2 of 10 branches missed.">            while ((m &amp; 2) == 0 &amp;&amp; merge != null &amp;&amp; i + span &lt; cells.size() &amp;&amp; i + span &lt; merge.length</span>
+                    &amp;&amp; (merge[i + span] &amp; 2) != 0) {
+<span class="fc" id="L2279">                String extra = cells.get(i + span);</span>
+<span class="pc bpc" id="L2280" title="1 of 2 branches missed.">                if (extra.contains(&quot;&lt;w:t &quot;)) {</span>
+<span class="fc" id="L2281">                    body.append(extra);</span>
+                }
+<span class="pc bpc" id="L2283" title="2 of 4 branches missed.">                if (grid != null &amp;&amp; i + span &lt; grid.length) {</span>
+<span class="fc" id="L2284">                    w += grid[i + span];</span>
+                }
+<span class="fc" id="L2286">                span++;</span>
+<span class="fc" id="L2287">            }</span>
+<span class="fc" id="L2288">            s.append(&quot;&lt;w:tc&gt;&quot;);</span>
+<span class="fc bfc" id="L2289" title="All 4 branches covered.">            String bd = borders != null &amp;&amp; i &lt; borders.length ? borders[i] : null;</span>
+<span class="pc bpc" id="L2290" title="3 of 4 branches missed.">            String sh = shd != null &amp;&amp; i &lt; shd.length ? shd[i] : null;</span>
+<span class="pc bpc" id="L2291" title="4 of 10 branches missed.">            if (w &gt; 0 || span &gt; 1 || (m &amp; 4) != 0 || bd != null || sh != null) {</span>
+<span class="fc" id="L2292">                s.append(&quot;&lt;w:tcPr&gt;&quot;);</span>
+<span class="pc bpc" id="L2293" title="1 of 2 branches missed.">                if (w &gt; 0) {</span>
+<span class="fc" id="L2294">                    s.append(&quot;&lt;w:tcW w:w=\&quot;&quot;).append(w).append(&quot;\&quot; w:type=\&quot;dxa\&quot;/&gt;&quot;);</span>
+                }
+<span class="fc bfc" id="L2296" title="All 2 branches covered.">                if (span &gt; 1) {</span>
+<span class="fc" id="L2297">                    s.append(&quot;&lt;w:gridSpan w:val=\&quot;&quot;).append(span).append(&quot;\&quot;/&gt;&quot;);</span>
+                }
+<span class="fc bfc" id="L2299" title="All 2 branches covered.">                if ((m &amp; 4) != 0) {</span>
+<span class="fc bfc" id="L2300" title="All 2 branches covered.">                    s.append((m &amp; 8) != 0 ? &quot;&lt;w:vMerge w:val=\&quot;restart\&quot;/&gt;&quot; : &quot;&lt;w:vMerge/&gt;&quot;);</span>
+                }
+<span class="fc bfc" id="L2302" title="All 2 branches covered.">                if (bd != null) {</span>
+<span class="fc" id="L2303">                    s.append(bd);</span>
+                }
+<span class="pc bpc" id="L2305" title="1 of 2 branches missed.">                if (sh != null) {</span>
+<span class="nc" id="L2306">                    s.append(sh);</span>
+                }
+<span class="fc" id="L2308">                s.append(&quot;&lt;/w:tcPr&gt;&quot;);</span>
+            }
+<span class="pc bpc" id="L2310" title="1 of 4 branches missed.">            if (body.length() == 0 || body.toString().endsWith(&quot;&lt;/w:tbl&gt;&quot;)) {</span>
+<span class="fc" id="L2311">                body.append(&quot;&lt;w:p/&gt;&quot;);</span>
+            }
+<span class="fc" id="L2313">            s.append(body).append(&quot;&lt;/w:tc&gt;&quot;);</span>
+<span class="fc" id="L2314">            i += span;</span>
+<span class="fc" id="L2315">        }</span>
+<span class="fc" id="L2316">        return s.append(&quot;&lt;/w:tr&gt;&quot;).toString();</span>
+    }
+
+    // ---- pictures ----
+
+    private String picture(long fc) {
+<span class="pc bpc" id="L2322" title="1 of 4 branches missed.">        if (!in(data, fc, 0x44) || pictures &gt;= MAX_PARTS) {</span>
+<span class="fc" id="L2323">            return null;</span>
+        }
+<span class="fc" id="L2325">        long lcb = u32(data, fc);</span>
+<span class="fc" id="L2326">        int cbHeader = u16(data, fc + 4);</span>
+<span class="fc" id="L2327">        int mm = u16(data, fc + 6);</span>
+<span class="pc bpc" id="L2328" title="1 of 4 branches missed.">        if (cbHeader &lt; 0x44 || lcb &lt; cbHeader) {</span>
+<span class="fc" id="L2329">            return null;</span>
+        }
+<span class="fc" id="L2331">        long end = Math.min(data.length, fc + lcb);</span>
+<span class="fc" id="L2332">        long at = fc + cbHeader;</span>
+<span class="pc bpc" id="L2333" title="1 of 2 branches missed.">        if (mm == 0x66) {</span>
+<span class="nc" id="L2334">            at += 1 + u8(data, at);</span>
+        }
+<span class="fc" id="L2336">        int dxa = s16(data, fc + 0x1C);</span>
+<span class="fc" id="L2337">        int dya = s16(data, fc + 0x1E);</span>
+<span class="fc" id="L2338">        int mx = u16(data, fc + 0x20);</span>
+<span class="fc" id="L2339">        int my = u16(data, fc + 0x22);</span>
+<span class="fc" id="L2340">        String[] ext = new String[1];</span>
+<span class="fc" id="L2341">        byte[] blip = blip(data, at, end, 0, ext);</span>
+<span class="fc bfc" id="L2342" title="All 2 branches covered.">        if (blip == null) {</span>
+<span class="fc" id="L2343">            return null;</span>
+        }
+<span class="pc bpc" id="L2345" title="2 of 4 branches missed.">        long cx = (long) (dxa &gt; 0 ? dxa : 1440) * (mx &gt; 0 ? mx : 1000) / 1000 * 635;</span>
+<span class="pc bpc" id="L2346" title="2 of 4 branches missed.">        long cy = (long) (dya &gt; 0 ? dya : 1440) * (my &gt; 0 ? my : 1000) / 1000 * 635;</span>
+<span class="fc" id="L2347">        cx = Math.max(12700, Math.min(cx, 20116800L));</span>
+<span class="fc" id="L2348">        cy = Math.max(12700, Math.min(cy, 20116800L));</span>
+<span class="fc" id="L2349">        String id = media(blip, ext[0]);</span>
+<span class="fc" id="L2350">        int n = pictures;</span>
+<span class="fc" id="L2351">        return &quot;&lt;w:drawing&gt;&lt;wp:inline distT=\&quot;0\&quot; distB=\&quot;0\&quot; distL=\&quot;0\&quot; distR=\&quot;0\&quot;&gt;&lt;wp:extent cx=\&quot;&quot; + cx</span>
+                + &quot;\&quot; cy=\&quot;&quot; + cy + &quot;\&quot;/&gt;&lt;wp:docPr id=\&quot;&quot; + n + &quot;\&quot; name=\&quot;Picture &quot; + n + &quot;\&quot;/&gt;&quot;
+<span class="fc" id="L2353">                + picGraphic(id, n, cx, cy) + &quot;&lt;/wp:inline&gt;&lt;/w:drawing&gt;&quot;;</span>
+    }
+
+    private String media(byte[] blip, String ext) {
+<span class="fc" id="L2357">        int n = ++pictures;</span>
+<span class="fc" id="L2358">        String name = &quot;media/image&quot; + n + &quot;.&quot; + ext;</span>
+<span class="fc" id="L2359">        parts.put(&quot;word/&quot; + name, blip);</span>
+<span class="fc" id="L2360">        return rel(&quot;image&quot;, name);</span>
+    }
+
+    private static String picGraphic(String id, int n, long cx, long cy) {
+<span class="fc" id="L2364">        return &quot;&quot;</span>
+                + &quot;&lt;a:graphic xmlns:a=\&quot;http://schemas.openxmlformats.org/drawingml/2006/main\&quot;&gt;&quot;
+                + &quot;&lt;a:graphicData uri=\&quot;http://schemas.openxmlformats.org/drawingml/2006/picture\&quot;&gt;&quot;
+                + &quot;&lt;pic:pic xmlns:pic=\&quot;http://schemas.openxmlformats.org/drawingml/2006/picture\&quot;&gt;&lt;pic:nvPicPr&gt;&quot;
+                + &quot;&lt;pic:cNvPr id=\&quot;&quot; + n + &quot;\&quot; name=\&quot;image&quot; + n + &quot;\&quot;/&gt;&lt;pic:cNvPicPr/&gt;&lt;/pic:nvPicPr&gt;&lt;pic:blipFill&gt;&quot;
+                + &quot;&lt;a:blip r:embed=\&quot;&quot; + id + &quot;\&quot;/&gt;&lt;a:stretch&gt;&lt;a:fillRect/&gt;&lt;/a:stretch&gt;&lt;/pic:blipFill&gt;&lt;pic:spPr&gt;&quot;
+                + &quot;&lt;a:xfrm&gt;&lt;a:off x=\&quot;0\&quot; y=\&quot;0\&quot;/&gt;&lt;a:ext cx=\&quot;&quot; + cx + &quot;\&quot; cy=\&quot;&quot; + cy + &quot;\&quot;/&gt;&lt;/a:xfrm&gt;&quot;
+                + (&quot;&lt;a:prstGeom &quot;
+                   + &quot;prst=\&quot;rect\&quot;&gt;&lt;a:avLst/&gt;&lt;/a:prstGeom&gt;&lt;/pic:spPr&gt;&lt;/pic:pic&gt;&lt;/a:graphicData&gt;&lt;/a:graphic&gt;&quot;);
+    }
+
+    /// An OfficeArt metafile BLIP body: a 34-byte header (uncompressed size, bounds, EMU size, stored
+    /// size, compression) then the usually deflated metafile. WMF bodies get the placeable header they
+    /// are stored without. Null when the payload is malformed or larger than 20 MiB.
+    ///
+    private static byte[] metafileBlip(byte[] data, long at, long stop, boolean wmf) {
+<span class="nc bnc" id="L2380" title="All 2 branches missed.">        if (at + 34 &gt; stop) {</span>
+<span class="nc" id="L2381">            return null;</span>
+        }
+<span class="nc" id="L2383">        long size = u32(data, at);</span>
+<span class="nc" id="L2384">        long saved = u32(data, at + 28);</span>
+<span class="nc" id="L2385">        int compression = u8(data, at + 32);</span>
+<span class="nc" id="L2386">        long from = at + 34;</span>
+<span class="nc bnc" id="L2387" title="All 6 branches missed.">        if (size &lt;= 0 || size &gt; 20L * 1024 * 1024 || saved &gt; stop - from) {</span>
+<span class="nc" id="L2388">            return null;</span>
+        }
+        byte[] raw;
+<span class="nc bnc" id="L2391" title="All 2 branches missed.">        if (compression == 0xFE) {</span>
+<span class="nc" id="L2392">            raw = copy(data, from, Math.min(size, stop - from));</span>
+<span class="nc bnc" id="L2393" title="All 2 branches missed.">        } else if (compression == 0) {</span>
+<span class="nc" id="L2394">            java.util.zip.Inflater inf = new java.util.zip.Inflater();</span>
+            try {
+<span class="nc" id="L2396">                inf.setInput(data, (int) from, (int) saved);</span>
+<span class="nc" id="L2397">                byte[] out = new byte[(int) size];</span>
+<span class="nc" id="L2398">                int n = 0;</span>
+<span class="nc bnc" id="L2399" title="All 4 branches missed.">                while (n &lt; out.length &amp;&amp; !inf.finished()) {</span>
+<span class="nc" id="L2400">                    int k = inf.inflate(out, n, out.length - n);</span>
+<span class="nc bnc" id="L2401" title="All 6 branches missed.">                    if (k == 0 &amp;&amp; (inf.needsInput() || inf.needsDictionary())) {</span>
+<span class="nc" id="L2402">                        break;</span>
+                    }
+<span class="nc" id="L2404">                    n += k;</span>
+<span class="nc" id="L2405">                }</span>
+<span class="nc bnc" id="L2406" title="All 2 branches missed.">                if (n == out.length) {</span>
+<span class="nc" id="L2407">                    raw = out;</span>
+                } else {
+<span class="nc" id="L2409">                    raw = new byte[n];</span>
+<span class="nc" id="L2410">                    System.arraycopy(out, 0, raw, 0, n);</span>
+                }
+<span class="nc" id="L2412">            } catch (java.util.zip.DataFormatException ex) {</span>
+<span class="nc" id="L2413">                return null;</span>
+            } finally {
+<span class="nc" id="L2415">                inf.end();</span>
+            }
+<span class="nc" id="L2417">        } else {</span>
+<span class="nc" id="L2418">            return null;</span>
+        }
+<span class="nc bnc" id="L2420" title="All 6 branches missed.">        if (!wmf || raw.length &lt; 2 || (raw[0] &amp; 255) == 0xD7) {</span>
+<span class="nc" id="L2421">            return raw;</span>
+        }
+<span class="nc" id="L2423">        int l = (int) u32(data, at + 4);</span>
+<span class="nc" id="L2424">        int t = (int) u32(data, at + 8);</span>
+<span class="nc" id="L2425">        int r = (int) u32(data, at + 12);</span>
+<span class="nc" id="L2426">        int bt = (int) u32(data, at + 16);</span>
+<span class="nc" id="L2427">        long emuW = u32(data, at + 20);</span>
+<span class="nc" id="L2428">        int span = Math.abs(r - l);</span>
+<span class="nc bnc" id="L2429" title="All 4 branches missed.">        long inch = emuW &gt; 0 &amp;&amp; span &gt; 0 ? (long) span * 914400 / emuW : 1440;</span>
+<span class="nc bnc" id="L2430" title="All 4 branches missed.">        if (inch &lt;= 0 || inch &gt; 65535) {</span>
+<span class="nc" id="L2431">            inch = 1440;</span>
+        }
+<span class="nc" id="L2433">        byte[] out = new byte[22 + raw.length];</span>
+<span class="nc" id="L2434">        int[] head = {0xD7, 0xCD, 0xC6, 0x9A, 0, 0, l, l &gt;&gt; 8, t, t &gt;&gt; 8, r, r &gt;&gt; 8, bt, bt &gt;&gt; 8, (int) inch,</span>
+                (int) (inch &gt;&gt; 8), 0, 0, 0, 0};
+<span class="nc bnc" id="L2436" title="All 2 branches missed.">        for (int i = 0; i &lt; head.length; i++) {</span>
+<span class="nc" id="L2437">            out[i] = (byte) head[i];</span>
+        }
+<span class="nc" id="L2439">        int sum = 0;</span>
+<span class="nc bnc" id="L2440" title="All 2 branches missed.">        for (int i = 0; i &lt; 20; i += 2) {</span>
+<span class="nc" id="L2441">            sum ^= (out[i] &amp; 255) | (out[i + 1] &amp; 255) &lt;&lt; 8;</span>
+        }
+<span class="nc" id="L2443">        out[20] = (byte) sum;</span>
+<span class="nc" id="L2444">        out[21] = (byte) (sum &gt;&gt; 8);</span>
+<span class="nc" id="L2445">        System.arraycopy(raw, 0, out, 22, raw.length);</span>
+<span class="nc" id="L2446">        return out;</span>
+    }
+
+    /// Finds the first PNG or JPEG BLIP in the OfficeArt records between at and end.
+    private static byte[] blip(byte[] data, long at, long end, int depth, String[] ext) {
+<span class="pc bpc" id="L2451" title="1 of 2 branches missed.">        if (depth &gt; 8) {</span>
+<span class="nc" id="L2452">            return null;</span>
+        }
+<span class="pc bpc" id="L2454" title="1 of 4 branches missed.">        for (int guard = 0; at + 8 &lt;= end &amp;&amp; guard &lt; 1000; guard++) {</span>
+<span class="fc" id="L2455">            int verInst = u16(data, at);</span>
+<span class="fc" id="L2456">            int type = u16(data, at + 2);</span>
+<span class="fc" id="L2457">            long len = u32(data, at + 4);</span>
+<span class="fc" id="L2458">            long body = at + 8;</span>
+<span class="fc" id="L2459">            long stop = Math.min(end, body + len);</span>
+<span class="fc" id="L2460">            int inst = verInst &gt;&gt; 4;</span>
+<span class="fc bfc" id="L2461" title="All 2 branches covered.">            if ((verInst &amp; 0xF) == 0xF) {</span>
+<span class="fc" id="L2462">                byte[] found = blip(data, body, stop, depth + 1, ext);</span>
+<span class="fc bfc" id="L2463" title="All 2 branches covered.">                if (found != null) {</span>
+<span class="fc" id="L2464">                    return found;</span>
+                }
+<span class="fc bfc" id="L2466" title="All 2 branches covered.">            } else if (type == 0xF007) {</span>
+<span class="fc" id="L2467">                byte[] found = blip(data, body + 36 + u8(data, body + 33), stop, depth + 1, ext);</span>
+<span class="fc bfc" id="L2468" title="All 2 branches covered.">                if (found != null) {</span>
+<span class="fc" id="L2469">                    return found;</span>
+                }
+<span class="pc bpc" id="L2471" title="1 of 4 branches missed.">            } else if (type == 0xF01E || type == 0xF01D) {</span>
+<span class="pc bpc" id="L2472" title="6 of 8 branches missed.">                boolean two = type == 0xF01E ? inst == 0x6E1 : inst == 0x46B || inst == 0x6E3;</span>
+<span class="pc bpc" id="L2473" title="1 of 2 branches missed.">                long from = body + (two ? 32 : 16) + 1;</span>
+<span class="pc bpc" id="L2474" title="1 of 2 branches missed.">                if (from &lt; stop) {</span>
+<span class="fc" id="L2475">                    byte[] b = copy(data, from, stop - from);</span>
+<span class="pc bpc" id="L2476" title="4 of 10 branches missed.">                    boolean png = b.length &gt; 8 &amp;&amp; (b[0] &amp; 0xff) == 0x89 &amp;&amp; b[1] == 'P' &amp;&amp; b[2] == 'N' &amp;&amp; b[3] == 'G';</span>
+<span class="pc bpc" id="L2477" title="4 of 6 branches missed.">                    boolean jpg = b.length &gt; 3 &amp;&amp; (b[0] &amp; 0xff) == 0xFF &amp;&amp; (b[1] &amp; 0xff) == 0xD8;</span>
+<span class="pc bpc" id="L2478" title="1 of 4 branches missed.">                    if (png || jpg) {</span>
+<span class="pc bpc" id="L2479" title="1 of 2 branches missed.">                        ext[0] = png ? &quot;png&quot; : &quot;jpeg&quot;;</span>
+<span class="fc" id="L2480">                        return b;</span>
+                    }
+                }
+<span class="pc bpc" id="L2483" title="2 of 4 branches missed.">            } else if (type == 0xF01A || type == 0xF01B) {</span>
+<span class="nc bnc" id="L2484" title="All 2 branches missed.">                boolean emf = type == 0xF01A;</span>
+<span class="nc bnc" id="L2485" title="All 4 branches missed.">                boolean two = inst == (emf ? 0x3D5 : 0x217);</span>
+<span class="nc bnc" id="L2486" title="All 4 branches missed.">                byte[] b = metafileBlip(data, body + (two ? 32 : 16), stop, !emf);</span>
+<span class="nc bnc" id="L2487" title="All 2 branches missed.">                if (b != null) {</span>
+<span class="nc bnc" id="L2488" title="All 2 branches missed.">                    ext[0] = emf ? &quot;emf&quot; : &quot;wmf&quot;;</span>
+<span class="nc" id="L2489">                    return b;</span>
+                }
+            }
+<span class="fc bfc" id="L2492" title="All 2 branches covered.">            if (len &gt; end - body) {</span>
+<span class="fc" id="L2493">                break;</span>
+            }
+<span class="fc" id="L2495">            at = body + len;</span>
+        }
+<span class="fc" id="L2497">        return null;</span>
+    }
+
+    // ---- revisions, bookmarks, comments ----
+
+    /// The w:ins / w:del opening tag (without its id) for a run, then a char-1 marker; empty if none.
+    private String revision(Chr c) {
+<span class="fc" id="L2504">        boolean del = Boolean.TRUE.equals(c.del);</span>
+<span class="fc bfc" id="L2505" title="All 4 branches covered.">        if (!del &amp;&amp; !Boolean.TRUE.equals(c.ins)) {</span>
+<span class="fc" id="L2506">            return &quot;&quot;;</span>
+        }
+<span class="fc bfc" id="L2508" title="All 2 branches covered.">        int by = del ? c.delBy : c.insBy;</span>
+<span class="pc bpc" id="L2509" title="1 of 4 branches missed.">        String who = by &gt;= 0 &amp;&amp; by &lt; rmAuthors.size() ? rmAuthors.get(by) : &quot;&quot;;</span>
+<span class="fc bfc" id="L2510" title="All 2 branches covered.">        if (who.length() == 0) {</span>
+<span class="fc" id="L2511">            who = &quot;Unknown&quot;;</span>
+        }
+<span class="fc bfc" id="L2513" title="All 2 branches covered.">        StringBuilder s =</span>
+<span class="fc" id="L2514">                new StringBuilder(del ? &quot;&lt;w:del&quot; : &quot;&lt;w:ins&quot;).append(&quot; w:author=\&quot;&quot;).append(esc(who)).append('&quot;');</span>
+<span class="fc bfc" id="L2515" title="All 2 branches covered.">        String date = dttm(del ? c.delAt : c.insAt);</span>
+<span class="fc bfc" id="L2516" title="All 2 branches covered.">        if (date != null) {</span>
+<span class="fc" id="L2517">            s.append(&quot; w:date=\&quot;&quot;).append(date).append('&quot;');</span>
+        }
+<span class="fc" id="L2519">        return s.append(&quot;&gt;\u0001&quot;).toString();</span>
+    }
+
+    /// A DTTM ([MS-DOC] 2.9.62) as an ISO date, or null when unset or invalid.
+    static String dttm(long v) {
+<span class="fc" id="L2524">        int min = (int) (v &amp; 63);</span>
+<span class="fc" id="L2525">        int hr = (int) (v &gt;&gt; 6 &amp; 31);</span>
+<span class="fc" id="L2526">        int dom = (int) (v &gt;&gt; 11 &amp; 31);</span>
+<span class="fc" id="L2527">        int mon = (int) (v &gt;&gt; 16 &amp; 15);</span>
+<span class="fc" id="L2528">        int yr = (int) (v &gt;&gt; 20 &amp; 511) + 1900;</span>
+<span class="pc bpc" id="L2529" title="5 of 12 branches missed.">        if (v == 0 || mon &lt; 1 || mon &gt; 12 || dom &lt; 1 || hr &gt; 23 || min &gt; 59) {</span>
+<span class="fc" id="L2530">            return null;</span>
+        }
+<span class="fc" id="L2532">        return yr + &quot;-&quot; + two(mon) + &quot;-&quot; + two(dom) + &quot;T&quot; + two(hr) + &quot;:&quot; + two(min) + &quot;:00Z&quot;;</span>
+    }
+
+    private static String two(int v) {
+<span class="fc bfc" id="L2536" title="All 2 branches covered.">        return v &lt; 10 ? &quot;0&quot; + v : String.valueOf(v);</span>
+    }
+
+    static String esc(String v) {
+<span class="fc" id="L2540">        StringBuilder s = new StringBuilder();</span>
+<span class="fc bfc" id="L2541" title="All 2 branches covered.">        for (int i = 0; i &lt; v.length(); i++) {</span>
+<span class="fc" id="L2542">            char c = v.charAt(i);</span>
+<span class="pc bpc" id="L2543" title="1 of 2 branches missed.">            if (c == '&amp;') {</span>
+<span class="nc" id="L2544">                s.append(&quot;&amp;amp;&quot;);</span>
+<span class="pc bpc" id="L2545" title="1 of 2 branches missed.">            } else if (c == '&lt;') {</span>
+<span class="nc" id="L2546">                s.append(&quot;&amp;lt;&quot;);</span>
+<span class="pc bpc" id="L2547" title="1 of 2 branches missed.">            } else if (c == '&gt;') {</span>
+<span class="nc" id="L2548">                s.append(&quot;&amp;gt;&quot;);</span>
+<span class="pc bpc" id="L2549" title="1 of 2 branches missed.">            } else if (c == '&quot;') {</span>
+<span class="nc" id="L2550">                s.append(&quot;&amp;quot;&quot;);</span>
+<span class="pc bpc" id="L2551" title="2 of 6 branches missed.">            } else if (c &gt;= 0x20 &amp;&amp; c != 0xFFFE &amp;&amp; c != 0xFFFF) {</span>
+<span class="fc" id="L2552">                s.append(c);</span>
+            }
+        }
+<span class="fc" id="L2555">        return s.toString();</span>
+    }
+
+    private static String xst(byte[] b, long at, int cch) {
+<span class="fc" id="L2559">        StringBuilder s = new StringBuilder();</span>
+<span class="fc bfc" id="L2560" title="All 2 branches covered.">        for (int i = 0; i &lt; cch; i++) {</span>
+<span class="fc" id="L2561">            s.append((char) u16(b, at + i * 2L));</span>
+        }
+<span class="fc" id="L2563">        return s.toString();</span>
+    }
+
+    /// A PLC at FIB pair i as {count, CP array offset, data array offset}, or null.
+    private long[] plcAt(int i, int cb) {
+<span class="fc" id="L2568">        long[] p = pair(i);</span>
+<span class="pc bpc" id="L2569" title="1 of 6 branches missed.">        if (p == null || p[1] &lt; 4 + 4 + cb || !in(table, p[0], p[1])) {</span>
+<span class="fc" id="L2570">            return null;</span>
+        }
+<span class="fc" id="L2572">        long n = (p[1] - 4) / (4 + cb);</span>
+<span class="fc" id="L2573">        return new long[] {Math.min(n, MAX_NOTES), p[0], p[0] + (n + 1) * 4};</span>
+    }
+
+    /// The strings of an STTB at FIB pair i; extra, when given, receives each entry's extra-data offset.
+    private List&lt;String&gt; sttb(int i, List&lt;Long&gt; extra) {
+<span class="fc" id="L2578">        ArrayList&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L2579">        long[] p = pair(i);</span>
+<span class="pc bpc" id="L2580" title="1 of 6 branches missed.">        if (p == null || p[1] &lt; 6 || !in(table, p[0], p[1])) {</span>
+<span class="fc" id="L2581">            return out;</span>
+        }
+<span class="fc" id="L2583">        long at = p[0];</span>
+<span class="fc" id="L2584">        long end = p[0] + p[1];</span>
+<span class="fc bfc" id="L2585" title="All 2 branches covered.">        boolean wide = u16(table, at) == 0xFFFF;</span>
+<span class="fc bfc" id="L2586" title="All 2 branches covered.">        if (wide) {</span>
+<span class="fc" id="L2587">            at += 2;</span>
+        }
+<span class="fc" id="L2589">        int count = u16(table, at);</span>
+<span class="fc" id="L2590">        int cbExtra = u16(table, at + 2);</span>
+<span class="fc" id="L2591">        at += 4;</span>
+<span class="fc bfc" id="L2592" title="All 2 branches covered.">        for (int k = 0; k &lt; Math.min(count, MAX_NOTES); k++) {</span>
+<span class="fc bfc" id="L2593" title="All 2 branches covered.">            int cch = wide ? u16(table, at) : u8(table, at);</span>
+<span class="fc bfc" id="L2594" title="All 2 branches covered.">            at += wide ? 2 : 1;</span>
+<span class="fc bfc" id="L2595" title="All 2 branches covered.">            long len = wide ? cch * 2L : cch;</span>
+<span class="fc bfc" id="L2596" title="All 2 branches covered.">            if (at + len + cbExtra &gt; end) {</span>
+<span class="fc" id="L2597">                break;</span>
+            }
+<span class="fc" id="L2599">            StringBuilder s = new StringBuilder();</span>
+<span class="fc bfc" id="L2600" title="All 2 branches covered.">            for (int c = 0; c &lt; cch; c++) {</span>
+<span class="pc bpc" id="L2601" title="1 of 2 branches missed.">                s.append((char) (wide ? u16(table, at + c * 2L) : u8(table, at + c)));</span>
+            }
+<span class="fc" id="L2603">            out.add(s.toString());</span>
+<span class="fc" id="L2604">            at += len;</span>
+<span class="fc bfc" id="L2605" title="All 2 branches covered.">            if (extra != null) {</span>
+<span class="fc" id="L2606">                extra.add(at);</span>
+            }
+<span class="fc" id="L2608">            at += cbExtra;</span>
+        }
+<span class="fc" id="L2610">        return out;</span>
+    }
+
+    private void mark(long cp, String xml) {
+<span class="fc" id="L2614">        StringBuilder m = marks.get(cp);</span>
+<span class="pc bpc" id="L2615" title="1 of 2 branches missed.">        if (m == null) {</span>
+<span class="fc" id="L2616">            m = new StringBuilder();</span>
+<span class="fc" id="L2617">            marks.put(cp, m);</span>
+        }
+<span class="fc" id="L2619">        m.append(xml);</span>
+<span class="fc" id="L2620">    }</span>
+
+    /// Comments: PlcfandRef (ATRDPre10 per reference), PlcfandTxt (the comment stories), authors from
+    /// GrpXstAtnOwners, and the commented ranges from SttbfAtnBkmk tags with PlcfAtnBkf/PlcfAtnBkl.
+    ///
+    private String comments() throws IOException {
+<span class="fc" id="L2626">        long[] ref = plcAt(4, 30);</span>
+<span class="fc" id="L2627">        List&lt;long[]&gt; txt = plc(5, 0);</span>
+<span class="fc bfc" id="L2628" title="All 4 branches covered.">        if (ref == null || txt.size() &lt; 2) {</span>
+<span class="fc" id="L2629">            return null;</span>
+        }
+<span class="fc" id="L2631">        ArrayList&lt;String&gt; owners = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L2632">        long[] g = pair(36);</span>
+<span class="pc bpc" id="L2633" title="2 of 4 branches missed.">        if (g != null &amp;&amp; in(table, g[0], g[1])) {</span>
+<span class="fc" id="L2634">            long at = g[0];</span>
+<span class="fc" id="L2635">            long end = g[0] + g[1];</span>
+<span class="pc bpc" id="L2636" title="1 of 4 branches missed.">            while (at + 2 &lt;= end &amp;&amp; owners.size() &lt; MAX_NOTES) {</span>
+<span class="fc" id="L2637">                int cch = u16(table, at);</span>
+<span class="fc bfc" id="L2638" title="All 2 branches covered.">                if (at + 2 + cch * 2L &gt; end) {</span>
+<span class="fc" id="L2639">                    break;</span>
+                }
+<span class="fc" id="L2641">                owners.add(xst(table, at + 2, cch));</span>
+<span class="fc" id="L2642">                at += 2 + cch * 2L;</span>
+<span class="fc" id="L2643">            }</span>
+        }
+<span class="fc" id="L2645">        ArrayList&lt;Long&gt; extra = new ArrayList&lt;Long&gt;();</span>
+<span class="fc" id="L2646">        sttb(37, extra);</span>
+<span class="fc" id="L2647">        long[] bf = plcAt(42, 4);</span>
+<span class="fc" id="L2648">        long[] bl = plcAt(43, 0);</span>
+<span class="fc" id="L2649">        HashMap&lt;Long, Integer&gt; byTag = new HashMap&lt;Long, Integer&gt;();</span>
+<span class="fc bfc" id="L2650" title="All 2 branches covered.">        for (int k = 0; k &lt; extra.size(); k++) {</span>
+<span class="fc" id="L2651">            long tag = u32(table, extra.get(k) + 2);</span>
+<span class="pc bpc" id="L2652" title="1 of 2 branches missed.">            if (!byTag.containsKey(tag)) {</span>
+<span class="fc" id="L2653">                byTag.put(tag, k);</span>
+            }
+        }
+<span class="fc" id="L2656">        StringBuilder s = new StringBuilder(xmlDecl() + &quot;&lt;w:comments&quot; + NS + &quot;&gt;&quot;);</span>
+<span class="fc" id="L2657">        long base = ccpText + ccpFtn + ccpHdd;</span>
+<span class="fc" id="L2658">        int count = 0;</span>
+<span class="pc bpc" id="L2659" title="1 of 4 branches missed.">        for (int i = 0; i &lt; ref[0] &amp;&amp; i + 1 &lt; txt.size(); i++) {</span>
+<span class="fc" id="L2660">            long cp = u32(table, ref[1] + i * 4L);</span>
+<span class="fc" id="L2661">            long atrd = ref[2] + i * 30L;</span>
+<span class="pc bpc" id="L2662" title="1 of 4 branches missed.">            if (cp &gt;= ccpText || atnRefs.containsKey(cp)) {</span>
+<span class="nc" id="L2663">                continue;</span>
+            }
+<span class="fc" id="L2665">            long a = Math.min(txt.get(i)[0], ccpAtn);</span>
+<span class="fc" id="L2666">            long b = Math.min(txt.get(i + 1)[0], ccpAtn);</span>
+<span class="fc bfc" id="L2667" title="All 2 branches covered.">            String body = b &gt; a ? blocks(walk(base + a, base + b, &quot;comment&quot;)) : &quot;&quot;;</span>
+<span class="fc bfc" id="L2668" title="All 2 branches covered.">            if (body.length() == 0) {</span>
+<span class="fc" id="L2669">                body = &quot;&lt;w:p/&gt;&quot;;</span>
+            }
+<span class="fc" id="L2671">            int id = count++;</span>
+<span class="fc" id="L2672">            atnRefs.put(cp, id);</span>
+<span class="fc" id="L2673">            int ibst = u16(table, atrd + 20);</span>
+<span class="fc bfc" id="L2674" title="All 2 branches covered.">            String author = ibst &lt; owners.size() ? owners.get(ibst) : &quot;&quot;;</span>
+<span class="fc" id="L2675">            String initials = xst(table, atrd + 2, Math.min(9, u16(table, atrd)));</span>
+<span class="fc" id="L2676">            Integer k = byTag.get(u32(table, atrd + 26));</span>
+<span class="pc bpc" id="L2677" title="4 of 10 branches missed.">            if (u32(table, atrd + 26) != 0xFFFFFFFFL &amp;&amp; k != null &amp;&amp; bf != null &amp;&amp; bl != null &amp;&amp; k &lt; bf[0]) {</span>
+<span class="fc" id="L2678">                long st = u32(table, bf[1] + k * 4L);</span>
+<span class="fc" id="L2679">                int ibkl = u16(table, bf[2] + k * 4L);</span>
+<span class="pc bpc" id="L2680" title="1 of 2 branches missed.">                if (ibkl &lt; bl[0]) {</span>
+<span class="fc" id="L2681">                    long en = Math.min(u32(table, bl[1] + ibkl * 4L), ccpText - 1);</span>
+<span class="fc bfc" id="L2682" title="All 2 branches covered.">                    if (st &lt;= en) {</span>
+<span class="fc" id="L2683">                        mark(st, &quot;&lt;w:commentRangeStart w:id=\&quot;&quot; + id + &quot;\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L2684">                        mark(en, &quot;&lt;w:commentRangeEnd w:id=\&quot;&quot; + id + &quot;\&quot;/&gt;&quot;);</span>
+                    }
+                }
+            }
+<span class="fc" id="L2688">            s.append(&quot;&lt;w:comment w:id=\&quot;&quot;)</span>
+<span class="fc" id="L2689">                    .append(id)</span>
+<span class="fc" id="L2690">                    .append(&quot;\&quot; w:author=\&quot;&quot;)</span>
+<span class="fc" id="L2691">                    .append(esc(author))</span>
+<span class="fc" id="L2692">                    .append(&quot;\&quot; w:initials=\&quot;&quot;)</span>
+<span class="fc" id="L2693">                    .append(esc(initials))</span>
+<span class="fc" id="L2694">                    .append(&quot;\&quot;&gt;&quot;)</span>
+<span class="fc" id="L2695">                    .append(body)</span>
+<span class="fc" id="L2696">                    .append(&quot;&lt;/w:comment&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L2698" title="All 2 branches covered.">        return count == 0 ? null : s.append(&quot;&lt;/w:comments&gt;&quot;).toString();</span>
+    }
+
+    // ---- floating pictures ----
+
+    /// Floating pictures of the main document: PlcSpaMom anchors (FSPA) joined by spid with the shapes
+    /// of the main OfficeArt drawing (DggInfo). Other floating shapes are not read.
+    private void floats() {
+<span class="fc" id="L2706">        long[] p = pair(50);</span>
+<span class="pc bpc" id="L2707" title="2 of 6 branches missed.">        if (p == null || p[1] &lt; 8 || !in(table, p[0], p[1])) {</span>
+<span class="fc" id="L2708">            return;</span>
+        }
+<span class="fc" id="L2710">        long end = p[0] + p[1];</span>
+<span class="fc" id="L2711">        long at = p[0];</span>
+<span class="pc bpc" id="L2712" title="1 of 2 branches missed.">        if (u16(table, at + 2) != 0xF000) {</span>
+<span class="fc" id="L2713">            return;</span>
+        }
+<span class="nc" id="L2715">        long len = u32(table, at + 4);</span>
+<span class="nc bnc" id="L2716" title="All 2 branches missed.">        if (len &gt; end - at - 8) {</span>
+<span class="nc" id="L2717">            return;</span>
+        }
+<span class="nc" id="L2719">        art(at + 8, at + 8 + len, 0, null);</span>
+<span class="nc" id="L2720">        at += 8 + len;</span>
+<span class="nc bnc" id="L2721" title="All 2 branches missed.">        if (at + 9 &lt;= end) {</span>
+<span class="nc" id="L2722">            long dl = u32(table, at + 5);</span>
+<span class="nc bnc" id="L2723" title="All 4 branches missed.">            if (u16(table, at + 3) == 0xF002 &amp;&amp; dl &lt;= end - at - 9) {</span>
+<span class="nc" id="L2724">                art(at + 9, at + 9 + dl, 0, null);</span>
+            }
+        }
+<span class="nc" id="L2727">        long[] spa = plcAt(40, 26);</span>
+<span class="nc bnc" id="L2728" title="All 2 branches missed.">        if (spa == null) {</span>
+<span class="nc" id="L2729">            return;</span>
+        }
+<span class="nc bnc" id="L2731" title="All 2 branches missed.">        for (int k = 0; k &lt; spa[0]; k++) {</span>
+<span class="nc" id="L2732">            long cp = u32(table, spa[1] + k * 4L);</span>
+<span class="nc" id="L2733">            long d = spa[2] + k * 26L;</span>
+<span class="nc" id="L2734">            long[] sh = shapes.get(u32(table, d));</span>
+<span class="nc bnc" id="L2735" title="All 8 branches missed.">            if (cp &gt;= ccpText || sh == null || floats.containsKey(cp) || floatIds &gt;= MAX_PARTS) {</span>
+<span class="nc" id="L2736">                continue;</span>
+            }
+<span class="nc" id="L2738">            String x = anchor(sh, (int) u32(table, d + 4), (int) u32(table, d + 8), (int) u32(table, d + 12),</span>
+<span class="nc" id="L2739">                    (int) u32(table, d + 16));</span>
+<span class="nc bnc" id="L2740" title="All 2 branches missed.">            if (x != null) {</span>
+<span class="nc" id="L2741">                floats.put(cp, x);</span>
+            }
+        }
+<span class="nc" id="L2744">    }</span>
+
+    private String blipMedia(long pib) {
+<span class="nc bnc" id="L2747" title="All 4 branches missed.">        if (pib &lt;= 0 || pib &gt; blips.size()) {</span>
+<span class="nc" id="L2748">            return null;</span>
+        }
+<span class="nc" id="L2750">        long[] e = blips.get((int) pib - 1);</span>
+<span class="nc" id="L2751">        long body = e[0];</span>
+<span class="nc" id="L2752">        long head = 36 + u8(table, body + 33);</span>
+<span class="nc" id="L2753">        String[] ext = new String[1];</span>
+        byte[] img;
+<span class="nc bnc" id="L2755" title="All 2 branches missed.">        if (e[1] &gt; head) {</span>
+<span class="nc" id="L2756">            img = blip(table, body + head, body + e[1], 0, ext);</span>
+        } else {
+<span class="nc" id="L2758">            long fo = u32(table, body + 28);</span>
+<span class="nc bnc" id="L2759" title="All 2 branches missed.">            img = in(word, fo, 8) ? blip(word, fo, Math.min(word.length, fo + 8 + u32(word, fo + 4)), 0, ext) : null;</span>
+        }
+<span class="nc bnc" id="L2761" title="All 4 branches missed.">        if (img == null || pictures &gt;= MAX_PARTS) {</span>
+<span class="nc" id="L2762">            return null;</span>
+        }
+<span class="nc" id="L2764">        return media(img, ext[0]);</span>
+    }
+
+    /// Collects BLIP store entries and each shape's id and picture index from OfficeArt records.
+    private void art(long at, long end, int depth, long[] shape) {
+<span class="nc bnc" id="L2769" title="All 2 branches missed.">        if (depth &gt; 8) {</span>
+<span class="nc" id="L2770">            return;</span>
+        }
+<span class="nc bnc" id="L2772" title="All 4 branches missed.">        for (int guard = 0; at + 8 &lt;= end &amp;&amp; guard &lt; 100000; guard++) {</span>
+<span class="nc" id="L2773">            int verInst = u16(table, at);</span>
+<span class="nc" id="L2774">            int type = u16(table, at + 2);</span>
+<span class="nc" id="L2775">            long len = u32(table, at + 4);</span>
+<span class="nc" id="L2776">            long body = at + 8;</span>
+<span class="nc bnc" id="L2777" title="All 2 branches missed.">            if (len &gt; end - body) {</span>
+<span class="nc" id="L2778">                return;</span>
+            }
+<span class="nc bnc" id="L2780" title="All 2 branches missed.">            if (type == 0xF007) {</span>
+<span class="nc bnc" id="L2781" title="All 2 branches missed.">                if (blips.size() &lt; MAX_PARTS) {</span>
+<span class="nc" id="L2782">                    blips.add(new long[] {body, len});</span>
+                }
+<span class="nc bnc" id="L2784" title="All 2 branches missed.">            } else if (type == 0xF004) {</span>
+<span class="nc" id="L2785">                long[] sh = {-1, 0, 0};</span>
+<span class="nc" id="L2786">                art(body, body + len, depth + 1, sh);</span>
+<span class="nc bnc" id="L2787" title="All 6 branches missed.">                if (sh[0] &gt;= 0 &amp;&amp; shapes.size() &lt; MAX_PARTS * 4 &amp;&amp; !shapes.containsKey(sh[0])) {</span>
+<span class="nc" id="L2788">                    shapes.put(sh[0], sh);</span>
+                }
+<span class="nc bnc" id="L2790" title="All 2 branches missed.">            } else if ((verInst &amp; 0xF) == 0xF) {</span>
+<span class="nc" id="L2791">                art(body, body + len, depth + 1, shape);</span>
+<span class="nc bnc" id="L2792" title="All 6 branches missed.">            } else if (type == 0xF00A &amp;&amp; shape != null &amp;&amp; len &gt;= 8) {</span>
+<span class="nc" id="L2793">                shape[0] = u32(table, body);</span>
+<span class="nc" id="L2794">                shape[1] = verInst &gt;&gt; 4;</span>
+<span class="nc bnc" id="L2795" title="All 4 branches missed.">            } else if (type == 0xF00B &amp;&amp; shape != null) {</span>
+<span class="nc" id="L2796">                int n = verInst &gt;&gt; 4;</span>
+<span class="nc bnc" id="L2797" title="All 4 branches missed.">                for (int k = 0; k &lt; n &amp;&amp; k * 6L + 6 &lt;= len; k++) {</span>
+<span class="nc bnc" id="L2798" title="All 2 branches missed.">                    if ((u16(table, body + k * 6L) &amp; 0x3FFF) == 0x104) {</span>
+<span class="nc" id="L2799">                        shape[2] = u32(table, body + k * 6L + 2);</span>
+                    }
+                }
+            }
+<span class="nc" id="L2803">            at = body + len;</span>
+        }
+<span class="nc" id="L2805">    }</span>
+
+    private static long emu(long twips) {
+<span class="nc" id="L2808">        return Math.max(-51206400L, Math.min(51206400L, twips * 635));</span>
+    }
+
+    /// A `wp:anchor` drawing for one FSPA, or null when the shape is not a readable picture.
+    private String anchor(long[] sh, int xl, int yt, int xr, int yb) {
+<span class="nc bnc" id="L2813" title="All 4 branches missed.">        if (sh[2] &lt;= 0 || sh[2] &gt; blips.size()) {</span>
+<span class="nc" id="L2814">            return null;</span>
+        }
+<span class="nc" id="L2816">        long cx = Math.max(12700, Math.min(20116800L, emu((long) xr - xl)));</span>
+<span class="nc" id="L2817">        long cy = Math.max(12700, Math.min(20116800L, emu((long) yb - yt)));</span>
+<span class="nc" id="L2818">        String id = blipMedia(sh[2]);</span>
+<span class="nc bnc" id="L2819" title="All 2 branches missed.">        if (id == null) {</span>
+<span class="nc" id="L2820">            return null;</span>
+        }
+<span class="nc" id="L2822">        int n = ++floatIds;</span>
+<span class="nc" id="L2823">        return &quot;&lt;w:drawing&gt;&lt;wp:anchor distT=\&quot;0\&quot; distB=\&quot;0\&quot; distL=\&quot;114300\&quot; distR=\&quot;114300\&quot; simplePos=\&quot;0\&quot; &quot;</span>
+               + &quot;relativeHeight=\&quot;&quot;
+                + n
+                + (&quot;\&quot; behindDoc=\&quot;0\&quot; locked=\&quot;0\&quot; layoutInCell=\&quot;1\&quot; allowOverlap=\&quot;1\&quot;&gt;&lt;wp:simplePos x=\&quot;0\&quot; &quot;
+                   + &quot;y=\&quot;0\&quot;/&gt;&quot;)
+                + &quot;&lt;wp:extent cx=\&quot;&quot; + cx + &quot;\&quot; cy=\&quot;&quot; + cy + &quot;\&quot;/&gt;&lt;wp:wrapSquare wrapText=\&quot;bothSides\&quot;/&gt;&quot;
+                + &quot;&lt;wp:docPr id=\&quot;&quot; + (100000 + n) + &quot;\&quot; name=\&quot;Shape &quot; + n + &quot;\&quot;/&gt;&quot;
+<span class="nc" id="L2830">                + picGraphic(id, pictures, cx, cy) + &quot;&lt;/wp:anchor&gt;&lt;/w:drawing&gt;&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

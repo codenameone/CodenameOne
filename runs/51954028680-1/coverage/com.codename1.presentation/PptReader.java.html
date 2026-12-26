@@ -1,0 +1,1476 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PptReader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">PptReader.java</span></div><h1>PptReader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.impl.office.CompoundFile;
+import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.Picture;
+import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.TextStyle;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Reads a PowerPoint 97-2003 (`.ppt`) file straight into the presentation model, following
+/// the public [MS-PPT] and [MS-ODRAW] specifications.
+///
+/// The `Current User` stream points at the newest `UserEditAtom`; the chain of edits and
+/// their persist directories maps persist ids to offsets in the `PowerPoint Document`
+/// stream. Slides are read from their `SlideContainer`s: the OfficeArt drawing gives the
+/// shapes, their text comes from the client text boxes, pictures from the BLIP store and
+/// the `Pictures` stream. What is not converted is reported as a warning. Every record is
+/// checked against its container, and the record count and nesting depth are capped, so a
+/// damaged file fails with an `IOException` instead of hanging.
+final class PptReader {
+    private static final int MAX_INPUT = 256 * 1024 * 1024;
+    private static final int MAX_DEPTH = 32;
+    private static final int MAX_RECORDS = 2000000;
+    private static final int MAX_EDITS = 4096;
+    private static final int MAX_SLIDES = 10000;
+    private static final int MAX_WARNINGS = 200;
+    private static final int MAX_TEXT = 4000000;
+
+    private static final int RT_DOCUMENT = 0x03E8;
+    private static final int RT_DOCUMENT_ATOM = 0x03E9;
+    private static final int RT_SLIDE = 0x03EE;
+    private static final int RT_SLIDE_ATOM = 0x03EF;
+    private static final int RT_NOTES = 0x03F0;
+    private static final int RT_ENVIRONMENT = 0x03F2;
+    private static final int RT_SLIDE_PERSIST = 0x03F3;
+    private static final int RT_MAIN_MASTER = 0x03F8;
+    private static final int RT_SLIDE_SHOW_INFO = 0x03F9;
+    private static final int RT_PP_DRAWING_GROUP = 0x040B;
+    private static final int RT_PP_DRAWING = 0x040C;
+    private static final int RT_FONT_COLLECTION = 0x07D5;
+    private static final int RT_COLOR_SCHEME = 0x07F0;
+    private static final int RT_PLACEHOLDER = 0x0BC3;
+    private static final int RT_OUTLINE_TEXT_REF = 0x0F9E;
+    private static final int RT_TEXT_HEADER = 0x0F9F;
+    private static final int RT_TEXT_CHARS = 0x0FA0;
+    private static final int RT_STYLE_TEXT_PROP = 0x0FA1;
+    private static final int RT_TEXT_BYTES = 0x0FA8;
+    private static final int RT_FONT_ENTITY = 0x0FB7;
+    private static final int RT_SLIDE_LIST = 0x0FF0;
+    private static final int RT_ANIMATION_INFO = 0x1014;
+    private static final int RT_USER_EDIT = 0x0FF5;
+    private static final int RT_CURRENT_USER = 0x0FF6;
+    private static final int RT_PERSIST_DIRECTORY = 0x1772;
+    private static final int RT_CRYPT_SESSION = 0x2F14;
+    private static final int RT_PROG_TAGS = 0x1388;
+
+    private static final int OA_DGG = 0xF000;
+    private static final int OA_BSTORE = 0xF001;
+    private static final int OA_DG = 0xF002;
+    private static final int OA_SPGR = 0xF003;
+    private static final int OA_SP = 0xF004;
+    private static final int OA_FBSE = 0xF007;
+    private static final int OA_FSPGR = 0xF009;
+    private static final int OA_FSP = 0xF00A;
+    private static final int OA_FOPT = 0xF00B;
+    private static final int OA_CLIENT_TEXTBOX = 0xF00D;
+    private static final int OA_CHILD_ANCHOR = 0xF00F;
+    private static final int OA_CLIENT_ANCHOR = 0xF010;
+    private static final int OA_CLIENT_DATA = 0xF011;
+
+    private static final int HEADER_TOKEN = 0xE391C05F;
+    private static final int HEADER_TOKEN_ENCRYPTED = 0xF3D1C4DF;
+<span class="fc" id="L103">    private static final int[] DEFAULT_SCHEME = {0xffffff, 0x000000, 0x808080, 0x000000,</span>
+        0xbbe0e3, 0x333399, 0x009999, 0x99cc00};
+
+    private final byte[] doc;
+    private final byte[] pictures;
+<span class="fc" id="L108">    private final List&lt;String&gt; warnings = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L109">    private final Map&lt;Integer, Integer&gt; persist = new HashMap&lt;Integer, Integer&gt;();</span>
+<span class="fc" id="L110">    private final List&lt;String&gt; fonts = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L111">    private final List&lt;Picture&gt; blips = new ArrayList&lt;Picture&gt;();</span>
+<span class="fc" id="L112">    private final Map&lt;Integer, Integer&gt; masters = new HashMap&lt;Integer, Integer&gt;();</span>
+    private int records;
+    private long seq;
+    private int textChars;
+<span class="fc" id="L116">    private int[] docScheme = DEFAULT_SCHEME;</span>
+    private boolean warnedBuilds;
+    private boolean warnedMaster;
+
+    /// One text body: its header type, characters, and the style atom that follows it.
+<span class="fc" id="L121">    private static final class Text {</span>
+<span class="fc" id="L122">        int type = -1;</span>
+        String chars;
+<span class="fc" id="L124">        int styleOff = -1;</span>
+        int styleLen;
+    }
+
+    /// A slide from the slide list: its persist reference and the outline text after it.
+<span class="fc" id="L129">    private static final class SlideRef {</span>
+        int persistRef;
+<span class="fc" id="L131">        final List&lt;Text&gt; texts = new ArrayList&lt;Text&gt;();</span>
+    }
+
+    /// Maps raw anchor coordinates to points.
+    private static final class Frame {
+        final float ox;
+        final float oy;
+        final float sx;
+        final float sy;
+
+<span class="fc" id="L141">        Frame(float ox, float oy, float sx, float sy) {</span>
+<span class="fc" id="L142">            this.ox = ox;</span>
+<span class="fc" id="L143">            this.oy = oy;</span>
+<span class="fc" id="L144">            this.sx = sx;</span>
+<span class="fc" id="L145">            this.sy = sy;</span>
+<span class="fc" id="L146">        }</span>
+    }
+
+<span class="fc" id="L149">    private PptReader(byte[] doc, byte[] pictures) {</span>
+<span class="fc" id="L150">        this.doc = doc;</span>
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">        this.pictures = pictures == null ? new byte[0] : pictures;</span>
+<span class="fc" id="L152">    }</span>
+
+    static Presentation read(InputStream in) throws IOException {
+<span class="fc" id="L155">        byte[] bytes = readAll(in);</span>
+<span class="fc" id="L156">        Map&lt;String, byte[]&gt; streams = CompoundFile.read(bytes);</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">        if (streams.containsKey(&quot;EncryptedSummary&quot;)) {</span>
+<span class="nc" id="L158">            throw new IOException(&quot;encrypted .ppt files are not supported&quot;);</span>
+        }
+<span class="fc" id="L160">        byte[] d = streams.get(&quot;PowerPoint Document&quot;);</span>
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">        if (d == null) {</span>
+<span class="nc" id="L162">            throw new IOException(&quot;Not a PowerPoint document: no PowerPoint Document stream&quot;);</span>
+        }
+<span class="fc" id="L164">        byte[] cu = streams.get(&quot;Current User&quot;);</span>
+<span class="fc" id="L165">        PptReader r = new PptReader(d, streams.get(&quot;Pictures&quot;));</span>
+        try {
+<span class="fc" id="L167">            return r.run(cu);</span>
+<span class="nc" id="L168">        } catch (RuntimeException ex) {</span>
+<span class="nc" id="L169">            IOException e = new IOException(&quot;Unreadable .ppt file: &quot; + ex.getMessage());</span>
+<span class="nc" id="L170">            e.initCause(ex);</span>
+<span class="nc" id="L171">            throw e;</span>
+        }
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+<span class="fc" id="L176">        ByteArrayOutputStream out = new ByteArrayOutputStream();</span>
+<span class="fc" id="L177">        byte[] buf = new byte[8192];</span>
+<span class="fc" id="L178">        int total = 0;</span>
+        while (true) {
+<span class="fc" id="L180">            int n = in.read(buf);</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">            if (n &lt; 0) {</span>
+<span class="fc" id="L182">                break;</span>
+            }
+<span class="fc" id="L184">            total += n;</span>
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">            if (total &gt; MAX_INPUT) {</span>
+<span class="nc" id="L186">                throw new IOException(&quot;.ppt file too large&quot;);</span>
+            }
+<span class="fc" id="L188">            out.write(buf, 0, n);</span>
+<span class="fc" id="L189">        }</span>
+<span class="fc" id="L190">        return out.toByteArray();</span>
+    }
+
+    // ---------------------------------------------------------------- records
+
+    private static int u8(byte[] b, int o) {
+<span class="fc" id="L196">        return b[o] &amp; 0xff;</span>
+    }
+
+    private static int u16(byte[] b, int o) {
+<span class="fc" id="L200">        return (b[o] &amp; 0xff) | (b[o + 1] &amp; 0xff) &lt;&lt; 8;</span>
+    }
+
+    private static int s16(byte[] b, int o) {
+<span class="fc" id="L204">        return (short) u16(b, o);</span>
+    }
+
+    private static int i32(byte[] b, int o) {
+<span class="fc" id="L208">        return (b[o] &amp; 0xff) | (b[o + 1] &amp; 0xff) &lt;&lt; 8 | (b[o + 2] &amp; 0xff) &lt;&lt; 16 | (b[o + 3] &amp; 0xff) &lt;&lt; 24;</span>
+    }
+
+    private static IOException damaged(String what) {
+<span class="fc" id="L212">        return new IOException(&quot;Damaged .ppt file: &quot; + what);</span>
+    }
+
+    private static int type(byte[] b, int o) {
+<span class="fc" id="L216">        return u16(b, o + 2);</span>
+    }
+
+    private static int instance(byte[] b, int o) {
+<span class="fc" id="L220">        return u16(b, o) &gt;&gt; 4;</span>
+    }
+
+    private static boolean isContainer(byte[] b, int o) {
+<span class="fc bfc" id="L224" title="All 2 branches covered.">        return (u16(b, o) &amp; 0xf) == 0xf;</span>
+    }
+
+    /// The length of the record at `o`, checked against the end of its container.
+    private int len(byte[] b, int o, int end) throws IOException {
+<span class="pc bpc" id="L229" title="3 of 6 branches missed.">        if (o &lt; 0 || o + 8 &gt; end || end &gt; b.length) {</span>
+<span class="nc" id="L230">            throw damaged(&quot;record header past its container&quot;);</span>
+        }
+<span class="fc" id="L232">        int n = i32(b, o + 4);</span>
+<span class="pc bpc" id="L233" title="1 of 4 branches missed.">        if (n &lt; 0 || n &gt; end - o - 8) {</span>
+<span class="fc" id="L234">            throw damaged(&quot;record 0x&quot; + Integer.toHexString(type(b, o)) + &quot; runs past its container&quot;);</span>
+        }
+<span class="fc" id="L236">        records++;</span>
+<span class="pc bpc" id="L237" title="1 of 2 branches missed.">        if (records &gt; MAX_RECORDS) {</span>
+<span class="nc" id="L238">            throw damaged(&quot;too many records&quot;);</span>
+        }
+<span class="fc" id="L240">        return n;</span>
+    }
+
+    /// The offsets of the child records of the container at `o`.
+    private List&lt;Integer&gt; children(byte[] b, int o, int end) throws IOException {
+<span class="fc" id="L245">        int n = len(b, o, end);</span>
+<span class="fc" id="L246">        List&lt;Integer&gt; out = new ArrayList&lt;Integer&gt;();</span>
+<span class="fc" id="L247">        int p = o + 8;</span>
+<span class="fc" id="L248">        int stop = o + 8 + n;</span>
+<span class="fc bfc" id="L249" title="All 2 branches covered.">        while (p + 8 &lt;= stop) {</span>
+<span class="fc" id="L250">            out.add(Integer.valueOf(p));</span>
+<span class="fc" id="L251">            p += 8 + len(b, p, stop);</span>
+        }
+<span class="fc" id="L253">        return out;</span>
+    }
+
+    private static int end(byte[] b, int o) {
+<span class="fc" id="L257">        return o + 8 + i32(b, o + 4);</span>
+    }
+
+    /// The first child of the given type, or -1.
+    private int child(byte[] b, int o, int t) throws IOException {
+<span class="fc" id="L262">        List&lt;Integer&gt; c = children(b, o, end(b, o));</span>
+<span class="fc bfc" id="L263" title="All 2 branches covered.">        for (Integer atP : c) {</span>
+<span class="fc" id="L264">            int p = atP.intValue();</span>
+<span class="fc bfc" id="L265" title="All 2 branches covered.">            if (type(b, p) == t) {</span>
+<span class="fc" id="L266">                return p;</span>
+            }
+<span class="fc" id="L268">        }</span>
+<span class="fc" id="L269">        return -1;</span>
+    }
+
+    private void warn(String s) {
+<span class="nc bnc" id="L273" title="All 4 branches missed.">        if (warnings.size() &lt; MAX_WARNINGS &amp;&amp; !warnings.contains(s)) {</span>
+<span class="nc" id="L274">            warnings.add(s);</span>
+        }
+<span class="nc" id="L276">    }</span>
+
+    private String id(char prefix) {
+<span class="fc" id="L279">        seq++;</span>
+<span class="fc" id="L280">        return String.valueOf(prefix) + seq;</span>
+    }
+
+    // ---------------------------------------------------------------- document
+
+    private Presentation run(byte[] currentUser) throws IOException {
+<span class="fc" id="L286">        int edit = currentEdit(currentUser);</span>
+<span class="fc" id="L287">        int docRef = readEdits(edit);</span>
+<span class="fc" id="L288">        Integer docOff = persist.get(Integer.valueOf(docRef));</span>
+<span class="pc bpc" id="L289" title="1 of 2 branches missed.">        if (docOff == null) {</span>
+<span class="nc" id="L290">            throw damaged(&quot;no document container&quot;);</span>
+        }
+<span class="fc" id="L292">        int dc = docOff.intValue();</span>
+<span class="pc bpc" id="L293" title="2 of 4 branches missed.">        if (dc + 8 &gt; doc.length || type(doc, dc) != RT_DOCUMENT) {</span>
+<span class="nc" id="L294">            throw damaged(&quot;no document container&quot;);</span>
+        }
+<span class="fc" id="L296">        int docEnd = dc + 8 + len(doc, dc, doc.length);</span>
+<span class="fc" id="L297">        float w = Presentation.WIDE_WIDTH;</span>
+<span class="fc" id="L298">        float h = Presentation.WIDE_HEIGHT;</span>
+<span class="fc" id="L299">        List&lt;SlideRef&gt; slideRefs = new ArrayList&lt;SlideRef&gt;();</span>
+<span class="fc" id="L300">        List&lt;Integer&gt; kids = children(doc, dc, docEnd);</span>
+<span class="fc bfc" id="L301" title="All 2 branches covered.">        for (Integer atP : kids) {</span>
+<span class="fc" id="L302">            int p = atP.intValue();</span>
+<span class="fc" id="L303">            int t = type(doc, p);</span>
+<span class="pc bpc" id="L304" title="1 of 4 branches missed.">            if (t == RT_DOCUMENT_ATOM &amp;&amp; i32(doc, p + 4) &gt;= 8) {</span>
+<span class="fc" id="L305">                float sw = i32(doc, p + 8) / 8f;</span>
+<span class="fc" id="L306">                float sh = i32(doc, p + 12) / 8f;</span>
+<span class="pc bpc" id="L307" title="4 of 8 branches missed.">                if (sw &gt; 0 &amp;&amp; sh &gt; 0 &amp;&amp; sw &lt;= 100000 &amp;&amp; sh &lt;= 100000) {</span>
+<span class="fc" id="L308">                    w = sw;</span>
+<span class="fc" id="L309">                    h = sh;</span>
+                }
+<span class="fc bfc" id="L311" title="All 2 branches covered.">            } else if (t == RT_ENVIRONMENT) {</span>
+<span class="fc" id="L312">                readFonts(p);</span>
+<span class="fc bfc" id="L313" title="All 2 branches covered.">            } else if (t == RT_PP_DRAWING_GROUP) {</span>
+<span class="fc" id="L314">                readBlipStore(p, 0);</span>
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">            } else if (t == RT_SLIDE_LIST) {</span>
+<span class="fc" id="L316">                int inst = instance(doc, p);</span>
+<span class="pc bpc" id="L317" title="1 of 2 branches missed.">                if (inst == 0) {</span>
+<span class="fc" id="L318">                    readSlideList(p, slideRefs);</span>
+<span class="nc bnc" id="L319" title="All 2 branches missed.">                } else if (inst == 1) {</span>
+<span class="nc" id="L320">                    readMasterList(p);</span>
+                }
+<span class="pc bnc" id="L322" title="All 2 branches missed.">            } else if (t == RT_CRYPT_SESSION) {</span>
+<span class="nc" id="L323">                throw new IOException(&quot;encrypted .ppt files are not supported&quot;);</span>
+            }
+<span class="fc" id="L325">        }</span>
+<span class="fc" id="L326">        List&lt;Slide&gt; slides = new ArrayList&lt;Slide&gt;();</span>
+<span class="pc bpc" id="L327" title="1 of 4 branches missed.">        for (int i = 0; i &lt; slideRefs.size() &amp;&amp; i &lt; MAX_SLIDES; i++) {</span>
+<span class="fc" id="L328">            slides.add(slide(slideRefs.get(i), i + 1));</span>
+        }
+<span class="pc bpc" id="L330" title="1 of 2 branches missed.">        if (slides.isEmpty()) {</span>
+<span class="nc" id="L331">            warn(&quot;The presentation has no slides&quot;);</span>
+        }
+<span class="fc" id="L333">        return new Presentation(w, h, slides, Theme.DEFAULT, null, seq + 1,</span>
+<span class="pc bpc" id="L334" title="1 of 2 branches missed.">                warnings.isEmpty() ? null : warnings);</span>
+    }
+
+    private int currentEdit(byte[] cu) throws IOException {
+<span class="pc bpc" id="L338" title="2 of 4 branches missed.">        if (cu == null || cu.length &lt; 20) {</span>
+<span class="nc" id="L339">            throw damaged(&quot;no Current User stream&quot;);</span>
+        }
+<span class="pc bpc" id="L341" title="1 of 2 branches missed.">        if (type(cu, 0) != RT_CURRENT_USER) {</span>
+<span class="nc" id="L342">            throw damaged(&quot;bad Current User stream&quot;);</span>
+        }
+<span class="fc" id="L344">        int token = i32(cu, 12);</span>
+<span class="fc bfc" id="L345" title="All 2 branches covered.">        if (token == HEADER_TOKEN_ENCRYPTED) {</span>
+<span class="fc" id="L346">            throw new IOException(&quot;encrypted .ppt files are not supported&quot;);</span>
+        }
+<span class="pc bpc" id="L348" title="1 of 2 branches missed.">        if (token != HEADER_TOKEN) {</span>
+<span class="nc" id="L349">            throw damaged(&quot;bad Current User header&quot;);</span>
+        }
+<span class="fc" id="L351">        return i32(cu, 16);</span>
+    }
+
+    /// Walks the user edits newest first; returns the document persist id.
+    private int readEdits(int first) throws IOException {
+<span class="fc" id="L356">        int off = first;</span>
+<span class="fc" id="L357">        int docRef = -1;</span>
+<span class="fc" id="L358">        List&lt;Integer&gt; seen = new ArrayList&lt;Integer&gt;();</span>
+        while (true) {
+<span class="fc bfc" id="L360" title="All 2 branches covered.">            if (seen.contains(Integer.valueOf(off))) {</span>
+<span class="fc" id="L361">                throw damaged(&quot;cyclic user edit chain&quot;);</span>
+            }
+<span class="pc bpc" id="L363" title="1 of 2 branches missed.">            if (seen.size() &gt;= MAX_EDITS) {</span>
+<span class="nc" id="L364">                throw damaged(&quot;too many user edits&quot;);</span>
+            }
+<span class="fc" id="L366">            seen.add(Integer.valueOf(off));</span>
+<span class="pc bpc" id="L367" title="2 of 6 branches missed.">            if (off &lt; 0 || off + 8 &gt; doc.length || type(doc, off) != RT_USER_EDIT) {</span>
+<span class="fc" id="L368">                throw damaged(&quot;bad user edit offset&quot;);</span>
+            }
+<span class="fc" id="L370">            int n = len(doc, off, doc.length);</span>
+<span class="pc bpc" id="L371" title="1 of 2 branches missed.">            if (n &lt; 28) {</span>
+<span class="nc" id="L372">                throw damaged(&quot;short user edit&quot;);</span>
+            }
+<span class="pc bpc" id="L374" title="1 of 2 branches missed.">            if (n &gt;= 32) {</span>
+<span class="nc" id="L375">                throw new IOException(&quot;encrypted .ppt files are not supported&quot;);</span>
+            }
+<span class="fc" id="L377">            int last = i32(doc, off + 16);</span>
+<span class="fc" id="L378">            int dir = i32(doc, off + 20);</span>
+<span class="pc bpc" id="L379" title="1 of 2 branches missed.">            if (docRef &lt; 0) {</span>
+<span class="fc" id="L380">                docRef = i32(doc, off + 24);</span>
+            }
+<span class="fc" id="L382">            readPersistDirectory(dir);</span>
+<span class="fc bfc" id="L383" title="All 2 branches covered.">            if (last == 0) {</span>
+<span class="fc" id="L384">                break;</span>
+            }
+<span class="fc" id="L386">            off = last;</span>
+<span class="fc" id="L387">        }</span>
+<span class="fc" id="L388">        return docRef;</span>
+    }
+
+    private void readPersistDirectory(int off) throws IOException {
+<span class="pc bpc" id="L392" title="3 of 6 branches missed.">        if (off &lt; 0 || off + 8 &gt; doc.length || type(doc, off) != RT_PERSIST_DIRECTORY) {</span>
+<span class="nc" id="L393">            throw damaged(&quot;bad persist directory offset&quot;);</span>
+        }
+<span class="fc" id="L395">        int n = len(doc, off, doc.length);</span>
+<span class="fc" id="L396">        int p = off + 8;</span>
+<span class="fc" id="L397">        int stop = p + n;</span>
+<span class="fc bfc" id="L398" title="All 2 branches covered.">        while (p + 4 &lt;= stop) {</span>
+<span class="fc" id="L399">            int v = i32(doc, p);</span>
+<span class="fc" id="L400">            int id = v &amp; 0xfffff;</span>
+<span class="fc" id="L401">            int count = v &gt;&gt;&gt; 20;</span>
+<span class="fc" id="L402">            p += 4;</span>
+<span class="pc bpc" id="L403" title="1 of 2 branches missed.">            if (count &gt; (stop - p) / 4) {</span>
+<span class="nc" id="L404">                throw damaged(&quot;persist directory entry past its atom&quot;);</span>
+            }
+<span class="fc bfc" id="L406" title="All 2 branches covered.">            for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L407">                Integer key = Integer.valueOf(id + i);</span>
+<span class="pc bpc" id="L408" title="1 of 2 branches missed.">                if (!persist.containsKey(key)) {</span>
+<span class="fc" id="L409">                    persist.put(key, Integer.valueOf(i32(doc, p)));</span>
+                }
+<span class="fc" id="L411">                p += 4;</span>
+            }
+<span class="fc" id="L413">        }</span>
+<span class="fc" id="L414">    }</span>
+
+    /// The offset of a persist object, or -1 when it is missing or out of range.
+    private int object(int ref) {
+<span class="fc" id="L418">        Integer o = persist.get(Integer.valueOf(ref));</span>
+<span class="pc bpc" id="L419" title="3 of 6 branches missed.">        if (o == null || o.intValue() &lt; 0 || o.intValue() + 8 &gt; doc.length) {</span>
+<span class="nc" id="L420">            return -1;</span>
+        }
+<span class="fc" id="L422">        return o.intValue();</span>
+    }
+
+    private void readFonts(int env) throws IOException {
+<span class="fc" id="L426">        int fc = child(doc, env, RT_FONT_COLLECTION);</span>
+<span class="pc bpc" id="L427" title="1 of 2 branches missed.">        if (fc &lt; 0) {</span>
+<span class="nc" id="L428">            return;</span>
+        }
+<span class="fc" id="L430">        List&lt;Integer&gt; c = children(doc, fc, end(doc, fc));</span>
+<span class="fc bfc" id="L431" title="All 2 branches covered.">        for (Integer atP : c) {</span>
+<span class="fc" id="L432">            int p = atP.intValue();</span>
+<span class="pc bpc" id="L433" title="2 of 4 branches missed.">            if (type(doc, p) == RT_FONT_ENTITY &amp;&amp; i32(doc, p + 4) &gt;= 64) {</span>
+<span class="fc" id="L434">                StringBuilder sb = new StringBuilder();</span>
+<span class="pc bpc" id="L435" title="1 of 2 branches missed.">                for (int k = 0; k &lt; 32; k++) {</span>
+<span class="fc" id="L436">                    int ch = u16(doc, p + 8 + k * 2);</span>
+<span class="fc bfc" id="L437" title="All 2 branches covered.">                    if (ch == 0) {</span>
+<span class="fc" id="L438">                        break;</span>
+                    }
+<span class="fc" id="L440">                    sb.append((char) ch);</span>
+                }
+<span class="fc" id="L442">                fonts.add(sb.toString());</span>
+            }
+<span class="fc" id="L444">        }</span>
+<span class="fc" id="L445">    }</span>
+
+    private void readSlideList(int p, List&lt;SlideRef&gt; out) throws IOException {
+<span class="fc" id="L448">        List&lt;Integer&gt; c = children(doc, p, end(doc, p));</span>
+<span class="fc" id="L449">        SlideRef cur = null;</span>
+<span class="fc" id="L450">        Text text = null;</span>
+<span class="fc bfc" id="L451" title="All 2 branches covered.">        for (Integer atQ : c) {</span>
+<span class="fc" id="L452">            int q = atQ.intValue();</span>
+<span class="fc" id="L453">            int t = type(doc, q);</span>
+<span class="fc" id="L454">            int n = i32(doc, q + 4);</span>
+<span class="pc bpc" id="L455" title="1 of 4 branches missed.">            if (t == RT_SLIDE_PERSIST &amp;&amp; n &gt;= 4) {</span>
+<span class="fc" id="L456">                cur = new SlideRef();</span>
+<span class="fc" id="L457">                cur.persistRef = i32(doc, q + 8);</span>
+<span class="fc" id="L458">                out.add(cur);</span>
+<span class="fc" id="L459">                text = null;</span>
+<span class="pc bpc" id="L460" title="2 of 6 branches missed.">            } else if (cur != null &amp;&amp; t == RT_TEXT_HEADER &amp;&amp; n &gt;= 4) {</span>
+<span class="fc" id="L461">                text = new Text();</span>
+<span class="fc" id="L462">                text.type = i32(doc, q + 8);</span>
+<span class="fc" id="L463">                cur.texts.add(text);</span>
+<span class="pc bpc" id="L464" title="4 of 6 branches missed.">            } else if (text != null &amp;&amp; (t == RT_TEXT_CHARS || t == RT_TEXT_BYTES)) {</span>
+<span class="fc" id="L465">                text.chars = chars(doc, q);</span>
+<span class="nc bnc" id="L466" title="All 4 branches missed.">            } else if (text != null &amp;&amp; t == RT_STYLE_TEXT_PROP) {</span>
+<span class="nc" id="L467">                text.styleOff = q + 8;</span>
+<span class="nc" id="L468">                text.styleLen = n;</span>
+            }
+<span class="fc" id="L470">        }</span>
+<span class="fc" id="L471">    }</span>
+
+    private void readMasterList(int p) throws IOException {
+<span class="nc" id="L474">        List&lt;Integer&gt; c = children(doc, p, end(doc, p));</span>
+<span class="nc bnc" id="L475" title="All 2 branches missed.">        for (Integer atQ : c) {</span>
+<span class="nc" id="L476">            int q = atQ.intValue();</span>
+<span class="nc bnc" id="L477" title="All 4 branches missed.">            if (type(doc, q) == RT_SLIDE_PERSIST &amp;&amp; i32(doc, q + 4) &gt;= 16) {</span>
+<span class="nc" id="L478">                masters.put(Integer.valueOf(i32(doc, q + 20)), Integer.valueOf(i32(doc, q + 8)));</span>
+            }
+<span class="nc" id="L480">        }</span>
+<span class="nc bnc" id="L481" title="All 2 branches missed.">        if (!masters.isEmpty()) {</span>
+<span class="nc" id="L482">            int m = object(masters.values().iterator().next().intValue());</span>
+<span class="nc bnc" id="L483" title="All 4 branches missed.">            if (m &gt;= 0 &amp;&amp; type(doc, m) == RT_MAIN_MASTER) {</span>
+<span class="nc" id="L484">                int[] s = scheme(m);</span>
+<span class="nc bnc" id="L485" title="All 2 branches missed.">                if (s != null) {</span>
+<span class="nc" id="L486">                    docScheme = s;</span>
+                }
+            }
+        }
+<span class="nc" id="L490">    }</span>
+
+    private int[] scheme(int container) throws IOException {
+<span class="fc" id="L493">        int cs = child(doc, container, RT_COLOR_SCHEME);</span>
+<span class="pc bpc" id="L494" title="3 of 4 branches missed.">        if (cs &lt; 0 || i32(doc, cs + 4) &lt; 32) {</span>
+<span class="fc" id="L495">            return null;</span>
+        }
+<span class="nc" id="L497">        int[] s = new int[8];</span>
+<span class="nc bnc" id="L498" title="All 2 branches missed.">        for (int i = 0; i &lt; 8; i++) {</span>
+<span class="nc" id="L499">            s[i] = u8(doc, cs + 8 + i * 4) &lt;&lt; 16 | u8(doc, cs + 9 + i * 4) &lt;&lt; 8 | u8(doc, cs + 10 + i * 4);</span>
+        }
+<span class="nc" id="L501">        return s;</span>
+    }
+
+    /// Decodes TextChars (UTF-16LE) or TextBytes (Latin-1) by hand.
+    private String chars(byte[] b, int q) throws IOException {
+<span class="fc" id="L506">        int n = i32(b, q + 4);</span>
+<span class="pc bpc" id="L507" title="1 of 2 branches missed.">        boolean wide = type(b, q) == RT_TEXT_CHARS;</span>
+<span class="pc bpc" id="L508" title="1 of 2 branches missed.">        int count = wide ? n / 2 : n;</span>
+<span class="fc" id="L509">        textChars += count;</span>
+<span class="pc bpc" id="L510" title="1 of 2 branches missed.">        if (textChars &gt; MAX_TEXT) {</span>
+<span class="nc" id="L511">            throw damaged(&quot;too much text&quot;);</span>
+        }
+<span class="fc" id="L513">        StringBuilder sb = new StringBuilder(count);</span>
+<span class="fc bfc" id="L514" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="pc bpc" id="L515" title="1 of 2 branches missed.">            int ch = wide ? u16(b, q + 8 + i * 2) : u8(b, q + 8 + i);</span>
+<span class="fc" id="L516">            sb.append((char) ch);</span>
+        }
+<span class="fc" id="L518">        return sb.toString();</span>
+    }
+
+    // ---------------------------------------------------------------- pictures
+
+    private void readBlipStore(int p, int depth) throws IOException {
+<span class="pc bpc" id="L524" title="1 of 2 branches missed.">        if (depth &gt; MAX_DEPTH) {</span>
+<span class="nc" id="L525">            throw damaged(&quot;nesting too deep&quot;);</span>
+        }
+<span class="fc" id="L527">        List&lt;Integer&gt; c = children(doc, p, end(doc, p));</span>
+<span class="fc bfc" id="L528" title="All 2 branches covered.">        for (Integer atQ : c) {</span>
+<span class="fc" id="L529">            int q = atQ.intValue();</span>
+<span class="fc" id="L530">            int t = type(doc, q);</span>
+<span class="pc bpc" id="L531" title="1 of 4 branches missed.">            if (t == OA_DGG &amp;&amp; isContainer(doc, q)) {</span>
+<span class="fc" id="L532">                readBlipStore(q, depth + 1);</span>
+<span class="pc bpc" id="L533" title="1 of 2 branches missed.">            } else if (t == OA_BSTORE) {</span>
+<span class="fc" id="L534">                List&lt;Integer&gt; e = children(doc, q, end(doc, q));</span>
+<span class="fc bfc" id="L535" title="All 2 branches covered.">                for (Integer atF : e) {</span>
+<span class="fc" id="L536">                    int f = atF.intValue();</span>
+<span class="pc bpc" id="L537" title="1 of 2 branches missed.">                    blips.add(type(doc, f) == OA_FBSE ? fbse(f) : null);</span>
+<span class="fc" id="L538">                }</span>
+            }
+<span class="fc" id="L540">        }</span>
+<span class="fc" id="L541">    }</span>
+
+    private Picture fbse(int f) throws IOException {
+<span class="fc" id="L544">        int n = i32(doc, f + 4);</span>
+<span class="pc bpc" id="L545" title="1 of 2 branches missed.">        if (n &lt; 36) {</span>
+<span class="nc" id="L546">            return null;</span>
+        }
+<span class="fc" id="L548">        int size = i32(doc, f + 8 + 20);</span>
+<span class="fc" id="L549">        int delay = i32(doc, f + 8 + 28);</span>
+<span class="fc" id="L550">        int nameLen = u8(doc, f + 8 + 33);</span>
+<span class="fc" id="L551">        int embedded = f + 8 + 36 + nameLen;</span>
+<span class="pc bpc" id="L552" title="1 of 2 branches missed.">        if (embedded + 8 &lt;= f + 8 + n) {</span>
+<span class="nc" id="L553">            return blip(doc, embedded, f + 8 + n);</span>
+        }
+<span class="pc bpc" id="L555" title="3 of 6 branches missed.">        if (size &lt;= 0 || delay &lt; 0 || delay + 8 &gt; pictures.length) {</span>
+<span class="nc" id="L556">            warn(&quot;A picture is missing from the Pictures stream&quot;);</span>
+<span class="nc" id="L557">            return null;</span>
+        }
+<span class="fc" id="L559">        return blip(pictures, delay, pictures.length);</span>
+    }
+
+    private Picture blip(byte[] b, int o, int limit) throws IOException {
+<span class="fc" id="L563">        int n = len(b, o, limit);</span>
+<span class="fc" id="L564">        int t = type(b, o);</span>
+<span class="fc" id="L565">        int inst = instance(b, o);</span>
+<span class="pc bpc" id="L566" title="1 of 2 branches missed.">        int uids = (inst &amp; 1) == 1 ? 32 : 16;</span>
+<span class="fc" id="L567">        int start = o + 8 + uids;</span>
+<span class="fc" id="L568">        int stop = o + 8 + n;</span>
+        String mime;
+        byte[] data;
+<span class="pc bpc" id="L571" title="3 of 6 branches missed.">        if (t == 0xF01A || t == 0xF01B || t == 0xF01C) {</span>
+<span class="nc" id="L572">            start += 34;</span>
+<span class="nc bnc" id="L573" title="All 2 branches missed.">            if (start &gt; stop) {</span>
+<span class="nc" id="L574">                return null;</span>
+            }
+<span class="nc bnc" id="L576" title="All 4 branches missed.">            mime = t == 0xF01A ? &quot;image/emf&quot; : t == 0xF01B ? &quot;image/wmf&quot; : &quot;image/pict&quot;;</span>
+<span class="nc bnc" id="L577" title="All 2 branches missed.">            if (u8(b, start - 2) != 0xFE) {</span>
+<span class="nc" id="L578">                warn(&quot;Compressed metafile pictures are kept compressed and may not display&quot;);</span>
+            } else {
+<span class="nc" id="L580">                warn(&quot;Metafile pictures (EMF, WMF, PICT) are kept but may not display&quot;);</span>
+            }
+<span class="nc" id="L582">            data = slice(b, start, stop);</span>
+        } else {
+<span class="fc" id="L584">            start += 1;</span>
+<span class="pc bpc" id="L585" title="1 of 2 branches missed.">            if (start &gt; stop) {</span>
+<span class="nc" id="L586">                return null;</span>
+            }
+<span class="fc" id="L588">            data = slice(b, start, stop);</span>
+<span class="pc bpc" id="L589" title="2 of 4 branches missed.">            if (t == 0xF01D || t == 0xF02A) {</span>
+<span class="nc" id="L590">                mime = &quot;image/jpeg&quot;;</span>
+<span class="pc bpc" id="L591" title="1 of 2 branches missed.">            } else if (t == 0xF01E) {</span>
+<span class="fc" id="L592">                mime = &quot;image/png&quot;;</span>
+<span class="nc bnc" id="L593" title="All 2 branches missed.">            } else if (t == 0xF01F) {</span>
+<span class="nc" id="L594">                mime = &quot;image/bmp&quot;;</span>
+<span class="nc" id="L595">                data = bmp(data);</span>
+<span class="nc bnc" id="L596" title="All 2 branches missed.">                if (data == null) {</span>
+<span class="nc" id="L597">                    warn(&quot;A damaged bitmap picture was skipped&quot;);</span>
+<span class="nc" id="L598">                    return null;</span>
+                }
+<span class="nc bnc" id="L600" title="All 2 branches missed.">            } else if (t == 0xF029) {</span>
+<span class="nc" id="L601">                mime = &quot;image/tiff&quot;;</span>
+<span class="nc" id="L602">                warn(&quot;TIFF pictures are kept but may not display&quot;);</span>
+            } else {
+<span class="nc" id="L604">                warn(&quot;A picture of an unknown kind was skipped&quot;);</span>
+<span class="nc" id="L605">                return null;</span>
+            }
+        }
+<span class="pc bpc" id="L608" title="1 of 2 branches missed.">        if (data.length == 0) {</span>
+<span class="nc" id="L609">            return null;</span>
+        }
+<span class="fc" id="L611">        return new Picture(id('p'), data, mime, 100, 100, null);</span>
+    }
+
+    private static byte[] slice(byte[] b, int s, int e) {
+<span class="fc" id="L615">        byte[] out = new byte[e - s];</span>
+<span class="fc" id="L616">        System.arraycopy(b, s, out, 0, out.length);</span>
+<span class="fc" id="L617">        return out;</span>
+    }
+
+    /// Wraps a device independent bitmap in a BMP file header.
+    private static byte[] bmp(byte[] dib) {
+<span class="nc bnc" id="L622" title="All 2 branches missed.">        if (dib.length &lt; 40) {</span>
+<span class="nc" id="L623">            return null;</span>
+        }
+<span class="nc" id="L625">        int hs = i32(dib, 0);</span>
+<span class="nc bnc" id="L626" title="All 4 branches missed.">        if (hs &lt; 12 || hs &gt; dib.length) {</span>
+<span class="nc" id="L627">            return null;</span>
+        }
+<span class="nc bnc" id="L629" title="All 2 branches missed.">        int bits = hs == 12 ? u16(dib, 10) : u16(dib, 14);</span>
+<span class="nc bnc" id="L630" title="All 2 branches missed.">        int used = hs &gt;= 36 ? i32(dib, 32) : 0;</span>
+<span class="nc bnc" id="L631" title="All 2 branches missed.">        int entry = hs == 12 ? 3 : 4;</span>
+        int palette;
+<span class="nc bnc" id="L633" title="All 4 branches missed.">        if (used &gt; 0 &amp;&amp; used &lt;= 256) {</span>
+<span class="nc" id="L634">            palette = used * entry;</span>
+        } else {
+<span class="nc bnc" id="L636" title="All 2 branches missed.">            palette = bits &lt;= 8 ? (1 &lt;&lt; bits) * entry : 0;</span>
+        }
+<span class="nc bnc" id="L638" title="All 4 branches missed.">        if (hs == 40 &amp;&amp; i32(dib, 16) == 3) {</span>
+<span class="nc" id="L639">            palette += 12;</span>
+        }
+<span class="nc" id="L641">        int off = 14 + hs + palette;</span>
+<span class="nc" id="L642">        byte[] out = new byte[dib.length + 14];</span>
+<span class="nc" id="L643">        out[0] = 'B';</span>
+<span class="nc" id="L644">        out[1] = 'M';</span>
+<span class="nc" id="L645">        put32(out, 2, out.length);</span>
+<span class="nc" id="L646">        put32(out, 10, off);</span>
+<span class="nc" id="L647">        System.arraycopy(dib, 0, out, 14, dib.length);</span>
+<span class="nc" id="L648">        return out;</span>
+    }
+
+    private static void put32(byte[] b, int o, int v) {
+<span class="nc" id="L652">        b[o] = (byte) v;</span>
+<span class="nc" id="L653">        b[o + 1] = (byte) (v &gt;&gt; 8);</span>
+<span class="nc" id="L654">        b[o + 2] = (byte) (v &gt;&gt; 16);</span>
+<span class="nc" id="L655">        b[o + 3] = (byte) (v &gt;&gt; 24);</span>
+<span class="nc" id="L656">    }</span>
+
+    // ---------------------------------------------------------------- slides
+
+    private Slide slide(SlideRef ref, int number) throws IOException {
+<span class="fc" id="L661">        String sid = id('s');</span>
+<span class="fc" id="L662">        int sc = object(ref.persistRef);</span>
+<span class="fc" id="L663">        List&lt;SlideElement&gt; elements = new ArrayList&lt;SlideElement&gt;();</span>
+<span class="fc" id="L664">        List&lt;Block&gt; notes = null;</span>
+<span class="fc" id="L665">        Transition transition = null;</span>
+<span class="fc" id="L666">        boolean hidden = false;</span>
+<span class="pc bpc" id="L667" title="2 of 4 branches missed.">        if (sc &lt; 0 || type(doc, sc) != RT_SLIDE) {</span>
+<span class="nc" id="L668">            warn(&quot;Slide &quot; + number + &quot; is missing; only its outline text was kept&quot;);</span>
+        } else {
+<span class="fc" id="L670">            int[] scheme = scheme(sc);</span>
+<span class="pc bpc" id="L671" title="1 of 2 branches missed.">            if (scheme == null) {</span>
+<span class="fc" id="L672">                scheme = docScheme;</span>
+            }
+<span class="fc" id="L674">            List&lt;Integer&gt; c = children(doc, sc, end(doc, sc));</span>
+<span class="fc bfc" id="L675" title="All 2 branches covered.">            for (Integer atP : c) {</span>
+<span class="fc" id="L676">                int p = atP.intValue();</span>
+<span class="fc" id="L677">                int t = type(doc, p);</span>
+<span class="fc" id="L678">                int n = i32(doc, p + 4);</span>
+<span class="pc bpc" id="L679" title="1 of 4 branches missed.">                if (t == RT_SLIDE_ATOM &amp;&amp; n &gt;= 20) {</span>
+<span class="fc" id="L680">                    int notesRef = i32(doc, p + 8 + 16);</span>
+<span class="fc bfc" id="L681" title="All 2 branches covered.">                    if (notesRef != 0) {</span>
+<span class="fc" id="L682">                        notes = notes(notesRef);</span>
+                    }
+<span class="fc" id="L684">                    masterShapes(i32(doc, p + 8 + 12));</span>
+<span class="pc bpc" id="L685" title="1 of 4 branches missed.">                } else if (t == RT_SLIDE_SHOW_INFO &amp;&amp; n &gt;= 12) {</span>
+<span class="fc" id="L686">                    int flags = u16(doc, p + 8 + 10);</span>
+<span class="fc bfc" id="L687" title="All 2 branches covered.">                    hidden = (flags &amp; 0x4) != 0;</span>
+<span class="fc" id="L688">                    transition = transition(p + 8, number);</span>
+<span class="pc bpc" id="L689" title="1 of 2 branches missed.">                } else if (t == RT_PP_DRAWING) {</span>
+<span class="fc" id="L690">                    drawing(p, ref, scheme, elements);</span>
+<span class="nc bnc" id="L691" title="All 2 branches missed.">                } else if (t == RT_PROG_TAGS) {</span>
+<span class="nc" id="L692">                    buildsWarning();</span>
+                }
+<span class="fc" id="L694">            }</span>
+        }
+<span class="fc bfc" id="L696" title="All 2 branches covered.">        if (!hasText(elements)) {</span>
+<span class="fc" id="L697">            outlineFallback(ref, elements);</span>
+        }
+<span class="pc bpc" id="L699" title="1 of 2 branches missed.">        if (elements.isEmpty()) {</span>
+<span class="nc" id="L700">            warn(&quot;Slide &quot; + number + &quot; has no content that could be converted&quot;);</span>
+        }
+<span class="fc" id="L702">        return new Slide(sid, null, null, elements, notes, transition, null, hidden);</span>
+    }
+
+    private void buildsWarning() {
+<span class="nc bnc" id="L706" title="All 2 branches missed.">        if (!warnedBuilds) {</span>
+<span class="nc" id="L707">            warnedBuilds = true;</span>
+<span class="nc" id="L708">            warn(&quot;Animations and builds are not converted&quot;);</span>
+        }
+<span class="nc" id="L710">    }</span>
+
+    private void masterShapes(int masterId) throws IOException {
+<span class="pc bpc" id="L713" title="1 of 2 branches missed.">        if (warnedMaster) {</span>
+<span class="nc" id="L714">            return;</span>
+        }
+<span class="fc" id="L716">        Integer ref = masters.get(Integer.valueOf(masterId));</span>
+<span class="pc bpc" id="L717" title="1 of 2 branches missed.">        int m = ref == null ? -1 : object(ref.intValue());</span>
+<span class="pc bpc" id="L718" title="1 of 2 branches missed.">        if (m &lt; 0) {</span>
+<span class="fc" id="L719">            return;</span>
+        }
+<span class="nc" id="L721">        int d = child(doc, m, RT_PP_DRAWING);</span>
+<span class="nc bnc" id="L722" title="All 4 branches missed.">        if (d &gt;= 0 &amp;&amp; countShapes(d, 0) &gt; 0) {</span>
+<span class="nc" id="L723">            warnedMaster = true;</span>
+<span class="nc" id="L724">            warn(&quot;Graphics on the slide master are not converted&quot;);</span>
+        }
+<span class="nc" id="L726">    }</span>
+
+    /// Counts the shapes of a drawing that are not placeholders.
+    private int countShapes(int p, int depth) throws IOException {
+<span class="nc bnc" id="L730" title="All 2 branches missed.">        if (depth &gt; MAX_DEPTH) {</span>
+<span class="nc" id="L731">            throw damaged(&quot;nesting too deep&quot;);</span>
+        }
+<span class="nc" id="L733">        int count = 0;</span>
+<span class="nc" id="L734">        List&lt;Integer&gt; c = children(doc, p, end(doc, p));</span>
+<span class="nc bnc" id="L735" title="All 2 branches missed.">        for (Integer atQ : c) {</span>
+<span class="nc" id="L736">            int q = atQ.intValue();</span>
+<span class="nc" id="L737">            int t = type(doc, q);</span>
+<span class="nc bnc" id="L738" title="All 2 branches missed.">            if (t == OA_SP) {</span>
+<span class="nc" id="L739">                int cd = child(doc, q, OA_CLIENT_DATA);</span>
+<span class="nc" id="L740">                int fsp = child(doc, q, OA_FSP);</span>
+<span class="nc bnc" id="L741" title="All 4 branches missed.">                boolean placeholder = cd &gt;= 0 &amp;&amp; child(doc, cd, RT_PLACEHOLDER) &gt;= 0;</span>
+<span class="nc bnc" id="L742" title="All 4 branches missed.">                boolean special = fsp &lt; 0 || (i32(doc, fsp + 12) &amp; 0x405) != 0;</span>
+<span class="nc bnc" id="L743" title="All 4 branches missed.">                if (!placeholder &amp;&amp; !special) {</span>
+<span class="nc" id="L744">                    count++;</span>
+                }
+<span class="nc bnc" id="L746" title="All 6 branches missed.">            } else if (isContainer(doc, q) &amp;&amp; (t == OA_DG || t == OA_SPGR)) {</span>
+<span class="nc" id="L747">                count += countShapes(q, depth + 1);</span>
+            }
+<span class="nc" id="L749">        }</span>
+<span class="nc" id="L750">        return count;</span>
+    }
+
+    private static boolean hasText(List&lt;SlideElement&gt; elements) {
+<span class="fc bfc" id="L754" title="All 2 branches covered.">        for (SlideElement e : elements) {</span>
+<span class="fc bfc" id="L755" title="All 2 branches covered.">            if (e.plainText().length() &gt; 0) {</span>
+<span class="fc" id="L756">                return true;</span>
+            }
+<span class="fc" id="L758">        }</span>
+<span class="fc" id="L759">        return false;</span>
+    }
+
+    private void outlineFallback(SlideRef ref, List&lt;SlideElement&gt; elements) throws IOException {
+<span class="fc" id="L763">        float y = 40;</span>
+<span class="pc bpc" id="L764" title="1 of 2 branches missed.">        for (Text t : ref.texts) {</span>
+<span class="nc bnc" id="L765" title="All 4 branches missed.">            if (t.chars == null || t.chars.length() == 0) {</span>
+<span class="nc" id="L766">                continue;</span>
+            }
+<span class="nc bnc" id="L768" title="All 4 branches missed.">            boolean title = t.type == 0 || t.type == 6;</span>
+<span class="nc bnc" id="L769" title="All 2 branches missed.">            TextFrame tf = new TextFrame(paragraphs(t, title ? 32 : 18));</span>
+<span class="nc bnc" id="L770" title="All 4 branches missed.">            elements.add(new ShapeElement(id('e'), null, &quot;rect&quot;, 40, y, 640, title ? 80 : 300, 0,</span>
+                    false, false, null, null, tf, title ? ShapeElement.TITLE : ShapeElement.BODY,
+                    null));
+<span class="nc bnc" id="L773" title="All 2 branches missed.">            y += title ? 100 : 320;</span>
+<span class="nc" id="L774">        }</span>
+<span class="fc" id="L775">    }</span>
+
+    private Transition transition(int a, int number) {
+<span class="fc" id="L778">        int time = i32(doc, a);</span>
+<span class="fc" id="L779">        int dir = u8(doc, a + 8);</span>
+<span class="fc" id="L780">        int effect = u8(doc, a + 9);</span>
+<span class="fc" id="L781">        int flags = u16(doc, a + 10);</span>
+<span class="fc" id="L782">        int speed = u8(doc, a + 12);</span>
+<span class="pc bpc" id="L783" title="2 of 4 branches missed.">        int duration = speed == 0 ? 1000 : speed == 1 ? 750 : 500;</span>
+<span class="pc bpc" id="L784" title="1 of 2 branches missed.">        int after = (flags &amp; 0x400) != 0 ? Math.max(0, time) : -1;</span>
+<span class="pc bpc" id="L785" title="3 of 4 branches missed.">        boolean click = (flags &amp; 0x1) != 0 || after &lt; 0;</span>
+        String kind;
+<span class="fc" id="L787">        String direction = Transition.FROM_RIGHT;</span>
+<span class="pc bpc" id="L788" title="6 of 8 branches missed.">        switch (effect) {</span>
+            case 0:
+<span class="pc bpc" id="L790" title="1 of 2 branches missed.">                if (after &lt; 0) {</span>
+<span class="fc" id="L791">                    return null;</span>
+                }
+<span class="nc" id="L793">                return new Transition(Transition.NONE, 0, direction, click, after);</span>
+            case 4:
+<span class="nc" id="L795">                kind = Transition.COVER;</span>
+<span class="nc" id="L796">                direction = direction(dir);</span>
+<span class="nc" id="L797">                break;</span>
+            case 7:
+<span class="nc" id="L799">                kind = Transition.UNCOVER;</span>
+<span class="nc" id="L800">                direction = direction(dir);</span>
+<span class="nc" id="L801">                break;</span>
+            case 10:
+<span class="nc" id="L803">                kind = Transition.WIPE;</span>
+<span class="nc" id="L804">                direction = direction(dir);</span>
+<span class="nc" id="L805">                break;</span>
+            case 20:
+<span class="fc" id="L807">                kind = Transition.PUSH;</span>
+<span class="fc" id="L808">                direction = direction(dir);</span>
+<span class="fc" id="L809">                break;</span>
+            case 11:
+<span class="nc" id="L811">                kind = Transition.ZOOM;</span>
+<span class="nc" id="L812">                break;</span>
+            case 6:
+            case 23:
+<span class="nc" id="L815">                kind = Transition.FADE;</span>
+<span class="nc" id="L816">                break;</span>
+            default:
+<span class="nc" id="L818">                kind = Transition.FADE;</span>
+<span class="nc" id="L819">                warn(&quot;Slide &quot; + number + &quot; uses a transition that is shown as a fade&quot;);</span>
+                break;
+        }
+<span class="fc" id="L822">        return new Transition(kind, duration, direction, click, after);</span>
+    }
+
+    /// [MS-PPT] SlideShowSlideInfoAtom.effectDirection for cover, uncover, push and wipe: 0
+    /// left, 1 up, 2 right, 3 down -- the way the slide moves, as PPTX's dir does. The model
+    /// names where it comes from, so moving left is coming in from the right.
+    private static String direction(int d) {
+<span class="pc bpc" id="L829" title="4 of 5 branches missed.">        switch (d) {</span>
+            case 0:
+<span class="fc" id="L831">                return Transition.FROM_RIGHT;</span>
+            case 1:
+<span class="nc" id="L833">                return Transition.FROM_BOTTOM;</span>
+            case 2:
+<span class="nc" id="L835">                return Transition.FROM_LEFT;</span>
+            case 3:
+<span class="nc" id="L837">                return Transition.FROM_TOP;</span>
+            default:
+<span class="nc" id="L839">                return Transition.FROM_RIGHT;</span>
+        }
+    }
+
+    private List&lt;Block&gt; notes(int ref) throws IOException {
+<span class="fc" id="L844">        int nc = object(ref);</span>
+<span class="pc bpc" id="L845" title="2 of 4 branches missed.">        if (nc &lt; 0 || type(doc, nc) != RT_NOTES) {</span>
+<span class="nc" id="L846">            return null;</span>
+        }
+<span class="fc" id="L848">        List&lt;Block&gt; out = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L849">        collectText(nc, out, 0);</span>
+<span class="pc bpc" id="L850" title="1 of 2 branches missed.">        return out.isEmpty() ? null : out;</span>
+    }
+
+    private void collectText(int p, List&lt;Block&gt; out, int depth) throws IOException {
+<span class="pc bpc" id="L854" title="1 of 2 branches missed.">        if (depth &gt; MAX_DEPTH) {</span>
+<span class="nc" id="L855">            throw damaged(&quot;nesting too deep&quot;);</span>
+        }
+<span class="fc" id="L857">        List&lt;Integer&gt; c = children(doc, p, end(doc, p));</span>
+<span class="fc" id="L858">        Text cur = null;</span>
+<span class="fc bfc" id="L859" title="All 2 branches covered.">        for (Integer atQ : c) {</span>
+<span class="fc" id="L860">            int q = atQ.intValue();</span>
+<span class="fc" id="L861">            int t = type(doc, q);</span>
+<span class="pc bpc" id="L862" title="1 of 4 branches missed.">            if (t == RT_TEXT_HEADER &amp;&amp; i32(doc, q + 4) &gt;= 4) {</span>
+<span class="fc" id="L863">                cur = new Text();</span>
+<span class="fc" id="L864">                cur.type = i32(doc, q + 8);</span>
+<span class="pc bpc" id="L865" title="1 of 4 branches missed.">            } else if (t == RT_TEXT_CHARS || t == RT_TEXT_BYTES) {</span>
+<span class="pc bpc" id="L866" title="1 of 2 branches missed.">                if (cur == null) {</span>
+<span class="nc" id="L867">                    cur = new Text();</span>
+                }
+<span class="fc" id="L869">                cur.chars = chars(doc, q);</span>
+<span class="pc bpc" id="L870" title="3 of 4 branches missed.">            } else if (t == RT_STYLE_TEXT_PROP &amp;&amp; cur != null) {</span>
+<span class="nc" id="L871">                cur.styleOff = q + 8;</span>
+<span class="nc" id="L872">                cur.styleLen = i32(doc, q + 4);</span>
+<span class="pc bpc" id="L873" title="1 of 2 branches missed.">            } else if (isContainer(doc, q)) {</span>
+<span class="nc" id="L874">                collectText(q, out, depth + 1);</span>
+            }
+<span class="fc" id="L876">        }</span>
+<span class="pc bpc" id="L877" title="3 of 6 branches missed.">        if (cur != null &amp;&amp; cur.chars != null &amp;&amp; cur.chars.length() &gt; 0) {</span>
+<span class="fc" id="L878">            out.addAll(paragraphs(cur, 12));</span>
+        }
+<span class="fc" id="L880">    }</span>
+
+    // ---------------------------------------------------------------- drawing
+
+    private void drawing(int p, SlideRef ref, int[] scheme, List&lt;SlideElement&gt; out) throws IOException {
+<span class="fc" id="L885">        int dg = child(doc, p, OA_DG);</span>
+<span class="pc bpc" id="L886" title="1 of 2 branches missed.">        if (dg &lt; 0) {</span>
+<span class="nc" id="L887">            return;</span>
+        }
+<span class="fc" id="L889">        int spgr = child(doc, dg, OA_SPGR);</span>
+<span class="pc bpc" id="L890" title="1 of 2 branches missed.">        if (spgr &lt; 0) {</span>
+<span class="nc" id="L891">            return;</span>
+        }
+<span class="fc" id="L893">        group(spgr, ref, scheme, new Frame(0, 0, 1 / 8f, 1 / 8f), out, 1);</span>
+<span class="fc" id="L894">    }</span>
+
+    /// Reads a group container; the first shape describes the group itself.
+    private void group(int spgr, SlideRef ref, int[] scheme, Frame frame, List&lt;SlideElement&gt; out,
+            int depth) throws IOException {
+<span class="pc bpc" id="L899" title="1 of 2 branches missed.">        if (depth &gt; MAX_DEPTH) {</span>
+<span class="nc" id="L900">            throw damaged(&quot;nesting too deep&quot;);</span>
+        }
+<span class="fc" id="L902">        List&lt;Integer&gt; c = children(doc, spgr, end(doc, spgr));</span>
+<span class="fc bfc" id="L903" title="All 2 branches covered.">        for (Integer atQ : c) {</span>
+<span class="fc" id="L904">            int q = atQ.intValue();</span>
+<span class="fc" id="L905">            int t = type(doc, q);</span>
+<span class="pc bpc" id="L906" title="1 of 4 branches missed.">            if (q == c.get(0).intValue() &amp;&amp; t == OA_SP) {</span>
+<span class="fc" id="L907">                continue;</span>
+            }
+<span class="fc bfc" id="L909" title="All 2 branches covered.">            if (t == OA_SP) {</span>
+<span class="fc" id="L910">                SlideElement e = shape(q, ref, scheme, frame);</span>
+<span class="pc bpc" id="L911" title="1 of 2 branches missed.">                if (e != null) {</span>
+<span class="fc" id="L912">                    out.add(e);</span>
+                }
+<span class="pc bpc" id="L914" title="1 of 2 branches missed.">            } else if (t == OA_SPGR) {</span>
+<span class="fc" id="L915">                SlideElement g = nested(q, ref, scheme, frame, depth + 1);</span>
+<span class="pc bpc" id="L916" title="1 of 2 branches missed.">                if (g != null) {</span>
+<span class="fc" id="L917">                    out.add(g);</span>
+                }
+            }
+<span class="fc" id="L920">        }</span>
+<span class="fc" id="L921">    }</span>
+
+    private SlideElement nested(int spgr, SlideRef ref, int[] scheme, Frame frame, int depth)
+            throws IOException {
+<span class="fc bfc" id="L925" title="All 2 branches covered.">        if (depth &gt; MAX_DEPTH) {</span>
+<span class="fc" id="L926">            throw damaged(&quot;nesting too deep&quot;);</span>
+        }
+<span class="fc" id="L928">        List&lt;Integer&gt; c = children(doc, spgr, end(doc, spgr));</span>
+<span class="pc bpc" id="L929" title="2 of 4 branches missed.">        if (c.isEmpty() || type(doc, c.get(0).intValue()) != OA_SP) {</span>
+<span class="nc" id="L930">            return null;</span>
+        }
+<span class="fc" id="L932">        int first = c.get(0).intValue();</span>
+<span class="fc" id="L933">        float[] r = anchor(first, frame);</span>
+<span class="fc" id="L934">        int fspgr = child(doc, first, OA_FSPGR);</span>
+<span class="fc" id="L935">        Frame inner = frame;</span>
+<span class="pc bpc" id="L936" title="5 of 6 branches missed.">        if (r != null &amp;&amp; fspgr &gt;= 0 &amp;&amp; i32(doc, fspgr + 4) &gt;= 16) {</span>
+<span class="nc" id="L937">            int gl = i32(doc, fspgr + 8);</span>
+<span class="nc" id="L938">            int gt = i32(doc, fspgr + 12);</span>
+<span class="nc" id="L939">            int gw = i32(doc, fspgr + 16) - gl;</span>
+<span class="nc" id="L940">            int gh = i32(doc, fspgr + 20) - gt;</span>
+<span class="nc bnc" id="L941" title="All 2 branches missed.">            float sx = gw &gt; 0 ? r[2] / gw : 1;</span>
+<span class="nc bnc" id="L942" title="All 2 branches missed.">            float sy = gh &gt; 0 ? r[3] / gh : 1;</span>
+<span class="nc" id="L943">            inner = new Frame(r[0] - gl * sx, r[1] - gt * sy, sx, sy);</span>
+        }
+<span class="fc" id="L945">        List&lt;SlideElement&gt; kids = new ArrayList&lt;SlideElement&gt;();</span>
+<span class="fc" id="L946">        group(spgr, ref, scheme, inner, kids, depth);</span>
+<span class="pc bpc" id="L947" title="1 of 2 branches missed.">        if (kids.isEmpty()) {</span>
+<span class="nc" id="L948">            return null;</span>
+        }
+<span class="fc" id="L950">        GroupElement g = GroupElement.of(id('g'), kids);</span>
+<span class="fc" id="L951">        int fsp = child(doc, first, OA_FSP);</span>
+<span class="pc bpc" id="L952" title="1 of 2 branches missed.">        if (fsp &gt;= 0) {</span>
+<span class="fc" id="L953">            int flags = i32(doc, fsp + 12);</span>
+<span class="pc bpc" id="L954" title="1 of 2 branches missed.">            boolean fh = (flags &amp; 0x40) != 0;</span>
+<span class="pc bpc" id="L955" title="1 of 2 branches missed.">            boolean fv = (flags &amp; 0x80) != 0;</span>
+<span class="fc" id="L956">            float rot = rotation(first);</span>
+<span class="pc bpc" id="L957" title="3 of 6 branches missed.">            if (fh || fv || rot != 0) {</span>
+<span class="nc" id="L958">                return new GroupElement(g.id, null, kids, g.x, g.y, g.width, g.height, rot, fh, fv);</span>
+            }
+        }
+<span class="fc" id="L961">        return g;</span>
+    }
+
+    /// The shape's rectangle in points, or null when it has no anchor.
+    private float[] anchor(int sp, Frame frame) throws IOException {
+<span class="fc" id="L966">        List&lt;Integer&gt; c = children(doc, sp, end(doc, sp));</span>
+<span class="fc bfc" id="L967" title="All 2 branches covered.">        for (Integer atQ : c) {</span>
+<span class="fc" id="L968">            int q = atQ.intValue();</span>
+<span class="fc" id="L969">            int t = type(doc, q);</span>
+<span class="fc" id="L970">            int n = i32(doc, q + 4);</span>
+            int l;
+            int tp;
+            int r;
+            int b;
+<span class="pc bpc" id="L975" title="2 of 6 branches missed.">            if (t == OA_CLIENT_ANCHOR &amp;&amp; n &gt;= 8 &amp;&amp; n &lt; 16) {</span>
+<span class="fc" id="L976">                tp = s16(doc, q + 8);</span>
+<span class="fc" id="L977">                l = s16(doc, q + 10);</span>
+<span class="fc" id="L978">                r = s16(doc, q + 12);</span>
+<span class="fc" id="L979">                b = s16(doc, q + 14);</span>
+<span class="pc bpc" id="L980" title="3 of 4 branches missed.">            } else if (t == OA_CLIENT_ANCHOR &amp;&amp; n &gt;= 16) {</span>
+<span class="nc" id="L981">                tp = i32(doc, q + 8);</span>
+<span class="nc" id="L982">                l = i32(doc, q + 12);</span>
+<span class="nc" id="L983">                r = i32(doc, q + 16);</span>
+<span class="nc" id="L984">                b = i32(doc, q + 20);</span>
+<span class="pc bpc" id="L985" title="3 of 4 branches missed.">            } else if (t == OA_CHILD_ANCHOR &amp;&amp; n &gt;= 16) {</span>
+<span class="nc" id="L986">                l = i32(doc, q + 8);</span>
+<span class="nc" id="L987">                tp = i32(doc, q + 12);</span>
+<span class="nc" id="L988">                r = i32(doc, q + 16);</span>
+<span class="nc" id="L989">                b = i32(doc, q + 20);</span>
+            } else {
+                continue;
+            }
+<span class="fc" id="L993">            float x = frame.ox + l * frame.sx;</span>
+<span class="fc" id="L994">            float y = frame.oy + tp * frame.sy;</span>
+<span class="fc" id="L995">            return upright(new float[]{x, y, Math.max(0, (r - l) * frame.sx), Math.max(0, (b - tp) * frame.sy)}, rotation(sp)); // NOPMD AvoidBranchingStatementAsLastInLoop - the first anchor wins</span>
+        }
+<span class="fc" id="L997">        return null;</span>
+    }
+
+    /// [MS-ODRAW] stores the anchor of a shape turned by 45 to 135 or 225 to 315 degrees
+    /// as the box it covers once turned a quarter: swapped back about its centre here, so
+    /// the model's box and rotation say what PowerPoint draws.
+    static float[] upright(float[] r, float rot) {
+<span class="fc" id="L1004">        float a = ((rot % 360) + 360) % 360;</span>
+<span class="pc bpc" id="L1005" title="4 of 8 branches missed.">        if (a &gt;= 45 &amp;&amp; a &lt; 135 || a &gt;= 225 &amp;&amp; a &lt; 315) {</span>
+<span class="fc" id="L1006">            float w = r[2];</span>
+<span class="fc" id="L1007">            float h = r[3];</span>
+<span class="fc" id="L1008">            r[0] += (w - h) / 2;</span>
+<span class="fc" id="L1009">            r[1] += (h - w) / 2;</span>
+<span class="fc" id="L1010">            r[2] = h;</span>
+<span class="fc" id="L1011">            r[3] = w;</span>
+        }
+<span class="fc" id="L1013">        return r;</span>
+    }
+
+    private float rotation(int sp) throws IOException {
+<span class="fc" id="L1017">        return prop(props(sp), 0x0004, 0) / 65536f;</span>
+    }
+
+    /// The simple properties of the shape's OfficeArtFOPT, keyed by property id.
+    private Map&lt;Integer, Integer&gt; props(int sp) throws IOException {
+<span class="fc" id="L1022">        Map&lt;Integer, Integer&gt; m = new HashMap&lt;Integer, Integer&gt;();</span>
+<span class="fc" id="L1023">        int f = child(doc, sp, OA_FOPT);</span>
+<span class="fc bfc" id="L1024" title="All 2 branches covered.">        if (f &lt; 0) {</span>
+<span class="fc" id="L1025">            return m;</span>
+        }
+<span class="fc" id="L1027">        int count = instance(doc, f);</span>
+<span class="fc" id="L1028">        int n = i32(doc, f + 4);</span>
+<span class="pc bpc" id="L1029" title="1 of 2 branches missed.">        if (count * 6 &gt; n) {</span>
+<span class="nc" id="L1030">            throw damaged(&quot;shape properties past their record&quot;);</span>
+        }
+<span class="fc bfc" id="L1032" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L1033">            int o = f + 8 + i * 6;</span>
+<span class="fc" id="L1034">            int pid = u16(doc, o) &amp; 0x3fff;</span>
+<span class="fc" id="L1035">            m.put(Integer.valueOf(pid), Integer.valueOf(i32(doc, o + 2)));</span>
+        }
+<span class="fc" id="L1037">        return m;</span>
+    }
+
+    private static int prop(Map&lt;Integer, Integer&gt; m, int id, int def) {
+<span class="fc" id="L1041">        Integer v = m.get(Integer.valueOf(id));</span>
+<span class="fc bfc" id="L1042" title="All 2 branches covered.">        return v == null ? def : v.intValue();</span>
+    }
+
+    private int color(int v, int[] scheme) {
+<span class="fc" id="L1046">        int flags = v &gt;&gt;&gt; 24;</span>
+<span class="pc bpc" id="L1047" title="1 of 2 branches missed.">        if ((flags &amp; 0x08) != 0) {</span>
+<span class="nc" id="L1048">            int idx = v &amp; 0xff;</span>
+<span class="nc bnc" id="L1049" title="All 2 branches missed.">            return idx &lt; scheme.length ? scheme[idx] : 0;</span>
+        }
+<span class="fc" id="L1051">        return (v &amp; 0xff) &lt;&lt; 16 | (v &gt;&gt; 8 &amp; 0xff) &lt;&lt; 8 | (v &gt;&gt; 16 &amp; 0xff);</span>
+    }
+
+    private SlideElement shape(int sp, SlideRef ref, int[] scheme, Frame frame) throws IOException {
+<span class="fc" id="L1055">        int fsp = child(doc, sp, OA_FSP);</span>
+<span class="pc bpc" id="L1056" title="2 of 4 branches missed.">        if (fsp &lt; 0 || i32(doc, fsp + 4) &lt; 8) {</span>
+<span class="nc" id="L1057">            return null;</span>
+        }
+<span class="fc" id="L1059">        int spt = instance(doc, fsp);</span>
+<span class="fc" id="L1060">        int flags = i32(doc, fsp + 12);</span>
+<span class="pc bpc" id="L1061" title="1 of 2 branches missed.">        if ((flags &amp; 0x408) != 0) {</span>
+<span class="nc" id="L1062">            return null;</span>
+        }
+<span class="fc" id="L1064">        float[] r = anchor(sp, frame);</span>
+<span class="pc bpc" id="L1065" title="1 of 2 branches missed.">        if (r == null) {</span>
+<span class="nc" id="L1066">            warn(&quot;A shape without a position was skipped&quot;);</span>
+<span class="nc" id="L1067">            return null;</span>
+        }
+<span class="fc" id="L1069">        Map&lt;Integer, Integer&gt; p = props(sp);</span>
+<span class="pc bpc" id="L1070" title="1 of 2 branches missed.">        boolean fh = (flags &amp; 0x40) != 0;</span>
+<span class="pc bpc" id="L1071" title="1 of 2 branches missed.">        boolean fv = (flags &amp; 0x80) != 0;</span>
+<span class="fc" id="L1072">        float rot = prop(p, 0x0004, 0) / 65536f;</span>
+<span class="fc" id="L1073">        String placeholder = null;</span>
+<span class="fc" id="L1074">        int cd = child(doc, sp, OA_CLIENT_DATA);</span>
+<span class="fc bfc" id="L1075" title="All 2 branches covered.">        if (cd &gt;= 0) {</span>
+<span class="fc" id="L1076">            int ph = child(doc, cd, RT_PLACEHOLDER);</span>
+<span class="pc bpc" id="L1077" title="2 of 4 branches missed.">            if (ph &gt;= 0 &amp;&amp; i32(doc, ph + 4) &gt;= 5) {</span>
+<span class="fc" id="L1078">                placeholder = placeholder(u8(doc, ph + 12));</span>
+            }
+<span class="pc bpc" id="L1080" title="1 of 2 branches missed.">            if (child(doc, cd, RT_ANIMATION_INFO) &gt;= 0) {</span>
+<span class="nc" id="L1081">                buildsWarning();</span>
+            }
+        }
+<span class="fc" id="L1084">        TextFrame text = null;</span>
+<span class="fc" id="L1085">        int tb = child(doc, sp, OA_CLIENT_TEXTBOX);</span>
+<span class="fc bfc" id="L1086" title="All 2 branches covered.">        if (tb &gt;= 0) {</span>
+<span class="fc" id="L1087">            text = textbox(tb, ref, placeholder);</span>
+        }
+<span class="fc" id="L1089">        int pib = prop(p, 0x0104, 0);</span>
+<span class="pc bpc" id="L1090" title="3 of 6 branches missed.">        if (spt == 75 || pib &gt; 0 &amp;&amp; prop(p, 0x0180, 0) != 3) {</span>
+<span class="pc bpc" id="L1091" title="2 of 4 branches missed.">            Picture pic = pib &gt; 0 &amp;&amp; pib &lt;= blips.size() ? blips.get(pib - 1) : null;</span>
+<span class="pc bpc" id="L1092" title="1 of 2 branches missed.">            if (pic == null) {</span>
+<span class="nc" id="L1093">                warn(&quot;A picture could not be found and was skipped&quot;);</span>
+<span class="nc" id="L1094">                return null;</span>
+            }
+<span class="fc" id="L1096">            float w = Math.max(1, r[2]);</span>
+<span class="fc" id="L1097">            float h = Math.max(1, r[3]);</span>
+<span class="fc" id="L1098">            pic = pic.withSize(w, h);</span>
+<span class="fc" id="L1099">            return new PictureElement(id('e'), null, pic, r[0], r[1], w, h, rot, fh, fv, 0, 0, 0, 0,</span>
+<span class="fc" id="L1100">                    line(p, scheme, false));</span>
+        }
+<span class="fc" id="L1102">        String geometry = geometry(spt);</span>
+<span class="pc bpc" id="L1103" title="1 of 2 branches missed.">        if (geometry == null) {</span>
+<span class="nc" id="L1104">            warn(&quot;Shapes of kind &quot; + spt + &quot; are drawn as rectangles&quot;);</span>
+<span class="nc" id="L1105">            geometry = &quot;rect&quot;;</span>
+        }
+<span class="pc bpc" id="L1107" title="1 of 4 branches missed.">        boolean plain = spt == 202 || placeholder != null;</span>
+<span class="fc" id="L1108">        boolean isLine = ShapeGeometry.isLine(geometry);</span>
+<span class="pc bpc" id="L1109" title="1 of 4 branches missed.">        Fill fill = isLine ? Fill.NO_FILL : fill(p, scheme, !plain);</span>
+<span class="fc bfc" id="L1110" title="All 2 branches covered.">        LineStyle line = line(p, scheme, !plain);</span>
+<span class="fc" id="L1111">        return new ShapeElement(id('e'), null, geometry, r[0], r[1], r[2], r[3], rot, fh, fv, fill,</span>
+                line, text, placeholder, null);
+    }
+
+    private static String placeholder(int t) {
+<span class="pc bpc" id="L1116" title="3 of 4 branches missed.">        switch (t) {</span>
+            case 0x0D:
+            case 0x0F:
+            case 0x11:
+            case 0x13:
+<span class="fc" id="L1121">                return ShapeElement.TITLE;</span>
+            case 0x12:
+<span class="nc" id="L1123">                return ShapeElement.SUBTITLE;</span>
+            case 0x0E:
+            case 0x10:
+            case 0x14:
+<span class="nc" id="L1127">                return ShapeElement.BODY;</span>
+            default:
+<span class="nc" id="L1129">                return null;</span>
+        }
+    }
+
+    private Fill fill(Map&lt;Integer, Integer&gt; p, int[] scheme, boolean byDefault) {
+<span class="fc" id="L1134">        int bools = prop(p, 0x01BF, -1);</span>
+<span class="fc" id="L1135">        boolean filled = byDefault;</span>
+<span class="pc bpc" id="L1136" title="1 of 4 branches missed.">        if (bools != -1 &amp;&amp; (bools &amp; 0x100000) != 0) {</span>
+<span class="pc bpc" id="L1137" title="1 of 2 branches missed.">            filled = (bools &amp; 0x10) != 0;</span>
+<span class="pc bpc" id="L1138" title="2 of 4 branches missed.">        } else if (bools == -1 &amp;&amp; p.containsKey(Integer.valueOf(0x0181))) {</span>
+<span class="nc" id="L1139">            filled = true;</span>
+        }
+<span class="fc bfc" id="L1141" title="All 2 branches covered.">        if (!filled) {</span>
+<span class="fc" id="L1142">            return Fill.NO_FILL;</span>
+        }
+<span class="fc" id="L1144">        int c = color(prop(p, 0x0181, 0xffffff), scheme);</span>
+<span class="fc" id="L1145">        int type = prop(p, 0x0180, 0);</span>
+        Fill f;
+<span class="pc bpc" id="L1147" title="3 of 4 branches missed.">        if (type &gt;= 4 &amp;&amp; type &lt;= 8) {</span>
+<span class="nc" id="L1148">            int c2 = color(prop(p, 0x0183, 0xffffff), scheme);</span>
+<span class="nc" id="L1149">            float angle = prop(p, 0x018B, 0) / 65536f;</span>
+<span class="nc" id="L1150">            f = Fill.gradient(c, c2, angle);</span>
+<span class="nc" id="L1151">        } else {</span>
+<span class="pc bpc" id="L1152" title="1 of 2 branches missed.">            if (type != 0) {</span>
+<span class="nc" id="L1153">                warn(&quot;Pattern, texture and picture fills are shown as solid colors&quot;);</span>
+            }
+<span class="fc" id="L1155">            f = Fill.solid(c);</span>
+        }
+<span class="fc" id="L1157">        int opacity = prop(p, 0x0182, 65536);</span>
+<span class="pc bpc" id="L1158" title="2 of 4 branches missed.">        if (opacity &gt;= 0 &amp;&amp; opacity &lt; 65536) {</span>
+<span class="nc" id="L1159">            f = f.withAlpha(opacity / 65536f);</span>
+        }
+<span class="fc" id="L1161">        return f;</span>
+    }
+
+    private LineStyle line(Map&lt;Integer, Integer&gt; p, int[] scheme, boolean byDefault) {
+<span class="fc" id="L1165">        int bools = prop(p, 0x01FF, -1);</span>
+<span class="fc" id="L1166">        boolean on = byDefault;</span>
+<span class="pc bpc" id="L1167" title="3 of 4 branches missed.">        if (bools != -1 &amp;&amp; (bools &amp; 0x80000) != 0) {</span>
+<span class="nc bnc" id="L1168" title="All 2 branches missed.">            on = (bools &amp; 0x8) != 0;</span>
+<span class="pc bpc" id="L1169" title="1 of 4 branches missed.">        } else if (bools == -1 &amp;&amp; p.containsKey(Integer.valueOf(0x01C0))) {</span>
+<span class="fc" id="L1170">            on = true;</span>
+        }
+<span class="fc bfc" id="L1172" title="All 2 branches covered.">        if (!on) {</span>
+<span class="fc" id="L1173">            return null;</span>
+        }
+<span class="fc" id="L1175">        int c = color(prop(p, 0x01C0, 0), scheme);</span>
+<span class="fc" id="L1176">        float w = prop(p, 0x01CB, 9525) / 12700f;</span>
+<span class="fc" id="L1177">        int dash = prop(p, 0x01CE, 0);</span>
+<span class="pc bpc" id="L1178" title="5 of 6 branches missed.">        String d = dash == 0 ? LineStyle.SOLID : dash == 2 || dash == 5 ? LineStyle.DOT : LineStyle.DASH;</span>
+<span class="fc" id="L1179">        return new LineStyle(c, w, d, 1, arrow(prop(p, 0x01D0, 0)), arrow(prop(p, 0x01D1, 0)));</span>
+    }
+
+    private static String arrow(int v) {
+<span class="pc bpc" id="L1183" title="3 of 4 branches missed.">        switch (v) {</span>
+            case 1:
+            case 2:
+            case 3:
+<span class="nc" id="L1187">                return LineStyle.ARROW_TRIANGLE;</span>
+            case 4:
+<span class="nc" id="L1189">                return LineStyle.ARROW_OVAL;</span>
+            case 5:
+<span class="nc" id="L1191">                return LineStyle.ARROW_OPEN;</span>
+            default:
+<span class="fc" id="L1193">                return LineStyle.ARROW_NONE;</span>
+        }
+    }
+
+    /// Maps an MSOSPT shape type to a preset geometry name, or null when there is none.
+    private static String geometry(int spt) {
+<span class="pc bpc" id="L1199" title="35 of 37 branches missed.">        switch (spt) {</span>
+            case 1:
+            case 202:
+<span class="fc" id="L1202">                return &quot;rect&quot;;</span>
+            case 2:
+<span class="nc" id="L1204">                return &quot;roundRect&quot;;</span>
+            case 3:
+<span class="fc" id="L1206">                return &quot;ellipse&quot;;</span>
+            case 4:
+<span class="nc" id="L1208">                return &quot;diamond&quot;;</span>
+            case 5:
+<span class="nc" id="L1210">                return &quot;triangle&quot;;</span>
+            case 6:
+<span class="nc" id="L1212">                return &quot;rtTriangle&quot;;</span>
+            case 7:
+<span class="nc" id="L1214">                return &quot;parallelogram&quot;;</span>
+            case 8:
+<span class="nc" id="L1216">                return &quot;trapezoid&quot;;</span>
+            case 9:
+<span class="nc" id="L1218">                return &quot;hexagon&quot;;</span>
+            case 10:
+<span class="nc" id="L1220">                return &quot;octagon&quot;;</span>
+            case 11:
+<span class="nc" id="L1222">                return &quot;plus&quot;;</span>
+            case 12:
+<span class="nc" id="L1224">                return &quot;star5&quot;;</span>
+            case 13:
+<span class="nc" id="L1226">                return &quot;rightArrow&quot;;</span>
+            case 15:
+<span class="nc" id="L1228">                return &quot;homePlate&quot;;</span>
+            case 20:
+<span class="nc" id="L1230">                return &quot;line&quot;;</span>
+            case 22:
+<span class="nc" id="L1232">                return &quot;can&quot;;</span>
+            case 23:
+<span class="nc" id="L1234">                return &quot;donut&quot;;</span>
+            case 32:
+<span class="nc" id="L1236">                return &quot;straightConnector1&quot;;</span>
+            case 33:
+            case 34:
+<span class="nc" id="L1239">                return &quot;bentConnector3&quot;;</span>
+            case 37:
+            case 38:
+<span class="nc" id="L1242">                return &quot;curvedConnector3&quot;;</span>
+            case 55:
+<span class="nc" id="L1244">                return &quot;chevron&quot;;</span>
+            case 56:
+<span class="nc" id="L1246">                return &quot;pentagon&quot;;</span>
+            case 61:
+<span class="nc" id="L1248">                return &quot;wedgeRectCallout&quot;;</span>
+            case 62:
+<span class="nc" id="L1250">                return &quot;wedgeRoundRectCallout&quot;;</span>
+            case 65:
+<span class="nc" id="L1252">                return &quot;foldedCorner&quot;;</span>
+            case 66:
+<span class="nc" id="L1254">                return &quot;leftArrow&quot;;</span>
+            case 67:
+<span class="nc" id="L1256">                return &quot;downArrow&quot;;</span>
+            case 68:
+<span class="nc" id="L1258">                return &quot;upArrow&quot;;</span>
+            case 69:
+<span class="nc" id="L1260">                return &quot;leftRightArrow&quot;;</span>
+            case 74:
+<span class="nc" id="L1262">                return &quot;heart&quot;;</span>
+            case 109:
+<span class="nc" id="L1264">                return &quot;flowChartProcess&quot;;</span>
+            case 110:
+<span class="nc" id="L1266">                return &quot;flowChartDecision&quot;;</span>
+            case 112:
+<span class="nc" id="L1268">                return &quot;flowChartPredefinedProcess&quot;;</span>
+            case 114:
+<span class="nc" id="L1270">                return &quot;flowChartDocument&quot;;</span>
+            case 116:
+<span class="nc" id="L1272">                return &quot;flowChartTerminator&quot;;</span>
+            case 187:
+<span class="nc" id="L1274">                return &quot;star4&quot;;</span>
+            default:
+<span class="nc" id="L1276">                return null;</span>
+        }
+    }
+
+    // ---------------------------------------------------------------- text
+
+    private TextFrame textbox(int tb, SlideRef ref, String placeholder) throws IOException {
+<span class="fc" id="L1283">        List&lt;Integer&gt; c = children(doc, tb, end(doc, tb));</span>
+<span class="fc" id="L1284">        Text cur = new Text();</span>
+<span class="fc bfc" id="L1285" title="All 2 branches covered.">        for (Integer atQ : c) {</span>
+<span class="fc" id="L1286">            int q = atQ.intValue();</span>
+<span class="fc" id="L1287">            int t = type(doc, q);</span>
+<span class="fc" id="L1288">            int n = i32(doc, q + 4);</span>
+<span class="pc bpc" id="L1289" title="1 of 4 branches missed.">            if (t == RT_TEXT_HEADER &amp;&amp; n &gt;= 4) {</span>
+<span class="fc" id="L1290">                cur.type = i32(doc, q + 8);</span>
+<span class="pc bpc" id="L1291" title="1 of 4 branches missed.">            } else if (t == RT_TEXT_CHARS || t == RT_TEXT_BYTES) {</span>
+<span class="fc" id="L1292">                cur.chars = chars(doc, q);</span>
+<span class="pc bpc" id="L1293" title="1 of 2 branches missed.">            } else if (t == RT_STYLE_TEXT_PROP) {</span>
+<span class="fc" id="L1294">                cur.styleOff = q + 8;</span>
+<span class="fc" id="L1295">                cur.styleLen = n;</span>
+<span class="nc bnc" id="L1296" title="All 4 branches missed.">            } else if (t == RT_OUTLINE_TEXT_REF &amp;&amp; n &gt;= 4) {</span>
+<span class="nc" id="L1297">                int idx = i32(doc, q + 8);</span>
+<span class="nc bnc" id="L1298" title="All 4 branches missed.">                if (idx &gt;= 0 &amp;&amp; idx &lt; ref.texts.size()) {</span>
+<span class="nc" id="L1299">                    cur = ref.texts.get(idx);</span>
+                }
+            }
+<span class="fc" id="L1302">        }</span>
+<span class="pc bpc" id="L1303" title="1 of 2 branches missed.">        if (cur.chars == null) {</span>
+<span class="nc" id="L1304">            return null;</span>
+        }
+<span class="fc" id="L1306">        boolean title = ShapeElement.TITLE.equals(placeholder);</span>
+<span class="pc bpc" id="L1307" title="1 of 2 branches missed.">        return new TextFrame(paragraphs(cur, title ? 32 : 18));</span>
+    }
+
+    /// Splits text at carriage returns and applies the style atom's runs.
+    private List&lt;Block&gt; paragraphs(Text t, float defaultSize) {
+<span class="fc" id="L1312">        String s = t.chars;</span>
+<span class="fc" id="L1313">        int len = s.length();</span>
+<span class="fc" id="L1314">        int[] align = new int[len + 1];</span>
+<span class="fc" id="L1315">        boolean[] bullet = new boolean[len + 1];</span>
+<span class="pc bpc" id="L1316" title="1 of 2 branches missed.">        TextStyle base = new TextStyle(fonts.isEmpty() ? &quot;Arial&quot; : fonts.get(0), defaultSize, 0,</span>
+                false, false, false, false, TextStyle.NO_BACKGROUND, null, null);
+<span class="fc" id="L1318">        TextStyle[] styles = new TextStyle[len + 1];</span>
+<span class="fc bfc" id="L1319" title="All 2 branches covered.">        for (int i = 0; i &lt;= len; i++) {</span>
+<span class="fc" id="L1320">            styles[i] = base;</span>
+        }
+<span class="fc bfc" id="L1322" title="All 2 branches covered.">        if (t.styleOff &gt;= 0) {</span>
+            try {
+<span class="fc" id="L1324">                styleRuns(t.styleOff, t.styleOff + t.styleLen, len + 1, align, bullet, styles, base);</span>
+<span class="nc" id="L1325">            } catch (IOException ex) {</span>
+<span class="nc" id="L1326">                warn(&quot;Damaged text formatting was ignored&quot;);</span>
+<span class="fc" id="L1327">            }</span>
+        }
+<span class="fc" id="L1329">        List&lt;Block&gt; out = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L1330">        int start = 0;</span>
+<span class="fc bfc" id="L1331" title="All 2 branches covered.">        for (int i = 0; i &lt;= len; i++) {</span>
+<span class="pc bpc" id="L1332" title="1 of 4 branches missed.">            if (i == len || s.charAt(i) == '\r') {</span>
+<span class="fc" id="L1333">                RichText.Builder b = new RichText.Builder();</span>
+<span class="fc" id="L1334">                int k = start;</span>
+<span class="fc bfc" id="L1335" title="All 2 branches covered.">                while (k &lt; i) {</span>
+<span class="fc" id="L1336">                    int e = k + 1;</span>
+<span class="fc bfc" id="L1337" title="All 4 branches covered.">                    while (e &lt; i &amp;&amp; styles[e].equals(styles[k])) {</span>
+<span class="fc" id="L1338">                        e++;</span>
+                    }
+<span class="fc" id="L1340">                    b.append(clean(s.substring(k, e)), styles[k]);</span>
+<span class="fc" id="L1341">                    k = e;</span>
+<span class="fc" id="L1342">                }</span>
+<span class="fc" id="L1343">                Paragraph p = new Paragraph(id('t'), b.build());</span>
+<span class="fc" id="L1344">                p = p.withAlign(alignment(align[start]));</span>
+<span class="pc bpc" id="L1345" title="1 of 2 branches missed.">                if (bullet[start]) {</span>
+<span class="nc" id="L1346">                    p = p.withList(Paragraph.BULLET, 0);</span>
+                }
+<span class="fc" id="L1348">                out.add(p);</span>
+<span class="fc" id="L1349">                start = i + 1;</span>
+            }
+        }
+<span class="fc" id="L1352">        return out;</span>
+    }
+
+    private static String clean(String s) {
+<span class="fc" id="L1356">        return s.replace('\u000b', ' ');</span>
+    }
+
+    private static String alignment(int a) {
+<span class="pc bpc" id="L1360" title="2 of 4 branches missed.">        switch (a) {</span>
+            case 1:
+<span class="fc" id="L1362">                return Paragraph.CENTER;</span>
+            case 2:
+<span class="nc" id="L1364">                return Paragraph.RIGHT;</span>
+            case 3:
+<span class="nc" id="L1366">                return Paragraph.JUSTIFY;</span>
+            default:
+<span class="fc" id="L1368">                return Paragraph.LEFT;</span>
+        }
+    }
+
+    private void need(int p, int n, int end) throws IOException {
+<span class="pc bpc" id="L1373" title="1 of 2 branches missed.">        if (p + n &gt; end) {</span>
+<span class="nc" id="L1374">            throw damaged(&quot;text style past its record&quot;);</span>
+        }
+<span class="fc" id="L1376">    }</span>
+
+    private void styleRuns(int p, int end, int total, int[] align, boolean[] bullet,
+            TextStyle[] styles, TextStyle base) throws IOException {
+<span class="pc bpc" id="L1380" title="1 of 2 branches missed.">        if (end &gt; doc.length) {</span>
+<span class="nc" id="L1381">            throw damaged(&quot;text style past the stream&quot;);</span>
+        }
+<span class="fc" id="L1383">        int at = 0;</span>
+<span class="fc bfc" id="L1384" title="All 2 branches covered.">        while (at &lt; total) {</span>
+<span class="fc" id="L1385">            need(p, 10, end);</span>
+<span class="fc" id="L1386">            int count = i32(doc, p);</span>
+<span class="fc" id="L1387">            int mask = i32(doc, p + 6);</span>
+<span class="fc" id="L1388">            p += 10;</span>
+<span class="pc bpc" id="L1389" title="1 of 2 branches missed.">            if (count &lt;= 0) {</span>
+<span class="nc" id="L1390">                throw damaged(&quot;empty paragraph run&quot;);</span>
+            }
+<span class="fc" id="L1392">            boolean hasBullet = false;</span>
+<span class="fc" id="L1393">            int a = 0;</span>
+<span class="pc bpc" id="L1394" title="1 of 2 branches missed.">            if ((mask &amp; 0xF) != 0) {</span>
+<span class="nc" id="L1395">                need(p, 2, end);</span>
+<span class="nc bnc" id="L1396" title="All 2 branches missed.">                hasBullet = (u16(doc, p) &amp; 1) != 0;</span>
+<span class="nc" id="L1397">                p += 2;</span>
+            }
+<span class="fc" id="L1399">            p += skip(mask, 0x80, 2) + skip(mask, 0x10, 2) + skip(mask, 0x40, 2) + skip(mask, 0x20, 4);</span>
+<span class="pc bpc" id="L1400" title="1 of 2 branches missed.">            if ((mask &amp; 0x800) != 0) {</span>
+<span class="fc" id="L1401">                need(p, 2, end);</span>
+<span class="fc" id="L1402">                a = u16(doc, p);</span>
+<span class="fc" id="L1403">                p += 2;</span>
+            }
+<span class="fc" id="L1405">            p += skip(mask, 0x1000, 2) + skip(mask, 0x2000, 2) + skip(mask, 0x4000, 2)</span>
+<span class="fc" id="L1406">                    + skip(mask, 0x100, 2) + skip(mask, 0x400, 2) + skip(mask, 0x8000, 2);</span>
+<span class="pc bpc" id="L1407" title="1 of 2 branches missed.">            if ((mask &amp; 0x100000) != 0) {</span>
+<span class="nc" id="L1408">                need(p, 2, end);</span>
+<span class="nc" id="L1409">                p += 2 + u16(doc, p) * 4;</span>
+            }
+<span class="fc" id="L1411">            p += skip(mask, 0x10000, 2) + skip(mask, 0xE0000, 2) + skip(mask, 0x200000, 2);</span>
+<span class="fc" id="L1412">            need(p, 0, end);</span>
+<span class="fc bfc" id="L1413" title="All 2 branches covered.">            for (int i = at; i &lt; Math.min(total, at + count); i++) {</span>
+<span class="fc" id="L1414">                align[i] = a;</span>
+<span class="fc" id="L1415">                bullet[i] = hasBullet;</span>
+            }
+<span class="fc" id="L1417">            at += count;</span>
+<span class="fc" id="L1418">        }</span>
+<span class="fc" id="L1419">        at = 0;</span>
+<span class="pc bpc" id="L1420" title="1 of 4 branches missed.">        while (at &lt; total &amp;&amp; p &lt; end) {</span>
+<span class="fc" id="L1421">            need(p, 8, end);</span>
+<span class="fc" id="L1422">            int count = i32(doc, p);</span>
+<span class="fc" id="L1423">            int mask = i32(doc, p + 4);</span>
+<span class="fc" id="L1424">            p += 8;</span>
+<span class="pc bpc" id="L1425" title="1 of 2 branches missed.">            if (count &lt;= 0) {</span>
+<span class="nc" id="L1426">                throw damaged(&quot;empty character run&quot;);</span>
+            }
+<span class="fc" id="L1428">            TextStyle st = base;</span>
+<span class="pc bpc" id="L1429" title="1 of 2 branches missed.">            if ((mask &amp; 0xFFFF) != 0) {</span>
+<span class="fc" id="L1430">                need(p, 2, end);</span>
+<span class="fc" id="L1431">                int fs = u16(doc, p);</span>
+<span class="fc" id="L1432">                p += 2;</span>
+<span class="pc bpc" id="L1433" title="1 of 6 branches missed.">                st = st.withBold((fs &amp; 1) != 0).withItalic((fs &amp; 2) != 0).withUnderline((fs &amp; 4) != 0);</span>
+            }
+<span class="pc bpc" id="L1435" title="1 of 2 branches missed.">            if ((mask &amp; 0x10000) != 0) {</span>
+<span class="nc" id="L1436">                need(p, 2, end);</span>
+<span class="nc" id="L1437">                int f = u16(doc, p);</span>
+<span class="nc" id="L1438">                p += 2;</span>
+<span class="nc bnc" id="L1439" title="All 2 branches missed.">                if (f &lt; fonts.size()) {</span>
+<span class="nc" id="L1440">                    st = st.withFont(fonts.get(f));</span>
+                }
+            }
+<span class="fc" id="L1443">            p += skip(mask, 0x200000, 2) + skip(mask, 0x400000, 2) + skip(mask, 0x800000, 2);</span>
+<span class="fc bfc" id="L1444" title="All 2 branches covered.">            if ((mask &amp; 0x20000) != 0) {</span>
+<span class="fc" id="L1445">                need(p, 2, end);</span>
+<span class="fc" id="L1446">                int size = u16(doc, p);</span>
+<span class="fc" id="L1447">                p += 2;</span>
+<span class="pc bpc" id="L1448" title="2 of 4 branches missed.">                if (size &gt; 0 &amp;&amp; size &lt; 4000) {</span>
+<span class="fc" id="L1449">                    st = st.withSize(size);</span>
+                }
+            }
+<span class="fc bfc" id="L1452" title="All 2 branches covered.">            if ((mask &amp; 0x40000) != 0) {</span>
+<span class="fc" id="L1453">                need(p, 4, end);</span>
+<span class="fc" id="L1454">                int idx = u8(doc, p + 3);</span>
+<span class="pc bpc" id="L1455" title="1 of 2 branches missed.">                if (idx == 0xFE) {</span>
+<span class="fc" id="L1456">                    st = st.withColor(u8(doc, p) &lt;&lt; 16 | u8(doc, p + 1) &lt;&lt; 8 | u8(doc, p + 2));</span>
+<span class="nc bnc" id="L1457" title="All 2 branches missed.">                } else if (idx &lt; 8) {</span>
+<span class="nc" id="L1458">                    st = st.withColor(docScheme[idx]);</span>
+                }
+<span class="fc" id="L1460">                p += 4;</span>
+            }
+<span class="fc" id="L1462">            p += skip(mask, 0x80000, 2) + skip(mask, 0x100000, 4) + skip(mask, 0x1000000, 2)</span>
+<span class="fc" id="L1463">                    + skip(mask, 0x2000000, 2) + skip(mask, 0x4000000, 4);</span>
+<span class="fc" id="L1464">            need(p, 0, end);</span>
+<span class="fc bfc" id="L1465" title="All 2 branches covered.">            for (int i = at; i &lt; Math.min(total, at + count); i++) {</span>
+<span class="fc" id="L1466">                styles[i] = st;</span>
+            }
+<span class="fc" id="L1468">            at += count;</span>
+<span class="fc" id="L1469">        }</span>
+<span class="fc" id="L1470">    }</span>
+
+    private static int skip(int mask, int bits, int n) {
+<span class="pc bpc" id="L1473" title="1 of 2 branches missed.">        return (mask &amp; bits) != 0 ? n : 0;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

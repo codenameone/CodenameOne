@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ChatInput.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">ChatInput.java</span></div><h1>ChatInput.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.Button;
+import com.codename1.ui.Container;
+import com.codename1.ui.Display;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Form;
+import com.codename1.ui.TextField;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+
+/// The input strip at the bottom of a [ChatView]. Contains an
+/// optional attach button, a single-line text field, an optional
+/// voice button, and a send button.
+///
+/// Each button is exposed via a setter ([#setOnAttach],
+/// [#setOnVoice], [#setOnSend]) and visible only when its listener
+/// is non-null. Listeners receive an [ActionEvent] whose `source`
+/// is this [ChatInput].
+///
+/// Default UIIDs: `ChatInput` on the container, `ChatInputField` on
+/// the text field, `ChatSendButton` / `ChatAttachButton` /
+/// `ChatVoiceButton` on the respective buttons; the emoji button shares
+/// `ChatAttachButton`.
+public class ChatInput extends Container {
+    private final TextField field;
+    private final Button send;
+    private final Button attach;
+    private final Button voice;
+    private final Button emoji;
+    private EmojiPicker picker;
+
+    private ActionListener onSend;
+    private ActionListener onAttach;
+    private ActionListener onVoice;
+
+    public ChatInput() {
+<span class="fc" id="L62">        super(new BorderLayout());</span>
+<span class="fc" id="L63">        setUIID(&quot;ChatInput&quot;);</span>
+<span class="fc" id="L64">        field = new TextField();</span>
+<span class="fc" id="L65">        field.setUIID(&quot;ChatInputField&quot;);</span>
+<span class="fc" id="L66">        field.setSingleLineTextArea(false);</span>
+<span class="fc" id="L67">        field.setHint(&quot;Message&quot;);</span>
+<span class="fc" id="L68">        send = new Button(&quot;Send&quot;);</span>
+<span class="fc" id="L69">        send.setUIID(&quot;ChatSendButton&quot;);</span>
+<span class="fc" id="L70">        send.setVisible(false);</span>
+<span class="fc" id="L71">        attach = new Button(&quot;+&quot;);</span>
+<span class="fc" id="L72">        attach.setUIID(&quot;ChatAttachButton&quot;);</span>
+<span class="fc" id="L73">        attach.setVisible(false);</span>
+<span class="fc" id="L74">        voice = new Button(&quot;Mic&quot;);</span>
+<span class="fc" id="L75">        voice.setUIID(&quot;ChatVoiceButton&quot;);</span>
+<span class="fc" id="L76">        voice.setVisible(false);</span>
+
+        // Pressing Enter (or &quot;Done&quot; on a mobile soft keyboard) acts
+        // like tapping Send.
+<span class="fc" id="L80">        field.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L83">                fireSendIfNonEmpty();</span>
+<span class="nc" id="L84">            }</span>
+        });
+<span class="fc" id="L86">        send.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L89">                fireSendIfNonEmpty();</span>
+<span class="fc" id="L90">            }</span>
+        });
+<span class="fc" id="L92">        attach.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">                if (onAttach != null) {</span>
+<span class="fc" id="L96">                    onAttach.actionPerformed(new ActionEvent(ChatInput.this));</span>
+                }
+<span class="fc" id="L98">            }</span>
+        });
+<span class="fc" id="L100">        voice.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="pc bpc" id="L103" title="1 of 2 branches missed.">                if (onVoice != null) {</span>
+<span class="fc" id="L104">                    onVoice.actionPerformed(new ActionEvent(ChatInput.this));</span>
+                }
+<span class="fc" id="L106">            }</span>
+        });
+
+<span class="fc" id="L109">        emoji = new Button();</span>
+        // styled like the attach button, which every theme defines
+<span class="fc" id="L111">        emoji.setUIID(&quot;ChatAttachButton&quot;);</span>
+<span class="fc" id="L112">        FontImage.setMaterialIcon(emoji, FontImage.MATERIAL_SENTIMENT_SATISFIED, 4);</span>
+<span class="fc" id="L113">        emoji.setAccessibilityText(&quot;Emoji&quot;);</span>
+<span class="fc" id="L114">        emoji.setVisible(false);</span>
+<span class="fc" id="L115">        emoji.setHidden(true);</span>
+<span class="fc" id="L116">        emoji.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L119">                toggleEmoji();</span>
+<span class="nc" id="L120">            }</span>
+        });
+
+<span class="fc" id="L123">        Container right = new Container(new BoxLayout(BoxLayout.X_AXIS));</span>
+<span class="fc" id="L124">        right.add(emoji);</span>
+<span class="fc" id="L125">        right.add(voice);</span>
+<span class="fc" id="L126">        right.add(send);</span>
+<span class="fc" id="L127">        add(BorderLayout.WEST, attach);</span>
+<span class="fc" id="L128">        add(BorderLayout.CENTER, field);</span>
+<span class="fc" id="L129">        add(BorderLayout.EAST, right);</span>
+<span class="fc" id="L130">    }</span>
+
+    public TextField getField() {
+<span class="fc" id="L133">        return field;</span>
+    }
+
+    public String getText() {
+<span class="pc bpc" id="L137" title="1 of 2 branches missed.">        return field.getText() == null ? &quot;&quot; : field.getText();</span>
+    }
+
+    public void setText(String text) {
+<span class="fc" id="L141">        field.setText(text);</span>
+<span class="fc" id="L142">    }</span>
+
+    public void clear() {
+<span class="fc" id="L145">        field.setText(&quot;&quot;);</span>
+<span class="fc" id="L146">    }</span>
+
+    public ChatInput setOnSend(ActionListener listener) {
+<span class="fc" id="L149">        this.onSend = listener;</span>
+<span class="fc bfc" id="L150" title="All 2 branches covered.">        send.setVisible(listener != null);</span>
+<span class="fc" id="L151">        return this;</span>
+    }
+
+    public ChatInput setOnAttach(ActionListener listener) {
+<span class="fc" id="L155">        this.onAttach = listener;</span>
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        attach.setVisible(listener != null);</span>
+<span class="fc" id="L157">        return this;</span>
+    }
+
+    public ChatInput setOnVoice(ActionListener listener) {
+<span class="fc" id="L161">        this.onVoice = listener;</span>
+<span class="fc bfc" id="L162" title="All 2 branches covered.">        voice.setVisible(listener != null);</span>
+<span class="fc" id="L163">        return this;</span>
+    }
+
+    /// Shows an emoji button that opens an [EmojiPicker] under the field;
+    /// a picked emoji goes in at the cursor. Off by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: true to show the button
+    ///
+    /// #### Returns
+    ///
+    /// this input
+    public ChatInput setEmojiEnabled(boolean enabled) {
+<span class="fc" id="L177">        emoji.setVisible(enabled);</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">        emoji.setHidden(!enabled);</span>
+<span class="pc bpc" id="L179" title="5 of 6 branches missed.">        if (!enabled &amp;&amp; picker != null &amp;&amp; picker.getParent() != null) {</span>
+<span class="nc" id="L180">            toggleEmoji();</span>
+        }
+<span class="fc" id="L182">        return this;</span>
+    }
+
+    /// The emoji button, hidden unless [#setEmojiEnabled(boolean)] is on.
+    public Button getEmojiButton() {
+<span class="nc" id="L187">        return emoji;</span>
+    }
+
+    /// Opens or closes the emoji picker under the field.
+    public void toggleEmoji() {
+<span class="nc bnc" id="L192" title="All 2 branches missed.">        if (picker == null) {</span>
+<span class="nc" id="L193">            picker = new EmojiPicker();</span>
+<span class="nc" id="L194">            picker.setName(&quot;ChatEmojiPicker&quot;);</span>
+<span class="nc" id="L195">            picker.bindTo(field);</span>
+<span class="nc" id="L196">            picker.setPreferredH(Display.getInstance().convertToPixels(45));</span>
+        }
+<span class="nc bnc" id="L198" title="All 2 branches missed.">        if (picker.getParent() == null) {</span>
+<span class="nc" id="L199">            add(BorderLayout.SOUTH, picker);</span>
+        } else {
+<span class="nc" id="L201">            removeComponent(picker);</span>
+        }
+<span class="nc" id="L203">        Form f = getComponentForm();</span>
+<span class="nc bnc" id="L204" title="All 2 branches missed.">        if (f != null) {</span>
+<span class="nc" id="L205">            f.revalidateLater();</span>
+        }
+<span class="nc" id="L207">    }</span>
+
+    /// Whether the emoji picker is open.
+    public boolean isEmojiOpen() {
+<span class="nc bnc" id="L211" title="All 4 branches missed.">        return picker != null &amp;&amp; picker.getParent() != null;</span>
+    }
+
+    public Button getSendButton() {
+<span class="fc" id="L215">        return send;</span>
+    }
+
+    public Button getAttachButton() {
+<span class="fc" id="L219">        return attach;</span>
+    }
+
+    public Button getVoiceButton() {
+<span class="fc" id="L223">        return voice;</span>
+    }
+
+    private void fireSendIfNonEmpty() {
+<span class="fc" id="L227">        String t = getText();</span>
+<span class="pc bpc" id="L228" title="1 of 4 branches missed.">        if (t.length() == 0 || onSend == null) {</span>
+<span class="fc" id="L229">            return;</span>
+        }
+<span class="fc" id="L231">        onSend.actionPerformed(new ActionEvent(this));</span>
+<span class="fc" id="L232">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

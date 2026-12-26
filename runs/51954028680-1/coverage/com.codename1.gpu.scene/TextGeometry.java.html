@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TextGeometry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">TextGeometry.java</span></div><h1>TextGeometry.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// Extruded 3D text, as three.js `TextGeometry`: the font's outlines through
+/// `ExtrudeGeometry`. The text starts at x = 0 on the baseline y = 0. A
+/// geometry holds at most 65536 vertices, so keep strings short or split them
+/// across meshes.
+public class TextGeometry extends ExtrudeGeometry {
+    /// The three.js text settings.
+    public static class TextOptions extends ExtrudeGeometry.ExtrudeOptions {
+        /// The font.
+        public SceneFont font;
+        /// The em size in world units.
+<span class="fc" id="L35">        public float size = 100f;</span>
+
+        /// Creates settings with three.js defaults: depth 50, no bevel.
+<span class="fc" id="L38">        public TextOptions() {</span>
+<span class="fc" id="L39">            depth = 50f;</span>
+<span class="fc" id="L40">            bevelEnabled = false;</span>
+<span class="fc" id="L41">            bevelThickness = 10f;</span>
+<span class="fc" id="L42">            bevelSize = 8f;</span>
+<span class="fc" id="L43">        }</span>
+    }
+
+    /// Creates text without a bevel.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    ///
+    /// - `font`: the font
+    ///
+    /// - `size`: the em size
+    ///
+    /// - `depth`: the extrusion depth
+    public TextGeometry(String text, SceneFont font, float size, float depth) {
+<span class="fc" id="L58">        this(text, options(font, size, depth));</span>
+<span class="fc" id="L59">    }</span>
+
+    /// Creates text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    ///
+    /// - `options`: the settings; `font` is required
+    public TextGeometry(String text, TextOptions options) {
+<span class="fc" id="L69">        super(requireFont(options).generateShapes(text, options.size), options);</span>
+<span class="fc" id="L70">    }</span>
+
+    private static SceneFont requireFont(TextOptions options) {
+<span class="fc" id="L73">        SceneFont f = options.font;</span>
+<span class="pc bpc" id="L74" title="1 of 2 branches missed.">        if (f == null) {</span>
+<span class="nc" id="L75">            throw new IllegalArgumentException(&quot;TextOptions.font is required&quot;);</span>
+        }
+<span class="fc" id="L77">        return f;</span>
+    }
+
+    private static TextOptions options(SceneFont font, float size, float depth) {
+<span class="fc" id="L81">        TextOptions o = new TextOptions();</span>
+<span class="fc" id="L82">        o.font = font;</span>
+<span class="fc" id="L83">        o.size = size;</span>
+<span class="fc" id="L84">        o.depth = depth;</span>
+<span class="fc" id="L85">        return o;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

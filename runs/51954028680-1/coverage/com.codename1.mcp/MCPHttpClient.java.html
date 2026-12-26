@@ -1,0 +1,500 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MCPHttpClient.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mcp</a> &gt; <span class="el_source">MCPHttpClient.java</span></div><h1>MCPHttpClient.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mcp;
+
+import com.codename1.ai.Tool;
+import com.codename1.ai.ToolCall;
+import com.codename1.ai.ToolLoop;
+import com.codename1.io.ConnectionRequest;
+import com.codename1.io.NetworkManager;
+import com.codename1.ui.Display;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.SuccessCallback;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// A client for an MCP server reached over Streamable HTTP: it lists the server's tools and
+/// calls them. With `ToolLoop` this lets any tool-capable `LlmClient` drive a remote MCP
+/// server, such as a hosted design or editing service.
+///
+/// ```java
+/// String token = &quot;YOUR_SERVER_TOKEN&quot;;
+/// String key = &quot;YOUR_API_KEY&quot;;
+/// MCPHttpClient mcp = new MCPHttpClient(&quot;https://example.com/mcp&quot;).setBearerToken(token);
+/// mcp.listTools().ready(tools -&gt; {
+///     ChatRequest req = ChatRequest.builder()
+///             .addMessage(ChatMessage.user(&quot;Make a poster for Friday's concert&quot;))
+///             .tools(tools).build();
+///     ToolLoop.run(LlmClient.anthropic(key), req, 10, mcp.executor());
+/// });
+/// ```
+///
+/// The session id the server assigns on `initialize` is kept and sent with every later
+/// request. Replies may be plain JSON or a `text/event-stream`; both are read.
+public final class MCPHttpClient {
+    /// The protocol version this client asks for.
+    public static final String PROTOCOL_VERSION = &quot;2025-06-18&quot;;
+
+    private final String url;
+<span class="fc" id="L64">    private final Map&lt;String, String&gt; headers = new LinkedHashMap&lt;String, String&gt;();</span>
+    private String sessionId;
+<span class="fc" id="L66">    private String protocol = PROTOCOL_VERSION;</span>
+    private AsyncResource&lt;Map&lt;String, Object&gt;&gt; initialized;
+<span class="fc" id="L68">    private long nextId = 1;</span>
+
+    /// A client for the server at `url`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the server's MCP endpoint
+<span class="fc" id="L75">    public MCPHttpClient(String url) {</span>
+<span class="pc bpc" id="L76" title="2 of 4 branches missed.">        if (url == null || url.length() == 0) {</span>
+<span class="nc" id="L77">            throw new IllegalArgumentException(&quot;url is required&quot;);</span>
+        }
+<span class="fc" id="L79">        this.url = url;</span>
+<span class="fc" id="L80">    }</span>
+
+    /// Sends `Authorization: Bearer &lt;token&gt;` with every request.
+    ///
+    /// #### Parameters
+    ///
+    /// - `token`: the token
+    public MCPHttpClient setBearerToken(String token) {
+<span class="fc" id="L88">        return setHeader(&quot;Authorization&quot;, &quot;Bearer &quot; + token);</span>
+    }
+
+    /// Sends a header with every request.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: header name
+    /// - `value`: its value; null removes it
+    public MCPHttpClient setHeader(String name, String value) {
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L99">            headers.remove(name);</span>
+        } else {
+<span class="fc" id="L101">            headers.put(name, value);</span>
+        }
+<span class="fc" id="L103">        return this;</span>
+    }
+
+    /// The endpoint.
+    public String getUrl() {
+<span class="nc" id="L108">        return url;</span>
+    }
+
+    /// Connects, if not yet connected, and answers the server's `initialize` result.
+    public AsyncResource&lt;Map&lt;String, Object&gt;&gt; initialize() {
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        if (initialized != null) {</span>
+<span class="fc" id="L114">            return initialized;</span>
+        }
+<span class="fc" id="L116">        final AsyncResource&lt;Map&lt;String, Object&gt;&gt; out = new AsyncResource&lt;Map&lt;String, Object&gt;&gt;();</span>
+<span class="fc" id="L117">        initialized = out;</span>
+<span class="fc" id="L118">        Map&lt;String, Object&gt; clientInfo = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L119">        clientInfo.put(&quot;name&quot;, &quot;codenameone&quot;);</span>
+<span class="fc" id="L120">        clientInfo.put(&quot;version&quot;, &quot;1&quot;);</span>
+<span class="fc" id="L121">        Map&lt;String, Object&gt; params = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L122">        params.put(&quot;protocolVersion&quot;, PROTOCOL_VERSION);</span>
+<span class="fc" id="L123">        params.put(&quot;capabilities&quot;, new LinkedHashMap&lt;String, Object&gt;());</span>
+<span class="fc" id="L124">        params.put(&quot;clientInfo&quot;, clientInfo);</span>
+<span class="fc" id="L125">        rpc(&quot;initialize&quot;, params, true).ready(new SuccessCallback&lt;Map&lt;String, Object&gt;&gt;() {</span>
+            @Override
+            public void onSucess(final Map&lt;String, Object&gt; result) {
+<span class="fc" id="L128">                Object v = result.get(&quot;protocolVersion&quot;);</span>
+<span class="pc bpc" id="L129" title="1 of 2 branches missed.">                if (v instanceof String) {</span>
+<span class="fc" id="L130">                    protocol = (String) v;</span>
+                }
+                // The protocol has the client send this before any other request.
+                // Completing at once let the next call race it on another network
+                // thread, so a server could see tools/list before it.
+                // A server answers this with an empty 202 at once; one that never
+                // does must not hold initialize for the default five minutes.
+<span class="fc" id="L137">                Request note = post(envelope(&quot;notifications/initialized&quot;, null, null), false, 10000);</span>
+<span class="fc" id="L138">                note.result.ready(new SuccessCallback&lt;String&gt;() {</span>
+                    @Override
+                    public void onSucess(String ignored) {
+<span class="fc" id="L141">                        out.complete(result);</span>
+<span class="fc" id="L142">                    }</span>
+<span class="fc" id="L143">                }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+                    @Override
+                    public void onSucess(Throwable t) {
+                        // A notification has no reply to check; the session is
+                        // usable whether or not the server acknowledged it.
+<span class="nc" id="L148">                        out.complete(result);</span>
+<span class="nc" id="L149">                    }</span>
+                });
+<span class="fc" id="L151">            }</span>
+<span class="fc" id="L152">        }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable t) {
+<span class="nc" id="L155">                initialized = null;</span>
+<span class="nc" id="L156">                out.error(t);</span>
+<span class="nc" id="L157">            }</span>
+        });
+<span class="fc" id="L159">        return out;</span>
+    }
+
+    /// The server's tools as `Tool`s carrying each one's name, description and input
+    /// schema. They have no handlers; run them with `executor()` or `callTool`.
+    public AsyncResource&lt;List&lt;Tool&gt;&gt; listTools() {
+<span class="fc" id="L165">        final AsyncResource&lt;List&lt;Tool&gt;&gt; out = new AsyncResource&lt;List&lt;Tool&gt;&gt;();</span>
+<span class="fc" id="L166">        call(&quot;tools/list&quot;, new LinkedHashMap&lt;String, Object&gt;()).ready(new SuccessCallback&lt;Map&lt;String, Object&gt;&gt;() {</span>
+            @Override
+            public void onSucess(Map&lt;String, Object&gt; result) {
+<span class="fc" id="L169">                List&lt;Tool&gt; tools = new ArrayList&lt;Tool&gt;();</span>
+<span class="fc" id="L170">                Object list = result.get(&quot;tools&quot;);</span>
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">                if (list instanceof List) {</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">                    for (Object o : (List&lt;?&gt;) list) {</span>
+<span class="pc bpc" id="L173" title="1 of 2 branches missed.">                        if (!(o instanceof Map)) {</span>
+<span class="nc" id="L174">                            continue;</span>
+                        }
+<span class="fc" id="L176">                        Map&lt;?, ?&gt; t = (Map&lt;?, ?&gt;) o;</span>
+<span class="fc" id="L177">                        Object name = t.get(&quot;name&quot;);</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">                        if (!(name instanceof String)) {</span>
+<span class="nc" id="L179">                            continue;</span>
+                        }
+<span class="fc" id="L181">                        Object desc = t.get(&quot;description&quot;);</span>
+<span class="fc" id="L182">                        Object schema = t.get(&quot;inputSchema&quot;);</span>
+<span class="pc bpc" id="L183" title="2 of 4 branches missed.">                        tools.add(new Tool((String) name, desc instanceof String ? (String) desc : &quot;&quot;,</span>
+<span class="fc" id="L184">                                schema == null ? null : MCPJson.toJson(schema)));</span>
+<span class="fc" id="L185">                    }</span>
+                }
+<span class="fc" id="L187">                out.complete(tools);</span>
+<span class="fc" id="L188">            }</span>
+<span class="fc" id="L189">        }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable t) {
+<span class="nc" id="L192">                out.error(t);</span>
+<span class="nc" id="L193">            }</span>
+        });
+<span class="fc" id="L195">        return out;</span>
+    }
+
+    /// Calls a tool.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the tool
+    /// - `arguments`: its arguments; null for none
+    ///
+    /// #### Returns
+    ///
+    /// the result: its `content` list of `text` and `image` parts and `isError`
+    public AsyncResource&lt;Map&lt;String, Object&gt;&gt; callTool(String name, Map&lt;String, Object&gt; arguments) {
+<span class="fc" id="L209">        Map&lt;String, Object&gt; params = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L210">        params.put(&quot;name&quot;, name);</span>
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">        params.put(&quot;arguments&quot;, arguments == null ? new LinkedHashMap&lt;String, Object&gt;() : arguments);</span>
+<span class="fc" id="L212">        return call(&quot;tools/call&quot;, params);</span>
+    }
+
+    /// Runs `ToolLoop` calls against this server. A tool that reports `isError` is
+    /// answered to the model as an error so it can recover.
+    public ToolLoop.Executor executor() {
+<span class="nc" id="L218">        return new ToolLoop.Executor() {</span>
+            @Override
+            public AsyncResource&lt;String&gt; execute(ToolCall call) {
+<span class="nc" id="L221">                final AsyncResource&lt;String&gt; out = new AsyncResource&lt;String&gt;();</span>
+                Map&lt;String, Object&gt; args;
+                try {
+<span class="nc" id="L224">                    String json = call.getArgumentsJson();</span>
+<span class="nc bnc" id="L225" title="All 4 branches missed.">                    args = json == null || json.trim().length() == 0</span>
+<span class="nc" id="L226">                            ? new LinkedHashMap&lt;String, Object&gt;() : MCPJson.parse(json);</span>
+<span class="nc" id="L227">                } catch (IOException e) {</span>
+<span class="nc" id="L228">                    out.complete(ToolLoop.errorJson(e));</span>
+<span class="nc" id="L229">                    return out;</span>
+<span class="nc" id="L230">                }</span>
+<span class="nc" id="L231">                callTool(call.getName(), args).ready(new SuccessCallback&lt;Map&lt;String, Object&gt;&gt;() {</span>
+                    @Override
+                    public void onSucess(Map&lt;String, Object&gt; r) {
+<span class="nc" id="L234">                        out.complete(MCPJson.toJson(r));</span>
+<span class="nc" id="L235">                    }</span>
+<span class="nc" id="L236">                }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+                    @Override
+                    public void onSucess(Throwable t) {
+<span class="nc" id="L239">                        out.complete(ToolLoop.errorJson(t));</span>
+<span class="nc" id="L240">                    }</span>
+                });
+<span class="nc" id="L242">                return out;</span>
+            }
+        };
+    }
+
+    /// The text parts of a tool result joined by newlines.
+    ///
+    /// #### Parameters
+    ///
+    /// - `result`: a `callTool` result
+    public static String textOf(Map&lt;String, Object&gt; result) {
+<span class="fc" id="L253">        StringBuilder b = new StringBuilder();</span>
+<span class="fc bfc" id="L254" title="All 2 branches covered.">        for (Map&lt;?, ?&gt; part : parts(result, &quot;text&quot;)) {</span>
+<span class="fc" id="L255">            Object t = part.get(&quot;text&quot;);</span>
+<span class="pc bpc" id="L256" title="1 of 2 branches missed.">            if (t != null) {</span>
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">                if (b.length() &gt; 0) {</span>
+<span class="nc" id="L258">                    b.append('\n');</span>
+                }
+<span class="fc" id="L260">                b.append(t);</span>
+            }
+<span class="fc" id="L262">        }</span>
+<span class="fc" id="L263">        return b.toString();</span>
+    }
+
+    /// The parts of a tool result with the given `type`, such as `image`, whose `data` is
+    /// base64 and `mimeType` names the format.
+    ///
+    /// #### Parameters
+    ///
+    /// - `result`: a `callTool` result
+    /// - `type`: the part type
+    public static List&lt;Map&lt;?, ?&gt;&gt; parts(Map&lt;String, Object&gt; result, String type) {
+<span class="fc" id="L274">        List&lt;Map&lt;?, ?&gt;&gt; out = new ArrayList&lt;Map&lt;?, ?&gt;&gt;();</span>
+<span class="pc bpc" id="L275" title="1 of 2 branches missed.">        Object content = result == null ? null : result.get(&quot;content&quot;);</span>
+<span class="pc bpc" id="L276" title="1 of 2 branches missed.">        if (content instanceof List) {</span>
+<span class="fc bfc" id="L277" title="All 2 branches covered.">            for (Object o : (List&lt;?&gt;) content) {</span>
+<span class="pc bpc" id="L278" title="2 of 4 branches missed.">                if (o instanceof Map &amp;&amp; type.equals(((Map&lt;?, ?&gt;) o).get(&quot;type&quot;))) {</span>
+<span class="fc" id="L279">                    out.add((Map&lt;?, ?&gt;) o);</span>
+                }
+<span class="fc" id="L281">            }</span>
+        }
+<span class="fc" id="L283">        return out;</span>
+    }
+
+    private AsyncResource&lt;Map&lt;String, Object&gt;&gt; call(final String method, final Map&lt;String, Object&gt; params) {
+<span class="fc" id="L287">        final AsyncResource&lt;Map&lt;String, Object&gt;&gt; out = new AsyncResource&lt;Map&lt;String, Object&gt;&gt;();</span>
+<span class="fc" id="L288">        initialize().ready(new SuccessCallback&lt;Map&lt;String, Object&gt;&gt;() {</span>
+            @Override
+            public void onSucess(Map&lt;String, Object&gt; ignored) {
+<span class="fc" id="L291">                rpc(method, params, false).ready(new SuccessCallback&lt;Map&lt;String, Object&gt;&gt;() {</span>
+                    @Override
+                    public void onSucess(Map&lt;String, Object&gt; r) {
+<span class="fc" id="L294">                        out.complete(r);</span>
+<span class="fc" id="L295">                    }</span>
+<span class="fc" id="L296">                }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+                    @Override
+                    public void onSucess(Throwable t) {
+<span class="nc" id="L299">                        out.error(t);</span>
+<span class="nc" id="L300">                    }</span>
+                });
+<span class="fc" id="L302">            }</span>
+<span class="fc" id="L303">        }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable t) {
+<span class="nc" id="L306">                out.error(t);</span>
+<span class="nc" id="L307">            }</span>
+        });
+<span class="fc" id="L309">        return out;</span>
+    }
+
+    private String envelope(String method, Map&lt;String, Object&gt; params, Long id) {
+<span class="fc" id="L313">        Map&lt;String, Object&gt; m = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L314">        m.put(&quot;jsonrpc&quot;, &quot;2.0&quot;);</span>
+<span class="fc bfc" id="L315" title="All 2 branches covered.">        if (id != null) {</span>
+<span class="fc" id="L316">            m.put(&quot;id&quot;, id);</span>
+        }
+<span class="fc" id="L318">        m.put(&quot;method&quot;, method);</span>
+<span class="fc bfc" id="L319" title="All 2 branches covered.">        if (params != null) {</span>
+<span class="fc" id="L320">            m.put(&quot;params&quot;, params);</span>
+        }
+<span class="fc" id="L322">        return MCPJson.toJson(m);</span>
+    }
+
+    private AsyncResource&lt;Map&lt;String, Object&gt;&gt; rpc(String method, Map&lt;String, Object&gt; params, boolean init) {
+<span class="fc" id="L326">        final long id = nextId++;</span>
+<span class="fc" id="L327">        final AsyncResource&lt;Map&lt;String, Object&gt;&gt; out = new AsyncResource&lt;Map&lt;String, Object&gt;&gt;();</span>
+<span class="fc" id="L328">        final Request r = post(envelope(method, params, Long.valueOf(id)), init);</span>
+<span class="fc" id="L329">        r.result.ready(new SuccessCallback&lt;String&gt;() {</span>
+            @Override
+            public void onSucess(String body) {
+                try {
+<span class="fc" id="L333">                    Map&lt;String, Object&gt; msg = findResponse(body, id);</span>
+<span class="fc" id="L334">                    Object err = msg.get(&quot;error&quot;);</span>
+<span class="pc bpc" id="L335" title="1 of 2 branches missed.">                    if (err instanceof Map) {</span>
+<span class="nc" id="L336">                        Object m = ((Map&lt;?, ?&gt;) err).get(&quot;message&quot;);</span>
+<span class="nc bnc" id="L337" title="All 2 branches missed.">                        out.error(new IOException(&quot;MCP error: &quot; + (m == null ? MCPJson.toJson(err) : m)));</span>
+<span class="nc" id="L338">                        return;</span>
+                    }
+<span class="fc" id="L340">                    Object res = msg.get(&quot;result&quot;);</span>
+<span class="pc bpc" id="L341" title="1 of 2 branches missed.">                    if (res instanceof Map) {</span>
+                        @SuppressWarnings(&quot;unchecked&quot;)
+<span class="fc" id="L343">                        Map&lt;String, Object&gt; rm = (Map&lt;String, Object&gt;) res;</span>
+<span class="fc" id="L344">                        out.complete(rm);</span>
+<span class="fc" id="L345">                    } else {</span>
+<span class="nc" id="L346">                        out.complete(new LinkedHashMap&lt;String, Object&gt;());</span>
+                    }
+<span class="nc" id="L348">                } catch (IOException e) {</span>
+<span class="nc" id="L349">                    out.error(e);</span>
+<span class="fc" id="L350">                }</span>
+<span class="fc" id="L351">            }</span>
+<span class="fc" id="L352">        }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+            @Override
+            public void onSucess(Throwable t) {
+<span class="nc" id="L355">                out.error(t);</span>
+<span class="nc" id="L356">            }</span>
+        });
+<span class="fc" id="L358">        return out;</span>
+    }
+
+    /// Finds the JSON-RPC response with `id` in a reply that is either one JSON object or a
+    /// server-sent event stream.
+    static Map&lt;String, Object&gt; findResponse(String body, long id) throws IOException {
+<span class="pc bpc" id="L364" title="1 of 2 branches missed.">        String trimmed = body == null ? &quot;&quot; : body.trim();</span>
+<span class="fc bfc" id="L365" title="All 2 branches covered.">        if (trimmed.startsWith(&quot;{&quot;)) {</span>
+<span class="fc" id="L366">            return MCPJson.parse(trimmed);</span>
+        }
+<span class="fc" id="L368">        StringBuilder data = new StringBuilder();</span>
+<span class="fc" id="L369">        int start = 0;</span>
+<span class="fc" id="L370">        int len = trimmed.length();</span>
+<span class="pc bpc" id="L371" title="1 of 2 branches missed.">        while (start &lt;= len) {</span>
+<span class="fc" id="L372">            int end = trimmed.indexOf('\n', start);</span>
+<span class="fc bfc" id="L373" title="All 2 branches covered.">            if (end &lt; 0) {</span>
+<span class="fc" id="L374">                end = len;</span>
+            }
+<span class="fc" id="L376">            String line = trimmed.substring(start, end);</span>
+<span class="fc bfc" id="L377" title="All 2 branches covered.">            if (line.endsWith(&quot;\r&quot;)) {</span>
+<span class="fc" id="L378">                line = line.substring(0, line.length() - 1);</span>
+            }
+<span class="fc bfc" id="L380" title="All 2 branches covered.">            if (line.startsWith(&quot;data:&quot;)) {</span>
+<span class="pc bpc" id="L381" title="1 of 2 branches missed.">                if (data.length() &gt; 0) {</span>
+<span class="nc" id="L382">                    data.append('\n');</span>
+                }
+<span class="fc" id="L384">                data.append(line.substring(5).trim());</span>
+            }
+<span class="fc bfc" id="L386" title="All 4 branches covered.">            if (line.length() == 0 || end == len) {</span>
+<span class="pc bpc" id="L387" title="1 of 2 branches missed.">                if (data.length() &gt; 0) {</span>
+<span class="fc" id="L388">                    Map&lt;String, Object&gt; m = MCPJson.parse(data.toString());</span>
+<span class="fc" id="L389">                    Object mid = m.get(&quot;id&quot;);</span>
+<span class="fc bfc" id="L390" title="All 4 branches covered.">                    if (mid instanceof Number &amp;&amp; ((Number) mid).longValue() == id) {</span>
+<span class="fc" id="L391">                        return m;</span>
+                    }
+<span class="fc" id="L393">                    data.setLength(0);</span>
+                }
+            }
+<span class="fc" id="L396">            start = end + 1;</span>
+<span class="fc" id="L397">        }</span>
+<span class="nc" id="L398">        throw new IOException(&quot;No response with id &quot; + id + &quot; in the server's reply&quot;);</span>
+    }
+
+    private Request post(String json, boolean init) {
+<span class="fc" id="L402">        return post(json, init, 0);</span>
+    }
+
+    /// `timeout` in milliseconds, or 0 for the network manager's default. Set
+    /// here because it must be in place before the request is queued.
+    private Request post(String json, boolean init, int timeout) {
+<span class="fc" id="L408">        Request r = new Request(json, init);</span>
+<span class="fc bfc" id="L409" title="All 2 branches covered.">        if (timeout &gt; 0) {</span>
+<span class="fc" id="L410">            r.setTimeout(timeout);</span>
+        }
+<span class="fc" id="L412">        r.setUrl(url);</span>
+<span class="fc" id="L413">        r.setPost(true);</span>
+<span class="fc" id="L414">        r.setHttpMethod(&quot;POST&quot;);</span>
+<span class="fc" id="L415">        r.setContentType(&quot;application/json&quot;);</span>
+<span class="fc" id="L416">        r.addRequestHeader(&quot;Accept&quot;, &quot;application/json, text/event-stream&quot;);</span>
+<span class="fc bfc" id="L417" title="All 2 branches covered.">        if (!init) {</span>
+<span class="fc" id="L418">            r.addRequestHeader(&quot;MCP-Protocol-Version&quot;, protocol);</span>
+        }
+<span class="fc bfc" id="L420" title="All 2 branches covered.">        if (sessionId != null) {</span>
+<span class="fc" id="L421">            r.addRequestHeader(&quot;Mcp-Session-Id&quot;, sessionId);</span>
+        }
+<span class="fc bfc" id="L423" title="All 2 branches covered.">        for (Map.Entry&lt;String, String&gt; h : headers.entrySet()) {</span>
+<span class="fc" id="L424">            r.addRequestHeader(h.getKey(), h.getValue());</span>
+<span class="fc" id="L425">        }</span>
+<span class="fc" id="L426">        r.setFailSilently(true);</span>
+<span class="fc" id="L427">        r.setReadResponseForErrors(true);</span>
+<span class="fc" id="L428">        NetworkManager.getInstance().addToQueue(r);</span>
+<span class="fc" id="L429">        return r;</span>
+    }
+
+    private final class Request extends ConnectionRequest {
+        private final byte[] body;
+        private final boolean init;
+<span class="fc" id="L435">        final AsyncResource&lt;String&gt; result = new AsyncResource&lt;String&gt;();</span>
+
+<span class="fc" id="L437">        Request(String json, boolean init) {</span>
+<span class="fc" id="L438">            this.init = init;</span>
+            try {
+<span class="fc" id="L440">                this.body = json.getBytes(&quot;UTF-8&quot;);</span>
+<span class="nc" id="L441">            } catch (java.io.UnsupportedEncodingException e) {</span>
+<span class="nc" id="L442">                throw new IllegalStateException(e.getMessage(), e);</span>
+<span class="fc" id="L443">            }</span>
+<span class="fc" id="L444">        }</span>
+
+        @Override
+        protected void buildRequestBody(OutputStream os) throws IOException {
+<span class="fc" id="L448">            os.write(body);</span>
+<span class="fc" id="L449">        }</span>
+
+        @Override
+        protected void readHeaders(Object connection) throws IOException {
+<span class="fc" id="L453">            super.readHeaders(connection);</span>
+<span class="fc bfc" id="L454" title="All 2 branches covered.">            if (init) {</span>
+<span class="fc" id="L455">                final String sid = getHeader(connection, &quot;Mcp-Session-Id&quot;);</span>
+<span class="pc bpc" id="L456" title="2 of 4 branches missed.">                if (sid != null &amp;&amp; sid.length() &gt; 0) {</span>
+<span class="fc" id="L457">                    Display.getInstance().callSerially(new Runnable() {</span>
+                        @Override
+                        public void run() {
+<span class="fc" id="L460">                            sessionId = sid;</span>
+<span class="fc" id="L461">                        }</span>
+                    });
+                }
+            }
+<span class="fc" id="L465">        }</span>
+
+        @Override
+        protected void handleErrorResponseCode(int code, String message) {
+            // Delivered through the result rather than the framework's error dialog.
+<span class="nc" id="L470">        }</span>
+
+        @Override
+        protected void handleException(final Exception err) {
+<span class="nc" id="L474">            Display.getInstance().callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="nc" id="L477">                    result.error(err);</span>
+<span class="nc" id="L478">                }</span>
+            });
+<span class="nc" id="L480">        }</span>
+
+        @Override
+        protected void postResponse() {
+<span class="fc" id="L484">            int code = getResponseCode();</span>
+<span class="fc" id="L485">            byte[] data = getResponseData();</span>
+            String text;
+            try {
+<span class="pc bpc" id="L488" title="1 of 2 branches missed.">                text = data == null ? &quot;&quot; : new String(data, &quot;UTF-8&quot;);</span>
+<span class="nc" id="L489">            } catch (java.io.UnsupportedEncodingException e) {</span>
+<span class="nc" id="L490">                text = &quot;&quot;;</span>
+<span class="fc" id="L491">            }</span>
+<span class="pc bpc" id="L492" title="1 of 2 branches missed.">            if (code &gt;= 400) {</span>
+<span class="nc" id="L493">                result.error(new IOException(&quot;MCP server answered HTTP &quot; + code + &quot;: &quot; + text));</span>
+            } else {
+<span class="fc" id="L495">                result.complete(text);</span>
+            }
+<span class="fc" id="L497">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

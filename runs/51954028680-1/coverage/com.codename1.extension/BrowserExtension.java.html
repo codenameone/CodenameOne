@@ -1,0 +1,524 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BrowserExtension.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.extension</a> &gt; <span class="el_source">BrowserExtension.java</span></div><h1>BrowserExtension.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.extension;
+
+import com.codename1.impl.ExtensionTransport;
+import com.codename1.io.JSONParser;
+import com.codename1.io.Log;
+import com.codename1.surfaces.Surfaces;
+import com.codename1.ui.Display;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+
+/// The application's side of its companion browser extension. See the package documentation for
+/// what the extension offers and how it is built.
+///
+/// Every method is safe to call on any platform: without an extension `isInstalled()` answers
+/// false, `setBadge(String, int)` does nothing, and `startGuide(Guide, GuideListener)` cancels the
+/// session at once with the reason `unavailable`.
+public final class BrowserExtension {
+    private static final long NEGATIVE_PROBE_MILLIS = 3000;
+
+    private static String version;
+    private static long lastProbe;
+    private static int sessionCounter;
+    private static boolean probing;
+    private static GuideListener recoveryListener;
+    // Matches MAX_OUTCOMES in the extension's background.js.
+    private static final int MAX_HELD_OUTCOMES = 200;
+    private static MessageListener messageListener;
+<span class="fc" id="L57">    private static final List&lt;Map&lt;?, ?&gt;&gt; RECOVERED = new ArrayList&lt;Map&lt;?, ?&gt;&gt;();</span>
+<span class="fc" id="L58">    private static final Set&lt;String&gt; ISSUED = new HashSet&lt;String&gt;();</span>
+    // Sessions the application cancelled itself, whose completion may still be on its way.
+<span class="fc" id="L60">    private static final Set&lt;String&gt; APP_CANCELLED = new HashSet&lt;String&gt;();</span>
+<span class="fc" id="L61">    private static final Set&lt;String&gt; RECOVERED_IDS = new HashSet&lt;String&gt;();</span>
+<span class="fc" id="L62">    private static final Random RANDOM = new Random();</span>
+<span class="fc" id="L63">    private static final Map&lt;String, GuideSession&gt; SESSIONS = new HashMap&lt;String, GuideSession&gt;();</span>
+
+    private BrowserExtension() {
+    }
+
+    /// Returns true when the companion extension is installed in this browser and answers the
+    /// application. The first call may wait briefly for the extension; a positive answer is
+    /// remembered, a negative one is asked again after a few seconds, so an application can offer
+    /// to install the extension and notice once the user has.
+    ///
+    /// #### Returns
+    ///
+    /// true when the extension answers
+    public static boolean isInstalled() {
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        return getVersion() != null;</span>
+    }
+
+    /// Returns the version of the installed extension.
+    ///
+    /// #### Returns
+    ///
+    /// the version, or null when no extension answers
+    public static String getVersion() {
+<span class="fc" id="L86">        ExtensionTransport b = bridgeInternal();</span>
+<span class="pc bpc" id="L87" title="1 of 2 branches missed.">        if (b == null) {</span>
+<span class="nc" id="L88">            return null;</span>
+        }
+<span class="fc" id="L90">        synchronized (SESSIONS) {</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">            if (version != null) {</span>
+<span class="fc" id="L92">                return version;</span>
+            }
+<span class="fc" id="L94">            long now = System.currentTimeMillis();</span>
+<span class="pc bpc" id="L95" title="2 of 6 branches missed.">            if (probing || lastProbe != 0 &amp;&amp; now - lastProbe &lt; NEGATIVE_PROBE_MILLIS) {</span>
+<span class="fc" id="L96">                return null;</span>
+            }
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">            boolean recheck = lastProbe != 0;</span>
+<span class="fc" id="L99">            lastProbe = now;</span>
+            // A probe waits for an answer that never comes when nothing is installed. Asked
+            // again on the EDT, say from a timer, that would stall the UI every few seconds, so
+            // a recheck there runs in the background and a later call sees its answer.
+<span class="pc bpc" id="L103" title="5 of 6 branches missed.">            if (recheck &amp;&amp; Display.isInitialized() &amp;&amp; Display.getInstance().isEdt()) {</span>
+<span class="nc" id="L104">                probing = true;</span>
+<span class="nc" id="L105">                final ExtensionTransport probeBridge = b;</span>
+<span class="nc" id="L106">                new Thread(new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="nc" id="L109">                        probe(probeBridge);</span>
+<span class="nc" id="L110">                    }</span>
+<span class="nc" id="L111">                }, &quot;cn1-extension-probe&quot;).start();</span>
+<span class="nc" id="L112">                return null;</span>
+            }
+<span class="fc" id="L114">            probing = true;</span>
+<span class="fc" id="L115">        }</span>
+<span class="fc" id="L116">        return probe(b);</span>
+    }
+
+    private static String probe(ExtensionTransport b) {
+<span class="fc" id="L120">        String v = null;</span>
+        try {
+<span class="fc" id="L122">            v = b.call(&quot;probe&quot;, null);</span>
+        } finally {
+<span class="fc" id="L124">            synchronized (SESSIONS) {</span>
+<span class="fc" id="L125">                probing = false;</span>
+<span class="fc" id="L126">            }</span>
+        }
+<span class="fc" id="L128">        synchronized (SESSIONS) {</span>
+            // The transport may have been replaced meanwhile; an answer about the old one is dropped.
+<span class="pc bpc" id="L130" title="1 of 4 branches missed.">            if (v == null || b != bridgeInternal()) { //NOPMD CompareObjectsWithEquals - identity of the bridge is the question</span>
+<span class="fc" id="L131">                return null;</span>
+            }
+<span class="fc" id="L133">            version = v;</span>
+<span class="fc" id="L134">        }</span>
+<span class="fc" id="L135">        return v;</span>
+    }
+
+    /// Sets the text of the extension's toolbar badge. The badge stays after the application's
+    /// tabs close. Browsers show about four characters.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text, or null or empty to clear the badge
+    /// - `color`: the badge color as `0xRRGGBB`
+    public static void setBadge(String text, int color) {
+<span class="fc" id="L146">        Map&lt;String, Object&gt; m = message(&quot;badge&quot;);</span>
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">        m.put(&quot;text&quot;, text == null ? &quot;&quot; : text);</span>
+<span class="fc" id="L148">        m.put(&quot;color&quot;, hexColor(color));</span>
+<span class="fc" id="L149">        post(m);</span>
+<span class="fc" id="L150">    }</span>
+
+    /// Receives the messages the extension sends with `Extension.sendToApp(String, Map)`.
+    public interface MessageListener {
+        /// Called on the EDT for each message.
+        ///
+        /// #### Parameters
+        ///
+        /// - `type`: the message type
+        /// - `data`: the payload, never null
+        void messageReceived(String type, Map&lt;String, Object&gt; data);
+    }
+
+    /// Sets the listener for messages from the extension. Messages that arrive while no listener
+    /// is set are dropped.
+    ///
+    /// #### Parameters
+    ///
+    /// - `listener`: the listener, or null
+    public static void setMessageListener(MessageListener listener) {
+<span class="nc" id="L170">        synchronized (SESSIONS) {</span>
+<span class="nc" id="L171">            messageListener = listener;</span>
+<span class="nc" id="L172">        }</span>
+<span class="nc" id="L173">    }</span>
+
+    /// Sends a message to the extension's background, where it reaches
+    /// `ExtensionApplication.onMessage(ExtensionMessage)` with the source
+    /// `ExtensionMessage.SOURCE_APP`. Nothing happens when no extension is installed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the message type
+    /// - `data`: a JSON-shaped payload, or null
+    public static void send(String type, Map&lt;String, Object&gt; data) {
+<span class="nc" id="L184">        Map&lt;String, Object&gt; m = message(&quot;app.message&quot;);</span>
+<span class="nc" id="L185">        m.put(&quot;messageType&quot;, type);</span>
+<span class="nc" id="L186">        m.put(&quot;data&quot;, data);</span>
+<span class="nc" id="L187">        post(m);</span>
+<span class="nc" id="L188">    }</span>
+
+    /// Starts a guide in a new tab. The listener hears about progress and the outcome on the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `guide`: the guide
+    /// - `listener`: the listener
+    ///
+    /// #### Returns
+    ///
+    /// the session, which can be cancelled
+    public static GuideSession startGuide(Guide guide, GuideListener listener) {
+<span class="pc bpc" id="L201" title="2 of 4 branches missed.">        if (guide == null || listener == null) {</span>
+<span class="nc" id="L202">            throw new IllegalArgumentException(&quot;A guide and a listener are required&quot;);</span>
+        }
+<span class="fc" id="L204">        Map&lt;String, Object&gt; body = guide.toMap();</span>
+        String id;
+<span class="fc" id="L206">        synchronized (SESSIONS) {</span>
+<span class="fc" id="L207">            sessionCounter++;</span>
+            // Not a counter, so a script on the page cannot simply guess another session's id.
+<span class="fc" id="L209">            id = &quot;g&quot; + (RANDOM.nextLong() &amp; Long.MAX_VALUE) + &quot;-&quot; + sessionCounter;</span>
+<span class="fc" id="L210">        }</span>
+<span class="fc" id="L211">        synchronized (SESSIONS) {</span>
+<span class="fc" id="L212">            ISSUED.add(id);</span>
+<span class="fc" id="L213">        }</span>
+<span class="fc" id="L214">        GuideSession session = new GuideSession(id, guide, listener);</span>
+<span class="fc" id="L215">        ExtensionTransport b = bridgeInternal();</span>
+<span class="pc bpc" id="L216" title="1 of 4 branches missed.">        if (b == null || !isInstalled()) {</span>
+<span class="fc" id="L217">            endLater(session, &quot;unavailable&quot;);</span>
+<span class="fc" id="L218">            return session;</span>
+        }
+<span class="fc" id="L220">        synchronized (SESSIONS) {</span>
+<span class="fc" id="L221">            SESSIONS.put(id, session);</span>
+<span class="fc" id="L222">        }</span>
+        // No deadline: a guide runs as long as the user takes, so a timeout cannot tell a slow
+        // user from a lost start. A start the extension cannot honour is answered with
+        // guide.cancelled, and cancel() always ends the session here.
+<span class="fc" id="L226">        Map&lt;String, Object&gt; m = message(&quot;guide.start&quot;);</span>
+<span class="fc" id="L227">        m.put(&quot;session&quot;, id);</span>
+<span class="fc" id="L228">        m.put(&quot;guide&quot;, body);</span>
+<span class="fc" id="L229">        b.call(&quot;post&quot;, JSONParser.toJson(m));</span>
+<span class="fc" id="L230">        return session;</span>
+    }
+
+    static void cancelGuide(GuideSession session) {
+<span class="fc" id="L234">        Map&lt;String, Object&gt; m = message(&quot;guide.cancel&quot;);</span>
+<span class="fc" id="L235">        m.put(&quot;session&quot;, session.getId());</span>
+<span class="fc" id="L236">        post(m);</span>
+<span class="fc" id="L237">        synchronized (SESSIONS) {</span>
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">            if (SESSIONS.remove(session.getId()) == null) {</span>
+<span class="nc" id="L239">                return;</span>
+            }
+<span class="fc" id="L241">            APP_CANCELLED.add(session.getId());</span>
+<span class="fc" id="L242">        }</span>
+<span class="fc" id="L243">        endLater(session, &quot;app&quot;);</span>
+<span class="fc" id="L244">    }</span>
+
+    /// Framework/port entry point: delivers a message the extension sent. Ports call it on any
+    /// thread; the work happens on the EDT. Unknown message types are ignored, so an older
+    /// application keeps working with a newer extension.
+    ///
+    /// #### Parameters
+    ///
+    /// - `json`: the message, a JSON object with a `type` member
+    public static void dispatchMessage(final String json) {
+        final Map&lt;?, ?&gt; m;
+<span class="fc bfc" id="L255" title="All 2 branches covered.">        if (json == null) {</span>
+<span class="fc" id="L256">            return;</span>
+        }
+        Object root;
+        try {
+<span class="fc" id="L260">            root = JSONParser.parseStrict(json);</span>
+<span class="fc" id="L261">        } catch (Exception e) {</span>
+<span class="fc" id="L262">            Log.p(&quot;Ignoring a malformed browser extension message: &quot; + e);</span>
+<span class="fc" id="L263">            return;</span>
+<span class="fc" id="L264">        }</span>
+        // The cast stays outside the try: on iOS a failed cast does not throw, so only the instanceof guard protects it.
+<span class="fc bfc" id="L266" title="All 2 branches covered.">        if (!(root instanceof Map)) {</span>
+<span class="fc" id="L267">            return;</span>
+        }
+<span class="fc" id="L269">        m = (Map&lt;?, ?&gt;) root;</span>
+<span class="pc bpc" id="L270" title="1 of 4 branches missed.">        if (Display.isInitialized() &amp;&amp; !Display.getInstance().isEdt()) {</span>
+<span class="fc" id="L271">            Display.getInstance().callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="fc" id="L274">                    handle(m);</span>
+<span class="fc" id="L275">                }</span>
+            });
+        } else {
+<span class="fc" id="L278">            handle(m);</span>
+        }
+<span class="fc" id="L280">    }</span>
+
+    private static void handle(Map&lt;?, ?&gt; m) {
+<span class="fc" id="L283">        String type = GuideStep.string(m.get(&quot;type&quot;));</span>
+<span class="pc bpc" id="L284" title="1 of 2 branches missed.">        if (&quot;ready&quot;.equals(type)) {</span>
+<span class="nc" id="L285">            String v = GuideStep.string(m.get(&quot;version&quot;));</span>
+<span class="nc bnc" id="L286" title="All 2 branches missed.">            if (v != null) {</span>
+<span class="nc" id="L287">                synchronized (SESSIONS) {</span>
+<span class="nc" id="L288">                    version = v;</span>
+<span class="nc" id="L289">                }</span>
+            }
+<span class="nc" id="L291">            return;</span>
+        }
+<span class="pc bpc" id="L293" title="1 of 2 branches missed.">        if (&quot;ext.message&quot;.equals(type)) {</span>
+            MessageListener l;
+<span class="nc" id="L295">            synchronized (SESSIONS) {</span>
+<span class="nc" id="L296">                l = messageListener;</span>
+<span class="nc" id="L297">            }</span>
+<span class="nc bnc" id="L298" title="All 2 branches missed.">            if (l != null) {</span>
+<span class="nc" id="L299">                l.messageReceived(GuideStep.string(m.get(&quot;messageType&quot;)), Extension.copy(m.get(&quot;data&quot;)));</span>
+            }
+<span class="nc" id="L301">            return;</span>
+        }
+<span class="pc bpc" id="L303" title="1 of 2 branches missed.">        if (&quot;surface.action&quot;.equals(type)) {</span>
+<span class="nc" id="L304">            Map&lt;String, Object&gt; params = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L305">            Object p = m.get(&quot;params&quot;);</span>
+<span class="nc bnc" id="L306" title="All 2 branches missed.">            if (p instanceof Map) {</span>
+<span class="nc bnc" id="L307" title="All 2 branches missed.">                for (Map.Entry&lt;?, ?&gt; e : ((Map&lt;?, ?&gt;) p).entrySet()) {</span>
+<span class="nc" id="L308">                    params.put(String.valueOf(e.getKey()), e.getValue());</span>
+<span class="nc" id="L309">                }</span>
+            }
+<span class="nc" id="L311">            Surfaces.dispatchAction(GuideStep.string(m.get(&quot;source&quot;)), GuideStep.string(m.get(&quot;action&quot;)), params);</span>
+<span class="nc" id="L312">            return;</span>
+        }
+<span class="pc bpc" id="L314" title="1 of 4 branches missed.">        if (type == null || !type.startsWith(&quot;guide.&quot;)) {</span>
+<span class="fc" id="L315">            return;</span>
+        }
+<span class="fc" id="L317">        String id = GuideStep.string(m.get(&quot;session&quot;));</span>
+        GuideSession session;
+<span class="fc" id="L319">        synchronized (SESSIONS) {</span>
+<span class="fc bfc" id="L320" title="All 2 branches covered.">            session = id == null ? null : SESSIONS.get(id);</span>
+<span class="fc bfc" id="L321" title="All 4 branches covered.">            if (session != null &amp;&amp; !&quot;guide.step&quot;.equals(type)) {</span>
+<span class="fc" id="L322">                SESSIONS.remove(id);</span>
+            }
+<span class="fc" id="L324">        }</span>
+<span class="fc bfc" id="L325" title="All 2 branches covered.">        if (session == null) {</span>
+            boolean thisRun;
+            boolean crossedCancel;
+<span class="fc" id="L328">            synchronized (SESSIONS) {</span>
+<span class="fc bfc" id="L329" title="All 4 branches covered.">                thisRun = id != null &amp;&amp; ISSUED.contains(id);</span>
+<span class="pc bpc" id="L330" title="1 of 6 branches missed.">                crossedCancel = id != null &amp;&amp; APP_CANCELLED.remove(id) &amp;&amp; &quot;guide.complete&quot;.equals(type);</span>
+<span class="fc" id="L331">            }</span>
+            // A late outcome of a session this run started and already ended is not an earlier
+            // run's result, so only those go to the recovery listener -- with one exception. The
+            // extension's commit decides the outcome: a Send it committed before the app's cancel
+            // arrived is the result, though cancel() already reported cancellation here, so that
+            // completion is handed to the recovery listener rather than dropped. Only the first
+            // message after the cancel can be it: the worker answers a cancel it could act on
+            // with nothing, and one that crossed a Send with that completion.
+<span class="pc bpc" id="L339" title="1 of 8 branches missed.">            if (id != null &amp;&amp; (!thisRun || crossedCancel) &amp;&amp; !&quot;guide.step&quot;.equals(type)) {</span>
+<span class="fc" id="L340">                recover(id, m);</span>
+            }
+<span class="fc" id="L342">            return;</span>
+        }
+<span class="fc bfc" id="L344" title="All 2 branches covered.">        if (&quot;guide.step&quot;.equals(type)) {</span>
+<span class="fc" id="L345">            int step = GuideStep.integer(m.get(&quot;step&quot;));</span>
+<span class="fc" id="L346">            session.setStep(step);</span>
+            try {
+<span class="fc" id="L348">                session.getListener().stepChanged(session, step);</span>
+<span class="nc" id="L349">            } catch (RuntimeException e) {</span>
+<span class="nc" id="L350">                Log.e(e);</span>
+<span class="fc" id="L351">            }</span>
+<span class="pc bpc" id="L352" title="1 of 2 branches missed.">        } else if (&quot;guide.complete&quot;.equals(type)) {</span>
+<span class="fc" id="L353">            end(session, GuideSession.STATE_COMPLETED, valuesOf(m), null);</span>
+        } else {
+<span class="nc" id="L355">            String reason = GuideStep.string(m.get(&quot;reason&quot;));</span>
+<span class="nc bnc" id="L356" title="All 2 branches missed.">            end(session, GuideSession.STATE_CANCELLED, null, reason == null ? &quot;user&quot; : reason);</span>
+        }
+<span class="fc" id="L358">    }</span>
+
+    /// Sets the listener for guide outcomes that belong to no session of this run: a guide
+    /// finished while the application's tab was closed, and the extension delivered the result
+    /// when the application opened again. The session it receives has the original id and no
+    /// guide. Outcomes that arrive before a listener is set are held for it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `listener`: the listener, or null to hold outcomes again
+    public static void setRecoveryListener(GuideListener listener) {
+        List&lt;Map&lt;?, ?&gt;&gt; held;
+<span class="fc" id="L370">        synchronized (SESSIONS) {</span>
+<span class="fc" id="L371">            recoveryListener = listener;</span>
+<span class="fc bfc" id="L372" title="All 4 branches covered.">            if (listener == null || RECOVERED.isEmpty()) {</span>
+<span class="fc" id="L373">                return;</span>
+            }
+<span class="fc" id="L375">            held = new ArrayList&lt;Map&lt;?, ?&gt;&gt;(RECOVERED);</span>
+<span class="fc" id="L376">            RECOVERED.clear();</span>
+            // Held outcomes were counted when they arrived; let their delivery through.
+<span class="fc bfc" id="L378" title="All 2 branches covered.">            for (Map&lt;?, ?&gt; m : held) {</span>
+<span class="fc" id="L379">                RECOVERED_IDS.remove(GuideStep.string(m.get(&quot;session&quot;)));</span>
+<span class="fc" id="L380">            }</span>
+<span class="fc" id="L381">        }</span>
+<span class="fc" id="L382">        final List&lt;Map&lt;?, ?&gt;&gt; drain = held;</span>
+<span class="fc" id="L383">        Runnable deliver = new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc bfc" id="L386" title="All 2 branches covered.">                for (Map&lt;?, ?&gt; m : drain) {</span>
+<span class="fc" id="L387">                    recover(GuideStep.string(m.get(&quot;session&quot;)), m);</span>
+<span class="fc" id="L388">                }</span>
+<span class="fc" id="L389">            }</span>
+        };
+        // Listeners run on the EDT, whichever thread sets the listener.
+<span class="pc bpc" id="L392" title="3 of 4 branches missed.">        if (Display.isInitialized() &amp;&amp; !Display.getInstance().isEdt()) {</span>
+<span class="nc" id="L393">            Display.getInstance().callSerially(deliver);</span>
+        } else {
+<span class="fc" id="L395">            deliver.run();</span>
+        }
+<span class="fc" id="L397">    }</span>
+
+    private static void recover(String id, Map&lt;?, ?&gt; m) {
+        GuideListener l;
+<span class="fc" id="L401">        synchronized (SESSIONS) {</span>
+            // One outcome per session: the extension may deliver an ending twice when storage
+            // failed to drop it, and the listener must not act on the same values again.
+<span class="fc bfc" id="L404" title="All 2 branches covered.">            if (!RECOVERED_IDS.add(id)) {</span>
+<span class="fc" id="L405">                return;</span>
+            }
+<span class="fc" id="L407">            l = recoveryListener;</span>
+<span class="fc bfc" id="L408" title="All 2 branches covered.">            if (l == null) {</span>
+                // Bounded by what the extension holds for a closed app (MAX_OUTCOMES in
+                // background.js, one per session), so a page that never sets a listener cannot
+                // grow without limit. Past the bound the outcome is not marked seen, so a later
+                // delivery of it is not mistaken for a duplicate. The extension drops an outcome
+                // once a tab of the application receives it, not once Java holds it: an outcome
+                // past this bound is logged and lost. Reaching it takes 200 guides finished
+                // while the application was closed and never asked about.
+<span class="pc bpc" id="L416" title="1 of 2 branches missed.">                if (RECOVERED.size() &lt; MAX_HELD_OUTCOMES) {</span>
+<span class="fc" id="L417">                    RECOVERED.add(m);</span>
+                } else {
+<span class="nc" id="L419">                    RECOVERED_IDS.remove(id);</span>
+<span class="nc" id="L420">                    Log.p(&quot;BrowserExtension: no recovery listener and &quot; + MAX_HELD_OUTCOMES</span>
+                            + &quot; outcomes already held; the outcome of guide &quot; + id + &quot; is dropped&quot;, Log.WARNING);
+                }
+<span class="fc" id="L423">                return;</span>
+            }
+<span class="fc" id="L425">        }</span>
+<span class="fc" id="L426">        GuideSession session = new GuideSession(id, null, l);</span>
+<span class="fc bfc" id="L427" title="All 2 branches covered.">        if (&quot;guide.complete&quot;.equals(GuideStep.string(m.get(&quot;type&quot;)))) {</span>
+<span class="fc" id="L428">            end(session, GuideSession.STATE_COMPLETED, valuesOf(m), null);</span>
+        } else {
+<span class="fc" id="L430">            String reason = GuideStep.string(m.get(&quot;reason&quot;));</span>
+<span class="pc bpc" id="L431" title="1 of 2 branches missed.">            end(session, GuideSession.STATE_CANCELLED, null, reason == null ? &quot;user&quot; : reason);</span>
+        }
+<span class="fc" id="L433">    }</span>
+
+    private static Map&lt;String, String&gt; valuesOf(Map&lt;?, ?&gt; m) {
+<span class="fc" id="L436">        Map&lt;String, String&gt; values = new LinkedHashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L437">        Object v = m.get(&quot;values&quot;);</span>
+<span class="pc bpc" id="L438" title="1 of 2 branches missed.">        if (v instanceof Map) {</span>
+<span class="fc bfc" id="L439" title="All 2 branches covered.">            for (Map.Entry&lt;?, ?&gt; e : ((Map&lt;?, ?&gt;) v).entrySet()) {</span>
+<span class="pc bpc" id="L440" title="1 of 2 branches missed.">                values.put(String.valueOf(e.getKey()), e.getValue() == null ? &quot;&quot; : String.valueOf(e.getValue()));</span>
+<span class="fc" id="L441">            }</span>
+        }
+<span class="fc" id="L443">        return values;</span>
+    }
+
+    private static void end(GuideSession session, int state, Map&lt;String, String&gt; values, String reason) {
+        // A deferred cancel can meet a completion delivered in between; the first one wins.
+<span class="fc" id="L448">        synchronized (SESSIONS) {</span>
+<span class="pc bpc" id="L449" title="1 of 2 branches missed.">            if (session.getState() != GuideSession.STATE_RUNNING) {</span>
+<span class="nc" id="L450">                return;</span>
+            }
+<span class="fc" id="L452">            session.setState(state);</span>
+<span class="fc" id="L453">        }</span>
+        try {
+<span class="fc bfc" id="L455" title="All 2 branches covered.">            if (state == GuideSession.STATE_COMPLETED) {</span>
+<span class="fc" id="L456">                session.getListener().completed(session, values);</span>
+            } else {
+<span class="fc" id="L458">                session.getListener().cancelled(session, reason);</span>
+            }
+<span class="nc" id="L460">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L461">            Log.e(e);</span>
+<span class="fc" id="L462">        }</span>
+<span class="fc" id="L463">    }</span>
+
+    /// Forgets the cached extension version and ends every running session, as when the
+    /// transport changes. For the tests, which install their own `ExtensionTransport`.
+    static void reset() {
+        List&lt;GuideSession&gt; dropped;
+<span class="fc" id="L469">        synchronized (SESSIONS) {</span>
+<span class="fc" id="L470">            version = null;</span>
+<span class="fc" id="L471">            lastProbe = 0;</span>
+<span class="fc" id="L472">            probing = false;</span>
+<span class="fc" id="L473">            dropped = new ArrayList&lt;GuideSession&gt;(SESSIONS.values());</span>
+<span class="fc" id="L474">            SESSIONS.clear();</span>
+<span class="fc" id="L475">            APP_CANCELLED.clear();</span>
+<span class="fc" id="L476">        }</span>
+        // A session the old bridge was running can no longer finish; tell its listener so.
+<span class="pc bpc" id="L478" title="1 of 2 branches missed.">        for (GuideSession s : dropped) {</span>
+<span class="nc" id="L479">            endLater(s, &quot;unavailable&quot;);</span>
+<span class="nc" id="L480">        }</span>
+<span class="fc" id="L481">    }</span>
+
+    /// Cancels a session from outside the message path, on the EDT and after the caller returns,
+    /// as the listener contract promises. Without a display (unit tests) it ends at once.
+    private static void endLater(final GuideSession session, final String reason) {
+<span class="pc bpc" id="L486" title="1 of 2 branches missed.">        if (!Display.isInitialized()) {</span>
+<span class="fc" id="L487">            end(session, GuideSession.STATE_CANCELLED, null, reason);</span>
+<span class="fc" id="L488">            return;</span>
+        }
+<span class="nc" id="L490">        Display.getInstance().callSerially(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L493">                end(session, GuideSession.STATE_CANCELLED, null, reason);</span>
+<span class="nc" id="L494">            }</span>
+        });
+<span class="nc" id="L496">    }</span>
+
+    private static Map&lt;String, Object&gt; message(String type) {
+<span class="fc" id="L499">        Map&lt;String, Object&gt; m = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L500">        m.put(&quot;type&quot;, type);</span>
+<span class="fc" id="L501">        return m;</span>
+    }
+
+    private static void post(Map&lt;String, Object&gt; m) {
+<span class="fc" id="L505">        ExtensionTransport b = bridgeInternal();</span>
+<span class="pc bpc" id="L506" title="1 of 2 branches missed.">        if (b != null) {</span>
+<span class="fc" id="L507">            b.call(&quot;post&quot;, JSONParser.toJson(m));</span>
+        }
+<span class="fc" id="L509">    }</span>
+
+    static String hexColor(int color) {
+<span class="fc" id="L512">        String hex = Integer.toHexString(color &amp; 0xffffff);</span>
+<span class="fc" id="L513">        StringBuilder sb = new StringBuilder(&quot;#&quot;);</span>
+<span class="pc bpc" id="L514" title="1 of 2 branches missed.">        for (int i = hex.length(); i &lt; 6; i++) {</span>
+<span class="nc" id="L515">            sb.append('0');</span>
+        }
+<span class="fc" id="L517">        return sb.append(hex).toString();</span>
+    }
+
+    private static ExtensionTransport bridgeInternal() {
+<span class="fc" id="L521">        return ExtensionTransport.get();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

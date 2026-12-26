@@ -1,0 +1,438 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CategoricalSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">CategoricalSeries.java</span></div><h1>CategoricalSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.Chart;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+import com.codename1.ui.chart.Series;
+
+import java.util.HashMap;
+
+/// Base of series made of named parts that fill the plot: pie slices, funnel stages.
+///
+/// Each part gets its own legend entry and colour from the theme palette, and can be hidden on
+/// its own by tapping its legend entry; the others animate to fill the gap.
+public abstract class CategoricalSeries extends Series {
+<span class="fc" id="L38">    String[] labels = new String[0];</span>
+<span class="fc" id="L39">    double[] values = new double[0];</span>
+<span class="fc" id="L40">    boolean[] hidden = new boolean[0];</span>
+    int[] colors;
+    private double[] from;
+    private boolean entry;
+
+    /// Creates an empty series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    protected CategoricalSeries(String name) {
+<span class="fc" id="L51">        super(name);</span>
+<span class="fc" id="L52">    }</span>
+
+    @Override
+    public boolean isCartesian() {
+<span class="fc" id="L56">        return false;</span>
+    }
+
+    /// Replaces all parts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `labels`: the name of each part
+    ///
+    /// - `values`: the value of each part, parallel to the labels
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public CategoricalSeries setData(String[] labels, double[] values) {
+<span class="fc" id="L71">        begin();</span>
+<span class="fc" id="L72">        int n = values.length;</span>
+<span class="fc" id="L73">        String[] oldLabels = this.labels;</span>
+<span class="fc" id="L74">        boolean[] oldHidden = hidden;</span>
+<span class="fc" id="L75">        this.labels = new String[n];</span>
+<span class="fc" id="L76">        this.values = new double[n];</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L78" title="2 of 4 branches missed.">            this.labels[i] = labels != null &amp;&amp; i &lt; labels.length ? labels[i] : String.valueOf(i + 1);</span>
+<span class="fc" id="L79">            this.values[i] = values[i];</span>
+        }
+<span class="fc" id="L81">        hidden = carryHidden(oldLabels, oldHidden, this.labels);</span>
+<span class="fc" id="L82">        dataChanged();</span>
+<span class="fc" id="L83">        return this;</span>
+    }
+
+    // counts the lookups carryHidden makes, so a test can hold it linear
+    int hiddenLookups;
+
+    // a part hidden from the legend stays hidden when new data still names it, wherever it moved.
+    // Labels may repeat, so the k-th part of a name takes the state of the k-th old part of that
+    // name; an unlabelled part keeps its index's state. Linear: each old index is chained to the
+    // next old index of the same name, and a cursor per name walks that chain
+    private boolean[] carryHidden(String[] oldLabels, boolean[] oldHidden, String[] labels) {
+<span class="fc" id="L94">        int n = labels.length;</span>
+<span class="fc" id="L95">        boolean[] h = new boolean[n];</span>
+<span class="fc" id="L96">        boolean any = false;</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">        for (boolean b : oldHidden) {</span>
+<span class="fc bfc" id="L98" title="All 2 branches covered.">            if (b) {</span>
+<span class="fc" id="L99">                any = true;</span>
+<span class="fc" id="L100">                break;</span>
+            }
+        }
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        if (!any) {</span>
+<span class="fc" id="L104">            return h;</span>
+        }
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">        if (oldLabels == null) {</span>
+<span class="nc bnc" id="L107" title="All 4 branches missed.">            for (int i = 0; i &lt; n &amp;&amp; i &lt; oldHidden.length; i++) {</span>
+<span class="nc" id="L108">                h[i] = oldHidden[i];</span>
+            }
+<span class="nc" id="L110">            return h;</span>
+        }
+<span class="fc" id="L112">        int m = Math.min(oldLabels.length, oldHidden.length);</span>
+<span class="fc" id="L113">        int[] next = new int[m];</span>
+<span class="fc" id="L114">        HashMap&lt;String, Integer&gt; cursor = new HashMap&lt;String, Integer&gt;();</span>
+<span class="fc" id="L115">        HashMap&lt;String, Integer&gt; tail = new HashMap&lt;String, Integer&gt;();</span>
+<span class="fc bfc" id="L116" title="All 2 branches covered.">        for (int k = 0; k &lt; m; k++) {</span>
+<span class="fc" id="L117">            next[k] = -1;</span>
+<span class="fc" id="L118">            String l = oldLabels[k];</span>
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">            if (l == null) {</span>
+<span class="nc" id="L120">                continue;</span>
+            }
+<span class="fc" id="L122">            hiddenLookups++;</span>
+<span class="fc" id="L123">            Integer t = tail.get(l);</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">            if (t == null) {</span>
+<span class="fc" id="L125">                cursor.put(l, Integer.valueOf(k));</span>
+            } else {
+<span class="fc" id="L127">                next[t.intValue()] = k;</span>
+            }
+<span class="fc" id="L129">            tail.put(l, Integer.valueOf(k));</span>
+        }
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L132">            String l = labels[i];</span>
+<span class="pc bpc" id="L133" title="1 of 2 branches missed.">            if (l == null) {</span>
+<span class="nc bnc" id="L134" title="All 4 branches missed.">                h[i] = i &lt; oldHidden.length &amp;&amp; oldHidden[i];</span>
+<span class="nc" id="L135">                continue;</span>
+            }
+<span class="fc" id="L137">            hiddenLookups++;</span>
+<span class="fc" id="L138">            Integer c = cursor.get(l);</span>
+<span class="fc bfc" id="L139" title="All 2 branches covered.">            if (c != null) {</span>
+<span class="fc" id="L140">                int k = c.intValue();</span>
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">                if (k &gt;= 0) {</span>
+<span class="fc" id="L142">                    h[i] = oldHidden[k];</span>
+<span class="fc" id="L143">                    cursor.put(l, Integer.valueOf(next[k]));</span>
+                }
+            }
+        }
+<span class="fc" id="L147">        return h;</span>
+    }
+
+    /// Changes the value of one part, animated.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the part index
+    ///
+    /// - `value`: the new value
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public CategoricalSeries setValue(int i, double value) {
+<span class="nc" id="L162">        begin();</span>
+<span class="nc" id="L163">        values[i] = value;</span>
+<span class="nc" id="L164">        dataChanged();</span>
+<span class="nc" id="L165">        return this;</span>
+    }
+
+    /// Fixes the colour of each part instead of using the theme palette.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rgb`: one colour per part
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public CategoricalSeries setColors(int... rgb) {
+<span class="nc" id="L178">        colors = new int[rgb.length];</span>
+<span class="nc" id="L179">        System.arraycopy(rgb, 0, colors, 0, rgb.length);</span>
+<span class="nc" id="L180">        repaintChart();</span>
+<span class="nc" id="L181">        return this;</span>
+    }
+
+    /// The number of parts.
+    public int size() {
+<span class="fc" id="L186">        return values.length;</span>
+    }
+
+    /// The name of part `i`.
+    public String getLabel(int i) {
+<span class="nc" id="L191">        return labels[i];</span>
+    }
+
+    /// The value of part `i`.
+    public double getValue(int i) {
+<span class="nc" id="L196">        return values[i];</span>
+    }
+
+    /// The colour of part `i`.
+    public int getColor(int i) {
+<span class="pc bpc" id="L201" title="3 of 4 branches missed.">        if (colors != null &amp;&amp; i &lt; colors.length) {</span>
+<span class="nc" id="L202">            return colors[i];</span>
+        }
+<span class="fc" id="L204">        Chart c = getChart();</span>
+<span class="pc bpc" id="L205" title="1 of 2 branches missed.">        return c == null ? 0x0072B2 : c.getTheme().getSeriesColor(i);</span>
+    }
+
+    /// True if part `i` is shown.
+    public boolean isShown(int i) {
+<span class="pc bpc" id="L210" title="1 of 4 branches missed.">        return i &lt; hidden.length &amp;&amp; !hidden[i];</span>
+    }
+
+    private void begin() {
+<span class="fc" id="L214">        Chart c = getChart();</span>
+<span class="fc bfc" id="L215" title="All 2 branches covered.">        if (c != null) {</span>
+<span class="fc" id="L216">            c.beginChange();</span>
+        }
+<span class="fc" id="L218">    }</span>
+
+    /// The value of part `i` in the current frame of an animation; hidden parts shrink to 0.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the paint context
+    ///
+    /// - `i`: the part index
+    ///
+    /// #### Returns
+    ///
+    /// the displayed value
+    protected double displayValue(ChartContext ctx, int i) {
+<span class="fc" id="L232">        double v = values[i];</span>
+        // NaN and negative parts draw as nothing; a NaN must not poison the total
+<span class="fc bfc" id="L234" title="All 6 branches covered.">        double target = hidden[i] || !(v &gt; 0 &amp;&amp; v &lt; Double.POSITIVE_INFINITY) ? 0 : v; //NOPMD LogicInversion - NaN, infinities and negatives count as nothing</span>
+<span class="pc bpc" id="L235" title="1 of 2 branches missed.">        double t = ctx == null ? 1 : ctx.getProgress();</span>
+<span class="pc bpc" id="L236" title="5 of 6 branches missed.">        if (t &gt;= 1 || from == null || i &gt;= from.length) {</span>
+<span class="fc" id="L237">            return target;</span>
+        }
+<span class="nc" id="L239">        return lerp(from[i], target, t);</span>
+    }
+
+    /// True while the first appearance animation runs.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the paint context
+    ///
+    /// #### Returns
+    ///
+    /// true during the entry animation
+    protected boolean isEntering(ChartContext ctx) {
+<span class="pc bpc" id="L252" title="3 of 4 branches missed.">        if (entry &amp;&amp; ctx.getProgress() &gt;= 1) {</span>
+<span class="nc" id="L253">            entry = false;</span>
+        }
+<span class="fc" id="L255">        return entry;</span>
+    }
+
+    /// The sum of the displayed values.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the paint context
+    ///
+    /// #### Returns
+    ///
+    /// the total
+    protected double displayTotal(ChartContext ctx) {
+<span class="nc" id="L268">        double s = 0;</span>
+<span class="nc bnc" id="L269" title="All 2 branches missed.">        for (int i = 0; i &lt; values.length; i++) {</span>
+<span class="nc" id="L270">            s += displayValue(ctx, i);</span>
+        }
+<span class="nc" id="L272">        return s;</span>
+    }
+
+    /// The sum of the visible target values, for percentages.
+    public double getTotal() {
+<span class="fc" id="L277">        double s = 0;</span>
+<span class="fc bfc" id="L278" title="All 2 branches covered.">        for (int i = 0; i &lt; values.length; i++) {</span>
+            // the same parts displayValue draws: an infinite part would make every share 0%
+<span class="pc bpc" id="L280" title="1 of 6 branches missed.">            if (!hidden[i] &amp;&amp; values[i] &gt; 0 &amp;&amp; values[i] &lt; Double.POSITIVE_INFINITY) {</span>
+<span class="fc" id="L281">                s += values[i];</span>
+            }
+        }
+<span class="fc" id="L284">        return s;</span>
+    }
+
+    // A share is taken of values scaled by the largest shown one, so parts near Double.MAX_VALUE
+    // neither overflow the total nor answer NaN. One rule for every percentage this series
+    // prints, so a slice label and its tooltip always agree.
+    private boolean countsForShare(int i) {
+<span class="fc" id="L291">        double v = values[i];</span>
+<span class="fc bfc" id="L292" title="All 6 branches covered.">        return !hidden[i] &amp;&amp; v &gt; 0 &amp;&amp; v &lt; Double.POSITIVE_INFINITY;</span>
+    }
+
+    /// The largest value a percentage is taken of: shown, positive and finite; 0 when none.
+    ///
+    /// #### Returns
+    ///
+    /// the largest shown value
+    protected double largestShown() {
+<span class="fc" id="L301">        double maxPart = 0;</span>
+<span class="fc bfc" id="L302" title="All 2 branches covered.">        for (int k = 0; k &lt; values.length; k++) {</span>
+<span class="fc bfc" id="L303" title="All 4 branches covered.">            if (countsForShare(k) &amp;&amp; values[k] &gt; maxPart) {</span>
+<span class="fc" id="L304">                maxPart = values[k];</span>
+            }
+        }
+<span class="fc" id="L307">        return maxPart;</span>
+    }
+
+    /// The total of the shown values, each divided by `maxPart`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxPart`: the value of `largestShown()`
+    ///
+    /// #### Returns
+    ///
+    /// the scaled total
+    protected double scaledShownTotal(double maxPart) {
+<span class="fc" id="L320">        double t = 0;</span>
+<span class="pc bpc" id="L321" title="1 of 2 branches missed.">        if (maxPart &gt; 0) {</span>
+<span class="fc bfc" id="L322" title="All 2 branches covered.">            for (int k = 0; k &lt; values.length; k++) {</span>
+<span class="fc bfc" id="L323" title="All 2 branches covered.">                if (countsForShare(k)) {</span>
+<span class="fc" id="L324">                    t += values[k] / maxPart;</span>
+                }
+            }
+        }
+<span class="fc" id="L328">        return t;</span>
+    }
+
+    /// The percentage part `i` is of the shown parts, given the base from `largestShown()` and
+    /// `scaledShownTotal()`; negative when the part has no share to print (hidden, NaN,
+    /// negative or infinite).
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the part index
+    ///
+    /// - `maxPart`: the largest shown value
+    ///
+    /// - `scaledTotal`: the total scaled by `maxPart`
+    ///
+    /// #### Returns
+    ///
+    /// the percentage, or a negative number
+    protected double percentOf(int i, double maxPart, double scaledTotal) {
+<span class="fc" id="L347">        double v = values[i];</span>
+<span class="pc bpc" id="L348" title="4 of 10 branches missed.">        if (maxPart &lt;= 0 || scaledTotal &lt;= 0 || hidden[i] || !(v &gt;= 0) || Double.isInfinite(v)) { //NOPMD LogicInversion - NaN is no share</span>
+<span class="fc" id="L349">            return -1;</span>
+        }
+<span class="fc" id="L351">        return v / maxPart / scaledTotal * 100;</span>
+    }
+
+    @Override
+    protected void captureTransitionStart() {
+<span class="nc bnc" id="L356" title="All 2 branches missed.">        ChartContext ctx = getChart() == null ? null : getChart().getLastContext();</span>
+<span class="nc" id="L357">        double[] f = new double[values.length];</span>
+<span class="nc bnc" id="L358" title="All 2 branches missed.">        for (int i = 0; i &lt; f.length; i++) {</span>
+<span class="nc bnc" id="L359" title="All 2 branches missed.">            f[i] = ctx == null ? 0 : displayValue(ctx, i);</span>
+        }
+<span class="nc" id="L361">        from = f;</span>
+<span class="nc" id="L362">        entry = false;</span>
+<span class="nc" id="L363">    }</span>
+
+    @Override
+    protected void captureEntryStart() {
+<span class="nc" id="L367">        from = null;</span>
+<span class="nc" id="L368">        entry = true;</span>
+<span class="nc" id="L369">    }</span>
+
+    @Override
+    public int getLegendEntryCount() {
+<span class="fc" id="L373">        return values.length;</span>
+    }
+
+    @Override
+    public String getLegendEntryName(int i) {
+<span class="fc" id="L378">        return labels[i];</span>
+    }
+
+    @Override
+    public void paintLegendEntrySymbol(Graphics g, int i, int x, int y, int size) {
+<span class="fc" id="L383">        g.setColor(getColor(i));</span>
+<span class="fc" id="L384">        g.fillRoundRect(x, y, size, size, size / 3, size / 3);</span>
+<span class="fc" id="L385">    }</span>
+
+    @Override
+    public boolean isLegendEntryVisible(int i) {
+<span class="fc" id="L389">        return isShown(i);</span>
+    }
+
+    @Override
+    public void toggleLegendEntry(int i) {
+<span class="fc" id="L394">        begin();</span>
+<span class="fc bfc" id="L395" title="All 2 branches covered.">        hidden[i] = !hidden[i];</span>
+<span class="fc" id="L396">        dataChanged();</span>
+<span class="fc" id="L397">    }</span>
+
+    @Override
+    public int getPointCount() {
+<span class="fc" id="L401">        return values.length;</span>
+    }
+
+    @Override
+    public String formatTooltip(ChartContext ctx, ChartPoint p) {
+<span class="fc" id="L406">        int i = p.getIndex();</span>
+<span class="fc" id="L407">        double share = percentOf(i, largestShown(), scaledShownTotal(largestShown()));</span>
+<span class="pc bpc" id="L408" title="1 of 2 branches missed.">        String pct = share &gt;= 0 ? &quot; (&quot; + com.codename1.ui.chart.axis.Axis.formatNumber(share, 1) + &quot;%)&quot; : &quot;&quot;;</span>
+<span class="fc" id="L409">        return labels[i] + &quot;: &quot; + formatValue(ctx, values[i]) + pct;</span>
+    }
+
+    /// A point describing part `i` at a screen position.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the paint context
+    ///
+    /// - `i`: the part index
+    ///
+    /// - `sx`: absolute screen x of the part's anchor
+    ///
+    /// - `sy`: absolute screen y of the part's anchor
+    ///
+    /// #### Returns
+    ///
+    /// the point
+    protected ChartPoint point(ChartContext ctx, int i, float sx, float sy) {
+<span class="fc" id="L428">        return new ChartPoint(this, i, i, values[i], Math.round(sx) - ctx.getOriginX(), Math.round(sy) - ctx.getOriginY(), labels[i]);</span>
+    }
+
+    @Override
+    public void collectTableRows(java.util.List&lt;String[]&gt; rows) {
+<span class="fc bfc" id="L433" title="All 2 branches covered.">        for (int i = 0; i &lt; values.length; i++) {</span>
+<span class="fc" id="L434">            rows.add(new String[]{getName(), labels[i], formatValue(null, values[i])});</span>
+        }
+<span class="fc" id="L436">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

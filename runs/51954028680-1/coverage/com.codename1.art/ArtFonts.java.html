@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ArtFonts.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">ArtFonts.java</span></div><h1>ArtFonts.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Display;
+import com.codename1.ui.Font;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/// Maps the font families an artwork names to Codename One fonts.
+///
+/// Register a TrueType font for a family with `register`; any other family falls back to
+/// the native main font (or the system font where native fonts are missing), in the right
+/// weight and style.
+public final class ArtFonts {
+<span class="fc" id="L38">    private static final Map&lt;String, Font&gt; REGISTERED = new HashMap&lt;String, Font&gt;();</span>
+
+    private ArtFonts() {
+    }
+
+    /// Registers a font for a family name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `family`: the name an artwork uses, compared ignoring case
+    /// - `bold`: the weight it is for
+    /// - `italic`: the style it is for
+    /// - `font`: the font, at any size; it is derived to each size needed
+    public static void register(String family, boolean bold, boolean italic, Font font) {
+<span class="nc" id="L52">        REGISTERED.put(key(family, bold, italic), font);</span>
+<span class="nc" id="L53">    }</span>
+
+    private static String key(String family, boolean bold, boolean italic) {
+<span class="nc" id="L56">        StringBuilder sb = new StringBuilder();</span>
+<span class="nc bnc" id="L57" title="All 2 branches missed.">        String f = family == null ? &quot;&quot; : family;</span>
+<span class="nc bnc" id="L58" title="All 2 branches missed.">        for (int i = 0; i &lt; f.length(); i++) {</span>
+<span class="nc" id="L59">            char c = f.charAt(i);</span>
+<span class="nc bnc" id="L60" title="All 4 branches missed.">            sb.append(c &gt;= 'A' &amp;&amp; c &lt;= 'Z' ? (char) (c + 32) : c);</span>
+        }
+<span class="nc bnc" id="L62" title="All 4 branches missed.">        return sb.append(bold ? &quot;/b&quot; : &quot;/r&quot;).append(italic ? &quot;i&quot; : &quot;&quot;).toString();</span>
+    }
+
+    /// True when fonts can be measured and drawn, which needs an initialized display.
+    static boolean available() {
+<span class="fc" id="L67">        return Display.isInitialized();</span>
+    }
+
+    /// The font for a run at a size in pixels; null without a display.
+    static Font font(TextRun run, float px) {
+<span class="pc bpc" id="L72" title="1 of 2 branches missed.">        if (!available()) {</span>
+<span class="fc" id="L73">            return null;</span>
+        }
+<span class="nc" id="L75">        Font f = REGISTERED.get(key(run.getFontFamily(), run.isBold(), run.isItalic()));</span>
+<span class="nc bnc" id="L76" title="All 4 branches missed.">        int weight = (run.isBold() ? CN.STYLE_BOLD : 0) | (run.isItalic() ? CN.STYLE_ITALIC : 0);</span>
+<span class="nc bnc" id="L77" title="All 2 branches missed.">        if (f != null) {</span>
+<span class="nc" id="L78">            return f.derive(px, weight);</span>
+        }
+<span class="nc bnc" id="L80" title="All 2 branches missed.">        if (Font.isNativeFontSchemeSupported()) {</span>
+            String n;
+<span class="nc bnc" id="L82" title="All 2 branches missed.">            if (run.isBold()) {</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">                n = run.isItalic() ? &quot;native:ItalicBold&quot; : &quot;native:MainBold&quot;;</span>
+            } else {
+<span class="nc bnc" id="L85" title="All 2 branches missed.">                n = run.isItalic() ? &quot;native:ItalicRegular&quot; : &quot;native:MainRegular&quot;;</span>
+            }
+<span class="nc" id="L87">            return Font.createTrueTypeFont(n, n).derive(px, weight);</span>
+        }
+<span class="nc" id="L89">        return Font.createSystemFont(CN.FACE_SYSTEM, weight, CN.SIZE_MEDIUM);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

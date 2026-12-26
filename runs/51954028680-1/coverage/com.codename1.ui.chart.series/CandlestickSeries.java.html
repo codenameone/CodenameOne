@@ -1,0 +1,491 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CandlestickSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">CandlestickSeries.java</span></div><h1>CandlestickSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+
+/// Open/high/low/close prices drawn as candlesticks, OHLC bars or Heikin-Ashi candles.
+///
+/// A rising period (close at or above open) is drawn in the theme's positive colour and a falling
+/// one in its negative colour. Pair it with a `SessionTimeAxis` to skip weekends, or with a
+/// `TimeAxis` to keep calendar spacing.
+///
+/// ```java
+/// Chart chart = new Chart();
+/// long day = 24L * 60 * 60 * 1000;
+/// long[] timestamps = {0, day, 4 * day};
+/// double[] open = {10, 11, 12}, high = {12, 13, 14}, low = {9, 10, 11}, close = {11, 12, 13};
+/// CandlestickSeries prices = new CandlestickSeries(&quot;ACME&quot;);
+/// prices.setOhlc(null, open, high, low, close);
+/// chart.setXAxis(new SessionTimeAxis(Axis.BOTTOM, timestamps));
+/// chart.addSeries(prices);
+/// ```
+///
+/// ![Candles](https://www.codenameone.com/developer-guide/img/generated/chart-candlestick.png)
+/// ![OHLC bars](https://www.codenameone.com/developer-guide/img/generated/chart-ohlc.png)
+/// ![Heikin-Ashi candles](https://www.codenameone.com/developer-guide/img/generated/chart-heikin-ashi.png)
+public class CandlestickSeries extends XYSeries {
+    /// Filled bodies with wicks.
+    public static final int CANDLES = 0;
+    /// A vertical high-low line with open and close ticks.
+    public static final int OHLC_BARS = 1;
+    /// Candles of Heikin-Ashi averaged prices, which smooth out noise to show the trend.
+    public static final int HEIKIN_ASHI = 2;
+
+    private static final int OPEN = 0;
+    private static final int HIGH = 1;
+    private static final int LOW = 2;
+
+<span class="fc" id="L61">    private int style = CANDLES;</span>
+<span class="fc" id="L62">    private float bodyFraction = 0.7f;</span>
+    private Integer upColor;
+    private Integer downColor;
+    private double[][] ha;
+
+    /// Creates an empty series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    public CandlestickSeries(String name) {
+<span class="fc" id="L73">        super(name, 3);</span>
+<span class="fc" id="L74">    }</span>
+
+    /// Replaces all prices.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the x value of each period (a time, or an index for `SessionTimeAxis`); null for 0, 1, 2...
+    ///
+    /// - `open`: opening prices
+    ///
+    /// - `high`: highest prices
+    ///
+    /// - `low`: lowest prices
+    ///
+    /// - `close`: closing prices
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public CandlestickSeries setOhlc(double[] x, double[] open, double[] high, double[] low, double[] close) {
+<span class="fc" id="L94">        ha = null;</span>
+<span class="fc" id="L95">        setRows(x, close, new double[][]{open, high, low});</span>
+<span class="fc" id="L96">        return this;</span>
+    }
+
+    /// Appends one period, for streaming quotes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the period's x value
+    ///
+    /// - `open`: the opening price
+    ///
+    /// - `high`: the highest price
+    ///
+    /// - `low`: the lowest price
+    ///
+    /// - `close`: the closing price
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public CandlestickSeries addOhlc(double x, double open, double high, double low, double close) {
+<span class="fc" id="L117">        ha = null;</span>
+<span class="fc" id="L118">        addRow(x, close, new double[]{open, high, low});</span>
+<span class="fc" id="L119">        return this;</span>
+    }
+
+    @Override
+    public XYSeries add(double x, double y) {
+        // a candle of one price: its open, high and low are derived from it, so set() moves them
+<span class="fc" id="L125">        ha = null;</span>
+<span class="fc" id="L126">        return super.add(x, y);</span>
+    }
+
+    /// Updates the last period in place, as a live tick does to the current candle.
+    ///
+    /// #### Parameters
+    ///
+    /// - `price`: the latest traded price
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public CandlestickSeries updateLast(double price) {
+<span class="fc" id="L139">        int i = size() - 1;</span>
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">        if (i &lt; 0) {</span>
+<span class="nc" id="L141">            return this;</span>
+        }
+        // snapshot before anything changes, so the widened wick tweens with the body; only a
+        // live tick widens high and low, set() writes the close alone
+<span class="fc bfc" id="L145" title="All 2 branches covered.">        if (getChart() != null) {</span>
+<span class="fc" id="L146">            getChart().beginChange();</span>
+        }
+        // a live candle holds real prices now: set() below must not re-derive its open, high or low
+<span class="fc" id="L149">        markExplicit(i);</span>
+<span class="pc bpc" id="L150" title="1 of 2 branches missed.">        if (!isGap(price)) {</span>
+<span class="fc bfc" id="L151" title="All 2 branches covered.">            if (!(aux[HIGH][i] &gt;= price)) { //NOPMD LogicInversion - also true for a NaN high</span>
+<span class="fc" id="L152">                aux[HIGH][i] = price;</span>
+            }
+<span class="fc bfc" id="L154" title="All 2 branches covered.">            if (!(aux[LOW][i] &lt;= price)) { //NOPMD LogicInversion - also true for a NaN low</span>
+<span class="fc" id="L155">                aux[LOW][i] = price;</span>
+            }
+        }
+<span class="fc" id="L158">        set(i, price);</span>
+<span class="fc" id="L159">        return this;</span>
+    }
+
+    /// Chooses candles, OHLC bars or Heikin-Ashi candles.
+    ///
+    /// #### Parameters
+    ///
+    /// - `style`: `CANDLES`, `OHLC_BARS` or `HEIKIN_ASHI`
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public CandlestickSeries setStyle(int style) {
+<span class="fc" id="L172">        this.style = style;</span>
+<span class="fc" id="L173">        repaintChart();</span>
+<span class="fc" id="L174">        return this;</span>
+    }
+
+    /// The drawing style.
+    public int getStyle() {
+<span class="nc" id="L179">        return style;</span>
+    }
+
+    /// The fraction of each slot a body takes, 0.1 to 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `f`: the fraction
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public CandlestickSeries setBodyFraction(float f) {
+<span class="nc" id="L192">        bodyFraction = Math.max(0.1f, Math.min(1, f));</span>
+<span class="nc" id="L193">        repaintChart();</span>
+<span class="nc" id="L194">        return this;</span>
+    }
+
+    /// Overrides the theme's rising and falling colours.
+    ///
+    /// #### Parameters
+    ///
+    /// - `up`: colour of rising periods
+    ///
+    /// - `down`: colour of falling periods
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public CandlestickSeries setColors(int up, int down) {
+<span class="fc" id="L209">        upColor = Integer.valueOf(up);</span>
+<span class="fc" id="L210">        downColor = Integer.valueOf(down);</span>
+<span class="fc" id="L211">        repaintChart();</span>
+<span class="fc" id="L212">        return this;</span>
+    }
+
+    /// Opening price of period `i`.
+    public double getOpen(int i) {
+<span class="fc" id="L217">        return getAux(OPEN, i);</span>
+    }
+
+    /// Highest price of period `i`.
+    public double getHigh(int i) {
+<span class="fc" id="L222">        return getAux(HIGH, i);</span>
+    }
+
+    /// Lowest price of period `i`.
+    public double getLow(int i) {
+<span class="fc" id="L227">        return getAux(LOW, i);</span>
+    }
+
+    /// Closing price of period `i`.
+    public double getClose(int i) {
+<span class="fc" id="L232">        return getY(i);</span>
+    }
+
+    /// Computes Heikin-Ashi values, `{open, high, low, close}` arrays.
+    ///
+    /// #### Returns
+    ///
+    /// the averaged prices for every period
+    public double[][] heikinAshi() {
+<span class="fc" id="L241">        int n = size();</span>
+<span class="fc" id="L242">        double[][] out = new double[4][n];</span>
+<span class="fc bfc" id="L243" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L244">            double o = getOpen(i);</span>
+<span class="fc" id="L245">            double h = getHigh(i);</span>
+<span class="fc" id="L246">            double l = getLow(i);</span>
+<span class="fc" id="L247">            double c = getClose(i);</span>
+<span class="pc bpc" id="L248" title="2 of 8 branches missed.">            if (isGap(o) || isGap(h) || isGap(l) || isGap(c)) {</span>
+                // a candle with any price missing is a gap, and the next one starts the average over
+<span class="fc" id="L250">                out[0][i] = Double.NaN;</span>
+<span class="fc" id="L251">                out[1][i] = Double.NaN;</span>
+<span class="fc" id="L252">                out[2][i] = Double.NaN;</span>
+<span class="fc" id="L253">                out[3][i] = Double.NaN;</span>
+<span class="fc" id="L254">                continue;</span>
+            }
+<span class="fc" id="L256">            double hc = (o + h + l + c) / 4;</span>
+<span class="fc bfc" id="L257" title="All 2 branches covered.">            double prev = i == 0 ? Double.NaN : (out[0][i - 1] + out[3][i - 1]) / 2;</span>
+            // after a gap the average starts over, so one missing period does not blank the rest
+<span class="fc bfc" id="L259" title="All 2 branches covered.">            double ho = isGap(prev) ? (o + c) / 2 : prev;</span>
+<span class="fc" id="L260">            out[0][i] = ho;</span>
+<span class="fc" id="L261">            out[1][i] = Math.max(h, Math.max(ho, hc));</span>
+<span class="fc" id="L262">            out[2][i] = Math.min(l, Math.min(ho, hc));</span>
+<span class="fc" id="L263">            out[3][i] = hc;</span>
+        }
+<span class="fc" id="L265">        return out;</span>
+    }
+
+    // one buffer refilled per call: paint and hit testing read a row and are done with it
+<span class="fc" id="L269">    private final double[] rowBuf = new double[4];</span>
+
+    /// Drops the cached Heikin-Ashi values: they depend on every candle, so any change to the data
+    /// (an add, a slide, a `set`, an `updateLast`) makes them stale, not only a change of length.
+    @Override
+    protected void dataChanged() {
+<span class="fc" id="L275">        ha = null;</span>
+<span class="fc" id="L276">        super.dataChanged();</span>
+<span class="fc" id="L277">    }</span>
+
+    private double[] row(int i) {
+<span class="fc" id="L280">        double[] r = rowBuf;</span>
+<span class="fc bfc" id="L281" title="All 2 branches covered.">        if (style == HEIKIN_ASHI) {</span>
+<span class="pc bpc" id="L282" title="1 of 4 branches missed.">            if (ha == null || ha[0].length != size()) {</span>
+<span class="fc" id="L283">                ha = heikinAshi();</span>
+            }
+<span class="fc" id="L285">            r[0] = ha[0][i];</span>
+<span class="fc" id="L286">            r[1] = ha[1][i];</span>
+<span class="fc" id="L287">            r[2] = ha[2][i];</span>
+<span class="fc" id="L288">            r[3] = ha[3][i];</span>
+<span class="fc" id="L289">            return r;</span>
+        }
+<span class="fc" id="L291">        r[0] = getOpen(i);</span>
+<span class="fc" id="L292">        r[1] = getHigh(i);</span>
+<span class="fc" id="L293">        r[2] = getLow(i);</span>
+<span class="fc" id="L294">        r[3] = getClose(i);</span>
+<span class="fc" id="L295">        return r;</span>
+    }
+
+    @Override
+    public double[] getYBounds() {
+<span class="fc" id="L300">        int n = size();</span>
+<span class="fc" id="L301">        double min = Double.MAX_VALUE;</span>
+<span class="fc" id="L302">        double max = -Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L303" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L304">            double l = getLow(i);</span>
+<span class="fc" id="L305">            double h = getHigh(i);</span>
+<span class="fc" id="L306">            double c = getY(i);</span>
+            // a close set outside an explicit high/low is still drawn, so it is kept on the axis
+<span class="pc bpc" id="L308" title="1 of 2 branches missed.">            if (!isGap(c)) {</span>
+<span class="fc" id="L309">                min = Math.min(min, c);</span>
+<span class="fc" id="L310">                max = Math.max(max, c);</span>
+            }
+<span class="pc bpc" id="L312" title="1 of 2 branches missed.">            if (!isGap(l)) {</span>
+<span class="fc" id="L313">                min = Math.min(min, l);</span>
+            }
+<span class="fc bfc" id="L315" title="All 2 branches covered.">            if (!isGap(h)) {</span>
+<span class="fc" id="L316">                max = Math.max(max, h);</span>
+            }
+<span class="fc bfc" id="L318" title="All 2 branches covered.">            if (style == HEIKIN_ASHI) {</span>
+                // the averaged candle can reach past the raw high and low, and it is what is drawn
+<span class="fc" id="L320">                double[] v = row(i);</span>
+<span class="fc bfc" id="L321" title="All 2 branches covered.">                if (!isGap(v[1])) {</span>
+<span class="fc" id="L322">                    max = Math.max(max, v[1]);</span>
+<span class="fc" id="L323">                    min = Math.min(min, v[1]);</span>
+                }
+<span class="fc bfc" id="L325" title="All 2 branches covered.">                if (!isGap(v[2])) {</span>
+<span class="fc" id="L326">                    min = Math.min(min, v[2]);</span>
+<span class="fc" id="L327">                    max = Math.max(max, v[2]);</span>
+                }
+            }
+        }
+<span class="pc bpc" id="L331" title="1 of 2 branches missed.">        return min &gt; max ? null : new double[]{min, max};</span>
+    }
+
+    @Override
+    public double[] getXBounds() {
+<span class="fc" id="L336">        double[] b = super.getXBounds();</span>
+<span class="pc bpc" id="L337" title="1 of 2 branches missed.">        if (b == null) {</span>
+<span class="nc" id="L338">            return null;</span>
+        }
+<span class="fc" id="L340">        double half = getMinXSpacing() / 2;</span>
+<span class="fc" id="L341">        return new double[]{b[0] - half, b[1] + half};</span>
+    }
+
+    // a candle missing any price, or its x, is not drawn: a NaN would map to pixel 0 and an
+    // infinity to a coordinate millions of pixels off screen
+    private boolean isGap(int i, double[] v) {
+<span class="pc bpc" id="L347" title="2 of 10 branches missed.">        return isGap(getX(i)) || isGap(v[0]) || isGap(v[1]) || isGap(v[2]) || isGap(v[3]);</span>
+    }
+
+    private int up(ChartContext ctx) {
+<span class="pc bpc" id="L351" title="1 of 2 branches missed.">        return upColor != null ? upColor.intValue() : ctx.getTheme().getPositiveColor();</span>
+    }
+
+    private int down(ChartContext ctx) {
+<span class="pc bpc" id="L355" title="1 of 2 branches missed.">        return downColor != null ? downColor.intValue() : ctx.getTheme().getNegativeColor();</span>
+    }
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L360">        int[] r = visibleRange(ctx);</span>
+<span class="fc" id="L361">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L362">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L363">        g.setAlpha((int) (alpha * getVisibilityFraction()));</span>
+<span class="fc" id="L364">        float slot = ctx.xLength(getMinXSpacing());</span>
+<span class="fc" id="L365">        int body = Math.max(1, Math.round(slot * bodyFraction));</span>
+<span class="fc" id="L366">        int wick = Math.max(1, Math.min(ctx.mm(0.25f), body / 4));</span>
+<span class="fc" id="L367">        boolean rot = ctx.isRotated();</span>
+<span class="fc bfc" id="L368" title="All 2 branches covered.">        boolean ha = style == HEIKIN_ASHI;</span>
+<span class="fc bfc" id="L369" title="All 2 branches covered.">        for (int i = r[0]; i &lt;= r[1]; i++) {</span>
+<span class="fc" id="L370">            double[] v = row(i);</span>
+<span class="fc bfc" id="L371" title="All 2 branches covered.">            if (isGap(i, v)) {</span>
+<span class="fc" id="L372">                continue;</span>
+            }
+            // each candle moves from where it was when the last transition started, so a change to
+            // one candle (updateLast, a slide) leaves the rest still; only a first appearance grows.
+            // A Heikin-Ashi row is derived from every earlier candle, so it takes the raw candle's
+            // animated offset per price rather than being re-derived (and reallocated) each frame
+<span class="fc" id="L378">            double[] pr = paintedRow(ctx, i, v, ha);</span>
+<span class="fc" id="L379">            double o = pr[0];</span>
+<span class="fc" id="L380">            double h = pr[1];</span>
+<span class="fc" id="L381">            double l = pr[2];</span>
+<span class="fc" id="L382">            double cl = pr[3];</span>
+<span class="fc bfc" id="L383" title="All 2 branches covered.">            boolean rising = v[3] &gt;= v[0];</span>
+<span class="fc bfc" id="L384" title="All 2 branches covered.">            g.setColor(rising ? up(ctx) : down(ctx));</span>
+<span class="fc" id="L385">            double x = getX(i);</span>
+            // the category position runs along x, or along y when the chart is rotated
+<span class="fc bfc" id="L387" title="All 2 branches covered.">            int cx = Math.round(rot ? ctx.screenY(this, x, cl) : ctx.screenX(this, x, cl));</span>
+<span class="fc" id="L388">            int ph = Math.round(pos(ctx, x, h, rot));</span>
+<span class="fc" id="L389">            int pl = Math.round(pos(ctx, x, l, rot));</span>
+<span class="fc" id="L390">            int po = Math.round(pos(ctx, x, o, rot));</span>
+<span class="fc" id="L391">            int pc = Math.round(pos(ctx, x, cl, rot));</span>
+<span class="fc" id="L392">            int wTop = Math.min(ph, pl);</span>
+<span class="fc" id="L393">            int wLen = Math.max(1, Math.abs(pl - ph));</span>
+<span class="fc" id="L394">            rect(g, rot, cx - wick / 2, wTop, wick, wLen);</span>
+<span class="pc bpc" id="L395" title="1 of 2 branches missed.">            if (style == OHLC_BARS) {</span>
+                // open tick on the left (or top), close tick on the right (or bottom)
+<span class="nc" id="L397">                rect(g, rot, cx - body / 2, po - wick / 2, body / 2, wick);</span>
+<span class="nc" id="L398">                rect(g, rot, cx, pc - wick / 2, body / 2, wick);</span>
+<span class="nc" id="L399">                continue;</span>
+            }
+<span class="fc" id="L401">            rect(g, rot, cx - body / 2, Math.min(po, pc), body, Math.max(1, Math.abs(po - pc)));</span>
+        }
+<span class="fc" id="L403">        g.setAlpha(alpha);</span>
+<span class="fc" id="L404">    }</span>
+
+    // the row as painted this frame: each price at its animated value. A Heikin-Ashi row is derived
+    // from every earlier candle, so it takes the raw candle's animated offset per price rather than
+    // being re-derived (and reallocated) each frame
+    private double[] paintedRow(ChartContext ctx, int i, double[] v, boolean ha) {
+<span class="fc" id="L410">        double[] out = paintBuf;</span>
+<span class="fc" id="L411">        double ac = animatedY(ctx, i);</span>
+<span class="fc" id="L412">        double ao = animatedAux(ctx, OPEN, i);</span>
+<span class="fc" id="L413">        double ah = animatedAux(ctx, HIGH, i);</span>
+<span class="fc" id="L414">        double al = animatedAux(ctx, LOW, i);</span>
+<span class="fc bfc" id="L415" title="All 2 branches covered.">        out[0] = ha ? v[0] + ao - getOpen(i) : ao;</span>
+<span class="fc bfc" id="L416" title="All 2 branches covered.">        out[1] = ha ? v[1] + ah - getHigh(i) : ah;</span>
+<span class="fc bfc" id="L417" title="All 2 branches covered.">        out[2] = ha ? v[2] + al - getLow(i) : al;</span>
+<span class="fc bfc" id="L418" title="All 2 branches covered.">        out[3] = ha ? v[3] + ac - getClose(i) : ac;</span>
+<span class="fc" id="L419">        return out;</span>
+    }
+
+<span class="fc" id="L422">    private final double[] paintBuf = new double[4];</span>
+
+    // a value's pixel along the value axis: y normally, x when rotated
+    private float pos(ChartContext ctx, double x, double v, boolean rot) {
+<span class="fc bfc" id="L426" title="All 2 branches covered.">        return rot ? ctx.screenX(this, x, v) : ctx.screenY(this, x, v);</span>
+    }
+
+    // a rectangle given as (category position, value position, category extent, value extent)
+    private static void rect(Graphics g, boolean rot, int a, int b, int w, int h) {
+<span class="fc bfc" id="L431" title="All 2 branches covered.">        if (rot) {</span>
+<span class="fc" id="L432">            g.fillRect(b, a, h, w);</span>
+        } else {
+<span class="fc" id="L434">            g.fillRect(a, b, w, h);</span>
+        }
+<span class="fc" id="L436">    }</span>
+
+    @Override
+    public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
+<span class="fc" id="L440">        int[] r = visibleRange(ctx);</span>
+<span class="fc" id="L441">        float slot = ctx.xLength(getMinXSpacing());</span>
+<span class="fc" id="L442">        int ax = x + ctx.getOriginX();</span>
+<span class="fc" id="L443">        int ay = y + ctx.getOriginY();</span>
+<span class="fc bfc" id="L444" title="All 2 branches covered.">        for (int i = r[0]; i &lt;= r[1]; i++) {</span>
+            // the drawn row: Heikin-Ashi candles span their averaged high and low, not the raw ones,
+            // and mid transition each price is where it is painted, not where it is going
+<span class="fc" id="L447">            double[] raw = row(i);</span>
+<span class="fc bfc" id="L448" title="All 2 branches covered.">            if (isGap(i, raw)) {</span>
+<span class="fc" id="L449">                continue;</span>
+            }
+<span class="fc bfc" id="L451" title="All 2 branches covered.">            double[] v = paintedRow(ctx, i, raw, style == HEIKIN_ASHI);</span>
+<span class="fc" id="L452">            boolean rot = ctx.isRotated();</span>
+<span class="pc bpc" id="L453" title="1 of 2 branches missed.">            float cx = rot ? ctx.screenY(this, getX(i), v[3]) : ctx.screenX(this, getX(i), v[3]);</span>
+<span class="pc bpc" id="L454" title="1 of 4 branches missed.">            if (Math.abs((rot ? ay : ax) - cx) &gt; Math.max(slot / 2, radius / 2f)) {</span>
+<span class="fc" id="L455">                continue;</span>
+            }
+<span class="fc" id="L457">            float ph = pos(ctx, getX(i), v[1], rot);</span>
+<span class="fc" id="L458">            float pl = pos(ctx, getX(i), v[2], rot);</span>
+<span class="pc bpc" id="L459" title="1 of 2 branches missed.">            float pv = rot ? ax : ay;</span>
+<span class="pc bpc" id="L460" title="1 of 4 branches missed.">            if (pv &gt;= Math.min(ph, pl) - radius &amp;&amp; pv &lt;= Math.max(ph, pl) + radius) {</span>
+<span class="fc" id="L461">                return getPoint(ctx, i);</span>
+            }
+        }
+<span class="fc" id="L464">        return null;</span>
+    }
+
+    @Override
+    public String formatTooltip(ChartContext ctx, ChartPoint p) {
+<span class="nc" id="L469">        int i = p.getIndex();</span>
+<span class="nc" id="L470">        double[] v = row(i);</span>
+<span class="nc" id="L471">        return &quot;O &quot; + formatValue(ctx, v[0]) + &quot;  H &quot; + formatValue(ctx, v[1])</span>
+<span class="nc" id="L472">                + &quot;  L &quot; + formatValue(ctx, v[2]) + &quot;  C &quot; + formatValue(ctx, v[3]);</span>
+    }
+
+    @Override
+    public void paintLegendSymbol(Graphics g, int x, int y, int size) {
+<span class="fc bfc" id="L477" title="All 2 branches covered.">        g.setColor(upColor != null ? upColor.intValue()</span>
+<span class="pc bpc" id="L478" title="1 of 2 branches missed.">                : getChart() == null ? 0x009E73 : getChart().getTheme().getPositiveColor());</span>
+<span class="fc" id="L479">        g.fillRect(x, y + size / 4, size / 2, size / 2);</span>
+<span class="fc bfc" id="L480" title="All 2 branches covered.">        g.setColor(downColor != null ? downColor.intValue()</span>
+<span class="pc bpc" id="L481" title="1 of 2 branches missed.">                : getChart() == null ? 0xD55E00 : getChart().getTheme().getNegativeColor());</span>
+<span class="fc" id="L482">        g.fillRect(x + size / 2, y, size / 2, size);</span>
+<span class="fc" id="L483">    }</span>
+
+    @Override
+    protected String tableValue(int i) {
+<span class="nc" id="L487">        return &quot;O &quot; + formatValue(null, getOpen(i)) + &quot; H &quot; + formatValue(null, getHigh(i))</span>
+<span class="nc" id="L488">                + &quot; L &quot; + formatValue(null, getLow(i)) + &quot; C &quot; + formatValue(null, getClose(i));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

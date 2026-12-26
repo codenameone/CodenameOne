@@ -1,0 +1,1778 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SqlServer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.db.sql</a> &gt; <span class="el_source">SqlServer.java</span></div><h1>SqlServer.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.db.sql;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// A SQL Server client speaking TDS 7.4, the Tabular Data Stream, written
+/// from Microsoft's published MS-TDS specification. SQL Server 2017 and
+/// later, and Azure SQL.
+///
+/// ```java
+/// SqlServer db = SqlServer.connect(&quot;db.internal&quot;, 1433, &quot;app&quot;, &quot;user&quot;, &quot;secret&quot;,
+///         &quot;require&quot;, null, 10000, 0);
+/// List rows = db.query(&quot;SELECT id, name FROM users WHERE id = @p1&quot;, new Object[] {7L});
+/// ```
+///
+/// #### Statements
+///
+/// A statement with parameters is an RPC call to `sp_executesql`, with the
+/// parameters named `@p1`, `@p2` and so on and typed from the Java values. One
+/// without is a plain batch. Values never travel inside the statement text.
+///
+/// #### Encryption
+///
+/// The TLS handshake is carried inside PRELOGIN packets, which is how every
+/// SQL Server before TDS 8.0 negotiates it. The client asks for the whole
+/// session to be encrypted, never the login alone, for every `sslmode` but
+/// `disable`. A login sends the password scrambled, not hashed, so a server
+/// without TLS is refused unless `sslmode=disable` says the plaintext is
+/// deliberate.
+///
+/// `sslmode=strict` is TDS 8.0: TLS first, before any TDS byte, with PRELOGIN
+/// and the login inside it, the certificate verified for the host and ALPN
+/// `tds/8.0` offered. It is what a server or Azure SQL set to strict encryption
+/// requires. SQL Server on Linux serves it from 2025; 2022 on Linux refuses
+/// every strict connection (error 17821) whatever its certificate.
+///
+/// #### Sign-in
+///
+/// A SQL login by name and password, or a Windows account over NTLMv2 when the
+/// user is written `DOMAIN\\user`. Kerberos and Microsoft Entra ID are not
+/// implemented.
+///
+/// #### Values
+///
+/// Integers and bits arrive as `Long`, floats as `Double`, binary as
+/// `byte[]`, and everything else as a `String` in the form the other engines
+/// use: decimals and money as digits, dates and times as
+/// `yyyy-MM-dd HH:mm:ss.fff`.
+@com.codename1.impl.SharedWithBackend
+public final class SqlServer extends ServerSession {
+    /// Opens SqlServer sessions; naming this constant is what puts the engine in an
+    /// application. See [ServerSession.Connector].
+<span class="nc" id="L79">    public static final ServerSession.Connector CONNECTOR = new ServerSession.Connector() {</span>
+        @Override
+        public String engine() {
+<span class="nc" id="L82">            return Engines.SQLSERVER;</span>
+        }
+
+        @Override
+        public ServerSession connect(String host, int port, String database, String user,
+                                     String password, String sslMode, String caFile,
+                                     int timeoutMillis, int socketTimeoutMillis)
+                throws IOException {
+<span class="nc" id="L90">            return SqlServer.connect(host, port, database, user, password, sslMode, caFile,</span>
+                    timeoutMillis, socketTimeoutMillis);
+        }
+    };
+
+    @Override
+    public Dialect dialect() {
+<span class="nc" id="L97">        return Dialect.SQLSERVER;</span>
+    }
+
+    @Override
+    public boolean ownsTransactionControl() {
+<span class="nc" id="L102">        return true;</span>
+    }
+
+    private static final int PACKET_BATCH = 0x01;
+    private static final int PACKET_RPC = 0x03;
+    private static final int PACKET_LOGIN = 0x10;
+    private static final int PACKET_SSPI = 0x11;
+    private static final int PACKET_PRELOGIN = 0x12;
+
+    private static final int ENCRYPT_ON = 1;
+    private static final int ENCRYPT_NOT_SUPPORTED = 2;
+    private static final int ENCRYPT_REQUIRED = 3;
+
+    private static final int TOKEN_RETURN_STATUS = 0x79;
+    private static final int TOKEN_COLMETADATA = 0x81;
+    private static final int TOKEN_TABNAME = 0xa4;
+    private static final int TOKEN_COLINFO = 0xa5;
+    private static final int TOKEN_ORDER = 0xa9;
+    private static final int TOKEN_ERROR = 0xaa;
+    private static final int TOKEN_INFO = 0xab;
+    private static final int TOKEN_RETURN_VALUE = 0xac;
+    private static final int TOKEN_LOGINACK = 0xad;
+    private static final int TOKEN_FEATURE_EXT_ACK = 0xae;
+    private static final int TOKEN_ROW = 0xd1;
+    private static final int TOKEN_NBCROW = 0xd2;
+    private static final int TOKEN_ENVCHANGE = 0xe3;
+    private static final int TOKEN_SESSION_STATE = 0xe4;
+    private static final int TOKEN_SSPI = 0xed;
+    private static final int TOKEN_FED_AUTH_INFO = 0xee;
+    private static final int TOKEN_DONE = 0xfd;
+    private static final int TOKEN_DONEPROC = 0xfe;
+    private static final int TOKEN_DONEINPROC = 0xff;
+
+    private static final int TYPE_NULL = 0x1f;
+    private static final int TYPE_IMAGE = 0x22;
+    private static final int TYPE_TEXT = 0x23;
+    private static final int TYPE_GUID = 0x24;
+    private static final int TYPE_INTN = 0x26;
+    private static final int TYPE_DATE = 0x28;
+    private static final int TYPE_TIME = 0x29;
+    private static final int TYPE_DATETIME2 = 0x2a;
+    private static final int TYPE_DATETIMEOFFSET = 0x2b;
+    private static final int TYPE_INT1 = 0x30;
+    private static final int TYPE_BIT = 0x32;
+    private static final int TYPE_INT2 = 0x34;
+    private static final int TYPE_INT4 = 0x38;
+    private static final int TYPE_SMALLDATETIME = 0x3a;
+    private static final int TYPE_FLOAT4 = 0x3b;
+    private static final int TYPE_MONEY = 0x3c;
+    private static final int TYPE_DATETIME = 0x3d;
+    private static final int TYPE_FLOAT8 = 0x3e;
+    private static final int TYPE_VARIANT = 0x62;
+    private static final int TYPE_NTEXT = 0x63;
+    private static final int TYPE_BITN = 0x68;
+    private static final int TYPE_DECIMAL = 0x6a;
+    private static final int TYPE_NUMERIC = 0x6c;
+    private static final int TYPE_FLOATN = 0x6d;
+    private static final int TYPE_MONEYN = 0x6e;
+    private static final int TYPE_DATETIMEN = 0x6f;
+    private static final int TYPE_MONEY4 = 0x7a;
+    private static final int TYPE_INT8 = 0x7f;
+    private static final int TYPE_VARBINARY = 0xa5;
+    private static final int TYPE_VARCHAR = 0xa7;
+    private static final int TYPE_BINARY = 0xad;
+    private static final int TYPE_CHAR = 0xaf;
+    private static final int TYPE_NVARCHAR = 0xe7;
+    private static final int TYPE_NCHAR = 0xef;
+    private static final int TYPE_UDT = 0xf0;
+    private static final int TYPE_XML = 0xf1;
+
+    /// The most bytes a short NVARCHAR or VARBINARY parameter carries; past
+    /// it the value travels as a (MAX) type in chunks.
+    private static final int SHORT_VALUE = 8000;
+
+    /// How many statements' parameter descriptions are remembered, see
+    /// [#binaryNulls].
+    private static final int DESCRIBED_STATEMENTS = 256;
+
+    private final SqlSocket connection;
+    private final Wire wire;
+    /// VOLATILE: isClosed() is read by whoever is deciding whether to reuse this
+    /// session -- a pool, a health check -- from a thread that does not run its
+    /// statements.
+    private volatile boolean closed; //NOPMD AvoidUsingVolatile - read by a pool's thread, see above
+
+<span class="nc" id="L187">    private int packetSize = 4096;</span>
+    /// The server's name for the open transaction, which every request has to
+    /// carry while one is open. Zero outside a transaction.
+    private long transaction;
+    private boolean isolationChanged;
+    private boolean encrypted;
+    /// The key the last INSERT generated, see [#lastInsertId].
+    private long lastIdentity;
+    private boolean readingIdentity;
+
+    // The response being read: what is left of the current packet, and
+    // whether it is the message's last.
+    private int packetLeft;
+    private boolean lastPacket;
+
+    // What a response left behind for its caller.
+    private IOException failure;
+    private boolean fatal;
+    private boolean loginAcknowledged;
+    private byte[] sspi;
+    private String routeHost;
+    private int routePort;
+
+<span class="nc" id="L210">    private final Map describedNulls = new HashMap();</span>
+
+<span class="nc" id="L212">    private SqlServer(SqlSocket connection) {</span>
+<span class="nc" id="L213">        this.connection = connection;</span>
+<span class="nc" id="L214">        this.wire = new Wire(connection);</span>
+<span class="nc" id="L215">    }</span>
+
+    /// Opens a session.
+    ///
+    /// `sslMode` is what the other engines take: `require` (and `verify-full`)
+    /// demand TLS to a certificate that verifies for `host`, `verify-ca` a
+    /// chain to `caFile` without the name, `prefer` uses TLS and fails when the
+    /// server has none, since a login cannot be protected without it, and
+    /// `disable` is plaintext, deliberately. `strict` is SQL Server's own: TDS
+    /// 8.0, TLS before the first packet, verified as `require` is.
+    ///
+    /// A user written `DOMAIN\\user` signs in as that Windows account over
+    /// NTLMv2; any other is a SQL login.
+    ///
+    /// An Azure SQL gateway that answers the login with a redirect is followed,
+    /// once.
+    public static SqlServer connect(String host, int port, String database, String user,
+            String password, String sslMode, String caFile, int timeoutMillis,
+            int socketTimeoutMillis) throws IOException {
+<span class="nc bnc" id="L234" title="All 4 branches missed.">        boolean strict = sslMode != null &amp;&amp; &quot;strict&quot;.equals(sslMode.trim());</span>
+<span class="nc bnc" id="L235" title="All 4 branches missed.">        String mode = strict ? &quot;require&quot; : SqlLimits.canonicalSslMode(sslMode == null ? &quot;prefer&quot; : sslMode);</span>
+<span class="nc" id="L236">        SqlLimits.requireRootForVerifyCa(mode, caFile);</span>
+        // An NTLMv2 response seen on the wire can be cracked offline or relayed,
+        // and this client sends no channel binding, so a Windows sign-in only
+        // ever travels inside TLS.
+<span class="nc bnc" id="L240" title="All 6 branches missed.">        if (&quot;disable&quot;.equals(mode) &amp;&amp; user != null &amp;&amp; user.indexOf('\\') &gt;= 0) {</span>
+<span class="nc" id="L241">            throw new IOException(&quot;A Windows sign-in (&quot; + user + &quot;) is never sent without TLS; &quot;</span>
+                    + &quot;connect with sslmode=require&quot;);
+        }
+<span class="nc" id="L244">        String targetHost = host;</span>
+<span class="nc bnc" id="L245" title="All 2 branches missed.">        int targetPort = port &lt;= 0 ? 1433 : port;</span>
+<span class="nc" id="L246">        for (int hop = 0 ; ; hop++) {</span>
+<span class="nc" id="L247">            SqlServer session = open(targetHost, targetPort, database, user, password, mode,</span>
+                    sslMode, strict, caFile, timeoutMillis, socketTimeoutMillis);
+<span class="nc bnc" id="L249" title="All 2 branches missed.">            if (session.routeHost == null) {</span>
+<span class="nc" id="L250">                return session;</span>
+            }
+<span class="nc" id="L252">            session.close();</span>
+<span class="nc bnc" id="L253" title="All 2 branches missed.">            if (hop &gt; 0) {</span>
+<span class="nc" id="L254">                throw new IOException(&quot;The server at &quot; + host + &quot; redirected the login twice&quot;);</span>
+            }
+            // verify-ca checks the chain and not the name, so any host holding a
+            // certificate from that CA would get the password; a route under it
+            // may only move the port.
+<span class="nc bnc" id="L259" title="All 4 branches missed.">            if (&quot;verify-ca&quot;.equals(mode) &amp;&amp; !session.routeHost.equalsIgnoreCase(targetHost)) {</span>
+<span class="nc" id="L260">                throw new IOException(&quot;The server at &quot; + targetHost + &quot; redirected the login to &quot;</span>
+                        + session.routeHost + &quot;, and sslmode=verify-ca does not check host names; &quot;
+                        + &quot;connect with sslmode=verify-full to follow the redirect&quot;);
+            }
+<span class="nc" id="L264">            targetHost = session.routeHost;</span>
+<span class="nc" id="L265">            targetPort = session.routePort;</span>
+        }
+    }
+
+    private static SqlServer open(String host, int port, String database, String user,
+            String password, String mode, String modeAsWritten, boolean strict, String caFile,
+            int timeoutMillis, int socketTimeoutMillis) throws IOException {
+<span class="nc" id="L272">        SqlSocket connection = SqlPlatform.get().connect(host, port, timeoutMillis);</span>
+        try {
+<span class="nc bnc" id="L274" title="All 2 branches missed.">            if (socketTimeoutMillis &gt; 0) {</span>
+<span class="nc" id="L275">                connection.setReadTimeout(socketTimeoutMillis);</span>
+            }
+<span class="nc" id="L277">            SqlServer session = new SqlServer(connection);</span>
+<span class="nc bnc" id="L278" title="All 2 branches missed.">            if (strict) {</span>
+                // TDS 8.0: the server tells a TLS ClientHello from a PRELOGIN
+                // packet by its first byte, so the handshake goes first and the
+                // whole exchange, PRELOGIN included, runs inside it.
+                try {
+<span class="nc" id="L283">                    connection.startTls(host, caFile, true, &quot;tds/8.0&quot;);</span>
+<span class="nc" id="L284">                } catch (IOException err) {</span>
+<span class="nc" id="L285">                    throw new IOException(&quot;TDS 8.0 (sslmode=strict) to &quot; + host + &quot; failed: &quot;</span>
+<span class="nc" id="L286">                            + err.getMessage() + &quot;. The server closes the handshake when it &quot;</span>
+                            + &quot;has no certificate it accepts for strict connections, and SQL &quot;
+                            + &quot;Server 2022 on Linux has none; use sslmode=require there&quot;, err);
+<span class="nc" id="L289">                }</span>
+<span class="nc" id="L290">                session.encrypted = true;</span>
+            }
+<span class="nc" id="L292">            session.negotiate(host, mode, modeAsWritten, caFile);</span>
+<span class="nc bnc" id="L293" title="All 4 branches missed.">            session.login(host, database, user == null ? &quot;&quot; : user,</span>
+                    password == null ? &quot;&quot; : password);
+<span class="nc" id="L295">            return session;</span>
+<span class="nc" id="L296">        } catch (IOException err) {</span>
+<span class="nc" id="L297">            connection.close();</span>
+<span class="nc" id="L298">            throw err;</span>
+        }
+    }
+
+    // ---------------- PRELOGIN and encryption ----------------
+
+    private void negotiate(String host, String mode, String modeAsWritten, String caFile)
+            throws IOException {
+<span class="nc" id="L306">        boolean plaintextByChoice = &quot;disable&quot;.equals(mode);</span>
+        // Five options, each a token, an offset and a length, then the values:
+        // VERSION, ENCRYPTION, INSTOPT, THREADID, MARS.
+<span class="nc" id="L309">        int[] lengths = {6, 1, 1, 4, 1};</span>
+<span class="nc" id="L310">        byte[] request = new byte[26 + 13];</span>
+<span class="nc" id="L311">        int offset = 26;</span>
+<span class="nc" id="L312">        int at = 0;</span>
+<span class="nc bnc" id="L313" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; lengths.length ; iter++) {</span>
+<span class="nc" id="L314">            request[at++] = (byte) iter;</span>
+<span class="nc" id="L315">            request[at++] = (byte) (offset &gt;&gt; 8);</span>
+<span class="nc" id="L316">            request[at++] = (byte) offset;</span>
+<span class="nc" id="L317">            request[at++] = 0;</span>
+<span class="nc" id="L318">            request[at++] = (byte) lengths[iter];</span>
+<span class="nc" id="L319">            offset += lengths[iter];</span>
+        }
+<span class="nc" id="L321">        request[at] = (byte) 0xff;</span>
+<span class="nc bnc" id="L322" title="All 2 branches missed.">        request[26 + 6] = (byte) (plaintextByChoice ? ENCRYPT_NOT_SUPPORTED : ENCRYPT_ON);</span>
+<span class="nc" id="L323">        send(PACKET_PRELOGIN, request, request.length);</span>
+
+<span class="nc" id="L325">        byte[] answer = readWholeMessage(4096);</span>
+<span class="nc bnc" id="L326" title="All 2 branches missed.">        if (encrypted) {</span>
+            // Strict: already inside TLS, and the option is not negotiated.
+<span class="nc" id="L328">            return;</span>
+        }
+<span class="nc" id="L330">        int offered = -1;</span>
+<span class="nc bnc" id="L331" title="All 4 branches missed.">        for (int iter = 0 ; iter + 5 &lt;= answer.length &amp;&amp; (answer[iter] &amp; 0xff) != 0xff ; iter += 5) {</span>
+<span class="nc bnc" id="L332" title="All 2 branches missed.">            if (answer[iter] == 1) {</span>
+<span class="nc" id="L333">                int where = ((answer[iter + 1] &amp; 0xff) &lt;&lt; 8) | (answer[iter + 2] &amp; 0xff);</span>
+<span class="nc bnc" id="L334" title="All 2 branches missed.">                if (where &lt; answer.length) {</span>
+<span class="nc" id="L335">                    offered = answer[where] &amp; 0xff;</span>
+                }
+            }
+        }
+<span class="nc bnc" id="L339" title="All 2 branches missed.">        if (plaintextByChoice) {</span>
+<span class="nc bnc" id="L340" title="All 2 branches missed.">            if (offered == ENCRYPT_REQUIRED) {</span>
+<span class="nc" id="L341">                throw new IOException(&quot;The server at &quot; + host + &quot; requires encryption and &quot;</span>
+                        + &quot;sslmode=&quot; + modeAsWritten + &quot; refuses it&quot;);
+            }
+<span class="nc" id="L344">            return;</span>
+        }
+<span class="nc bnc" id="L346" title="All 4 branches missed.">        if (offered != ENCRYPT_ON &amp;&amp; offered != ENCRYPT_REQUIRED) {</span>
+<span class="nc bnc" id="L347" title="All 2 branches missed.">            if (SqlLimits.demandsTls(mode)) {</span>
+<span class="nc" id="L348">                throw new IOException(&quot;The server at &quot; + host</span>
+                        + &quot; refused TLS and sslmode=&quot; + modeAsWritten);
+            }
+<span class="nc" id="L351">            throw new IOException(&quot;The server at &quot; + host + &quot; offers no TLS, and a SQL &quot;</span>
+                    + &quot;Server login sends the password in a form anyone on the path can &quot;
+                    + &quot;read. Set sslmode=disable to connect in the clear deliberately.&quot;);
+        }
+        try {
+<span class="nc" id="L356">            connection.startTlsTunnelled(host, caFile, SqlLimits.verifiesHost(mode),</span>
+                    PACKET_PRELOGIN);
+<span class="nc" id="L358">            encrypted = true;</span>
+<span class="nc" id="L359">        } catch (IOException err) {</span>
+<span class="nc bnc" id="L360" title="All 2 branches missed.">            if (SqlLimits.demandsTls(mode)) {</span>
+<span class="nc" id="L361">                throw err;</span>
+            }
+<span class="nc" id="L363">            throw new IOException(&quot;TLS to &quot; + host + &quot; could not be verified (&quot;</span>
+<span class="nc" id="L364">                    + err.getMessage() + &quot;). Point sslrootcert at the server's CA, or set &quot;</span>
+                    + &quot;sslmode=disable to connect in the clear deliberately.&quot;, err);
+<span class="nc" id="L366">        }</span>
+<span class="nc" id="L367">    }</span>
+
+    // ---------------- LOGIN7 ----------------
+
+    private void login(String host, String database, String user, String password)
+            throws IOException {
+<span class="nc" id="L373">        int slash = user.indexOf('\\');</span>
+<span class="nc bnc" id="L374" title="All 2 branches missed.">        boolean windows = slash &gt; 0;</span>
+<span class="nc bnc" id="L375" title="All 2 branches missed.">        String domain = windows ? user.substring(0, slash) : &quot;&quot;;</span>
+<span class="nc bnc" id="L376" title="All 2 branches missed.">        String account = windows ? user.substring(slash + 1) : user;</span>
+
+<span class="nc bnc" id="L378" title="All 2 branches missed.">        byte[] secret = Wire.utf16le(windows ? &quot;&quot; : password);</span>
+<span class="nc bnc" id="L379" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; secret.length ; iter++) {</span>
+            // The protocol's own scrambling: swap the nibbles, flip alternate
+            // bits. It hides the password from a glance at a trace and from
+            // nothing else, which is why a login is not sent without TLS.
+<span class="nc" id="L383">            int b = secret[iter] &amp; 0xff;</span>
+<span class="nc" id="L384">            secret[iter] = (byte) ((((b &lt;&lt; 4) &amp; 0xf0) | (b &gt;&gt; 4)) ^ 0xa5);</span>
+        }
+<span class="nc bnc" id="L386" title="All 2 branches missed.">        byte[] negotiate = windows ? Ntlm.negotiate() : new byte[0];</span>
+<span class="nc bnc" id="L387" title="All 2 branches missed.">        byte[][] fields = {</span>
+            new byte[0],                                   // client host name
+<span class="nc" id="L389">            Wire.utf16le(windows ? &quot;&quot; : account),</span>
+            secret,
+<span class="nc" id="L391">            Wire.utf16le(&quot;Codename One&quot;),                  // application</span>
+<span class="nc" id="L392">            Wire.utf16le(host),                            // server</span>
+            new byte[0],                                   // feature extension, unused
+<span class="nc bnc" id="L394" title="All 2 branches missed.">            Wire.utf16le(&quot;cn1&quot;),                           // interface library</span>
+            new byte[0],                                   // language
+<span class="nc" id="L396">            Wire.utf16le(database == null ? &quot;&quot; : database),</span>
+        };
+<span class="nc" id="L398">        ByteArrayOutputStream out = new ByteArrayOutputStream(256);</span>
+<span class="nc" id="L399">        int fixed = 94;</span>
+<span class="nc" id="L400">        int variable = negotiate.length;</span>
+<span class="nc bnc" id="L401" title="All 2 branches missed.">        for (byte[] field : fields) {</span>
+<span class="nc" id="L402">            variable += field.length;</span>
+        }
+<span class="nc" id="L404">        le32(out, fixed + variable);</span>
+<span class="nc" id="L405">        le32(out, 0x74000004);          // TDS 7.4</span>
+<span class="nc" id="L406">        le32(out, 4096);                // packet size asked for</span>
+<span class="nc" id="L407">        le32(out, 1);                   // client program version</span>
+<span class="nc" id="L408">        le32(out, 0);                   // client process</span>
+<span class="nc" id="L409">        le32(out, 0);                   // connection</span>
+<span class="nc" id="L410">        out.write(0xe0);                // warn on the database and language changes</span>
+<span class="nc bnc" id="L411" title="All 2 branches missed.">        out.write(0x03 | (windows ? 0x80 : 0)); // ODBC session defaults; integrated security</span>
+<span class="nc" id="L412">        out.write(0);</span>
+<span class="nc" id="L413">        out.write(0);</span>
+<span class="nc" id="L414">        le32(out, 0);                   // time zone</span>
+<span class="nc" id="L415">        le32(out, 0x0409);              // locale</span>
+<span class="nc" id="L416">        int offset = fixed;</span>
+<span class="nc bnc" id="L417" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; fields.length ; iter++) {</span>
+<span class="nc" id="L418">            le16(out, offset);</span>
+            // The extension slot counts bytes; every other counts characters.
+<span class="nc bnc" id="L420" title="All 2 branches missed.">            le16(out, iter == 5 ? 0 : fields[iter].length / 2);</span>
+<span class="nc" id="L421">            offset += fields[iter].length;</span>
+        }
+<span class="nc bnc" id="L423" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; 6 ; iter++) {</span>
+<span class="nc" id="L424">            out.write(0);               // client id</span>
+        }
+<span class="nc" id="L426">        le16(out, offset);</span>
+<span class="nc" id="L427">        le16(out, negotiate.length);</span>
+<span class="nc" id="L428">        offset += negotiate.length;</span>
+<span class="nc" id="L429">        le16(out, offset);              // attached database file</span>
+<span class="nc" id="L430">        le16(out, 0);</span>
+<span class="nc" id="L431">        le16(out, offset);              // new password</span>
+<span class="nc" id="L432">        le16(out, 0);</span>
+<span class="nc" id="L433">        le32(out, 0);                   // long SSPI length</span>
+<span class="nc bnc" id="L434" title="All 2 branches missed.">        for (byte[] field : fields) {</span>
+<span class="nc" id="L435">            out.write(field, 0, field.length);</span>
+        }
+<span class="nc" id="L437">        out.write(negotiate, 0, negotiate.length);</span>
+<span class="nc" id="L438">        send(PACKET_LOGIN, out.toByteArray(), out.size());</span>
+<span class="nc" id="L439">        readResponse(null);</span>
+<span class="nc bnc" id="L440" title="All 6 branches missed.">        if (failure == null &amp;&amp; windows &amp;&amp; sspi != null) {</span>
+<span class="nc" id="L441">            byte[] answer = Ntlm.authenticate(sspi, domain, account, password,</span>
+<span class="nc" id="L442">                    SqlPlatform.get().randomBytes(8), Ntlm.fileTime(System.currentTimeMillis()));</span>
+<span class="nc" id="L443">            send(PACKET_SSPI, answer, answer.length);</span>
+<span class="nc" id="L444">            readResponse(null);</span>
+        }
+<span class="nc bnc" id="L446" title="All 2 branches missed.">        if (failure != null) {</span>
+<span class="nc" id="L447">            throw failure;</span>
+        }
+<span class="nc bnc" id="L449" title="All 4 branches missed.">        if (!loginAcknowledged &amp;&amp; routeHost == null) {</span>
+<span class="nc" id="L450">            throw new IOException(&quot;The server at &quot; + host + &quot; did not acknowledge the login&quot;);</span>
+        }
+<span class="nc" id="L452">    }</span>
+
+    // ---------------- statements ----------------
+
+    /// Runs a statement that returns no rows and answers with the number of
+    /// rows it affected.
+    @Override
+    public int execute(String sql, Object[] params) throws IOException {
+<span class="nc" id="L460">        return run(sql, params, null);</span>
+    }
+
+    /// Runs a statement and answers with its rows, each a `Map` of column name
+    /// to value in projection order. A statement that produces several result
+    /// sets answers with the first.
+    @Override
+    public List query(String sql, Object[] params) throws IOException {
+<span class="nc" id="L468">        QueryRows rows = new QueryRows(0);</span>
+<span class="nc" id="L469">        run(sql, params, rows);</span>
+<span class="nc" id="L470">        return rows;</span>
+    }
+
+    private int run(String sql, Object[] params, QueryRows rows) throws IOException {
+<span class="nc" id="L474">        checkOpen();</span>
+<span class="nc bnc" id="L475" title="All 2 branches missed.">        int count = params == null ? 0 : params.length;</span>
+<span class="nc bnc" id="L476" title="All 4 branches missed.">        if (count &gt; 0 &amp;&amp; !names(sql, count)) {</span>
+            // sp_executesql takes a parameter the statement never names and says
+            // nothing, where every other engine refuses the surplus value. A
+            // statement that does not name its LAST parameter was given too many.
+<span class="nc bnc" id="L480" title="All 2 branches missed.">            throw new IOException(&quot;The statement does not use @p&quot; + count + &quot; and &quot; + count</span>
+                    + &quot; value&quot; + (count == 1 ? &quot; was&quot; : &quot;s were&quot;) + &quot; supplied: [&quot; + sql + &quot;]&quot;);
+        }
+<span class="nc" id="L483">        boolean[] binary = null;</span>
+<span class="nc bnc" id="L484" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc bnc" id="L485" title="All 2 branches missed.">            if (params[iter] == null) {</span>
+<span class="nc" id="L486">                binary = binaryNulls(sql, count);</span>
+<span class="nc" id="L487">                break;</span>
+            }
+        }
+        int affected;
+        // An INSERT asks for the key it generated in the same batch, because
+        // SCOPE_IDENTITY() answers for the batch it is asked in and nothing asked
+        // afterwards can see into this one.
+<span class="nc bnc" id="L494" title="All 4 branches missed.">        boolean insert = rows == null &amp;&amp; startsWithInsert(sql);</span>
+<span class="nc" id="L495">        String sent = sql;</span>
+<span class="nc bnc" id="L496" title="All 2 branches missed.">        if (rows == null) {</span>
+            // The key belongs to the statement that generated it. Kept across
+            // statements, a MERGE or an UPDATE would answer with the key of an
+            // INSERT before it.
+<span class="nc" id="L500">            lastIdentity = 0;</span>
+        }
+<span class="nc bnc" id="L502" title="All 2 branches missed.">        if (insert) {</span>
+<span class="nc" id="L503">            sent = sql + &quot;\n; SELECT SCOPE_IDENTITY()&quot;;</span>
+        }
+<span class="nc" id="L505">        readingIdentity = insert;</span>
+        try {
+<span class="nc bnc" id="L507" title="All 2 branches missed.">            if (count == 0) {</span>
+<span class="nc" id="L508">                ByteArrayOutputStream out = new ByteArrayOutputStream(64 + sent.length() * 2);</span>
+<span class="nc" id="L509">                headers(out);</span>
+<span class="nc" id="L510">                byte[] text = Wire.utf16le(sent);</span>
+<span class="nc" id="L511">                out.write(text, 0, text.length);</span>
+<span class="nc" id="L512">                send(PACKET_BATCH, out.toByteArray(), out.size());</span>
+<span class="nc" id="L513">            } else {</span>
+<span class="nc" id="L514">                sendRpc(sent, params, binary);</span>
+            }
+<span class="nc" id="L516">            affected = readResponse(rows);</span>
+<span class="nc" id="L517">        } catch (IOException err) {</span>
+            // Half a request sent or half an answer read: nothing that follows
+            // on this connection can be trusted to be the answer to its question.
+<span class="nc" id="L520">            close();</span>
+<span class="nc" id="L521">            throw err;</span>
+<span class="nc" id="L522">        }</span>
+<span class="nc bnc" id="L523" title="All 2 branches missed.">        if (failure != null) {</span>
+<span class="nc" id="L524">            IOException err = failure;</span>
+<span class="nc" id="L525">            failure = null;</span>
+<span class="nc bnc" id="L526" title="All 2 branches missed.">            if (fatal) {</span>
+<span class="nc" id="L527">                close();</span>
+            }
+<span class="nc" id="L529">            throw decorate(err, sql);</span>
+        }
+<span class="nc" id="L531">        return affected;</span>
+    }
+
+    /// Whether `sql` names the parameter `@p&lt;number&gt;`, as a whole name.
+    private static boolean names(String sql, int number) {
+<span class="nc" id="L536">        String name = &quot;@p&quot; + number;</span>
+<span class="nc" id="L537">        int from = 0;</span>
+        while (true) {
+<span class="nc" id="L539">            int at = sql.indexOf(name, from);</span>
+<span class="nc bnc" id="L540" title="All 2 branches missed.">            if (at &lt; 0) {</span>
+<span class="nc" id="L541">                at = sql.indexOf(&quot;@P&quot; + number, from);</span>
+<span class="nc bnc" id="L542" title="All 2 branches missed.">                if (at &lt; 0) {</span>
+<span class="nc" id="L543">                    return false;</span>
+                }
+            }
+<span class="nc" id="L546">            int end = at + name.length();</span>
+<span class="nc bnc" id="L547" title="All 6 branches missed.">            if (end &gt;= sql.length() || sql.charAt(end) &lt; '0' || sql.charAt(end) &gt; '9') {</span>
+<span class="nc" id="L548">                return true;</span>
+            }
+<span class="nc" id="L550">            from = end;</span>
+<span class="nc" id="L551">        }</span>
+    }
+
+    private static boolean startsWithInsert(String sql) {
+<span class="nc" id="L555">        int at = 0;</span>
+<span class="nc bnc" id="L556" title="All 4 branches missed.">        while (at &lt; sql.length() &amp;&amp; sql.charAt(at) &lt;= ' ') {</span>
+<span class="nc" id="L557">            at++;</span>
+        }
+<span class="nc" id="L559">        return sql.regionMatches(true, at, &quot;INSERT&quot;, 0, 6);</span>
+    }
+
+    /// The key the last INSERT on this session generated, or 0 when it generated
+    /// none.
+    @Override
+    public long lastInsertId() {
+<span class="nc" id="L566">        return lastIdentity;</span>
+    }
+
+    private static IOException decorate(IOException err, String sql) {
+<span class="nc" id="L570">        String text = err.getMessage() + &quot; [&quot; + sql + &quot;]&quot;;</span>
+<span class="nc" id="L571">        return SqlPlatform.get().withMessage(err, text);</span>
+    }
+
+    /// An `sp_executesql` call: the statement, the declaration of its
+    /// parameters, then each value under the type that was declared for it.
+    private void sendRpc(String sql, Object[] params, boolean[] binaryNulls)
+            throws IOException {
+<span class="nc" id="L578">        ByteArrayOutputStream out = new ByteArrayOutputStream(256 + sql.length() * 2);</span>
+<span class="nc" id="L579">        headers(out);</span>
+<span class="nc" id="L580">        le16(out, 0xffff);      // a well-known procedure, by number</span>
+<span class="nc" id="L581">        le16(out, 10);          // sp_executesql</span>
+<span class="nc" id="L582">        le16(out, 0);</span>
+<span class="nc" id="L583">        StringBuilder declared = new StringBuilder(params.length * 20);</span>
+<span class="nc bnc" id="L584" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; params.length ; iter++) {</span>
+<span class="nc bnc" id="L585" title="All 2 branches missed.">            if (iter &gt; 0) {</span>
+<span class="nc" id="L586">                declared.append(',');</span>
+            }
+<span class="nc" id="L588">            declared.append(&quot;@p&quot;).append(iter + 1).append(' ');</span>
+<span class="nc bnc" id="L589" title="All 6 branches missed.">            declared.append(typeName(params[iter],</span>
+                    binaryNulls != null &amp;&amp; iter &lt; binaryNulls.length &amp;&amp; binaryNulls[iter]));
+        }
+<span class="nc" id="L592">        out.write(0);</span>
+<span class="nc" id="L593">        out.write(0);</span>
+<span class="nc" id="L594">        writeText(out, sql);</span>
+<span class="nc" id="L595">        out.write(0);</span>
+<span class="nc" id="L596">        out.write(0);</span>
+<span class="nc" id="L597">        writeText(out, declared.toString());</span>
+<span class="nc bnc" id="L598" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; params.length ; iter++) {</span>
+<span class="nc" id="L599">            out.write(0);       // unnamed: bound by position</span>
+<span class="nc" id="L600">            out.write(0);       // an input</span>
+<span class="nc bnc" id="L601" title="All 6 branches missed.">            writeValue(out, params[iter],</span>
+                    binaryNulls != null &amp;&amp; iter &lt; binaryNulls.length &amp;&amp; binaryNulls[iter]);
+        }
+<span class="nc" id="L604">        send(PACKET_RPC, out.toByteArray(), out.size());</span>
+<span class="nc" id="L605">    }</span>
+
+    private static String typeName(Object value, boolean binaryNull) {
+<span class="nc bnc" id="L608" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc bnc" id="L609" title="All 2 branches missed.">            return binaryNull ? &quot;varbinary(8000)&quot; : &quot;nvarchar(4000)&quot;;</span>
+        }
+<span class="nc bnc" id="L611" title="All 2 branches missed.">        if (value instanceof Long) {</span>
+<span class="nc" id="L612">            return &quot;bigint&quot;;</span>
+        }
+<span class="nc bnc" id="L614" title="All 6 branches missed.">        if (value instanceof Integer || value instanceof Short || value instanceof Byte) {</span>
+<span class="nc" id="L615">            return &quot;int&quot;;</span>
+        }
+<span class="nc bnc" id="L617" title="All 2 branches missed.">        if (value instanceof Boolean) {</span>
+<span class="nc" id="L618">            return &quot;bit&quot;;</span>
+        }
+<span class="nc bnc" id="L620" title="All 4 branches missed.">        if (value instanceof Double || value instanceof Float) {</span>
+<span class="nc" id="L621">            return &quot;float&quot;;</span>
+        }
+<span class="nc bnc" id="L623" title="All 2 branches missed.">        if (value instanceof byte[]) {</span>
+<span class="nc bnc" id="L624" title="All 2 branches missed.">            return ((byte[]) value).length &gt; SHORT_VALUE ? &quot;varbinary(max)&quot; : &quot;varbinary(8000)&quot;;</span>
+        }
+<span class="nc bnc" id="L626" title="All 2 branches missed.">        return value.toString().length() * 2 &gt; SHORT_VALUE ? &quot;nvarchar(max)&quot; : &quot;nvarchar(4000)&quot;;</span>
+    }
+
+    private static void writeValue(ByteArrayOutputStream out, Object value, boolean binaryNull) {
+<span class="nc bnc" id="L630" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc bnc" id="L631" title="All 2 branches missed.">            if (binaryNull) {</span>
+<span class="nc" id="L632">                out.write(TYPE_VARBINARY);</span>
+<span class="nc" id="L633">                le16(out, SHORT_VALUE);</span>
+            } else {
+<span class="nc" id="L635">                out.write(TYPE_NVARCHAR);</span>
+<span class="nc" id="L636">                le16(out, SHORT_VALUE);</span>
+<span class="nc" id="L637">                collation(out);</span>
+            }
+<span class="nc" id="L639">            le16(out, 0xffff);</span>
+<span class="nc bnc" id="L640" title="All 2 branches missed.">        } else if (value instanceof Long) {</span>
+<span class="nc" id="L641">            out.write(TYPE_INTN);</span>
+<span class="nc" id="L642">            out.write(8);</span>
+<span class="nc" id="L643">            out.write(8);</span>
+<span class="nc" id="L644">            le64(out, ((Long) value).longValue());</span>
+<span class="nc bnc" id="L645" title="All 6 branches missed.">        } else if (value instanceof Integer || value instanceof Short || value instanceof Byte) {</span>
+<span class="nc" id="L646">            out.write(TYPE_INTN);</span>
+<span class="nc" id="L647">            out.write(4);</span>
+<span class="nc" id="L648">            out.write(4);</span>
+<span class="nc" id="L649">            le32(out, ((Number) value).intValue());</span>
+<span class="nc bnc" id="L650" title="All 2 branches missed.">        } else if (value instanceof Boolean) {</span>
+<span class="nc" id="L651">            out.write(TYPE_BITN);</span>
+<span class="nc" id="L652">            out.write(1);</span>
+<span class="nc" id="L653">            out.write(1);</span>
+<span class="nc bnc" id="L654" title="All 2 branches missed.">            out.write(((Boolean) value).booleanValue() ? 1 : 0);</span>
+<span class="nc bnc" id="L655" title="All 4 branches missed.">        } else if (value instanceof Double || value instanceof Float) {</span>
+<span class="nc" id="L656">            out.write(TYPE_FLOATN);</span>
+<span class="nc" id="L657">            out.write(8);</span>
+<span class="nc" id="L658">            out.write(8);</span>
+<span class="nc" id="L659">            le64(out, Double.doubleToLongBits(((Number) value).doubleValue()));</span>
+<span class="nc bnc" id="L660" title="All 2 branches missed.">        } else if (value instanceof byte[]) {</span>
+<span class="nc" id="L661">            byte[] data = (byte[]) value;</span>
+<span class="nc" id="L662">            out.write(TYPE_VARBINARY);</span>
+<span class="nc" id="L663">            writeBytes(out, data);</span>
+<span class="nc" id="L664">        } else {</span>
+<span class="nc" id="L665">            writeText(out, value.toString());</span>
+        }
+<span class="nc" id="L667">    }</span>
+
+    private static void writeText(ByteArrayOutputStream out, String text) {
+<span class="nc" id="L670">        byte[] data = Wire.utf16le(text);</span>
+<span class="nc" id="L671">        out.write(TYPE_NVARCHAR);</span>
+<span class="nc bnc" id="L672" title="All 2 branches missed.">        if (data.length &gt; SHORT_VALUE) {</span>
+<span class="nc" id="L673">            le16(out, 0xffff);</span>
+<span class="nc" id="L674">            collation(out);</span>
+<span class="nc" id="L675">            writeChunked(out, data);</span>
+        } else {
+<span class="nc" id="L677">            le16(out, SHORT_VALUE);</span>
+<span class="nc" id="L678">            collation(out);</span>
+<span class="nc" id="L679">            le16(out, data.length);</span>
+<span class="nc" id="L680">            out.write(data, 0, data.length);</span>
+        }
+<span class="nc" id="L682">    }</span>
+
+    private static void writeBytes(ByteArrayOutputStream out, byte[] data) {
+<span class="nc bnc" id="L685" title="All 2 branches missed.">        if (data.length &gt; SHORT_VALUE) {</span>
+<span class="nc" id="L686">            le16(out, 0xffff);</span>
+<span class="nc" id="L687">            writeChunked(out, data);</span>
+        } else {
+<span class="nc" id="L689">            le16(out, SHORT_VALUE);</span>
+<span class="nc" id="L690">            le16(out, data.length);</span>
+<span class="nc" id="L691">            out.write(data, 0, data.length);</span>
+        }
+<span class="nc" id="L693">    }</span>
+
+    /// A (MAX) value: its whole length, one chunk holding all of it, and the
+    /// empty chunk that ends it.
+    private static void writeChunked(ByteArrayOutputStream out, byte[] data) {
+<span class="nc" id="L698">        le64(out, data.length);</span>
+<span class="nc" id="L699">        le32(out, data.length);</span>
+<span class="nc" id="L700">        out.write(data, 0, data.length);</span>
+<span class="nc" id="L701">        le32(out, 0);</span>
+<span class="nc" id="L702">    }</span>
+
+    /// The server's default collation: a parameter's own does not matter, it
+    /// takes the collation of what it is compared with.
+    private static void collation(ByteArrayOutputStream out) {
+<span class="nc bnc" id="L707" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; 5 ; iter++) {</span>
+<span class="nc" id="L708">            out.write(0);</span>
+        }
+<span class="nc" id="L710">    }</span>
+
+    /// The headers every request opens with: one, naming the transaction the
+    /// request belongs to.
+    private void headers(ByteArrayOutputStream out) {
+<span class="nc" id="L715">        le32(out, 22);</span>
+<span class="nc" id="L716">        le32(out, 18);</span>
+<span class="nc" id="L717">        le16(out, 2);</span>
+<span class="nc" id="L718">        le64(out, transaction);</span>
+<span class="nc" id="L719">        le32(out, 1);</span>
+<span class="nc" id="L720">    }</span>
+
+    /// Which of a statement's parameters are binary columns, for the ones that
+    /// are null.
+    ///
+    /// A null has to be sent under SOME type, and SQL Server converts a
+    /// character null to every type implicitly except the binary ones, where it
+    /// refuses the statement. So a statement with a null in it is described
+    /// once, by the server, and the answer kept for the session: one extra
+    /// round trip the first time a statement meets a null, none after.
+    private boolean[] binaryNulls(String sql, int count) throws IOException {
+<span class="nc" id="L731">        Object known = describedNulls.get(sql);</span>
+<span class="nc bnc" id="L732" title="All 2 branches missed.">        if (known != null) {</span>
+<span class="nc" id="L733">            return (boolean[]) known;</span>
+        }
+<span class="nc" id="L735">        boolean[] binary = new boolean[count];</span>
+<span class="nc" id="L736">        QueryRows rows = new QueryRows(0);</span>
+        try {
+<span class="nc" id="L738">            sendRpc(&quot;EXEC sp_describe_undeclared_parameters @tsql = @p1&quot;, new Object[] {sql}, null);</span>
+<span class="nc" id="L739">            readResponse(rows);</span>
+<span class="nc" id="L740">        } catch (IOException err) {</span>
+<span class="nc" id="L741">            close();</span>
+<span class="nc" id="L742">            throw err;</span>
+<span class="nc" id="L743">        }</span>
+<span class="nc bnc" id="L744" title="All 2 branches missed.">        if (failure != null) {</span>
+            // A statement the server cannot describe -- one that names a
+            // temporary table, say -- is sent with character nulls, which is
+            // right for every column but a binary one.
+<span class="nc" id="L748">            boolean dead = fatal;</span>
+<span class="nc" id="L749">            IOException err = failure;</span>
+<span class="nc" id="L750">            failure = null;</span>
+<span class="nc bnc" id="L751" title="All 2 branches missed.">            if (dead) {</span>
+<span class="nc" id="L752">                close();</span>
+<span class="nc" id="L753">                throw err;</span>
+            }
+<span class="nc" id="L755">        } else {</span>
+<span class="nc bnc" id="L756" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; rows.size() ; iter++) {</span>
+<span class="nc" id="L757">                Map row = (Map) rows.get(iter);</span>
+<span class="nc" id="L758">                Object ordinal = row.get(&quot;parameter_ordinal&quot;);</span>
+<span class="nc" id="L759">                Object type = row.get(&quot;suggested_system_type_id&quot;);</span>
+<span class="nc bnc" id="L760" title="All 4 branches missed.">                if (ordinal instanceof Long &amp;&amp; type instanceof Long) {</span>
+<span class="nc" id="L761">                    int index = (int) ((Long) ordinal).longValue() - 1;</span>
+<span class="nc" id="L762">                    long id = ((Long) type).longValue();</span>
+                    // image, varbinary, binary, timestamp
+<span class="nc bnc" id="L764" title="All 12 branches missed.">                    if (index &gt;= 0 &amp;&amp; index &lt; count</span>
+                            &amp;&amp; (id == 34 || id == 165 || id == 173 || id == 189)) {
+<span class="nc" id="L766">                        binary[index] = true;</span>
+                    }
+                }
+            }
+        }
+<span class="nc bnc" id="L771" title="All 2 branches missed.">        if (describedNulls.size() &gt;= DESCRIBED_STATEMENTS) {</span>
+<span class="nc" id="L772">            describedNulls.clear();</span>
+        }
+<span class="nc" id="L774">        describedNulls.put(sql, binary);</span>
+<span class="nc" id="L775">        return binary;</span>
+    }
+
+    // ---------------- transactions ----------------
+
+    /// Opens a transaction.
+    @Override
+    public void begin() throws IOException {
+<span class="nc" id="L783">        run(&quot;BEGIN TRANSACTION&quot;, null, null);</span>
+<span class="nc" id="L784">    }</span>
+
+    /// Opens a transaction. SQL Server has no read-only transaction, so this is
+    /// [#begin].
+    @Override
+    public void beginReadOnly() throws IOException {
+<span class="nc" id="L790">        begin();</span>
+<span class="nc" id="L791">    }</span>
+
+    /// Opens a transaction at an isolation level. The level is a session
+    /// setting on SQL Server, so it is put back to READ COMMITTED when the
+    /// transaction ends.
+    @Override
+    public void begin(boolean readOnly, TransactionIsolation isolation) throws IOException {
+<span class="nc bnc" id="L798" title="All 2 branches missed.">        if (isolation == TransactionIsolation.DEFAULT) {</span>
+<span class="nc" id="L799">            begin();</span>
+<span class="nc" id="L800">            return;</span>
+        }
+<span class="nc" id="L802">        isolationChanged = true;</span>
+<span class="nc" id="L803">        run(&quot;SET TRANSACTION ISOLATION LEVEL &quot; + isolation.name().replace('_', ' ')</span>
+                + &quot;; BEGIN TRANSACTION&quot;, null, null);
+<span class="nc" id="L805">    }</span>
+
+    /// Commits the open transaction.
+    @Override
+    public void commit() throws IOException {
+        try {
+<span class="nc" id="L811">            run(&quot;COMMIT TRANSACTION&quot;, null, null);</span>
+        } finally {
+<span class="nc" id="L813">            restoreIsolation();</span>
+        }
+<span class="nc" id="L815">    }</span>
+
+    /// Rolls the open transaction back. A transaction the server already ended,
+    /// as it does for the victim of a deadlock, is not an error here.
+    @Override
+    public void rollback() throws IOException {
+        try {
+<span class="nc" id="L822">            run(&quot;IF @@TRANCOUNT &gt; 0 ROLLBACK TRANSACTION&quot;, null, null);</span>
+        } finally {
+<span class="nc" id="L824">            restoreIsolation();</span>
+        }
+<span class="nc" id="L826">    }</span>
+
+    private void restoreIsolation() {
+<span class="nc bnc" id="L829" title="All 4 branches missed.">        if (isolationChanged &amp;&amp; !closed) {</span>
+<span class="nc" id="L830">            isolationChanged = false;</span>
+            try {
+<span class="nc" id="L832">                run(&quot;SET TRANSACTION ISOLATION LEVEL READ COMMITTED&quot;, null, null);</span>
+<span class="nc" id="L833">            } catch (IOException err) {</span>
+                // A session that cannot be put back is not handed out again.
+<span class="nc" id="L835">                close();</span>
+<span class="nc" id="L836">            }</span>
+        }
+<span class="nc" id="L838">    }</span>
+
+    /// Savepoints, under the verbs the other engines use. SQL Server spells them
+    /// SAVE TRANSACTION and ROLLBACK TRANSACTION, and has nothing to release: a
+    /// savepoint lasts until its transaction ends.
+    @Override
+    public void savepoint(String verb, String name) throws IOException {
+<span class="nc" id="L845">        String checked = Dialect.checkIdentifier(name);</span>
+<span class="nc bnc" id="L846" title="All 2 branches missed.">        if (checked.length() &gt; 32) {</span>
+<span class="nc" id="L847">            throw new IOException(&quot;A SQL Server savepoint name is at most 32 characters: &quot;</span>
+                    + name);
+        }
+<span class="nc bnc" id="L850" title="All 2 branches missed.">        if (&quot;SAVEPOINT&quot;.equals(verb)) {</span>
+<span class="nc" id="L851">            run(&quot;SAVE TRANSACTION &quot; + checked, null, null);</span>
+<span class="nc bnc" id="L852" title="All 2 branches missed.">        } else if (&quot;ROLLBACK TO SAVEPOINT&quot;.equals(verb)) {</span>
+<span class="nc" id="L853">            run(&quot;ROLLBACK TRANSACTION &quot; + checked, null, null);</span>
+<span class="nc bnc" id="L854" title="All 2 branches missed.">        } else if (!&quot;RELEASE SAVEPOINT&quot;.equals(verb)) {</span>
+<span class="nc" id="L855">            throw new IOException(&quot;Not a savepoint statement: &quot; + verb);</span>
+        }
+<span class="nc" id="L857">    }</span>
+
+    /// Closes the connection. An open transaction is rolled back by the server.
+    @Override
+    public void close() {
+<span class="nc bnc" id="L862" title="All 2 branches missed.">        if (closed) {</span>
+<span class="nc" id="L863">            return;</span>
+        }
+<span class="nc" id="L865">        closed = true;</span>
+<span class="nc" id="L866">        connection.close();</span>
+<span class="nc" id="L867">    }</span>
+
+    @Override
+    public boolean isClosed() {
+<span class="nc" id="L871">        return closed;</span>
+    }
+
+    private void checkOpen() throws IOException {
+<span class="nc bnc" id="L875" title="All 2 branches missed.">        if (closed) {</span>
+<span class="nc" id="L876">            throw new IOException(&quot;The SQL Server connection is closed&quot;);</span>
+        }
+<span class="nc" id="L878">    }</span>
+
+    // ---------------- packets ----------------
+
+    /// Sends one message, as however many packets it takes, in a single write.
+    private void send(int type, byte[] data, int length) throws IOException {
+<span class="nc" id="L884">        int payload = packetSize - 8;</span>
+<span class="nc bnc" id="L885" title="All 2 branches missed.">        int packets = length == 0 ? 1 : (length + payload - 1) / payload;</span>
+<span class="nc" id="L886">        byte[] framed = new byte[length + packets * 8];</span>
+<span class="nc" id="L887">        int at = 0;</span>
+<span class="nc" id="L888">        int out = 0;</span>
+<span class="nc bnc" id="L889" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; packets ; iter++) {</span>
+<span class="nc bnc" id="L890" title="All 2 branches missed.">            int chunk = length - at &lt; payload ? length - at : payload;</span>
+<span class="nc" id="L891">            framed[out] = (byte) type;</span>
+<span class="nc bnc" id="L892" title="All 2 branches missed.">            framed[out + 1] = (byte) (iter == packets - 1 ? 1 : 0);</span>
+<span class="nc" id="L893">            framed[out + 2] = (byte) ((chunk + 8) &gt;&gt; 8);</span>
+<span class="nc" id="L894">            framed[out + 3] = (byte) (chunk + 8);</span>
+<span class="nc" id="L895">            framed[out + 6] = (byte) (iter + 1);</span>
+<span class="nc" id="L896">            System.arraycopy(data, at, framed, out + 8, chunk);</span>
+<span class="nc" id="L897">            at += chunk;</span>
+<span class="nc" id="L898">            out += chunk + 8;</span>
+        }
+<span class="nc bnc" id="L900" title="All 4 branches missed.">        if (encrypted &amp;&amp; packets &gt; 1) {</span>
+            // ONE PACKET TO A TLS RECORD. SQL Server decrypts into a buffer the
+            // size of a packet, and drops the connection, saying nothing, on a
+            // record that holds more than one: so each packet is a write of its
+            // own, which is a record of its own on both runtimes.
+<span class="nc bnc" id="L905" title="All 2 branches missed.">            for (int from = 0 ; from &lt; framed.length ; from += packetSize) {</span>
+<span class="nc bnc" id="L906" title="All 2 branches missed.">                connection.write(framed, from, framed.length - from &lt; packetSize</span>
+                        ? framed.length - from : packetSize);
+            }
+        } else {
+<span class="nc" id="L910">            connection.write(framed, 0, framed.length);</span>
+        }
+<span class="nc" id="L912">        packetLeft = 0;</span>
+<span class="nc" id="L913">        lastPacket = false;</span>
+<span class="nc" id="L914">    }</span>
+
+    private void nextPacket() throws IOException {
+<span class="nc bnc" id="L917" title="All 2 branches missed.">        if (lastPacket) {</span>
+<span class="nc" id="L918">            throw new IOException(&quot;The SQL Server response ended inside a value&quot;);</span>
+        }
+<span class="nc" id="L920">        byte[] header = wire.readFully(8);</span>
+<span class="nc" id="L921">        int total = ((header[2] &amp; 0xff) &lt;&lt; 8) | (header[3] &amp; 0xff);</span>
+<span class="nc bnc" id="L922" title="All 2 branches missed.">        if (total &lt; 8) {</span>
+<span class="nc" id="L923">            throw new IOException(&quot;A malformed packet arrived from SQL Server&quot;);</span>
+        }
+<span class="nc" id="L925">        packetLeft = total - 8;</span>
+<span class="nc bnc" id="L926" title="All 2 branches missed.">        lastPacket = (header[1] &amp; 1) != 0;</span>
+<span class="nc" id="L927">    }</span>
+
+    /// Whether the response has anything left, moving to its next packet when
+    /// the current one is used up.
+    private boolean more() throws IOException {
+<span class="nc bnc" id="L932" title="All 2 branches missed.">        while (packetLeft == 0) {</span>
+<span class="nc bnc" id="L933" title="All 2 branches missed.">            if (lastPacket) {</span>
+<span class="nc" id="L934">                return false;</span>
+            }
+<span class="nc" id="L936">            nextPacket();</span>
+        }
+<span class="nc" id="L938">        return true;</span>
+    }
+
+    private byte[] readWholeMessage(int limit) throws IOException {
+<span class="nc" id="L942">        ByteArrayOutputStream out = new ByteArrayOutputStream(64);</span>
+<span class="nc bnc" id="L943" title="All 2 branches missed.">        while (more()) {</span>
+<span class="nc bnc" id="L944" title="All 2 branches missed.">            if (out.size() + packetLeft &gt; limit) {</span>
+<span class="nc" id="L945">                throw new IOException(&quot;The server's answer to the first packet is too long&quot;);</span>
+            }
+<span class="nc" id="L947">            byte[] part = wire.readFully(packetLeft);</span>
+<span class="nc" id="L948">            packetLeft = 0;</span>
+<span class="nc" id="L949">            out.write(part, 0, part.length);</span>
+<span class="nc" id="L950">        }</span>
+<span class="nc" id="L951">        return out.toByteArray();</span>
+    }
+
+    private int u8() throws IOException {
+<span class="nc bnc" id="L955" title="All 4 branches missed.">        if (packetLeft == 0 &amp;&amp; !more()) {</span>
+<span class="nc" id="L956">            throw new IOException(&quot;The SQL Server response ended inside a value&quot;);</span>
+        }
+<span class="nc" id="L958">        packetLeft--;</span>
+<span class="nc" id="L959">        int value = wire.read();</span>
+<span class="nc bnc" id="L960" title="All 2 branches missed.">        if (value &lt; 0) {</span>
+<span class="nc" id="L961">            throw new IOException(&quot;The connection closed inside a SQL Server response&quot;);</span>
+        }
+<span class="nc" id="L963">        return value;</span>
+    }
+
+    private int u16() throws IOException {
+<span class="nc" id="L967">        int low = u8();</span>
+<span class="nc" id="L968">        return low | (u8() &lt;&lt; 8);</span>
+    }
+
+    private int i32() throws IOException {
+<span class="nc" id="L972">        int low = u16();</span>
+<span class="nc" id="L973">        return low | (u16() &lt;&lt; 16);</span>
+    }
+
+    private long i64() throws IOException {
+<span class="nc" id="L977">        long low = i32() &amp; 0xffffffffL;</span>
+<span class="nc" id="L978">        return low | ((long) i32() &lt;&lt; 32);</span>
+    }
+
+    private byte[] bytes(long length) throws IOException {
+<span class="nc bnc" id="L982" title="All 4 branches missed.">        if (length &lt; 0 || length &gt; SqlLimits.maxMessageBytes()) {</span>
+<span class="nc" id="L983">            throw new IOException(&quot;A SQL Server value of &quot; + length + &quot; bytes is over the &quot;</span>
+                    + &quot;limit (CN1_DB_MAX_MESSAGE_MB)&quot;);
+        }
+<span class="nc" id="L986">        byte[] out = new byte[(int) length];</span>
+<span class="nc" id="L987">        int at = 0;</span>
+<span class="nc bnc" id="L988" title="All 2 branches missed.">        while (at &lt; out.length) {</span>
+<span class="nc bnc" id="L989" title="All 4 branches missed.">            if (packetLeft == 0 &amp;&amp; !more()) {</span>
+<span class="nc" id="L990">                throw new IOException(&quot;The SQL Server response ended inside a value&quot;);</span>
+            }
+<span class="nc bnc" id="L992" title="All 2 branches missed.">            int chunk = out.length - at &lt; packetLeft ? out.length - at : packetLeft;</span>
+<span class="nc" id="L993">            wire.readFully(out, at, chunk);</span>
+<span class="nc" id="L994">            packetLeft -= chunk;</span>
+<span class="nc" id="L995">            at += chunk;</span>
+<span class="nc" id="L996">        }</span>
+<span class="nc" id="L997">        return out;</span>
+    }
+
+    /// A string under a one-byte character count.
+    private String shortName() throws IOException {
+<span class="nc" id="L1002">        byte[] data = bytes(u8() * 2);</span>
+<span class="nc" id="L1003">        return Wire.fromUtf16le(data, 0, data.length);</span>
+    }
+
+    /// A string under a two-byte character count.
+    private String longName() throws IOException {
+<span class="nc" id="L1008">        byte[] data = bytes(u16() * 2);</span>
+<span class="nc" id="L1009">        return Wire.fromUtf16le(data, 0, data.length);</span>
+    }
+
+    // ---------------- the token stream ----------------
+
+    private static final class Column {
+        String name;
+        int type;
+        int length;
+        int scale;
+        boolean utf8;
+        boolean chunked;
+    }
+
+    /// Reads one response to its end and answers with the rows it affected.
+    /// Rows of the first result set go to `rows` when it is not null. An error
+    /// the server reported is left in `failure`, to be thrown once the whole
+    /// response has been read and the connection is back in step.
+    /// [#readTokens(QueryRows)], with a server length that disagrees with the
+    /// data -- an index past a value, a negative size -- reported as the
+    /// malformed reply it is, so the caller closes the connection rather than
+    /// handing back a stream that is out of step.
+    private int readResponse(QueryRows rows) throws IOException {
+        try {
+<span class="nc" id="L1033">            return readTokens(rows);</span>
+<span class="nc" id="L1034">        } catch (IndexOutOfBoundsException err) {</span>
+<span class="nc" id="L1035">            throw (IOException) new IOException(&quot;Malformed reply from SQL Server&quot;).initCause(err);</span>
+<span class="nc" id="L1036">        } catch (NegativeArraySizeException err) {</span>
+<span class="nc" id="L1037">            throw (IOException) new IOException(&quot;Malformed reply from SQL Server&quot;).initCause(err);</span>
+        }
+    }
+
+    private int readTokens(QueryRows rows) throws IOException {
+<span class="nc" id="L1042">        long affected = 0;</span>
+<span class="nc" id="L1043">        Column[] columns = null;</span>
+<span class="nc" id="L1044">        int resultSets = 0;</span>
+<span class="nc" id="L1045">        failure = null;</span>
+<span class="nc" id="L1046">        fatal = false;</span>
+<span class="nc" id="L1047">        sspi = null;</span>
+<span class="nc bnc" id="L1048" title="All 2 branches missed.">        while (more()) {</span>
+<span class="nc" id="L1049">            int token = u8();</span>
+<span class="nc bnc" id="L1050" title="All 13 branches missed.">            switch (token) {</span>
+                case TOKEN_COLMETADATA: {
+<span class="nc" id="L1052">                    columns = readColumns();</span>
+<span class="nc" id="L1053">                    resultSets++;</span>
+<span class="nc bnc" id="L1054" title="All 2 branches missed.">                    if (readingIdentity) {</span>
+                        // SCOPE_IDENTITY() is the batch's LAST result set; a value
+                        // from an earlier one (an OUTPUT clause) is not the identity.
+<span class="nc" id="L1057">                        lastIdentity = 0;</span>
+                    }
+<span class="nc bnc" id="L1059" title="All 4 branches missed.">                    if (rows != null &amp;&amp; resultSets == 1) {</span>
+<span class="nc" id="L1060">                        String[] kinds = new String[columns.length];</span>
+<span class="nc bnc" id="L1061" title="All 2 branches missed.">                        for (int iter = 0 ; iter &lt; columns.length ; iter++) {</span>
+<span class="nc" id="L1062">                            kinds[iter] = kind(columns[iter].type);</span>
+                        }
+<span class="nc" id="L1064">                        rows.setColumnCount(columns.length);</span>
+<span class="nc" id="L1065">                        rows.setColumnTypes(kinds);</span>
+<span class="nc" id="L1066">                        String[] labels = new String[columns.length];</span>
+<span class="nc bnc" id="L1067" title="All 2 branches missed.">                        for (int iter = 0 ; iter &lt; columns.length ; iter++) {</span>
+<span class="nc" id="L1068">                            labels[iter] = columns[iter].name;</span>
+                        }
+<span class="nc" id="L1070">                        rows.setColumnNames(labels);</span>
+<span class="nc" id="L1071">                    }</span>
+                    break;
+                }
+                case TOKEN_ROW:
+                case TOKEN_NBCROW: {
+<span class="nc bnc" id="L1076" title="All 2 branches missed.">                    if (columns == null) {</span>
+<span class="nc" id="L1077">                        throw new IOException(&quot;SQL Server sent a row before its columns&quot;);</span>
+                    }
+<span class="nc bnc" id="L1079" title="All 2 branches missed.">                    byte[] nulls = token == TOKEN_NBCROW ? bytes((columns.length + 7) / 8) : null;</span>
+<span class="nc bnc" id="L1080" title="All 4 branches missed.">                    Map row = rows != null &amp;&amp; resultSets == 1 ? new LinkedHashMap() : null;</span>
+<span class="nc bnc" id="L1081" title="All 2 branches missed.">                    for (int iter = 0 ; iter &lt; columns.length ; iter++) {</span>
+<span class="nc bnc" id="L1082" title="All 4 branches missed.">                        Object value = nulls != null &amp;&amp; (nulls[iter / 8] &amp; (1 &lt;&lt; (iter % 8))) != 0</span>
+<span class="nc" id="L1083">                                ? null : readValue(columns[iter]);</span>
+<span class="nc bnc" id="L1084" title="All 6 branches missed.">                        if (readingIdentity &amp;&amp; iter == 0 &amp;&amp; value != null) {</span>
+<span class="nc" id="L1085">                            lastIdentity = identity(value.toString());</span>
+                        }
+<span class="nc bnc" id="L1087" title="All 2 branches missed.">                        if (row != null) {</span>
+<span class="nc" id="L1088">                            row.put(columns[iter].name, value);</span>
+                        }
+                    }
+<span class="nc bnc" id="L1091" title="All 2 branches missed.">                    if (row != null) {</span>
+<span class="nc" id="L1092">                        rows.add(row);</span>
+                    }
+                    break;
+
+                }
+                case TOKEN_DONE:
+                case TOKEN_DONEPROC:
+                case TOKEN_DONEINPROC: {
+<span class="nc" id="L1100">                    int status = u16();</span>
+<span class="nc" id="L1101">                    int command = u16();</span>
+<span class="nc" id="L1102">                    long count = i64();</span>
+                    // 0x10: the count is meaningful. 0xc1 is a SELECT, whose
+                    // count is rows returned, not rows changed.
+<span class="nc bnc" id="L1105" title="All 4 branches missed.">                    if ((status &amp; 0x10) != 0 &amp;&amp; command != 0xc1) {</span>
+<span class="nc" id="L1106">                        affected = count;</span>
+                    }
+<span class="nc bnc" id="L1108" title="All 2 branches missed.">                    if ((status &amp; 0x20) != 0) {</span>
+                        // An attention acknowledgement: this client sends no
+                        // attention, so the stream is not the answer it expects.
+<span class="nc" id="L1111">                        fatal = true;</span>
+<span class="nc bnc" id="L1112" title="All 2 branches missed.">                        if (failure == null) {</span>
+<span class="nc" id="L1113">                            failure = new IOException(&quot;SQL Server cancelled the request&quot;);</span>
+                        }
+<span class="nc bnc" id="L1115" title="All 4 branches missed.">                    } else if ((status &amp; 0x02) != 0 &amp;&amp; failure == null) {</span>
+<span class="nc" id="L1116">                        failure = new IOException(&quot;SQL Server reported an error with no message&quot;);</span>
+                    }
+                    break;
+                }
+                case TOKEN_ERROR:
+<span class="nc" id="L1121">                    readError();</span>
+<span class="nc" id="L1122">                    break;</span>
+                case TOKEN_ENVCHANGE:
+<span class="nc" id="L1124">                    readEnvironmentChange();</span>
+<span class="nc" id="L1125">                    break;</span>
+                case TOKEN_LOGINACK:
+<span class="nc" id="L1127">                    bytes(u16());</span>
+<span class="nc" id="L1128">                    loginAcknowledged = true;</span>
+<span class="nc" id="L1129">                    break;</span>
+                case TOKEN_SSPI:
+<span class="nc" id="L1131">                    sspi = bytes(u16());</span>
+<span class="nc" id="L1132">                    break;</span>
+                case TOKEN_INFO:
+                case TOKEN_ORDER:
+                case TOKEN_TABNAME:
+                case TOKEN_COLINFO:
+<span class="nc" id="L1137">                    bytes(u16());</span>
+<span class="nc" id="L1138">                    break;</span>
+                case TOKEN_RETURN_STATUS:
+<span class="nc" id="L1140">                    i32();</span>
+<span class="nc" id="L1141">                    break;</span>
+                case TOKEN_RETURN_VALUE: {
+<span class="nc" id="L1143">                    u16();</span>
+<span class="nc" id="L1144">                    shortName();</span>
+<span class="nc" id="L1145">                    u8();</span>
+<span class="nc" id="L1146">                    Column column = new Column();</span>
+<span class="nc" id="L1147">                    i32();</span>
+<span class="nc" id="L1148">                    u16();</span>
+<span class="nc" id="L1149">                    readType(column, false);</span>
+<span class="nc" id="L1150">                    readValue(column);</span>
+<span class="nc" id="L1151">                    break;</span>
+                }
+                case TOKEN_FEATURE_EXT_ACK:
+<span class="nc bnc" id="L1154" title="All 2 branches missed.">                    while (u8() != 0xff) {</span>
+<span class="nc" id="L1155">                        bytes(i32() &amp; 0xffffffffL);</span>
+                    }
+                    break;
+                case TOKEN_SESSION_STATE:
+                case TOKEN_FED_AUTH_INFO:
+<span class="nc" id="L1160">                    bytes(i32() &amp; 0xffffffffL);</span>
+<span class="nc" id="L1161">                    break;</span>
+                default:
+<span class="nc" id="L1163">                    throw new IOException(&quot;SQL Server sent a token this client does not &quot;</span>
+<span class="nc" id="L1164">                            + &quot;read: 0x&quot; + Integer.toHexString(token));</span>
+            }
+<span class="nc" id="L1166">        }</span>
+<span class="nc bnc" id="L1167" title="All 2 branches missed.">        return affected &gt; Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) affected;</span>
+    }
+
+    private void readError() throws IOException {
+<span class="nc" id="L1171">        u16();</span>
+<span class="nc" id="L1172">        int number = i32();</span>
+<span class="nc" id="L1173">        u8();                       // state</span>
+<span class="nc" id="L1174">        int severity = u8();</span>
+<span class="nc" id="L1175">        String message = longName();</span>
+<span class="nc" id="L1176">        shortName();                // server</span>
+<span class="nc" id="L1177">        shortName();                // procedure</span>
+<span class="nc" id="L1178">        i32();                      // line</span>
+<span class="nc bnc" id="L1179" title="All 2 branches missed.">        if (severity &gt;= 20) {</span>
+<span class="nc" id="L1180">            fatal = true;</span>
+        }
+<span class="nc bnc" id="L1182" title="All 2 branches missed.">        if (failure == null) {</span>
+<span class="nc" id="L1183">            String text = &quot;SQL Server error &quot; + number + &quot;: &quot; + message;</span>
+<span class="nc bnc" id="L1184" title="All 2 branches missed.">            failure = isConcurrencyFailure(number) ? SqlPlatform.get().concurrencyFailure(text)</span>
+<span class="nc bnc" id="L1185" title="All 2 branches missed.">                    : isIntegrityViolation(number) ? SqlPlatform.get().integrityViolation(text)</span>
+                    : new IOException(text);
+        }
+<span class="nc" id="L1188">    }</span>
+
+    /// The victim of a deadlock (1205), a snapshot update conflict (3960) and a
+    /// lock that was not granted in time (1222): each is the answer to &quot;run it
+    /// again&quot;.
+    static boolean isConcurrencyFailure(int number) {
+<span class="nc bnc" id="L1194" title="All 6 branches missed.">        return number == 1205 || number == 3960 || number == 1222;</span>
+    }
+
+    /// A duplicate in a unique index (2601) or constraint (2627), a foreign key
+    /// or check constraint (547), and NULL into a column that takes none (515).
+    static boolean isIntegrityViolation(int number) {
+<span class="nc bnc" id="L1200" title="All 8 branches missed.">        return number == 2601 || number == 2627 || number == 547 || number == 515;</span>
+    }
+
+    private void readEnvironmentChange() throws IOException {
+<span class="nc" id="L1204">        byte[] body = bytes(u16());</span>
+<span class="nc bnc" id="L1205" title="All 2 branches missed.">        if (body.length == 0) {</span>
+<span class="nc" id="L1206">            return;</span>
+        }
+<span class="nc" id="L1208">        int type = body[0] &amp; 0xff;</span>
+<span class="nc bnc" id="L1209" title="All 5 branches missed.">        switch (type) {</span>
+            case 4: {
+                // The packet size the server settled on, as decimal text.
+<span class="nc bnc" id="L1212" title="All 2 branches missed.">                if (body.length &gt; 1) {</span>
+<span class="nc" id="L1213">                    int chars = body[1] &amp; 0xff;</span>
+<span class="nc bnc" id="L1214" title="All 2 branches missed.">                    if (2 + chars * 2 &lt;= body.length) {</span>
+<span class="nc" id="L1215">                        int size = 0;</span>
+<span class="nc bnc" id="L1216" title="All 2 branches missed.">                        for (int iter = 0 ; iter &lt; chars ; iter++) {</span>
+<span class="nc" id="L1217">                            int c = body[2 + iter * 2] &amp; 0xff;</span>
+<span class="nc bnc" id="L1218" title="All 6 branches missed.">                            if (c &lt; '0' || c &gt; '9' || size &gt; 100000) {</span>
+<span class="nc" id="L1219">                                size = 0;</span>
+<span class="nc" id="L1220">                                break;</span>
+                            }
+<span class="nc" id="L1222">                            size = size * 10 + (c - '0');</span>
+                        }
+<span class="nc bnc" id="L1224" title="All 4 branches missed.">                        if (size &gt;= 512 &amp;&amp; size &lt;= 32767) {</span>
+<span class="nc" id="L1225">                            packetSize = size;</span>
+                        }
+                    }
+<span class="nc" id="L1228">                }</span>
+                break;
+            }
+            case 8:
+                // A transaction began: its descriptor is the new value.
+<span class="nc bnc" id="L1233" title="All 4 branches missed.">                if (body.length &gt;= 10 &amp;&amp; (body[1] &amp; 0xff) == 8) {</span>
+<span class="nc" id="L1234">                    long descriptor = 0;</span>
+<span class="nc bnc" id="L1235" title="All 2 branches missed.">                    for (int iter = 0 ; iter &lt; 8 ; iter++) {</span>
+<span class="nc" id="L1236">                        descriptor |= (body[2 + iter] &amp; 0xffL) &lt;&lt; (8 * iter);</span>
+                    }
+<span class="nc" id="L1238">                    transaction = descriptor;</span>
+<span class="nc" id="L1239">                }</span>
+                break;
+            case 9:
+            case 10:
+            case 17:
+                // Committed, rolled back, or ended by the server.
+<span class="nc" id="L1245">                transaction = 0;</span>
+<span class="nc" id="L1246">                break;</span>
+            case 20: {
+                // Routing: sign in again at the server named here.
+<span class="nc bnc" id="L1249" title="All 2 branches missed.">                if (body.length &gt;= 8) {</span>
+<span class="nc" id="L1250">                    int port = (body[4] &amp; 0xff) | ((body[5] &amp; 0xff) &lt;&lt; 8);</span>
+<span class="nc" id="L1251">                    int chars = (body[6] &amp; 0xff) | ((body[7] &amp; 0xff) &lt;&lt; 8);</span>
+<span class="nc bnc" id="L1252" title="All 6 branches missed.">                    if (8 + chars * 2 &lt;= body.length &amp;&amp; chars &gt; 0 &amp;&amp; port &gt; 0) {</span>
+<span class="nc" id="L1253">                        routeHost = Wire.fromUtf16le(body, 8, chars * 2);</span>
+<span class="nc" id="L1254">                        routePort = port;</span>
+                    }
+<span class="nc" id="L1256">                }</span>
+                break;
+            }
+            default:
+                break;
+        }
+<span class="nc" id="L1262">    }</span>
+
+    private Column[] readColumns() throws IOException {
+<span class="nc" id="L1265">        int count = u16();</span>
+<span class="nc bnc" id="L1266" title="All 2 branches missed.">        if (count == 0xffff) {</span>
+<span class="nc" id="L1267">            return new Column[0];</span>
+        }
+<span class="nc bnc" id="L1269" title="All 2 branches missed.">        if (count &gt; 4096) {</span>
+<span class="nc" id="L1270">            throw new IOException(&quot;SQL Server announced &quot; + count + &quot; columns&quot;);</span>
+        }
+<span class="nc" id="L1272">        Column[] columns = new Column[count];</span>
+<span class="nc bnc" id="L1273" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc" id="L1274">            Column column = new Column();</span>
+<span class="nc" id="L1275">            i32();      // user type</span>
+<span class="nc" id="L1276">            u16();      // flags</span>
+<span class="nc" id="L1277">            readType(column, true);</span>
+<span class="nc" id="L1278">            column.name = shortName();</span>
+<span class="nc bnc" id="L1279" title="All 2 branches missed.">            if (column.name.length() == 0) {</span>
+                // SQL Server leaves an expression without an alias unnamed,
+                // and two unnamed columns would be one entry in the row map.
+                // PostgreSQL and MySQL name every column; this names it by its
+                // position.
+<span class="nc" id="L1284">                column.name = &quot;column&quot; + (iter + 1);</span>
+            }
+<span class="nc" id="L1286">            columns[iter] = column;</span>
+        }
+<span class="nc" id="L1288">        return columns;</span>
+    }
+
+    private void readType(Column column, boolean inResultSet) throws IOException {
+<span class="nc" id="L1292">        int type = u8();</span>
+<span class="nc" id="L1293">        column.type = type;</span>
+<span class="nc bnc" id="L1294" title="All 11 branches missed.">        switch (type) {</span>
+            case TYPE_NULL:
+            case TYPE_INT1:
+            case TYPE_BIT:
+            case TYPE_INT2:
+            case TYPE_INT4:
+            case TYPE_INT8:
+            case TYPE_FLOAT4:
+            case TYPE_FLOAT8:
+            case TYPE_MONEY:
+            case TYPE_MONEY4:
+            case TYPE_DATETIME:
+            case TYPE_SMALLDATETIME:
+            case TYPE_DATE:
+<span class="nc" id="L1308">                break;</span>
+            case TYPE_GUID:
+            case TYPE_INTN:
+            case TYPE_BITN:
+            case TYPE_FLOATN:
+            case TYPE_MONEYN:
+            case TYPE_DATETIMEN:
+<span class="nc" id="L1315">                column.length = u8();</span>
+<span class="nc" id="L1316">                break;</span>
+            case TYPE_DECIMAL:
+            case TYPE_NUMERIC:
+<span class="nc" id="L1319">                column.length = u8();</span>
+<span class="nc" id="L1320">                u8();   // precision</span>
+<span class="nc" id="L1321">                column.scale = u8();</span>
+<span class="nc" id="L1322">                break;</span>
+            case TYPE_TIME:
+            case TYPE_DATETIME2:
+            case TYPE_DATETIMEOFFSET:
+<span class="nc" id="L1326">                column.scale = u8();</span>
+<span class="nc" id="L1327">                break;</span>
+            case TYPE_VARBINARY:
+            case TYPE_BINARY:
+<span class="nc" id="L1330">                column.length = u16();</span>
+<span class="nc bnc" id="L1331" title="All 2 branches missed.">                column.chunked = column.length == 0xffff;</span>
+<span class="nc" id="L1332">                break;</span>
+            case TYPE_VARCHAR:
+            case TYPE_CHAR:
+            case TYPE_NVARCHAR:
+            case TYPE_NCHAR: {
+<span class="nc" id="L1337">                column.length = u16();</span>
+<span class="nc bnc" id="L1338" title="All 2 branches missed.">                column.chunked = column.length == 0xffff;</span>
+<span class="nc" id="L1339">                byte[] collation = bytes(5);</span>
+<span class="nc bnc" id="L1340" title="All 2 branches missed.">                column.utf8 = (collation[3] &amp; 0x04) != 0;</span>
+<span class="nc" id="L1341">                break;</span>
+            }
+            case TYPE_TEXT:
+            case TYPE_NTEXT:
+            case TYPE_IMAGE: {
+<span class="nc" id="L1346">                i32();</span>
+<span class="nc bnc" id="L1347" title="All 2 branches missed.">                if (type != TYPE_IMAGE) {</span>
+<span class="nc" id="L1348">                    byte[] collation = bytes(5);</span>
+<span class="nc bnc" id="L1349" title="All 2 branches missed.">                    column.utf8 = (collation[3] &amp; 0x04) != 0;</span>
+                }
+<span class="nc bnc" id="L1351" title="All 2 branches missed.">                if (inResultSet) {</span>
+<span class="nc" id="L1352">                    int parts = u8();</span>
+<span class="nc bnc" id="L1353" title="All 2 branches missed.">                    for (int iter = 0 ; iter &lt; parts ; iter++) {</span>
+<span class="nc" id="L1354">                        longName();</span>
+                    }
+<span class="nc" id="L1356">                }</span>
+                break;
+            }
+            case TYPE_XML:
+<span class="nc bnc" id="L1360" title="All 2 branches missed.">                if (u8() != 0) {</span>
+<span class="nc" id="L1361">                    shortName();</span>
+<span class="nc" id="L1362">                    shortName();</span>
+<span class="nc" id="L1363">                    longName();</span>
+                }
+<span class="nc" id="L1365">                column.chunked = true;</span>
+<span class="nc" id="L1366">                break;</span>
+            case TYPE_UDT:
+<span class="nc" id="L1368">                u16();</span>
+<span class="nc" id="L1369">                shortName();</span>
+<span class="nc" id="L1370">                shortName();</span>
+<span class="nc" id="L1371">                shortName();</span>
+<span class="nc" id="L1372">                longName();</span>
+<span class="nc" id="L1373">                column.chunked = true;</span>
+<span class="nc" id="L1374">                break;</span>
+            case TYPE_VARIANT:
+<span class="nc" id="L1376">                throw new IOException(&quot;A sql_variant column is not read by this client: &quot;</span>
+                        + &quot;CAST it to the type it holds&quot;);
+            default:
+<span class="nc" id="L1379">                throw new IOException(&quot;SQL Server sent a column of a type this client does &quot;</span>
+<span class="nc" id="L1380">                        + &quot;not read: 0x&quot; + Integer.toHexString(type));</span>
+        }
+<span class="nc" id="L1382">    }</span>
+
+    static String kind(int type) {
+<span class="nc bnc" id="L1385" title="All 6 branches missed.">        switch (type) {</span>
+            case TYPE_DECIMAL:
+            case TYPE_NUMERIC:
+            case TYPE_MONEY:
+            case TYPE_MONEY4:
+            case TYPE_MONEYN:
+<span class="nc" id="L1391">                return &quot;decimal&quot;;</span>
+            case TYPE_DATE:
+<span class="nc" id="L1393">                return &quot;date&quot;;</span>
+            case TYPE_DATETIME:
+            case TYPE_SMALLDATETIME:
+            case TYPE_DATETIMEN:
+            case TYPE_DATETIME2:
+<span class="nc" id="L1398">                return &quot;datetime&quot;;</span>
+            case TYPE_DATETIMEOFFSET:
+<span class="nc" id="L1400">                return &quot;datetimetz&quot;;</span>
+            case TYPE_TIME:
+<span class="nc" id="L1402">                return &quot;time&quot;;</span>
+            default:
+<span class="nc" id="L1404">                return null;</span>
+        }
+    }
+
+    private Object readValue(Column column) throws IOException {
+<span class="nc bnc" id="L1409" title="All 16 branches missed.">        switch (column.type) {</span>
+            case TYPE_NULL:
+<span class="nc" id="L1411">                return null;</span>
+            case TYPE_INT1:
+            case TYPE_BIT:
+<span class="nc" id="L1414">                return Long.valueOf(u8());</span>
+            case TYPE_INT2:
+<span class="nc" id="L1416">                return Long.valueOf((short) u16());</span>
+            case TYPE_INT4:
+<span class="nc" id="L1418">                return Long.valueOf(i32());</span>
+            case TYPE_INT8:
+<span class="nc" id="L1420">                return Long.valueOf(i64());</span>
+            case TYPE_FLOAT4:
+<span class="nc" id="L1422">                return Double.valueOf(Float.intBitsToFloat(i32()));</span>
+            case TYPE_FLOAT8:
+<span class="nc" id="L1424">                return Double.valueOf(Double.longBitsToDouble(i64()));</span>
+            case TYPE_MONEY:
+<span class="nc" id="L1426">                return money(bytes(8));</span>
+            case TYPE_MONEY4:
+<span class="nc" id="L1428">                return decimal(i32(), 4);</span>
+            case TYPE_DATETIME:
+<span class="nc" id="L1430">                return dateTime(bytes(8));</span>
+            case TYPE_SMALLDATETIME:
+<span class="nc" id="L1432">                return dateTime(bytes(4));</span>
+            case TYPE_VARBINARY:
+            case TYPE_BINARY:
+            case TYPE_UDT:
+<span class="nc" id="L1436">                return variable(column);</span>
+            case TYPE_VARCHAR:
+            case TYPE_CHAR: {
+<span class="nc" id="L1439">                byte[] data = variable(column);</span>
+<span class="nc bnc" id="L1440" title="All 2 branches missed.">                return data == null ? null : narrow(data, column.utf8);</span>
+            }
+            case TYPE_NVARCHAR:
+            case TYPE_NCHAR:
+            case TYPE_XML: {
+<span class="nc" id="L1445">                byte[] data = variable(column);</span>
+<span class="nc bnc" id="L1446" title="All 2 branches missed.">                return data == null ? null : Wire.fromUtf16le(data, 0, data.length);</span>
+            }
+            case TYPE_TEXT:
+            case TYPE_NTEXT:
+            case TYPE_IMAGE: {
+<span class="nc" id="L1451">                int pointer = u8();</span>
+<span class="nc bnc" id="L1452" title="All 2 branches missed.">                if (pointer == 0) {</span>
+<span class="nc" id="L1453">                    return null;</span>
+                }
+<span class="nc" id="L1455">                bytes(pointer);</span>
+<span class="nc" id="L1456">                bytes(8);</span>
+<span class="nc" id="L1457">                byte[] data = bytes(i32() &amp; 0xffffffffL);</span>
+<span class="nc bnc" id="L1458" title="All 2 branches missed.">                if (column.type == TYPE_IMAGE) {</span>
+<span class="nc" id="L1459">                    return data;</span>
+                }
+<span class="nc bnc" id="L1461" title="All 2 branches missed.">                return column.type == TYPE_NTEXT ? Wire.fromUtf16le(data, 0, data.length)</span>
+<span class="nc" id="L1462">                        : narrow(data, column.utf8);</span>
+            }
+            default:
+                break;
+        }
+<span class="nc" id="L1467">        int length = u8();</span>
+<span class="nc bnc" id="L1468" title="All 2 branches missed.">        if (length == 0) {</span>
+<span class="nc" id="L1469">            return null;</span>
+        }
+<span class="nc" id="L1471">        byte[] data = bytes(length);</span>
+<span class="nc bnc" id="L1472" title="All 12 branches missed.">        switch (column.type) {</span>
+            case TYPE_INTN:
+<span class="nc bnc" id="L1474" title="All 2 branches missed.">                return Long.valueOf(length == 1 ? data[0] &amp; 0xff : little(data, 0, length));</span>
+            case TYPE_BITN:
+<span class="nc bnc" id="L1476" title="All 2 branches missed.">                return Long.valueOf(data[0] != 0 ? 1 : 0);</span>
+            case TYPE_FLOATN:
+<span class="nc bnc" id="L1478" title="All 2 branches missed.">                return length == 4</span>
+<span class="nc" id="L1479">                        ? Double.valueOf(Float.intBitsToFloat((int) little(data, 0, 4)))</span>
+<span class="nc" id="L1480">                        : Double.valueOf(Double.longBitsToDouble(little(data, 0, 8)));</span>
+            case TYPE_MONEYN:
+<span class="nc bnc" id="L1482" title="All 2 branches missed.">                return length == 4 ? decimal(little(data, 0, 4), 4) : money(data);</span>
+            case TYPE_DATETIMEN:
+<span class="nc" id="L1484">                return dateTime(data);</span>
+            case TYPE_GUID:
+<span class="nc" id="L1486">                return guid(data);</span>
+            case TYPE_DECIMAL:
+            case TYPE_NUMERIC:
+<span class="nc" id="L1489">                return bigDecimal(data, column.scale);</span>
+            case TYPE_DATE:
+<span class="nc" id="L1491">                return date(unsigned(data, 0, 3) - 719162);</span>
+            case TYPE_TIME:
+<span class="nc" id="L1493">                return time(unsigned(data, 0, length), column.scale);</span>
+            case TYPE_DATETIME2:
+<span class="nc" id="L1495">                return date(unsigned(data, length - 3, 3) - 719162) + &quot; &quot;</span>
+<span class="nc" id="L1496">                        + time(unsigned(data, 0, length - 3), column.scale);</span>
+            case TYPE_DATETIMEOFFSET:
+<span class="nc" id="L1498">                return dateTimeOffset(data, column.scale);</span>
+            default:
+<span class="nc" id="L1500">                throw new IOException(&quot;Unreadable SQL Server value of type 0x&quot;</span>
+<span class="nc" id="L1501">                        + Integer.toHexString(column.type));</span>
+        }
+    }
+
+    /// A value under a two-byte length, or, for a (MAX) type, in chunks.
+    private byte[] variable(Column column) throws IOException {
+<span class="nc bnc" id="L1507" title="All 2 branches missed.">        if (!column.chunked) {</span>
+<span class="nc" id="L1508">            int length = u16();</span>
+<span class="nc bnc" id="L1509" title="All 2 branches missed.">            return length == 0xffff ? null : bytes(length);</span>
+        }
+<span class="nc" id="L1511">        long total = i64();</span>
+<span class="nc bnc" id="L1512" title="All 2 branches missed.">        if (total == -1L) {</span>
+<span class="nc" id="L1513">            return null;</span>
+        }
+<span class="nc bnc" id="L1515" title="All 4 branches missed.">        ByteArrayOutputStream out = new ByteArrayOutputStream(total &gt; 0 &amp;&amp; total &lt; 65536</span>
+                ? (int) total : 256);
+<span class="nc" id="L1517">        long limit = SqlLimits.maxMessageBytes();</span>
+        while (true) {
+<span class="nc" id="L1519">            long chunk = i32() &amp; 0xffffffffL;</span>
+<span class="nc bnc" id="L1520" title="All 2 branches missed.">            if (chunk == 0) {</span>
+<span class="nc" id="L1521">                break;</span>
+            }
+<span class="nc bnc" id="L1523" title="All 2 branches missed.">            if (out.size() + chunk &gt; limit) {</span>
+<span class="nc" id="L1524">                throw new IOException(&quot;A SQL Server value is over the limit &quot;</span>
+                        + &quot;(CN1_DB_MAX_MESSAGE_MB)&quot;);
+            }
+<span class="nc" id="L1527">            byte[] part = bytes(chunk);</span>
+<span class="nc" id="L1528">            out.write(part, 0, part.length);</span>
+<span class="nc" id="L1529">        }</span>
+<span class="nc" id="L1530">        return out.toByteArray();</span>
+    }
+
+    // ---------------- value formats ----------------
+
+    /// Text of a VARCHAR column: UTF-8 under a UTF-8 collation, and otherwise
+    /// read as Windows-1252, the code page of the default collation
+    /// (SQL_Latin1_General_CP1_CI_AS and Latin1_General_*). It is Latin-1 except
+    /// for 0x80-0x9F, where it has the euro sign, curly quotes and dashes.
+    /// Columns under other code pages (Cyrillic, Greek, CJK) are not decoded:
+    /// the runtime reads UTF-8 and Latin-1 only, and such text belongs in
+    /// NVARCHAR, which is what this runtime writes and never comes through here.
+    static String narrow(byte[] data, boolean utf8) {
+<span class="nc bnc" id="L1543" title="All 2 branches missed.">        if (utf8) {</span>
+<span class="nc" id="L1544">            return Wire.fromUtf8(data);</span>
+        }
+<span class="nc" id="L1546">        StringBuilder out = new StringBuilder(data.length);</span>
+<span class="nc bnc" id="L1547" title="All 2 branches missed.">        for (byte each : data) {</span>
+<span class="nc" id="L1548">            int code = each &amp; 0xff;</span>
+<span class="nc bnc" id="L1549" title="All 4 branches missed.">            out.append(code &gt;= 0x80 &amp;&amp; code &lt; 0xa0 ? CP1252_HIGH.charAt(code - 0x80) : (char) code);</span>
+        }
+<span class="nc" id="L1551">        return out.toString();</span>
+    }
+
+    /// Windows-1252 at 0x80-0x9F; the five bytes it leaves undefined keep
+    /// their Latin-1 value.
+    private static final String CP1252_HIGH =
+            &quot;\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f&quot;
+            + &quot;\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178&quot;;
+
+    /// A signed little-endian integer of 2, 4 or 8 bytes.
+    private static long little(byte[] data, int offset, int length) {
+<span class="nc" id="L1562">        long value = 0;</span>
+<span class="nc bnc" id="L1563" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; length ; iter++) {</span>
+<span class="nc" id="L1564">            value |= (data[offset + iter] &amp; 0xffL) &lt;&lt; (8 * iter);</span>
+        }
+<span class="nc bnc" id="L1566" title="All 2 branches missed.">        if (length &lt; 8) {</span>
+<span class="nc" id="L1567">            int shift = 64 - 8 * length;</span>
+<span class="nc" id="L1568">            value = (value &lt;&lt; shift) &gt;&gt; shift;</span>
+        }
+<span class="nc" id="L1570">        return value;</span>
+    }
+
+    private static long unsigned(byte[] data, int offset, int length) {
+<span class="nc" id="L1574">        long value = 0;</span>
+<span class="nc bnc" id="L1575" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; length ; iter++) {</span>
+<span class="nc" id="L1576">            value |= (data[offset + iter] &amp; 0xffL) &lt;&lt; (8 * iter);</span>
+        }
+<span class="nc" id="L1578">        return value;</span>
+    }
+
+    /// SCOPE_IDENTITY() is a NUMERIC(38,0): digits, and nothing after them for
+    /// a key that fits a long.
+    private static long identity(String digits) {
+        try {
+<span class="nc" id="L1585">            int dot = digits.indexOf('.');</span>
+<span class="nc bnc" id="L1586" title="All 2 branches missed.">            return Long.parseLong(dot &lt; 0 ? digits : digits.substring(0, dot));</span>
+<span class="nc" id="L1587">        } catch (NumberFormatException err) {</span>
+<span class="nc" id="L1588">            return 0;</span>
+        }
+    }
+
+    /// MONEY: the high four bytes first, then the low, in ten-thousandths.
+    private static String money(byte[] data) {
+<span class="nc" id="L1594">        long high = little(data, 0, 4);</span>
+<span class="nc" id="L1595">        long low = unsigned(data, 4, 4);</span>
+<span class="nc" id="L1596">        return decimal((high &lt;&lt; 32) | low, 4);</span>
+    }
+
+    static String decimal(long unscaled, int scale) {
+<span class="nc bnc" id="L1600" title="All 2 branches missed.">        boolean negative = unscaled &lt; 0;</span>
+<span class="nc bnc" id="L1601" title="All 2 branches missed.">        String digits = negative ? Long.toString(unscaled).substring(1) : Long.toString(unscaled);</span>
+<span class="nc" id="L1602">        return place(digits, scale, negative);</span>
+    }
+
+    /// Puts the decimal point `scale` digits from the right of `digits`.
+    private static String place(String digits, int scale, boolean negative) {
+<span class="nc" id="L1607">        StringBuilder out = new StringBuilder(digits.length() + 3);</span>
+<span class="nc bnc" id="L1608" title="All 2 branches missed.">        if (negative) {</span>
+<span class="nc" id="L1609">            out.append('-');</span>
+        }
+<span class="nc bnc" id="L1611" title="All 2 branches missed.">        if (scale &lt;= 0) {</span>
+<span class="nc" id="L1612">            return out.append(digits).toString();</span>
+        }
+<span class="nc" id="L1614">        int whole = digits.length() - scale;</span>
+<span class="nc bnc" id="L1615" title="All 2 branches missed.">        if (whole &lt;= 0) {</span>
+<span class="nc" id="L1616">            out.append(&quot;0.&quot;);</span>
+<span class="nc bnc" id="L1617" title="All 2 branches missed.">            for (int iter = whole ; iter &lt; 0 ; iter++) {</span>
+<span class="nc" id="L1618">                out.append('0');</span>
+            }
+<span class="nc" id="L1620">            return out.append(digits).toString();</span>
+        }
+<span class="nc" id="L1622">        return out.append(digits, 0, whole).append('.').append(digits, whole, digits.length())</span>
+<span class="nc" id="L1623">                .toString();</span>
+    }
+
+    /// DECIMAL and NUMERIC: a sign byte, one for positive, then the magnitude as
+    /// a little-endian integer of up to sixteen bytes.
+    static String bigDecimal(byte[] data, int scale) {
+<span class="nc" id="L1629">        int words = (data.length - 1 + 3) / 4;</span>
+<span class="nc" id="L1630">        int[] magnitude = new int[words];</span>
+<span class="nc bnc" id="L1631" title="All 2 branches missed.">        for (int iter = 1 ; iter &lt; data.length ; iter++) {</span>
+<span class="nc" id="L1632">            magnitude[(iter - 1) / 4] |= (data[iter] &amp; 0xff) &lt;&lt; (8 * ((iter - 1) % 4));</span>
+        }
+        // Peeled off nine decimal digits at a time, least significant first.
+<span class="nc" id="L1635">        String digits = &quot;&quot;;</span>
+<span class="nc" id="L1636">        boolean zero = false;</span>
+<span class="nc bnc" id="L1637" title="All 2 branches missed.">        while (!zero) {</span>
+<span class="nc" id="L1638">            long remainder = 0;</span>
+<span class="nc" id="L1639">            zero = true;</span>
+<span class="nc bnc" id="L1640" title="All 2 branches missed.">            for (int iter = words - 1 ; iter &gt;= 0 ; iter--) {</span>
+<span class="nc" id="L1641">                long current = (remainder &lt;&lt; 32) | (magnitude[iter] &amp; 0xffffffffL);</span>
+<span class="nc" id="L1642">                magnitude[iter] = (int) (current / 1000000000L);</span>
+<span class="nc" id="L1643">                remainder = current % 1000000000L;</span>
+<span class="nc bnc" id="L1644" title="All 2 branches missed.">                if (magnitude[iter] != 0) {</span>
+<span class="nc" id="L1645">                    zero = false;</span>
+                }
+            }
+<span class="nc" id="L1648">            String group = Long.toString(remainder);</span>
+<span class="nc bnc" id="L1649" title="All 2 branches missed.">            if (!zero) {</span>
+<span class="nc" id="L1650">                StringBuilder padded = new StringBuilder(9);</span>
+<span class="nc bnc" id="L1651" title="All 2 branches missed.">                for (int iter = group.length() ; iter &lt; 9 ; iter++) {</span>
+<span class="nc" id="L1652">                    padded.append('0');</span>
+                }
+<span class="nc" id="L1654">                group = padded.append(group).toString();</span>
+            }
+<span class="nc" id="L1656">            digits = group + digits;</span>
+<span class="nc" id="L1657">        }</span>
+<span class="nc bnc" id="L1658" title="All 4 branches missed.">        boolean negative = data[0] == 0 &amp;&amp; !&quot;0&quot;.equals(digits);</span>
+<span class="nc" id="L1659">        return place(digits, scale, negative);</span>
+    }
+
+    /// The civil date of a day counted from 1970-01-01.
+    static String date(long epochDay) {
+<span class="nc" id="L1664">        long z = epochDay + 719468;</span>
+<span class="nc bnc" id="L1665" title="All 2 branches missed.">        long era = (z &gt;= 0 ? z : z - 146096) / 146097;</span>
+<span class="nc" id="L1666">        long dayOfEra = z - era * 146097;</span>
+<span class="nc" id="L1667">        long yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) / 365;</span>
+<span class="nc" id="L1668">        long dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);</span>
+<span class="nc" id="L1669">        long shifted = (5 * dayOfYear + 2) / 153;</span>
+<span class="nc" id="L1670">        long day = dayOfYear - (153 * shifted + 2) / 5 + 1;</span>
+<span class="nc bnc" id="L1671" title="All 2 branches missed.">        long month = shifted &lt; 10 ? shifted + 3 : shifted - 9;</span>
+<span class="nc bnc" id="L1672" title="All 2 branches missed.">        long year = yearOfEra + era * 400 + (month &lt;= 2 ? 1 : 0);</span>
+<span class="nc" id="L1673">        StringBuilder out = new StringBuilder(10);</span>
+<span class="nc" id="L1674">        pad(out, year, 4).append('-');</span>
+<span class="nc" id="L1675">        pad(out, month, 2).append('-');</span>
+<span class="nc" id="L1676">        pad(out, day, 2);</span>
+<span class="nc" id="L1677">        return out.toString();</span>
+    }
+
+    /// A time of day counted in units of ten to the minus `scale` seconds.
+    static String time(long value, int scale) {
+<span class="nc" id="L1682">        long unit = 1;</span>
+<span class="nc bnc" id="L1683" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; scale ; iter++) {</span>
+<span class="nc" id="L1684">            unit *= 10;</span>
+        }
+<span class="nc" id="L1686">        long seconds = value / unit;</span>
+<span class="nc" id="L1687">        StringBuilder out = new StringBuilder(16);</span>
+<span class="nc" id="L1688">        pad(out, seconds / 3600, 2).append(':');</span>
+<span class="nc" id="L1689">        pad(out, seconds / 60 % 60, 2).append(':');</span>
+<span class="nc" id="L1690">        pad(out, seconds % 60, 2);</span>
+<span class="nc bnc" id="L1691" title="All 2 branches missed.">        if (scale &gt; 0) {</span>
+<span class="nc" id="L1692">            out.append('.');</span>
+<span class="nc" id="L1693">            pad(out, value % unit, scale);</span>
+        }
+<span class="nc" id="L1695">        return out.toString();</span>
+    }
+
+    /// DATETIME, days from 1900 and three-hundredths of a second, or, in four
+    /// bytes, SMALLDATETIME: days and minutes.
+    private static String dateTime(byte[] data) {
+<span class="nc bnc" id="L1701" title="All 2 branches missed.">        if (data.length == 4) {</span>
+<span class="nc" id="L1702">            long minutes = unsigned(data, 2, 2);</span>
+<span class="nc" id="L1703">            return date(unsigned(data, 0, 2) - 25567) + &quot; &quot; + time(minutes * 60, 0);</span>
+        }
+<span class="nc" id="L1705">        long ticks = unsigned(data, 4, 4);</span>
+<span class="nc" id="L1706">        return date(little(data, 0, 4) - 25567) + &quot; &quot; + time((ticks * 10 + 1) / 3, 3);</span>
+    }
+
+    /// DATETIMEOFFSET: the instant in UTC and the offset it was written with,
+    /// shown as the local time followed by that offset.
+    private static String dateTimeOffset(byte[] data, int scale) {
+<span class="nc" id="L1712">        int length = data.length;</span>
+<span class="nc" id="L1713">        long unit = 1;</span>
+<span class="nc bnc" id="L1714" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; scale ; iter++) {</span>
+<span class="nc" id="L1715">            unit *= 10;</span>
+        }
+<span class="nc" id="L1717">        long offset = little(data, length - 2, 2);</span>
+<span class="nc" id="L1718">        long day = unsigned(data, length - 5, 3) - 719162;</span>
+<span class="nc" id="L1719">        long ofDay = unsigned(data, 0, length - 5) + offset * 60 * unit;</span>
+<span class="nc" id="L1720">        long whole = 86400 * unit;</span>
+<span class="nc bnc" id="L1721" title="All 2 branches missed.">        if (ofDay &lt; 0) {</span>
+<span class="nc" id="L1722">            ofDay += whole;</span>
+<span class="nc" id="L1723">            day--;</span>
+<span class="nc bnc" id="L1724" title="All 2 branches missed.">        } else if (ofDay &gt;= whole) {</span>
+<span class="nc" id="L1725">            ofDay -= whole;</span>
+<span class="nc" id="L1726">            day++;</span>
+        }
+<span class="nc" id="L1728">        StringBuilder out = new StringBuilder(36);</span>
+<span class="nc" id="L1729">        out.append(date(day)).append(' ').append(time(ofDay, scale));</span>
+<span class="nc bnc" id="L1730" title="All 2 branches missed.">        long absolute = offset &lt; 0 ? -offset : offset;</span>
+<span class="nc bnc" id="L1731" title="All 2 branches missed.">        out.append(offset &lt; 0 ? '-' : '+');</span>
+<span class="nc" id="L1732">        pad(out, absolute / 60, 2).append(':');</span>
+<span class="nc" id="L1733">        pad(out, absolute % 60, 2);</span>
+<span class="nc" id="L1734">        return out.toString();</span>
+    }
+
+    /// A UNIQUEIDENTIFIER the way SQL Server prints it: the first three groups
+    /// are stored little-endian, the rest as written.
+    private static String guid(byte[] data) {
+<span class="nc" id="L1740">        int[] order = {3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15};</span>
+<span class="nc" id="L1741">        StringBuilder out = new StringBuilder(36);</span>
+<span class="nc bnc" id="L1742" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; 16 ; iter++) {</span>
+<span class="nc bnc" id="L1743" title="All 8 branches missed.">            if (iter == 4 || iter == 6 || iter == 8 || iter == 10) {</span>
+<span class="nc" id="L1744">                out.append('-');</span>
+            }
+<span class="nc" id="L1746">            int b = data[order[iter]] &amp; 0xff;</span>
+<span class="nc" id="L1747">            out.append(&quot;0123456789ABCDEF&quot;.charAt(b &gt;&gt; 4)).append(&quot;0123456789ABCDEF&quot;.charAt(b &amp; 15));</span>
+        }
+<span class="nc" id="L1749">        return out.toString();</span>
+    }
+
+    private static StringBuilder pad(StringBuilder out, long value, int width) {
+<span class="nc" id="L1753">        String digits = Long.toString(value);</span>
+<span class="nc bnc" id="L1754" title="All 2 branches missed.">        for (int iter = digits.length() ; iter &lt; width ; iter++) {</span>
+<span class="nc" id="L1755">            out.append('0');</span>
+        }
+<span class="nc" id="L1757">        return out.append(digits);</span>
+    }
+
+    private static void le16(ByteArrayOutputStream out, int value) {
+<span class="nc" id="L1761">        out.write(value);</span>
+<span class="nc" id="L1762">        out.write(value &gt;&gt; 8);</span>
+<span class="nc" id="L1763">    }</span>
+
+    private static void le32(ByteArrayOutputStream out, int value) {
+<span class="nc" id="L1766">        out.write(value);</span>
+<span class="nc" id="L1767">        out.write(value &gt;&gt; 8);</span>
+<span class="nc" id="L1768">        out.write(value &gt;&gt; 16);</span>
+<span class="nc" id="L1769">        out.write(value &gt;&gt;&gt; 24);</span>
+<span class="nc" id="L1770">    }</span>
+
+    private static void le64(ByteArrayOutputStream out, long value) {
+<span class="nc bnc" id="L1773" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; 8 ; iter++) {</span>
+<span class="nc" id="L1774">            out.write((int) (value &gt;&gt;&gt; (8 * iter)));</span>
+        }
+<span class="nc" id="L1776">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

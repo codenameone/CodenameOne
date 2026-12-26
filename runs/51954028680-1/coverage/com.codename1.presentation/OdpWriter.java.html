@@ -1,0 +1,1238 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OdpWriter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">OdpWriter.java</span></div><h1>OdpWriter.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.impl.office.OdfText;
+import com.codename1.impl.xml.XmlOut;
+import com.codename1.io.zip.ZipArchiveOutputStream;
+import com.codename1.util.StringUtil;
+import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.Picture;
+import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.Table;
+import com.codename1.wordprocessing.TextStyle;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+
+/// OpenDocument presentation (`.odp`). Every shape, paragraph and run carries an automatic
+/// style with its complete formatting, so the deck reads the same whether or not an
+/// application resolves the master page. Charts are embedded chart objects with their data
+/// in a local table, diagrams are written as the group of shapes they render to, and builds
+/// become a main animation sequence in the `anim:` vocabulary.
+final class OdpWriter {
+    private static final String MIME = &quot;application/vnd.oasis.opendocument.presentation&quot;;
+    private static final String CHART_MIME = &quot;application/vnd.oasis.opendocument.chart&quot;;
+    private static final String XML = &quot;&lt;?xml version=\&quot;1.0\&quot; encoding=\&quot;UTF-8\&quot;?&gt;&quot;;
+    private static final String NS = &quot; xmlns:office=\&quot;urn:oasis:names:tc:opendocument:xmlns:office:1.0\&quot;&quot;
+            + &quot; xmlns:style=\&quot;urn:oasis:names:tc:opendocument:xmlns:style:1.0\&quot;&quot;
+            + &quot; xmlns:text=\&quot;urn:oasis:names:tc:opendocument:xmlns:text:1.0\&quot;&quot;
+            + &quot; xmlns:table=\&quot;urn:oasis:names:tc:opendocument:xmlns:table:1.0\&quot;&quot;
+            + &quot; xmlns:draw=\&quot;urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\&quot;&quot;
+            + &quot; xmlns:fo=\&quot;urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\&quot;&quot;
+            + &quot; xmlns:xlink=\&quot;http://www.w3.org/1999/xlink\&quot;&quot;
+            + &quot; xmlns:dc=\&quot;http://purl.org/dc/elements/1.1/\&quot;&quot;
+            + &quot; xmlns:meta=\&quot;urn:oasis:names:tc:opendocument:xmlns:meta:1.0\&quot;&quot;
+            + &quot; xmlns:svg=\&quot;urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\&quot;&quot;
+            + &quot; xmlns:chart=\&quot;urn:oasis:names:tc:opendocument:xmlns:chart:1.0\&quot;&quot;
+            + &quot; xmlns:presentation=\&quot;urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\&quot;&quot;
+            + &quot; xmlns:smil=\&quot;urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0\&quot;&quot;
+            + &quot; xmlns:anim=\&quot;urn:oasis:names:tc:opendocument:xmlns:animation:1.0\&quot;&quot;
+            + &quot; office:version=\&quot;1.3\&quot;&quot;;
+<span class="fc" id="L72">    private static final int[] PALETTE = {0x4472c4, 0xed7d31, 0xa5a5a5, 0xffc000, 0x5b9bd5,</span>
+        0x70ad47};
+    /// Model geometry names and their ODF `draw:type` equivalents; `OdpReader` maps back.
+<span class="fc" id="L75">    static final String[][] PRESETS = {{&quot;rect&quot;, &quot;rectangle&quot;}, {&quot;ellipse&quot;, &quot;ellipse&quot;},</span>
+        {&quot;roundRect&quot;, &quot;round-rectangle&quot;}, {&quot;triangle&quot;, &quot;isosceles-triangle&quot;},
+        {&quot;rtTriangle&quot;, &quot;right-triangle&quot;}, {&quot;diamond&quot;, &quot;diamond&quot;}, {&quot;star5&quot;, &quot;star5&quot;},
+        {&quot;hexagon&quot;, &quot;hexagon&quot;}, {&quot;octagon&quot;, &quot;octagon&quot;}, {&quot;rightArrow&quot;, &quot;right-arrow&quot;},
+        {&quot;leftArrow&quot;, &quot;left-arrow&quot;}, {&quot;upArrow&quot;, &quot;up-arrow&quot;}, {&quot;downArrow&quot;, &quot;down-arrow&quot;},
+        {&quot;parallelogram&quot;, &quot;parallelogram&quot;}, {&quot;trapezoid&quot;, &quot;trapezoid&quot;}, {&quot;cloud&quot;, &quot;cloud&quot;},
+        {&quot;heart&quot;, &quot;heart&quot;}, {&quot;can&quot;, &quot;can&quot;}, {&quot;cube&quot;, &quot;cube&quot;}, {&quot;star4&quot;, &quot;star4&quot;},
+        {&quot;star8&quot;, &quot;star8&quot;}, {&quot;plus&quot;, &quot;cross&quot;}, {&quot;smileyFace&quot;, &quot;smiley&quot;}, {&quot;sun&quot;, &quot;sun&quot;},
+        {&quot;moon&quot;, &quot;moon&quot;}, {&quot;lightningBolt&quot;, &quot;lightning&quot;}};
+
+    /// A run of builds that start together, at `begin` seconds into their click group.
+    private static final class Step {
+        final double begin;
+<span class="fc" id="L88">        final List&lt;Build&gt; builds = new ArrayList&lt;Build&gt;();</span>
+
+<span class="fc" id="L90">        Step(double begin) {</span>
+<span class="fc" id="L91">            this.begin = begin;</span>
+<span class="fc" id="L92">        }</span>
+
+        double end() {
+<span class="fc" id="L95">            double e = 0;</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">            for (Build b : builds) {</span>
+<span class="fc" id="L97">                e = Math.max(e, (b.delay + duration(b)) / 1000.0);</span>
+<span class="fc" id="L98">            }</span>
+<span class="fc" id="L99">            return begin + e;</span>
+        }
+    }
+
+    /// The builds one click (or the slide's start) sets off.
+    private static final class Group {
+        final boolean click;
+<span class="fc" id="L106">        final List&lt;Step&gt; steps = new ArrayList&lt;Step&gt;();</span>
+
+<span class="fc" id="L108">        Group(boolean click) {</span>
+<span class="fc" id="L109">            this.click = click;</span>
+<span class="fc" id="L110">        }</span>
+    }
+
+    private final Presentation pres;
+    private final ZipArchiveOutputStream zip;
+<span class="fc" id="L115">    private final Map&lt;String, String&gt; autoStyles = new LinkedHashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L116">    private final Map&lt;String, String&gt; gradients = new LinkedHashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L117">    private final Map&lt;Picture, String&gt; fillImages = new LinkedHashMap&lt;Picture, String&gt;();</span>
+<span class="fc" id="L118">    private final Map&lt;Picture, String&gt; media = new HashMap&lt;Picture, String&gt;();</span>
+<span class="fc" id="L119">    private final List&lt;String[]&gt; manifest = new ArrayList&lt;String[]&gt;();</span>
+<span class="fc" id="L120">    private final Map&lt;String, String&gt; xmlIds = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L121">    private final Set&lt;String&gt; xmlIdsUsed = new HashSet&lt;String&gt;();</span>
+    private int objects;
+
+<span class="fc" id="L124">    private OdpWriter(Presentation p, OutputStream out) {</span>
+<span class="fc" id="L125">        pres = p;</span>
+<span class="fc" id="L126">        zip = new ZipArchiveOutputStream(out);</span>
+<span class="fc" id="L127">    }</span>
+
+    static void write(Presentation p, OutputStream out) throws IOException {
+<span class="fc" id="L130">        new OdpWriter(p, out).run();</span>
+<span class="fc" id="L131">    }</span>
+
+    // ------------------------------------------------------------------ helpers
+
+    private static String pt(float v) {
+<span class="fc" id="L136">        return OdfText.length(v);</span>
+    }
+
+    private static String hex(int rgb) {
+<span class="fc" id="L140">        return &quot;#&quot; + OdfText.hex(rgb);</span>
+    }
+
+    private static String num(double v) {
+<span class="fc bfc" id="L144" title="All 2 branches covered.">        if (v == (long) v) {</span>
+<span class="fc" id="L145">            return String.valueOf((long) v);</span>
+        }
+<span class="fc" id="L147">        return String.valueOf(v);</span>
+    }
+
+    private static String percent(float fraction) {
+<span class="nc" id="L151">        return Math.round(Math.max(0, Math.min(1, fraction)) * 100) + &quot;%&quot;;</span>
+    }
+
+    private static String seconds(int ms) {
+<span class="fc" id="L155">        return num(ms / 1000.0) + &quot;s&quot;;</span>
+    }
+
+    private static int duration(Build b) {
+<span class="pc bpc" id="L159" title="1 of 2 branches missed.">        return b.duration &gt; 0 ? b.duration : 500;</span>
+    }
+
+    private static String attr(String name, String value) {
+<span class="fc" id="L163">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L164">        b.append(' ').append(name).append(&quot;=\&quot;&quot;);</span>
+<span class="fc" id="L165">        OdfText.escape(b, value);</span>
+<span class="fc" id="L166">        return b.append('&quot;').toString();</span>
+    }
+
+    private void put(String name, byte[] data) throws IOException {
+<span class="fc" id="L170">        zip.putNextEntry(new ZipEntry(name));</span>
+<span class="fc" id="L171">        zip.write(data, 0, data.length);</span>
+<span class="fc" id="L172">        zip.closeEntry();</span>
+<span class="fc" id="L173">    }</span>
+
+    /// The name of an automatic style with these properties, defining it once.
+    private String style(String family, String prefix, String properties) {
+<span class="fc" id="L177">        String key = family + '\n' + properties;</span>
+<span class="fc" id="L178">        String name = autoStyles.get(key);</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">        if (name == null) {</span>
+<span class="fc" id="L180">            name = prefix + (autoStyles.size() + 1);</span>
+<span class="fc" id="L181">            autoStyles.put(key, name);</span>
+        }
+<span class="fc" id="L183">        return name;</span>
+    }
+
+    private static String extensionOf(String mime) {
+<span class="pc bpc" id="L187" title="1 of 2 branches missed.">        if (mime == null) {</span>
+<span class="nc" id="L188">            return &quot;bin&quot;;</span>
+        }
+<span class="fc" id="L190">        String m = mime.trim();</span>
+<span class="pc bpc" id="L191" title="2 of 4 branches missed.">        if (&quot;image/jpeg&quot;.equalsIgnoreCase(m) || &quot;image/jpg&quot;.equalsIgnoreCase(m)) {</span>
+<span class="nc" id="L192">            return &quot;jpg&quot;;</span>
+        }
+<span class="pc bpc" id="L194" title="1 of 2 branches missed.">        if (&quot;image/png&quot;.equalsIgnoreCase(m)) {</span>
+<span class="fc" id="L195">            return &quot;png&quot;;</span>
+        }
+<span class="nc bnc" id="L197" title="All 2 branches missed.">        if (&quot;image/gif&quot;.equalsIgnoreCase(m)) {</span>
+<span class="nc" id="L198">            return &quot;gif&quot;;</span>
+        }
+<span class="nc bnc" id="L200" title="All 2 branches missed.">        if (&quot;image/bmp&quot;.equalsIgnoreCase(m)) {</span>
+<span class="nc" id="L201">            return &quot;bmp&quot;;</span>
+        }
+<span class="nc bnc" id="L203" title="All 2 branches missed.">        if (&quot;image/tiff&quot;.equalsIgnoreCase(m)) {</span>
+<span class="nc" id="L204">            return &quot;tif&quot;;</span>
+        }
+<span class="nc bnc" id="L206" title="All 2 branches missed.">        return &quot;image/svg+xml&quot;.equalsIgnoreCase(m) ? &quot;svg&quot; : &quot;bin&quot;;</span>
+    }
+
+    /// The package path (or external URL) of a picture, writing its bytes once.
+    private String picture(Picture p) throws IOException {
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">        if (p.isLinked()) {</span>
+<span class="nc" id="L212">            return p.source;</span>
+        }
+<span class="fc" id="L214">        String path = media.get(p);</span>
+<span class="pc bpc" id="L215" title="1 of 2 branches missed.">        if (path == null) {</span>
+<span class="fc" id="L216">            path = &quot;Pictures/image&quot; + (media.size() + 1) + &quot;.&quot; + extensionOf(p.mimeType);</span>
+<span class="fc" id="L217">            media.put(p, path);</span>
+<span class="fc" id="L218">            put(path, p.data());</span>
+<span class="pc bpc" id="L219" title="1 of 2 branches missed.">            manifest.add(new String[] {path, p.mimeType == null ? &quot;application/octet-stream&quot;</span>
+                    : p.mimeType});
+        }
+<span class="fc" id="L222">        return path;</span>
+    }
+
+    // ------------------------------------------------------------------ package
+
+    private void run() throws IOException {
+<span class="fc" id="L228">        byte[] mime = StringUtil.getBytes(MIME);</span>
+<span class="fc" id="L229">        ZipEntry first = new ZipEntry(&quot;mimetype&quot;);</span>
+<span class="fc" id="L230">        first.setMethod(ZipArchiveOutputStream.STORED);</span>
+<span class="fc" id="L231">        first.setSize(mime.length);</span>
+<span class="fc" id="L232">        first.setCompressedSize(mime.length);</span>
+<span class="fc" id="L233">        CRC32 crc = new CRC32();</span>
+<span class="fc" id="L234">        crc.update(mime, 0, mime.length);</span>
+<span class="fc" id="L235">        first.setCrc(crc.getValue());</span>
+<span class="fc" id="L236">        zip.putNextEntry(first);</span>
+<span class="fc" id="L237">        zip.write(mime, 0, mime.length);</span>
+<span class="fc" id="L238">        zip.closeEntry();</span>
+
+<span class="fc" id="L240">        ByteArrayOutputStream body = new ByteArrayOutputStream();</span>
+<span class="fc" id="L241">        XmlOut x = new XmlOut(body);</span>
+<span class="fc bfc" id="L242" title="All 2 branches covered.">        for (int i = 0; i &lt; pres.slides.size(); i++) {</span>
+<span class="fc" id="L243">            page(x, pres.slides.get(i), i + 1);</span>
+        }
+<span class="fc" id="L245">        x.flush();</span>
+<span class="fc" id="L246">        content(body.toByteArray());</span>
+<span class="fc" id="L247">        put(&quot;styles.xml&quot;, StringUtil.getBytes(styles()));</span>
+<span class="fc" id="L248">        put(&quot;meta.xml&quot;, StringUtil.getBytes(meta()));</span>
+<span class="fc" id="L249">        put(&quot;META-INF/manifest.xml&quot;, StringUtil.getBytes(manifestXml()));</span>
+<span class="fc" id="L250">        zip.finish();</span>
+<span class="fc" id="L251">    }</span>
+
+    private void content(byte[] body) throws IOException {
+<span class="fc" id="L254">        StringBuilder b = new StringBuilder(XML);</span>
+<span class="fc" id="L255">        b.append(&quot;&lt;office:document-content&quot;).append(NS).append(&quot;&gt;&lt;office:automatic-styles&gt;&quot;);</span>
+<span class="fc bfc" id="L256" title="All 2 branches covered.">        for (Map.Entry&lt;String, String&gt; e : autoStyles.entrySet()) {</span>
+<span class="fc" id="L257">            String key = e.getKey();</span>
+<span class="fc" id="L258">            int nl = key.indexOf('\n');</span>
+<span class="fc" id="L259">            b.append(&quot;&lt;style:style&quot;).append(attr(&quot;style:name&quot;, e.getValue()))</span>
+<span class="fc" id="L260">                    .append(attr(&quot;style:family&quot;, key.substring(0, nl))).append('&gt;')</span>
+<span class="fc" id="L261">                    .append(key.substring(nl + 1)).append(&quot;&lt;/style:style&gt;&quot;);</span>
+<span class="fc" id="L262">        }</span>
+<span class="fc" id="L263">        listStyle(b, &quot;L1&quot;, true);</span>
+<span class="fc" id="L264">        listStyle(b, &quot;L2&quot;, false);</span>
+<span class="fc" id="L265">        b.append(&quot;&lt;/office:automatic-styles&gt;&lt;office:body&gt;&lt;office:presentation&gt;&quot;);</span>
+<span class="fc" id="L266">        ByteArrayOutputStream all = new ByteArrayOutputStream();</span>
+<span class="fc" id="L267">        byte[] head = StringUtil.getBytes(b.toString());</span>
+<span class="fc" id="L268">        all.write(head, 0, head.length);</span>
+<span class="fc" id="L269">        all.write(body, 0, body.length);</span>
+<span class="fc" id="L270">        byte[] tail = StringUtil.getBytes(&quot;&lt;/office:presentation&gt;&lt;/office:body&gt;&quot;</span>
+                + &quot;&lt;/office:document-content&gt;&quot;);
+<span class="fc" id="L272">        all.write(tail, 0, tail.length);</span>
+<span class="fc" id="L273">        put(&quot;content.xml&quot;, all.toByteArray());</span>
+<span class="fc" id="L274">    }</span>
+
+    private static void listStyle(StringBuilder b, String name, boolean bullet) {
+<span class="fc" id="L277">        b.append(&quot;&lt;text:list-style style:name=\&quot;&quot;).append(name).append(&quot;\&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L278" title="All 2 branches covered.">        for (int level = 1; level &lt;= 9; level++) {</span>
+<span class="fc bfc" id="L279" title="All 2 branches covered.">            if (bullet) {</span>
+<span class="fc" id="L280">                b.append(&quot;&lt;text:list-level-style-bullet text:level=\&quot;&quot;).append(level)</span>
+<span class="fc" id="L281">                        .append(&quot;\&quot; text:bullet-char=\&quot;&amp;#8226;\&quot;&gt;&quot;);</span>
+            } else {
+<span class="fc" id="L283">                b.append(&quot;&lt;text:list-level-style-number text:level=\&quot;&quot;).append(level)</span>
+<span class="fc" id="L284">                        .append(&quot;\&quot; style:num-format=\&quot;1\&quot; style:num-suffix=\&quot;.\&quot;&gt;&quot;);</span>
+            }
+<span class="fc" id="L286">            b.append(&quot;&lt;style:list-level-properties text:space-before=\&quot;&quot;)</span>
+<span class="fc bfc" id="L287" title="All 2 branches covered.">                    .append(pt(18 * (level - 1))).append(&quot;\&quot; text:min-label-width=\&quot;18pt\&quot;/&gt;&quot;)</span>
+<span class="fc" id="L288">                    .append(bullet ? &quot;&lt;/text:list-level-style-bullet&gt;&quot;</span>
+                            : &quot;&lt;/text:list-level-style-number&gt;&quot;);
+        }
+<span class="fc" id="L291">        b.append(&quot;&lt;/text:list-style&gt;&quot;);</span>
+<span class="fc" id="L292">    }</span>
+
+    private String styles() {
+<span class="fc" id="L295">        StringBuilder b = new StringBuilder(XML);</span>
+<span class="fc" id="L296">        b.append(&quot;&lt;office:document-styles&quot;).append(NS).append(&quot;&gt;&lt;office:styles&gt;&quot;)</span>
+<span class="fc" id="L297">                .append(&quot;&lt;draw:marker draw:name=\&quot;Arrow\&quot; svg:viewBox=\&quot;0 0 20 30\&quot;&quot;</span>
+                        + &quot; svg:d=\&quot;M10 0l-10 30h20z\&quot;/&gt;&quot;)
+<span class="fc" id="L299">                .append(&quot;&lt;draw:marker draw:name=\&quot;Line_20_Arrow\&quot; draw:display-name=\&quot;Line Arrow\&quot;&quot;</span>
+                        + &quot; svg:viewBox=\&quot;0 0 20 30\&quot; svg:d=\&quot;M10 0L20 27L17 30L10 9L3 30L0 27z\&quot;/&gt;&quot;)
+<span class="fc" id="L301">                .append(&quot;&lt;draw:marker draw:name=\&quot;Circle\&quot; svg:viewBox=\&quot;0 0 20 20\&quot;&quot;</span>
+                        + &quot; svg:d=\&quot;M10 0A10 10 0 1 1 10 20A10 10 0 1 1 10 0z\&quot;/&gt;&quot;)
+<span class="fc" id="L303">                .append(&quot;&lt;draw:stroke-dash draw:name=\&quot;Dash\&quot; draw:style=\&quot;rect\&quot; draw:dots1=\&quot;1\&quot;&quot;</span>
+                        + &quot; draw:dots1-length=\&quot;300%\&quot; draw:distance=\&quot;200%\&quot;/&gt;&quot;)
+<span class="fc" id="L305">                .append(&quot;&lt;draw:stroke-dash draw:name=\&quot;Dot\&quot; draw:style=\&quot;rect\&quot; draw:dots1=\&quot;1\&quot;&quot;</span>
+                        + &quot; draw:dots1-length=\&quot;100%\&quot; draw:distance=\&quot;100%\&quot;/&gt;&quot;);
+<span class="fc bfc" id="L307" title="All 2 branches covered.">        for (Map.Entry&lt;String, String&gt; g : gradients.entrySet()) {</span>
+<span class="fc" id="L308">            b.append(&quot;&lt;draw:gradient&quot;).append(attr(&quot;draw:name&quot;, g.getValue())).append(g.getKey())</span>
+<span class="fc" id="L309">                    .append(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L310">        }</span>
+<span class="pc bpc" id="L311" title="1 of 2 branches missed.">        for (Map.Entry&lt;Picture, String&gt; f : fillImages.entrySet()) {</span>
+<span class="nc" id="L312">            String href = media.get(f.getKey());</span>
+<span class="nc bnc" id="L313" title="All 2 branches missed.">            if (href == null) {</span>
+<span class="nc" id="L314">                href = f.getKey().source;</span>
+            }
+<span class="nc" id="L316">            b.append(&quot;&lt;draw:fill-image&quot;).append(attr(&quot;draw:name&quot;, f.getValue()))</span>
+<span class="nc" id="L317">                    .append(attr(&quot;xlink:href&quot;, href))</span>
+<span class="nc" id="L318">                    .append(&quot; xlink:type=\&quot;simple\&quot; xlink:show=\&quot;embed\&quot; xlink:actuate=\&quot;onLoad\&quot;/&gt;&quot;);</span>
+<span class="nc" id="L319">        }</span>
+<span class="fc" id="L320">        b.append(&quot;&lt;style:default-style style:family=\&quot;graphic\&quot;&gt;&quot;);</span>
+<span class="fc" id="L321">        OdfText.textProperties(b, TextStyle.DEFAULT);</span>
+<span class="fc" id="L322">        b.append(&quot;&lt;/style:default-style&gt;&quot;);</span>
+<span class="fc" id="L323">        b.append(&quot;&lt;/office:styles&gt;&lt;office:automatic-styles&gt;&quot;)</span>
+<span class="fc" id="L324">                .append(&quot;&lt;style:page-layout style:name=\&quot;PM1\&quot;&gt;&lt;style:page-layout-properties&quot;)</span>
+<span class="fc" id="L325">                .append(&quot; fo:margin-top=\&quot;0pt\&quot; fo:margin-bottom=\&quot;0pt\&quot; fo:margin-left=\&quot;0pt\&quot;&quot;)</span>
+<span class="fc" id="L326">                .append(&quot; fo:margin-right=\&quot;0pt\&quot;&quot;).append(attr(&quot;fo:page-width&quot;, pt(pres.width)))</span>
+<span class="pc bpc" id="L327" title="1 of 2 branches missed.">                .append(attr(&quot;fo:page-height&quot;, pt(pres.height)))</span>
+<span class="fc" id="L328">                .append(attr(&quot;style:print-orientation&quot;,</span>
+                        pres.width &gt;= pres.height ? &quot;landscape&quot; : &quot;portrait&quot;))
+<span class="fc" id="L330">                .append(&quot;/&gt;&lt;/style:page-layout&gt;&quot;)</span>
+<span class="fc" id="L331">                .append(&quot;&lt;style:page-layout style:name=\&quot;PM2\&quot;&gt;&lt;style:page-layout-properties&quot;</span>
+                        + &quot; fo:margin-top=\&quot;0pt\&quot; fo:margin-bottom=\&quot;0pt\&quot; fo:margin-left=\&quot;0pt\&quot;&quot;
+                        + &quot; fo:margin-right=\&quot;0pt\&quot; fo:page-width=\&quot;595pt\&quot;&quot;
+                        + &quot; fo:page-height=\&quot;842pt\&quot; style:print-orientation=\&quot;portrait\&quot;/&gt;&quot;
+                        + &quot;&lt;/style:page-layout&gt;&quot;)
+<span class="fc" id="L336">                .append(&quot;&lt;style:style style:name=\&quot;Mdp\&quot; style:family=\&quot;drawing-page\&quot;&gt;&quot;</span>
+                        + &quot;&lt;style:drawing-page-properties draw:fill=\&quot;solid\&quot;&quot;
+                        + &quot; draw:fill-color=\&quot;#ffffff\&quot;/&gt;&lt;/style:style&gt;&quot;)
+<span class="fc" id="L339">                .append(&quot;&lt;/office:automatic-styles&gt;&lt;office:master-styles&gt;&quot;)</span>
+<span class="fc" id="L340">                .append(&quot;&lt;style:master-page style:name=\&quot;Default\&quot; style:page-layout-name=\&quot;PM1\&quot;&quot;</span>
+                        + &quot; draw:style-name=\&quot;Mdp\&quot;&gt;&lt;presentation:notes&quot;
+                        + &quot; style:page-layout-name=\&quot;PM2\&quot;/&gt;&lt;/style:master-page&gt;&quot;)
+<span class="fc" id="L343">                .append(&quot;&lt;/office:master-styles&gt;&lt;/office:document-styles&gt;&quot;);</span>
+<span class="fc" id="L344">        return b.toString();</span>
+    }
+
+    private String meta() {
+<span class="fc" id="L348">        StringBuilder b = new StringBuilder(XML);</span>
+<span class="fc" id="L349">        b.append(&quot;&lt;office:document-meta&quot;).append(NS).append(&quot;&gt;&lt;office:meta&gt;&quot;)</span>
+<span class="fc" id="L350">                .append(&quot;&lt;meta:generator&gt;Codename One&lt;/meta:generator&gt;&quot;);</span>
+<span class="pc bpc" id="L351" title="2 of 4 branches missed.">        if (pres.title != null &amp;&amp; pres.title.length() &gt; 0) {</span>
+<span class="fc" id="L352">            b.append(&quot;&lt;dc:title&gt;&quot;);</span>
+<span class="fc" id="L353">            OdfText.escape(b, pres.title);</span>
+<span class="fc" id="L354">            b.append(&quot;&lt;/dc:title&gt;&quot;);</span>
+        }
+<span class="fc" id="L356">        return b.append(&quot;&lt;/office:meta&gt;&lt;/office:document-meta&gt;&quot;).toString();</span>
+    }
+
+    private String manifestXml() {
+<span class="fc" id="L360">        StringBuilder b = new StringBuilder(XML);</span>
+<span class="fc" id="L361">        b.append(&quot;&lt;manifest:manifest xmlns:manifest=\&quot;urn:oasis:names:tc:opendocument:xmlns:&quot;)</span>
+<span class="fc" id="L362">                .append(&quot;manifest:1.0\&quot; manifest:version=\&quot;1.3\&quot;&gt;&lt;manifest:file-entry &quot;)</span>
+<span class="fc" id="L363">                .append(&quot;manifest:full-path=\&quot;/\&quot; manifest:version=\&quot;1.3\&quot; manifest:media-type=\&quot;&quot;)</span>
+<span class="fc" id="L364">                .append(MIME).append(&quot;\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L365">        String[] xml = {&quot;content.xml&quot;, &quot;styles.xml&quot;, &quot;meta.xml&quot;};</span>
+<span class="fc bfc" id="L366" title="All 2 branches covered.">        for (String part : xml) {</span>
+<span class="fc" id="L367">            b.append(&quot;&lt;manifest:file-entry manifest:full-path=\&quot;&quot;).append(part)</span>
+<span class="fc" id="L368">                    .append(&quot;\&quot; manifest:media-type=\&quot;text/xml\&quot;/&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L370" title="All 2 branches covered.">        for (String[] e : manifest) {</span>
+<span class="fc" id="L371">            b.append(&quot;&lt;manifest:file-entry&quot;).append(attr(&quot;manifest:full-path&quot;, e[0]))</span>
+<span class="fc" id="L372">                    .append(attr(&quot;manifest:media-type&quot;, e[1])).append(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L373">        }</span>
+<span class="fc" id="L374">        return b.append(&quot;&lt;/manifest:manifest&gt;&quot;).toString();</span>
+    }
+
+    // ------------------------------------------------------------------ fills and lines
+
+    private String gradient(Fill f) {
+<span class="fc" id="L380">        float a = (90 - f.angle) % 360;</span>
+<span class="pc bpc" id="L381" title="1 of 2 branches missed.">        if (a &lt; 0) {</span>
+<span class="nc" id="L382">            a += 360;</span>
+        }
+<span class="fc" id="L384">        String key = &quot; draw:style=\&quot;linear\&quot;&quot; + attr(&quot;draw:start-color&quot;, hex(f.color))</span>
+<span class="fc" id="L385">                + attr(&quot;draw:end-color&quot;, hex(f.color2))</span>
+                + &quot; draw:start-intensity=\&quot;100%\&quot; draw:end-intensity=\&quot;100%\&quot;&quot;
+<span class="fc" id="L387">                + attr(&quot;draw:angle&quot;, String.valueOf(Math.round(a * 10))) + &quot; draw:border=\&quot;0%\&quot;&quot;;</span>
+<span class="fc" id="L388">        String name = gradients.get(key);</span>
+<span class="pc bpc" id="L389" title="1 of 2 branches missed.">        if (name == null) {</span>
+<span class="fc" id="L390">            name = &quot;Gradient_&quot; + (gradients.size() + 1);</span>
+<span class="fc" id="L391">            gradients.put(key, name);</span>
+        }
+<span class="fc" id="L393">        return name;</span>
+    }
+
+    private void fill(StringBuilder g, Fill f) throws IOException {
+<span class="pc bpc" id="L397" title="4 of 8 branches missed.">        if (f == null || f.kind == Fill.NONE || f.kind == Fill.PICTURE &amp;&amp; f.picture == null) {</span>
+<span class="fc" id="L398">            g.append(&quot; draw:fill=\&quot;none\&quot;&quot;);</span>
+<span class="fc" id="L399">            return;</span>
+        }
+<span class="fc bfc" id="L401" title="All 2 branches covered.">        if (f.kind == Fill.SOLID) {</span>
+<span class="fc" id="L402">            g.append(&quot; draw:fill=\&quot;solid\&quot;&quot;).append(attr(&quot;draw:fill-color&quot;, hex(f.color)));</span>
+<span class="pc bpc" id="L403" title="1 of 2 branches missed.">        } else if (f.kind == Fill.GRADIENT) {</span>
+<span class="fc" id="L404">            g.append(&quot; draw:fill=\&quot;gradient\&quot;&quot;).append(attr(&quot;draw:fill-gradient-name&quot;,</span>
+<span class="fc" id="L405">                    gradient(f)));</span>
+        } else {
+<span class="nc" id="L407">            picture(f.picture);</span>
+<span class="nc" id="L408">            String name = fillImages.get(f.picture);</span>
+<span class="nc bnc" id="L409" title="All 2 branches missed.">            if (name == null) {</span>
+<span class="nc" id="L410">                name = &quot;Image_&quot; + (fillImages.size() + 1);</span>
+<span class="nc" id="L411">                fillImages.put(f.picture, name);</span>
+            }
+<span class="nc" id="L413">            g.append(&quot; draw:fill=\&quot;bitmap\&quot;&quot;).append(attr(&quot;draw:fill-image-name&quot;, name))</span>
+<span class="nc" id="L414">                    .append(&quot; style:repeat=\&quot;stretch\&quot;&quot;);</span>
+        }
+<span class="pc bpc" id="L416" title="1 of 2 branches missed.">        if (f.alpha &lt; 1) {</span>
+<span class="nc" id="L417">            g.append(attr(&quot;draw:opacity&quot;, percent(f.alpha)));</span>
+        }
+<span class="fc" id="L419">    }</span>
+
+    private static String marker(String arrow) {
+<span class="fc bfc" id="L422" title="All 2 branches covered.">        if (LineStyle.ARROW_TRIANGLE.equals(arrow)) {</span>
+<span class="fc" id="L423">            return &quot;Arrow&quot;;</span>
+        }
+<span class="pc bpc" id="L425" title="1 of 2 branches missed.">        if (LineStyle.ARROW_OPEN.equals(arrow)) {</span>
+<span class="nc" id="L426">            return &quot;Line_20_Arrow&quot;;</span>
+        }
+<span class="pc bpc" id="L428" title="1 of 2 branches missed.">        return LineStyle.ARROW_OVAL.equals(arrow) ? &quot;Circle&quot; : null;</span>
+    }
+
+    private static void stroke(StringBuilder g, LineStyle l) {
+<span class="pc bpc" id="L432" title="1 of 4 branches missed.">        if (l == null || !l.isVisible()) {</span>
+<span class="fc" id="L433">            g.append(&quot; draw:stroke=\&quot;none\&quot;&quot;);</span>
+<span class="fc" id="L434">            return;</span>
+        }
+<span class="pc bpc" id="L436" title="1 of 4 branches missed.">        if (LineStyle.DASH.equals(l.dash) || LineStyle.DOT.equals(l.dash)) {</span>
+<span class="fc" id="L437">            g.append(&quot; draw:stroke=\&quot;dash\&quot;&quot;).append(attr(&quot;draw:stroke-dash&quot;,</span>
+<span class="pc bpc" id="L438" title="1 of 2 branches missed.">                    LineStyle.DASH.equals(l.dash) ? &quot;Dash&quot; : &quot;Dot&quot;));</span>
+        } else {
+<span class="fc" id="L440">            g.append(&quot; draw:stroke=\&quot;solid\&quot;&quot;);</span>
+        }
+<span class="fc" id="L442">        g.append(attr(&quot;svg:stroke-width&quot;, pt(l.width)))</span>
+<span class="fc" id="L443">                .append(attr(&quot;svg:stroke-color&quot;, hex(l.color)));</span>
+<span class="pc bpc" id="L444" title="1 of 2 branches missed.">        if (l.alpha &lt; 1) {</span>
+<span class="nc" id="L445">            g.append(attr(&quot;svg:stroke-opacity&quot;, percent(l.alpha)));</span>
+        }
+<span class="fc" id="L447">        String markerWidth = pt(Math.max(6, l.width * 3));</span>
+<span class="fc" id="L448">        String head = marker(l.head);</span>
+<span class="fc" id="L449">        String tail = marker(l.tail);</span>
+<span class="pc bpc" id="L450" title="1 of 2 branches missed.">        if (head != null) {</span>
+<span class="nc" id="L451">            g.append(attr(&quot;draw:marker-start&quot;, head))</span>
+<span class="nc" id="L452">                    .append(attr(&quot;draw:marker-start-width&quot;, markerWidth));</span>
+        }
+<span class="fc bfc" id="L454" title="All 2 branches covered.">        if (tail != null) {</span>
+<span class="fc" id="L455">            g.append(attr(&quot;draw:marker-end&quot;, tail))</span>
+<span class="fc" id="L456">                    .append(attr(&quot;draw:marker-end-width&quot;, markerWidth));</span>
+        }
+<span class="fc" id="L458">    }</span>
+
+    private static void textFrame(StringBuilder g, TextFrame t) {
+<span class="fc bfc" id="L461" title="All 2 branches covered.">        String anchor = TextFrame.MIDDLE.equals(t.anchor) ? &quot;middle&quot;</span>
+<span class="pc bpc" id="L462" title="1 of 2 branches missed.">                : TextFrame.BOTTOM.equals(t.anchor) ? &quot;bottom&quot; : &quot;top&quot;;</span>
+<span class="fc" id="L463">        g.append(attr(&quot;draw:textarea-vertical-align&quot;, anchor))</span>
+<span class="fc" id="L464">                .append(attr(&quot;fo:padding-left&quot;, pt(t.left)))</span>
+<span class="fc" id="L465">                .append(attr(&quot;fo:padding-top&quot;, pt(t.top)))</span>
+<span class="fc" id="L466">                .append(attr(&quot;fo:padding-right&quot;, pt(t.right)))</span>
+<span class="pc bpc" id="L467" title="1 of 2 branches missed.">                .append(attr(&quot;fo:padding-bottom&quot;, pt(t.bottom)))</span>
+<span class="fc" id="L468">                .append(attr(&quot;fo:wrap-option&quot;, t.wrap ? &quot;wrap&quot; : &quot;no-wrap&quot;))</span>
+<span class="fc" id="L469">                .append(attr(&quot;draw:auto-grow-height&quot;,</span>
+<span class="pc bpc" id="L470" title="1 of 2 branches missed.">                        TextFrame.FIT_RESIZE.equals(t.autofit) ? &quot;true&quot; : &quot;false&quot;));</span>
+<span class="fc bfc" id="L471" title="All 2 branches covered.">        if (TextFrame.FIT_SHRINK.equals(t.autofit)) {</span>
+<span class="fc" id="L472">            g.append(&quot; style:shrink-to-fit=\&quot;true\&quot;&quot;);</span>
+        }
+<span class="fc" id="L474">    }</span>
+
+    private String graphicStyle(String properties) {
+<span class="fc" id="L477">        return style(&quot;graphic&quot;, &quot;gr&quot;, &quot;&lt;style:graphic-properties&quot; + properties + &quot;/&gt;&quot;);</span>
+    }
+
+    // ------------------------------------------------------------------ pages
+
+    private void page(XmlOut x, Slide s, int n) throws IOException {
+<span class="fc" id="L483">        StringBuilder p = new StringBuilder(&quot;&lt;style:drawing-page-properties&quot;);</span>
+<span class="pc bpc" id="L484" title="1 of 4 branches missed.">        if (s.background != null &amp;&amp; s.background.kind != Fill.NONE) {</span>
+<span class="fc" id="L485">            fill(p, s.background);</span>
+<span class="fc" id="L486">            p.append(&quot; presentation:background-visible=\&quot;true\&quot;&quot;);</span>
+        }
+<span class="fc" id="L488">        p.append(&quot; presentation:background-objects-visible=\&quot;true\&quot;&quot;);</span>
+<span class="fc" id="L489">        transition(p, s.transition);</span>
+<span class="fc bfc" id="L490" title="All 2 branches covered.">        if (s.hidden) {</span>
+<span class="fc" id="L491">            p.append(&quot; presentation:visibility=\&quot;hidden\&quot;&quot;);</span>
+        }
+<span class="fc" id="L493">        p.append(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L494">        String pageStyle = style(&quot;drawing-page&quot;, &quot;dp&quot;, p.toString());</span>
+<span class="pc bpc" id="L495" title="2 of 4 branches missed.">        String name = s.id != null &amp;&amp; s.id.length() &gt; 0 ? s.id : &quot;Slide &quot; + n;</span>
+<span class="fc" id="L496">        x.raw(&quot;&lt;draw:page&quot;).attr(&quot;draw:name&quot;, name).attr(&quot;draw:style-name&quot;, pageStyle)</span>
+<span class="fc" id="L497">                .attr(&quot;draw:master-page-name&quot;, &quot;Default&quot;).raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L498" title="All 2 branches covered.">        for (SlideElement e : s.elements) {</span>
+<span class="fc" id="L499">            element(x, e);</span>
+<span class="fc" id="L500">        }</span>
+<span class="fc" id="L501">        timing(x, s.builds);</span>
+<span class="pc bpc" id="L502" title="1 of 4 branches missed.">        if (s.notes != null &amp;&amp; !s.notes.isEmpty()) {</span>
+<span class="pc bpc" id="L503" title="1 of 2 branches missed.">            float ratio = pres.width &gt; 0 ? pres.height / pres.width : 0.5625f;</span>
+<span class="fc" id="L504">            x.raw(&quot;&lt;presentation:notes&gt;&lt;draw:page-thumbnail&quot;)</span>
+<span class="fc" id="L505">                    .attr(&quot;draw:style-name&quot;, graphicStyle(&quot; draw:fill=\&quot;none\&quot;&quot;))</span>
+<span class="fc" id="L506">                    .attr(&quot;draw:page-number&quot;, n).attr(&quot;presentation:class&quot;, &quot;page&quot;)</span>
+<span class="fc" id="L507">                    .attr(&quot;svg:x&quot;, &quot;60pt&quot;).attr(&quot;svg:y&quot;, &quot;60pt&quot;).attr(&quot;svg:width&quot;, &quot;475pt&quot;)</span>
+<span class="fc" id="L508">                    .attr(&quot;svg:height&quot;, pt(Math.min(300, 475 * ratio)))</span>
+<span class="fc" id="L509">                    .raw(&quot;/&gt;&lt;draw:frame&quot;).attr(&quot;presentation:class&quot;, &quot;notes&quot;)</span>
+<span class="fc" id="L510">                    .attr(&quot;svg:x&quot;, &quot;60pt&quot;).attr(&quot;svg:y&quot;, &quot;380pt&quot;).attr(&quot;svg:width&quot;, &quot;475pt&quot;)</span>
+<span class="fc" id="L511">                    .attr(&quot;svg:height&quot;, &quot;400pt&quot;).raw(&quot;&gt;&lt;draw:text-box&gt;&quot;);</span>
+<span class="fc" id="L512">            paragraphs(x, s.notes);</span>
+<span class="fc" id="L513">            x.raw(&quot;&lt;/draw:text-box&gt;&lt;/draw:frame&gt;&lt;/presentation:notes&gt;&quot;);</span>
+        }
+<span class="fc" id="L515">        x.raw(&quot;&lt;/draw:page&gt;&quot;);</span>
+<span class="fc" id="L516">    }</span>
+
+    private static void transition(StringBuilder p, Transition t) {
+<span class="pc bpc" id="L519" title="1 of 4 branches missed.">        if (t == null || Transition.DEFAULT.equals(t)) {</span>
+<span class="fc" id="L520">            return;</span>
+        }
+<span class="pc bpc" id="L522" title="3 of 4 branches missed.">        String type = t.advanceAfter &lt; 0 ? &quot;manual&quot;</span>
+                : t.advanceOnClick ? &quot;semi-automatic&quot; : &quot;automatic&quot;;
+<span class="fc" id="L524">        p.append(attr(&quot;presentation:transition-type&quot;, type));</span>
+<span class="pc bpc" id="L525" title="1 of 2 branches missed.">        if (t.advanceAfter &gt;= 0) {</span>
+<span class="nc" id="L526">            p.append(attr(&quot;presentation:duration&quot;, &quot;PT&quot; + num(t.advanceAfter / 1000.0) + &quot;S&quot;));</span>
+        }
+<span class="pc bpc" id="L528" title="1 of 2 branches missed.">        if (Transition.NONE.equals(t.type)) {</span>
+<span class="nc" id="L529">            return;</span>
+        }
+<span class="pc bpc" id="L531" title="1 of 4 branches missed.">        p.append(attr(&quot;presentation:transition-speed&quot;,</span>
+                t.duration &lt;= 500 ? &quot;fast&quot; : t.duration &lt;= 750 ? &quot;medium&quot; : &quot;slow&quot;));
+<span class="fc" id="L533">        String from = t.direction;</span>
+<span class="pc bpc" id="L534" title="1 of 2 branches missed.">        boolean horizontal = !Transition.FROM_TOP.equals(from)</span>
+<span class="pc bpc" id="L535" title="1 of 2 branches missed.">                &amp;&amp; !Transition.FROM_BOTTOM.equals(from);</span>
+<span class="pc bpc" id="L536" title="3 of 4 branches missed.">        boolean reverse = Transition.FROM_RIGHT.equals(from) || Transition.FROM_BOTTOM.equals(from);</span>
+<span class="pc bpc" id="L537" title="1 of 2 branches missed.">        String side = Transition.FROM_LEFT.equals(from) ? &quot;fromLeft&quot;</span>
+<span class="pc bpc" id="L538" title="1 of 2 branches missed.">                : Transition.FROM_TOP.equals(from) ? &quot;fromTop&quot;</span>
+<span class="pc bpc" id="L539" title="1 of 2 branches missed.">                : Transition.FROM_BOTTOM.equals(from) ? &quot;fromBottom&quot; : &quot;fromRight&quot;;</span>
+<span class="fc bfc" id="L540" title="All 2 branches covered.">        if (Transition.FADE.equals(t.type)) {</span>
+<span class="fc" id="L541">            p.append(&quot; smil:type=\&quot;fade\&quot; smil:subtype=\&quot;crossfade\&quot;&quot;);</span>
+<span class="pc bpc" id="L542" title="1 of 2 branches missed.">        } else if (Transition.PUSH.equals(t.type)) {</span>
+<span class="fc" id="L543">            p.append(&quot; smil:type=\&quot;pushWipe\&quot;&quot;).append(attr(&quot;smil:subtype&quot;, side));</span>
+<span class="nc bnc" id="L544" title="All 2 branches missed.">        } else if (Transition.COVER.equals(t.type)) {</span>
+<span class="nc" id="L545">            p.append(&quot; smil:type=\&quot;slideWipe\&quot;&quot;).append(attr(&quot;smil:subtype&quot;, side));</span>
+<span class="nc bnc" id="L546" title="All 2 branches missed.">        } else if (Transition.UNCOVER.equals(t.type)) {</span>
+<span class="nc" id="L547">            p.append(&quot; smil:type=\&quot;slideWipe\&quot;&quot;).append(attr(&quot;smil:subtype&quot;, side))</span>
+<span class="nc" id="L548">                    .append(&quot; smil:direction=\&quot;reverse\&quot;&quot;);</span>
+<span class="nc bnc" id="L549" title="All 2 branches missed.">        } else if (Transition.WIPE.equals(t.type)) {</span>
+<span class="nc bnc" id="L550" title="All 2 branches missed.">            p.append(&quot; smil:type=\&quot;barWipe\&quot;&quot;).append(attr(&quot;smil:subtype&quot;,</span>
+                    horizontal ? &quot;leftToRight&quot; : &quot;topToBottom&quot;));
+<span class="nc bnc" id="L552" title="All 2 branches missed.">            if (reverse) {</span>
+<span class="nc" id="L553">                p.append(&quot; smil:direction=\&quot;reverse\&quot;&quot;);</span>
+            }
+<span class="nc bnc" id="L555" title="All 2 branches missed.">        } else if (Transition.ZOOM.equals(t.type)) {</span>
+<span class="nc" id="L556">            p.append(&quot; smil:type=\&quot;irisWipe\&quot; smil:subtype=\&quot;rectangle\&quot;&quot;);</span>
+        }
+<span class="fc" id="L558">    }</span>
+
+    // ------------------------------------------------------------------ elements
+
+    /// The `xml:id` and `draw:id` an element is targeted by, for elements with a model id.
+    private void ids(XmlOut x, SlideElement e) throws IOException {
+<span class="pc bpc" id="L564" title="1 of 2 branches missed.">        if (e.id == null) {</span>
+<span class="nc" id="L565">            return;</span>
+        }
+<span class="fc" id="L567">        String id = xmlIds.get(e.id);</span>
+<span class="pc bpc" id="L568" title="1 of 2 branches missed.">        if (id == null) {</span>
+<span class="pc bpc" id="L569" title="1 of 4 branches missed.">            id = isNcName(e.id) &amp;&amp; !xmlIdsUsed.contains(e.id) ? e.id : null;</span>
+<span class="fc" id="L570">            int n = xmlIds.size() + 1;</span>
+<span class="pc bpc" id="L571" title="1 of 4 branches missed.">            while (id == null || xmlIdsUsed.contains(id)) {</span>
+<span class="fc" id="L572">                id = &quot;id&quot; + n++;</span>
+            }
+<span class="fc" id="L574">            xmlIds.put(e.id, id);</span>
+<span class="fc" id="L575">            xmlIdsUsed.add(id);</span>
+        }
+<span class="fc" id="L577">        x.attr(&quot;xml:id&quot;, id).attr(&quot;draw:id&quot;, id);</span>
+<span class="fc" id="L578">    }</span>
+
+    /// True for an XML name without a colon, so a model id can be written as `xml:id`.
+    private static boolean isNcName(String s) {
+<span class="pc bpc" id="L582" title="2 of 4 branches missed.">        if (s.length() == 0 || s.length() &gt; 64) {</span>
+<span class="nc" id="L583">            return false;</span>
+        }
+<span class="fc bfc" id="L585" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L586">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L587" title="5 of 10 branches missed.">            boolean letter = c &gt;= 'a' &amp;&amp; c &lt;= 'z' || c &gt;= 'A' &amp;&amp; c &lt;= 'Z' || c == '_';</span>
+<span class="pc bpc" id="L588" title="2 of 8 branches missed.">            boolean other = c &gt;= '0' &amp;&amp; c &lt;= '9' || c == '-' || c == '.';</span>
+<span class="pc bpc" id="L589" title="1 of 6 branches missed.">            if (!letter &amp;&amp; (i == 0 || !other)) {</span>
+<span class="fc" id="L590">                return false;</span>
+            }
+        }
+<span class="fc" id="L593">        return true;</span>
+    }
+
+    private static void name(XmlOut x, SlideElement e) throws IOException {
+<span class="pc bpc" id="L597" title="1 of 4 branches missed.">        if (e.name != null &amp;&amp; e.name.length() &gt; 0) {</span>
+<span class="fc" id="L598">            x.attr(&quot;draw:name&quot;, e.name);</span>
+        }
+<span class="fc" id="L600">    }</span>
+
+    /// Position and size, as a transform when the element is rotated about its centre.
+    private static void geometry(XmlOut x, SlideElement e) throws IOException {
+<span class="fc" id="L604">        float w = Math.max(0, e.width);</span>
+<span class="fc" id="L605">        float h = Math.max(0, e.height);</span>
+<span class="fc bfc" id="L606" title="All 2 branches covered.">        if (e.rotation == 0) {</span>
+<span class="fc" id="L607">            x.attr(&quot;svg:x&quot;, pt(e.x)).attr(&quot;svg:y&quot;, pt(e.y));</span>
+        }
+<span class="fc" id="L609">        x.attr(&quot;svg:width&quot;, pt(w)).attr(&quot;svg:height&quot;, pt(h));</span>
+<span class="fc bfc" id="L610" title="All 2 branches covered.">        if (e.rotation != 0) {</span>
+<span class="fc" id="L611">            double r = Math.toRadians(e.rotation);</span>
+<span class="fc" id="L612">            double cos = Math.cos(r);</span>
+<span class="fc" id="L613">            double sin = Math.sin(r);</span>
+<span class="fc" id="L614">            double tx = e.x + w / 2.0 - w / 2.0 * cos + h / 2.0 * sin;</span>
+<span class="fc" id="L615">            double ty = e.y + h / 2.0 - w / 2.0 * sin - h / 2.0 * cos;</span>
+<span class="fc" id="L616">            double odf = Math.toRadians((360 - e.rotation % 360) % 360);</span>
+<span class="fc" id="L617">            x.attr(&quot;draw:transform&quot;, &quot;rotate (&quot; + num(odf) + &quot;) translate (&quot;</span>
+<span class="fc" id="L618">                    + pt((float) tx) + &quot; &quot; + pt((float) ty) + &quot;)&quot;);</span>
+        }
+<span class="fc" id="L620">    }</span>
+
+    private void element(XmlOut x, SlideElement e) throws IOException {
+<span class="fc bfc" id="L623" title="All 2 branches covered.">        if (e instanceof ShapeElement) {</span>
+<span class="fc" id="L624">            shape(x, (ShapeElement) e);</span>
+<span class="fc bfc" id="L625" title="All 2 branches covered.">        } else if (e instanceof PictureElement) {</span>
+<span class="fc" id="L626">            pictureElement(x, (PictureElement) e);</span>
+<span class="fc bfc" id="L627" title="All 2 branches covered.">        } else if (e instanceof TableElement) {</span>
+<span class="fc" id="L628">            table(x, (TableElement) e);</span>
+<span class="fc bfc" id="L629" title="All 2 branches covered.">        } else if (e instanceof ChartElement) {</span>
+<span class="fc" id="L630">            chart(x, (ChartElement) e);</span>
+<span class="fc bfc" id="L631" title="All 2 branches covered.">        } else if (e instanceof DiagramElement) {</span>
+<span class="fc" id="L632">            group(x, ((DiagramElement) e).toGroup(), e);</span>
+<span class="pc bpc" id="L633" title="1 of 2 branches missed.">        } else if (e instanceof GroupElement) {</span>
+<span class="fc" id="L634">            group(x, (GroupElement) e, e);</span>
+        }
+<span class="fc" id="L636">    }</span>
+
+    private void group(XmlOut x, GroupElement g, SlideElement original) throws IOException {
+<span class="fc" id="L639">        x.raw(&quot;&lt;draw:g&quot;);</span>
+<span class="fc" id="L640">        name(x, original);</span>
+<span class="fc" id="L641">        ids(x, original);</span>
+<span class="fc" id="L642">        x.raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L643" title="All 2 branches covered.">        for (SlideElement c : g.children) {</span>
+<span class="fc" id="L644">            element(x, c);</span>
+<span class="fc" id="L645">        }</span>
+<span class="fc" id="L646">        x.raw(&quot;&lt;/draw:g&gt;&quot;);</span>
+<span class="fc" id="L647">    }</span>
+
+    private static boolean isTextBox(ShapeElement s) {
+<span class="fc bfc" id="L650" title="All 2 branches covered.">        if (s.text == null) {</span>
+<span class="fc" id="L651">            return false;</span>
+        }
+<span class="pc bpc" id="L653" title="1 of 4 branches missed.">        if (s.placeholder != null &amp;&amp; s.placeholder.length() &gt; 0) {</span>
+<span class="fc" id="L654">            return true;</span>
+        }
+<span class="pc bpc" id="L656" title="3 of 6 branches missed.">        boolean rect = s.geometry == null || s.geometry.length() == 0 || &quot;rect&quot;.equals(s.geometry);</span>
+<span class="pc bpc" id="L657" title="7 of 8 branches missed.">        return rect &amp;&amp; (s.fill == null || !s.fill.isVisible())</span>
+<span class="pc bnc" id="L658" title="All 2 branches missed.">                &amp;&amp; (s.line == null || !s.line.isVisible());</span>
+    }
+
+    private static String presentationClass(String placeholder) {
+<span class="pc bpc" id="L662" title="1 of 2 branches missed.">        if (ShapeElement.TITLE.equals(placeholder)) {</span>
+<span class="fc" id="L663">            return &quot;title&quot;;</span>
+        }
+<span class="nc bnc" id="L665" title="All 2 branches missed.">        return ShapeElement.SUBTITLE.equals(placeholder) ? &quot;subtitle&quot; : &quot;outline&quot;;</span>
+    }
+
+    private static String odfGeometry(String geometry) {
+<span class="pc bpc" id="L669" title="2 of 4 branches missed.">        String g = geometry == null || geometry.length() == 0 ? &quot;rect&quot; : geometry;</span>
+<span class="pc bpc" id="L670" title="1 of 2 branches missed.">        for (String[] p : PRESETS) {</span>
+<span class="fc bfc" id="L671" title="All 2 branches covered.">            if (p[0].equals(g)) {</span>
+<span class="fc" id="L672">                return p[1];</span>
+            }
+        }
+<span class="nc" id="L675">        return &quot;ooxml-&quot; + g;</span>
+    }
+
+    private void shape(XmlOut x, ShapeElement s) throws IOException {
+<span class="fc bfc" id="L679" title="All 2 branches covered.">        if (s.isLine()) {</span>
+<span class="fc" id="L680">            line(x, s);</span>
+<span class="fc" id="L681">            return;</span>
+        }
+<span class="fc" id="L683">        StringBuilder g = new StringBuilder();</span>
+<span class="fc" id="L684">        fill(g, s.fill);</span>
+<span class="fc" id="L685">        stroke(g, s.line);</span>
+<span class="fc bfc" id="L686" title="All 2 branches covered.">        if (s.text != null) {</span>
+<span class="fc" id="L687">            textFrame(g, s.text);</span>
+        }
+<span class="fc" id="L689">        String st = graphicStyle(g.toString());</span>
+<span class="fc bfc" id="L690" title="All 2 branches covered.">        if (isTextBox(s)) {</span>
+<span class="fc" id="L691">            x.raw(&quot;&lt;draw:frame&quot;).attr(&quot;draw:style-name&quot;, st);</span>
+<span class="pc bpc" id="L692" title="2 of 4 branches missed.">            if (s.placeholder != null &amp;&amp; s.placeholder.length() &gt; 0) {</span>
+<span class="fc" id="L693">                x.attr(&quot;presentation:class&quot;, presentationClass(s.placeholder))</span>
+<span class="fc" id="L694">                        .attr(&quot;presentation:user-transformed&quot;, &quot;true&quot;);</span>
+            }
+<span class="fc" id="L696">            name(x, s);</span>
+<span class="fc" id="L697">            ids(x, s);</span>
+<span class="fc" id="L698">            geometry(x, s);</span>
+<span class="fc" id="L699">            x.raw(&quot;&gt;&lt;draw:text-box&gt;&quot;);</span>
+<span class="fc" id="L700">            paragraphs(x, s.text.blocks);</span>
+<span class="fc" id="L701">            x.raw(&quot;&lt;/draw:text-box&gt;&lt;/draw:frame&gt;&quot;);</span>
+<span class="fc" id="L702">            return;</span>
+        }
+<span class="fc" id="L704">        x.raw(&quot;&lt;draw:custom-shape&quot;).attr(&quot;draw:style-name&quot;, st);</span>
+<span class="fc" id="L705">        name(x, s);</span>
+<span class="fc" id="L706">        ids(x, s);</span>
+<span class="fc" id="L707">        geometry(x, s);</span>
+<span class="fc" id="L708">        x.raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L709" title="All 2 branches covered.">        if (s.text != null) {</span>
+<span class="fc" id="L710">            paragraphs(x, s.text.blocks);</span>
+        }
+<span class="fc" id="L712">        String type = odfGeometry(s.geometry);</span>
+<span class="pc bpc" id="L713" title="1 of 2 branches missed.">        x.raw(&quot;&lt;draw:enhanced-geometry svg:viewBox=\&quot;0 0 21600 21600\&quot;&quot;).attr(&quot;draw:type&quot;, type)</span>
+<span class="pc bpc" id="L714" title="1 of 2 branches missed.">                .attr(&quot;draw:mirror-horizontal&quot;, s.flipH ? &quot;true&quot; : null)</span>
+<span class="fc" id="L715">                .attr(&quot;draw:mirror-vertical&quot;, s.flipV ? &quot;true&quot; : null);</span>
+<span class="fc" id="L716">        int n = s.adjustCount();</span>
+<span class="pc bpc" id="L717" title="3 of 4 branches missed.">        if (n &gt; 0 &amp;&amp; type.startsWith(&quot;ooxml-&quot;)) {</span>
+<span class="nc" id="L718">            StringBuilder m = new StringBuilder();</span>
+<span class="nc bnc" id="L719" title="All 2 branches missed.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc bnc" id="L720" title="All 2 branches missed.">                if (i &gt; 0) {</span>
+<span class="nc" id="L721">                    m.append(' ');</span>
+                }
+<span class="nc" id="L723">                m.append(Math.round(s.adjust(i, 0) * 100000));</span>
+            }
+<span class="nc" id="L725">            x.attr(&quot;draw:modifiers&quot;, m.toString());</span>
+        }
+<span class="fc" id="L727">        x.raw(&quot;/&gt;&lt;/draw:custom-shape&gt;&quot;);</span>
+<span class="fc" id="L728">    }</span>
+
+    private void line(XmlOut x, ShapeElement s) throws IOException {
+<span class="fc" id="L731">        StringBuilder g = new StringBuilder(&quot; draw:fill=\&quot;none\&quot;&quot;);</span>
+<span class="fc" id="L732">        stroke(g, s.line);</span>
+<span class="pc bpc" id="L733" title="1 of 2 branches missed.">        double x1 = s.flipH ? s.x + s.width : s.x;</span>
+<span class="pc bpc" id="L734" title="1 of 2 branches missed.">        double x2 = s.flipH ? s.x : s.x + s.width;</span>
+<span class="pc bpc" id="L735" title="1 of 2 branches missed.">        double y1 = s.flipV ? s.y + s.height : s.y;</span>
+<span class="pc bpc" id="L736" title="1 of 2 branches missed.">        double y2 = s.flipV ? s.y : s.y + s.height;</span>
+<span class="pc bpc" id="L737" title="1 of 2 branches missed.">        if (s.rotation != 0) {</span>
+<span class="nc" id="L738">            double cx = s.x + s.width / 2.0;</span>
+<span class="nc" id="L739">            double cy = s.y + s.height / 2.0;</span>
+<span class="nc" id="L740">            double r = Math.toRadians(s.rotation);</span>
+<span class="nc" id="L741">            double cos = Math.cos(r);</span>
+<span class="nc" id="L742">            double sin = Math.sin(r);</span>
+<span class="nc" id="L743">            double ax = x1 - cx;</span>
+<span class="nc" id="L744">            double ay = y1 - cy;</span>
+<span class="nc" id="L745">            double bx = x2 - cx;</span>
+<span class="nc" id="L746">            double by = y2 - cy;</span>
+<span class="nc" id="L747">            x1 = cx + ax * cos - ay * sin;</span>
+<span class="nc" id="L748">            y1 = cy + ax * sin + ay * cos;</span>
+<span class="nc" id="L749">            x2 = cx + bx * cos - by * sin;</span>
+<span class="nc" id="L750">            y2 = cy + bx * sin + by * cos;</span>
+        }
+<span class="fc" id="L752">        x.raw(&quot;&lt;draw:line&quot;).attr(&quot;draw:style-name&quot;, graphicStyle(g.toString()));</span>
+<span class="fc" id="L753">        name(x, s);</span>
+<span class="fc" id="L754">        ids(x, s);</span>
+<span class="fc" id="L755">        x.attr(&quot;svg:x1&quot;, pt((float) x1)).attr(&quot;svg:y1&quot;, pt((float) y1))</span>
+<span class="fc" id="L756">                .attr(&quot;svg:x2&quot;, pt((float) x2)).attr(&quot;svg:y2&quot;, pt((float) y2)).raw(&quot;&gt;&quot;);</span>
+<span class="pc bpc" id="L757" title="1 of 2 branches missed.">        if (s.text != null) {</span>
+<span class="nc" id="L758">            paragraphs(x, s.text.blocks);</span>
+        }
+<span class="fc" id="L760">        x.raw(&quot;&lt;/draw:line&gt;&quot;);</span>
+<span class="fc" id="L761">    }</span>
+
+    private void pictureElement(XmlOut x, PictureElement p) throws IOException {
+<span class="fc" id="L764">        StringBuilder g = new StringBuilder(&quot; draw:fill=\&quot;none\&quot;&quot;);</span>
+<span class="fc" id="L765">        stroke(g, p.line);</span>
+<span class="fc" id="L766">        Picture pic = p.picture;</span>
+        // fo:clip is measured against the image's intrinsic size, which LibreOffice and
+        // OdpReader take from the image header; the declared size is only the fallback.
+<span class="pc bpc" id="L769" title="2 of 4 branches missed.">        float[] size = pic == null || pic.isLinked() ? null : OdfText.imageSize(pic.data());</span>
+<span class="pc bpc" id="L770" title="3 of 4 branches missed.">        if (size == null &amp;&amp; pic != null) {</span>
+<span class="nc" id="L771">            size = new float[] {pic.width, pic.height};</span>
+        }
+<span class="pc bpc" id="L773" title="4 of 8 branches missed.">        if (p.isCropped() &amp;&amp; size != null &amp;&amp; size[0] &gt; 0 &amp;&amp; size[1] &gt; 0) {</span>
+<span class="fc" id="L774">            g.append(attr(&quot;fo:clip&quot;, &quot;rect(&quot; + pt(p.cropTop * size[1]) + &quot;, &quot;</span>
+<span class="fc" id="L775">                    + pt(p.cropRight * size[0]) + &quot;, &quot; + pt(p.cropBottom * size[1]) + &quot;, &quot;</span>
+<span class="fc" id="L776">                    + pt(p.cropLeft * size[0]) + &quot;)&quot;));</span>
+        }
+<span class="fc" id="L778">        x.raw(&quot;&lt;draw:frame&quot;).attr(&quot;draw:style-name&quot;, graphicStyle(g.toString()));</span>
+<span class="fc" id="L779">        name(x, p);</span>
+<span class="fc" id="L780">        ids(x, p);</span>
+<span class="fc" id="L781">        geometry(x, p);</span>
+<span class="fc" id="L782">        x.raw(&quot;&gt;&quot;);</span>
+<span class="pc bpc" id="L783" title="1 of 2 branches missed.">        if (pic != null) {</span>
+<span class="fc" id="L784">            x.raw(&quot;&lt;draw:image&quot;).attr(&quot;xlink:href&quot;, picture(pic))</span>
+<span class="fc" id="L785">                    .raw(&quot; xlink:type=\&quot;simple\&quot; xlink:show=\&quot;embed\&quot; xlink:actuate=\&quot;onLoad\&quot;/&gt;&quot;);</span>
+            // the alt text; ODF puts svg:desc after the frame's content
+<span class="pc bpc" id="L787" title="2 of 4 branches missed.">            if (pic.description != null &amp;&amp; pic.description.length() &gt; 0) {</span>
+<span class="fc" id="L788">                x.raw(&quot;&lt;svg:desc&gt;&quot;).text(pic.description, false).raw(&quot;&lt;/svg:desc&gt;&quot;);</span>
+            }
+        }
+<span class="fc" id="L791">        x.raw(&quot;&lt;/draw:frame&gt;&quot;);</span>
+<span class="fc" id="L792">    }</span>
+
+    // ------------------------------------------------------------------ tables
+
+    private void table(XmlOut x, TableElement te) throws IOException {
+<span class="fc" id="L797">        Table t = te.table;</span>
+<span class="fc" id="L798">        int rows = Math.max(1, t.rows());</span>
+<span class="fc" id="L799">        int cols = Math.max(1, t.columns());</span>
+<span class="fc" id="L800">        x.raw(&quot;&lt;draw:frame&quot;).attr(&quot;draw:style-name&quot;,</span>
+<span class="fc" id="L801">                graphicStyle(&quot; draw:fill=\&quot;none\&quot; draw:stroke=\&quot;none\&quot;&quot;));</span>
+<span class="fc" id="L802">        name(x, te);</span>
+<span class="fc" id="L803">        ids(x, te);</span>
+<span class="fc" id="L804">        geometry(x, te);</span>
+<span class="fc" id="L805">        x.raw(&quot;&gt;&lt;table:table&gt;&quot;);</span>
+<span class="fc" id="L806">        List&lt;Float&gt; widths = t.columnWidths();</span>
+<span class="fc" id="L807">        float total = 0;</span>
+<span class="pc bpc" id="L808" title="1 of 2 branches missed.">        if (widths.size() == cols) {</span>
+<span class="nc bnc" id="L809" title="All 2 branches missed.">            for (Float w : widths) {</span>
+<span class="nc" id="L810">                total += w.floatValue();</span>
+<span class="nc" id="L811">            }</span>
+        }
+<span class="fc bfc" id="L813" title="All 2 branches covered.">        for (int c = 0; c &lt; cols; c++) {</span>
+<span class="pc bpc" id="L814" title="1 of 2 branches missed.">            float w = total &gt; 0 ? te.width * widths.get(c).floatValue() / total : te.width / cols;</span>
+<span class="fc" id="L815">            x.raw(&quot;&lt;table:table-column&quot;).attr(&quot;table:style-name&quot;, style(&quot;table-column&quot;, &quot;co&quot;,</span>
+<span class="fc" id="L816">                    &quot;&lt;style:table-column-properties&quot; + attr(&quot;style:column-width&quot;, pt(w)) + &quot;/&gt;&quot;))</span>
+<span class="fc" id="L817">                    .raw(&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L819">        String rowStyle = style(&quot;table-row&quot;, &quot;ro&quot;, &quot;&lt;style:table-row-properties&quot;</span>
+<span class="fc" id="L820">                + attr(&quot;style:row-height&quot;, pt(te.height / rows)) + &quot;/&gt;&quot;);</span>
+<span class="fc" id="L821">        String border = &quot; fo:border=\&quot;1pt solid #808080\&quot;&quot;;</span>
+<span class="fc" id="L822">        String bodyCell = style(&quot;table-cell&quot;, &quot;ce&quot;, &quot;&lt;style:graphic-properties draw:fill=\&quot;none\&quot;/&gt;&quot;</span>
+                + &quot;&lt;style:paragraph-properties&quot; + border + &quot;/&gt;&quot;);
+<span class="fc" id="L824">        String headCell = style(&quot;table-cell&quot;, &quot;ce&quot;, &quot;&lt;style:graphic-properties draw:fill=\&quot;solid\&quot;&quot;</span>
+                + &quot; draw:fill-color=\&quot;#e7ecf2\&quot;/&gt;&lt;style:paragraph-properties&quot; + border + &quot;/&gt;&quot;);
+<span class="fc bfc" id="L826" title="All 2 branches covered.">        for (int r = 0; r &lt; rows; r++) {</span>
+<span class="fc" id="L827">            x.raw(&quot;&lt;table:table-row&quot;).attr(&quot;table:style-name&quot;, rowStyle).raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L828" title="All 2 branches covered.">            for (int c = 0; c &lt; cols; c++) {</span>
+<span class="pc bpc" id="L829" title="2 of 4 branches missed.">                boolean inside = r &lt; t.rows() &amp;&amp; c &lt; t.columns();</span>
+<span class="pc bpc" id="L830" title="2 of 4 branches missed.">                if (inside &amp;&amp; t.covered(r, c)) {</span>
+<span class="nc" id="L831">                    x.raw(&quot;&lt;table:covered-table-cell/&gt;&quot;);</span>
+<span class="nc" id="L832">                    continue;</span>
+                }
+<span class="pc bpc" id="L834" title="1 of 2 branches missed.">                x.raw(&quot;&lt;table:table-cell&quot;).attr(&quot;table:style-name&quot;,</span>
+                        r &lt; t.headerRows ? headCell : bodyCell);
+<span class="pc bpc" id="L836" title="1 of 2 branches missed.">                Table.Merge m = inside ? t.span(r, c) : null;</span>
+<span class="pc bpc" id="L837" title="1 of 2 branches missed.">                if (m != null) {</span>
+<span class="nc bnc" id="L838" title="All 4 branches missed.">                    x.attr(&quot;table:number-columns-spanned&quot;,</span>
+<span class="nc" id="L839">                            m.columns &gt; 1 ? String.valueOf(m.columns) : null)</span>
+<span class="nc" id="L840">                            .attr(&quot;table:number-rows-spanned&quot;,</span>
+<span class="nc" id="L841">                                    m.rows &gt; 1 ? String.valueOf(m.rows) : null);</span>
+                }
+<span class="fc" id="L843">                x.raw(&quot;&gt;&quot;);</span>
+<span class="pc bpc" id="L844" title="1 of 2 branches missed.">                paragraphs(x, inside ? t.cell(r, c) : null);</span>
+<span class="fc" id="L845">                x.raw(&quot;&lt;/table:table-cell&gt;&quot;);</span>
+            }
+<span class="fc" id="L847">            x.raw(&quot;&lt;/table:table-row&gt;&quot;);</span>
+        }
+<span class="fc" id="L849">        x.raw(&quot;&lt;/table:table&gt;&lt;/draw:frame&gt;&quot;);</span>
+<span class="fc" id="L850">    }</span>
+
+    // ------------------------------------------------------------------ charts
+
+    private static String column(int index) {
+<span class="fc" id="L855">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L856">        int n = index + 1;</span>
+<span class="fc bfc" id="L857" title="All 2 branches covered.">        while (n &gt; 0) {</span>
+<span class="fc" id="L858">            int d = (n - 1) % 26;</span>
+<span class="fc" id="L859">            b.insert(0, (char) ('A' + d));</span>
+<span class="fc" id="L860">            n = (n - 1) / 26;</span>
+<span class="fc" id="L861">        }</span>
+<span class="fc" id="L862">        return b.toString();</span>
+    }
+
+    private static String chartClass(String kind) {
+<span class="pc bpc" id="L866" title="1 of 2 branches missed.">        if (ChartElement.LINE.equals(kind)) {</span>
+<span class="nc" id="L867">            return &quot;chart:line&quot;;</span>
+        }
+<span class="pc bpc" id="L869" title="1 of 2 branches missed.">        if (ChartElement.AREA.equals(kind)) {</span>
+<span class="nc" id="L870">            return &quot;chart:area&quot;;</span>
+        }
+<span class="pc bpc" id="L872" title="1 of 2 branches missed.">        if (ChartElement.PIE.equals(kind)) {</span>
+<span class="nc" id="L873">            return &quot;chart:circle&quot;;</span>
+        }
+<span class="pc bpc" id="L875" title="1 of 2 branches missed.">        if (ChartElement.DOUGHNUT.equals(kind)) {</span>
+<span class="nc" id="L876">            return &quot;chart:ring&quot;;</span>
+        }
+<span class="pc bpc" id="L878" title="1 of 2 branches missed.">        if (ChartElement.SCATTER.equals(kind)) {</span>
+<span class="nc" id="L879">            return &quot;chart:scatter&quot;;</span>
+        }
+<span class="pc bpc" id="L881" title="1 of 2 branches missed.">        return ChartElement.RADAR.equals(kind) ? &quot;chart:radar&quot; : &quot;chart:bar&quot;;</span>
+    }
+
+    private static int color(ChartElement c, int i) {
+<span class="fc" id="L885">        int rgb = c.seriesColor(i);</span>
+<span class="pc bpc" id="L886" title="1 of 2 branches missed.">        return rgb &gt;= 0 ? rgb : PALETTE[i % PALETTE.length];</span>
+    }
+
+    private void chart(XmlOut x, ChartElement c) throws IOException {
+<span class="fc" id="L890">        objects++;</span>
+<span class="fc" id="L891">        String dir = &quot;Object &quot; + objects;</span>
+<span class="fc" id="L892">        x.raw(&quot;&lt;draw:frame&quot;).attr(&quot;draw:style-name&quot;,</span>
+<span class="fc" id="L893">                graphicStyle(&quot; draw:fill=\&quot;none\&quot; draw:stroke=\&quot;none\&quot;&quot;));</span>
+<span class="fc" id="L894">        name(x, c);</span>
+<span class="fc" id="L895">        ids(x, c);</span>
+<span class="fc" id="L896">        geometry(x, c);</span>
+<span class="fc" id="L897">        x.raw(&quot;&gt;&lt;draw:object&quot;).attr(&quot;xlink:href&quot;, &quot;./&quot; + dir)</span>
+<span class="fc" id="L898">                .raw(&quot; xlink:type=\&quot;simple\&quot; xlink:show=\&quot;embed\&quot; xlink:actuate=\&quot;onLoad\&quot;/&gt;&quot;</span>
+                        + &quot;&lt;/draw:frame&gt;&quot;);
+<span class="fc" id="L900">        ByteArrayOutputStream b = new ByteArrayOutputStream();</span>
+<span class="fc" id="L901">        XmlOut o = new XmlOut(b);</span>
+<span class="fc" id="L902">        chartContent(o, c);</span>
+<span class="fc" id="L903">        o.flush();</span>
+<span class="fc" id="L904">        put(dir + &quot;/content.xml&quot;, b.toByteArray());</span>
+<span class="fc" id="L905">        manifest.add(new String[] {dir + &quot;/&quot;, CHART_MIME});</span>
+<span class="fc" id="L906">        manifest.add(new String[] {dir + &quot;/content.xml&quot;, &quot;text/xml&quot;});</span>
+<span class="fc" id="L907">    }</span>
+
+    private static void chartContent(XmlOut o, ChartElement c) throws IOException {
+<span class="fc" id="L910">        int cats = c.categoryCount();</span>
+<span class="fc" id="L911">        int series = c.seriesCount();</span>
+<span class="pc bpc" id="L912" title="2 of 4 branches missed.">        boolean pie = ChartElement.PIE.equals(c.kind) || ChartElement.DOUGHNUT.equals(c.kind);</span>
+<span class="fc" id="L913">        o.raw(XML).raw(&quot;&lt;office:document-content&quot;).raw(NS).raw(&quot;&gt;&lt;office:automatic-styles&gt;&quot;)</span>
+<span class="fc" id="L914">                .raw(&quot;&lt;style:style style:name=\&quot;P\&quot; style:family=\&quot;chart\&quot;&gt;&lt;style:chart-properties&quot;)</span>
+<span class="pc bpc" id="L915" title="2 of 4 branches missed.">                .attr(&quot;chart:vertical&quot;, ChartElement.BAR.equals(c.kind) ? &quot;true&quot; : &quot;false&quot;)</span>
+<span class="fc" id="L916">                .attr(&quot;chart:stacked&quot;, c.stacked ? &quot;true&quot; : null).raw(&quot;/&gt;&lt;/style:style&gt;&quot;);</span>
+<span class="pc bpc" id="L917" title="1 of 2 branches missed.">        int styles = pie ? Math.max(cats, series) : series;</span>
+<span class="fc bfc" id="L918" title="All 2 branches covered.">        for (int i = 0; i &lt; styles; i++) {</span>
+<span class="fc" id="L919">            String h = hex(color(c, i));</span>
+<span class="fc" id="L920">            o.raw(&quot;&lt;style:style&quot;).attr(&quot;style:name&quot;, &quot;S&quot; + i)</span>
+<span class="fc" id="L921">                    .raw(&quot; style:family=\&quot;chart\&quot;&gt;&lt;style:graphic-properties draw:fill=\&quot;solid\&quot;&quot;)</span>
+<span class="fc" id="L922">                    .attr(&quot;draw:fill-color&quot;, h).attr(&quot;svg:stroke-color&quot;, h)</span>
+<span class="fc" id="L923">                    .raw(&quot;/&gt;&lt;/style:style&gt;&quot;);</span>
+        }
+<span class="fc" id="L925">        o.raw(&quot;&lt;/office:automatic-styles&gt;&lt;office:body&gt;&lt;office:chart&gt;&lt;chart:chart&quot;)</span>
+<span class="fc" id="L926">                .attr(&quot;svg:width&quot;, pt(Math.max(1, c.width)))</span>
+<span class="fc" id="L927">                .attr(&quot;svg:height&quot;, pt(Math.max(1, c.height)))</span>
+<span class="fc" id="L928">                .attr(&quot;chart:class&quot;, chartClass(c.kind)).raw(&quot;&gt;&quot;);</span>
+<span class="pc bpc" id="L929" title="2 of 4 branches missed.">        if (c.title != null &amp;&amp; c.title.length() &gt; 0) {</span>
+<span class="fc" id="L930">            o.raw(&quot;&lt;chart:title&gt;&lt;text:p&gt;&quot;).text(c.title, false).raw(&quot;&lt;/text:p&gt;&lt;/chart:title&gt;&quot;);</span>
+        }
+<span class="pc bpc" id="L932" title="1 of 2 branches missed.">        if (c.legend) {</span>
+<span class="fc" id="L933">            o.raw(&quot;&lt;chart:legend chart:legend-position=\&quot;end\&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L935">        String last = String.valueOf(cats + 1);</span>
+<span class="fc" id="L936">        o.raw(&quot;&lt;chart:plot-area chart:style-name=\&quot;P\&quot; chart:data-source-has-labels=\&quot;both\&quot;&quot;)</span>
+<span class="fc" id="L937">                .attr(&quot;table:cell-range-address&quot;, &quot;local-table.$A$1:.$&quot; + column(series) + &quot;$&quot;</span>
+<span class="fc" id="L938">                        + last).raw(&quot;&gt;&quot;);</span>
+<span class="fc" id="L939">        o.raw(&quot;&lt;chart:axis chart:dimension=\&quot;x\&quot; chart:name=\&quot;primary-x\&quot;&gt;&lt;chart:categories&quot;)</span>
+<span class="fc" id="L940">                .attr(&quot;table:cell-range-address&quot;, &quot;local-table.$A$2:.$A$&quot; + last)</span>
+<span class="fc" id="L941">                .raw(&quot;/&gt;&lt;/chart:axis&gt;&quot;);</span>
+<span class="pc bpc" id="L942" title="1 of 2 branches missed.">        if (!pie) {</span>
+<span class="fc" id="L943">            o.raw(&quot;&lt;chart:axis chart:dimension=\&quot;y\&quot; chart:name=\&quot;primary-y\&quot;&gt;&quot;</span>
+                    + &quot;&lt;chart:grid chart:class=\&quot;major\&quot;/&gt;&lt;/chart:axis&gt;&quot;);
+        }
+<span class="fc bfc" id="L946" title="All 2 branches covered.">        for (int i = 0; i &lt; series; i++) {</span>
+<span class="fc" id="L947">            String col = column(i + 1);</span>
+<span class="fc" id="L948">            o.raw(&quot;&lt;chart:series&quot;).attr(&quot;chart:style-name&quot;, &quot;S&quot; + i)</span>
+<span class="fc" id="L949">                    .attr(&quot;chart:values-cell-range-address&quot;,</span>
+                            &quot;local-table.$&quot; + col + &quot;$2:.$&quot; + col + &quot;$&quot; + last)
+<span class="fc" id="L951">                    .attr(&quot;chart:label-cell-address&quot;, &quot;local-table.$&quot; + col + &quot;$1&quot;).raw(&quot;&gt;&quot;);</span>
+<span class="pc bpc" id="L952" title="1 of 2 branches missed.">            if (pie) {</span>
+<span class="nc bnc" id="L953" title="All 2 branches missed.">                for (int k = 0; k &lt; cats; k++) {</span>
+<span class="nc" id="L954">                    o.raw(&quot;&lt;chart:data-point&quot;).attr(&quot;chart:style-name&quot;, &quot;S&quot; + k).raw(&quot;/&gt;&quot;);</span>
+                }
+            }
+<span class="fc" id="L957">            o.raw(&quot;&lt;/chart:series&gt;&quot;);</span>
+        }
+<span class="fc" id="L959">        o.raw(&quot;&lt;/chart:plot-area&gt;&lt;table:table table:name=\&quot;local-table\&quot;&gt;&quot;</span>
+                + &quot;&lt;table:table-header-columns&gt;&lt;table:table-column/&gt;&lt;/table:table-header-columns&gt;&quot;
+                + &quot;&lt;table:table-columns&gt;&lt;table:table-column&quot;)
+<span class="fc" id="L962">                .attr(&quot;table:number-columns-repeated&quot;, Math.max(1, series))</span>
+<span class="fc" id="L963">                .raw(&quot;/&gt;&lt;/table:table-columns&gt;&lt;table:table-header-rows&gt;&lt;table:table-row&gt;&quot;</span>
+                        + &quot;&lt;table:table-cell&gt;&lt;text:p/&gt;&lt;/table:table-cell&gt;&quot;);
+<span class="fc bfc" id="L965" title="All 2 branches covered.">        for (int i = 0; i &lt; series; i++) {</span>
+<span class="fc" id="L966">            stringCell(o, c.seriesName(i));</span>
+        }
+<span class="fc" id="L968">        o.raw(&quot;&lt;/table:table-row&gt;&lt;/table:table-header-rows&gt;&lt;table:table-rows&gt;&quot;);</span>
+<span class="fc bfc" id="L969" title="All 2 branches covered.">        for (int k = 0; k &lt; cats; k++) {</span>
+<span class="fc" id="L970">            o.raw(&quot;&lt;table:table-row&gt;&quot;);</span>
+<span class="fc" id="L971">            stringCell(o, c.category(k));</span>
+<span class="fc bfc" id="L972" title="All 2 branches covered.">            for (int i = 0; i &lt; series; i++) {</span>
+<span class="fc" id="L973">                double[] v = c.values(i);</span>
+<span class="pc bpc" id="L974" title="1 of 2 branches missed.">                if (k &lt; v.length) {</span>
+<span class="fc" id="L975">                    String s = num(v[k]);</span>
+<span class="fc" id="L976">                    o.raw(&quot;&lt;table:table-cell office:value-type=\&quot;float\&quot;&quot;)</span>
+<span class="fc" id="L977">                            .attr(&quot;office:value&quot;, s).raw(&quot;&gt;&lt;text:p&gt;&quot;).raw(s)</span>
+<span class="fc" id="L978">                            .raw(&quot;&lt;/text:p&gt;&lt;/table:table-cell&gt;&quot;);</span>
+<span class="fc" id="L979">                } else {</span>
+<span class="nc" id="L980">                    o.raw(&quot;&lt;table:table-cell/&gt;&quot;);</span>
+                }
+            }
+<span class="fc" id="L983">            o.raw(&quot;&lt;/table:table-row&gt;&quot;);</span>
+        }
+<span class="fc" id="L985">        o.raw(&quot;&lt;/table:table-rows&gt;&lt;/table:table&gt;&lt;/chart:chart&gt;&lt;/office:chart&gt;&lt;/office:body&gt;&quot;</span>
+                + &quot;&lt;/office:document-content&gt;&quot;);
+<span class="fc" id="L987">    }</span>
+
+    private static void stringCell(XmlOut o, String s) throws IOException {
+<span class="pc bpc" id="L990" title="1 of 2 branches missed.">        o.raw(&quot;&lt;table:table-cell office:value-type=\&quot;string\&quot;&gt;&lt;text:p&gt;&quot;)</span>
+<span class="fc" id="L991">                .text(s == null ? &quot;&quot; : s, false).raw(&quot;&lt;/text:p&gt;&lt;/table:table-cell&gt;&quot;);</span>
+<span class="fc" id="L992">    }</span>
+
+    // ------------------------------------------------------------------ text
+
+    private void paragraphs(XmlOut x, List&lt;Block&gt; blocks) throws IOException {
+<span class="fc" id="L997">        int n = 0;</span>
+<span class="pc bpc" id="L998" title="1 of 2 branches missed.">        if (blocks != null) {</span>
+<span class="fc bfc" id="L999" title="All 2 branches covered.">            for (Block b : blocks) {</span>
+<span class="pc bpc" id="L1000" title="1 of 2 branches missed.">                if (b instanceof Paragraph) {</span>
+<span class="fc" id="L1001">                    paragraph(x, (Paragraph) b);</span>
+<span class="fc" id="L1002">                    n++;</span>
+                }
+<span class="fc" id="L1004">            }</span>
+        }
+<span class="pc bpc" id="L1006" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L1007">            x.raw(&quot;&lt;text:p/&gt;&quot;);</span>
+        }
+<span class="fc" id="L1009">    }</span>
+
+    private static String align(String a) {
+<span class="fc bfc" id="L1012" title="All 2 branches covered.">        if (Paragraph.CENTER.equals(a)) {</span>
+<span class="fc" id="L1013">            return &quot;center&quot;;</span>
+        }
+<span class="pc bpc" id="L1015" title="1 of 2 branches missed.">        if (Paragraph.RIGHT.equals(a)) {</span>
+<span class="nc" id="L1016">            return &quot;end&quot;;</span>
+        }
+<span class="pc bpc" id="L1018" title="1 of 2 branches missed.">        return Paragraph.JUSTIFY.equals(a) ? &quot;justify&quot; : &quot;start&quot;;</span>
+    }
+
+    private void paragraph(XmlOut x, Paragraph p) throws IOException {
+<span class="fc" id="L1022">        boolean bullet = Paragraph.BULLET.equals(p.list);</span>
+<span class="fc" id="L1023">        boolean numbered = Paragraph.NUMBERED.equals(p.list);</span>
+<span class="pc bpc" id="L1024" title="2 of 4 branches missed.">        int levels = bullet || numbered ? Math.min(9, Math.max(0, p.listLevel)) + 1 : 0;</span>
+<span class="fc" id="L1025">        StringBuilder props = new StringBuilder(&quot;&lt;style:paragraph-properties&quot;);</span>
+<span class="fc" id="L1026">        props.append(attr(&quot;fo:text-align&quot;, align(p.align)))</span>
+<span class="fc" id="L1027">                .append(attr(&quot;fo:margin-left&quot;, pt(p.indent)))</span>
+<span class="fc" id="L1028">                .append(attr(&quot;fo:margin-right&quot;, pt(p.rightIndent)))</span>
+<span class="fc" id="L1029">                .append(attr(&quot;fo:text-indent&quot;, pt(p.firstLine)))</span>
+<span class="fc" id="L1030">                .append(attr(&quot;fo:margin-top&quot;, pt(p.before)))</span>
+<span class="fc" id="L1031">                .append(attr(&quot;fo:margin-bottom&quot;, pt(p.after)));</span>
+<span class="pc bpc" id="L1032" title="1 of 2 branches missed.">        if (p.lineSpacing &gt; 0) {</span>
+<span class="fc" id="L1033">            props.append(attr(&quot;fo:line-height&quot;, Math.round(p.lineSpacing * 100) + &quot;%&quot;));</span>
+        }
+<span class="fc" id="L1035">        props.append(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L1036">        String paraStyle = style(&quot;paragraph&quot;, &quot;P&quot;, props.toString());</span>
+<span class="pc bpc" id="L1037" title="1 of 2 branches missed.">        for (int i = 0; i &lt; levels; i++) {</span>
+<span class="nc" id="L1038">            x.raw(&quot;&lt;text:list&quot;);</span>
+<span class="nc bnc" id="L1039" title="All 2 branches missed.">            if (i == 0) {</span>
+<span class="nc bnc" id="L1040" title="All 2 branches missed.">                x.attr(&quot;text:style-name&quot;, bullet ? &quot;L1&quot; : &quot;L2&quot;);</span>
+            }
+<span class="nc" id="L1042">            x.raw(&quot;&gt;&lt;text:list-item&quot;);</span>
+<span class="nc bnc" id="L1043" title="All 6 branches missed.">            if (i == levels - 1 &amp;&amp; numbered &amp;&amp; p.listStart &gt; 1) {</span>
+<span class="nc" id="L1044">                x.attr(&quot;text:start-value&quot;, p.listStart);</span>
+            }
+<span class="nc" id="L1046">            x.raw(&quot;&gt;&quot;);</span>
+        }
+<span class="fc" id="L1048">        x.raw(&quot;&lt;text:p&quot;).attr(&quot;text:style-name&quot;, paraStyle).raw(&quot;&gt;&quot;);</span>
+<span class="fc" id="L1049">        RichText t = p.text;</span>
+<span class="pc bpc" id="L1050" title="1 of 2 branches missed.">        int runs = t == null ? 0 : t.runCount();</span>
+<span class="fc bfc" id="L1051" title="All 2 branches covered.">        for (int i = 0; i &lt; runs; i++) {</span>
+<span class="pc bpc" id="L1052" title="1 of 2 branches missed.">            if (t.runObject(i) != null) {</span>
+<span class="nc" id="L1053">                continue;</span>
+            }
+<span class="fc" id="L1055">            TextStyle s = t.runStyle(i);</span>
+<span class="pc bpc" id="L1056" title="1 of 2 branches missed.">            if (s == null) {</span>
+<span class="nc" id="L1057">                s = TextStyle.DEFAULT;</span>
+            }
+<span class="fc" id="L1059">            span(x, t.runText(i), s);</span>
+        }
+<span class="fc" id="L1061">        x.raw(&quot;&lt;/text:p&gt;&quot;);</span>
+<span class="pc bpc" id="L1062" title="1 of 2 branches missed.">        for (int i = 0; i &lt; levels; i++) {</span>
+<span class="nc" id="L1063">            x.raw(&quot;&lt;/text:list-item&gt;&lt;/text:list&gt;&quot;);</span>
+        }
+<span class="fc" id="L1065">    }</span>
+
+    private void span(XmlOut x, String text, TextStyle s) throws IOException {
+<span class="pc bpc" id="L1068" title="2 of 4 branches missed.">        if (text == null || text.length() == 0) {</span>
+<span class="nc" id="L1069">            return;</span>
+        }
+<span class="fc" id="L1071">        StringBuilder props = new StringBuilder();</span>
+<span class="fc" id="L1072">        OdfText.textProperties(props, s);</span>
+<span class="fc" id="L1073">        String name = style(&quot;text&quot;, &quot;T&quot;, props.toString());</span>
+<span class="pc bpc" id="L1074" title="2 of 4 branches missed.">        boolean link = s.link != null &amp;&amp; s.link.length() &gt; 0;</span>
+<span class="pc bpc" id="L1075" title="1 of 2 branches missed.">        if (link) {</span>
+<span class="nc" id="L1076">            x.raw(&quot;&lt;text:a xlink:type=\&quot;simple\&quot;&quot;).attr(&quot;xlink:href&quot;, s.link).raw(&quot;&gt;&quot;);</span>
+        }
+<span class="fc" id="L1078">        x.raw(&quot;&lt;text:span&quot;).attr(&quot;text:style-name&quot;, name).raw(&quot;&gt;&quot;);</span>
+<span class="fc" id="L1079">        int start = 0;</span>
+<span class="fc" id="L1080">        int n = text.length();</span>
+<span class="fc" id="L1081">        boolean space = false;</span>
+<span class="fc bfc" id="L1082" title="All 2 branches covered.">        for (int k = 0; k &lt; n; k++) {</span>
+<span class="fc" id="L1083">            char c = text.charAt(k);</span>
+<span class="pc bpc" id="L1084" title="2 of 6 branches missed.">            boolean extraSpace = c == ' ' &amp;&amp; (space || k == 0);</span>
+<span class="pc bpc" id="L1085" title="3 of 6 branches missed.">            if (c == '\n' || c == '\t' || extraSpace) {</span>
+<span class="nc bnc" id="L1086" title="All 2 branches missed.">                if (k &gt; start) {</span>
+<span class="nc" id="L1087">                    x.text(text.substring(start, k), false);</span>
+                }
+<span class="nc bnc" id="L1089" title="All 2 branches missed.">                if (c == '\n') {</span>
+<span class="nc" id="L1090">                    x.raw(&quot;&lt;text:line-break/&gt;&quot;);</span>
+<span class="nc bnc" id="L1091" title="All 2 branches missed.">                } else if (c == '\t') {</span>
+<span class="nc" id="L1092">                    x.raw(&quot;&lt;text:tab/&gt;&quot;);</span>
+                } else {
+<span class="nc" id="L1094">                    x.raw(&quot;&lt;text:s/&gt;&quot;);</span>
+                }
+<span class="nc" id="L1096">                start = k + 1;</span>
+            }
+<span class="fc bfc" id="L1098" title="All 2 branches covered.">            space = c == ' ';</span>
+        }
+<span class="pc bpc" id="L1100" title="1 of 2 branches missed.">        if (start &lt; n) {</span>
+<span class="fc" id="L1101">            x.text(text.substring(start), false);</span>
+        }
+<span class="fc" id="L1103">        x.raw(&quot;&lt;/text:span&gt;&quot;);</span>
+<span class="pc bpc" id="L1104" title="1 of 2 branches missed.">        if (link) {</span>
+<span class="nc" id="L1105">            x.raw(&quot;&lt;/text:a&gt;&quot;);</span>
+        }
+<span class="fc" id="L1107">    }</span>
+
+    // ------------------------------------------------------------------ builds
+
+    private void timing(XmlOut x, List&lt;Build&gt; builds) throws IOException {
+<span class="pc bpc" id="L1112" title="1 of 4 branches missed.">        if (builds == null || builds.isEmpty()) {</span>
+<span class="fc" id="L1113">            return;</span>
+        }
+<span class="fc" id="L1115">        List&lt;Group&gt; groups = new ArrayList&lt;Group&gt;();</span>
+<span class="fc bfc" id="L1116" title="All 2 branches covered.">        for (Build b : builds) {</span>
+<span class="pc bpc" id="L1117" title="2 of 4 branches missed.">            if (b.elementId == null || !xmlIds.containsKey(b.elementId)) {</span>
+<span class="nc" id="L1118">                continue;</span>
+            }
+<span class="fc" id="L1120">            boolean click = Build.ON_CLICK.equals(b.trigger);</span>
+<span class="fc bfc" id="L1121" title="All 2 branches covered.">            Group g = groups.isEmpty() ? null : groups.get(groups.size() - 1);</span>
+<span class="pc bpc" id="L1122" title="1 of 4 branches missed.">            if (g == null || click) {</span>
+<span class="fc" id="L1123">                g = new Group(click);</span>
+<span class="fc" id="L1124">                groups.add(g);</span>
+<span class="fc" id="L1125">                g.steps.add(new Step(0));</span>
+<span class="pc bpc" id="L1126" title="1 of 2 branches missed.">            } else if (Build.AFTER_PREVIOUS.equals(b.trigger)) {</span>
+<span class="fc" id="L1127">                Step prev = g.steps.get(g.steps.size() - 1);</span>
+<span class="fc" id="L1128">                g.steps.add(new Step(prev.end()));</span>
+            }
+<span class="fc" id="L1130">            g.steps.get(g.steps.size() - 1).builds.add(b);</span>
+<span class="fc" id="L1131">        }</span>
+<span class="pc bpc" id="L1132" title="1 of 2 branches missed.">        if (groups.isEmpty()) {</span>
+<span class="nc" id="L1133">            return;</span>
+        }
+<span class="fc" id="L1135">        x.raw(&quot;&lt;anim:par presentation:node-type=\&quot;timing-root\&quot;&gt;&lt;anim:seq&quot;</span>
+                + &quot; presentation:node-type=\&quot;main-sequence\&quot;&gt;&quot;);
+<span class="fc bfc" id="L1137" title="All 2 branches covered.">        for (Group g : groups) {</span>
+<span class="pc bpc" id="L1138" title="1 of 2 branches missed.">            x.raw(&quot;&lt;anim:par&quot;).attr(&quot;smil:begin&quot;, g.click ? &quot;indefinite&quot; : &quot;0s&quot;).raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L1139" title="All 2 branches covered.">            for (Step s : g.steps) {</span>
+<span class="fc" id="L1140">                x.raw(&quot;&lt;anim:par&quot;).attr(&quot;smil:begin&quot;, num(s.begin) + &quot;s&quot;).raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L1141" title="All 2 branches covered.">                for (Build b : s.builds) {</span>
+<span class="fc" id="L1142">                    effect(x, b, xmlIds.get(b.elementId));</span>
+<span class="fc" id="L1143">                }</span>
+<span class="fc" id="L1144">                x.raw(&quot;&lt;/anim:par&gt;&quot;);</span>
+<span class="fc" id="L1145">            }</span>
+<span class="fc" id="L1146">            x.raw(&quot;&lt;/anim:par&gt;&quot;);</span>
+<span class="fc" id="L1147">        }</span>
+<span class="fc" id="L1148">        x.raw(&quot;&lt;/anim:seq&gt;&lt;/anim:par&gt;&quot;);</span>
+<span class="fc" id="L1149">    }</span>
+
+    private static String nodeType(String trigger) {
+<span class="pc bpc" id="L1152" title="1 of 2 branches missed.">        if (Build.WITH_PREVIOUS.equals(trigger)) {</span>
+<span class="nc" id="L1153">            return &quot;with-previous&quot;;</span>
+        }
+<span class="fc bfc" id="L1155" title="All 2 branches covered.">        return Build.AFTER_PREVIOUS.equals(trigger) ? &quot;after-previous&quot; : &quot;on-click&quot;;</span>
+    }
+
+    private static String presetId(Build b) {
+<span class="fc" id="L1159">        boolean exit = Build.EXIT.equals(b.kind);</span>
+<span class="pc bpc" id="L1160" title="1 of 2 branches missed.">        if (Build.EMPHASIS.equals(b.kind)) {</span>
+<span class="nc" id="L1161">            return &quot;ooo-emphasis-spin&quot;;</span>
+        }
+<span class="pc bpc" id="L1163" title="1 of 2 branches missed.">        String prefix = exit ? &quot;ooo-exit-&quot; : &quot;ooo-entrance-&quot;;</span>
+<span class="fc bfc" id="L1164" title="All 2 branches covered.">        if (Build.FADE.equals(b.effect)) {</span>
+<span class="pc bpc" id="L1165" title="1 of 2 branches missed.">            return prefix + (exit ? &quot;fade-out&quot; : &quot;fade-in&quot;);</span>
+        }
+<span class="pc bpc" id="L1167" title="1 of 2 branches missed.">        if (Build.FLY.equals(b.effect)) {</span>
+<span class="nc bnc" id="L1168" title="All 2 branches missed.">            return prefix + (exit ? &quot;fly-out&quot; : &quot;fly-in&quot;);</span>
+        }
+<span class="pc bpc" id="L1170" title="1 of 2 branches missed.">        if (Build.ZOOM.equals(b.effect)) {</span>
+<span class="nc" id="L1171">            return prefix + &quot;zoom&quot;;</span>
+        }
+<span class="pc bpc" id="L1173" title="1 of 2 branches missed.">        if (Build.WIPE.equals(b.effect)) {</span>
+<span class="fc" id="L1174">            return prefix + &quot;wipe&quot;;</span>
+        }
+<span class="nc bnc" id="L1176" title="All 2 branches missed.">        return prefix + (exit ? &quot;disappear&quot; : &quot;appear&quot;);</span>
+    }
+
+    private static void effect(XmlOut x, Build b, String target) throws IOException {
+<span class="fc" id="L1180">        boolean exit = Build.EXIT.equals(b.kind);</span>
+<span class="fc" id="L1181">        boolean emphasis = Build.EMPHASIS.equals(b.kind);</span>
+<span class="fc" id="L1182">        String dur = seconds(duration(b));</span>
+<span class="fc" id="L1183">        x.raw(&quot;&lt;anim:par&quot;).attr(&quot;smil:begin&quot;, seconds(Math.max(0, b.delay)))</span>
+<span class="pc bpc" id="L1184" title="2 of 4 branches missed.">                .attr(&quot;smil:fill&quot;, &quot;hold&quot;).attr(&quot;presentation:node-type&quot;, nodeType(b.trigger))</span>
+<span class="fc" id="L1185">                .attr(&quot;presentation:preset-class&quot;, emphasis ? &quot;emphasis&quot;</span>
+                        : exit ? &quot;exit&quot; : &quot;entrance&quot;)
+<span class="fc" id="L1187">                .attr(&quot;presentation:preset-id&quot;, presetId(b)).raw(&quot;&gt;&quot;);</span>
+<span class="pc bpc" id="L1188" title="1 of 2 branches missed.">        if (emphasis) {</span>
+<span class="nc" id="L1189">            x.raw(&quot;&lt;anim:animateTransform smil:fill=\&quot;hold\&quot; smil:by=\&quot;360\&quot; svg:type=\&quot;rotate\&quot;&quot;)</span>
+<span class="nc" id="L1190">                    .attr(&quot;smil:dur&quot;, dur).attr(&quot;smil:targetElement&quot;, target)</span>
+<span class="nc" id="L1191">                    .raw(&quot; smil:attributeName=\&quot;transform\&quot;/&gt;&lt;/anim:par&gt;&quot;);</span>
+<span class="nc" id="L1192">            return;</span>
+        }
+<span class="pc bpc" id="L1194" title="1 of 2 branches missed.">        if (!exit) {</span>
+<span class="fc" id="L1195">            visibility(x, target, &quot;0s&quot;, &quot;visible&quot;);</span>
+        }
+<span class="pc bpc" id="L1197" title="1 of 4 branches missed.">        if (Build.FADE.equals(b.effect) || Build.WIPE.equals(b.effect)) {</span>
+<span class="fc" id="L1198">            boolean fade = Build.FADE.equals(b.effect);</span>
+<span class="fc" id="L1199">            x.raw(&quot;&lt;anim:transitionFilter&quot;).attr(&quot;smil:dur&quot;, dur)</span>
+<span class="fc bfc" id="L1200" title="All 2 branches covered.">                    .attr(&quot;smil:targetElement&quot;, target)</span>
+<span class="fc bfc" id="L1201" title="All 2 branches covered.">                    .attr(&quot;smil:type&quot;, fade ? &quot;fade&quot; : &quot;barWipe&quot;)</span>
+<span class="pc bpc" id="L1202" title="1 of 2 branches missed.">                    .attr(&quot;smil:subtype&quot;, fade ? &quot;crossfade&quot; : &quot;leftToRight&quot;)</span>
+<span class="fc" id="L1203">                    .attr(&quot;smil:mode&quot;, exit ? &quot;out&quot; : null).raw(&quot;/&gt;&quot;);</span>
+<span class="pc bnc" id="L1204" title="All 2 branches missed.">        } else if (Build.FLY.equals(b.effect)) {</span>
+<span class="nc" id="L1205">            String d = b.direction;</span>
+<span class="nc bnc" id="L1206" title="All 4 branches missed.">            boolean horizontal = Transition.FROM_LEFT.equals(d) || Transition.FROM_RIGHT.equals(d);</span>
+<span class="nc bnc" id="L1207" title="All 2 branches missed.">            String axis = horizontal ? &quot;x&quot; : &quot;y&quot;;</span>
+<span class="nc bnc" id="L1208" title="All 2 branches missed.">            String away = Transition.FROM_LEFT.equals(d) ? &quot;0-width/2&quot;</span>
+<span class="nc bnc" id="L1209" title="All 2 branches missed.">                    : Transition.FROM_RIGHT.equals(d) ? &quot;1+width/2&quot;</span>
+<span class="nc bnc" id="L1210" title="All 2 branches missed.">                    : Transition.FROM_TOP.equals(d) ? &quot;0-height/2&quot; : &quot;1+height/2&quot;;</span>
+<span class="nc bnc" id="L1211" title="All 2 branches missed.">            animate(x, target, dur, axis, exit ? axis + &quot;;&quot; + away : away + &quot;;&quot; + axis);</span>
+<span class="nc bnc" id="L1212" title="All 2 branches missed.">        } else if (Build.ZOOM.equals(b.effect)) {</span>
+<span class="nc bnc" id="L1213" title="All 2 branches missed.">            animate(x, target, dur, &quot;width&quot;, exit ? &quot;width;0&quot; : &quot;0;width&quot;);</span>
+<span class="nc bnc" id="L1214" title="All 2 branches missed.">            animate(x, target, dur, &quot;height&quot;, exit ? &quot;height;0&quot; : &quot;0;height&quot;);</span>
+        }
+<span class="pc bpc" id="L1216" title="1 of 2 branches missed.">        if (exit) {</span>
+<span class="nc bnc" id="L1217" title="All 2 branches missed.">            visibility(x, target, Build.APPEAR.equals(b.effect) ? &quot;0s&quot; : dur, &quot;hidden&quot;);</span>
+        }
+<span class="fc" id="L1219">        x.raw(&quot;&lt;/anim:par&gt;&quot;);</span>
+<span class="fc" id="L1220">    }</span>
+
+    private static void visibility(XmlOut x, String target, String begin, String to)
+            throws IOException {
+<span class="fc" id="L1224">        x.raw(&quot;&lt;anim:set&quot;).attr(&quot;smil:begin&quot;, begin)</span>
+<span class="fc" id="L1225">                .raw(&quot; smil:dur=\&quot;0.001s\&quot; smil:fill=\&quot;hold\&quot;&quot;)</span>
+<span class="fc" id="L1226">                .attr(&quot;smil:targetElement&quot;, target)</span>
+<span class="fc" id="L1227">                .raw(&quot; smil:attributeName=\&quot;visibility\&quot;&quot;).attr(&quot;smil:to&quot;, to).raw(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L1228">    }</span>
+
+    private static void animate(XmlOut x, String target, String dur, String attribute,
+            String values) throws IOException {
+<span class="nc" id="L1232">        x.raw(&quot;&lt;anim:animate smil:fill=\&quot;hold\&quot;&quot;).attr(&quot;smil:dur&quot;, dur)</span>
+<span class="nc" id="L1233">                .attr(&quot;smil:targetElement&quot;, target).attr(&quot;smil:attributeName&quot;, attribute)</span>
+<span class="nc" id="L1234">                .attr(&quot;smil:values&quot;, values).raw(&quot; smil:keyTimes=\&quot;0;1\&quot;&quot;)</span>
+<span class="nc" id="L1235">                .raw(&quot; presentation:additive=\&quot;base\&quot;/&gt;&quot;);</span>
+<span class="nc" id="L1236">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

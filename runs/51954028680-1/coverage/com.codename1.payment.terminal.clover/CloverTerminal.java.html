@@ -1,0 +1,573 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CloverTerminal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal.clover</a> &gt; <span class="el_source">CloverTerminal.java</span></div><h1>CloverTerminal.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal.clover;
+
+import com.codename1.io.Util;
+import com.codename1.payment.terminal.CardReceipt;
+import com.codename1.payment.terminal.HttpTerminalTransport;
+import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalFactory;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
+import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRefundRequest;
+import com.codename1.payment.terminal.TerminalRegistry;
+import com.codename1.payment.terminal.TerminalResult;
+import com.codename1.payment.terminal.TerminalSettings;
+import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.idempotencyKey;
+import static com.codename1.payment.terminal.ProviderSupport.parseJson;
+
+/// A Clover Flex, Mini or Compact, driven through Clover's REST Pay Display
+/// API.
+///
+/// Every call is one HTTPS request that Clover holds open until the device
+/// finishes: a sale answers once the customer has paid, declined or
+/// canceled. It works through Clover's cloud (the default) or, with
+/// [#setApiBase(String)], straight to the device on the local network at
+/// `https://&lt;device address&gt;:12346/connect`.
+///
+/// #### Credentials
+///
+/// Clover wants an OAuth API token, which must not ship in an app a customer
+/// can install. Pass null and point [#setApiBase(String)] at your own server,
+/// which adds the token and forwards the same paths to Clover. The device
+/// ID and the POS ID (your Remote App ID's integration) are not secrets.
+///
+/// ```java
+/// String apiToken = null; // null: your server adds the token
+/// CloverTerminal terminal = new CloverTerminal(&quot;C043UQ93340123&quot;, &quot;till-1&quot;, apiToken);
+/// terminal.collect(new TerminalPaymentRequest(1250, &quot;USD&quot;).setReference(&quot;order7&quot;))
+///         .ready(result -&gt; System.out.println(result));
+/// ```
+///
+/// #### What it does
+///
+/// - Sales. A fixed tip from [TerminalPaymentRequest#getTipAmount()] closes
+///   the sale with that tip; Clover's API has no field to prompt for one on
+///   the device, so asking the customer for a tip is not supported.
+/// - Pre-authorizations, then [#capture(String, long, String)].
+/// - [#reverse(String)] voids a payment.
+/// - [#refund(TerminalRefundRequest)] refunds a payment by its ID.
+/// - [#lookup(String)] reads a payment by the external payment ID it was
+///   started with: the request's provider reference, else its reference.
+///
+/// Clover's guidance is that a request answered HTTP 500 or not at all must
+/// not be repeated blindly, so none is. A sale whose answer is lost is
+/// looked up by its external payment ID; when even that fails the outcome
+/// is reported as unknown, carrying that ID. Starts against Clover's cloud
+/// sandbox; Clover's reference documents no production URL of its own, so
+/// production goes through [#setApiBase(String)].
+public class CloverTerminal extends PaymentTerminal {
+    private static final String SANDBOX = &quot;https://apisandbox.dev.clover.com/connect&quot;;
+
+    private final String deviceId;
+    private final String posId;
+    private final String apiToken;
+<span class="fc" id="L94">    private String apiBase = SANDBOX;</span>
+<span class="fc" id="L95">    private String userAgent = &quot;CodenameOne-PaymentTerminal/1.0&quot;;</span>
+<span class="fc" id="L96">    private TerminalTransport transport = new HttpTerminalTransport();</span>
+    private Sale current;
+
+    /// #### Parameters
+    ///
+    /// - `deviceId`: the Clover device's ID or serial, sent as
+    ///   `X-Clover-Device-Id`
+    ///
+    /// - `posId`: identifies this till, sent as `X-POS-Id`
+    ///
+    /// - `apiToken`: the OAuth API token, sent as a bearer token; may be null
+    ///   when your own server adds it
+<span class="fc" id="L108">    public CloverTerminal(String deviceId, String posId, String apiToken) {</span>
+<span class="pc bpc" id="L109" title="2 of 4 branches missed.">        if (deviceId == null || deviceId.length() == 0) {</span>
+<span class="nc" id="L110">            throw new IllegalArgumentException(&quot;deviceId&quot;);</span>
+        }
+<span class="pc bpc" id="L112" title="2 of 4 branches missed.">        if (posId == null || posId.length() == 0) {</span>
+<span class="nc" id="L113">            throw new IllegalArgumentException(&quot;posId&quot;);</span>
+        }
+<span class="fc" id="L115">        this.deviceId = deviceId;</span>
+<span class="fc" id="L116">        this.posId = posId;</span>
+<span class="fc" id="L117">        this.apiToken = apiToken;</span>
+<span class="fc" id="L118">    }</span>
+
+    /// Sends requests to another base URL: your own server, or the device
+    /// itself in local mode (`https://&lt;device address&gt;:12346/connect`).
+    ///
+    /// #### Parameters
+    ///
+    /// - `apiBase`: the base URL, ending in `/connect` with no trailing slash
+    public void setApiBase(String apiBase) {
+<span class="fc" id="L127">        this.apiBase = apiBase;</span>
+<span class="fc" id="L128">    }</span>
+
+    /// Replaces the `User-Agent` header Clover requires, which it expects as
+    /// `&lt;AppName&gt;/&lt;Version&gt;`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `userAgent`: the header value
+    public void setUserAgent(String userAgent) {
+<span class="nc" id="L137">        this.userAgent = userAgent;</span>
+<span class="nc" id="L138">    }</span>
+
+    /// Replaces the HTTP transport.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: the transport
+    public void setTransport(TerminalTransport transport) {
+<span class="fc" id="L146">        this.transport = transport;</span>
+<span class="fc" id="L147">    }</span>
+
+    @Override
+    public boolean supports(TerminalOperation operation) {
+<span class="fc bfc" id="L151" title="All 2 branches covered.">        switch (operation) {</span>
+            case SALE:
+            case PRE_AUTHORIZATION:
+            case CAPTURE:
+            case REVERSAL:
+            case REFUND:
+            case LOOKUP:
+            case RECEIPT_DATA:
+<span class="fc" id="L159">                return true;</span>
+            default:
+<span class="fc" id="L161">                return false;</span>
+        }
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; collect(TerminalPaymentRequest request) {
+<span class="fc" id="L167">        TerminalOperation missing = missingCapability(request);</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">        if (missing != null) {</span>
+<span class="fc" id="L169">            return unsupported(missing);</span>
+        }
+<span class="fc" id="L171">        AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">        if (current != null) {</span>
+<span class="fc" id="L173">            out.error(new IllegalStateException(&quot;A payment is already in progress on &quot; + deviceId));</span>
+<span class="fc" id="L174">            return out;</span>
+        }
+<span class="fc" id="L176">        final Sale s = new Sale(out, request.getReference(), externalId(request));</span>
+<span class="fc" id="L177">        current = s;</span>
+<span class="fc" id="L178">        StringBuilder body = new StringBuilder();</span>
+<span class="fc" id="L179">        body.append(&quot;{\&quot;amount\&quot;:&quot;).append(request.getAmount())</span>
+<span class="fc" id="L180">                .append(&quot;,\&quot;externalPaymentId\&quot;:&quot;).append(JSONWriter.toJson(s.externalId));</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">        if (request.isPreAuthorization()) {</span>
+<span class="fc" id="L182">            body.append(&quot;,\&quot;capture\&quot;:false,\&quot;final\&quot;:false&quot;);</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        } else if (request.getTipAmount() &gt; 0) {</span>
+            // Clover accepts a tip only on a final (closed) sale.
+<span class="fc" id="L185">            body.append(&quot;,\&quot;capture\&quot;:true,\&quot;final\&quot;:true,\&quot;tipAmount\&quot;:&quot;).append(request.getTipAmount());</span>
+        } else {
+<span class="fc" id="L187">            body.append(&quot;,\&quot;capture\&quot;:true&quot;);</span>
+        }
+<span class="fc" id="L189">        body.append('}');</span>
+<span class="fc" id="L190">        transport.send(&quot;POST&quot;, apiBase + &quot;/v1/payments&quot;, headers(true), &quot;application/json&quot;, body.toString(),</span>
+<span class="fc" id="L191">                new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="fc bfc" id="L194" title="All 2 branches covered.">                        if (status == 209) {</span>
+<span class="fc" id="L195">                            finish(s, new TerminalResult.Builder(TerminalResult.Status.CANCELED)</span>
+<span class="fc" id="L196">                                    .reference(s.reference).message(&quot;Canceled&quot;).build());</span>
+<span class="fc" id="L197">                            return;</span>
+                        }
+<span class="fc" id="L199">                        Map&lt;String, Object&gt; json = parseJson(text);</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">                        if (status == 200) {</span>
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">                            TerminalResult r = json == null ? null</span>
+<span class="fc" id="L202">                                    : paymentResult(map(json.get(&quot;payment&quot;)), s.reference);</span>
+<span class="pc bpc" id="L203" title="1 of 2 branches missed.">                            if (r != null) {</span>
+<span class="fc" id="L204">                                finish(s, r);</span>
+                            } else {
+<span class="nc" id="L206">                                recover(s);</span>
+                            }
+<span class="fc bfc" id="L208" title="All 2 branches covered.">                        } else if (refused(status)) {</span>
+                            // 400, 401, 415, 501, 503 (busy): the device did
+                            // not start this payment.
+<span class="fc" id="L211">                            fail(s, new IOException(errorMessage(json, status)));</span>
+                        } else {
+                            // 500 (&quot;processing state indeterminate&quot;), 504
+                            // (the device did not answer in time) or anything
+                            // undocumented.
+<span class="fc" id="L216">                            recover(s);</span>
+                        }
+<span class="fc" id="L218">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="fc" id="L222">                        recover(s);</span>
+<span class="fc" id="L223">                    }</span>
+                });
+<span class="fc" id="L225">        return out;</span>
+    }
+
+    /// The sale's answer is lost: asks Clover for the payment by its
+    /// external ID. Anything short of a decided payment is unknown.
+    private void recover(final Sale s) {
+<span class="pc bpc" id="L231" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L232">            return;</span>
+        }
+<span class="fc" id="L234">        transport.send(&quot;GET&quot;, apiBase + &quot;/v1/payments/external/&quot; + Util.encodeUrl(s.externalId), headers(false),</span>
+<span class="fc" id="L235">                null, null, new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="fc bfc" id="L238" title="All 2 branches covered.">                        Map&lt;String, Object&gt; json = status == 200 ? parseJson(text) : null;</span>
+<span class="fc bfc" id="L239" title="All 2 branches covered.">                        TerminalResult r = json == null ? null : paymentResult(map(json.get(&quot;payment&quot;)), s.reference);</span>
+<span class="fc bfc" id="L240" title="All 2 branches covered.">                        if (r != null) {</span>
+<span class="fc" id="L241">                            finish(s, r);</span>
+                        } else {
+                            // Clover documents no &quot;not found&quot; answer, so a
+                            // miss here cannot be read as a decline.
+<span class="fc" id="L245">                            unknown(s);</span>
+                        }
+<span class="fc" id="L247">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="nc" id="L251">                        unknown(s);</span>
+<span class="nc" id="L252">                    }</span>
+                });
+<span class="fc" id="L254">    }</span>
+
+    private void unknown(Sale s) {
+<span class="fc" id="L257">        fail(s, new TerminalOutcomeUnknownException(&quot;Clover's answer was lost; look up external payment ID &quot;</span>
+                + s.externalId + &quot; before charging again&quot;, s.externalId));
+<span class="fc" id="L259">    }</span>
+
+    @Override
+    public void cancel() {
+<span class="fc" id="L263">        Sale s = current;</span>
+<span class="pc bpc" id="L264" title="2 of 4 branches missed.">        if (s == null || s.cancelRequested) {</span>
+<span class="nc" id="L265">            return;</span>
+        }
+<span class="fc" id="L267">        s.cancelRequested = true;</span>
+        // Clover answers the held payment request with 209 once canceled.
+<span class="fc" id="L269">        transport.send(&quot;POST&quot;, apiBase + &quot;/v1/device/cancel&quot;, headers(false), &quot;application/json&quot;, &quot;{}&quot;,</span>
+                TerminalTransport.IGNORE);
+<span class="fc" id="L271">    }</span>
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; capture(String transactionId, long amount, String currency) {
+<span class="pc bpc" id="L275" title="2 of 4 branches missed.">        if (transactionId == null || transactionId.length() == 0) {</span>
+<span class="nc" id="L276">            return failed(new IllegalArgumentException(&quot;transactionId&quot;));</span>
+        }
+<span class="fc" id="L278">        return call(&quot;/v1/payments/&quot; + Util.encodeUrl(transactionId) + &quot;/capture&quot;, &quot;{\&quot;amount\&quot;:&quot; + amount + &quot;}&quot;,</span>
+                transactionId, Kind.CAPTURE);
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; reverse(String transactionId) {
+<span class="pc bpc" id="L284" title="2 of 4 branches missed.">        if (transactionId == null || transactionId.length() == 0) {</span>
+<span class="nc" id="L285">            return failed(new IllegalArgumentException(&quot;transactionId&quot;));</span>
+        }
+<span class="fc" id="L287">        return call(&quot;/v1/payments/&quot; + Util.encodeUrl(transactionId) + &quot;/void&quot;, &quot;{\&quot;voidReason\&quot;:\&quot;USER_CANCEL\&quot;}&quot;,</span>
+                transactionId, Kind.VOID);
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; refund(TerminalRefundRequest request) {
+<span class="fc bfc" id="L293" title="All 2 branches covered.">        if (request.isUnlinked()) {</span>
+<span class="fc" id="L294">            return unsupported(TerminalOperation.UNLINKED_REFUND);</span>
+        }
+<span class="fc" id="L296">        String paymentId = request.getOriginalTransactionId();</span>
+<span class="fc" id="L297">        return call(&quot;/v1/payments/&quot; + Util.encodeUrl(paymentId) + &quot;/refunds&quot;,</span>
+<span class="fc" id="L298">                &quot;{\&quot;amount\&quot;:&quot; + request.getAmount() + &quot;}&quot;, paymentId, Kind.REFUND);</span>
+    }
+
+    @Override
+    public AsyncResource&lt;TerminalResult&gt; lookup(String reference) {
+<span class="fc" id="L303">        final AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="pc bpc" id="L304" title="2 of 4 branches missed.">        if (reference == null || reference.length() == 0) {</span>
+<span class="nc" id="L305">            out.error(new IllegalArgumentException(&quot;reference&quot;));</span>
+<span class="nc" id="L306">            return out;</span>
+        }
+<span class="fc" id="L308">        transport.send(&quot;GET&quot;, apiBase + &quot;/v1/payments/external/&quot; + Util.encodeUrl(reference), headers(false),</span>
+<span class="fc" id="L309">                null, null, new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="fc" id="L312">                        Map&lt;String, Object&gt; json = parseJson(text);</span>
+<span class="pc bpc" id="L313" title="2 of 4 branches missed.">                        TerminalResult r = status == 200 &amp;&amp; json != null</span>
+<span class="pc" id="L314">                                ? paymentResult(map(json.get(&quot;payment&quot;)), null) : null;</span>
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">                        if (r != null) {</span>
+<span class="fc" id="L316">                            out.complete(r);</span>
+                        } else {
+<span class="nc bnc" id="L318" title="All 2 branches missed.">                            out.error(new IOException(status == 200 ? &quot;Clover answered no decided payment&quot;</span>
+<span class="nc" id="L319">                                    : errorMessage(json, status)));</span>
+                        }
+<span class="fc" id="L321">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="nc" id="L325">                        out.error(error);</span>
+<span class="nc" id="L326">                    }</span>
+                });
+<span class="fc" id="L328">        return out;</span>
+    }
+
+    /// Captures, voids or refunds a payment. HTTP 500, 504 or a lost answer
+    /// is an unknown outcome: Clover says not to repeat those blindly.
+    private AsyncResource&lt;TerminalResult&gt; call(String path, String body, final String paymentId, final Kind kind) {
+<span class="fc" id="L334">        final AsyncResource&lt;TerminalResult&gt; out = new AsyncResource&lt;TerminalResult&gt;();</span>
+<span class="fc" id="L335">        transport.send(&quot;POST&quot;, apiBase + path, headers(true), &quot;application/json&quot;, body,</span>
+<span class="fc" id="L336">                new TerminalTransport.Callback() {</span>
+                    @Override
+                    public void onResponse(int status, String text) {
+<span class="fc" id="L339">                        Map&lt;String, Object&gt; json = parseJson(text);</span>
+<span class="pc bpc" id="L340" title="1 of 4 branches missed.">                        if (status == 200 &amp;&amp; json != null) {</span>
+<span class="fc" id="L341">                            TerminalResult r = answer(kind, json, paymentId);</span>
+<span class="pc bpc" id="L342" title="1 of 2 branches missed.">                            if (r == null) {</span>
+<span class="nc" id="L343">                                lost(out, paymentId);</span>
+                            } else {
+<span class="fc" id="L345">                                out.complete(r);</span>
+                            }
+<span class="pc bpc" id="L347" title="1 of 2 branches missed.">                        } else if (status == 209) {</span>
+<span class="nc" id="L348">                            out.complete(new TerminalResult.Builder(TerminalResult.Status.CANCELED)</span>
+<span class="nc" id="L349">                                    .transactionId(paymentId).message(&quot;Canceled&quot;).build());</span>
+<span class="fc bfc" id="L350" title="All 2 branches covered.">                        } else if (refused(status)) {</span>
+<span class="fc" id="L351">                            out.complete(new TerminalResult.Builder(TerminalResult.Status.FAILED)</span>
+<span class="fc" id="L352">                                    .transactionId(paymentId).message(errorMessage(json, status)).build());</span>
+                        } else {
+<span class="fc" id="L354">                            lost(out, paymentId);</span>
+                        }
+<span class="fc" id="L356">                    }</span>
+
+                    @Override
+                    public void onError(Throwable error) {
+<span class="nc" id="L360">                        lost(out, paymentId);</span>
+<span class="nc" id="L361">                    }</span>
+                });
+<span class="fc" id="L363">        return out;</span>
+    }
+
+    /// True for the answers Clover documents as &quot;do not repeat&quot; refusals,
+    /// where the device did not carry the operation out.
+    private static boolean refused(int status) {
+        // 408 is excluded: an intermediary can answer it after forwarding.
+<span class="pc bpc" id="L370" title="3 of 10 branches missed.">        return (status &gt;= 400 &amp;&amp; status &lt; 500 &amp;&amp; status != 408) || status == 501 || status == 503;</span>
+    }
+
+    private static void lost(AsyncResource&lt;TerminalResult&gt; out, String paymentId) {
+<span class="fc" id="L374">        out.error(new TerminalOutcomeUnknownException(&quot;Clover's answer was lost; check payment &quot; + paymentId</span>
+                + &quot; before retrying&quot;, paymentId));
+<span class="fc" id="L376">    }</span>
+
+    /// Reads a 200 answer to a capture, void or refund; null when a refund
+    /// answer carries no refund, so the outcome is unknown. Package-private
+    /// for the tests.
+    static TerminalResult answer(Kind kind, Map&lt;String, Object&gt; json, String paymentId) {
+<span class="fc bfc" id="L382" title="All 2 branches covered.">        if (kind == Kind.REFUND) {</span>
+<span class="fc" id="L383">            Map&lt;String, Object&gt; refund = map(json.get(&quot;refund&quot;));</span>
+<span class="fc bfc" id="L384" title="All 2 branches covered.">            if (refund == null) {</span>
+                // No refund object: whether it was issued is not known.
+<span class="fc" id="L386">                return null;</span>
+            }
+<span class="fc" id="L388">            Object voided = refund.get(&quot;voided&quot;);</span>
+<span class="pc bpc" id="L389" title="2 of 4 branches missed.">            if (Boolean.TRUE.equals(voided) || &quot;true&quot;.equals(String.valueOf(voided))) {</span>
+<span class="nc" id="L390">                return new TerminalResult.Builder(TerminalResult.Status.FAILED).transactionId(string(refund.get(&quot;id&quot;)))</span>
+<span class="nc" id="L391">                        .message(&quot;The refund was voided&quot;).build();</span>
+            }
+<span class="fc" id="L393">            TerminalResult.Builder b = new TerminalResult.Builder(TerminalResult.Status.APPROVED)</span>
+<span class="fc" id="L394">                    .transactionId(string(refund.get(&quot;id&quot;)));</span>
+<span class="pc bpc" id="L395" title="1 of 2 branches missed.">            if (refund.get(&quot;amount&quot;) instanceof Number) {</span>
+<span class="fc" id="L396">                b.amount(((Number) refund.get(&quot;amount&quot;)).longValue(), null);</span>
+            }
+<span class="fc" id="L398">            return b.build();</span>
+        }
+<span class="fc" id="L400">        TerminalResult.Builder b = new TerminalResult.Builder(TerminalResult.Status.APPROVED).transactionId(paymentId);</span>
+<span class="fc bfc" id="L401" title="All 2 branches covered.">        if (kind == Kind.CAPTURE) {</span>
+<span class="pc bpc" id="L402" title="1 of 2 branches missed.">            if (json.get(&quot;amount&quot;) instanceof Number) {</span>
+<span class="fc" id="L403">                b.amount(((Number) json.get(&quot;amount&quot;)).longValue(), null);</span>
+            }
+<span class="pc bpc" id="L405" title="1 of 2 branches missed.">            if (json.get(&quot;tipAmount&quot;) instanceof Number) {</span>
+<span class="fc" id="L406">                b.tip(((Number) json.get(&quot;tipAmount&quot;)).longValue());</span>
+            }
+        } else {
+<span class="fc" id="L409">            b.message(string(json.get(&quot;voidStatus&quot;)));</span>
+        }
+<span class="fc" id="L411">        return b.build();</span>
+    }
+
+    /// Maps a Clover payment; null when there is none or it is not decided
+    /// (INITIATED, VOIDING). Package-private for the tests.
+    static TerminalResult paymentResult(Map&lt;String, Object&gt; payment, String reference) {
+<span class="pc bpc" id="L417" title="1 of 2 branches missed.">        if (payment == null) {</span>
+<span class="nc" id="L418">            return null;</span>
+        }
+<span class="fc" id="L420">        String result = string(payment.get(&quot;result&quot;));</span>
+        TerminalResult.Status s;
+<span class="pc bpc" id="L422" title="1 of 6 branches missed.">        if (&quot;SUCCESS&quot;.equals(result) || &quot;AUTH&quot;.equals(result) || &quot;AUTH_COMPLETED&quot;.equals(result)</span>
+<span class="pc bpc" id="L423" title="1 of 2 branches missed.">                || &quot;VOID_FAILED&quot;.equals(result)) {</span>
+<span class="fc" id="L424">            s = TerminalResult.Status.APPROVED;</span>
+<span class="pc bpc" id="L425" title="1 of 2 branches missed.">        } else if (&quot;FAIL&quot;.equals(result)) {</span>
+<span class="fc" id="L426">            s = TerminalResult.Status.DECLINED;</span>
+<span class="nc bnc" id="L427" title="All 2 branches missed.">        } else if (&quot;VOIDED&quot;.equals(result)) {</span>
+<span class="nc" id="L428">            s = TerminalResult.Status.CANCELED;</span>
+        } else {
+<span class="nc" id="L430">            return null;</span>
+        }
+<span class="fc bfc" id="L432" title="All 2 branches covered.">        TerminalResult.Builder b = new TerminalResult.Builder(s).transactionId(string(payment.get(&quot;id&quot;)))</span>
+<span class="fc" id="L433">                .reference(reference != null ? reference : string(payment.get(&quot;externalPaymentId&quot;)))</span>
+<span class="fc" id="L434">                .message(result);</span>
+<span class="pc bpc" id="L435" title="1 of 2 branches missed.">        if (payment.get(&quot;amount&quot;) instanceof Number) {</span>
+<span class="fc" id="L436">            long amount = ((Number) payment.get(&quot;amount&quot;)).longValue();</span>
+<span class="fc bfc" id="L437" title="All 2 branches covered.">            long tip = payment.get(&quot;tipAmount&quot;) instanceof Number ? ((Number) payment.get(&quot;tipAmount&quot;)).longValue() : 0;</span>
+<span class="fc" id="L438">            b.amount(amount + tip, null);</span>
+<span class="fc" id="L439">            b.tip(tip);</span>
+        }
+<span class="fc" id="L441">        Map&lt;String, Object&gt; card = map(payment.get(&quot;cardTransaction&quot;));</span>
+<span class="fc bfc" id="L442" title="All 2 branches covered.">        if (card != null) {</span>
+<span class="fc" id="L443">            b.receipt(receipt(card));</span>
+        }
+<span class="fc" id="L445">        return b.build();</span>
+    }
+
+    private static CardReceipt receipt(Map&lt;String, Object&gt; card) {
+<span class="fc" id="L449">        CardReceipt r = new CardReceipt();</span>
+<span class="fc" id="L450">        r.setBrand(string(card.get(&quot;cardType&quot;)));</span>
+<span class="fc" id="L451">        String last4 = string(card.get(&quot;last4&quot;));</span>
+<span class="pc bpc" id="L452" title="1 of 2 branches missed.">        if (last4 != null) {</span>
+<span class="fc" id="L453">            r.setMaskedPan(&quot;**** **** **** &quot; + last4);</span>
+        }
+<span class="fc" id="L455">        r.setAuthorizationCode(string(card.get(&quot;authCode&quot;)));</span>
+<span class="fc" id="L456">        String entry = string(card.get(&quot;entryType&quot;));</span>
+<span class="pc bpc" id="L457" title="1 of 2 branches missed.">        if (&quot;EMV_CONTACT&quot;.equals(entry)) {</span>
+<span class="nc" id="L458">            r.setEntryMode(CardReceipt.EntryMode.CHIP);</span>
+<span class="pc bpc" id="L459" title="3 of 4 branches missed.">        } else if (&quot;EMV_CONTACTLESS&quot;.equals(entry) || &quot;MSD_CONTACTLESS&quot;.equals(entry)) {</span>
+<span class="fc" id="L460">            r.setEntryMode(CardReceipt.EntryMode.CONTACTLESS);</span>
+<span class="nc bnc" id="L461" title="All 4 branches missed.">        } else if (&quot;SWIPED&quot;.equals(entry) || &quot;OFFLINE_SWIPED&quot;.equals(entry)) {</span>
+<span class="nc" id="L462">            r.setEntryMode(CardReceipt.EntryMode.MAGSTRIPE);</span>
+<span class="nc bnc" id="L463" title="All 6 branches missed.">        } else if (&quot;KEYED&quot;.equals(entry) || &quot;OFFLINE_KEYED&quot;.equals(entry) || &quot;PINPAD_MANUAL_ENTRY&quot;.equals(entry)) {</span>
+<span class="nc" id="L464">            r.setEntryMode(CardReceipt.EntryMode.MANUAL);</span>
+        }
+<span class="fc" id="L466">        return r;</span>
+    }
+
+    private void finish(Sale s, TerminalResult r) {
+<span class="pc bpc" id="L470" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L471">            return;</span>
+        }
+<span class="fc" id="L473">        s.done = true;</span>
+<span class="pc bpc" id="L474" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L475">            current = null;</span>
+        }
+<span class="fc" id="L477">        s.out.complete(r);</span>
+<span class="fc" id="L478">    }</span>
+
+    private void fail(Sale s, Throwable t) {
+<span class="pc bpc" id="L481" title="1 of 2 branches missed.">        if (s.done) {</span>
+<span class="nc" id="L482">            return;</span>
+        }
+<span class="fc" id="L484">        s.done = true;</span>
+<span class="pc bpc" id="L485" title="1 of 2 branches missed.">        if (current == s) { //NOPMD CompareObjectsWithEquals - identity: is this still the sale in flight</span>
+<span class="fc" id="L486">            current = null;</span>
+        }
+<span class="fc" id="L488">        s.out.error(t);</span>
+<span class="fc" id="L489">    }</span>
+
+    private Map&lt;String, String&gt; headers(boolean idempotent) {
+<span class="fc" id="L492">        Map&lt;String, String&gt; h = new HashMap&lt;String, String&gt;();</span>
+<span class="fc bfc" id="L493" title="All 2 branches covered.">        if (apiToken != null) {</span>
+<span class="fc" id="L494">            h.put(&quot;Authorization&quot;, &quot;Bearer &quot; + apiToken);</span>
+        }
+<span class="fc" id="L496">        h.put(&quot;User-Agent&quot;, userAgent);</span>
+<span class="fc" id="L497">        h.put(&quot;X-Clover-Device-Id&quot;, deviceId);</span>
+<span class="fc" id="L498">        h.put(&quot;X-POS-Id&quot;, posId);</span>
+<span class="fc bfc" id="L499" title="All 2 branches covered.">        if (idempotent) {</span>
+<span class="fc" id="L500">            h.put(&quot;Idempotency-Key&quot;, idempotencyKey());</span>
+        }
+<span class="fc" id="L502">        return h;</span>
+    }
+
+    /// The external payment ID: the provider reference, else the reference
+    /// when it fits Clover's 32 characters, else a generated one.
+    private static String externalId(TerminalPaymentRequest request) {
+<span class="fc" id="L508">        String id = request.getProviderReference();</span>
+<span class="pc bpc" id="L509" title="5 of 6 branches missed.">        if (id != null &amp;&amp; id.length() &gt; 0 &amp;&amp; id.length() &lt;= 32) {</span>
+<span class="nc" id="L510">            return id;</span>
+        }
+<span class="fc" id="L512">        id = request.getReference();</span>
+<span class="pc bpc" id="L513" title="2 of 6 branches missed.">        if (id != null &amp;&amp; id.length() &gt; 0 &amp;&amp; id.length() &lt;= 32) {</span>
+<span class="fc" id="L514">            return id;</span>
+        }
+<span class="fc" id="L516">        return idempotencyKey();</span>
+    }
+
+
+
+    private static String errorMessage(Map&lt;String, Object&gt; json, int status) {
+<span class="pc bpc" id="L522" title="1 of 2 branches missed.">        String m = json == null ? null : string(json.get(&quot;message&quot;));</span>
+<span class="pc bpc" id="L523" title="1 of 2 branches missed.">        return m != null ? m : &quot;Clover answered HTTP &quot; + status;</span>
+    }
+
+
+
+
+    /// The follow-up calls on a payment. Package-private for the tests.
+<span class="fc" id="L530">    enum Kind {</span>
+<span class="fc" id="L531">        CAPTURE, VOID, REFUND</span>
+    }
+
+    /// One sale's state.
+    static final class Sale {
+        final AsyncResource&lt;TerminalResult&gt; out;
+        final String reference;
+        final String externalId;
+        boolean cancelRequested;
+        boolean done;
+
+<span class="fc" id="L542">        Sale(AsyncResource&lt;TerminalResult&gt; out, String reference, String externalId) {</span>
+<span class="fc" id="L543">            this.out = out;</span>
+<span class="fc" id="L544">            this.reference = reference;</span>
+<span class="fc" id="L545">            this.externalId = externalId;</span>
+<span class="fc" id="L546">        }</span>
+    }
+
+    /// Registers this provider with [TerminalRegistry] as &quot;clover&quot;. Its
+    /// settings:
+    ///
+    /// - `deviceId`: the Clover device ID (required)
+    /// - `posId`: this till's POS ID (required)
+    /// - `apiToken`: the OAuth API token, or absent when your server adds it
+    /// - `apiBase`: another base URL -- your server, production, or the
+    ///   device in local mode; defaults to Clover's cloud sandbox
+    public static void register() {
+<span class="fc" id="L558">        TerminalRegistry.register(&quot;clover&quot;, new Factory());</span>
+<span class="fc" id="L559">    }</span>
+
+    private static final class Factory implements TerminalFactory {
+        @Override
+        public PaymentTerminal create(TerminalSettings s) {
+<span class="fc" id="L564">            CloverTerminal t = new CloverTerminal(s.require(&quot;deviceId&quot;), s.require(&quot;posId&quot;), s.get(&quot;apiToken&quot;));</span>
+<span class="fc" id="L565">            String base = s.get(&quot;apiBase&quot;);</span>
+<span class="pc bpc" id="L566" title="1 of 2 branches missed.">            if (base != null) {</span>
+<span class="fc" id="L567">                t.setApiBase(base);</span>
+            }
+<span class="fc" id="L569">            return t;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WallJumpAbility.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">WallJumpAbility.java</span></div><h1>WallJumpAbility.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// Wall clinging and wall jumping. Falling while pushing into a wall slows the fall
+/// to `slideSpeed`; jumping from the wall (or within `graceTicks` of leaving it)
+/// kicks the actor up and away, locking control for `lockTicks` so the kick
+/// carries before input steers again.
+///
+/// Add it before `JumpAbility`, which it pre-empts on the wall.
+@com.codename1.impl.SharedWithBackend
+<span class="fc" id="L33">public class WallJumpAbility extends Ability {</span>
+    /// Fastest fall while clinging, fixed point per tick.
+<span class="fc" id="L35">    public int slideSpeed = Fx.of(1);</span>
+    /// Horizontal kick of a wall jump.
+<span class="fc" id="L37">    public int kickX = Fx.ratio(5, 2);</span>
+    /// Vertical speed of a wall jump.
+<span class="fc" id="L39">    public int kickY = Fx.ratio(21, 5);</span>
+    /// Ticks horizontal control is locked after a wall jump.
+<span class="fc" id="L41">    public int lockTicks = 8;</span>
+    /// Ticks after leaving a wall that a wall jump still works.
+<span class="fc" id="L43">    public int graceTicks = 4;</span>
+
+    private int wallSide;
+    private int grace;
+
+    @Override
+    public void process(Actor c, PlatformWorld world) {
+<span class="fc" id="L50">        Body b = c.getBody();</span>
+<span class="fc bfc" id="L51" title="All 4 branches covered.">        if (c.getState() == MovementState.CLIMBING || c.getState() == MovementState.DASHING) {</span>
+<span class="fc" id="L52">            grace = 0;</span>
+<span class="fc" id="L53">            return;</span>
+        }
+<span class="pc bpc" id="L55" title="2 of 8 branches missed.">        if (grace &gt; 0 &amp;&amp; !b.isGrounded() &amp;&amp; c.pressed(Input.JUMP) &amp;&amp; !c.isJumpConsumed()) {</span>
+<span class="fc" id="L56">            b.vy = -kickY;</span>
+<span class="fc" id="L57">            b.vx = -wallSide * kickX;</span>
+<span class="fc" id="L58">            c.setFacing(-wallSide);</span>
+<span class="fc" id="L59">            c.lockControl(lockTicks);</span>
+<span class="fc" id="L60">            c.consumeJump();</span>
+<span class="fc" id="L61">            JumpAbility j = c.getAbility(JumpAbility.class);</span>
+<span class="pc bpc" id="L62" title="1 of 2 branches missed.">            if (j != null) {</span>
+<span class="fc" id="L63">                j.resetJumps(1);</span>
+            }
+<span class="fc" id="L65">            grace = 0;</span>
+<span class="fc" id="L66">            c.claimState(MovementState.JUMPING);</span>
+<span class="fc" id="L67">            return;</span>
+        }
+<span class="fc" id="L69">        int dir = Input.horizontal(c.getInput());</span>
+<span class="pc bpc" id="L70" title="1 of 8 branches missed.">        if (!b.isGrounded() &amp;&amp; wallSide != 0 &amp;&amp; dir == wallSide &amp;&amp; b.vy &gt; 0) {</span>
+<span class="fc" id="L71">            c.suspendGravity();</span>
+<span class="fc" id="L72">            b.vy = Math.min(b.vy + c.getGravity(), slideSpeed);</span>
+<span class="fc" id="L73">            c.claimState(MovementState.WALL_CLINGING);</span>
+        }
+<span class="fc" id="L75">    }</span>
+
+    @Override
+    public void lateProcess(Actor c, PlatformWorld world) {
+<span class="fc" id="L79">        Body b = c.getBody();</span>
+<span class="fc" id="L80">        int dir = Input.horizontal(c.getInput());</span>
+<span class="fc bfc" id="L81" title="All 4 branches covered.">        int touching = b.hitLeft() ? -1 : b.hitRight() ? 1 : 0;</span>
+<span class="fc bfc" id="L82" title="All 6 branches covered.">        if (!b.isGrounded() &amp;&amp; touching != 0 &amp;&amp; dir == touching) {</span>
+<span class="fc" id="L83">            wallSide = touching;</span>
+<span class="fc" id="L84">            grace = graceTicks;</span>
+        } else {
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">            if (grace &gt; 0) {</span>
+<span class="nc" id="L87">                grace--;</span>
+            }
+<span class="pc bpc" id="L89" title="3 of 4 branches missed.">            if (grace == 0 || b.isGrounded()) {</span>
+<span class="fc" id="L90">                wallSide = 0;</span>
+<span class="fc" id="L91">                grace = 0;</span>
+            }
+        }
+<span class="fc" id="L94">    }</span>
+
+    @Override
+    public long hashState(long h) {
+<span class="fc" id="L98">        return mix(mix(h, wallSide), grace);</span>
+    }
+
+    @Override
+    public void reset() {
+<span class="fc" id="L103">        wallSide = 0;</span>
+<span class="fc" id="L104">        grace = 0;</span>
+<span class="fc" id="L105">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

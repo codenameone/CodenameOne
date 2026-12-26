@@ -1,0 +1,549 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MimeParser.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mail</a> &gt; <span class="el_source">MimeParser.java</span></div><h1>MimeParser.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mail;
+
+import com.codename1.io.ByteSink;
+import java.io.UnsupportedEncodingException;
+import java.util.ArrayList;
+import java.util.List;
+
+/// Reads a received mail: an RFC 5322 message with MIME parts.
+///
+/// Headers are unfolded and their RFC 2047 encoded words decoded. Bodies in
+/// quoted-printable or base64 are decoded, nested multiparts (mixed,
+/// alternative, related) are walked, and the first `text/plain` and
+/// `text/html` parts that are not attachments become the text and HTML
+/// bodies. Every other leaf part is an attachment.
+///
+/// Only UTF-8 and ISO-8859-1 (and US-ASCII) are decoded as such; text in any
+/// other charset is read as UTF-8.
+///
+/// ```java
+/// String subjectOf(byte[] bytes) {
+///     ReceivedMessage m = MimeParser.parse(bytes);
+///     return m.getSubject();
+/// }
+/// ```
+@com.codename1.impl.SharedWithBackend
+public final class MimeParser {
+    /// Deeper nesting than this is read as an attachment, not walked.
+    private static final int MAX_DEPTH = 16;
+    private static final String HEX = &quot;0123456789ABCDEF&quot;;
+
+    private String text;
+    private String html;
+<span class="fc" id="L55">    private final List&lt;ReceivedMessage.Attachment&gt; attachments =</span>
+            new ArrayList&lt;ReceivedMessage.Attachment&gt;();
+
+<span class="fc" id="L58">    private MimeParser() {</span>
+<span class="fc" id="L59">    }</span>
+
+    /// Parses `raw`. A malformed message is read as far as it makes sense;
+    /// this never throws for bad input.
+    ///
+    /// @param raw the message, CRLF or bare LF line ends
+    /// @return the parsed message
+    public static ReceivedMessage parse(byte[] raw) {
+<span class="fc" id="L67">        MimeParser p = new MimeParser();</span>
+<span class="fc" id="L68">        List&lt;String[]&gt; headers = new ArrayList&lt;String[]&gt;();</span>
+<span class="fc" id="L69">        int body = readHeaders(raw, 0, raw.length, headers);</span>
+<span class="fc" id="L70">        p.entity(raw, headers, body, raw.length, 0);</span>
+<span class="fc" id="L71">        return new ReceivedMessage(raw, headers, p.text, p.html, p.attachments);</span>
+    }
+
+    private void entity(byte[] m, List&lt;String[]&gt; headers, int start, int end, int depth) {
+<span class="fc" id="L75">        String[] ct = parameters(find(headers, &quot;Content-Type&quot;));</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        String type = ct[0].length() == 0 ? &quot;text/plain&quot; : asciiLower(ct[0]);</span>
+<span class="fc" id="L77">        String boundary = param(ct, &quot;boundary&quot;);</span>
+<span class="pc bpc" id="L78" title="5 of 6 branches missed.">        if (type.startsWith(&quot;multipart/&quot;) &amp;&amp; boundary != null &amp;&amp; depth &lt; MAX_DEPTH) {</span>
+<span class="nc" id="L79">            List&lt;int[]&gt; parts = split(m, start, end, boundary);</span>
+<span class="nc bnc" id="L80" title="All 2 branches missed.">            for (int[] part : parts) {</span>
+<span class="nc" id="L81">                List&lt;String[]&gt; h = new ArrayList&lt;String[]&gt;();</span>
+<span class="nc" id="L82">                int body = readHeaders(m, part[0], part[1], h);</span>
+<span class="nc" id="L83">                entity(m, h, body, part[1], depth + 1);</span>
+<span class="nc" id="L84">            }</span>
+<span class="nc" id="L85">            return;</span>
+        }
+<span class="fc" id="L87">        byte[] data = decodeBody(m, start, end, find(headers, &quot;Content-Transfer-Encoding&quot;));</span>
+<span class="fc" id="L88">        String[] cd = parameters(find(headers, &quot;Content-Disposition&quot;));</span>
+<span class="fc" id="L89">        String filename = param(cd, &quot;filename&quot;);</span>
+<span class="pc bpc" id="L90" title="1 of 2 branches missed.">        if (filename == null) {</span>
+<span class="fc" id="L91">            filename = param(ct, &quot;name&quot;);</span>
+        }
+<span class="pc bpc" id="L93" title="2 of 4 branches missed.">        boolean attached = &quot;attachment&quot;.equals(asciiLower(cd[0])) || filename != null;</span>
+<span class="pc bpc" id="L94" title="3 of 6 branches missed.">        if (!attached &amp;&amp; &quot;text/plain&quot;.equals(type) &amp;&amp; text == null) {</span>
+<span class="fc" id="L95">            text = decodeText(data, 0, data.length, param(ct, &quot;charset&quot;));</span>
+<span class="nc bnc" id="L96" title="All 6 branches missed.">        } else if (!attached &amp;&amp; &quot;text/html&quot;.equals(type) &amp;&amp; html == null) {</span>
+<span class="nc" id="L97">            html = decodeText(data, 0, data.length, param(ct, &quot;charset&quot;));</span>
+        } else {
+<span class="nc" id="L99">            String id = find(headers, &quot;Content-ID&quot;);</span>
+<span class="nc bnc" id="L100" title="All 2 branches missed.">            if (id != null) {</span>
+<span class="nc" id="L101">                id = id.trim();</span>
+<span class="nc bnc" id="L102" title="All 6 branches missed.">                if (id.startsWith(&quot;&lt;&quot;) &amp;&amp; id.endsWith(&quot;&gt;&quot;) &amp;&amp; id.length() &gt;= 2) {</span>
+<span class="nc" id="L103">                    id = id.substring(1, id.length() - 1);</span>
+                }
+            }
+<span class="nc" id="L106">            attachments.add(new ReceivedMessage.Attachment(filename, type, id, data));</span>
+        }
+<span class="fc" id="L108">    }</span>
+
+    /// Reads the header block at `start` into `out` and returns where the
+    /// body starts.
+    private static int readHeaders(byte[] m, int start, int end, List&lt;String[]&gt; out) {
+<span class="fc" id="L113">        int i = start;</span>
+<span class="fc" id="L114">        ByteSink cur = null;</span>
+<span class="pc bpc" id="L115" title="1 of 2 branches missed.">        while (i &lt; end) {</span>
+<span class="fc" id="L116">            int lineEnd = i;</span>
+<span class="pc bpc" id="L117" title="1 of 4 branches missed.">            while (lineEnd &lt; end &amp;&amp; m[lineEnd] != '\n') {</span>
+<span class="fc" id="L118">                lineEnd++;</span>
+            }
+<span class="pc bpc" id="L120" title="2 of 4 branches missed.">            int contentEnd = lineEnd &gt; i &amp;&amp; m[lineEnd - 1] == '\r' ? lineEnd - 1 : lineEnd;</span>
+<span class="fc bfc" id="L121" title="All 2 branches covered.">            if (contentEnd == i) {</span>
+<span class="fc" id="L122">                i = lineEnd + 1;</span>
+<span class="fc" id="L123">                break;</span>
+            }
+<span class="pc bpc" id="L125" title="2 of 4 branches missed.">            boolean continuation = m[i] == ' ' || m[i] == '\t';</span>
+<span class="pc bpc" id="L126" title="3 of 4 branches missed.">            if (!continuation || cur == null) {</span>
+<span class="fc" id="L127">                addHeader(cur, out);</span>
+<span class="fc" id="L128">                cur = new ByteSink(Math.max(16, contentEnd - i));</span>
+            }
+<span class="fc" id="L130">            cur.put(m, i, contentEnd - i);</span>
+<span class="fc" id="L131">            i = lineEnd + 1;</span>
+<span class="fc" id="L132">        }</span>
+<span class="fc" id="L133">        addHeader(cur, out);</span>
+<span class="fc" id="L134">        return Math.min(i, end);</span>
+    }
+
+    private static void addHeader(ByteSink field, List&lt;String[]&gt; out) {
+<span class="fc bfc" id="L138" title="All 2 branches covered.">        if (field == null) {</span>
+<span class="fc" id="L139">            return;</span>
+        }
+        // Raw bytes outside ASCII in a header are read as UTF-8 (RFC 6532).
+<span class="fc" id="L142">        String s = utf8(field.bytes(), 0, field.length());</span>
+<span class="fc" id="L143">        int colon = s.indexOf(':');</span>
+<span class="pc bpc" id="L144" title="1 of 2 branches missed.">        if (colon &lt;= 0) {</span>
+<span class="nc" id="L145">            return;</span>
+        }
+<span class="fc" id="L147">        out.add(new String[] {s.substring(0, colon).trim(),</span>
+<span class="fc" id="L148">                decodeWords(s.substring(colon + 1).trim())});</span>
+<span class="fc" id="L149">    }</span>
+
+    private static String find(List&lt;String[]&gt; headers, String name) {
+<span class="fc bfc" id="L152" title="All 2 branches covered.">        for (String[] h : headers) {</span>
+<span class="fc bfc" id="L153" title="All 2 branches covered.">            if (h[0].equalsIgnoreCase(name)) {</span>
+<span class="fc" id="L154">                return h[1];</span>
+            }
+<span class="fc" id="L156">        }</span>
+<span class="fc" id="L157">        return null;</span>
+    }
+
+    /// The ranges of the parts between `--boundary` lines.
+    private static List&lt;int[]&gt; split(byte[] m, int start, int end, String boundary) {
+<span class="nc" id="L162">        List&lt;int[]&gt; parts = new ArrayList&lt;int[]&gt;();</span>
+<span class="nc" id="L163">        byte[] delim = ascii(&quot;--&quot; + boundary);</span>
+<span class="nc" id="L164">        int partStart = -1;</span>
+<span class="nc" id="L165">        int pos = start;</span>
+<span class="nc bnc" id="L166" title="All 2 branches missed.">        while (pos &lt; end) {</span>
+<span class="nc" id="L167">            int lineEnd = pos;</span>
+<span class="nc bnc" id="L168" title="All 4 branches missed.">            while (lineEnd &lt; end &amp;&amp; m[lineEnd] != '\n') {</span>
+<span class="nc" id="L169">                lineEnd++;</span>
+            }
+<span class="nc bnc" id="L171" title="All 2 branches missed.">            if (startsWith(m, pos, lineEnd, delim)) {</span>
+<span class="nc" id="L172">                int after = pos + delim.length;</span>
+<span class="nc bnc" id="L173" title="All 6 branches missed.">                boolean closing = after + 1 &lt; lineEnd &amp;&amp; m[after] == '-' &amp;&amp; m[after + 1] == '-';</span>
+<span class="nc bnc" id="L174" title="All 4 branches missed.">                if (closing || blankFrom(m, after, lineEnd)) {</span>
+<span class="nc bnc" id="L175" title="All 2 branches missed.">                    if (partStart &gt;= 0) {</span>
+<span class="nc" id="L176">                        int partEnd = pos;</span>
+<span class="nc bnc" id="L177" title="All 4 branches missed.">                        if (partEnd &gt; partStart &amp;&amp; m[partEnd - 1] == '\n') {</span>
+<span class="nc" id="L178">                            partEnd--;</span>
+<span class="nc bnc" id="L179" title="All 4 branches missed.">                            if (partEnd &gt; partStart &amp;&amp; m[partEnd - 1] == '\r') {</span>
+<span class="nc" id="L180">                                partEnd--;</span>
+                            }
+                        }
+<span class="nc" id="L183">                        parts.add(new int[] {partStart, Math.max(partStart, partEnd)});</span>
+                    }
+<span class="nc bnc" id="L185" title="All 2 branches missed.">                    if (closing) {</span>
+<span class="nc" id="L186">                        return parts;</span>
+                    }
+<span class="nc" id="L188">                    partStart = Math.min(lineEnd + 1, end);</span>
+                }
+            }
+<span class="nc" id="L191">            pos = lineEnd + 1;</span>
+<span class="nc" id="L192">        }</span>
+<span class="nc bnc" id="L193" title="All 4 branches missed.">        if (partStart &gt;= 0 &amp;&amp; partStart &lt; end) {</span>
+<span class="nc" id="L194">            parts.add(new int[] {partStart, end});</span>
+        }
+<span class="nc" id="L196">        return parts;</span>
+    }
+
+    private static boolean startsWith(byte[] m, int pos, int limit, byte[] prefix) {
+<span class="nc bnc" id="L200" title="All 2 branches missed.">        if (limit - pos &lt; prefix.length) {</span>
+<span class="nc" id="L201">            return false;</span>
+        }
+<span class="nc bnc" id="L203" title="All 2 branches missed.">        for (int i = 0; i &lt; prefix.length; i++) {</span>
+<span class="nc bnc" id="L204" title="All 2 branches missed.">            if (m[pos + i] != prefix[i]) {</span>
+<span class="nc" id="L205">                return false;</span>
+            }
+        }
+<span class="nc" id="L208">        return true;</span>
+    }
+
+    private static boolean blankFrom(byte[] m, int from, int to) {
+<span class="nc bnc" id="L212" title="All 2 branches missed.">        for (int i = from; i &lt; to; i++) {</span>
+<span class="nc bnc" id="L213" title="All 6 branches missed.">            if (m[i] != ' ' &amp;&amp; m[i] != '\t' &amp;&amp; m[i] != '\r') {</span>
+<span class="nc" id="L214">                return false;</span>
+            }
+        }
+<span class="nc" id="L217">        return true;</span>
+    }
+
+    private static byte[] decodeBody(byte[] m, int start, int end, String encoding) {
+<span class="fc bfc" id="L221" title="All 2 branches covered.">        String e = encoding == null ? &quot;&quot; : asciiLower(encoding.trim());</span>
+<span class="pc bpc" id="L222" title="1 of 2 branches missed.">        if (&quot;base64&quot;.equals(e)) {</span>
+<span class="nc" id="L223">            return base64(m, start, end);</span>
+        }
+<span class="pc bpc" id="L225" title="1 of 2 branches missed.">        if (&quot;quoted-printable&quot;.equals(e)) {</span>
+<span class="nc" id="L226">            return quotedPrintable(m, start, end, false);</span>
+        }
+<span class="fc" id="L228">        byte[] out = new byte[end - start];</span>
+<span class="fc" id="L229">        System.arraycopy(m, start, out, 0, out.length);</span>
+<span class="fc" id="L230">        return out;</span>
+    }
+
+    static byte[] base64(byte[] m, int start, int end) {
+        // Decoded by hand and leniently: anything outside the alphabet is skipped,
+        // and the unused low bits of a final group are ignored rather than making
+        // the whole text invalid. Senders that split a character across RFC 2047
+        // words often leave them set (=?UTF-8?B?w4==?= for the first byte of U+00E4).
+<span class="nc" id="L238">        ByteSink out = new ByteSink(Math.max(16, (end - start) * 3 / 4));</span>
+<span class="nc" id="L239">        int acc = 0;</span>
+<span class="nc" id="L240">        int bits = 0;</span>
+<span class="nc bnc" id="L241" title="All 2 branches missed.">        for (int i = start; i &lt; end; i++) {</span>
+<span class="nc" id="L242">            int v = base64Value(m[i] &amp; 0xff);</span>
+<span class="nc bnc" id="L243" title="All 2 branches missed.">            if (v &lt; 0) {</span>
+<span class="nc bnc" id="L244" title="All 2 branches missed.">                if (m[i] == '=') {</span>
+                    // Padding ends a group; its leftover bits are not data.
+<span class="nc" id="L246">                    acc = 0;</span>
+<span class="nc" id="L247">                    bits = 0;</span>
+                }
+                continue;
+            }
+<span class="nc" id="L251">            acc = (acc &lt;&lt; 6) | v;</span>
+<span class="nc" id="L252">            bits += 6;</span>
+<span class="nc bnc" id="L253" title="All 2 branches missed.">            if (bits &gt;= 8) {</span>
+<span class="nc" id="L254">                bits -= 8;</span>
+<span class="nc" id="L255">                out.put((acc &gt;&gt; bits) &amp; 0xff);</span>
+<span class="nc" id="L256">                acc &amp;= (1 &lt;&lt; bits) - 1;</span>
+            }
+        }
+<span class="nc" id="L259">        byte[] result = new byte[out.length()];</span>
+<span class="nc" id="L260">        System.arraycopy(out.bytes(), 0, result, 0, result.length);</span>
+<span class="nc" id="L261">        return result;</span>
+    }
+
+    private static int base64Value(int c) {
+<span class="nc bnc" id="L265" title="All 4 branches missed.">        if (c &gt;= 'A' &amp;&amp; c &lt;= 'Z') {</span>
+<span class="nc" id="L266">            return c - 'A';</span>
+        }
+<span class="nc bnc" id="L268" title="All 4 branches missed.">        if (c &gt;= 'a' &amp;&amp; c &lt;= 'z') {</span>
+<span class="nc" id="L269">            return c - 'a' + 26;</span>
+        }
+<span class="nc bnc" id="L271" title="All 4 branches missed.">        if (c &gt;= '0' &amp;&amp; c &lt;= '9') {</span>
+<span class="nc" id="L272">            return c - '0' + 52;</span>
+        }
+<span class="nc bnc" id="L274" title="All 2 branches missed.">        if (c == '+') {</span>
+<span class="nc" id="L275">            return 62;</span>
+        }
+<span class="nc bnc" id="L277" title="All 2 branches missed.">        return c == '/' ? 63 : -1;</span>
+    }
+
+    /// Quoted-printable (RFC 2045), or with `underscores` the Q encoding of an
+    /// encoded word (RFC 2047), where `_` is a space.
+    static byte[] quotedPrintable(byte[] m, int start, int end, boolean underscores) {
+<span class="fc" id="L283">        ByteSink out = new ByteSink(Math.max(16, end - start));</span>
+<span class="fc" id="L284">        int i = start;</span>
+<span class="fc bfc" id="L285" title="All 2 branches covered.">        while (i &lt; end) {</span>
+<span class="fc" id="L286">            byte b = m[i];</span>
+<span class="fc bfc" id="L287" title="All 2 branches covered.">            if (b == '=') {</span>
+<span class="pc bpc" id="L288" title="2 of 4 branches missed.">                if (i + 1 &lt; end &amp;&amp; m[i + 1] == '\n') {</span>
+<span class="nc" id="L289">                    i += 2;</span>
+<span class="nc" id="L290">                    continue;</span>
+                }
+<span class="pc bpc" id="L292" title="4 of 6 branches missed.">                if (i + 2 &lt; end &amp;&amp; m[i + 1] == '\r' &amp;&amp; m[i + 2] == '\n') {</span>
+<span class="nc" id="L293">                    i += 3;</span>
+<span class="nc" id="L294">                    continue;</span>
+                }
+<span class="pc bpc" id="L296" title="1 of 2 branches missed.">                int hi = i + 2 &lt; end ? hex(m[i + 1]) : -1;</span>
+<span class="pc bpc" id="L297" title="1 of 2 branches missed.">                int lo = i + 2 &lt; end ? hex(m[i + 2]) : -1;</span>
+<span class="pc bpc" id="L298" title="2 of 4 branches missed.">                if (hi &gt;= 0 &amp;&amp; lo &gt;= 0) {</span>
+<span class="fc" id="L299">                    out.put(hi &lt;&lt; 4 | lo);</span>
+<span class="fc" id="L300">                    i += 3;</span>
+<span class="fc" id="L301">                    continue;</span>
+                }
+            }
+<span class="pc bpc" id="L304" title="2 of 4 branches missed.">            out.put(underscores &amp;&amp; b == '_' ? ' ' : b);</span>
+<span class="fc" id="L305">            i++;</span>
+<span class="fc" id="L306">        }</span>
+<span class="fc" id="L307">        byte[] exact = new byte[out.length()];</span>
+<span class="fc" id="L308">        System.arraycopy(out.bytes(), 0, exact, 0, exact.length);</span>
+<span class="fc" id="L309">        return exact;</span>
+    }
+
+    private static int hex(byte b) {
+<span class="pc bpc" id="L313" title="3 of 4 branches missed.">        int c = b &gt;= 'a' &amp;&amp; b &lt;= 'f' ? b - 32 : b;</span>
+<span class="fc" id="L314">        return HEX.indexOf(c);</span>
+    }
+
+    /// Decodes RFC 2047 encoded words; white space between two of them is
+    /// dropped, as the RFC says.
+    static String decodeWords(String value) {
+<span class="fc bfc" id="L320" title="All 2 branches covered.">        if (value.indexOf(&quot;=?&quot;) &lt; 0) {</span>
+<span class="fc" id="L321">            return value;</span>
+        }
+<span class="fc" id="L323">        StringBuilder out = new StringBuilder(value.length());</span>
+        // RFC 2047 section 5: adjacent words of one charset and encoding are one
+        // byte run, so a multi-byte character split across two words is decoded
+        // only once both halves are in hand.
+<span class="fc" id="L327">        ByteSink run = new ByteSink(64);</span>
+<span class="fc" id="L328">        String runCharset = null;</span>
+<span class="fc" id="L329">        char runEncoding = 0;</span>
+<span class="fc" id="L330">        int i = 0;</span>
+<span class="fc" id="L331">        boolean lastWasWord = false;</span>
+        while (true) {
+<span class="fc" id="L333">            int startWord = value.indexOf(&quot;=?&quot;, i);</span>
+<span class="fc bfc" id="L334" title="All 2 branches covered.">            if (startWord &lt; 0) {</span>
+<span class="fc" id="L335">                flushRun(out, run, runCharset);</span>
+<span class="fc" id="L336">                out.append(value, i, value.length());</span>
+<span class="fc" id="L337">                return out.toString();</span>
+            }
+<span class="fc" id="L339">            int q1 = value.indexOf('?', startWord + 2);</span>
+<span class="pc bpc" id="L340" title="1 of 2 branches missed.">            int q2 = q1 &lt; 0 ? -1 : value.indexOf('?', q1 + 1);</span>
+<span class="pc bpc" id="L341" title="1 of 2 branches missed.">            int close = q2 &lt; 0 ? -1 : value.indexOf(&quot;?=&quot;, q2 + 1);</span>
+<span class="pc bpc" id="L342" title="1 of 2 branches missed.">            if (close &lt; 0) {</span>
+                // No &quot;?=&quot; after this point means none after any later start either;
+                // rescanning from each &quot;=?&quot; would be quadratic on a hostile header.
+<span class="nc" id="L345">                flushRun(out, run, runCharset);</span>
+<span class="nc" id="L346">                out.append(value, i, value.length());</span>
+<span class="nc" id="L347">                return out.toString();</span>
+            }
+<span class="pc bpc" id="L349" title="1 of 2 branches missed.">            byte[] raw = q2 != q1 + 2 ? null</span>
+<span class="fc" id="L350">                    : wordBytes(value.charAt(q1 + 1), value.substring(q2 + 1, close));</span>
+<span class="pc bpc" id="L351" title="1 of 2 branches missed.">            if (raw == null) {</span>
+<span class="nc" id="L352">                flushRun(out, run, runCharset);</span>
+<span class="nc" id="L353">                runCharset = null;</span>
+<span class="nc" id="L354">                out.append(value, i, startWord + 2);</span>
+<span class="nc" id="L355">                i = startWord + 2;</span>
+<span class="nc" id="L356">                lastWasWord = false;</span>
+<span class="nc" id="L357">                continue;</span>
+            }
+<span class="fc" id="L359">            String charset = value.substring(startWord + 2, q1);</span>
+<span class="fc" id="L360">            int star = charset.indexOf('*');</span>
+<span class="pc bpc" id="L361" title="1 of 2 branches missed.">            if (star &gt;= 0) {</span>
+<span class="nc" id="L362">                charset = charset.substring(0, star);</span>
+            }
+<span class="fc" id="L364">            char encoding = value.charAt(q1 + 1);</span>
+<span class="pc bpc" id="L365" title="3 of 4 branches missed.">            boolean adjacent = lastWasWord &amp;&amp; blank(value, i, startWord);</span>
+<span class="pc bpc" id="L366" title="5 of 6 branches missed.">            if (!adjacent || !charset.equalsIgnoreCase(runCharset)</span>
+                    || (encoding | 0x20) != (runEncoding | 0x20)) {
+<span class="fc" id="L368">                flushRun(out, run, runCharset);</span>
+<span class="pc bpc" id="L369" title="1 of 2 branches missed.">                if (!adjacent) {</span>
+<span class="fc" id="L370">                    out.append(value, i, startWord);</span>
+                }
+<span class="fc" id="L372">                runCharset = charset;</span>
+<span class="fc" id="L373">                runEncoding = encoding;</span>
+            }
+<span class="fc" id="L375">            run.put(raw, 0, raw.length);</span>
+<span class="fc" id="L376">            lastWasWord = true;</span>
+<span class="fc" id="L377">            i = close + 2;</span>
+<span class="fc" id="L378">        }</span>
+    }
+
+    private static boolean blank(String s, int from, int to) {
+<span class="nc bnc" id="L382" title="All 2 branches missed.">        for (int k = from; k &lt; to; k++) {</span>
+<span class="nc" id="L383">            char c = s.charAt(k);</span>
+<span class="nc bnc" id="L384" title="All 8 branches missed.">            if (c != ' ' &amp;&amp; c != '\t' &amp;&amp; c != '\r' &amp;&amp; c != '\n') {</span>
+<span class="nc" id="L385">                return false;</span>
+            }
+        }
+<span class="nc" id="L388">        return true;</span>
+    }
+
+    private static void flushRun(StringBuilder out, ByteSink run, String charset) {
+<span class="fc bfc" id="L392" title="All 2 branches covered.">        if (run.length() &gt; 0) {</span>
+<span class="fc" id="L393">            out.append(decodeText(run.bytes(), 0, run.length(), charset));</span>
+<span class="fc" id="L394">            run.reset();</span>
+        }
+<span class="fc" id="L396">    }</span>
+
+    /// The bytes of one encoded word's text, or null for an unknown encoding.
+    private static byte[] wordBytes(char encoding, String data) {
+<span class="fc" id="L400">        byte[] bytes = ascii(data);</span>
+<span class="pc bpc" id="L401" title="2 of 4 branches missed.">        if (encoding == 'B' || encoding == 'b') {</span>
+<span class="nc" id="L402">            return base64(bytes, 0, bytes.length);</span>
+        }
+<span class="pc bpc" id="L404" title="3 of 4 branches missed.">        if (encoding == 'Q' || encoding == 'q') {</span>
+<span class="fc" id="L405">            return quotedPrintable(bytes, 0, bytes.length, true);</span>
+        }
+<span class="nc" id="L407">        return null;</span>
+    }
+
+    /// `data` in `charset`. Only UTF-8 and ISO-8859-1 (with US-ASCII) are
+    /// supported; any other charset is read as UTF-8.
+    static String decodeText(byte[] data, int start, int end, String charset) {
+<span class="fc bfc" id="L413" title="All 2 branches covered.">        String cs = charset == null ? &quot;&quot; : asciiLower(charset.trim());</span>
+<span class="pc bpc" id="L414" title="3 of 6 branches missed.">        if (&quot;iso-8859-1&quot;.equals(cs) || &quot;latin1&quot;.equals(cs) || &quot;iso8859-1&quot;.equals(cs)</span>
+<span class="pc bpc" id="L415" title="3 of 6 branches missed.">                || &quot;latin-1&quot;.equals(cs) || &quot;us-ascii&quot;.equals(cs) || &quot;ascii&quot;.equals(cs)) {</span>
+<span class="nc" id="L416">            StringBuilder sb = new StringBuilder(end - start);</span>
+<span class="nc bnc" id="L417" title="All 2 branches missed.">            for (int i = start; i &lt; end; i++) {</span>
+<span class="nc" id="L418">                sb.append((char) (data[i] &amp; 0xff));</span>
+            }
+<span class="nc" id="L420">            return sb.toString();</span>
+        }
+<span class="fc" id="L422">        return utf8(data, start, end - start);</span>
+    }
+
+    private static String utf8(byte[] b, int off, int len) {
+        try {
+<span class="fc" id="L427">            return new String(b, off, len, &quot;UTF-8&quot;);</span>
+<span class="nc" id="L428">        } catch (UnsupportedEncodingException err) {</span>
+<span class="nc" id="L429">            throw new IllegalStateException(err.getMessage(), err);</span>
+        }
+    }
+
+    private static byte[] ascii(String s) {
+<span class="fc" id="L434">        byte[] out = new byte[s.length()];</span>
+<span class="fc bfc" id="L435" title="All 2 branches covered.">        for (int i = 0; i &lt; out.length; i++) {</span>
+<span class="fc" id="L436">            out[i] = (byte) s.charAt(i);</span>
+        }
+<span class="fc" id="L438">        return out;</span>
+    }
+
+    /// A structured header split at its semicolons: element 0 is the value
+    /// before the first, then name and value pairs with names in lower case.
+    /// Quoted values are unquoted; RFC 2231 `name*=charset''text` values are
+    /// decoded and stored under `name`.
+    static String[] parameters(String header) {
+<span class="fc" id="L446">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L447" title="All 2 branches covered.">        if (header == null) {</span>
+<span class="fc" id="L448">            out.add(&quot;&quot;);</span>
+<span class="fc" id="L449">            return out.toArray(new String[0]);</span>
+        }
+<span class="fc" id="L451">        int semi = header.indexOf(';');</span>
+<span class="pc bpc" id="L452" title="1 of 2 branches missed.">        out.add((semi &lt; 0 ? header : header.substring(0, semi)).trim());</span>
+<span class="pc bpc" id="L453" title="1 of 2 branches missed.">        int i = semi &lt; 0 ? header.length() : semi + 1;</span>
+<span class="fc bfc" id="L454" title="All 2 branches covered.">        while (i &lt; header.length()) {</span>
+<span class="fc" id="L455">            int eq = header.indexOf('=', i);</span>
+<span class="pc bpc" id="L456" title="1 of 2 branches missed.">            if (eq &lt; 0) {</span>
+<span class="nc" id="L457">                break;</span>
+            }
+<span class="fc" id="L459">            String name = asciiLower(header.substring(i, eq).trim());</span>
+<span class="fc" id="L460">            int v = eq + 1;</span>
+<span class="pc bpc" id="L461" title="3 of 6 branches missed.">            while (v &lt; header.length() &amp;&amp; (header.charAt(v) == ' ' || header.charAt(v) == '\t')) {</span>
+<span class="nc" id="L462">                v++;</span>
+            }
+<span class="fc" id="L464">            StringBuilder value = new StringBuilder();</span>
+<span class="pc bpc" id="L465" title="2 of 4 branches missed.">            if (v &lt; header.length() &amp;&amp; header.charAt(v) == '&quot;') {</span>
+<span class="nc" id="L466">                v++;</span>
+<span class="nc bnc" id="L467" title="All 4 branches missed.">                while (v &lt; header.length() &amp;&amp; header.charAt(v) != '&quot;') {</span>
+<span class="nc" id="L468">                    char c = header.charAt(v);</span>
+<span class="nc bnc" id="L469" title="All 4 branches missed.">                    if (c == '\\' &amp;&amp; v + 1 &lt; header.length()) {</span>
+<span class="nc" id="L470">                        v++;</span>
+<span class="nc" id="L471">                        c = header.charAt(v);</span>
+                    }
+<span class="nc" id="L473">                    value.append(c);</span>
+<span class="nc" id="L474">                    v++;</span>
+<span class="nc" id="L475">                }</span>
+<span class="nc" id="L476">                int next = header.indexOf(';', v);</span>
+<span class="nc bnc" id="L477" title="All 2 branches missed.">                i = next &lt; 0 ? header.length() : next + 1;</span>
+<span class="nc" id="L478">            } else {</span>
+<span class="fc" id="L479">                int next = header.indexOf(';', v);</span>
+<span class="pc bpc" id="L480" title="1 of 2 branches missed.">                int stop = next &lt; 0 ? header.length() : next;</span>
+<span class="fc" id="L481">                value.append(header.substring(v, stop).trim());</span>
+<span class="pc bpc" id="L482" title="1 of 2 branches missed.">                i = next &lt; 0 ? header.length() : next + 1;</span>
+            }
+<span class="fc" id="L484">            String val = value.toString();</span>
+<span class="pc bpc" id="L485" title="1 of 2 branches missed.">            if (name.endsWith(&quot;*&quot;)) {</span>
+<span class="nc" id="L486">                name = name.substring(0, name.length() - 1);</span>
+<span class="nc" id="L487">                int a = val.indexOf('\'');</span>
+<span class="nc bnc" id="L488" title="All 2 branches missed.">                int b = a &lt; 0 ? -1 : val.indexOf('\'', a + 1);</span>
+<span class="nc bnc" id="L489" title="All 2 branches missed.">                if (b &gt; 0) {</span>
+<span class="nc" id="L490">                    byte[] bytes = percent(val.substring(b + 1));</span>
+<span class="nc" id="L491">                    val = decodeText(bytes, 0, bytes.length, val.substring(0, a));</span>
+                }
+            }
+<span class="fc" id="L494">            out.add(name);</span>
+<span class="fc" id="L495">            out.add(val);</span>
+<span class="fc" id="L496">        }</span>
+<span class="fc" id="L497">        return out.toArray(new String[0]);</span>
+    }
+
+    private static byte[] percent(String s) {
+<span class="nc" id="L501">        ByteSink out = new ByteSink(Math.max(16, s.length()));</span>
+<span class="nc bnc" id="L502" title="All 2 branches missed.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="nc" id="L503">            char c = s.charAt(i);</span>
+<span class="nc bnc" id="L504" title="All 4 branches missed.">            if (c == '%' &amp;&amp; i + 2 &lt; s.length()) {</span>
+<span class="nc" id="L505">                int hi = hex((byte) s.charAt(i + 1));</span>
+<span class="nc" id="L506">                int lo = hex((byte) s.charAt(i + 2));</span>
+<span class="nc bnc" id="L507" title="All 4 branches missed.">                if (hi &gt;= 0 &amp;&amp; lo &gt;= 0) {</span>
+<span class="nc" id="L508">                    out.put(hi &lt;&lt; 4 | lo);</span>
+<span class="nc" id="L509">                    i += 2;</span>
+<span class="nc" id="L510">                    continue;</span>
+                }
+            }
+<span class="nc" id="L513">            out.put((byte) c);</span>
+        }
+<span class="nc" id="L515">        byte[] exact = new byte[out.length()];</span>
+<span class="nc" id="L516">        System.arraycopy(out.bytes(), 0, exact, 0, exact.length);</span>
+<span class="nc" id="L517">        return exact;</span>
+    }
+
+    static String param(String[] params, String name) {
+<span class="fc bfc" id="L521" title="All 2 branches covered.">        for (int i = 1; i + 1 &lt; params.length; i += 2) {</span>
+<span class="fc bfc" id="L522" title="All 2 branches covered.">            if (params[i].equals(name)) {</span>
+<span class="fc" id="L523">                return params[i + 1];</span>
+            }
+        }
+<span class="fc" id="L526">        return null;</span>
+    }
+
+    // Locale independent: String.toLowerCase folds the I of a MIME token to a
+    // dotless i on a Turkish device, and the comparison against a constant fails.
+    static String asciiLower(String s) {
+<span class="fc" id="L532">        int n = s.length();</span>
+<span class="fc bfc" id="L533" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L534">            char c = s.charAt(i);</span>
+<span class="fc bfc" id="L535" title="All 4 branches covered.">            if (c &gt;= 'A' &amp;&amp; c &lt;= 'Z') {</span>
+<span class="fc" id="L536">                char[] out = s.toCharArray();</span>
+<span class="fc bfc" id="L537" title="All 2 branches covered.">                for (int j = i; j &lt; n; j++) {</span>
+<span class="fc" id="L538">                    char d = out[j];</span>
+<span class="pc bpc" id="L539" title="1 of 4 branches missed.">                    if (d &gt;= 'A' &amp;&amp; d &lt;= 'Z') {</span>
+<span class="fc" id="L540">                        out[j] = (char) (d + 32);</span>
+                    }
+                }
+<span class="fc" id="L543">                return new String(out);</span>
+            }
+        }
+<span class="fc" id="L546">        return s;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

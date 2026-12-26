@@ -1,0 +1,303 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Wire.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.db.sql</a> &gt; <span class="el_source">Wire.java</span></div><h1>Wire.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.db.sql;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+
+
+/// Buffered framing over a [SqlSocket] connection, shared by the PostgreSQL and
+/// MySQL clients.
+///
+/// Both protocols are length-prefixed binary, and both are read a packet at a
+/// time, so an unbuffered read per field would be one system call per integer. The
+/// read buffer here is what makes a row decode a memory operation.
+///
+/// The two protocols disagree about byte order -- PostgreSQL is big endian and
+/// MySQL little endian -- so both are provided rather than picking one and having
+/// a client remember to swap.
+@com.codename1.impl.SharedWithBackend
+final class Wire {
+    private final SqlSocket connection;
+<span class="nc" id="L43">    private final byte[] buffer = new byte[16384];</span>
+    private int position;
+    private int limit;
+<span class="nc" id="L46">    private final ByteArrayOutputStream out = new ByteArrayOutputStream(1024);</span>
+
+<span class="nc" id="L48">    Wire(SqlSocket connection) {</span>
+<span class="nc" id="L49">        this.connection = connection;</span>
+<span class="nc" id="L50">    }</span>
+
+    SqlSocket getConnection() {
+<span class="nc" id="L53">        return connection;</span>
+    }
+
+    // ---------------- reading ----------------
+
+    /// One byte, or -1 at end of stream.
+    int read() throws IOException {
+<span class="nc bnc" id="L60" title="All 4 branches missed.">        if (position &gt;= limit &amp;&amp; !fill()) {</span>
+<span class="nc" id="L61">            return -1;</span>
+        }
+<span class="nc" id="L63">        return buffer[position++] &amp; 0xff;</span>
+    }
+
+    /// Exactly `length` bytes, or an IOException: a short packet is a protocol error.
+    byte[] readFully(int length) throws IOException {
+<span class="nc" id="L68">        byte[] target = new byte[length];</span>
+<span class="nc" id="L69">        readFully(target, 0, length);</span>
+<span class="nc" id="L70">        return target;</span>
+    }
+
+    void readFully(byte[] target, int offset, int length) throws IOException {
+<span class="nc" id="L74">        int at = 0;</span>
+<span class="nc bnc" id="L75" title="All 2 branches missed.">        while (at &lt; length) {</span>
+<span class="nc bnc" id="L76" title="All 4 branches missed.">            if (position &gt;= limit &amp;&amp; !fill()) {</span>
+<span class="nc" id="L77">                throw new IOException(&quot;The connection closed after &quot; + at + &quot; of &quot;</span>
+                        + length + &quot; bytes&quot;);
+            }
+<span class="nc" id="L80">            int available = limit - position;</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">            int take = available &lt; length - at ? available : length - at;</span>
+<span class="nc" id="L82">            System.arraycopy(buffer, position, target, offset + at, take);</span>
+<span class="nc" id="L83">            position += take;</span>
+<span class="nc" id="L84">            at += take;</span>
+<span class="nc" id="L85">        }</span>
+<span class="nc" id="L86">    }</span>
+
+    /// Discards `length` bytes without allocating for them.
+    void skip(int length) throws IOException {
+<span class="nc" id="L90">        int remaining = length;</span>
+<span class="nc bnc" id="L91" title="All 2 branches missed.">        while (remaining &gt; 0) {</span>
+<span class="nc bnc" id="L92" title="All 4 branches missed.">            if (position &gt;= limit &amp;&amp; !fill()) {</span>
+<span class="nc" id="L93">                throw new IOException(&quot;The connection closed while skipping&quot;);</span>
+            }
+<span class="nc" id="L95">            int available = limit - position;</span>
+<span class="nc bnc" id="L96" title="All 2 branches missed.">            int take = available &lt; remaining ? available : remaining;</span>
+<span class="nc" id="L97">            position += take;</span>
+<span class="nc" id="L98">            remaining -= take;</span>
+<span class="nc" id="L99">        }</span>
+<span class="nc" id="L100">    }</span>
+
+    int readIntBE() throws IOException {
+<span class="nc" id="L103">        byte[] b = readFully(4);</span>
+<span class="nc" id="L104">        return ((b[0] &amp; 0xff) &lt;&lt; 24) | ((b[1] &amp; 0xff) &lt;&lt; 16) | ((b[2] &amp; 0xff) &lt;&lt; 8) | (b[3] &amp; 0xff);</span>
+    }
+
+    int readShortBE() throws IOException {
+<span class="nc" id="L108">        byte[] b = readFully(2);</span>
+<span class="nc" id="L109">        return ((b[0] &amp; 0xff) &lt;&lt; 8) | (b[1] &amp; 0xff);</span>
+    }
+
+    private boolean fill() throws IOException {
+<span class="nc" id="L113">        position = 0;</span>
+<span class="nc" id="L114">        limit = 0;</span>
+<span class="nc" id="L115">        int n = connection.read(buffer, 0, buffer.length);</span>
+<span class="nc bnc" id="L116" title="All 2 branches missed.">        if (n &lt;= 0) {</span>
+<span class="nc" id="L117">            return false;</span>
+        }
+<span class="nc" id="L119">        limit = n;</span>
+<span class="nc" id="L120">        return true;</span>
+    }
+
+    // ---------------- writing ----------------
+
+    void writeByte(int value) {
+<span class="nc" id="L126">        out.write(value &amp; 0xff);</span>
+<span class="nc" id="L127">    }</span>
+
+    void writeBytes(byte[] data) {
+<span class="nc bnc" id="L130" title="All 2 branches missed.">        if (data != null) {</span>
+<span class="nc" id="L131">            out.write(data, 0, data.length);</span>
+        }
+<span class="nc" id="L133">    }</span>
+
+    void writeBytes(byte[] data, int offset, int length) {
+<span class="nc" id="L136">        out.write(data, offset, length);</span>
+<span class="nc" id="L137">    }</span>
+
+    void writeShortBE(int value) {
+<span class="nc" id="L140">        out.write((value &gt;&gt; 8) &amp; 0xff);</span>
+<span class="nc" id="L141">        out.write(value &amp; 0xff);</span>
+<span class="nc" id="L142">    }</span>
+
+    void writeIntBE(int value) {
+<span class="nc" id="L145">        out.write((value &gt;&gt; 24) &amp; 0xff);</span>
+<span class="nc" id="L146">        out.write((value &gt;&gt; 16) &amp; 0xff);</span>
+<span class="nc" id="L147">        out.write((value &gt;&gt; 8) &amp; 0xff);</span>
+<span class="nc" id="L148">        out.write(value &amp; 0xff);</span>
+<span class="nc" id="L149">    }</span>
+
+    void writeShortLE(int value) {
+<span class="nc" id="L152">        out.write(value &amp; 0xff);</span>
+<span class="nc" id="L153">        out.write((value &gt;&gt; 8) &amp; 0xff);</span>
+<span class="nc" id="L154">    }</span>
+
+    void writeIntLE(int value) {
+<span class="nc" id="L157">        out.write(value &amp; 0xff);</span>
+<span class="nc" id="L158">        out.write((value &gt;&gt; 8) &amp; 0xff);</span>
+<span class="nc" id="L159">        out.write((value &gt;&gt; 16) &amp; 0xff);</span>
+<span class="nc" id="L160">        out.write((value &gt;&gt; 24) &amp; 0xff);</span>
+<span class="nc" id="L161">    }</span>
+
+    void writeLongLE(long value) {
+<span class="nc bnc" id="L164" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; 8 ; iter++) {</span>
+<span class="nc" id="L165">            out.write((int) ((value &gt;&gt; (iter * 8)) &amp; 0xff));</span>
+        }
+<span class="nc" id="L167">    }</span>
+
+    /// A NUL-terminated string, which is how both protocols carry names.
+    void writeCString(String value) {
+<span class="nc" id="L171">        writeBytes(utf8(value));</span>
+<span class="nc" id="L172">        out.write(0);</span>
+<span class="nc" id="L173">    }</span>
+
+    /// How many bytes are staged but not yet sent.
+    int pending() {
+<span class="nc" id="L177">        return out.size();</span>
+    }
+
+    byte[] take() {
+<span class="nc" id="L181">        byte[] data = out.toByteArray();</span>
+<span class="nc" id="L182">        out.reset();</span>
+<span class="nc" id="L183">        return data;</span>
+    }
+
+    /// Sends everything staged and clears the buffer.
+    void flush() throws IOException {
+<span class="nc" id="L188">        byte[] data = take();</span>
+<span class="nc bnc" id="L189" title="All 2 branches missed.">        if (data.length &gt; 0) {</span>
+<span class="nc" id="L190">            connection.write(data, 0, data.length);</span>
+        }
+<span class="nc" id="L192">    }</span>
+
+    static byte[] utf8(String value) {
+<span class="nc bnc" id="L195" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L196">            return new byte[0];</span>
+        }
+        try {
+<span class="nc" id="L199">            return value.getBytes(&quot;UTF-8&quot;);</span>
+<span class="nc" id="L200">        } catch (UnsupportedEncodingException err) {</span>
+<span class="nc" id="L201">            throw new IllegalStateException(&quot;UTF-8 is missing&quot;, err);</span>
+        }
+    }
+
+    static String fromUtf8(byte[] data, int offset, int length) {
+        try {
+<span class="nc" id="L207">            return new String(data, offset, length, &quot;UTF-8&quot;);</span>
+<span class="nc" id="L208">        } catch (UnsupportedEncodingException err) {</span>
+<span class="nc" id="L209">            throw new IllegalStateException(&quot;UTF-8 is missing&quot;, err);</span>
+        }
+    }
+
+    static String fromUtf8(byte[] data) {
+<span class="nc bnc" id="L214" title="All 2 branches missed.">        return data == null ? null : fromUtf8(data, 0, data.length);</span>
+    }
+
+    /// UTF-16LE, two bytes a code unit, which is how TDS carries every string.
+    /// Written out by hand: a surrogate pair is two code units in a Java string
+    /// already, so each char is exactly one little-endian pair.
+    static byte[] utf16le(String value) {
+<span class="nc bnc" id="L221" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L222">            return new byte[0];</span>
+        }
+<span class="nc" id="L224">        int length = value.length();</span>
+<span class="nc" id="L225">        byte[] out = new byte[length * 2];</span>
+<span class="nc bnc" id="L226" title="All 2 branches missed.">        for (int i = 0; i &lt; length; i++) {</span>
+<span class="nc" id="L227">            char c = value.charAt(i);</span>
+<span class="nc" id="L228">            out[i * 2] = (byte) c;</span>
+<span class="nc" id="L229">            out[i * 2 + 1] = (byte) (c &gt;&gt; 8);</span>
+        }
+<span class="nc" id="L231">        return out;</span>
+    }
+
+    /// The reverse of [#utf16le]. `length` is in bytes; an odd trailing byte is
+    /// ignored. Built on a StringBuilder, never a char array, which this
+    /// runtime would widen every Latin-1 string to hold.
+    static String fromUtf16le(byte[] data, int offset, int length) {
+<span class="nc" id="L238">        int units = length / 2;</span>
+<span class="nc" id="L239">        StringBuilder out = new StringBuilder(units);</span>
+<span class="nc bnc" id="L240" title="All 2 branches missed.">        for (int i = 0; i &lt; units; i++) {</span>
+<span class="nc" id="L241">            out.append((char) ((data[offset + i * 2] &amp; 0xff) | ((data[offset + i * 2 + 1] &amp; 0xff) &lt;&lt; 8)));</span>
+        }
+<span class="nc" id="L243">        return out.toString();</span>
+    }
+    private static final String BASE64 =
+            &quot;ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/&quot;;
+
+    /// Standard base64 with padding, as SCRAM spells its nonces and proofs.
+    static String base64(byte[] data) {
+<span class="nc" id="L250">        StringBuilder out = new StringBuilder((data.length + 2) / 3 * 4);</span>
+<span class="nc bnc" id="L251" title="All 2 branches missed.">        for (int i = 0; i &lt; data.length; i += 3) {</span>
+<span class="nc" id="L252">            int n = (data[i] &amp; 0xff) &lt;&lt; 16;</span>
+<span class="nc bnc" id="L253" title="All 2 branches missed.">            if (i + 1 &lt; data.length) {</span>
+<span class="nc" id="L254">                n |= (data[i + 1] &amp; 0xff) &lt;&lt; 8;</span>
+            }
+<span class="nc bnc" id="L256" title="All 2 branches missed.">            if (i + 2 &lt; data.length) {</span>
+<span class="nc" id="L257">                n |= data[i + 2] &amp; 0xff;</span>
+            }
+<span class="nc" id="L259">            out.append(BASE64.charAt(n &gt;&gt; 18 &amp; 63)).append(BASE64.charAt(n &gt;&gt; 12 &amp; 63));</span>
+<span class="nc bnc" id="L260" title="All 2 branches missed.">            out.append(i + 1 &lt; data.length ? BASE64.charAt(n &gt;&gt; 6 &amp; 63) : '=');</span>
+<span class="nc bnc" id="L261" title="All 2 branches missed.">            out.append(i + 2 &lt; data.length ? BASE64.charAt(n &amp; 63) : '=');</span>
+        }
+<span class="nc" id="L263">        return out.toString();</span>
+    }
+
+    /// Decodes standard padded base64, or answers null for anything that is not.
+    static byte[] unbase64(String text) {
+<span class="nc" id="L268">        int length = text.length();</span>
+<span class="nc bnc" id="L269" title="All 2 branches missed.">        if (length % 4 != 0) {</span>
+<span class="nc" id="L270">            return null;</span>
+        }
+<span class="nc" id="L272">        int pad = 0;</span>
+<span class="nc bnc" id="L273" title="All 4 branches missed.">        if (length &gt; 0 &amp;&amp; text.charAt(length - 1) == '=') {</span>
+<span class="nc" id="L274">            pad++;</span>
+<span class="nc bnc" id="L275" title="All 2 branches missed.">            if (text.charAt(length - 2) == '=') {</span>
+<span class="nc" id="L276">                pad++;</span>
+            }
+        }
+<span class="nc" id="L279">        byte[] out = new byte[length / 4 * 3 - pad];</span>
+<span class="nc" id="L280">        int at = 0;</span>
+<span class="nc bnc" id="L281" title="All 2 branches missed.">        for (int i = 0; i &lt; length; i += 4) {</span>
+<span class="nc" id="L282">            int n = 0;</span>
+<span class="nc bnc" id="L283" title="All 2 branches missed.">            for (int j = 0; j &lt; 4; j++) {</span>
+<span class="nc" id="L284">                char c = text.charAt(i + j);</span>
+                int v;
+<span class="nc bnc" id="L286" title="All 6 branches missed.">                if (c == '=' &amp;&amp; i + 4 == length &amp;&amp; j &gt;= 4 - pad) {</span>
+<span class="nc" id="L287">                    v = 0;</span>
+                } else {
+<span class="nc" id="L289">                    v = BASE64.indexOf(c);</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">                    if (v &lt; 0) {</span>
+<span class="nc" id="L291">                        return null;</span>
+                    }
+                }
+<span class="nc" id="L294">                n = n &lt;&lt; 6 | v;</span>
+            }
+<span class="nc bnc" id="L296" title="All 4 branches missed.">            for (int j = 0; j &lt; 3 &amp;&amp; at &lt; out.length; j++) {</span>
+<span class="nc" id="L297">                out[at++] = (byte) (n &gt;&gt; 16 - 8 * j);</span>
+            }
+        }
+<span class="nc" id="L300">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

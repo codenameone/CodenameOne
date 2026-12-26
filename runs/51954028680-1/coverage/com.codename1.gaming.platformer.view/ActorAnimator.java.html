@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ActorAnimator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer.view</a> &gt; <span class="el_source">ActorAnimator.java</span></div><h1>ActorAnimator.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer.view;
+
+import com.codename1.gaming.platformer.MovementState;
+
+/// Chooses an `Actor`'s animation frame from its `MovementState`: the
+/// presentation half of Corgi Engine's animator parameters.
+///
+/// Each state maps to a `Clip` of frame indices in a sprite sheet. A state with
+/// no clip of its own borrows a related one -- running falls back to walking,
+/// crawling to crouching, every airborne state to jumping or falling, and in the
+/// end everything to idle -- so a character drawn with only idle, walk and jump
+/// frames still animates sensibly. One animator can serve every actor of a kind;
+/// the per-actor progress lives in a `Track`.
+<span class="fc" id="L37">public class ActorAnimator {</span>
+<span class="fc" id="L38">    private final Clip[] clips = new Clip[MovementState.values().length];</span>
+
+    /// A run of frames.
+    public static final class Clip {
+        final int[] frames;
+        final int ticksPerFrame;
+        final boolean loop;
+
+        /// Creates a clip.
+        ///
+        /// #### Parameters
+        ///
+        /// - `frames`: frame indices into the sheet, at least one
+        /// - `ticksPerFrame`: world ticks (1/60 s) each frame shows
+        /// - `loop`: whether it repeats; otherwise it holds the last frame
+<span class="fc" id="L53">        public Clip(int[] frames, int ticksPerFrame, boolean loop) {</span>
+<span class="pc bpc" id="L54" title="1 of 2 branches missed.">            if (frames.length == 0) {</span>
+<span class="nc" id="L55">                throw new IllegalArgumentException(&quot;A clip needs a frame&quot;);</span>
+            }
+<span class="fc" id="L57">            this.frames = new int[frames.length];</span>
+<span class="fc" id="L58">            System.arraycopy(frames, 0, this.frames, 0, frames.length);</span>
+<span class="fc" id="L59">            this.ticksPerFrame = Math.max(1, ticksPerFrame);</span>
+<span class="fc" id="L60">            this.loop = loop;</span>
+<span class="fc" id="L61">        }</span>
+
+        /// The frame shown a number of ticks into the clip.
+        ///
+        /// #### Parameters
+        ///
+        /// - `ticks`: ticks since the clip started
+        ///
+        /// #### Returns
+        ///
+        /// a sheet frame index
+        public int frameAt(int ticks) {
+<span class="fc" id="L73">            int i = Math.max(0, ticks) / ticksPerFrame;</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">            i = loop ? i % frames.length : Math.min(i, frames.length - 1);</span>
+<span class="fc" id="L75">            return frames[i];</span>
+        }
+    }
+
+    /// One actor's place in its animation.
+<span class="fc" id="L80">    public static final class Track {</span>
+        private MovementState state;
+        private int ticks;
+
+        /// Advances one world tick.
+        ///
+        /// #### Parameters
+        ///
+        /// - `s`: the actor's state this tick
+        public void tick(MovementState s) {
+<span class="fc bfc" id="L90" title="All 2 branches covered.">            if (s != state) {</span>
+<span class="fc" id="L91">                state = s;</span>
+<span class="fc" id="L92">                ticks = 0;</span>
+            } else {
+<span class="fc" id="L94">                ticks++;</span>
+            }
+<span class="fc" id="L96">        }</span>
+
+        /// The state being shown.
+        ///
+        /// #### Returns
+        ///
+        /// the state, null before the first tick
+        public MovementState getState() {
+<span class="nc" id="L104">            return state;</span>
+        }
+
+        /// Ticks spent in the state.
+        ///
+        /// #### Returns
+        ///
+        /// the tick count
+        public int getTicks() {
+<span class="nc" id="L113">            return ticks;</span>
+        }
+    }
+
+    /// Sets a state's clip.
+    ///
+    /// #### Parameters
+    ///
+    /// - `state`: the state
+    /// - `clip`: its clip, or null to borrow a related one
+    ///
+    /// #### Returns
+    ///
+    /// this animator
+    public ActorAnimator set(MovementState state, Clip clip) {
+<span class="fc" id="L128">        clips[state.ordinal()] = clip;</span>
+<span class="fc" id="L129">        return this;</span>
+    }
+
+    /// Sets a state's clip from frames.
+    ///
+    /// #### Parameters
+    ///
+    /// - `state`: the state
+    /// - `ticksPerFrame`: ticks each frame shows
+    /// - `loop`: whether it repeats
+    /// - `frames`: the sheet frame indices
+    ///
+    /// #### Returns
+    ///
+    /// this animator
+    public ActorAnimator set(MovementState state, int ticksPerFrame, boolean loop, int... frames) {
+<span class="fc" id="L145">        return set(state, new Clip(frames, ticksPerFrame, loop));</span>
+    }
+
+    /// The clip a state shows, borrowed if it has none.
+    ///
+    /// #### Parameters
+    ///
+    /// - `state`: the state
+    ///
+    /// #### Returns
+    ///
+    /// the clip, or null if not even idle has one
+    public Clip clipFor(MovementState state) {
+<span class="fc" id="L158">        MovementState s = state;</span>
+<span class="pc bpc" id="L159" title="2 of 4 branches missed.">        for (int guard = 0; s != null &amp;&amp; guard &lt; 6; guard++) {</span>
+<span class="fc" id="L160">            Clip c = clips[s.ordinal()];</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">            if (c != null) {</span>
+<span class="fc" id="L162">                return c;</span>
+            }
+<span class="fc" id="L164">            s = fallback(s);</span>
+        }
+<span class="nc" id="L166">        return clips[MovementState.IDLE.ordinal()];</span>
+    }
+
+    /// The frame for a track.
+    ///
+    /// #### Parameters
+    ///
+    /// - `track`: the actor's track
+    ///
+    /// #### Returns
+    ///
+    /// the sheet frame index, 0 if nothing is set
+    public int frameFor(Track track) {
+<span class="pc bpc" id="L179" title="1 of 2 branches missed.">        Clip c = clipFor(track.state == null ? MovementState.IDLE : track.state);</span>
+<span class="pc bpc" id="L180" title="1 of 2 branches missed.">        return c == null ? 0 : c.frameAt(track.ticks);</span>
+    }
+
+    static MovementState fallback(MovementState s) {
+        // An if chain rather than an enum switch, which would compile to a
+        // synthetic lookup class per caller.
+<span class="fc bfc" id="L186" title="All 4 branches covered.">        if (s == MovementState.RUNNING || s == MovementState.PUSHING) {</span>
+<span class="fc" id="L187">            return MovementState.WALKING;</span>
+        }
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        if (s == MovementState.CRAWLING) {</span>
+<span class="fc" id="L190">            return MovementState.CROUCHING;</span>
+        }
+<span class="fc bfc" id="L192" title="All 8 branches covered.">        if (s == MovementState.FALLING || s == MovementState.GLIDING || s == MovementState.JETPACKING</span>
+                || s == MovementState.DASHING) {
+<span class="fc" id="L194">            return MovementState.JUMPING;</span>
+        }
+<span class="fc bfc" id="L196" title="All 4 branches covered.">        if (s == MovementState.WALL_CLINGING || s == MovementState.GRIPPING) {</span>
+<span class="fc" id="L197">            return MovementState.CLIMBING;</span>
+        }
+<span class="fc bfc" id="L199" title="All 8 branches covered.">        if (s == MovementState.CLIMBING || s == MovementState.SWIMMING || s == MovementState.HURT</span>
+                || s == MovementState.DEAD) {
+<span class="fc" id="L201">            return MovementState.FALLING;</span>
+        }
+<span class="pc bpc" id="L203" title="1 of 2 branches missed.">        return s == MovementState.IDLE ? null : MovementState.IDLE;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

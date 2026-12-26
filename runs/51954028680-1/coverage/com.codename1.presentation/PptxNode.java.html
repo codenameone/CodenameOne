@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PptxNode.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">PptxNode.java</span></div><h1>PptxNode.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.impl.xml.XmlScanner;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+/// A small element tree of one part of a PowerPoint package. The scanner cannot list the
+/// attributes of an element, so a fixed set of the names the reader asks for is copied into
+/// each node; prefixes are cut from element names, and an attribute is kept under the name it
+/// is asked for (`r:id`, `r:embed`, `r:link` keep their prefix).
+final class PptxNode {
+    /// The deepest element kept; anything deeper is skipped.
+    static final int MAX_DEPTH = 256;
+
+    /// The most elements one part may have.
+    static final int MAX_NODES = 400000;
+
+<span class="fc" id="L43">    private static final String[] ATTRS = {&quot;id&quot;, &quot;name&quot;, &quot;descr&quot;, &quot;type&quot;, &quot;idx&quot;, &quot;x&quot;, &quot;y&quot;, &quot;cx&quot;, &quot;cy&quot;,</span>
+        &quot;rot&quot;, &quot;flipH&quot;, &quot;flipV&quot;, &quot;prst&quot;, &quot;fmla&quot;, &quot;val&quot;, &quot;sz&quot;, &quot;b&quot;, &quot;i&quot;, &quot;u&quot;, &quot;strike&quot;, &quot;algn&quot;,
+        &quot;lvl&quot;, &quot;marL&quot;, &quot;indent&quot;, &quot;typeface&quot;, &quot;r:id&quot;, &quot;r:embed&quot;, &quot;r:link&quot;, &quot;l&quot;, &quot;t&quot;, &quot;r&quot;,
+        &quot;lIns&quot;, &quot;tIns&quot;, &quot;rIns&quot;, &quot;bIns&quot;, &quot;anchor&quot;, &quot;wrap&quot;, &quot;w&quot;, &quot;h&quot;, &quot;gridSpan&quot;, &quot;rowSpan&quot;,
+        &quot;hMerge&quot;, &quot;vMerge&quot;, &quot;showMasterSp&quot;, &quot;show&quot;, &quot;spd&quot;, &quot;dur&quot;, &quot;advTm&quot;, &quot;advClick&quot;, &quot;dir&quot;,
+        &quot;presetClass&quot;, &quot;presetID&quot;, &quot;presetSubtype&quot;, &quot;nodeType&quot;, &quot;spid&quot;, &quot;Id&quot;, &quot;Type&quot;, &quot;Target&quot;,
+        &quot;TargetMode&quot;, &quot;lastClr&quot;, &quot;ang&quot;, &quot;pos&quot;, &quot;startAt&quot;, &quot;char&quot;, &quot;baseline&quot;, &quot;firstRow&quot;,
+        &quot;delay&quot;, &quot;uri&quot;, &quot;Requires&quot;, &quot;len&quot;};
+
+    final String name;
+<span class="fc" id="L53">    private final String[] values = new String[ATTRS.length];</span>
+<span class="fc" id="L54">    final List&lt;PptxNode&gt; children = new ArrayList&lt;PptxNode&gt;();</span>
+    private StringBuilder text; //NOPMD AvoidStringBufferField - one buffer per element while it is parsed
+
+<span class="fc" id="L57">    private PptxNode(String name) {</span>
+<span class="fc" id="L58">        this.name = name;</span>
+<span class="fc" id="L59">    }</span>
+
+    /// Parses a part, null when it is not well formed enough to give a root.
+    static PptxNode parse(byte[] data, long[] budget, List&lt;String&gt; warnings) throws IOException {
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">        if (data == null) {</span>
+<span class="nc" id="L64">            return null;</span>
+        }
+<span class="fc" id="L66">        XmlScanner x = new XmlScanner(new ByteArrayInputStream(data), budget);</span>
+<span class="fc" id="L67">        List&lt;PptxNode&gt; stack = new ArrayList&lt;PptxNode&gt;();</span>
+<span class="fc" id="L68">        PptxNode root = null;</span>
+<span class="fc" id="L69">        int count = 0;</span>
+        while (true) {
+            int e;
+            try {
+<span class="fc" id="L73">                e = x.next();</span>
+<span class="nc" id="L74">            } catch (IOException err) {</span>
+<span class="nc bnc" id="L75" title="All 4 branches missed.">                if (root != null &amp;&amp; stack.isEmpty()) {</span>
+                    // Junk after the root element ends: what was read is whole.
+<span class="nc" id="L77">                    break;</span>
+                }
+<span class="nc" id="L79">                throw err;</span>
+<span class="fc" id="L80">            }</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">            if (e == XmlScanner.EOF) {</span>
+<span class="fc" id="L82">                break;</span>
+            }
+<span class="fc bfc" id="L84" title="All 2 branches covered.">            if (e == XmlScanner.START) {</span>
+<span class="pc bpc" id="L85" title="2 of 4 branches missed.">                if (stack.size() &gt;= MAX_DEPTH || count &gt;= MAX_NODES) {</span>
+<span class="nc" id="L86">                    warnings.add(&quot;Content nested or repeated too deeply was skipped&quot;);</span>
+<span class="nc" id="L87">                    x.skipElement();</span>
+<span class="nc" id="L88">                    continue;</span>
+                }
+<span class="fc" id="L90">                count++;</span>
+<span class="fc" id="L91">                PptxNode n = new PptxNode(x.name);</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">                for (int i = 0; i &lt; ATTRS.length; i++) {</span>
+<span class="fc" id="L93">                    n.values[i] = x.attr(ATTRS[i]);</span>
+                }
+<span class="fc bfc" id="L95" title="All 2 branches covered.">                if (stack.isEmpty()) {</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">                    if (root != null) {</span>
+<span class="fc" id="L97">                        break;</span>
+                    }
+<span class="fc" id="L99">                    root = n;</span>
+                } else {
+<span class="fc" id="L101">                    stack.get(stack.size() - 1).children.add(n);</span>
+                }
+<span class="fc" id="L103">                stack.add(n);</span>
+<span class="fc bfc" id="L104" title="All 2 branches covered.">            } else if (e == XmlScanner.END) {</span>
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">                if (!stack.isEmpty()) {</span>
+<span class="fc" id="L106">                    stack.remove(stack.size() - 1);</span>
+                }
+<span class="pc bpc" id="L108" title="1 of 2 branches missed.">            } else if (!stack.isEmpty()) {</span>
+<span class="fc" id="L109">                PptxNode top = stack.get(stack.size() - 1);</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">                if (top.text == null) {</span>
+<span class="fc" id="L111">                    top.text = new StringBuilder();</span>
+                }
+<span class="pc bpc" id="L113" title="1 of 2 branches missed.">                if (top.text.length() &lt; XmlScanner.MAX_TEXT) {</span>
+<span class="fc" id="L114">                    top.text.append(x.text);</span>
+                }
+            }
+<span class="fc" id="L117">        }</span>
+<span class="fc" id="L118">        return root;</span>
+    }
+
+    /// An attribute, null when absent or not one of the names kept.
+    String attr(String n) {
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">        for (int i = 0; i &lt; ATTRS.length; i++) {</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">            if (ATTRS[i].equals(n)) {</span>
+<span class="fc" id="L125">                return values[i];</span>
+            }
+        }
+<span class="nc" id="L128">        return null;</span>
+    }
+
+    /// A finite number attribute clamped to a sane range, or the fallback.
+    double num(String n, double fallback) {
+<span class="fc" id="L133">        return number(attr(n), fallback);</span>
+    }
+
+    static double number(String v, double fallback) {
+<span class="fc bfc" id="L137" title="All 2 branches covered.">        if (v == null) {</span>
+<span class="fc" id="L138">            return fallback;</span>
+        }
+        try {
+<span class="fc" id="L141">            double d = Double.parseDouble(v.trim());</span>
+<span class="fc bfc" id="L142" title="All 4 branches covered.">            if (Double.isNaN(d) || Double.isInfinite(d)) {</span>
+<span class="fc" id="L143">                return fallback;</span>
+            }
+<span class="fc" id="L145">            return Math.max(-1e12, Math.min(1e12, d));</span>
+<span class="fc" id="L146">        } catch (NumberFormatException e) {</span>
+<span class="fc" id="L147">            return fallback;</span>
+        }
+    }
+
+    /// True for &quot;1&quot; or &quot;true&quot;.
+    boolean flag(String n, boolean fallback) {
+<span class="fc" id="L153">        String v = attr(n);</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">        if (v == null) {</span>
+<span class="fc" id="L155">            return fallback;</span>
+        }
+<span class="pc bpc" id="L157" title="2 of 6 branches missed.">        return &quot;1&quot;.equals(v) || &quot;true&quot;.equals(v) || &quot;on&quot;.equals(v);</span>
+    }
+
+    /// The text directly inside this element.
+    String text() {
+<span class="pc bpc" id="L162" title="1 of 2 branches missed.">        return text == null ? &quot;&quot; : text.toString();</span>
+    }
+
+    /// The first direct child of that name, or null.
+    PptxNode child(String n) {
+<span class="fc bfc" id="L167" title="All 2 branches covered.">        for (PptxNode c : children) {</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">            if (c.name.equals(n)) {</span>
+<span class="fc" id="L169">                return c;</span>
+            }
+<span class="fc" id="L171">        }</span>
+<span class="fc" id="L172">        return null;</span>
+    }
+
+    /// Follows a path of direct children.
+    PptxNode path(String... names) {
+<span class="fc" id="L177">        PptxNode n = this;</span>
+<span class="fc bfc" id="L178" title="All 4 branches covered.">        for (int i = 0; i &lt; names.length &amp;&amp; n != null; i++) {</span>
+<span class="fc" id="L179">            n = n.child(names[i]);</span>
+        }
+<span class="fc" id="L181">        return n;</span>
+    }
+
+    /// Every direct child of that name.
+    List&lt;PptxNode&gt; all(String n) {
+<span class="fc" id="L186">        List&lt;PptxNode&gt; out = new ArrayList&lt;PptxNode&gt;();</span>
+<span class="fc bfc" id="L187" title="All 2 branches covered.">        for (PptxNode c : children) {</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">            if (c.name.equals(n)) {</span>
+<span class="fc" id="L189">                out.add(c);</span>
+            }
+<span class="fc" id="L191">        }</span>
+<span class="fc" id="L192">        return out;</span>
+    }
+
+    /// The first descendant of that name, depth first, skipping extension lists.
+    PptxNode find(String n) {
+<span class="fc" id="L197">        return find(this, n, 0);</span>
+    }
+
+    private static PptxNode find(PptxNode at, String n, int depth) {
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">        if (depth &gt; MAX_DEPTH) {</span>
+<span class="nc" id="L202">            return null;</span>
+        }
+<span class="fc bfc" id="L204" title="All 2 branches covered.">        for (PptxNode c : at.children) {</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">            if (c.name.equals(n)) {</span>
+<span class="fc" id="L206">                return c;</span>
+            }
+<span class="pc bpc" id="L208" title="1 of 2 branches missed.">            if (!&quot;extLst&quot;.equals(c.name)) {</span>
+<span class="fc" id="L209">                PptxNode f = find(c, n, depth + 1);</span>
+<span class="fc bfc" id="L210" title="All 2 branches covered.">                if (f != null) {</span>
+<span class="fc" id="L211">                    return f;</span>
+                }
+            }
+<span class="fc" id="L214">        }</span>
+<span class="fc" id="L215">        return null;</span>
+    }
+
+    /// The text of every descendant `t` element, concatenated.
+    String allText() {
+<span class="fc" id="L220">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L221">        collect(this, sb, 0);</span>
+<span class="fc" id="L222">        return sb.toString();</span>
+    }
+
+    private static void collect(PptxNode at, StringBuilder sb, int depth) {
+<span class="pc bpc" id="L226" title="2 of 4 branches missed.">        if (depth &gt; MAX_DEPTH || sb.length() &gt; XmlScanner.MAX_TEXT) {</span>
+<span class="nc" id="L227">            return;</span>
+        }
+<span class="fc bfc" id="L229" title="All 4 branches covered.">        if (&quot;t&quot;.equals(at.name) || &quot;v&quot;.equals(at.name)) {</span>
+<span class="fc" id="L230">            sb.append(at.text());</span>
+        }
+<span class="fc bfc" id="L232" title="All 2 branches covered.">        for (int i = 0; i &lt; at.children.size(); i++) {</span>
+<span class="fc" id="L233">            collect(at.children.get(i), sb, depth + 1);</span>
+        }
+<span class="fc" id="L235">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

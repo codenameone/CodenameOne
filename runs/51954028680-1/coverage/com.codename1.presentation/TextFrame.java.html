@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TextFrame.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">TextFrame.java</span></div><h1>TextFrame.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Document;
+import com.codename1.wordprocessing.PageSpec;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.TextStyle;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// The text inside a shape: word processing blocks, laid out in the shape's box less its
+/// insets.
+///
+/// The text is the same model `com.codename1.wordprocessing` uses for documents -- paragraphs
+/// of styled runs, lists, tables and pictures -- and it is laid out, painted and edited by the
+/// same code, so a slide's text looks and behaves exactly like a document's.
+public final class TextFrame {
+    /// Text starts at the top of the box.
+    public static final String TOP = &quot;top&quot;;
+
+    /// Text is centred vertically.
+    public static final String MIDDLE = &quot;middle&quot;;
+
+    /// Text sits at the bottom of the box.
+    public static final String BOTTOM = &quot;bottom&quot;;
+
+    /// Text keeps its size and may overflow the box.
+    public static final String FIT_NONE = &quot;none&quot;;
+
+    /// Text shrinks until it fits the box.
+    public static final String FIT_SHRINK = &quot;shrink&quot;;
+
+    /// The box grows to fit the text.
+    public static final String FIT_RESIZE = &quot;resize&quot;;
+
+    /// The blocks, never null.
+    public final List&lt;Block&gt; blocks;
+
+    /// The left inset in points.
+    public final float left;
+
+    /// The top inset in points.
+    public final float top;
+
+    /// The right inset in points.
+    public final float right;
+
+    /// The bottom inset in points.
+    public final float bottom;
+
+    /// `TOP`, `MIDDLE` or `BOTTOM`.
+    public final String anchor;
+
+    /// `FIT_NONE`, `FIT_SHRINK` or `FIT_RESIZE`.
+    public final String autofit;
+
+    /// False when lines do not wrap at the box's width.
+    public final boolean wrap;
+
+    /// Text frame with the default insets (7.2pt left and right, 3.6pt top and bottom, as
+    /// PowerPoint and Keynote use), anchored at the top.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blocks`: the text
+    public TextFrame(List&lt;Block&gt; blocks) {
+<span class="fc" id="L91">        this(blocks, 7.2f, 3.6f, 7.2f, 3.6f, TOP, FIT_NONE, true);</span>
+<span class="fc" id="L92">    }</span>
+
+    /// A text frame.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blocks`: the text
+    ///
+    /// - `left`: inset in points
+    ///
+    /// - `top`: inset in points
+    ///
+    /// - `right`: inset in points
+    ///
+    /// - `bottom`: inset in points
+    ///
+    /// - `anchor`: `TOP`, `MIDDLE` or `BOTTOM`
+    ///
+    /// - `autofit`: `FIT_NONE`, `FIT_SHRINK` or `FIT_RESIZE`
+    ///
+    /// - `wrap`: whether lines wrap
+    public TextFrame(List&lt;Block&gt; blocks, float left, float top, float right, float bottom,
+<span class="fc" id="L114">            String anchor, String autofit, boolean wrap) {</span>
+<span class="fc" id="L115">        List&lt;Block&gt; b = new ArrayList&lt;Block&gt;();</span>
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">        if (blocks != null) {</span>
+<span class="fc bfc" id="L117" title="All 2 branches covered.">            for (Block x : blocks) {</span>
+<span class="pc bpc" id="L118" title="1 of 2 branches missed.">                if (x != null) {</span>
+<span class="fc" id="L119">                    b.add(x);</span>
+                }
+<span class="fc" id="L121">            }</span>
+        }
+<span class="fc" id="L123">        this.blocks = Collections.unmodifiableList(b);</span>
+<span class="fc" id="L124">        this.left = Math.max(0, left);</span>
+<span class="fc" id="L125">        this.top = Math.max(0, top);</span>
+<span class="fc" id="L126">        this.right = Math.max(0, right);</span>
+<span class="fc" id="L127">        this.bottom = Math.max(0, bottom);</span>
+<span class="fc bfc" id="L128" title="All 4 branches covered.">        this.anchor = MIDDLE.equals(anchor) || BOTTOM.equals(anchor) ? anchor : TOP;</span>
+<span class="pc bpc" id="L129" title="1 of 4 branches missed.">        this.autofit = FIT_SHRINK.equals(autofit) || FIT_RESIZE.equals(autofit) ? autofit</span>
+                : FIT_NONE;
+<span class="fc" id="L131">        this.wrap = wrap;</span>
+<span class="fc" id="L132">    }</span>
+
+    /// A frame of plain paragraphs, one per line of `text`, in one style.
+    ///
+    /// #### Parameters
+    ///
+    /// - `idPrefix`: prefix for the paragraph ids, made unique by a counter
+    ///
+    /// - `text`: the text; `\n` starts a paragraph
+    ///
+    /// - `style`: the style of every run
+    ///
+    /// - `align`: paragraph alignment (`left`, `center`, `right`, `justify`), or null
+    ///
+    /// #### Returns
+    ///
+    /// the frame
+    public static TextFrame of(String idPrefix, String text, TextStyle style, String align) {
+<span class="fc" id="L150">        List&lt;Block&gt; b = new ArrayList&lt;Block&gt;();</span>
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">        String s = text == null ? &quot;&quot; : text;</span>
+<span class="fc" id="L152">        int n = 0;</span>
+<span class="fc" id="L153">        int start = 0;</span>
+        while (true) {
+<span class="fc" id="L155">            int end = s.indexOf('\n', start);</span>
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">            String line = end &lt; 0 ? s.substring(start) : s.substring(start, end);</span>
+<span class="fc" id="L157">            Paragraph p = new Paragraph(idPrefix + (++n), RichText.of(line, style));</span>
+<span class="pc bpc" id="L158" title="1 of 2 branches missed.">            b.add(align == null ? p : p.withAlign(align));</span>
+<span class="pc bpc" id="L159" title="1 of 2 branches missed.">            if (end &lt; 0) {</span>
+<span class="fc" id="L160">                break;</span>
+            }
+<span class="nc" id="L162">            start = end + 1;</span>
+<span class="nc" id="L163">        }</span>
+<span class="fc" id="L164">        return new TextFrame(b);</span>
+    }
+
+    /// The frame's text as a word processing document laid out on a page the size of a box,
+    /// with the insets as margins. `DocumentLayout` lays this out, and `DocumentView` edits
+    /// it in place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: the box width in points
+    ///
+    /// - `height`: the box height in points
+    ///
+    /// #### Returns
+    ///
+    /// the document
+    public Document toDocument(float width, float height) {
+<span class="pc bpc" id="L181" title="1 of 2 branches missed.">        float w = wrap ? Math.max(left + right + 1, width) : 100000;</span>
+        // one page that never breaks: a text box overflows its shape rather than paging
+<span class="fc" id="L183">        float h = Math.max(top + bottom + 1, Math.max(height, 100000));</span>
+<span class="fc" id="L184">        PageSpec page = new PageSpec(w, h, top, right, bottom, left);</span>
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">        return new Document(blocks.isEmpty() ? emptyText() : blocks, page, null, 1);</span>
+    }
+
+    private static List&lt;Block&gt; emptyText() {
+<span class="nc" id="L189">        List&lt;Block&gt; b = new ArrayList&lt;Block&gt;();</span>
+<span class="nc" id="L190">        b.add(new Paragraph(&quot;p0&quot;, RichText.of(&quot;&quot;)));</span>
+<span class="nc" id="L191">        return b;</span>
+    }
+
+    /// The text without formatting, paragraphs separated by `\n`.
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    public String plainText() {
+<span class="fc" id="L200">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">        for (Block b : blocks) {</span>
+<span class="pc bpc" id="L202" title="1 of 2 branches missed.">            if (b instanceof Paragraph) {</span>
+<span class="pc bpc" id="L203" title="1 of 2 branches missed.">                if (sb.length() &gt; 0) {</span>
+<span class="nc" id="L204">                    sb.append('\n');</span>
+                }
+<span class="fc" id="L206">                sb.append(((Paragraph) b).plainText());</span>
+            }
+<span class="fc" id="L208">        }</span>
+<span class="fc" id="L209">        return sb.toString();</span>
+    }
+
+    /// This frame with other text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the blocks
+    ///
+    /// #### Returns
+    ///
+    /// the frame
+    public TextFrame withBlocks(List&lt;Block&gt; value) {
+<span class="fc" id="L222">        return new TextFrame(value, left, top, right, bottom, anchor, autofit, wrap);</span>
+    }
+
+    /// This frame with another vertical anchor.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: `TOP`, `MIDDLE` or `BOTTOM`
+    ///
+    /// #### Returns
+    ///
+    /// the frame
+    public TextFrame withAnchor(String value) {
+<span class="fc" id="L235">        return new TextFrame(blocks, left, top, right, bottom, value, autofit, wrap);</span>
+    }
+
+    /// This frame with other insets.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: left
+    ///
+    /// - `t`: top
+    ///
+    /// - `r`: right
+    ///
+    /// - `b`: bottom
+    ///
+    /// #### Returns
+    ///
+    /// the frame
+    public TextFrame withInsets(float l, float t, float r, float b) {
+<span class="nc" id="L254">        return new TextFrame(blocks, l, t, r, b, anchor, autofit, wrap);</span>
+    }
+
+    /// This frame with another autofit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: `FIT_NONE`, `FIT_SHRINK` or `FIT_RESIZE`
+    ///
+    /// #### Returns
+    ///
+    /// the frame
+    public TextFrame withAutofit(String value) {
+<span class="fc" id="L267">        return new TextFrame(blocks, left, top, right, bottom, anchor, value, wrap);</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L272" title="1 of 2 branches missed.">        if (!(o instanceof TextFrame)) {</span>
+<span class="nc" id="L273">            return false;</span>
+        }
+<span class="fc" id="L275">        TextFrame f = (TextFrame) o;</span>
+<span class="pc bpc" id="L276" title="3 of 8 branches missed.">        return blocks.equals(f.blocks) &amp;&amp; Float.floatToIntBits(left) == Float.floatToIntBits(f.left) &amp;&amp; Float.floatToIntBits(top) == Float.floatToIntBits(f.top) &amp;&amp; Float.floatToIntBits(right) == Float.floatToIntBits(f.right)</span>
+<span class="pc bpc" id="L277" title="4 of 8 branches missed.">                &amp;&amp; Float.floatToIntBits(bottom) == Float.floatToIntBits(f.bottom) &amp;&amp; anchor.equals(f.anchor) &amp;&amp; autofit.equals(f.autofit)</span>
+                &amp;&amp; wrap == f.wrap;
+    }
+
+    @Override
+    public int hashCode() {
+<span class="fc" id="L283">        return blocks.hashCode() * 31 + anchor.hashCode() + autofit.hashCode() * 7;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

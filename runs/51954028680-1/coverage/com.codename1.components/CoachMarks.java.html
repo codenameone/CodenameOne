@@ -1,0 +1,650 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CoachMarks.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">CoachMarks.java</span></div><h1>CoachMarks.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.io.Preferences;
+import com.codename1.ui.Button;
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Dialog;
+import com.codename1.ui.Font;
+import com.codename1.ui.Form;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Label;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.geom.Rectangle;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.layouts.LayeredLayout;
+import com.codename1.ui.layouts.Layout;
+import com.codename1.ui.plaf.RoundRectBorder;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.plaf.UIManager;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Coach marks (also called a feature tour, product walkthrough, onboarding
+/// overlay, spotlight or showcase view): the screen is dimmed, one component at
+/// a time is lit through a cut-out, and a bubble next to it says what it does.
+///
+/// ```java
+/// Form form = new Form(&quot;Orders&quot;, BoxLayout.y());
+/// Button search = new Button(&quot;Search&quot;);
+/// Button filter = new Button(&quot;Filter&quot;);
+/// Button add = new Button(&quot;New order&quot;);
+/// form.add(FlowLayout.encloseIn(search, filter, add));
+/// form.show();
+/// new CoachMarks(form)
+///         .add(search, &quot;Search&quot;, &quot;Find any order by number or name.&quot;)
+///         .add(filter, &quot;Filters&quot;, &quot;Narrow the list to what is still open.&quot;)
+///         .add(add, &quot;New order&quot;, &quot;Start an order from here.&quot;)
+///         .showOnce(&quot;orders-tour&quot;);
+/// ```
+///
+/// A tap on the dim or on &quot;Next&quot; moves to the next step, &quot;Skip&quot; ends the tour,
+/// and the last step's button reads &quot;Done&quot;. `#showOnce(String)` shows the tour
+/// the first time only and remembers that in `Preferences`, which is what an
+/// onboarding tour usually wants; `#show()` shows it every time. A tour of one
+/// step is a single feature highlight.
+///
+/// While the tour is up, touches go to it and not to the form under it. Each
+/// step is announced to screen readers.
+///
+/// UIIDs: `CoachMarkOverlay` (its background colour and transparency are the
+/// dim), `CoachMarkBubble`, `CoachMarkTitle`, `CoachMarkText`, `CoachMarkStep`
+/// and `CoachMarkButton`. A theme that does not style them gets a light or dark
+/// bubble to match the platform's appearance. The button labels are localized
+/// through the keys `CoachMarkNext`, `CoachMarkDone` and `CoachMarkSkip`.
+///
+/// This replaces the deprecated [com.codename1.ui.util.GlassTutorial].
+public class CoachMarks {
+    private static final String PREFERENCE_PREFIX = &quot;cn1.coachMarks.&quot;;
+    private static final int DEFAULT_DIM = 0x000000;
+    private static final int DEFAULT_DIM_ALPHA = 0xa6;
+
+    private final Form form;
+<span class="fc" id="L91">    private final List&lt;Step&gt; steps = new ArrayList&lt;Step&gt;();</span>
+    private Runnable onFinish;
+<span class="fc" id="L93">    private boolean skippable = true;</span>
+<span class="fc" id="L94">    private int current = -1;</span>
+    private Overlay overlay;
+    private ActionListener pressListener;
+    private ActionListener dragListener;
+    private boolean sawPress;
+    private ActionListener releaseListener;
+
+    /// A tour over a form. Add steps with `#add(Component, String, String)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the form whose components the steps point at
+<span class="fc" id="L106">    public CoachMarks(Form form) {</span>
+<span class="fc" id="L107">        this.form = form;</span>
+<span class="fc" id="L108">    }</span>
+
+    /// Adds a step that lights a component.
+    ///
+    /// #### Parameters
+    ///
+    /// - `target`: the component to light; it must be on the form when its
+    ///   step shows
+    ///
+    /// - `title`: a short title, or null
+    ///
+    /// - `text`: what the component does
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public CoachMarks add(Component target, String title, String text) {
+<span class="fc" id="L125">        steps.add(new Step(target, null, title, text));</span>
+<span class="fc" id="L126">        return this;</span>
+    }
+
+    /// Adds a step that lights part of a component: one box of a chart, one line of a
+    /// list or an editor, a region of a canvas.
+    ///
+    /// #### Parameters
+    ///
+    /// - `target`: the component holding the part; it must be on the form when its
+    ///   step shows
+    ///
+    /// - `area`: the part to light, in pixels relative to the target's top left corner
+    ///
+    /// - `title`: a short title, or null
+    ///
+    /// - `text`: what the part is
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public CoachMarks add(Component target, Rectangle area, String title, String text) {
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">        steps.add(new Step(target, area == null ? null : new Rectangle(area), title, text));</span>
+<span class="fc" id="L148">        return this;</span>
+    }
+
+    /// Runs code when the tour ends, whether it was finished or skipped.
+    ///
+    /// #### Parameters
+    ///
+    /// - `onFinish`: the code to run, or null
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public CoachMarks setOnFinish(Runnable onFinish) {
+<span class="fc" id="L161">        this.onFinish = onFinish;</span>
+<span class="fc" id="L162">        return this;</span>
+    }
+
+    /// Whether the bubble offers &quot;Skip&quot;. On by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `skippable`: false to hide the skip button
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public CoachMarks setSkippable(boolean skippable) {
+<span class="nc" id="L175">        this.skippable = skippable;</span>
+<span class="nc" id="L176">        return this;</span>
+    }
+
+    /// The number of steps.
+    ///
+    /// #### Returns
+    ///
+    /// the step count
+    public int getStepCount() {
+<span class="fc" id="L185">        return steps.size();</span>
+    }
+
+    /// The step on screen.
+    ///
+    /// #### Returns
+    ///
+    /// the zero based step, or -1 when the tour is not showing
+    public int getCurrentStep() {
+<span class="fc" id="L194">        return current;</span>
+    }
+
+    /// Whether the tour is on screen.
+    ///
+    /// #### Returns
+    ///
+    /// true while it is showing
+    public boolean isShowing() {
+<span class="fc bfc" id="L203" title="All 2 branches covered.">        return overlay != null;</span>
+    }
+
+    /// Shows the tour the first time this is called with a key, and does nothing
+    /// on later calls, across restarts of the app. The key is stored when the
+    /// tour starts, so a tour that is skipped is not shown again either.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: a name for this tour, unique within the app
+    ///
+    /// #### Returns
+    ///
+    /// true if the tour was shown
+    public boolean showOnce(String key) {
+<span class="fc" id="L218">        String pref = PREFERENCE_PREFIX + key;</span>
+<span class="fc bfc" id="L219" title="All 2 branches covered.">        if (Preferences.get(pref, false)) {</span>
+<span class="fc" id="L220">            return false;</span>
+        }
+<span class="fc" id="L222">        show();</span>
+<span class="fc bfc" id="L223" title="All 2 branches covered.">        if (overlay == null) {</span>
+<span class="fc" id="L224">            return false;</span>
+        }
+<span class="fc" id="L226">        Preferences.set(pref, true);</span>
+<span class="fc" id="L227">        return true;</span>
+    }
+
+    /// Forgets that a tour was shown by `#showOnce(String)`, so it shows again,
+    /// for a &quot;show the tips again&quot; setting.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the key the tour was shown with
+    public static void resetShowOnce(String key) {
+<span class="fc" id="L237">        Preferences.delete(PREFERENCE_PREFIX + key);</span>
+<span class="fc" id="L238">    }</span>
+
+    /// Shows the tour from its first step. Does nothing if it has no steps or is
+    /// already showing.
+    public void show() {
+<span class="pc bpc" id="L243" title="1 of 4 branches missed.">        if (steps.isEmpty() || overlay != null) {</span>
+<span class="fc" id="L244">            return;</span>
+        }
+<span class="fc" id="L246">        overlay = new Overlay();</span>
+<span class="fc" id="L247">        dragListener = new ConsumeListener();</span>
+<span class="fc" id="L248">        sawPress = false;</span>
+<span class="fc" id="L249">        pressListener = new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L252">                evt.consume();</span>
+<span class="fc" id="L253">                sawPress = true;</span>
+<span class="fc" id="L254">            }</span>
+        };
+<span class="fc" id="L256">        releaseListener = new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L259">                evt.consume();</span>
+                // Only a release whose press the tour saw: a tour started by a button's action
+                // gets that very release next, and would take it as a tap on the dim and skip
+                // its first step.
+<span class="fc bfc" id="L263" title="All 2 branches covered.">                if (sawPress) {</span>
+<span class="fc" id="L264">                    sawPress = false;</span>
+<span class="fc" id="L265">                    released(evt.getX(), evt.getY());</span>
+                }
+<span class="fc" id="L267">            }</span>
+        };
+<span class="fc" id="L269">        form.addPointerPressedListener(pressListener);</span>
+<span class="fc" id="L270">        form.addPointerDraggedListener(dragListener);</span>
+<span class="fc" id="L271">        form.addPointerReleasedListener(releaseListener);</span>
+        // The layer starts with a flow layout that is never laid out again,
+        // which left the overlay 0x0 when the tour began before the form was
+        // shown. The layer is this class's own, so make it fill-the-parent.
+<span class="fc" id="L275">        Container layer = form.getFormLayeredPane(CoachMarks.class, true);</span>
+<span class="fc" id="L276">        layer.setLayout(new LayeredLayout());</span>
+<span class="fc" id="L277">        layer.add(overlay);</span>
+<span class="fc" id="L278">        current = -1;</span>
+<span class="fc" id="L279">        next();</span>
+<span class="fc" id="L280">    }</span>
+
+    /// Moves to the next step, or ends the tour after the last one.
+    public void next() {
+<span class="pc bpc" id="L284" title="1 of 2 branches missed.">        if (overlay == null) {</span>
+<span class="nc" id="L285">            return;</span>
+        }
+<span class="fc" id="L287">        current++;</span>
+<span class="fc bfc" id="L288" title="All 2 branches covered.">        if (current &gt;= steps.size()) {</span>
+<span class="fc" id="L289">            dismiss();</span>
+<span class="fc" id="L290">            return;</span>
+        }
+<span class="fc" id="L292">        Step step = steps.get(current);</span>
+<span class="fc" id="L293">        Container scrollable = step.target.getParent();</span>
+<span class="pc bpc" id="L294" title="1 of 6 branches missed.">        while (scrollable != null &amp;&amp; !scrollable.isScrollableY() &amp;&amp; !scrollable.isScrollableX()) {</span>
+<span class="fc" id="L295">            scrollable = scrollable.getParent();</span>
+        }
+<span class="fc bfc" id="L297" title="All 2 branches covered.">        if (scrollable != null) {</span>
+<span class="fc" id="L298">            scrollable.scrollComponentToVisible(step.target);</span>
+        }
+<span class="fc" id="L300">        overlay.showStep(step);</span>
+<span class="fc bfc" id="L301" title="All 2 branches covered.">        String spoken = step.title == null ? step.text : step.title + &quot;. &quot; + step.text;</span>
+<span class="fc" id="L302">        CN.announceForAccessibility(overlay, spoken);</span>
+<span class="fc" id="L303">    }</span>
+
+    /// Ends the tour and runs the code given to `#setOnFinish(Runnable)`.
+    public void dismiss() {
+<span class="pc bpc" id="L307" title="1 of 2 branches missed.">        if (overlay == null) {</span>
+<span class="nc" id="L308">            return;</span>
+        }
+<span class="fc" id="L310">        form.removePointerPressedListener(pressListener);</span>
+<span class="fc" id="L311">        form.removePointerDraggedListener(dragListener);</span>
+<span class="fc" id="L312">        form.removePointerReleasedListener(releaseListener);</span>
+<span class="fc" id="L313">        Overlay o = overlay;</span>
+<span class="fc" id="L314">        overlay = null;</span>
+<span class="fc" id="L315">        current = -1;</span>
+<span class="fc" id="L316">        Container parent = o.getParent();</span>
+<span class="pc bpc" id="L317" title="1 of 2 branches missed.">        if (parent != null) {</span>
+<span class="fc" id="L318">            parent.removeComponent(o);</span>
+<span class="fc" id="L319">            parent.repaint();</span>
+        }
+<span class="fc bfc" id="L321" title="All 2 branches covered.">        if (onFinish != null) {</span>
+<span class="fc" id="L322">            onFinish.run();</span>
+        }
+<span class="fc" id="L324">    }</span>
+
+    /// A release while the tour is up: the bubble's buttons act, a release
+    /// elsewhere in the bubble does nothing, and one on the dim moves on.
+    private void released(int x, int y) {
+<span class="pc bpc" id="L329" title="1 of 2 branches missed.">        if (overlay == null) {</span>
+<span class="nc" id="L330">            return;</span>
+        }
+<span class="pc bpc" id="L332" title="2 of 4 branches missed.">        if (overlay.skip.getParent() != null &amp;&amp; overlay.skip.contains(x, y)) {</span>
+<span class="nc" id="L333">            dismiss();</span>
+<span class="pc bpc" id="L334" title="2 of 4 branches missed.">        } else if (overlay.next.contains(x, y) || !overlay.bubble.contains(x, y)) {</span>
+<span class="fc" id="L335">            next();</span>
+        }
+<span class="fc" id="L337">    }</span>
+
+    /// Swallows the presses and drags that land while the tour is up.
+    private static final class ConsumeListener implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L343">            evt.consume();</span>
+<span class="nc" id="L344">        }</span>
+    }
+
+    /// The lit area of the current step as {x, y, width, height} relative to the overlay,
+    /// or null; for tests.
+    int[] litArea() {
+<span class="pc bpc" id="L350" title="1 of 2 branches missed.">        return overlay == null ? null : overlay.hole();</span>
+    }
+
+    private static final class Step {
+        final Component target;
+        final Rectangle area;
+        final String title;
+        final String text;
+
+<span class="fc" id="L359">        Step(Component target, Rectangle area, String title, String text) {</span>
+<span class="fc" id="L360">            this.target = target;</span>
+<span class="fc" id="L361">            this.area = area;</span>
+<span class="fc" id="L362">            this.title = title;</span>
+<span class="fc" id="L363">            this.text = text;</span>
+<span class="fc" id="L364">        }</span>
+    }
+
+    /// Styles a component in code when the theme does not define its UIID.
+    private static void fallback(Component c, String uiid, int fg, int bg, boolean opaque) {
+<span class="fc" id="L369">        c.setUIID(uiid);</span>
+<span class="pc bpc" id="L370" title="1 of 2 branches missed.">        if (UIManager.getInstance().isThemeStyleDefined(uiid)) {</span>
+<span class="nc" id="L371">            return;</span>
+        }
+<span class="fc" id="L373">        Style s = c.getAllStyles();</span>
+<span class="fc" id="L374">        s.setFgColor(fg);</span>
+<span class="fc bfc" id="L375" title="All 2 branches covered.">        s.setBgTransparency(opaque ? 255 : 0);</span>
+<span class="fc" id="L376">        s.setBgColor(bg);</span>
+<span class="fc" id="L377">        s.setMargin(0, 0, 0, 0);</span>
+<span class="fc" id="L378">    }</span>
+
+    /// The dim, the cut-out and the bubble, laid over the whole form.
+    private final class Overlay extends Container {
+<span class="fc" id="L382">        final Container bubble = new Container(BoxLayout.y());</span>
+<span class="fc" id="L383">        final SpanLabel title = new SpanLabel();</span>
+<span class="fc" id="L384">        final SpanLabel text = new SpanLabel();</span>
+<span class="fc" id="L385">        final Label counter = new Label();</span>
+<span class="fc" id="L386">        final Button skip = new Button();</span>
+<span class="fc" id="L387">        final Button next = new Button();</span>
+        Step step;
+        int[] laidOutHole;
+
+        @Override
+        protected void initComponent() {
+<span class="fc" id="L393">            super.initComponent();</span>
+            // Fill the layer even when it was sized before this was added.
+<span class="fc" id="L395">            Container parent = getParent();</span>
+<span class="pc bpc" id="L396" title="2 of 6 branches missed.">            if (parent != null &amp;&amp; (getWidth() != parent.getWidth() || getHeight() != parent.getHeight())) {</span>
+<span class="fc" id="L397">                setX(0);</span>
+<span class="fc" id="L398">                setY(0);</span>
+<span class="fc" id="L399">                setWidth(parent.getWidth());</span>
+<span class="fc" id="L400">                setHeight(parent.getHeight());</span>
+<span class="fc" id="L401">                setShouldLayout(true);</span>
+<span class="fc" id="L402">                revalidateLater();</span>
+            }
+<span class="fc" id="L404">        }</span>
+
+        @Override
+        protected void initUnselectedStyle(Style unselectedStyle) {
+<span class="fc" id="L408">            super.initUnselectedStyle(unselectedStyle);</span>
+            // Unthemed, the UIID's default style is opaque white; paint()
+            // draws the dim itself.
+<span class="pc bpc" id="L411" title="2 of 4 branches missed.">            if (unselectedStyle != null &amp;&amp; !getUIManager().isThemeStyleDefined(getUIID())) {</span>
+<span class="fc" id="L412">                unselectedStyle.setBgTransparency(0);</span>
+            }
+<span class="fc" id="L414">        }</span>
+
+<span class="fc" id="L416">        Overlay() {</span>
+<span class="fc" id="L417">            setLayout(new BubbleLayout());</span>
+<span class="fc" id="L418">            setUIID(&quot;CoachMarkOverlay&quot;);</span>
+<span class="fc" id="L419">            boolean dark = Boolean.TRUE.equals(CN.isDarkMode());</span>
+<span class="pc bpc" id="L420" title="1 of 2 branches missed.">            int fg = dark ? 0xf2f2f2 : 0x1c1c1e;</span>
+<span class="pc bpc" id="L421" title="1 of 2 branches missed.">            int bg = dark ? 0x2c2c2e : 0xffffff;</span>
+<span class="pc bpc" id="L422" title="1 of 2 branches missed.">            int accent = dark ? 0x64a8ff : 0x0a66d6;</span>
+<span class="fc" id="L423">            fallback(bubble, &quot;CoachMarkBubble&quot;, fg, bg, true);</span>
+<span class="pc bpc" id="L424" title="1 of 2 branches missed.">            if (!UIManager.getInstance().isThemeStyleDefined(&quot;CoachMarkBubble&quot;)) {</span>
+<span class="fc" id="L425">                Style s = bubble.getAllStyles();</span>
+                // No shadow: a shadow insets the drawn shape by a fixed number of
+                // pixels, and where millimetres are small (the JavaScript port)
+                // the padding no longer cleared it and the text spilled past
+                // the drawn bubble. The dim already sets the bubble apart.
+<span class="fc" id="L430">                s.setBorder(RoundRectBorder.create().cornerRadius(3f));</span>
+                // At least a line of text: on ports where a millimetre is a
+                // few pixels (JavaScript) 4mm alone left the text touching
+                // the bubble's edge.
+<span class="fc" id="L434">                int pad = Math.max(CN.convertToPixels(4f),</span>
+<span class="fc" id="L435">                        text.getTextComponent().getUnselectedStyle().getFont().getHeight());</span>
+<span class="fc" id="L436">                s.setPaddingUnit(Style.UNIT_TYPE_PIXELS);</span>
+<span class="fc" id="L437">                s.setPadding(pad, pad, pad, pad);</span>
+            }
+<span class="fc" id="L439">            title.setTextUIID(&quot;CoachMarkTitle&quot;);</span>
+<span class="fc" id="L440">            text.setTextUIID(&quot;CoachMarkText&quot;);</span>
+<span class="fc" id="L441">            title.setUIID(&quot;Container&quot;);</span>
+<span class="fc" id="L442">            text.setUIID(&quot;Container&quot;);</span>
+<span class="fc" id="L443">            fallback(title.getTextComponent(), &quot;CoachMarkTitle&quot;, fg, bg, false);</span>
+<span class="fc" id="L444">            fallback(text.getTextComponent(), &quot;CoachMarkText&quot;, fg, bg, false);</span>
+<span class="pc bpc" id="L445" title="1 of 2 branches missed.">            if (!UIManager.getInstance().isThemeStyleDefined(&quot;CoachMarkTitle&quot;)) {</span>
+<span class="fc" id="L446">                Style s = title.getTextComponent().getAllStyles();</span>
+<span class="fc" id="L447">                Font f = s.getFont();</span>
+<span class="pc bpc" id="L448" title="1 of 2 branches missed.">                s.setFont(f.isTTFNativeFont() ? f.derive(f.getPixelSize() * 1.15f, Font.STYLE_BOLD)</span>
+<span class="fc" id="L449">                        : Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_MEDIUM));</span>
+            }
+<span class="fc" id="L451">            fallback(counter, &quot;CoachMarkStep&quot;, fg, bg, false);</span>
+<span class="fc" id="L452">            fallback(skip, &quot;CoachMarkButton&quot;, fg, bg, false);</span>
+<span class="fc" id="L453">            fallback(next, &quot;CoachMarkButton&quot;, accent, bg, false);</span>
+<span class="fc" id="L454">            UIManager ui = UIManager.getInstance();</span>
+<span class="fc" id="L455">            skip.setText(ui.localize(&quot;CoachMarkSkip&quot;, &quot;Skip&quot;));</span>
+<span class="fc" id="L456">            Container buttons = FlowLayout.encloseRight(skip, next);</span>
+<span class="fc" id="L457">            Container row = BorderLayout.centerEastWest(null, buttons, counter);</span>
+<span class="fc" id="L458">            row.setUIID(&quot;Container&quot;);</span>
+<span class="fc" id="L459">            bubble.add(title).add(text).add(row);</span>
+<span class="fc" id="L460">            add(bubble);</span>
+            // Taps reach these through released(); the press is consumed so a
+            // tap never fires them twice. A key, D-pad or screen reader
+            // activation fires the button itself and lands here.
+<span class="fc" id="L464">            next.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L467">                    CoachMarks.this.next();</span>
+<span class="fc" id="L468">                }</span>
+            });
+<span class="fc" id="L470">            skip.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L473">                    dismiss();</span>
+<span class="nc" id="L474">                }</span>
+            });
+<span class="fc" id="L476">        }</span>
+
+        @Override
+        protected void deinitialize() {
+<span class="fc" id="L480">            super.deinitialize();</span>
+            // The form went away (back, another form shown): end the tour
+            // rather than leave it, and its pointer listeners, on the form.
+            // A Dialog is a Form too, so showing one deinitializes this form
+            // while the tour should survive it. Decide once the change has
+            // settled: still off screen and no Dialog on top means the user
+            // really left.
+<span class="fc" id="L487">            CN.callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="pc bpc" id="L490" title="1 of 4 branches missed.">                    if (overlay == Overlay.this &amp;&amp; !isInitialized() //NOPMD CompareObjectsWithEquals - identity: is this overlay the one showing</span>
+<span class="fc bfc" id="L491" title="All 2 branches covered.">                            &amp;&amp; !(CN.getCurrentForm() instanceof Dialog)) {</span>
+<span class="fc" id="L492">                        dismiss();</span>
+                    }
+<span class="fc" id="L494">                }</span>
+            });
+<span class="fc" id="L496">        }</span>
+
+        void showStep(Step step) {
+<span class="fc" id="L499">            this.step = step;</span>
+<span class="fc bfc" id="L500" title="All 2 branches covered.">            title.setText(step.title == null ? &quot;&quot; : step.title);</span>
+<span class="fc bfc" id="L501" title="All 2 branches covered.">            title.setHidden(step.title == null);</span>
+<span class="pc bpc" id="L502" title="1 of 2 branches missed.">            text.setText(step.text == null ? &quot;&quot; : step.text);</span>
+<span class="fc" id="L503">            int count = steps.size();</span>
+<span class="fc bfc" id="L504" title="All 2 branches covered.">            counter.setText(count &gt; 1 ? (current + 1) + &quot; / &quot; + count : &quot;&quot;);</span>
+<span class="fc" id="L505">            UIManager ui = UIManager.getInstance();</span>
+<span class="fc bfc" id="L506" title="All 2 branches covered.">            next.setText(current == count - 1 ? ui.localize(&quot;CoachMarkDone&quot;, &quot;Done&quot;)</span>
+<span class="fc" id="L507">                    : ui.localize(&quot;CoachMarkNext&quot;, &quot;Next&quot;));</span>
+<span class="pc bpc" id="L508" title="1 of 4 branches missed.">            if (skippable &amp;&amp; current &lt; count - 1) {</span>
+<span class="fc" id="L509">                skip.setHidden(false);</span>
+            } else {
+<span class="fc" id="L511">                skip.setHidden(true);</span>
+            }
+<span class="fc" id="L513">            setShouldCalcPreferredSize(true);</span>
+<span class="fc" id="L514">            revalidateLater();</span>
+<span class="fc" id="L515">            repaint();</span>
+<span class="fc" id="L516">        }</span>
+
+        /// The lit area: the target's bounds, a little larger, relative to
+        /// this overlay. Null when the target is not on screen.
+        int[] hole() {
+<span class="pc bpc" id="L521" title="2 of 4 branches missed.">            if (step == null || step.target.getComponentForm() == null) {</span>
+<span class="nc" id="L522">                return null;</span>
+            }
+<span class="fc" id="L524">            Component t = step.target;</span>
+<span class="pc bpc" id="L525" title="1 of 4 branches missed.">            if (t.getWidth() &lt;= 0 || t.getHeight() &lt;= 0) {</span>
+<span class="fc" id="L526">                return null;</span>
+            }
+<span class="fc" id="L528">            int pad = CN.convertToPixels(1.5f);</span>
+<span class="fc" id="L529">            int x = t.getAbsoluteX() - getAbsoluteX() + getX() - pad;</span>
+<span class="fc" id="L530">            int y = t.getAbsoluteY() - getAbsoluteY() + getY() - pad;</span>
+<span class="fc" id="L531">            Rectangle a = step.area;</span>
+<span class="fc bfc" id="L532" title="All 2 branches covered.">            if (a != null) {</span>
+                // Part of the target, clipped to what of the target is visible.
+<span class="fc" id="L534">                int ax = Math.max(0, a.getX());</span>
+<span class="fc" id="L535">                int ay = Math.max(0, a.getY());</span>
+<span class="fc" id="L536">                int aw = Math.min(t.getWidth(), a.getX() + a.getWidth()) - ax;</span>
+<span class="fc" id="L537">                int ah = Math.min(t.getHeight(), a.getY() + a.getHeight()) - ay;</span>
+<span class="pc bpc" id="L538" title="1 of 4 branches missed.">                if (aw &lt;= 0 || ah &lt;= 0) {</span>
+<span class="fc" id="L539">                    return null;</span>
+                }
+<span class="fc" id="L541">                return new int[]{x + ax, y + ay, aw + pad * 2, ah + pad * 2};</span>
+            }
+<span class="fc" id="L543">            return new int[]{x, y, t.getWidth() + pad * 2, t.getHeight() + pad * 2};</span>
+        }
+
+        @Override
+        public void paint(Graphics g) {
+<span class="fc" id="L548">            int alpha = g.getAlpha();</span>
+<span class="fc" id="L549">            int color = g.getColor();</span>
+<span class="fc" id="L550">            Style s = getStyle();</span>
+<span class="fc" id="L551">            boolean themed = UIManager.getInstance().isThemeStyleDefined(&quot;CoachMarkOverlay&quot;);</span>
+<span class="pc bpc" id="L552" title="1 of 2 branches missed.">            int dim = themed ? s.getBgColor() : DEFAULT_DIM;</span>
+<span class="pc bpc" id="L553" title="1 of 2 branches missed.">            int dimAlpha = themed ? (s.getBgTransparency() &amp; 0xff) : DEFAULT_DIM_ALPHA;</span>
+<span class="fc" id="L554">            g.setColor(dim);</span>
+<span class="fc" id="L555">            g.setAlpha(dimAlpha * alpha / 255);</span>
+<span class="fc" id="L556">            int x = getX();</span>
+<span class="fc" id="L557">            int y = getY();</span>
+<span class="fc" id="L558">            int w = getWidth();</span>
+<span class="fc" id="L559">            int h = getHeight();</span>
+<span class="fc" id="L560">            int[] hole = hole();</span>
+<span class="fc bfc" id="L561" title="All 2 branches covered.">            if (!sameHole(hole, laidOutHole)) {</span>
+                // The target moved since the bubble was placed (a smooth
+                // scroll into view, a rotation); place it again.
+<span class="fc" id="L564">                laidOutHole = hole;</span>
+<span class="fc" id="L565">                setShouldLayout(true);</span>
+<span class="fc" id="L566">                revalidateLater();</span>
+            }
+<span class="pc bpc" id="L568" title="1 of 2 branches missed.">            if (hole == null) {</span>
+<span class="nc" id="L569">                g.fillRect(x, y, w, h);</span>
+            } else {
+                // Four rectangles around the hole; the lit target shows through.
+<span class="fc" id="L572">                g.fillRect(x, y, w, Math.max(0, hole[1] - y));</span>
+<span class="fc" id="L573">                g.fillRect(x, hole[1] + hole[3], w, Math.max(0, y + h - hole[1] - hole[3]));</span>
+<span class="fc" id="L574">                g.fillRect(x, hole[1], Math.max(0, hole[0] - x), hole[3]);</span>
+<span class="fc" id="L575">                g.fillRect(hole[0] + hole[2], hole[1], Math.max(0, x + w - hole[0] - hole[2]), hole[3]);</span>
+<span class="fc" id="L576">                boolean aa = g.isAntiAliased();</span>
+<span class="fc" id="L577">                g.setAntiAliased(true);</span>
+<span class="fc" id="L578">                g.setColor(0xffffff);</span>
+<span class="fc" id="L579">                g.setAlpha(0xcc * alpha / 255);</span>
+<span class="fc" id="L580">                int arc = CN.convertToPixels(2f);</span>
+<span class="fc" id="L581">                g.drawRoundRect(hole[0], hole[1], hole[2] - 1, hole[3] - 1, arc, arc);</span>
+<span class="fc" id="L582">                g.setAntiAliased(aa);</span>
+            }
+<span class="fc" id="L584">            g.setAlpha(alpha);</span>
+<span class="fc" id="L585">            g.setColor(color);</span>
+<span class="fc" id="L586">            super.paint(g);</span>
+<span class="fc" id="L587">        }</span>
+    }
+
+    private static boolean sameHole(int[] a, int[] b) {
+<span class="pc bpc" id="L591" title="1 of 4 branches missed.">        if (a == null || b == null) {</span>
+<span class="pc bpc" id="L592" title="3 of 4 branches missed.">            return a == null &amp;&amp; b == null;</span>
+        }
+<span class="pc bpc" id="L594" title="4 of 8 branches missed.">        return a[0] == b[0] &amp;&amp; a[1] == b[1] &amp;&amp; a[2] == b[2] &amp;&amp; a[3] == b[3];</span>
+    }
+
+    /// Places the bubble under the lit target when there is room, otherwise
+    /// over it, centred on it and kept inside the overlay.
+    private static final class BubbleLayout extends Layout {
+        @Override
+        public void layoutContainer(Container parent) {
+<span class="pc bpc" id="L602" title="2 of 4 branches missed.">            if (!(parent instanceof Overlay) || parent.getComponentCount() == 0) {</span>
+<span class="nc" id="L603">                return;</span>
+            }
+<span class="fc" id="L605">            Overlay o = (Overlay) parent;</span>
+<span class="fc" id="L606">            Container bubble = o.bubble;</span>
+<span class="fc" id="L607">            int margin = CN.convertToPixels(4f);</span>
+<span class="fc" id="L608">            int gap = CN.convertToPixels(2.5f);</span>
+<span class="fc" id="L609">            int w = Math.min(parent.getWidth() - margin * 2, CN.convertToPixels(80f));</span>
+            // Wrapped text is as tall as the width it wraps at, and it learns that width from a
+            // layout: lay the bubble out at its width first, then measure, or a long text is
+            // measured as one line and the bubble cuts it and its buttons off.
+<span class="fc" id="L613">            bubble.setWidth(w);</span>
+<span class="fc" id="L614">            bubble.setHeight(parent.getHeight());</span>
+<span class="fc" id="L615">            bubble.layoutContainer();</span>
+<span class="fc" id="L616">            bubble.setShouldCalcPreferredSize(true);</span>
+<span class="fc" id="L617">            int h = Math.min(bubble.getPreferredH(), parent.getHeight() - margin * 2);</span>
+<span class="fc" id="L618">            int[] hole = o.hole();</span>
+<span class="fc" id="L619">            o.laidOutHole = hole;</span>
+            int x;
+            int y;
+<span class="fc bfc" id="L622" title="All 2 branches covered.">            if (hole == null) {</span>
+<span class="fc" id="L623">                x = (parent.getWidth() - w) / 2;</span>
+<span class="fc" id="L624">                y = (parent.getHeight() - h) / 2;</span>
+            } else {
+<span class="fc" id="L626">                int top = hole[1] - parent.getY();</span>
+<span class="fc" id="L627">                int bottom = top + hole[3];</span>
+<span class="fc" id="L628">                x = hole[0] - parent.getX() + hole[2] / 2 - w / 2;</span>
+<span class="pc bpc" id="L629" title="3 of 4 branches missed.">                if (parent.getHeight() - bottom - gap &gt;= h + margin || top &lt; parent.getHeight() / 2) {</span>
+<span class="fc" id="L630">                    y = bottom + gap;</span>
+                } else {
+<span class="nc" id="L632">                    y = top - gap - h;</span>
+                }
+            }
+<span class="fc" id="L635">            x = Math.max(margin, Math.min(x, parent.getWidth() - margin - w));</span>
+<span class="fc" id="L636">            y = Math.max(margin, Math.min(y, parent.getHeight() - margin - h));</span>
+<span class="fc" id="L637">            bubble.setX(x);</span>
+<span class="fc" id="L638">            bubble.setY(y);</span>
+<span class="fc" id="L639">            bubble.setWidth(w);</span>
+<span class="fc" id="L640">            bubble.setHeight(h);</span>
+<span class="fc" id="L641">            bubble.layoutContainer();</span>
+<span class="fc" id="L642">        }</span>
+
+        @Override
+        public Dimension getPreferredSize(Container parent) {
+<span class="nc" id="L646">            return new Dimension(parent.getWidth(), parent.getHeight());</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ReceivedMessage.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mail</a> &gt; <span class="el_source">ReceivedMessage.java</span></div><h1>ReceivedMessage.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mail;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// A mail as [MimeParser] read it: the decoded headers, the text and HTML
+/// bodies and the attachments.
+@com.codename1.impl.SharedWithBackend
+public final class ReceivedMessage {
+    private final byte[] raw;
+    private final List&lt;String[]&gt; headers;
+    private final String text;
+    private final String html;
+    private final List&lt;Attachment&gt; attachments;
+
+    ReceivedMessage(byte[] raw, List&lt;String[]&gt; headers, String text, String html,
+<span class="fc" id="L40">            List&lt;Attachment&gt; attachments) {</span>
+<span class="fc" id="L41">        this.raw = copy(raw);</span>
+<span class="fc" id="L42">        this.headers = new ArrayList&lt;String[]&gt;(headers);</span>
+<span class="fc" id="L43">        this.text = text;</span>
+<span class="fc" id="L44">        this.html = html;</span>
+<span class="fc" id="L45">        this.attachments = Collections.unmodifiableList(new ArrayList&lt;Attachment&gt;(attachments));</span>
+<span class="fc" id="L46">    }</span>
+
+    /// The `From` header, decoded, or null.
+    ///
+    /// @return the sender
+    public String getFrom() {
+<span class="fc" id="L52">        return header(&quot;From&quot;);</span>
+    }
+
+    /// The `To` header, decoded, or null.
+    ///
+    /// @return the recipients
+    public String getTo() {
+<span class="fc" id="L59">        return header(&quot;To&quot;);</span>
+    }
+
+    /// The `Cc` header, decoded, or null.
+    ///
+    /// @return the copied recipients
+    public String getCc() {
+<span class="fc" id="L66">        return header(&quot;Cc&quot;);</span>
+    }
+
+    /// The `Subject` header, decoded, or null.
+    ///
+    /// @return the subject
+    public String getSubject() {
+<span class="fc" id="L73">        return header(&quot;Subject&quot;);</span>
+    }
+
+    /// The `Date` header as written, or null.
+    ///
+    /// @return the date header
+    public String getDate() {
+<span class="nc" id="L80">        return header(&quot;Date&quot;);</span>
+    }
+
+    /// The `Message-ID` header, or null.
+    ///
+    /// @return the message id
+    public String getMessageId() {
+<span class="fc" id="L87">        return header(&quot;Message-ID&quot;);</span>
+    }
+
+    /// The first header called `name`, any case, unfolded and with encoded
+    /// words decoded; null when there is none.
+    ///
+    /// @param name the header name
+    /// @return the value, or null
+    public String header(String name) {
+<span class="fc bfc" id="L96" title="All 2 branches covered.">        for (String[] h : headers) {</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">            if (h[0].equalsIgnoreCase(name)) {</span>
+<span class="fc" id="L98">                return h[1];</span>
+            }
+<span class="fc" id="L100">        }</span>
+<span class="fc" id="L101">        return null;</span>
+    }
+
+    /// Every header called `name`, in order.
+    ///
+    /// @param name the header name
+    /// @return the values, empty when there is none
+    public List&lt;String&gt; headers(String name) {
+<span class="fc" id="L109">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        for (String[] h : headers) {</span>
+<span class="fc bfc" id="L111" title="All 2 branches covered.">            if (h[0].equalsIgnoreCase(name)) {</span>
+<span class="fc" id="L112">                out.add(h[1]);</span>
+            }
+<span class="fc" id="L114">        }</span>
+<span class="fc" id="L115">        return out;</span>
+    }
+
+    /// The plain text body, or null.
+    ///
+    /// @return the text
+    public String getText() {
+<span class="fc" id="L122">        return text;</span>
+    }
+
+    /// The HTML body, or null.
+    ///
+    /// @return the HTML
+    public String getHtml() {
+<span class="fc" id="L129">        return html;</span>
+    }
+
+    /// The attachments, and inline parts that are neither body.
+    ///
+    /// @return the attachments, never null
+    public List&lt;Attachment&gt; getAttachments() {
+<span class="fc" id="L136">        return attachments;</span>
+    }
+
+    /// The message exactly as it was parsed.
+    ///
+    /// @return a copy of the raw bytes
+    public byte[] getRaw() {
+<span class="nc" id="L143">        return copy(raw);</span>
+    }
+
+    static byte[] copy(byte[] b) {
+<span class="fc" id="L147">        byte[] out = new byte[b.length];</span>
+<span class="fc" id="L148">        System.arraycopy(b, 0, out, 0, b.length);</span>
+<span class="fc" id="L149">        return out;</span>
+    }
+
+    /// One attached part.
+    public static final class Attachment {
+        private final String filename;
+        private final String contentType;
+        private final String contentId;
+        private final byte[] data;
+
+<span class="nc" id="L159">        Attachment(String filename, String contentType, String contentId, byte[] data) {</span>
+<span class="nc" id="L160">            this.filename = filename;</span>
+<span class="nc" id="L161">            this.contentType = contentType;</span>
+<span class="nc" id="L162">            this.contentId = contentId;</span>
+<span class="nc" id="L163">            this.data = copy(data);</span>
+<span class="nc" id="L164">        }</span>
+
+        /// The file name the sender gave, or null.
+        ///
+        /// @return the file name
+        public String getFilename() {
+<span class="nc" id="L170">            return filename;</span>
+        }
+
+        /// The media type, `image/png`, without parameters.
+        ///
+        /// @return the content type
+        public String getContentType() {
+<span class="nc" id="L177">            return contentType;</span>
+        }
+
+        /// The `Content-ID` without its angle brackets, or null.
+        ///
+        /// @return the content id
+        public String getContentId() {
+<span class="nc" id="L184">            return contentId;</span>
+        }
+
+        /// The decoded content.
+        ///
+        /// @return a copy of the bytes
+        public byte[] getData() {
+<span class="nc" id="L191">            return copy(data);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

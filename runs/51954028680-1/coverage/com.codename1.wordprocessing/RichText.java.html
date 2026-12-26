@@ -1,0 +1,621 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RichText.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">RichText.java</span></div><h1>RichText.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// Immutable styled text: a sequence of runs, each a string with one `TextStyle`, and inline
+/// objects -- fields, note references, pictures and embedded components -- each of which takes
+/// exactly one character, `OBJECT`.
+///
+/// Adjacent text runs with equal styles are merged and empty runs are dropped, so two texts that
+/// read the same and look the same are `equals`. An object run is never merged.
+public final class RichText {
+    /// The character an inline object occupies, U+FFFC OBJECT REPLACEMENT CHARACTER.
+    public static final char OBJECT = 0xfffc;
+
+<span class="fc" id="L39">    private static final String OBJECT_STRING = String.valueOf(OBJECT);</span>
+
+    /// Receives the runs of a text in order. Subclass it and override what you need; methods may
+    /// be added here for new kinds of inline content, and they will do nothing unless overridden.
+<span class="nc" id="L43">    public abstract static class Visitor {</span>
+        /// Called once per text run.
+        ///
+        /// #### Parameters
+        ///
+        /// - `offset`: the run's first character within the whole text
+        ///
+        /// - `text`: the run's characters
+        ///
+        /// - `style`: the run's style
+        public abstract void run(int offset, String text, TextStyle style);
+
+        /// Called once per inline object. Does nothing unless overridden.
+        ///
+        /// #### Parameters
+        ///
+        /// - `offset`: the object's character within the whole text
+        ///
+        /// - `object`: the object
+        ///
+        /// - `style`: the style the object's character has
+        public void inline(int offset, Inline object, TextStyle style) {
+<span class="nc" id="L65">        }</span>
+    }
+
+    /// The empty text.
+<span class="fc" id="L69">    public static final RichText EMPTY = new RichText(new String[0], new TextStyle[0], new Inline[0]);</span>
+
+    private final String[] texts;
+    private final TextStyle[] styles;
+    private final Inline[] objects;
+    private final int length;
+
+<span class="fc" id="L76">    private RichText(String[] texts, TextStyle[] styles, Inline[] objects) {</span>
+<span class="fc" id="L77">        this.texts = texts;</span>
+<span class="fc" id="L78">        this.styles = styles;</span>
+<span class="fc" id="L79">        this.objects = objects;</span>
+<span class="fc" id="L80">        int n = 0;</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        for (String t : texts) {</span>
+<span class="fc" id="L82">            n += t.length();</span>
+        }
+<span class="fc" id="L84">        this.length = n;</span>
+<span class="fc" id="L85">    }</span>
+
+    /// Plain text in the default style.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the characters
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    public static RichText of(String s) {
+<span class="fc" id="L97">        return of(s, TextStyle.DEFAULT);</span>
+    }
+
+    /// Text in a single style.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the characters
+    ///
+    /// - `style`: their style
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    public static RichText of(String s, TextStyle style) {
+<span class="fc" id="L112">        return new Builder().append(s, style).build();</span>
+    }
+
+    /// A text holding one inline object.
+    ///
+    /// #### Parameters
+    ///
+    /// - `object`: the object
+    ///
+    /// - `style`: the style of its character
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    public static RichText of(Inline object, TextStyle style) {
+<span class="fc" id="L127">        return new Builder().append(object, style).build();</span>
+    }
+
+    /// Accumulates runs into a `RichText`.
+<span class="fc" id="L131">    public static final class Builder {</span>
+<span class="fc" id="L132">        private final List&lt;String&gt; texts = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L133">        private final List&lt;TextStyle&gt; styles = new ArrayList&lt;TextStyle&gt;();</span>
+<span class="fc" id="L134">        private final List&lt;Inline&gt; objects = new ArrayList&lt;Inline&gt;();</span>
+        private int length;
+
+        /// Appends a run, merging it into the previous one when the styles are equal. An
+        /// `OBJECT` character in plain text is replaced by a space: only `append(Inline, ...)`
+        /// places objects.
+        ///
+        /// #### Parameters
+        ///
+        /// - `text`: the characters; null or empty adds nothing
+        ///
+        /// - `style`: their style
+        ///
+        /// #### Returns
+        ///
+        /// this builder
+        public Builder append(String text, TextStyle style) {
+<span class="pc bpc" id="L151" title="1 of 4 branches missed.">            if (text == null || text.length() == 0) {</span>
+<span class="fc" id="L152">                return this;</span>
+            }
+<span class="fc bfc" id="L154" title="All 2 branches covered.">            if (text.indexOf(OBJECT) &gt;= 0) {</span>
+<span class="fc" id="L155">                text = text.replace(OBJECT, ' ');</span>
+            }
+<span class="fc bfc" id="L157" title="All 2 branches covered.">            if (style == null) {</span>
+<span class="fc" id="L158">                style = TextStyle.DEFAULT;</span>
+            }
+<span class="fc" id="L160">            int last = texts.size() - 1;</span>
+<span class="fc bfc" id="L161" title="All 6 branches covered.">            if (last &gt;= 0 &amp;&amp; objects.get(last) == null &amp;&amp; styles.get(last).equals(style)) {</span>
+<span class="fc" id="L162">                texts.set(last, texts.get(last) + text);</span>
+            } else {
+<span class="fc" id="L164">                texts.add(text);</span>
+<span class="fc" id="L165">                styles.add(style);</span>
+<span class="fc" id="L166">                objects.add(null);</span>
+            }
+<span class="fc" id="L168">            length += text.length();</span>
+<span class="fc" id="L169">            return this;</span>
+        }
+
+        /// Appends an inline object.
+        ///
+        /// #### Parameters
+        ///
+        /// - `object`: the object; null adds nothing
+        ///
+        /// - `style`: the style of its character
+        ///
+        /// #### Returns
+        ///
+        /// this builder
+        public Builder append(Inline object, TextStyle style) {
+<span class="pc bpc" id="L184" title="1 of 2 branches missed.">            if (object == null) {</span>
+<span class="nc" id="L185">                return this;</span>
+            }
+<span class="fc" id="L187">            texts.add(OBJECT_STRING);</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">            styles.add(style == null ? TextStyle.DEFAULT : style);</span>
+<span class="fc" id="L189">            objects.add(object);</span>
+<span class="fc" id="L190">            length++;</span>
+<span class="fc" id="L191">            return this;</span>
+        }
+
+        /// Appends every run of a text.
+        ///
+        /// #### Parameters
+        ///
+        /// - `text`: the text to append
+        ///
+        /// #### Returns
+        ///
+        /// this builder
+        public Builder append(RichText text) {
+<span class="fc bfc" id="L204" title="All 2 branches covered.">            for (int i = 0; i &lt; text.texts.length; i++) {</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">                if (text.objects[i] != null) {</span>
+<span class="fc" id="L206">                    append(text.objects[i], text.styles[i]);</span>
+                } else {
+<span class="fc" id="L208">                    append(text.texts[i], text.styles[i]);</span>
+                }
+            }
+<span class="fc" id="L211">            return this;</span>
+        }
+
+        /// The number of characters appended so far.
+        ///
+        /// #### Returns
+        ///
+        /// the length
+        public int length() {
+<span class="fc" id="L220">            return length;</span>
+        }
+
+        /// The text built so far.
+        ///
+        /// #### Returns
+        ///
+        /// an immutable text
+        public RichText build() {
+<span class="fc bfc" id="L229" title="All 2 branches covered.">            if (texts.isEmpty()) {</span>
+<span class="fc" id="L230">                return EMPTY;</span>
+            }
+<span class="fc" id="L232">            return new RichText(texts.toArray(new String[texts.size()]),</span>
+<span class="fc" id="L233">                    styles.toArray(new TextStyle[styles.size()]),</span>
+<span class="fc" id="L234">                    objects.toArray(new Inline[objects.size()]));</span>
+        }
+    }
+
+    /// The number of characters.
+    ///
+    /// #### Returns
+    ///
+    /// the length
+    public int length() {
+<span class="fc" id="L244">        return length;</span>
+    }
+
+    /// Whether the text has no characters.
+    ///
+    /// #### Returns
+    ///
+    /// true when empty
+    public boolean isEmpty() {
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        return length == 0;</span>
+    }
+
+    /// The number of runs, inline objects included.
+    ///
+    /// #### Returns
+    ///
+    /// the run count
+    public int runCount() {
+<span class="fc" id="L262">        return texts.length;</span>
+    }
+
+    /// The characters of one run; `OBJECT` for an inline object.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the run, from zero
+    ///
+    /// #### Returns
+    ///
+    /// the run's text
+    public String runText(int index) {
+<span class="fc" id="L275">        return texts[index];</span>
+    }
+
+    /// The style of one run.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the run, from zero
+    ///
+    /// #### Returns
+    ///
+    /// the run's style
+    public TextStyle runStyle(int index) {
+<span class="fc" id="L288">        return styles[index];</span>
+    }
+
+    /// The inline object of one run.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the run, from zero
+    ///
+    /// #### Returns
+    ///
+    /// the object, or null for a text run
+    public Inline runObject(int index) {
+<span class="fc" id="L301">        return objects[index];</span>
+    }
+
+    /// The inline object at a character offset.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the character offset
+    ///
+    /// #### Returns
+    ///
+    /// the object, or null when the character is not an object
+    public Inline objectAt(int offset) {
+<span class="fc" id="L314">        int start = 0;</span>
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">        for (int i = 0; i &lt; texts.length; i++) {</span>
+<span class="fc" id="L316">            start += texts[i].length();</span>
+<span class="fc bfc" id="L317" title="All 2 branches covered.">            if (offset &lt; start) {</span>
+<span class="fc" id="L318">                return objects[i];</span>
+            }
+        }
+<span class="nc" id="L321">        return null;</span>
+    }
+
+    /// Whether the text holds any inline object.
+    ///
+    /// #### Returns
+    ///
+    /// true when it does
+    public boolean hasObjects() {
+<span class="fc bfc" id="L330" title="All 2 branches covered.">        for (Inline o : objects) {</span>
+<span class="fc bfc" id="L331" title="All 2 branches covered.">            if (o != null) {</span>
+<span class="fc" id="L332">                return true;</span>
+            }
+        }
+<span class="fc" id="L335">        return false;</span>
+    }
+
+    /// The characters without formatting. Every inline object is one `OBJECT` character.
+    ///
+    /// #### Returns
+    ///
+    /// the plain text
+    public String plainText() {
+<span class="fc bfc" id="L344" title="All 2 branches covered.">        if (texts.length == 1) {</span>
+<span class="fc" id="L345">            return texts[0];</span>
+        }
+<span class="fc" id="L347">        StringBuilder b = new StringBuilder(length);</span>
+<span class="fc bfc" id="L348" title="All 2 branches covered.">        for (String t : texts) {</span>
+<span class="fc" id="L349">            b.append(t);</span>
+        }
+<span class="fc" id="L351">        return b.toString();</span>
+    }
+
+    /// The text as a reader sees it: a field shows its result, a note reference its mark, and
+    /// other objects nothing.
+    ///
+    /// #### Returns
+    ///
+    /// the readable text
+    public String displayText() {
+<span class="fc" id="L361">        StringBuilder b = new StringBuilder(length);</span>
+<span class="fc bfc" id="L362" title="All 2 branches covered.">        for (int i = 0; i &lt; texts.length; i++) {</span>
+<span class="fc bfc" id="L363" title="All 2 branches covered.">            if (objects[i] == null) {</span>
+<span class="fc" id="L364">                b.append(texts[i]);</span>
+            } else {
+<span class="fc" id="L366">                b.append(objects[i].displayText());</span>
+            }
+        }
+<span class="fc" id="L369">        return b.toString();</span>
+    }
+
+    /// The style at a character offset. At the end of the text, and for an empty text, this is
+    /// the style of the last run, so text typed there continues it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the character offset
+    ///
+    /// #### Returns
+    ///
+    /// the style in effect
+    public TextStyle styleAt(int offset) {
+<span class="fc" id="L383">        int start = 0;</span>
+<span class="fc bfc" id="L384" title="All 2 branches covered.">        for (int i = 0; i &lt; texts.length; i++) {</span>
+<span class="fc" id="L385">            start += texts[i].length();</span>
+<span class="fc bfc" id="L386" title="All 2 branches covered.">            if (offset &lt; start) {</span>
+<span class="fc" id="L387">                return styles[i];</span>
+            }
+        }
+<span class="pc bpc" id="L390" title="1 of 2 branches missed.">        return texts.length == 0 ? TextStyle.DEFAULT : styles[texts.length - 1];</span>
+    }
+
+    /// Calls the visitor once per run, in order.
+    ///
+    /// #### Parameters
+    ///
+    /// - `visitor`: the receiver
+    public void visit(Visitor visitor) {
+<span class="nc" id="L399">        int offset = 0;</span>
+<span class="nc bnc" id="L400" title="All 2 branches missed.">        for (int i = 0; i &lt; texts.length; i++) {</span>
+<span class="nc bnc" id="L401" title="All 2 branches missed.">            if (objects[i] != null) {</span>
+<span class="nc" id="L402">                visitor.inline(offset, objects[i], styles[i]);</span>
+            } else {
+<span class="nc" id="L404">                visitor.run(offset, texts[i], styles[i]);</span>
+            }
+<span class="nc" id="L406">            offset += texts[i].length();</span>
+        }
+<span class="nc" id="L408">    }</span>
+
+    /// The characters in `[start, end)` with their styles and objects.
+    ///
+    /// #### Parameters
+    ///
+    /// - `start`: the first offset, inclusive
+    ///
+    /// - `end`: the last offset, exclusive
+    ///
+    /// #### Returns
+    ///
+    /// the slice
+    public RichText substring(int start, int end) {
+<span class="pc bpc" id="L422" title="3 of 6 branches missed.">        if (start &lt; 0 || end &gt; length || start &gt; end) {</span>
+<span class="nc" id="L423">            throw new IndexOutOfBoundsException(start + &quot;..&quot; + end + &quot; of &quot; + length);</span>
+        }
+<span class="fc" id="L425">        Builder b = new Builder();</span>
+<span class="fc" id="L426">        int pos = 0;</span>
+<span class="fc bfc" id="L427" title="All 2 branches covered.">        for (int i = 0; i &lt; texts.length; i++) {</span>
+<span class="fc" id="L428">            int runEnd = pos + texts[i].length();</span>
+<span class="fc" id="L429">            int s = Math.max(start, pos);</span>
+<span class="fc" id="L430">            int e = Math.min(end, runEnd);</span>
+<span class="fc bfc" id="L431" title="All 2 branches covered.">            if (s &lt; e) {</span>
+<span class="fc bfc" id="L432" title="All 2 branches covered.">                if (objects[i] != null) {</span>
+<span class="fc" id="L433">                    b.append(objects[i], styles[i]);</span>
+                } else {
+<span class="fc" id="L435">                    b.append(texts[i].substring(s - pos, e - pos), styles[i]);</span>
+                }
+            }
+<span class="fc" id="L438">            pos = runEnd;</span>
+        }
+<span class="fc" id="L440">        return b.build();</span>
+    }
+
+    /// This text with `insert` placed at an offset.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: where to insert
+    ///
+    /// - `insert`: the text to insert
+    ///
+    /// #### Returns
+    ///
+    /// the new text
+    public RichText insert(int offset, RichText insert) {
+<span class="fc" id="L455">        return new Builder().append(substring(0, offset)).append(insert)</span>
+<span class="fc" id="L456">                .append(substring(offset, length)).build();</span>
+    }
+
+    /// This text without the characters in `[start, end)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `start`: the first offset, inclusive
+    ///
+    /// - `end`: the last offset, exclusive
+    ///
+    /// #### Returns
+    ///
+    /// the new text
+    public RichText delete(int start, int end) {
+<span class="fc" id="L471">        return new Builder().append(substring(0, start)).append(substring(end, length)).build();</span>
+    }
+
+    /// This text followed by another.
+    ///
+    /// #### Parameters
+    ///
+    /// - `other`: the text to append
+    ///
+    /// #### Returns
+    ///
+    /// the new text
+    public RichText append(RichText other) {
+<span class="fc" id="L484">        return new Builder().append(this).append(other).build();</span>
+    }
+
+    /// Restyles the characters in `[start, end)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `start`: the first offset, inclusive
+    ///
+    /// - `end`: the last offset, exclusive
+    ///
+    /// - `mapper`: computes each run's new style from its old one
+    ///
+    /// #### Returns
+    ///
+    /// the new text
+    public RichText restyle(int start, int end, StyleMapper mapper) {
+<span class="fc" id="L501">        Builder b = new Builder().append(substring(0, start));</span>
+<span class="fc" id="L502">        RichText middle = substring(start, end);</span>
+<span class="fc bfc" id="L503" title="All 2 branches covered.">        for (int i = 0; i &lt; middle.texts.length; i++) {</span>
+<span class="pc bpc" id="L504" title="1 of 2 branches missed.">            if (middle.objects[i] != null) {</span>
+<span class="nc" id="L505">                b.append(middle.objects[i], mapper.map(middle.styles[i]));</span>
+            } else {
+<span class="fc" id="L507">                b.append(middle.texts[i], mapper.map(middle.styles[i]));</span>
+            }
+        }
+<span class="fc" id="L510">        return b.append(substring(end, length)).build();</span>
+    }
+
+    /// This text with the object at `offset` replaced.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the object's character
+    ///
+    /// - `object`: the replacement
+    ///
+    /// #### Returns
+    ///
+    /// the new text
+    public RichText withObject(int offset, Inline object) {
+<span class="pc bpc" id="L525" title="1 of 2 branches missed.">        if (objectAt(offset) == null) {</span>
+<span class="nc" id="L526">            throw new IllegalArgumentException(&quot;No object at &quot; + offset);</span>
+        }
+<span class="fc" id="L528">        return new Builder().append(substring(0, offset)).append(object, styleAt(offset))</span>
+<span class="fc" id="L529">                .append(substring(offset + 1, length)).build();</span>
+    }
+
+    /// Computes a new style from an old one, for `restyle`.
+    public interface StyleMapper {
+        /// Maps one style.
+        ///
+        /// #### Parameters
+        ///
+        /// - `style`: the style a run has
+        ///
+        /// #### Returns
+        ///
+        /// the style it should have
+        TextStyle map(TextStyle style);
+    }
+
+    /// The distinct styles used, in order of first use.
+    ///
+    /// #### Returns
+    ///
+    /// an unmodifiable list
+    public List&lt;TextStyle&gt; styles() {
+<span class="fc" id="L552">        List&lt;TextStyle&gt; out = new ArrayList&lt;TextStyle&gt;();</span>
+<span class="fc bfc" id="L553" title="All 2 branches covered.">        for (TextStyle s : styles) {</span>
+<span class="fc bfc" id="L554" title="All 2 branches covered.">            if (!out.contains(s)) {</span>
+<span class="fc" id="L555">                out.add(s);</span>
+            }
+        }
+<span class="fc" id="L558">        return Collections.unmodifiableList(out);</span>
+    }
+
+    /// Two texts are equal when they have the same runs and objects.
+    ///
+    /// #### Parameters
+    ///
+    /// - `o`: the other object
+    ///
+    /// #### Returns
+    ///
+    /// true when equal
+    @Override
+    public boolean equals(Object o) {
+<span class="fc bfc" id="L572" title="All 2 branches covered.">        if (this == o) {</span>
+<span class="fc" id="L573">            return true;</span>
+        }
+<span class="pc bpc" id="L575" title="1 of 2 branches missed.">        if (!(o instanceof RichText)) {</span>
+<span class="nc" id="L576">            return false;</span>
+        }
+<span class="fc" id="L578">        RichText r = (RichText) o;</span>
+<span class="fc bfc" id="L579" title="All 2 branches covered.">        if (r.texts.length != texts.length) {</span>
+<span class="fc" id="L580">            return false;</span>
+        }
+<span class="fc bfc" id="L582" title="All 2 branches covered.">        for (int i = 0; i &lt; texts.length; i++) {</span>
+<span class="fc bfc" id="L583" title="All 4 branches covered.">            if (!texts[i].equals(r.texts[i]) || !styles[i].equals(r.styles[i])) {</span>
+<span class="fc" id="L584">                return false;</span>
+            }
+<span class="fc" id="L586">            Inline a = objects[i];</span>
+<span class="fc" id="L587">            Inline b = r.objects[i];</span>
+<span class="pc bpc" id="L588" title="1 of 6 branches missed.">            if (a == null ? b != null : !a.equals(b)) {</span>
+<span class="fc" id="L589">                return false;</span>
+            }
+        }
+<span class="fc" id="L592">        return true;</span>
+    }
+
+    /// A hash consistent with `equals`.
+    ///
+    /// #### Returns
+    ///
+    /// the hash
+    @Override
+    public int hashCode() {
+<span class="fc" id="L602">        int h = 1;</span>
+<span class="fc bfc" id="L603" title="All 2 branches covered.">        for (int i = 0; i &lt; texts.length; i++) {</span>
+<span class="fc" id="L604">            h = h * 31 + texts[i].hashCode();</span>
+<span class="fc" id="L605">            h = h * 31 + styles[i].hashCode();</span>
+<span class="pc bpc" id="L606" title="1 of 2 branches missed.">            h = h * 31 + (objects[i] == null ? 0 : objects[i].hashCode());</span>
+        }
+<span class="fc" id="L608">        return h;</span>
+    }
+
+    /// The plain text, for debugging.
+    ///
+    /// #### Returns
+    ///
+    /// the characters
+    @Override
+    public String toString() {
+<span class="fc" id="L618">        return plainText();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

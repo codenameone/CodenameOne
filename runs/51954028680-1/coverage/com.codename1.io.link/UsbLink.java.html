@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UsbLink.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.io.link</a> &gt; <span class="el_source">UsbLink.java</span></div><h1>UsbLink.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.io.link;
+
+import com.codename1.io.usb.Usb;
+import com.codename1.io.usb.UsbDevice;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+/// A USB device's bulk endpoints: a USB receipt printer, or a USB CDC
+/// device -- many payment terminals -- whose serial line settings do not
+/// matter. Needs [Usb#isSupported()] (Android) and permission from the user
+/// ([Usb#requestPermission(UsbDevice)]) before [#open()].
+///
+/// The link sends no control requests, so a USB serial chip that must be
+/// told its baud rate (FTDI, CP210x, CH340) does not work through it; plug
+/// those into a desktop, where the operating system drives the chip and
+/// [SerialLink] opens it.
+///
+/// A read waits in steps of the platform's transfer timeout, five seconds on
+/// Android, so a short timeout may wait longer.
+public class UsbLink extends ByteLink {
+    private final UsbDevice device;
+    private final int inEndpoint;
+    private final int outEndpoint;
+    private InputStream in;
+    private OutputStream out;
+
+    /// #### Parameters
+    ///
+    /// - `device`: the device
+    ///
+    /// - `inEndpoint`: the address of its bulk IN endpoint (bit 7 set, as
+    ///   `0x81`)
+    ///
+    /// - `outEndpoint`: the address of its bulk OUT endpoint
+<span class="nc" id="L58">    public UsbLink(UsbDevice device, int inEndpoint, int outEndpoint) {</span>
+<span class="nc" id="L59">        this.device = device;</span>
+<span class="nc" id="L60">        this.inEndpoint = inEndpoint;</span>
+<span class="nc" id="L61">        this.outEndpoint = outEndpoint;</span>
+<span class="nc" id="L62">    }</span>
+
+    @Override
+    public void open() throws IOException {
+<span class="nc" id="L66">        checkNotEdt();</span>
+<span class="nc bnc" id="L67" title="All 2 branches missed.">        if (out != null) {</span>
+<span class="nc" id="L68">            return;</span>
+        }
+<span class="nc bnc" id="L70" title="All 2 branches missed.">        if (!Usb.isSupported()) {</span>
+<span class="nc" id="L71">            throw new IOException(&quot;This platform has no USB host support&quot;);</span>
+        }
+<span class="nc bnc" id="L73" title="All 2 branches missed.">        if (!Usb.hasPermission(device)) {</span>
+<span class="nc" id="L74">            throw new IOException(&quot;No permission for &quot; + device.getDeviceName() + &quot;; call Usb.requestPermission&quot;);</span>
+        }
+<span class="nc" id="L76">        out = Usb.openOutputStream(device, outEndpoint); //NOPMD CloseResource - held open until close()</span>
+<span class="nc bnc" id="L77" title="All 2 branches missed.">        if (inEndpoint &gt;= 0) {</span>
+<span class="nc" id="L78">            in = Usb.openInputStream(device, inEndpoint); //NOPMD CloseResource - held open until close()</span>
+        }
+<span class="nc" id="L80">    }</span>
+
+    @Override
+    public boolean isOpen() {
+<span class="nc bnc" id="L84" title="All 2 branches missed.">        return out != null;</span>
+    }
+
+    @Override
+    public void write(byte[] data, int offset, int length) throws IOException {
+<span class="nc" id="L89">        checkNotEdt();</span>
+<span class="nc" id="L90">        OutputStream o = out; //NOPMD CloseResource - the link owns the stream</span>
+<span class="nc bnc" id="L91" title="All 2 branches missed.">        if (o == null) {</span>
+<span class="nc" id="L92">            throw new IOException(&quot;The link is closed&quot;);</span>
+        }
+<span class="nc" id="L94">        o.write(data, offset, length);</span>
+<span class="nc" id="L95">    }</span>
+
+    /// A printer with no IN endpoint (`inEndpoint` of -1) never answers, and
+    /// a read reports nothing arrived.
+    @Override
+    public int read(byte[] buffer, int offset, int length, int timeout) throws IOException {
+<span class="nc" id="L101">        checkNotEdt();</span>
+<span class="nc bnc" id="L102" title="All 2 branches missed.">        if (out == null) {</span>
+<span class="nc" id="L103">            throw new IOException(&quot;The link is closed&quot;);</span>
+        }
+<span class="nc" id="L105">        InputStream i = in; //NOPMD CloseResource - the link owns the stream</span>
+<span class="nc bnc" id="L106" title="All 2 branches missed.">        if (i == null) {</span>
+<span class="nc" id="L107">            pause(timeout);</span>
+<span class="nc" id="L108">            return 0;</span>
+        }
+<span class="nc" id="L110">        long end = System.currentTimeMillis() + timeout;</span>
+        do {
+            // A negative count is the transfer timing out, not the end.
+<span class="nc" id="L113">            int n = i.read(buffer, offset, length);</span>
+<span class="nc bnc" id="L114" title="All 2 branches missed.">            if (n &gt; 0) {</span>
+<span class="nc" id="L115">                return n;</span>
+            }
+<span class="nc bnc" id="L117" title="All 4 branches missed.">        } while (System.currentTimeMillis() &lt; end &amp;&amp; isOpen());</span>
+<span class="nc" id="L118">        return 0;</span>
+    }
+
+    @Override
+    public void close() {
+<span class="nc" id="L123">        InputStream i = in; //NOPMD CloseResource - closed below</span>
+<span class="nc" id="L124">        OutputStream o = out; //NOPMD CloseResource - closed below</span>
+<span class="nc" id="L125">        in = null;</span>
+<span class="nc" id="L126">        out = null;</span>
+        try {
+<span class="nc bnc" id="L128" title="All 2 branches missed.">            if (i != null) {</span>
+<span class="nc" id="L129">                i.close();</span>
+            }
+<span class="nc" id="L131">        } catch (IOException e) {</span>
+            // closing anyway
+<span class="nc" id="L133">        }</span>
+        try {
+<span class="nc bnc" id="L135" title="All 2 branches missed.">            if (o != null) {</span>
+<span class="nc" id="L136">                o.close();</span>
+            }
+<span class="nc" id="L138">        } catch (IOException e) {</span>
+            // closing anyway
+<span class="nc" id="L140">        }</span>
+<span class="nc" id="L141">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

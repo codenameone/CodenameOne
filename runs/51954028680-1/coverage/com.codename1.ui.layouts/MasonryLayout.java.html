@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MasonryLayout.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.layouts</a> &gt; <span class="el_source">MasonryLayout.java</span></div><h1>MasonryLayout.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.layouts;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.plaf.Style;
+
+/// Arranges components in equal width columns, putting each one at the top of
+/// whichever column is shortest so far: a masonry, staggered or Pinterest-style
+/// grid, where tiles keep their own heights and the columns do not line up.
+///
+/// ![Tiles of different heights packed into two columns](https://www.codenameone.com/developer-guide/img/generated/components-masonry-layout.png)
+///
+/// ```java
+/// Form form = new Form(&quot;Gallery&quot;, new BorderLayout());
+/// Container feed = new Container(new MasonryLayout(2));
+/// int[] heights = {240, 160, 300, 200, 180, 260};
+/// for (int h : heights) {
+///     // stands in for a downloaded photo
+///     feed.add(new ScaleImageLabel(Image.createImage(200, h, 0xff90caf9)));
+/// }
+/// feed.setScrollableY(true);
+/// form.add(BorderLayout.CENTER, feed);
+/// form.show();
+/// ```
+///
+/// Each component is as wide as its column and as tall as it prefers at that
+/// width. Order is kept in the sense that every component is placed after the
+/// ones before it, so the top of the grid reads in order. `TableLayout` and
+/// `GridLayout` differ by aligning every row to its tallest cell.
+///
+/// `#setMinimumColumnWidth(float)` makes the column count follow the width
+/// instead: as many columns as fit, never fewer than the count given.
+public class MasonryLayout extends Layout {
+    private int columns;
+    private float minColumnWidthMM;
+<span class="fc" id="L60">    private float gapMM = 1f;</span>
+
+    /// A layout with two columns.
+    public MasonryLayout() {
+<span class="nc" id="L64">        this(2);</span>
+<span class="nc" id="L65">    }</span>
+
+    /// A layout with a fixed number of columns.
+    ///
+    /// #### Parameters
+    ///
+    /// - `columns`: the column count, at least 1
+<span class="fc" id="L72">    public MasonryLayout(int columns) {</span>
+<span class="fc" id="L73">        this.columns = Math.max(1, columns);</span>
+<span class="fc" id="L74">    }</span>
+
+    /// The column count, or the minimum when columns follow the width.
+    ///
+    /// #### Returns
+    ///
+    /// the column count
+    public int getColumns() {
+<span class="nc" id="L82">        return columns;</span>
+    }
+
+    /// Sets the column count.
+    ///
+    /// #### Parameters
+    ///
+    /// - `columns`: at least 1
+    public void setColumns(int columns) {
+<span class="nc" id="L91">        this.columns = Math.max(1, columns);</span>
+<span class="nc" id="L92">    }</span>
+
+    /// Makes the column count follow the width: as many columns at least this
+    /// wide as fit, and never fewer than `#getColumns()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mm`: the narrowest column in millimetres, or 0 for a fixed count
+    public void setMinimumColumnWidth(float mm) {
+<span class="fc" id="L101">        minColumnWidthMM = Math.max(0, mm);</span>
+<span class="fc" id="L102">    }</span>
+
+    /// The narrowest column when columns follow the width.
+    ///
+    /// #### Returns
+    ///
+    /// millimetres, 0 for a fixed count
+    public float getMinimumColumnWidth() {
+<span class="nc" id="L110">        return minColumnWidthMM;</span>
+    }
+
+    /// The space between columns and between tiles of a column.
+    ///
+    /// #### Returns
+    ///
+    /// millimetres, 1 by default
+    public float getGap() {
+<span class="nc" id="L119">        return gapMM;</span>
+    }
+
+    /// Sets the space between columns and between tiles of a column, added to
+    /// the components' own margins.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mm`: millimetres
+    public void setGap(float mm) {
+<span class="fc" id="L129">        gapMM = Math.max(0, mm);</span>
+<span class="fc" id="L130">    }</span>
+
+    /// The number of columns used at a given content width.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: the width available, in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the column count
+    public int columnsFor(int width) {
+<span class="fc bfc" id="L142" title="All 2 branches covered.">        if (minColumnWidthMM &lt;= 0) {</span>
+<span class="fc" id="L143">            return columns;</span>
+        }
+<span class="fc" id="L145">        int gap = CN.convertToPixels(gapMM);</span>
+<span class="fc" id="L146">        int min = Math.max(1, CN.convertToPixels(minColumnWidthMM));</span>
+<span class="fc" id="L147">        return Math.max(columns, (width + gap) / (min + gap));</span>
+    }
+
+    @Override
+    public void layoutContainer(Container parent) {
+<span class="fc" id="L152">        Style s = parent.getStyle();</span>
+<span class="fc" id="L153">        int left = s.getPaddingLeftNoRTL();</span>
+<span class="fc" id="L154">        int width = parent.getLayoutWidth() - parent.getSideGap() - s.getHorizontalPadding();</span>
+<span class="fc" id="L155">        place(parent, left, s.getPaddingTop(), width, true);</span>
+<span class="fc" id="L156">    }</span>
+
+    @Override
+    public Dimension getPreferredSize(Container parent) {
+<span class="fc" id="L160">        Style s = parent.getStyle();</span>
+<span class="fc" id="L161">        int widest = 0;</span>
+<span class="fc bfc" id="L162" title="All 2 branches covered.">        for (int i = 0; i &lt; parent.getComponentCount(); i++) {</span>
+<span class="fc" id="L163">            Component c = parent.getComponentAt(i);</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">            if (!c.isHidden()) {</span>
+<span class="fc" id="L165">                widest = Math.max(widest, c.getPreferredW() + c.getStyle().getHorizontalMargins());</span>
+            }
+        }
+<span class="fc" id="L168">        int gap = CN.convertToPixels(gapMM);</span>
+        // The width asked for comes from the tiles, never from the width the
+        // container happens to have, so it can shrink as well as grow.
+<span class="fc" id="L171">        int natural = columns * widest + (columns - 1) * gap;</span>
+        // The height is measured at the width the container really has once
+        // it has one, since tiles are as tall as they are at their column width.
+        // Not getSideGap(): on a scrollable container it asks for the scroll
+        // size, which is this preferred size, and recursed until the stack ran
+        // out (the iOS screenshot suite). The scrollbar gap is layout's concern.
+<span class="fc" id="L177">        int actual = parent.getWidth() - s.getHorizontalPadding();</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">        int width = actual &gt; 0 ? actual : natural;</span>
+<span class="fc" id="L179">        return new Dimension(natural + s.getHorizontalPadding(),</span>
+<span class="fc" id="L180">                place(parent, 0, 0, width, false) + s.getVerticalPadding());</span>
+    }
+
+    private static void invalidate(Component c) {
+<span class="fc" id="L184">        c.setShouldCalcPreferredSize(true);</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">        if (c instanceof Container) {</span>
+<span class="fc" id="L186">            Container k = (Container) c;</span>
+<span class="fc bfc" id="L187" title="All 2 branches covered.">            for (int i = 0; i &lt; k.getComponentCount(); i++) {</span>
+<span class="fc" id="L188">                invalidate(k.getComponentAt(i));</span>
+            }
+        }
+<span class="fc" id="L191">    }</span>
+
+    /// The height of a tile at a given width. The component is given that width
+    /// first, so text wraps to it; an image label that scales its image is
+    /// scaled to it keeping its aspect ratio.
+    private static int heightAt(Component c, int w, boolean apply) {
+        // Measuring never changes a tile: a tile marked dirty marks this
+        // container dirty, from inside the measurement of this container.
+        // Layout gives it its width; until then its current size is the answer.
+<span class="fc bfc" id="L200" title="All 4 branches covered.">        if (apply &amp;&amp; c.getWidth() != w) {</span>
+<span class="fc" id="L201">            c.setWidth(w);</span>
+<span class="fc bfc" id="L202" title="All 2 branches covered.">            if (c instanceof Container) {</span>
+                // A card's text sits in its children; lay them out at the new
+                // width first, then drop the sizes they cached at the old one,
+                // so a SpanLabel inside measures at its own width.
+                // layoutContainer() is a no-op unless the tile is marked for
+                // layout, which a width change alone does not do; invalidating
+                // its children marks it (Component.setShouldCalcPreferredSize).
+<span class="fc" id="L209">                invalidate(c);</span>
+<span class="fc" id="L210">                ((Container) c).layoutContainer();</span>
+<span class="fc" id="L211">                invalidate(c);</span>
+            }
+            // Only on a change, so measuring converges instead of relaying out forever.
+<span class="fc" id="L214">            c.setShouldCalcPreferredSize(true);</span>
+        }
+<span class="fc" id="L216">        int h = c.getPreferredH();</span>
+<span class="fc" id="L217">        int pw = c.getPreferredW();</span>
+        // An image label reports its image's full size and scales it to whatever
+        // it is given, so it is sized to the column keeping the aspect ratio of
+        // its content box. Named here because no API says a component scales;
+        // the dependency on components is one way and costs nothing to apps
+        // that never use these classes.
+<span class="pc bpc" id="L223" title="4 of 8 branches missed.">        if (pw &gt; 0 &amp;&amp; w &gt; 0 &amp;&amp; (c instanceof com.codename1.components.ScaleImageLabel</span>
+                || c instanceof com.codename1.components.ScaleImageButton)) {
+<span class="nc" id="L225">            Style st = c.getStyle();</span>
+<span class="nc" id="L226">            int hp = st.getHorizontalPadding();</span>
+<span class="nc" id="L227">            int vp = st.getVerticalPadding();</span>
+<span class="nc" id="L228">            int contentW = Math.max(1, pw - hp);</span>
+<span class="nc" id="L229">            h = vp + (int) ((long) Math.max(0, h - vp) * Math.max(0, w - hp) / contentW);</span>
+        }
+<span class="fc" id="L231">        return h;</span>
+    }
+
+    /// Packs the children into columns; places them when `apply` is set and
+    /// answers the height of the tallest column either way.
+    private int place(Container parent, int left, int top, int width, boolean apply) {
+<span class="fc" id="L237">        int count = parent.getComponentCount();</span>
+<span class="fc" id="L238">        int cols = columnsFor(width);</span>
+<span class="fc" id="L239">        int gap = CN.convertToPixels(gapMM);</span>
+<span class="fc" id="L240">        int colWidth = Math.max(1, (width - (cols - 1) * gap) / cols);</span>
+<span class="fc" id="L241">        int[] heights = new int[cols];</span>
+<span class="fc" id="L242">        boolean rtl = parent.isRTL();</span>
+<span class="fc" id="L243">        boolean any = false;</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L245">            Component c = parent.getComponentAt(i);</span>
+<span class="fc bfc" id="L246" title="All 2 branches covered.">            if (c.isHidden()) {</span>
+<span class="fc" id="L247">                continue;</span>
+            }
+<span class="fc" id="L249">            int col = 0;</span>
+<span class="fc bfc" id="L250" title="All 2 branches covered.">            for (int k = 1; k &lt; cols; k++) {</span>
+<span class="fc bfc" id="L251" title="All 2 branches covered.">                if (heights[k] &lt; heights[col]) {</span>
+<span class="fc" id="L252">                    col = k;</span>
+                }
+            }
+<span class="fc" id="L255">            Style cs = c.getStyle();</span>
+<span class="fc" id="L256">            int w = Math.max(0, colWidth - cs.getHorizontalMargins());</span>
+<span class="fc" id="L257">            int h = heightAt(c, w, apply);</span>
+<span class="fc bfc" id="L258" title="All 2 branches covered.">            int y = heights[col] == 0 ? 0 : heights[col] + gap;</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">            if (apply) {</span>
+<span class="fc" id="L260">                int x = col * (colWidth + gap);</span>
+<span class="pc bpc" id="L261" title="1 of 2 branches missed.">                if (rtl) {</span>
+<span class="nc" id="L262">                    x = width - x - colWidth;</span>
+                }
+<span class="fc" id="L264">                c.setX(left + x + cs.getMarginLeftNoRTL());</span>
+<span class="fc" id="L265">                c.setY(top + y + cs.getMarginTop());</span>
+<span class="fc" id="L266">                c.setWidth(w);</span>
+<span class="fc" id="L267">                c.setHeight(h);</span>
+            }
+<span class="fc" id="L269">            heights[col] = y + h + cs.getVerticalMargins();</span>
+<span class="fc" id="L270">            any = true;</span>
+        }
+<span class="pc bpc" id="L272" title="1 of 2 branches missed.">        if (!any) {</span>
+<span class="nc" id="L273">            return 0;</span>
+        }
+<span class="fc" id="L275">        int tallest = 0;</span>
+<span class="fc bfc" id="L276" title="All 2 branches covered.">        for (int k = 0; k &lt; cols; k++) {</span>
+<span class="fc" id="L277">            tallest = Math.max(tallest, heights[k]);</span>
+        }
+<span class="fc" id="L279">        return tallest;</span>
+    }
+
+    @Override
+    public String toString() {
+<span class="nc" id="L284">        return &quot;MasonryLayout&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

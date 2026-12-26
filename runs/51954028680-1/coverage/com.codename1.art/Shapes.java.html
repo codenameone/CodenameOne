@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Shapes.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">Shapes.java</span></div><h1>Shapes.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.ui.geom.GeneralPath;
+
+/// Paths for the basic shapes.
+public final class Shapes {
+    private static final double K = 0.5522847498307936;
+
+    private Shapes() {
+    }
+
+    /// A rectangle with corners rounded by `rx` horizontally and `ry` vertically.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left
+    /// - `y`: top
+    /// - `w`: width
+    /// - `h`: height
+    /// - `rx`: horizontal corner radius
+    /// - `ry`: vertical corner radius
+    public static GeneralPath roundRect(double x, double y, double w, double h, double rx, double ry) {
+<span class="fc" id="L45">        GeneralPath p = new GeneralPath();</span>
+<span class="fc" id="L46">        rx = Math.max(0, Math.min(rx, w / 2));</span>
+<span class="fc" id="L47">        ry = Math.max(0, Math.min(ry, h / 2));</span>
+<span class="pc bpc" id="L48" title="3 of 4 branches missed.">        if (rx == 0 || ry == 0) {</span>
+<span class="fc" id="L49">            p.moveTo(x, y);</span>
+<span class="fc" id="L50">            p.lineTo(x + w, y);</span>
+<span class="fc" id="L51">            p.lineTo(x + w, y + h);</span>
+<span class="fc" id="L52">            p.lineTo(x, y + h);</span>
+<span class="fc" id="L53">            p.closePath();</span>
+<span class="fc" id="L54">            return p;</span>
+        }
+<span class="nc" id="L56">        double kx = rx * K;</span>
+<span class="nc" id="L57">        double ky = ry * K;</span>
+<span class="nc" id="L58">        p.moveTo(x + rx, y);</span>
+<span class="nc" id="L59">        p.lineTo(x + w - rx, y);</span>
+<span class="nc" id="L60">        p.curveTo(x + w - rx + kx, y, x + w, y + ry - ky, x + w, y + ry);</span>
+<span class="nc" id="L61">        p.lineTo(x + w, y + h - ry);</span>
+<span class="nc" id="L62">        p.curveTo(x + w, y + h - ry + ky, x + w - rx + kx, y + h, x + w - rx, y + h);</span>
+<span class="nc" id="L63">        p.lineTo(x + rx, y + h);</span>
+<span class="nc" id="L64">        p.curveTo(x + rx - kx, y + h, x, y + h - ry + ky, x, y + h - ry);</span>
+<span class="nc" id="L65">        p.lineTo(x, y + ry);</span>
+<span class="nc" id="L66">        p.curveTo(x, y + ry - ky, x + rx - kx, y, x + rx, y);</span>
+<span class="nc" id="L67">        p.closePath();</span>
+<span class="nc" id="L68">        return p;</span>
+    }
+
+    /// A rectangle with each corner rounded by its own radius, clockwise from top left.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left
+    /// - `y`: top
+    /// - `w`: width
+    /// - `h`: height
+    /// - `r`: four radii: top left, top right, bottom right, bottom left
+    public static GeneralPath roundRect(double x, double y, double w, double h, double[] r) {
+<span class="nc" id="L81">        double max = Math.min(w, h) / 2;</span>
+<span class="nc" id="L82">        double tl = Math.max(0, Math.min(r[0], max));</span>
+<span class="nc" id="L83">        double tr = Math.max(0, Math.min(r[1], max));</span>
+<span class="nc" id="L84">        double br = Math.max(0, Math.min(r[2], max));</span>
+<span class="nc" id="L85">        double bl = Math.max(0, Math.min(r[3], max));</span>
+<span class="nc" id="L86">        GeneralPath p = new GeneralPath();</span>
+<span class="nc" id="L87">        p.moveTo(x + tl, y);</span>
+<span class="nc" id="L88">        p.lineTo(x + w - tr, y);</span>
+<span class="nc bnc" id="L89" title="All 2 branches missed.">        if (tr &gt; 0) {</span>
+<span class="nc" id="L90">            p.curveTo(x + w - tr + tr * K, y, x + w, y + tr - tr * K, x + w, y + tr);</span>
+        }
+<span class="nc" id="L92">        p.lineTo(x + w, y + h - br);</span>
+<span class="nc bnc" id="L93" title="All 2 branches missed.">        if (br &gt; 0) {</span>
+<span class="nc" id="L94">            p.curveTo(x + w, y + h - br + br * K, x + w - br + br * K, y + h, x + w - br, y + h);</span>
+        }
+<span class="nc" id="L96">        p.lineTo(x + bl, y + h);</span>
+<span class="nc bnc" id="L97" title="All 2 branches missed.">        if (bl &gt; 0) {</span>
+<span class="nc" id="L98">            p.curveTo(x + bl - bl * K, y + h, x, y + h - bl + bl * K, x, y + h - bl);</span>
+        }
+<span class="nc" id="L100">        p.lineTo(x, y + tl);</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">        if (tl &gt; 0) {</span>
+<span class="nc" id="L102">            p.curveTo(x, y + tl - tl * K, x + tl - tl * K, y, x + tl, y);</span>
+        }
+<span class="nc" id="L104">        p.closePath();</span>
+<span class="nc" id="L105">        return p;</span>
+    }
+
+    /// An ellipse.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cx`: center x
+    /// - `cy`: center y
+    /// - `rx`: horizontal radius
+    /// - `ry`: vertical radius
+    public static GeneralPath ellipse(double cx, double cy, double rx, double ry) {
+<span class="fc" id="L117">        GeneralPath p = new GeneralPath();</span>
+<span class="fc" id="L118">        double kx = rx * K;</span>
+<span class="fc" id="L119">        double ky = ry * K;</span>
+<span class="fc" id="L120">        p.moveTo(cx + rx, cy);</span>
+<span class="fc" id="L121">        p.curveTo(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry);</span>
+<span class="fc" id="L122">        p.curveTo(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy);</span>
+<span class="fc" id="L123">        p.curveTo(cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry);</span>
+<span class="fc" id="L124">        p.curveTo(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy);</span>
+<span class="fc" id="L125">        p.closePath();</span>
+<span class="fc" id="L126">        return p;</span>
+    }
+
+    /// A polygon or polyline through points given as `x0, y0, x1, y1, ...`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pts`: the points
+    /// - `close`: true to close it
+    public static GeneralPath polygon(double[] pts, boolean close) {
+<span class="nc" id="L136">        GeneralPath p = new GeneralPath();</span>
+<span class="nc bnc" id="L137" title="All 2 branches missed.">        for (int i = 0; i + 1 &lt; pts.length; i += 2) {</span>
+<span class="nc bnc" id="L138" title="All 2 branches missed.">            if (i == 0) {</span>
+<span class="nc" id="L139">                p.moveTo(pts[0], pts[1]);</span>
+            } else {
+<span class="nc" id="L141">                p.lineTo(pts[i], pts[i + 1]);</span>
+            }
+        }
+<span class="nc bnc" id="L144" title="All 4 branches missed.">        if (close &amp;&amp; pts.length &gt;= 4) {</span>
+<span class="nc" id="L145">            p.closePath();</span>
+        }
+<span class="nc" id="L147">        return p;</span>
+    }
+
+    /// A regular star or polygon.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cx`: center x
+    /// - `cy`: center y
+    /// - `outer`: outer radius
+    /// - `inner`: inner radius; equal to `outer` for a plain polygon
+    /// - `points`: number of points, at least 3
+    public static GeneralPath star(double cx, double cy, double outer, double inner, int points) {
+<span class="nc" id="L160">        int n = Math.max(3, points);</span>
+<span class="nc bnc" id="L161" title="All 2 branches missed.">        boolean starred = inner != outer;</span>
+<span class="nc bnc" id="L162" title="All 2 branches missed.">        int verts = starred ? n * 2 : n;</span>
+<span class="nc" id="L163">        double[] pts = new double[verts * 2];</span>
+<span class="nc bnc" id="L164" title="All 2 branches missed.">        for (int i = 0; i &lt; verts; i++) {</span>
+<span class="nc bnc" id="L165" title="All 4 branches missed.">            double r = starred &amp;&amp; (i &amp; 1) != 0 ? inner : outer;</span>
+<span class="nc" id="L166">            double a = -Math.PI / 2 + Math.PI * 2 * i / verts;</span>
+<span class="nc" id="L167">            pts[i * 2] = cx + Math.cos(a) * r;</span>
+<span class="nc" id="L168">            pts[i * 2 + 1] = cy + Math.sin(a) * r;</span>
+        }
+<span class="nc" id="L170">        return polygon(pts, true);</span>
+    }
+
+    /// Returns a copy of `path` with every point mapped through `m`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the source
+    /// - `m`: the transform
+    public static GeneralPath transform(GeneralPath path, Matrix m) {
+<span class="fc" id="L180">        GeneralPath out = new GeneralPath(path.getWindingRule());</span>
+<span class="fc" id="L181">        com.codename1.ui.geom.PathIterator it = path.getPathIterator();</span>
+<span class="fc" id="L182">        float[] c = new float[6];</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        while (!it.isDone()) {</span>
+<span class="fc" id="L184">            int t = it.currentSegment(c);</span>
+<span class="pc bpc" id="L185" title="2 of 5 branches missed.">            switch (t) {</span>
+                case com.codename1.ui.geom.PathIterator.SEG_MOVETO:
+<span class="fc" id="L187">                    out.moveTo(m.mapX(c[0], c[1]), m.mapY(c[0], c[1]));</span>
+<span class="fc" id="L188">                    break;</span>
+                case com.codename1.ui.geom.PathIterator.SEG_LINETO:
+<span class="fc" id="L190">                    out.lineTo(m.mapX(c[0], c[1]), m.mapY(c[0], c[1]));</span>
+<span class="fc" id="L191">                    break;</span>
+                case com.codename1.ui.geom.PathIterator.SEG_QUADTO:
+<span class="nc" id="L193">                    out.quadTo(m.mapX(c[0], c[1]), m.mapY(c[0], c[1]),</span>
+<span class="nc" id="L194">                            m.mapX(c[2], c[3]), m.mapY(c[2], c[3]));</span>
+<span class="nc" id="L195">                    break;</span>
+                case com.codename1.ui.geom.PathIterator.SEG_CUBICTO:
+<span class="nc" id="L197">                    out.curveTo(m.mapX(c[0], c[1]), m.mapY(c[0], c[1]),</span>
+<span class="nc" id="L198">                            m.mapX(c[2], c[3]), m.mapY(c[2], c[3]),</span>
+<span class="nc" id="L199">                            m.mapX(c[4], c[5]), m.mapY(c[4], c[5]));</span>
+<span class="nc" id="L200">                    break;</span>
+                default:
+<span class="fc" id="L202">                    out.closePath();</span>
+                    break;
+            }
+<span class="fc" id="L205">            it.next();</span>
+<span class="fc" id="L206">        }</span>
+<span class="fc" id="L207">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

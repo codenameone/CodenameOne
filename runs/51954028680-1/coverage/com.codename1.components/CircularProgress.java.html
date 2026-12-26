@@ -1,0 +1,228 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CircularProgress.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">CircularProgress.java</span></div><h1>CircularProgress.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Stroke;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.plaf.Style;
+
+/// A ring that fills clockwise to show how far something has got, with the
+/// percentage (or any short text) in the middle -- a &quot;percent indicator&quot;,
+/// &quot;progress ring&quot; or &quot;donut&quot; progress.
+///
+/// ![Circular progress rings with and without a label](https://www.codenameone.com/developer-guide/img/generated/components-circular-progress.png)
+///
+/// ```java
+/// Form form = new Form(&quot;Upload&quot;, BoxLayout.y());
+/// CircularProgress upload = new CircularProgress();
+/// upload.setProgress(40);
+/// form.add(FlowLayout.encloseCenter(upload));
+/// form.show();
+/// // later
+/// upload.setProgress(85);
+/// upload.setText(&quot;3 of 4&quot;);   // instead of &quot;85%&quot;
+/// ```
+///
+/// It shows a known amount of progress. For work of unknown length use
+/// `InfiniteProgress`, and for content still loading in place use `Skeleton`.
+///
+/// UIIDs: `CircularProgress` for the component and its label font. The ring
+/// takes the foreground of `CircularProgressFill` and the track the background
+/// of `CircularProgressTrack` when the theme defines them, and otherwise the
+/// theme's `Slider` colours.
+public class CircularProgress extends Component {
+    private int progress;
+    private String text;
+<span class="fc" id="L61">    private boolean showText = true;</span>
+<span class="fc" id="L62">    private float diameterMM = 14f;</span>
+<span class="fc" id="L63">    private float thicknessMM = 1.5f;</span>
+
+    /// An empty ring.
+<span class="fc" id="L66">    public CircularProgress() {</span>
+<span class="fc" id="L67">        setUIID(&quot;CircularProgress&quot;);</span>
+<span class="fc" id="L68">    }</span>
+
+    /// A ring filled to `progress` percent.
+    ///
+    /// #### Parameters
+    ///
+    /// - `progress`: 0 to 100
+    public CircularProgress(int progress) {
+<span class="fc" id="L76">        this();</span>
+<span class="fc" id="L77">        setProgress(progress);</span>
+<span class="fc" id="L78">    }</span>
+
+    @Override
+    protected void initUnselectedStyle(Style unselectedStyle) {
+<span class="fc" id="L82">        super.initUnselectedStyle(unselectedStyle);</span>
+<span class="pc bpc" id="L83" title="2 of 4 branches missed.">        if (unselectedStyle != null &amp;&amp; !getUIManager().isThemeStyleDefined(getUIID())) {</span>
+<span class="fc" id="L84">            unselectedStyle.setBgTransparency(0);</span>
+<span class="fc" id="L85">            unselectedStyle.setFgColor(Palette.text(this));</span>
+        }
+<span class="fc" id="L87">    }</span>
+
+    /// The progress, 0 to 100.
+    ///
+    /// #### Returns
+    ///
+    /// the percentage filled
+    public int getProgress() {
+<span class="fc" id="L95">        return progress;</span>
+    }
+
+    /// Sets the progress, clamped to 0 to 100.
+    ///
+    /// #### Parameters
+    ///
+    /// - `progress`: the percentage filled
+    public void setProgress(int progress) {
+<span class="fc" id="L104">        int p = Math.max(0, Math.min(100, progress));</span>
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">        if (p != this.progress) {</span>
+<span class="fc" id="L106">            this.progress = p;</span>
+<span class="fc" id="L107">            repaint();</span>
+        }
+<span class="fc" id="L109">    }</span>
+
+    /// The text in the middle, or null when it shows the percentage.
+    ///
+    /// #### Returns
+    ///
+    /// the custom text
+    public String getText() {
+<span class="nc" id="L117">        return text;</span>
+    }
+
+    /// Replaces the percentage in the middle with other text, such as &quot;3 of 4&quot;.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text, or null for the percentage
+    public void setText(String text) {
+<span class="fc" id="L126">        this.text = text;</span>
+<span class="fc" id="L127">        repaint();</span>
+<span class="fc" id="L128">    }</span>
+
+    /// Whether the middle shows any text.
+    ///
+    /// #### Returns
+    ///
+    /// true by default
+    public boolean isShowText() {
+<span class="nc" id="L136">        return showText;</span>
+    }
+
+    /// Shows or hides the text in the middle.
+    ///
+    /// #### Parameters
+    ///
+    /// - `showText`: false for a bare ring
+    public void setShowText(boolean showText) {
+<span class="nc" id="L145">        this.showText = showText;</span>
+<span class="nc" id="L146">        repaint();</span>
+<span class="nc" id="L147">    }</span>
+
+    /// Sets the ring's size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `diameterMM`: the outer diameter in millimetres, 14 by default
+    ///
+    /// - `thicknessMM`: the ring's width in millimetres, 1.5 by default
+    public void setRingSize(float diameterMM, float thicknessMM) {
+<span class="nc" id="L157">        this.diameterMM = diameterMM;</span>
+<span class="nc" id="L158">        this.thicknessMM = thicknessMM;</span>
+<span class="nc" id="L159">        setShouldCalcPreferredSize(true);</span>
+<span class="nc" id="L160">        repaint();</span>
+<span class="nc" id="L161">    }</span>
+
+    /// The text drawn in the middle right now.
+    ///
+    /// #### Returns
+    ///
+    /// the custom text, or the percentage
+    public String getDisplayedText() {
+<span class="fc bfc" id="L169" title="All 2 branches covered.">        return text != null ? text : progress + &quot;%&quot;;</span>
+    }
+
+    @Override
+    protected Dimension calcPreferredSize() {
+<span class="fc" id="L174">        Style s = getStyle();</span>
+<span class="fc" id="L175">        int d = CN.convertToPixels(diameterMM);</span>
+<span class="fc" id="L176">        return new Dimension(d + s.getHorizontalPadding(), d + s.getVerticalPadding());</span>
+    }
+
+    @Override
+    public void paint(Graphics g) {
+<span class="nc" id="L181">        Style s = getStyle();</span>
+<span class="nc" id="L182">        int stroke = Math.max(1, CN.convertToPixels(thicknessMM));</span>
+<span class="nc" id="L183">        int w = getWidth() - s.getHorizontalPadding();</span>
+<span class="nc" id="L184">        int h = getHeight() - s.getVerticalPadding();</span>
+<span class="nc" id="L185">        int d = Math.min(w, h) - stroke;</span>
+<span class="nc bnc" id="L186" title="All 2 branches missed.">        if (d &lt;= 0) {</span>
+<span class="nc" id="L187">            return;</span>
+        }
+<span class="nc" id="L189">        int x = getX() + s.getPaddingLeftNoRTL() + (w - d) / 2;</span>
+<span class="nc" id="L190">        int y = getY() + s.getPaddingTop() + (h - d) / 2;</span>
+<span class="nc" id="L191">        int color = g.getColor();</span>
+<span class="nc" id="L192">        boolean aa = g.isAntiAliased();</span>
+<span class="nc" id="L193">        g.setAntiAliased(true);</span>
+<span class="nc" id="L194">        g.setColor(Palette.track(this, &quot;CircularProgressTrack&quot;));</span>
+<span class="nc" id="L195">        ring(g, x, y, d, stroke, 90, -360);</span>
+<span class="nc bnc" id="L196" title="All 2 branches missed.">        if (progress &gt; 0) {</span>
+<span class="nc" id="L197">            g.setColor(Palette.accent(this, &quot;CircularProgressFill&quot;));</span>
+<span class="nc" id="L198">            ring(g, x, y, d, stroke, 90, -Math.round(360 * progress / 100f));</span>
+        }
+<span class="nc bnc" id="L200" title="All 2 branches missed.">        if (showText) {</span>
+<span class="nc" id="L201">            Font f = s.getFont();</span>
+<span class="nc" id="L202">            String t = getDisplayedText();</span>
+<span class="nc" id="L203">            g.setColor(s.getFgColor());</span>
+<span class="nc" id="L204">            g.setFont(f);</span>
+<span class="nc" id="L205">            g.drawString(t, x + (d - f.stringWidth(t)) / 2, y + (d - f.getHeight()) / 2);</span>
+        }
+<span class="nc" id="L207">        g.setColor(color);</span>
+<span class="nc" id="L208">        g.setAntiAliased(aa);</span>
+<span class="nc" id="L209">    }</span>
+
+    /// Strokes an arc of the ring. Angles are degrees, anticlockwise from three
+    /// o'clock as `Graphics.drawArc` takes them, so a clockwise sweep from the
+    /// top starts at 90 and is negative.
+    private static void ring(Graphics g, int x, int y, int d, int stroke, int start, int sweep) {
+<span class="nc bnc" id="L215" title="All 2 branches missed.">        if (g.isShapeSupported()) {</span>
+<span class="nc" id="L216">            GeneralPath path = new GeneralPath();</span>
+<span class="nc" id="L217">            path.arc(x, y, d, d, start * Math.PI / 180, sweep * Math.PI / 180);</span>
+<span class="nc bnc" id="L218" title="All 2 branches missed.">            int cap = sweep &lt;= -360 ? Stroke.CAP_BUTT : Stroke.CAP_ROUND;</span>
+<span class="nc" id="L219">            g.drawShape(path, new Stroke(stroke, cap, Stroke.JOIN_ROUND, 1f));</span>
+<span class="nc" id="L220">        } else {</span>
+<span class="nc" id="L221">            int half = stroke / 2;</span>
+<span class="nc bnc" id="L222" title="All 2 branches missed.">            for (int i = -half; i &lt; stroke - half; i++) {</span>
+<span class="nc" id="L223">                g.drawArc(x + i, y + i, d - 2 * i, d - 2 * i, start, sweep);</span>
+            }
+        }
+<span class="nc" id="L226">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

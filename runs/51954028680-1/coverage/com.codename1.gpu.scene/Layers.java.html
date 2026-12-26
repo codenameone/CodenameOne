@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Layers.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">Layers.java</span></div><h1>Layers.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// Which of 32 layers an object is on, as three.js `Layers`. A camera draws
+/// an object only when they share a layer; everything starts on layer 0.
+<span class="fc" id="L27">public class Layers {</span>
+    /// The bit mask, one bit per layer.
+<span class="fc" id="L29">    public int mask = 1;</span>
+
+    /// Puts the owner on this layer alone.
+    ///
+    /// #### Parameters
+    ///
+    /// - `layer`: 0 to 31
+    public void set(int layer) {
+<span class="fc" id="L37">        mask = 1 &lt;&lt; layer;</span>
+<span class="fc" id="L38">    }</span>
+
+    /// Adds a layer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `layer`: 0 to 31
+    public void enable(int layer) {
+<span class="fc" id="L46">        mask |= 1 &lt;&lt; layer;</span>
+<span class="fc" id="L47">    }</span>
+
+    /// Adds every layer.
+    public void enableAll() {
+<span class="nc" id="L51">        mask = 0xffffffff;</span>
+<span class="nc" id="L52">    }</span>
+
+    /// Removes a layer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `layer`: 0 to 31
+    public void disable(int layer) {
+<span class="nc" id="L60">        mask &amp;= ~(1 &lt;&lt; layer);</span>
+<span class="nc" id="L61">    }</span>
+
+    /// Removes every layer.
+    public void disableAll() {
+<span class="nc" id="L65">        mask = 0;</span>
+<span class="nc" id="L66">    }</span>
+
+    /// Flips a layer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `layer`: 0 to 31
+    public void toggle(int layer) {
+<span class="nc" id="L74">        mask ^= 1 &lt;&lt; layer;</span>
+<span class="nc" id="L75">    }</span>
+
+    /// Returns whether two sets of layers share one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `other`: the other layers
+    ///
+    /// #### Returns
+    ///
+    /// true if any layer is in both
+    public boolean test(Layers other) {
+<span class="fc bfc" id="L87" title="All 2 branches covered.">        return (mask &amp; other.mask) != 0;</span>
+    }
+
+    /// Returns whether a layer is enabled.
+    ///
+    /// #### Parameters
+    ///
+    /// - `layer`: 0 to 31
+    ///
+    /// #### Returns
+    ///
+    /// true if enabled
+    public boolean isEnabled(int layer) {
+<span class="nc bnc" id="L100" title="All 2 branches missed.">        return (mask &amp; (1 &lt;&lt; layer)) != 0;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

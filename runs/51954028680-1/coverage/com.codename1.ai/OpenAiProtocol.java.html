@@ -1,0 +1,410 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OpenAiProtocol.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai</a> &gt; <span class="el_source">OpenAiProtocol.java</span></div><h1>OpenAiProtocol.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai;
+
+import com.codename1.io.JSONParser;
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// The wire format of the OpenAI-compatible chat API that every remote
+/// provider here speaks (OpenAI, Anthropic, Gemini, Ollama and any local model
+/// server): request bodies, replies, embeddings and error envelopes.
+///
+/// It is shared with the backend, so an application's `LlmClient` and a
+/// server's [LlmEndpoint] encode and parse the same way. It holds no
+/// transport: callers send the bytes over whatever they have.
+@com.codename1.impl.SharedWithBackend
+final class OpenAiProtocol {
+    /// The model a request without one asks for.
+    static final String OPENAI_DEFAULT_MODEL = &quot;gpt-6-luna&quot;;
+
+    private OpenAiProtocol() {
+    }
+
+    /// The body of an embeddings request.
+    static byte[] embeddingBody(EmbeddingRequest req) throws IOException {
+<span class="fc" id="L51">        Map&lt;String, Object&gt; root = new HashMap&lt;String, Object&gt;();</span>
+<span class="pc bpc" id="L52" title="1 of 2 branches missed.">        root.put(&quot;model&quot;, req.getModel() != null ? req.getModel() : &quot;text-embedding-3-small&quot;);</span>
+<span class="fc bfc" id="L53" title="All 2 branches covered.">        if (req.getInputs().size() == 1) {</span>
+<span class="fc" id="L54">            root.put(&quot;input&quot;, req.getInputs().get(0));</span>
+        } else {
+<span class="fc" id="L56">            root.put(&quot;input&quot;, req.getInputs());</span>
+        }
+<span class="fc bfc" id="L58" title="All 2 branches covered.">        if (req.getDimensions() != null) {</span>
+<span class="fc" id="L59">            root.put(&quot;dimensions&quot;, req.getDimensions());</span>
+        }
+<span class="fc" id="L61">        return JSONParser.toJson(root).getBytes(&quot;UTF-8&quot;);</span>
+    }
+
+    /// Parses an embeddings reply.
+    static EmbeddingResponse parseEmbeddings(byte[] data) throws IOException {
+<span class="fc" id="L66">        Map root = JSONParser.parseJSON(new String(data, &quot;UTF-8&quot;));</span>
+<span class="fc" id="L67">        List&lt;Object&gt; dataArr = JSONParser.asList(root.get(&quot;data&quot;));</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        List&lt;Embedding&gt; out = new ArrayList&lt;Embedding&gt;(dataArr == null ? 0 : dataArr.size());</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        if (dataArr != null) {</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">            for (int i = 0; i &lt; dataArr.size(); i++) {</span>
+<span class="fc" id="L71">                Map e = JSONParser.asMap(dataArr.get(i));</span>
+<span class="fc" id="L72">                List&lt;Object&gt; v = JSONParser.asList(e.get(&quot;embedding&quot;));</span>
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">                float[] vec = new float[v == null ? 0 : v.size()];</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">                for (int j = 0; j &lt; vec.length; j++) {</span>
+<span class="fc" id="L75">                    Object n = v.get(j);</span>
+<span class="pc bpc" id="L76" title="1 of 2 branches missed.">                    vec[j] = n instanceof Number ? ((Number) n).floatValue()</span>
+<span class="pc" id="L77">                            : Float.parseFloat(n.toString());</span>
+                }
+<span class="fc" id="L79">                out.add(new Embedding(vec, JSONParser.getInt(e, &quot;index&quot;, i)));</span>
+            }
+        }
+<span class="fc" id="L82">        Map usageMap = JSONParser.asMap(root.get(&quot;usage&quot;));</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">        Usage u = usageMap == null ? null</span>
+<span class="fc" id="L84">                : new Usage(JSONParser.getInt(usageMap, &quot;prompt_tokens&quot;, -1), -1,</span>
+<span class="fc" id="L85">                    JSONParser.getInt(usageMap, &quot;total_tokens&quot;, -1));</span>
+<span class="fc" id="L86">        return new EmbeddingResponse(out, u, JSONParser.getString(root, &quot;model&quot;));</span>
+    }
+
+    /// Parses a chat reply.
+    static ChatResponse parseChat(byte[] data) throws IOException {
+<span class="fc" id="L91">        return parseChat(JSONParser.parseJSON(new String(data, &quot;UTF-8&quot;)));</span>
+    }
+
+    /// The typed error a reply carries, or null for a success. Some
+    /// OpenAI-compatible servers answer 200 with an `{&quot;error&quot;:...}` body, so
+    /// that shape is an error too.
+    static LlmException errorOrNull(int code, byte[] data) {
+        String bodyText;
+        try {
+<span class="pc bpc" id="L100" title="1 of 2 branches missed.">            bodyText = data == null ? &quot;&quot; : new String(data, &quot;UTF-8&quot;);</span>
+<span class="nc" id="L101">        } catch (UnsupportedEncodingException uee) {</span>
+<span class="nc" id="L102">            bodyText = &quot;&quot;;</span>
+<span class="fc" id="L103">        }</span>
+<span class="fc" id="L104">        boolean envelopeError = false;</span>
+<span class="pc bpc" id="L105" title="1 of 4 branches missed.">        if (code &lt; 400 &amp;&amp; bodyText.length() &gt; 0) {</span>
+            try {
+<span class="fc" id="L107">                Map root = JSONParser.parseJSON(bodyText);</span>
+<span class="pc bpc" id="L108" title="1 of 4 branches missed.">                envelopeError = root != null &amp;&amp; root.get(&quot;error&quot;) != null;</span>
+<span class="nc" id="L109">            } catch (IOException ignored) {</span>
+                // not JSON: a normal body
+<span class="nc" id="L111">            } catch (RuntimeException ignored) {</span>
+                // malformed structure: a normal body
+<span class="pc" id="L113">            }</span>
+        }
+<span class="fc bfc" id="L115" title="All 4 branches covered.">        if (code &gt;= 400 || envelopeError) {</span>
+<span class="fc" id="L116">            return error(code, bodyText);</span>
+        }
+<span class="fc" id="L118">        return null;</span>
+    }
+
+    /// `base` and `path` joined with exactly one slash.
+    static String resolve(String base, String path) {
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">        if (base == null) {</span>
+<span class="nc" id="L124">            base = &quot;&quot;;</span>
+        }
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">        if (base.endsWith(&quot;/&quot;)) {</span>
+<span class="nc" id="L127">            base = base.substring(0, base.length() - 1);</span>
+        }
+<span class="pc bpc" id="L129" title="1 of 2 branches missed.">        if (!path.startsWith(&quot;/&quot;)) {</span>
+<span class="nc" id="L130">            path = &quot;/&quot; + path;</span>
+        }
+<span class="fc" id="L132">        return base + path;</span>
+    }
+
+    /// Whether `baseUrl` is OpenAI's own endpoint, which names the token cap
+    /// differently.
+    static boolean isOfficialOpenAi(String baseUrl) {
+<span class="fc" id="L138">        String host = &quot;https://api.openai.com/&quot;;</span>
+<span class="pc bpc" id="L139" title="1 of 4 branches missed.">        return baseUrl != null &amp;&amp; baseUrl.regionMatches(true, 0, host, 0, host.length());</span>
+    }
+
+    // GPT-6 family IDs. They reach us through api.openai.com, but also
+    // through a proxy or gateway with its own base URL, so the model name
+    // is checked as well as the endpoint.
+    private static boolean isGpt6(String model) {
+<span class="pc bpc" id="L146" title="1 of 4 branches missed.">        return model != null &amp;&amp; model.regionMatches(true, 0, &quot;gpt-6&quot;, 0, 5);</span>
+    }
+
+    private static boolean isGpt6Luna(String model) {
+<span class="pc bpc" id="L150" title="1 of 4 branches missed.">        return model != null &amp;&amp; model.regionMatches(true, 0, OPENAI_DEFAULT_MODEL, 0,</span>
+<span class="fc" id="L151">                OPENAI_DEFAULT_MODEL.length());</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    static byte[] chatBody(ChatRequest req, String defaultModel, boolean officialOpenAi, boolean stream) throws IOException {
+<span class="fc" id="L156">        Map&lt;String, Object&gt; root = new HashMap&lt;String, Object&gt;();</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">        String model = req.getModel() != null ? req.getModel() : defaultModel;</span>
+<span class="fc" id="L158">        root.put(&quot;model&quot;, model);</span>
+<span class="fc" id="L159">        root.put(&quot;messages&quot;, encodeMessages(req));</span>
+<span class="pc bpc" id="L160" title="1 of 2 branches missed.">        root.put(&quot;stream&quot;, stream ? Boolean.TRUE : Boolean.FALSE);</span>
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">        if (stream) {</span>
+            // Ask for usage in the final SSE chunk; modern OpenAI
+            // endpoints only emit it when this option is set.
+<span class="nc" id="L164">            Map&lt;String, Object&gt; so = new HashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L165">            so.put(&quot;include_usage&quot;, Boolean.TRUE);</span>
+<span class="nc" id="L166">            root.put(&quot;stream_options&quot;, so);</span>
+        }
+<span class="fc bfc" id="L168" title="All 2 branches covered.">        if (req.getTemperature() != null) {</span>
+<span class="fc" id="L169">            root.put(&quot;temperature&quot;, req.getTemperature());</span>
+        }
+<span class="fc bfc" id="L171" title="All 2 branches covered.">        if (req.getMaxTokens() != null) {</span>
+            // OpenAI's current models reject the deprecated max_tokens and
+            // take max_completion_tokens. The compatible servers this class
+            // also drives (Ollama, vLLM, llama.cpp, Gemini) do not all know
+            // the new name, so they keep max_tokens.
+<span class="fc bfc" id="L176" title="All 4 branches covered.">            root.put(officialOpenAi || isGpt6(model) ? &quot;max_completion_tokens&quot; : &quot;max_tokens&quot;,</span>
+<span class="fc" id="L177">                    req.getMaxTokens());</span>
+        }
+<span class="pc bpc" id="L179" title="1 of 2 branches missed.">        if (req.getTopP() != null) {</span>
+<span class="nc" id="L180">            root.put(&quot;top_p&quot;, req.getTopP());</span>
+        }
+<span class="pc bpc" id="L182" title="1 of 2 branches missed.">        if (req.getSeed() != null) {</span>
+<span class="nc" id="L183">            root.put(&quot;seed&quot;, req.getSeed());</span>
+        }
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">        if (!req.getStopSequences().isEmpty()) {</span>
+<span class="nc" id="L186">            root.put(&quot;stop&quot;, req.getStopSequences());</span>
+        }
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">        if (req.getResponseFormat() == ResponseFormat.JSON_OBJECT) {</span>
+<span class="nc" id="L189">            Map&lt;String, Object&gt; rf = new HashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L190">            rf.put(&quot;type&quot;, &quot;json_object&quot;);</span>
+<span class="nc" id="L191">            root.put(&quot;response_format&quot;, rf);</span>
+        }
+        // gpt-6-luna &quot;supports function calling only with reasoning_effort
+        // set to none&quot; on Chat Completions (its model page), and #6409
+        // reports a 400 for a temperature other than 1 at its default effort.
+        // ChatRequest has no reasoning setting, so either one asks for none.
+<span class="pc bpc" id="L197" title="1 of 6 branches missed.">        if (isGpt6Luna(model) &amp;&amp; (!req.getTools().isEmpty() || req.getTemperature() != null)) {</span>
+<span class="fc" id="L198">            root.put(&quot;reasoning_effort&quot;, &quot;none&quot;);</span>
+        }
+<span class="fc bfc" id="L200" title="All 2 branches covered.">        if (!req.getTools().isEmpty()) {</span>
+<span class="fc" id="L201">            root.put(&quot;tools&quot;, encodeTools(req.getTools()));</span>
+<span class="pc bpc" id="L202" title="1 of 2 branches missed.">            if (req.getToolChoice() != null) {</span>
+<span class="nc" id="L203">                root.put(&quot;tool_choice&quot;, encodeToolChoice(req.getToolChoice()));</span>
+            }
+        }
+<span class="pc bpc" id="L206" title="1 of 2 branches missed.">        if (!req.getMetadata().isEmpty()) {</span>
+<span class="nc" id="L207">            root.put(&quot;metadata&quot;, req.getMetadata());</span>
+        }
+<span class="fc" id="L209">        return JSONParser.toJson(root).getBytes(&quot;UTF-8&quot;);</span>
+    }
+
+    private static List&lt;Object&gt; encodeMessages(ChatRequest req) {
+<span class="fc" id="L213">        List&lt;Object&gt; out = new ArrayList&lt;Object&gt;(req.getMessages().size());</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">        for (int i = 0; i &lt; req.getMessages().size(); i++) {</span>
+<span class="fc" id="L215">            ChatMessage m = req.getMessages().get(i);</span>
+<span class="fc" id="L216">            Map&lt;String, Object&gt; jm = new HashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L217">            jm.put(&quot;role&quot;, roleString(m.getRole()));</span>
+            // OpenAI accepts content as either a string (text-only)
+            // or a content-array (multi-modal). Prefer the string
+            // form when there's only one TextPart.
+<span class="pc bpc" id="L221" title="3 of 4 branches missed.">            if (m.getRole() == Role.TOOL &amp;&amp; m.getToolCallId() != null) {</span>
+<span class="nc" id="L222">                jm.put(&quot;tool_call_id&quot;, m.getToolCallId());</span>
+            }
+<span class="pc bpc" id="L224" title="2 of 4 branches missed.">            if (m.getParts().size() == 1 &amp;&amp; m.getParts().get(0) instanceof TextPart) {</span>
+<span class="fc" id="L225">                jm.put(&quot;content&quot;, ((TextPart) m.getParts().get(0)).getText());</span>
+<span class="nc bnc" id="L226" title="All 4 branches missed.">            } else if (m.getRole() == Role.TOOL &amp;&amp; m.getToolCallId() != null) {</span>
+<span class="nc" id="L227">                jm.put(&quot;tool_call_id&quot;, m.getToolCallId());</span>
+<span class="nc" id="L228">                StringBuilder buf = new StringBuilder();</span>
+<span class="nc bnc" id="L229" title="All 2 branches missed.">                for (int p = 0; p &lt; m.getParts().size(); p++) {</span>
+<span class="nc" id="L230">                    MessagePart part = m.getParts().get(p);</span>
+<span class="nc bnc" id="L231" title="All 2 branches missed.">                    if (part instanceof TextPart) {</span>
+<span class="nc" id="L232">                        buf.append(((TextPart) part).getText());</span>
+<span class="nc bnc" id="L233" title="All 2 branches missed.">                    } else if (part instanceof ToolResultPart) {</span>
+<span class="nc" id="L234">                        buf.append(((ToolResultPart) part).getResultJson());</span>
+                    }
+                }
+<span class="nc" id="L237">                jm.put(&quot;content&quot;, buf.toString());</span>
+<span class="nc" id="L238">            } else {</span>
+<span class="nc" id="L239">                List&lt;Object&gt; parts = new ArrayList&lt;Object&gt;();</span>
+<span class="nc bnc" id="L240" title="All 2 branches missed.">                for (int p = 0; p &lt; m.getParts().size(); p++) {</span>
+<span class="nc" id="L241">                    MessagePart part = m.getParts().get(p);</span>
+<span class="nc bnc" id="L242" title="All 2 branches missed.">                    if (part instanceof TextPart) {</span>
+<span class="nc" id="L243">                        Map&lt;String, Object&gt; jp = new HashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L244">                        jp.put(&quot;type&quot;, &quot;text&quot;);</span>
+<span class="nc" id="L245">                        jp.put(&quot;text&quot;, ((TextPart) part).getText());</span>
+<span class="nc" id="L246">                        parts.add(jp);</span>
+<span class="nc bnc" id="L247" title="All 2 branches missed.">                    } else if (part instanceof ImagePart) {</span>
+<span class="nc" id="L248">                        ImagePart ip = (ImagePart) part;</span>
+<span class="nc" id="L249">                        Map&lt;String, Object&gt; jp = new HashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L250">                        jp.put(&quot;type&quot;, &quot;image_url&quot;);</span>
+<span class="nc" id="L251">                        Map&lt;String, Object&gt; iu = new HashMap&lt;String, Object&gt;();</span>
+<span class="nc bnc" id="L252" title="All 2 branches missed.">                        if (ip.isUrl()) {</span>
+<span class="nc" id="L253">                            iu.put(&quot;url&quot;, ip.getUrl());</span>
+                        } else {
+<span class="nc" id="L255">                            iu.put(&quot;url&quot;, &quot;data:&quot; + ip.getMimeType() + &quot;;base64,&quot;</span>
+<span class="nc" id="L256">                                    + com.codename1.impl.backend.StrictBase64.encode(ip.getData()));</span>
+                        }
+<span class="nc" id="L258">                        jp.put(&quot;image_url&quot;, iu);</span>
+<span class="nc" id="L259">                        parts.add(jp);</span>
+                    }
+                }
+<span class="nc" id="L262">                jm.put(&quot;content&quot;, parts);</span>
+            }
+<span class="pc bpc" id="L264" title="1 of 2 branches missed.">            if (m.getName() != null) {</span>
+<span class="nc" id="L265">                jm.put(&quot;name&quot;, m.getName());</span>
+            }
+<span class="pc bpc" id="L267" title="1 of 2 branches missed.">            if (!m.getToolCalls().isEmpty()) {</span>
+<span class="nc" id="L268">                List&lt;Object&gt; tcs = new ArrayList&lt;Object&gt;();</span>
+<span class="nc bnc" id="L269" title="All 2 branches missed.">                for (ToolCall tc : m.getToolCalls()) {</span>
+<span class="nc" id="L270">                    Map&lt;String, Object&gt; jtc = new HashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L271">                    jtc.put(&quot;id&quot;, tc.getId());</span>
+<span class="nc" id="L272">                    jtc.put(&quot;type&quot;, &quot;function&quot;);</span>
+<span class="nc" id="L273">                    Map&lt;String, Object&gt; fn = new HashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L274">                    fn.put(&quot;name&quot;, tc.getName());</span>
+<span class="nc" id="L275">                    fn.put(&quot;arguments&quot;, tc.getArgumentsJson());</span>
+<span class="nc" id="L276">                    jtc.put(&quot;function&quot;, fn);</span>
+<span class="nc" id="L277">                    tcs.add(jtc);</span>
+<span class="nc" id="L278">                }</span>
+<span class="nc" id="L279">                jm.put(&quot;tool_calls&quot;, tcs);</span>
+            }
+<span class="fc" id="L281">            out.add(jm);</span>
+        }
+<span class="fc" id="L283">        return out;</span>
+    }
+
+    private static String roleString(Role r) {
+<span class="pc bpc" id="L287" title="3 of 5 branches missed.">        switch (r) {</span>
+<span class="fc" id="L288">            case SYSTEM: return &quot;system&quot;;</span>
+<span class="fc" id="L289">            case USER: return &quot;user&quot;;</span>
+<span class="nc" id="L290">            case ASSISTANT: return &quot;assistant&quot;;</span>
+<span class="nc" id="L291">            case TOOL: return &quot;tool&quot;;</span>
+<span class="nc" id="L292">            default: return &quot;user&quot;;</span>
+        }
+    }
+
+    private static List&lt;Object&gt; encodeTools(List&lt;Tool&gt; tools) {
+<span class="fc" id="L297">        List&lt;Object&gt; out = new ArrayList&lt;Object&gt;(tools.size());</span>
+<span class="fc bfc" id="L298" title="All 2 branches covered.">        for (Tool t : tools) {</span>
+<span class="fc" id="L299">            Map&lt;String, Object&gt; jt = new HashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L300">            jt.put(&quot;type&quot;, &quot;function&quot;);</span>
+<span class="fc" id="L301">            Map&lt;String, Object&gt; fn = new HashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L302">            fn.put(&quot;name&quot;, t.getName());</span>
+<span class="fc" id="L303">            fn.put(&quot;description&quot;, t.getDescription());</span>
+<span class="fc" id="L304">            fn.put(&quot;parameters&quot;, JSONParser.rawJson(t.getParametersJsonSchema()));</span>
+<span class="fc" id="L305">            jt.put(&quot;function&quot;, fn);</span>
+<span class="fc" id="L306">            out.add(jt);</span>
+<span class="fc" id="L307">        }</span>
+<span class="fc" id="L308">        return out;</span>
+    }
+
+    private static Object encodeToolChoice(ToolChoice c) {
+<span class="nc bnc" id="L312" title="All 2 branches missed.">        if (&quot;named&quot;.equals(c.getMode())) {</span>
+<span class="nc" id="L313">            Map&lt;String, Object&gt; tc = new HashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L314">            tc.put(&quot;type&quot;, &quot;function&quot;);</span>
+<span class="nc" id="L315">            Map&lt;String, Object&gt; fn = new HashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L316">            fn.put(&quot;name&quot;, c.getForcedToolName());</span>
+<span class="nc" id="L317">            tc.put(&quot;function&quot;, fn);</span>
+<span class="nc" id="L318">            return tc;</span>
+        }
+<span class="nc" id="L320">        return c.getMode();</span>
+    }
+
+    /// Shared with the non-streaming code path, hence static.
+    static LlmException error(int httpStatus, String body) {
+<span class="fc" id="L325">        String code = null;</span>
+<span class="fc" id="L326">        String message = body;</span>
+        try {
+<span class="fc" id="L328">            Map root = JSONParser.parseJSON(body);</span>
+<span class="fc" id="L329">            Map err = JSONParser.asMap(root.get(&quot;error&quot;));</span>
+<span class="fc bfc" id="L330" title="All 2 branches covered.">            if (err != null) {</span>
+<span class="fc" id="L331">                code = JSONParser.getString(err, &quot;code&quot;);</span>
+<span class="fc" id="L332">                String em = JSONParser.getString(err, &quot;message&quot;);</span>
+<span class="pc bpc" id="L333" title="1 of 2 branches missed.">                if (em != null) {</span>
+<span class="fc" id="L334">                    message = em;</span>
+                }
+<span class="fc" id="L336">                String type = JSONParser.getString(err, &quot;type&quot;);</span>
+<span class="pc bpc" id="L337" title="1 of 4 branches missed.">                if (&quot;context_length_exceeded&quot;.equals(code) || &quot;context_length_exceeded&quot;.equals(type)) {</span>
+<span class="fc" id="L338">                    return new LlmException(message, httpStatus, code, body, null, LlmException.ErrorType.CONTEXT_LENGTH);</span>
+                }
+            }
+<span class="nc" id="L341">        } catch (IOException ignored) {</span>
+            // Body wasn't valid JSON; fall through to status-only mapping.
+<span class="nc" id="L343">        } catch (RuntimeException ignored) {</span>
+            // Cast / NPE while walking the error map; same fallback.
+<span class="pc" id="L345">        }</span>
+<span class="fc bfc" id="L346" title="All 4 branches covered.">        if (httpStatus == 401 || httpStatus == 403) {</span>
+<span class="fc" id="L347">            return new LlmException(message, httpStatus, code, body, null, LlmException.ErrorType.AUTH);</span>
+        }
+<span class="fc bfc" id="L349" title="All 2 branches covered.">        if (httpStatus == 429) {</span>
+<span class="fc" id="L350">            return new LlmException(message, 429, code, body, null, LlmException.ErrorType.RATE_LIMIT, -1);</span>
+        }
+<span class="pc bpc" id="L352" title="1 of 4 branches missed.">        if (httpStatus == 503 || httpStatus == 529) {</span>
+<span class="fc" id="L353">            return new LlmException(message, httpStatus, code, body, null, LlmException.ErrorType.MODEL_OVERLOADED);</span>
+        }
+<span class="fc bfc" id="L355" title="All 4 branches covered.">        if (httpStatus &gt;= 400 &amp;&amp; httpStatus &lt; 500) {</span>
+<span class="fc" id="L356">            return new LlmException(message, httpStatus, code, body, null, LlmException.ErrorType.INVALID_REQUEST);</span>
+        }
+<span class="fc bfc" id="L358" title="All 2 branches covered.">        if (httpStatus &gt;= 500) {</span>
+<span class="fc" id="L359">            return new LlmException(message, httpStatus, code, body, null, LlmException.ErrorType.SERVER);</span>
+        }
+<span class="fc" id="L361">        return new LlmException(message, httpStatus, code, body, null, LlmException.ErrorType.UNKNOWN);</span>
+    }
+
+    /// Parses a single non-streaming response body into a
+    /// `ChatResponse`. Shared with the synchronous `chat()` path.
+    static ChatResponse parseChat(Map root) {
+<span class="fc" id="L367">        StringBuilder content = new StringBuilder();</span>
+<span class="fc" id="L368">        List&lt;ToolCall&gt; toolCalls = new ArrayList&lt;ToolCall&gt;();</span>
+<span class="fc" id="L369">        String finishReason = &quot;stop&quot;;</span>
+
+<span class="fc" id="L371">        List&lt;Object&gt; choices = JSONParser.asList(root.get(&quot;choices&quot;));</span>
+<span class="fc bfc" id="L372" title="All 4 branches covered.">        if (choices != null &amp;&amp; !choices.isEmpty()) {</span>
+<span class="fc" id="L373">            Map choice = JSONParser.asMap(choices.get(0));</span>
+<span class="fc" id="L374">            String fr = JSONParser.getString(choice, &quot;finish_reason&quot;);</span>
+<span class="fc bfc" id="L375" title="All 2 branches covered.">            if (fr != null) {</span>
+<span class="fc" id="L376">                finishReason = fr;</span>
+            }
+<span class="fc" id="L378">            Map msg = JSONParser.asMap(choice.get(&quot;message&quot;));</span>
+<span class="pc bpc" id="L379" title="1 of 2 branches missed.">            if (msg != null) {</span>
+<span class="fc" id="L380">                String c = JSONParser.getString(msg, &quot;content&quot;);</span>
+<span class="fc bfc" id="L381" title="All 2 branches covered.">                if (c != null) {</span>
+<span class="fc" id="L382">                    content.append(c);</span>
+                }
+<span class="fc" id="L384">                List&lt;Object&gt; tcs = JSONParser.asList(msg.get(&quot;tool_calls&quot;));</span>
+<span class="fc bfc" id="L385" title="All 2 branches covered.">                if (tcs != null) {</span>
+<span class="fc bfc" id="L386" title="All 2 branches covered.">                    for (Object rawTc : tcs) {</span>
+<span class="fc" id="L387">                        Map tc = JSONParser.asMap(rawTc);</span>
+<span class="fc" id="L388">                        Map fn = JSONParser.asMap(tc.get(&quot;function&quot;));</span>
+<span class="fc" id="L389">                        toolCalls.add(new ToolCall(</span>
+<span class="pc bpc" id="L390" title="1 of 2 branches missed.">                                JSONParser.getString(tc, &quot;id&quot;),</span>
+<span class="pc bpc" id="L391" title="1 of 2 branches missed.">                                fn == null ? null : JSONParser.getString(fn, &quot;name&quot;),</span>
+<span class="fc" id="L392">                                fn == null ? null : JSONParser.getString(fn, &quot;arguments&quot;)));</span>
+<span class="fc" id="L393">                    }</span>
+                }
+            }
+        }
+<span class="fc" id="L397">        Map u = JSONParser.asMap(root.get(&quot;usage&quot;));</span>
+<span class="fc bfc" id="L398" title="All 2 branches covered.">        Usage usage = u == null ? null : new Usage(</span>
+<span class="fc" id="L399">                JSONParser.getInt(u, &quot;prompt_tokens&quot;, -1),</span>
+<span class="fc" id="L400">                JSONParser.getInt(u, &quot;completion_tokens&quot;, -1),</span>
+<span class="fc" id="L401">                JSONParser.getInt(u, &quot;total_tokens&quot;, -1));</span>
+
+<span class="fc" id="L403">        ChatMessage assistant = new ChatMessage(Role.ASSISTANT,</span>
+<span class="fc" id="L404">                Arrays.&lt;MessagePart&gt;asList(new TextPart(content.toString())),</span>
+                toolCalls, null, null);
+<span class="fc" id="L406">        return new ChatResponse(assistant, toolCalls, finishReason, usage,</span>
+<span class="fc" id="L407">                JSONParser.getString(root, &quot;model&quot;));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

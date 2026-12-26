@@ -1,0 +1,888 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PlatformWorld.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">PlatformWorld.java</span></div><h1>PlatformWorld.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// The whole platformer simulation: a `TileGrid`, its `MovingPlatform`s, the
+/// `Actor`s and `LevelEntity`s in it, advanced one fixed tick (1/60 s) at a time.
+///
+/// The world is deterministic. Given the same level and the same `Input` bits per
+/// tick it reaches the same `hash()` on every device and on the server, which is
+/// what `Replay` relies on to verify a run. Rendering never feeds back into it: a
+/// view reads positions after each step, interpolates between them, and plays
+/// the tick's `getEvents()`.
+///
+/// It also keeps the level's bookkeeping, the part of Corgi Engine's level and
+/// game managers that affects play: score, coins, secrets, keys, lives, the
+/// respawn point and the switch channels.
+@com.codename1.impl.SharedWithBackend
+public class PlatformWorld {
+    /// The rate the world is designed for.
+    public static final int TICKS_PER_SECOND = 60;
+
+    private final TileGrid grid;
+<span class="fc" id="L47">    private final List&lt;MovingPlatform&gt; platforms = new ArrayList&lt;MovingPlatform&gt;();</span>
+<span class="fc" id="L48">    private final List&lt;Actor&gt; actors = new ArrayList&lt;Actor&gt;();</span>
+<span class="fc" id="L49">    private final List&lt;LevelEntity&gt; entities = new ArrayList&lt;LevelEntity&gt;();</span>
+<span class="fc" id="L50">    private final List&lt;LevelEntity&gt; pending = new ArrayList&lt;LevelEntity&gt;();</span>
+<span class="fc" id="L51">    private final List&lt;WorldEvent&gt; events = new ArrayList&lt;WorldEvent&gt;();</span>
+<span class="fc" id="L52">    private final List&lt;String&gt; keys = new ArrayList&lt;String&gt;();</span>
+    private final Rng rng;
+    private int tick;
+    private int spawnX;
+    private int spawnY;
+    private int goalX;
+    private int goalY;
+    private int goalW;
+    private int goalH;
+    private boolean complete;
+    private boolean gameOver;
+    private int deaths;
+    private int score;
+    private int coins;
+    private int secrets;
+<span class="fc" id="L67">    private int lives = -1;</span>
+    private int channels;
+<span class="fc" id="L69">    private int stompBounce = Fx.ratio(7, 2);</span>
+    private int tileSizeForAbilities;
+    private GameRules rules;
+<span class="fc" id="L72">    private int playerCount = 1;</span>
+<span class="fc" id="L73">    private final int[] counters = new int[COUNTERS];</span>
+    private boolean countersUsed;
+    private Actor winner;
+
+    /// How many game counters a world keeps.
+    public static final int COUNTERS = 16;
+
+    /// Creates a world over a grid.
+    ///
+    /// #### Parameters
+    ///
+    /// - `grid`: the level's collision map
+    /// - `seed`: the random seed
+<span class="fc" id="L86">    public PlatformWorld(TileGrid grid, long seed) {</span>
+<span class="fc" id="L87">        this.grid = grid;</span>
+<span class="fc" id="L88">        this.rng = new Rng(seed);</span>
+<span class="fc" id="L89">        this.tileSizeForAbilities = grid.getTileSize();</span>
+<span class="fc" id="L90">    }</span>
+
+    /// Adds a moving platform.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the platform
+    public void addPlatform(MovingPlatform p) {
+<span class="fc" id="L98">        platforms.add(p);</span>
+<span class="fc" id="L99">    }</span>
+
+    /// Adds an actor. The first one added is the player, which `step` drives
+    /// with its first input; actors with a brain ignore their input slot.
+    /// Unlike an entity, an actor added during a step (from the rules, a touch
+    /// or a brain) joins at once and is stepped, touched and hit in that same
+    /// tick; it is deterministic either way, so replays agree.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the actor
+    public void addActor(Actor c) {
+<span class="fc" id="L111">        actors.add(c);</span>
+<span class="fc" id="L112">    }</span>
+
+    /// Adds an entity. Added during a step, it takes part from the next tick.
+    ///
+    /// #### Parameters
+    ///
+    /// - `e`: the entity
+    public void addEntity(LevelEntity e) {
+<span class="fc" id="L120">        pending.add(e);</span>
+<span class="fc" id="L121">    }</span>
+
+    /// Adds the entities queued by `addEntity`. Called on the first tick,
+    /// and by `LevelData.createWorld` so a world it builds lists them
+    /// before it ever steps.
+    void flushPending() {
+<span class="fc bfc" id="L127" title="All 2 branches covered.">        for (int i = 0; i &lt; pending.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L128">            LevelEntity e = pending.get(i);</span>
+<span class="fc" id="L129">            entities.add(e);</span>
+<span class="fc" id="L130">            e.onAdded(this);</span>
+        }
+<span class="fc" id="L132">        pending.clear();</span>
+<span class="fc" id="L133">    }</span>
+
+    /// Sets the game's rules. Call before the first step.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rules`: the rules, or null for a classic platformer
+    public void setRules(GameRules rules) {
+<span class="fc" id="L141">        this.rules = rules;</span>
+<span class="fc" id="L142">    }</span>
+
+    /// The game's rules.
+    ///
+    /// #### Returns
+    ///
+    /// the rules, or null
+    public GameRules getRules() {
+<span class="nc" id="L150">        return rules;</span>
+    }
+
+    /// Sets how many of the first actors are players: they take input, and
+    /// each respawns on death instead of dying. Two for a shared-screen game.
+    ///
+    /// #### Parameters
+    ///
+    /// - `count`: one or more
+    public void setPlayerCount(int count) {
+<span class="fc" id="L160">        playerCount = Math.max(1, count);</span>
+<span class="fc" id="L161">    }</span>
+
+    /// How many of the first actors are players.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int getPlayerCount() {
+<span class="fc" id="L169">        return playerCount;</span>
+    }
+
+    /// Whether an actor is one of the players.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the actor
+    ///
+    /// #### Returns
+    ///
+    /// true for one of the first `getPlayerCount()` actors
+    public boolean isPlayer(Actor c) {
+<span class="fc" id="L182">        int n = Math.min(playerCount, actors.size());</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc bfc" id="L184" title="All 2 branches covered.">            if (actors.get(i) == c) { // NOPMD CompareObjectsWithEquals - identity is intended</span>
+<span class="fc" id="L185">                return true;</span>
+            }
+        }
+<span class="fc" id="L188">        return false;</span>
+    }
+
+    /// The live player closest to an actor, for enemies that chase or aim.
+    /// With one player it is that player while alive.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: the actor looking
+    ///
+    /// #### Returns
+    ///
+    /// the nearest live player, or the first player when none is alive, or
+    /// null with no actors
+    public Actor nearestPlayer(Actor from) {
+<span class="fc" id="L203">        int n = Math.min(playerCount, actors.size());</span>
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L205">            return null;</span>
+        }
+<span class="fc" id="L207">        Actor best = null;</span>
+<span class="fc" id="L208">        long bestD = Long.MAX_VALUE;</span>
+<span class="fc" id="L209">        Body fb = from.getBody();</span>
+<span class="fc bfc" id="L210" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L211">            Actor a = actors.get(i);</span>
+<span class="fc bfc" id="L212" title="All 2 branches covered.">            if (!a.isAlive()) {</span>
+<span class="fc" id="L213">                continue;</span>
+            }
+<span class="fc" id="L215">            long dx = a.getBody().x - fb.x;</span>
+<span class="fc" id="L216">            long dy = a.getBody().y - fb.y;</span>
+<span class="fc" id="L217">            long d = dx * dx + dy * dy;</span>
+<span class="pc bpc" id="L218" title="1 of 2 branches missed.">            if (d &lt; bestD) {</span>
+<span class="fc" id="L219">                bestD = d;</span>
+<span class="fc" id="L220">                best = a;</span>
+            }
+        }
+<span class="pc bpc" id="L223" title="1 of 2 branches missed.">        return best == null ? actors.get(0) : best;</span>
+    }
+
+    /// Completes the level, won by an actor. Rules call this for a win that
+    /// is not the goal rectangle.
+    ///
+    /// #### Parameters
+    ///
+    /// - `by`: the winner, may be null
+    public void complete(Actor by) {
+<span class="pc bpc" id="L233" title="2 of 4 branches missed.">        if (complete || gameOver) {</span>
+<span class="nc" id="L234">            return;</span>
+        }
+<span class="fc" id="L236">        complete = true;</span>
+<span class="fc" id="L237">        winner = by;</span>
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">        Body b = by == null ? null : by.getBody();</span>
+<span class="pc bpc" id="L239" title="3 of 6 branches missed.">        emit(WorldEvent.COMPLETE, b == null ? 0 : b.x + b.w / 2, b == null ? 0 : b.y, by == null ? null : by.getId(), null);</span>
+<span class="fc" id="L240">    }</span>
+
+    /// Ends the game as lost. Rules call this for a loss that is not running
+    /// out of lives.
+    public void endGame() {
+<span class="pc bpc" id="L245" title="2 of 4 branches missed.">        if (gameOver || complete) {</span>
+<span class="nc" id="L246">            return;</span>
+        }
+<span class="fc" id="L248">        gameOver = true;</span>
+<span class="fc" id="L249">        emit(WorldEvent.GAME_OVER, 0, 0, null, null);</span>
+<span class="fc" id="L250">    }</span>
+
+    /// The actor that completed the level.
+    ///
+    /// #### Returns
+    ///
+    /// the winner, or null
+    public Actor getWinner() {
+<span class="fc" id="L258">        return winner;</span>
+    }
+
+    /// A game counter: a number the rules keep that the engine does not
+    /// interpret (distance run, blocks on targets, rounds won). Counters are
+    /// part of `hash()`, so a replay checks them too.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: 0 to `COUNTERS - 1`
+    ///
+    /// #### Returns
+    ///
+    /// the value
+    public int getCounter(int index) {
+<span class="fc" id="L273">        return counters[index];</span>
+    }
+
+    /// Sets a game counter.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: 0 to `COUNTERS - 1`
+    /// - `value`: the value
+    public void setCounter(int index, int value) {
+<span class="fc" id="L283">        counters[index] = value;</span>
+<span class="fc" id="L284">        countersUsed = true;</span>
+<span class="fc" id="L285">    }</span>
+
+    /// Adds to a game counter.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: 0 to `COUNTERS - 1`
+    /// - `delta`: the amount
+    public void addCounter(int index, int delta) {
+<span class="nc" id="L294">        setCounter(index, counters[index] + delta);</span>
+<span class="nc" id="L295">    }</span>
+
+    /// Sets where the player starts and comes back after dying.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left, fixed point
+    /// - `y`: top, fixed point
+    public void setSpawn(int x, int y) {
+<span class="fc" id="L304">        spawnX = x;</span>
+<span class="fc" id="L305">        spawnY = y;</span>
+<span class="fc" id="L306">    }</span>
+
+    /// Sets the goal: the level is complete when the player overlaps it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left, fixed point
+    /// - `y`: top, fixed point
+    /// - `w`: width, fixed point
+    /// - `h`: height, fixed point
+    public void setGoal(int x, int y, int w, int h) {
+<span class="fc" id="L317">        goalX = x;</span>
+<span class="fc" id="L318">        goalY = y;</span>
+<span class="fc" id="L319">        goalW = w;</span>
+<span class="fc" id="L320">        goalH = h;</span>
+<span class="fc" id="L321">    }</span>
+
+    /// Advances one tick with one input per actor, in the order they were
+    /// added. Actors with no input entry get no buttons.
+    ///
+    /// #### Parameters
+    ///
+    /// - `inputs`: `Input` bits per actor
+    public void step(int[] inputs) {
+<span class="fc bfc" id="L330" title="All 2 branches covered.">        if (tick == 0) {</span>
+<span class="fc" id="L331">            flushPending();</span>
+<span class="fc bfc" id="L332" title="All 2 branches covered.">            if (rules != null) {</span>
+<span class="fc" id="L333">                rules.onStart(this);</span>
+            }
+        }
+<span class="fc" id="L336">        tick++;</span>
+<span class="fc" id="L337">        events.clear();</span>
+<span class="fc bfc" id="L338" title="All 2 branches covered.">        if (gameOver) {</span>
+<span class="fc" id="L339">            return;</span>
+        }
+<span class="fc bfc" id="L341" title="All 2 branches covered.">        for (int i = 0; i &lt; platforms.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L342">            platforms.get(i).step();</span>
+        }
+<span class="fc" id="L344">        int n = entities.size();</span>
+<span class="fc bfc" id="L345" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L346">            LevelEntity e = entities.get(i);</span>
+<span class="pc bpc" id="L347" title="1 of 2 branches missed.">            if (e.isActive()) {</span>
+<span class="fc" id="L348">                e.step(this);</span>
+            }
+        }
+<span class="fc bfc" id="L351" title="All 2 branches covered.">        for (int i = 0; i &lt; actors.size(); i++) {</span>
+<span class="fc" id="L352">            Actor c = actors.get(i);</span>
+<span class="fc bfc" id="L353" title="All 2 branches covered.">            if (!c.isAlive()) {</span>
+<span class="fc" id="L354">                continue;</span>
+            }
+            int bits;
+<span class="fc bfc" id="L357" title="All 2 branches covered.">            if (c.getBrain() != null) {</span>
+<span class="fc" id="L358">                bits = c.getBrain().think(c, this) &amp; Input.ALL;</span>
+            } else {
+<span class="pc bpc" id="L360" title="2 of 4 branches missed.">                bits = inputs != null &amp;&amp; i &lt; inputs.length ? inputs[i] &amp; Input.ALL : 0;</span>
+            }
+<span class="fc" id="L362">            Body b = c.getBody();</span>
+<span class="fc" id="L363">            boolean wasGrounded = b.isGrounded();</span>
+<span class="fc" id="L364">            MovementState before = c.getState();</span>
+<span class="fc" id="L365">            c.tick(this, bits);</span>
+<span class="fc bfc" id="L366" title="All 4 branches covered.">            if (wasGrounded &amp;&amp; b.vy &lt; 0) {</span>
+<span class="fc" id="L367">                emit(WorldEvent.JUMP, b.x + b.w / 2, b.y + b.h, c.getId(), null);</span>
+<span class="fc bfc" id="L368" title="All 4 branches covered.">            } else if (!wasGrounded &amp;&amp; b.isGrounded()) {</span>
+<span class="fc" id="L369">                emit(WorldEvent.LAND, b.x + b.w / 2, b.y + b.h, c.getId(), null);</span>
+            }
+<span class="fc bfc" id="L371" title="All 4 branches covered.">            if (c.getState() == MovementState.DASHING &amp;&amp; before != MovementState.DASHING) {</span>
+<span class="fc" id="L372">                emit(WorldEvent.DASH, b.x + b.w / 2, b.y + b.h / 2, c.getId(), null);</span>
+            }
+<span class="pc bpc" id="L374" title="1 of 2 branches missed.">            if (c.isAlive()) {</span>
+<span class="fc" id="L375">                checkHazards(c);</span>
+            }
+        }
+<span class="fc" id="L378">        interactActors();</span>
+<span class="fc bfc" id="L379" title="All 2 branches covered.">        for (int i = 0; i &lt; entities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L380">            LevelEntity e = entities.get(i);</span>
+<span class="fc bfc" id="L381" title="All 2 branches covered.">            if (!e.isActive()) {</span>
+<span class="fc" id="L382">                continue;</span>
+            }
+<span class="fc" id="L384">            int m = e.getTouchMargin();</span>
+<span class="fc bfc" id="L385" title="All 4 branches covered.">            for (int k = 0; k &lt; actors.size() &amp;&amp; e.isActive(); k++) {</span>
+<span class="fc" id="L386">                Actor c = actors.get(k);</span>
+<span class="fc bfc" id="L387" title="All 4 branches covered.">                if (c.isAlive() &amp;&amp; c.getBody().overlaps(e.x - m, e.y - m, e.w + 2 * m, e.h + 2 * m)) {</span>
+<span class="fc" id="L388">                    e.onTouch(this, c);</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L392" title="All 2 branches covered.">        for (int i = entities.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc bfc" id="L393" title="All 2 branches covered.">            if (!entities.get(i).isActive()) {</span>
+<span class="fc" id="L394">                entities.remove(i);</span>
+            }
+        }
+<span class="fc" id="L397">        flushPending();</span>
+<span class="fc bfc" id="L398" title="All 6 branches covered.">        if (!complete &amp;&amp; !gameOver &amp;&amp; goalW &gt; 0) {</span>
+<span class="pc bpc" id="L399" title="1 of 4 branches missed.">            for (int i = 0; i &lt; actors.size() &amp;&amp; !complete; i++) {</span>
+<span class="fc" id="L400">                Actor p = actors.get(i);</span>
+<span class="pc bpc" id="L401" title="2 of 8 branches missed.">                if (p.isAlive() &amp;&amp; p.getBody().overlaps(goalX, goalY, goalW, goalH)</span>
+<span class="pc bpc" id="L402" title="1 of 2 branches missed.">                        &amp;&amp; (rules == null ? i == 0 : rules.reachesGoal(this, p))) {</span>
+<span class="fc" id="L403">                    complete = true;</span>
+<span class="fc" id="L404">                    winner = p;</span>
+<span class="fc" id="L405">                    emit(WorldEvent.COMPLETE, goalX + goalW / 2, goalY + goalH / 2, p.getId(), null);</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L409" title="All 6 branches covered.">        if (rules != null &amp;&amp; !complete &amp;&amp; !gameOver) {</span>
+<span class="fc" id="L410">            rules.onStep(this);</span>
+        }
+<span class="fc" id="L412">    }</span>
+
+    /// Advances one tick for a single player.
+    ///
+    /// #### Parameters
+    ///
+    /// - `input`: the player's `Input` bits
+    public void step(int input) {
+<span class="fc" id="L420">        step(new int[] {input});</span>
+<span class="fc" id="L421">    }</span>
+
+    private void interactActors() {
+<span class="fc bfc" id="L424" title="All 2 branches covered.">        for (int i = 0; i &lt; actors.size(); i++) {</span>
+<span class="fc" id="L425">            Actor a = actors.get(i);</span>
+<span class="fc bfc" id="L426" title="All 2 branches covered.">            if (!a.isAlive()) {</span>
+<span class="fc" id="L427">                continue;</span>
+            }
+<span class="fc bfc" id="L429" title="All 2 branches covered.">            for (int k = 0; k &lt; actors.size(); k++) {</span>
+<span class="fc" id="L430">                Actor e = actors.get(k);</span>
+<span class="pc bpc" id="L431" title="1 of 8 branches missed.">                if (k == i || !e.isAlive() || !a.isAlive() || e.getTeam() == a.getTeam()) {</span>
+<span class="fc" id="L432">                    continue;</span>
+                }
+<span class="fc" id="L434">                Body ab = a.getBody();</span>
+<span class="fc" id="L435">                Body eb = e.getBody();</span>
+<span class="fc bfc" id="L436" title="All 2 branches covered.">                if (!ab.overlaps(eb.x, eb.y, eb.w, eb.h)) {</span>
+<span class="fc" id="L437">                    continue;</span>
+                }
+<span class="pc bpc" id="L439" title="1 of 4 branches missed.">                boolean fromAbove = ab.vy &gt;= 0 &amp;&amp; ab.getPreviousY() + ab.h &lt;= eb.y + eb.h / 3;</span>
+<span class="pc bpc" id="L440" title="1 of 6 branches missed.">                if (e.isStompable() &amp;&amp; fromAbove &amp;&amp; a.getTeam() == 0) {</span>
+<span class="fc" id="L441">                    ab.vy = -stompBounce;</span>
+<span class="fc" id="L442">                    ab.y = eb.y - ab.h;</span>
+<span class="fc" id="L443">                    JumpAbility j = a.getAbility(JumpAbility.class);</span>
+<span class="pc bpc" id="L444" title="1 of 2 branches missed.">                    if (j != null) {</span>
+<span class="fc" id="L445">                        j.resetJumps(1);</span>
+                    }
+<span class="fc" id="L447">                    emit(WorldEvent.STOMP, eb.x + eb.w / 2, eb.y, a.getId(), e.getId());</span>
+<span class="fc" id="L448">                    damage(e, 1, ab.x + ab.w / 2);</span>
+<span class="pc bpc" id="L449" title="1 of 2 branches missed.">                } else if (e.getContactDamage() &gt; 0) {</span>
+<span class="fc" id="L450">                    damage(a, e.getContactDamage(), eb.x + eb.w / 2);</span>
+                }
+            }
+        }
+<span class="fc" id="L454">    }</span>
+
+    private void checkHazards(Actor c) {
+<span class="fc" id="L457">        Body b = c.getBody();</span>
+<span class="pc bpc" id="L458" title="1 of 2 branches missed.">        boolean fell = b.y &gt; grid.getHeight() + grid.getTileSize() * 2;</span>
+<span class="pc bpc" id="L459" title="1 of 2 branches missed.">        if (fell) {</span>
+<span class="nc bnc" id="L460" title="All 2 branches missed.">            if (c.getHealth() != null) {</span>
+<span class="nc" id="L461">                c.getHealth().hit(c.getHealth().getCurrent());</span>
+            }
+<span class="nc" id="L463">            onDeath(c);</span>
+<span class="nc" id="L464">            return;</span>
+        }
+<span class="fc bfc" id="L466" title="All 2 branches covered.">        if (grid.overlaps(b.x + Fx.of(1), b.y + Fx.of(1), b.w - Fx.of(2), b.h - Fx.of(1), Tile.HAZARD)) {</span>
+<span class="fc" id="L467">            damage(c, 1, b.x + b.w / 2 + c.getFacing());</span>
+        }
+<span class="fc" id="L469">    }</span>
+
+    /// Hurts an actor: removes hit points (respecting invulnerability), knocks it
+    /// away from `fromX`, and kills it at zero. An actor without `HitPoints` dies
+    /// at once.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the actor
+    /// - `amount`: hit points
+    /// - `fromX`: where the hit came from, fixed point x
+    ///
+    /// #### Returns
+    ///
+    /// true if the hit landed
+    public boolean damage(Actor c, int amount, int fromX) {
+<span class="pc bpc" id="L485" title="1 of 2 branches missed.">        if (!c.isAlive()) {</span>
+<span class="nc" id="L486">            return false;</span>
+        }
+<span class="fc" id="L488">        HitPoints h = c.getHealth();</span>
+<span class="fc bfc" id="L489" title="All 2 branches covered.">        if (h == null) {</span>
+<span class="fc" id="L490">            emit(WorldEvent.HURT, c.getBody().x + c.getBody().w / 2, c.getBody().y, c.getId(), null);</span>
+<span class="fc" id="L491">            onDeath(c);</span>
+<span class="fc" id="L492">            return true;</span>
+        }
+<span class="fc bfc" id="L494" title="All 2 branches covered.">        if (!h.hit(amount)) {</span>
+<span class="fc" id="L495">            return false;</span>
+        }
+<span class="fc" id="L497">        Body b = c.getBody();</span>
+<span class="fc" id="L498">        emit(WorldEvent.HURT, b.x + b.w / 2, b.y, c.getId(), null);</span>
+<span class="fc bfc" id="L499" title="All 2 branches covered.">        if (h.getCurrent() &lt;= 0) {</span>
+<span class="fc" id="L500">            onDeath(c);</span>
+<span class="fc" id="L501">            return true;</span>
+        }
+<span class="fc bfc" id="L503" title="All 2 branches covered.">        int away = b.x + b.w / 2 &gt;= fromX ? 1 : -1;</span>
+<span class="fc" id="L504">        b.vx = away * h.knockbackX;</span>
+<span class="fc" id="L505">        b.vy = -h.knockbackY;</span>
+<span class="fc" id="L506">        c.lockControl(h.stunTicks);</span>
+<span class="fc" id="L507">        c.forceState(MovementState.HURT);</span>
+<span class="fc" id="L508">        return true;</span>
+    }
+
+    /// Called when an actor runs out of health or falls out of the level. The
+    /// player loses a life and respawns at the last checkpoint, or the game is
+    /// over; any other actor dies. Override to change the rules.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the actor
+    protected void onDeath(Actor c) {
+<span class="fc" id="L519">        Body b = c.getBody();</span>
+<span class="fc" id="L520">        emit(WorldEvent.DEATH, b.x + b.w / 2, b.y + b.h / 2, c.getId(), c.getKind());</span>
+<span class="pc bpc" id="L521" title="1 of 4 branches missed.">        if (rules != null &amp;&amp; rules.onDeath(this, c)) {</span>
+<span class="fc" id="L522">            return;</span>
+        }
+<span class="fc bfc" id="L524" title="All 2 branches covered.">        if (isPlayer(c)) {</span>
+<span class="fc" id="L525">            deaths++;</span>
+<span class="fc bfc" id="L526" title="All 2 branches covered.">            if (lives &gt; 0) {</span>
+<span class="fc" id="L527">                lives--;</span>
+            }
+<span class="fc bfc" id="L529" title="All 2 branches covered.">            if (lives == 0) {</span>
+<span class="fc" id="L530">                c.kill();</span>
+<span class="fc" id="L531">                gameOver = true;</span>
+<span class="fc" id="L532">                emit(WorldEvent.GAME_OVER, b.x, b.y, c.getId(), null);</span>
+<span class="fc" id="L533">                return;</span>
+            }
+<span class="fc" id="L535">            c.respawn(spawnX, spawnY);</span>
+<span class="fc bfc" id="L536" title="All 2 branches covered.">            if (c.getHealth() != null) {</span>
+<span class="fc" id="L537">                c.getHealth().grantInvulnerability(60);</span>
+            }
+        } else {
+<span class="fc" id="L540">            c.kill();</span>
+<span class="pc bpc" id="L541" title="1 of 2 branches missed.">            if (c.getDefeatChannel() &gt; 0) {</span>
+<span class="nc" id="L542">                setChannel(c.getDefeatChannel(), true);</span>
+            }
+        }
+<span class="fc" id="L545">    }</span>
+
+    /// Records an event for the view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: a `WorldEvent` constant
+    /// - `x`: where, fixed point
+    /// - `y`: where, fixed point
+    /// - `subject`: the id involved, may be null
+    /// - `detail`: extra detail, may be null
+    public void emit(int type, int x, int y, String subject, String detail) {
+<span class="fc" id="L557">        events.add(new WorldEvent(type, x, y, subject, detail));</span>
+<span class="fc" id="L558">    }</span>
+
+    /// The events of the last tick.
+    ///
+    /// #### Returns
+    ///
+    /// the live list, cleared at the start of each step
+    public List&lt;WorldEvent&gt; getEvents() {
+<span class="fc" id="L566">        return events;</span>
+    }
+
+    /// Switches an ability on for an actor, creating it if the actor lacks
+    /// it, as a power-up does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the actor
+    /// - `name`: a stock ability name (see `Abilities`)
+    public void enableAbility(Actor c, String name) {
+<span class="fc" id="L577">        Class&lt;? extends Ability&gt; type = Abilities.typeOf(name);</span>
+<span class="pc bpc" id="L578" title="1 of 2 branches missed.">        if (type == null) {</span>
+<span class="nc" id="L579">            return;</span>
+        }
+<span class="fc" id="L581">        Ability a = c.getAbility(type);</span>
+<span class="pc bpc" id="L582" title="1 of 2 branches missed.">        if (a == null) {</span>
+<span class="fc" id="L583">            a = Abilities.create(name, tileSizeForAbilities);</span>
+<span class="fc" id="L584">            c.addAbility(a);</span>
+        }
+<span class="fc" id="L586">        a.setEnabled(true);</span>
+<span class="fc" id="L587">    }</span>
+
+    /// Whether a switch channel is on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `channel`: 0 to 31
+    ///
+    /// #### Returns
+    ///
+    /// true while on
+    public boolean isChannelOn(int channel) {
+<span class="fc bfc" id="L599" title="All 2 branches covered.">        return (channels &amp; (1 &lt;&lt; (channel &amp; 31))) != 0;</span>
+    }
+
+    /// Turns a switch channel on or off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `channel`: 0 to 31
+    /// - `on`: the new state
+    public void setChannel(int channel, boolean on) {
+<span class="fc" id="L609">        int bit = 1 &lt;&lt; (channel &amp; 31);</span>
+<span class="fc bfc" id="L610" title="All 2 branches covered.">        channels = on ? channels | bit : channels &amp; ~bit;</span>
+<span class="fc" id="L611">    }</span>
+
+    /// Adds to the score.
+    ///
+    /// #### Parameters
+    ///
+    /// - `points`: the points
+    public void addScore(int points) {
+<span class="fc" id="L619">        score += points;</span>
+<span class="fc" id="L620">    }</span>
+
+    /// Adds coins.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the coins
+    public void addCoins(int n) {
+<span class="fc" id="L628">        coins += n;</span>
+<span class="fc" id="L629">    }</span>
+
+    /// Counts a secret found.
+    public void addSecret() {
+<span class="fc" id="L633">        secrets++;</span>
+<span class="fc" id="L634">    }</span>
+
+    /// Adds a life, when lives are limited.
+    public void addLife() {
+<span class="nc bnc" id="L638" title="All 2 branches missed.">        if (lives &gt;= 0) {</span>
+<span class="nc" id="L639">            lives++;</span>
+        }
+<span class="nc" id="L641">    }</span>
+
+    /// Adds a key to the inventory.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the key name
+    public void addKey(String name) {
+<span class="pc bpc" id="L649" title="1 of 2 branches missed.">        keys.add(name == null ? &quot;&quot; : name);</span>
+<span class="fc" id="L650">    }</span>
+
+    /// Uses up a key.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the key name
+    ///
+    /// #### Returns
+    ///
+    /// true if the key was held
+    public boolean useKey(String name) {
+<span class="pc bpc" id="L662" title="1 of 2 branches missed.">        return keys.remove(name == null ? &quot;&quot; : name);</span>
+    }
+
+    /// The keys held.
+    ///
+    /// #### Returns
+    ///
+    /// the live list
+    public List&lt;String&gt; getKeys() {
+<span class="fc" id="L671">        return keys;</span>
+    }
+
+    /// Lives left; negative means unlimited.
+    ///
+    /// #### Returns
+    ///
+    /// the lives
+    public int getLives() {
+<span class="fc" id="L680">        return lives;</span>
+    }
+
+    /// Sets the lives; negative means unlimited.
+    ///
+    /// #### Parameters
+    ///
+    /// - `lives`: the lives
+    public void setLives(int lives) {
+<span class="fc" id="L689">        this.lives = lives;</span>
+<span class="fc" id="L690">    }</span>
+
+    /// The upward speed of a stomp bounce.
+    ///
+    /// #### Parameters
+    ///
+    /// - `speed`: fixed point per tick
+    public void setStompBounce(int speed) {
+<span class="nc" id="L698">        this.stompBounce = speed;</span>
+<span class="nc" id="L699">    }</span>
+
+    /// The score.
+    ///
+    /// #### Returns
+    ///
+    /// the score
+    public int getScore() {
+<span class="fc" id="L707">        return score;</span>
+    }
+
+    /// The coins collected.
+    ///
+    /// #### Returns
+    ///
+    /// the coins
+    public int getCoins() {
+<span class="fc" id="L716">        return coins;</span>
+    }
+
+    /// The secrets found.
+    ///
+    /// #### Returns
+    ///
+    /// the secrets
+    public int getSecrets() {
+<span class="fc" id="L725">        return secrets;</span>
+    }
+
+    /// The collision map.
+    ///
+    /// #### Returns
+    ///
+    /// the grid
+    public TileGrid getGrid() {
+<span class="fc" id="L734">        return grid;</span>
+    }
+
+    /// The moving platforms.
+    ///
+    /// #### Returns
+    ///
+    /// the live list
+    public List&lt;MovingPlatform&gt; getPlatforms() {
+<span class="fc" id="L743">        return platforms;</span>
+    }
+
+    /// The actors, the player first.
+    ///
+    /// #### Returns
+    ///
+    /// the live list
+    public List&lt;Actor&gt; getActors() {
+<span class="fc" id="L752">        return actors;</span>
+    }
+
+    /// The active entities.
+    ///
+    /// #### Returns
+    ///
+    /// the live list
+    public List&lt;LevelEntity&gt; getEntities() {
+<span class="fc" id="L761">        return entities;</span>
+    }
+
+    /// The player, the first actor added.
+    ///
+    /// #### Returns
+    ///
+    /// the player, or null in an empty world
+    public Actor getPlayer() {
+<span class="pc bpc" id="L770" title="1 of 2 branches missed.">        return actors.isEmpty() ? null : actors.get(0);</span>
+    }
+
+    /// The world's random generator. Only the simulation may draw from it.
+    ///
+    /// #### Returns
+    ///
+    /// the generator
+    public Rng getRng() {
+<span class="nc" id="L779">        return rng;</span>
+    }
+
+    /// Ticks stepped so far.
+    ///
+    /// #### Returns
+    ///
+    /// the tick count
+    public int getTick() {
+<span class="fc" id="L788">        return tick;</span>
+    }
+
+    /// Whether the player reached the goal.
+    ///
+    /// #### Returns
+    ///
+    /// true once complete
+    public boolean isComplete() {
+<span class="fc" id="L797">        return complete;</span>
+    }
+
+    /// Whether the player ran out of lives.
+    ///
+    /// #### Returns
+    ///
+    /// true once the game is over
+    public boolean isGameOver() {
+<span class="fc" id="L806">        return gameOver;</span>
+    }
+
+    /// How many times the player died.
+    ///
+    /// #### Returns
+    ///
+    /// the death count
+    public int getDeaths() {
+<span class="fc" id="L815">        return deaths;</span>
+    }
+
+    /// Spawn x, fixed point.
+    ///
+    /// #### Returns
+    ///
+    /// the spawn's left edge
+    public int getSpawnX() {
+<span class="fc" id="L824">        return spawnX;</span>
+    }
+
+    /// Spawn y, fixed point.
+    ///
+    /// #### Returns
+    ///
+    /// the spawn's top edge
+    public int getSpawnY() {
+<span class="nc" id="L833">        return spawnY;</span>
+    }
+
+    /// The goal rectangle as `{x, y, w, h}`, fixed point.
+    ///
+    /// #### Returns
+    ///
+    /// a new array
+    public int[] getGoal() {
+<span class="fc" id="L842">        return new int[] {goalX, goalY, goalW, goalH};</span>
+    }
+
+    /// A 64-bit digest of the whole simulation state. Two worlds that stepped the
+    /// same level with the same inputs have the same hash; a replay compares it.
+    ///
+    /// #### Returns
+    ///
+    /// the hash
+    public long hash() {
+<span class="fc" id="L852">        long h = 0xcbf29ce484222325L;</span>
+<span class="fc" id="L853">        h = Ability.mix(h, tick);</span>
+<span class="fc" id="L854">        h = Ability.mix(h, rng.state());</span>
+<span class="fc bfc" id="L855" title="All 2 branches covered.">        h = Ability.mix(h, complete ? 1 : 0);</span>
+<span class="fc" id="L856">        h = Ability.mix(h, deaths);</span>
+<span class="fc" id="L857">        h = Ability.mix(h, score);</span>
+<span class="fc" id="L858">        h = Ability.mix(h, coins);</span>
+<span class="fc" id="L859">        h = Ability.mix(h, lives);</span>
+<span class="fc" id="L860">        h = Ability.mix(h, channels);</span>
+<span class="fc" id="L861">        h = Ability.mix(h, keys.size());</span>
+<span class="pc bpc" id="L862" title="1 of 2 branches missed.">        for (int i = 0; i &lt; keys.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per hash</span>
+<span class="nc" id="L863">            h = Ability.mix(h, keys.get(i).hashCode());</span>
+        }
+<span class="fc" id="L865">        h = Ability.mix(h, secrets);</span>
+<span class="pc bpc" id="L866" title="1 of 2 branches missed.">        h = Ability.mix(h, gameOver ? 1 : 0);</span>
+<span class="fc bfc" id="L867" title="All 2 branches covered.">        h = Ability.mix(h, winner == null ? -1 : actors.indexOf(winner));</span>
+<span class="fc" id="L868">        h = Ability.mix(h, grid.editsHash());</span>
+<span class="fc bfc" id="L869" title="All 2 branches covered.">        if (countersUsed) {</span>
+<span class="fc bfc" id="L870" title="All 2 branches covered.">            for (int i = 0; i &lt; COUNTERS; i++) {</span>
+<span class="fc" id="L871">                h = Ability.mix(h, counters[i]);</span>
+            }
+        }
+<span class="fc bfc" id="L874" title="All 2 branches covered.">        for (int i = 0; i &lt; platforms.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L875">            MovingPlatform p = platforms.get(i);</span>
+<span class="fc" id="L876">            h = Ability.mix(h, p.getX());</span>
+<span class="fc" id="L877">            h = Ability.mix(h, p.getY());</span>
+        }
+<span class="fc bfc" id="L879" title="All 2 branches covered.">        for (int i = 0; i &lt; actors.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L880">            h = actors.get(i).hash(h);</span>
+        }
+<span class="fc bfc" id="L882" title="All 2 branches covered.">        for (int i = 0; i &lt; entities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L883">            h = entities.get(i).hashState(h);</span>
+        }
+<span class="fc" id="L885">        return h;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

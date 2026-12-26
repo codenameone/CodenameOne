@@ -1,0 +1,321 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Raster.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">Raster.java</span></div><h1>Raster.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+/// A rectangle of non-premultiplied `0xAARRGGBB` pixels with a position.
+///
+/// The renderer paints every layer into a `Raster` and composites them with `Compositor`, so
+/// a document looks the same on every port and in tests that have no display.
+public final class Raster {
+    private final int x;
+    private final int y;
+    private final int width;
+    private final int height;
+    private final int[] pixels;
+
+    /// The largest number of pixels a raster may hold: 64 megapixels.
+    public static final int MAX_PIXELS = 64 * 1024 * 1024;
+
+    /// Creates a transparent raster.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left edge in device pixels
+    /// - `y`: top edge in device pixels
+    /// - `width`: width, at least 0
+    /// - `height`: height, at least 0
+    public Raster(int x, int y, int width, int height) {
+<span class="fc" id="L48">        this(x, y, width, height, null);</span>
+<span class="fc" id="L49">    }</span>
+
+    /// Wraps existing pixels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left edge
+    /// - `y`: top edge
+    /// - `width`: width
+    /// - `height`: height
+    /// - `pixels`: `width * height` pixels, row major; null for transparent
+<span class="fc" id="L60">    public Raster(int x, int y, int width, int height, int[] pixels) {</span>
+<span class="pc bpc" id="L61" title="3 of 6 branches missed.">        if (width &lt; 0 || height &lt; 0 || (long) width * height &gt; MAX_PIXELS) {</span>
+<span class="nc" id="L62">            throw new IllegalArgumentException(&quot;Raster too large: &quot; + width + &quot;x&quot; + height);</span>
+        }
+<span class="fc" id="L64">        this.x = x;</span>
+<span class="fc" id="L65">        this.y = y;</span>
+<span class="fc" id="L66">        this.width = width;</span>
+<span class="fc" id="L67">        this.height = height;</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        if (pixels == null) {</span>
+<span class="fc" id="L69">            this.pixels = new int[width * height];</span>
+        } else {
+<span class="pc bpc" id="L71" title="1 of 2 branches missed.">            if (pixels.length &lt; width * height) {</span>
+<span class="nc" id="L72">                throw new IllegalArgumentException(&quot;pixel array too short&quot;);</span>
+            }
+<span class="fc" id="L74">            this.pixels = pixels;</span>
+        }
+<span class="fc" id="L76">    }</span>
+
+    /// Left edge.
+    public int getX() {
+<span class="fc" id="L80">        return x;</span>
+    }
+
+    /// Top edge.
+    public int getY() {
+<span class="fc" id="L85">        return y;</span>
+    }
+
+    /// Width in pixels.
+    public int getWidth() {
+<span class="fc" id="L90">        return width;</span>
+    }
+
+    /// Height in pixels.
+    public int getHeight() {
+<span class="fc" id="L95">        return height;</span>
+    }
+
+    /// The pixel array, row major. Changes write through.
+    public int[] getPixels() {
+<span class="fc" id="L100">        return pixels;</span>
+    }
+
+    /// The pixel at absolute coordinates, transparent outside.
+    ///
+    /// #### Parameters
+    ///
+    /// - `px`: absolute x
+    /// - `py`: absolute y
+    public int get(int px, int py) {
+<span class="fc" id="L110">        int lx = px - x;</span>
+<span class="fc" id="L111">        int ly = py - y;</span>
+<span class="fc bfc" id="L112" title="All 8 branches covered.">        if (lx &lt; 0 || ly &lt; 0 || lx &gt;= width || ly &gt;= height) {</span>
+<span class="fc" id="L113">            return 0;</span>
+        }
+<span class="fc" id="L115">        return pixels[ly * width + lx];</span>
+    }
+
+    /// A deep copy.
+    public Raster copy() {
+<span class="fc" id="L120">        int[] p = new int[pixels.length];</span>
+<span class="fc" id="L121">        System.arraycopy(pixels, 0, p, 0, pixels.length);</span>
+<span class="fc" id="L122">        return new Raster(x, y, width, height, p);</span>
+    }
+
+    /// True when every pixel is fully transparent.
+    public boolean isEmpty() {
+<span class="nc bnc" id="L127" title="All 2 branches missed.">        for (int i = 0; i &lt; pixels.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">            if ((pixels[i] &gt;&gt;&gt; 24) != 0) {</span>
+<span class="nc" id="L129">                return false;</span>
+            }
+        }
+<span class="nc" id="L132">        return true;</span>
+    }
+
+    /// Returns a raster covering `[nx, ny, nw, nh]` with this one's pixels copied in.
+    ///
+    /// #### Parameters
+    ///
+    /// - `nx`: new left edge
+    /// - `ny`: new top edge
+    /// - `nw`: new width
+    /// - `nh`: new height
+    public Raster resize(int nx, int ny, int nw, int nh) {
+<span class="fc" id="L144">        Raster r = new Raster(nx, ny, nw, nh);</span>
+<span class="fc" id="L145">        r.drawRaw(this);</span>
+<span class="fc" id="L146">        return r;</span>
+    }
+
+    /// Copies `src` into this raster where they overlap, replacing pixels.
+    void drawRaw(Raster src) {
+<span class="fc" id="L151">        int x0 = Math.max(x, src.x);</span>
+<span class="fc" id="L152">        int y0 = Math.max(y, src.y);</span>
+<span class="fc" id="L153">        int x1 = Math.min(x + width, src.x + src.width);</span>
+<span class="fc" id="L154">        int y1 = Math.min(y + height, src.y + src.height);</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">        for (int yy = y0; yy &lt; y1; yy++) {</span>
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">            if (x1 &gt; x0) {</span>
+<span class="fc" id="L157">                System.arraycopy(src.pixels, (yy - src.y) * src.width + (x0 - src.x),</span>
+                        pixels, (yy - y) * width + (x0 - x), x1 - x0);
+            }
+        }
+<span class="fc" id="L161">    }</span>
+
+    /// Composites `src` onto this raster where they overlap.
+    ///
+    /// #### Parameters
+    ///
+    /// - `src`: the layer
+    /// - `mode`: how colors combine
+    /// - `opacity`: the layer's opacity, 0 to 1
+    public void composite(Raster src, BlendMode mode, float opacity) {
+<span class="fc" id="L171">        int x0 = Math.max(x, src.x);</span>
+<span class="fc" id="L172">        int y0 = Math.max(y, src.y);</span>
+<span class="fc" id="L173">        int x1 = Math.min(x + width, src.x + src.width);</span>
+<span class="fc" id="L174">        int y1 = Math.min(y + height, src.y + src.height);</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">        boolean normal = mode == BlendMode.NORMAL;</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">        double[] scratch = normal ? null : new double[Compositor.SCRATCH];</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">        for (int yy = y0; yy &lt; y1; yy++) {</span>
+<span class="fc" id="L178">            int si = (yy - src.y) * src.width + (x0 - src.x);</span>
+<span class="fc" id="L179">            int di = (yy - y) * width + (x0 - x);</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">            for (int xx = x0; xx &lt; x1; xx++) {</span>
+<span class="fc" id="L181">                int s = src.pixels[si++];</span>
+<span class="fc bfc" id="L182" title="All 2 branches covered.">                if ((s &gt;&gt;&gt; 24) != 0) {</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">                    pixels[di] = normal ? over(s, pixels[di], opacity)</span>
+<span class="fc" id="L184">                            : Compositor.blendPixel(s, pixels[di], mode, opacity, scratch, xx * 73856093 ^ yy * 19349663);</span>
+                }
+<span class="fc" id="L186">                di++;</span>
+            }
+        }
+<span class="fc" id="L189">    }</span>
+
+    /// Fast source-over for the normal mode.
+    static int over(int s, int d, float opacity) {
+<span class="fc" id="L193">        int sa = (int) ((s &gt;&gt;&gt; 24) * opacity + 0.5f);</span>
+<span class="pc bpc" id="L194" title="1 of 2 branches missed.">        if (sa &lt;= 0) {</span>
+<span class="nc" id="L195">            return d;</span>
+        }
+<span class="fc" id="L197">        int da = d &gt;&gt;&gt; 24;</span>
+<span class="fc bfc" id="L198" title="All 4 branches covered.">        if (sa &gt;= 255 || da == 0) {</span>
+<span class="fc" id="L199">            return (sa &lt;&lt; 24) | (s &amp; 0xffffff);</span>
+        }
+<span class="fc" id="L201">        int oa = sa * 255 + da * (255 - sa);</span>
+<span class="fc" id="L202">        int r = (((s &gt;&gt; 16) &amp; 0xff) * sa * 255 + ((d &gt;&gt; 16) &amp; 0xff) * da * (255 - sa)) / oa;</span>
+<span class="fc" id="L203">        int g = (((s &gt;&gt; 8) &amp; 0xff) * sa * 255 + ((d &gt;&gt; 8) &amp; 0xff) * da * (255 - sa)) / oa;</span>
+<span class="fc" id="L204">        int b = ((s &amp; 0xff) * sa * 255 + (d &amp; 0xff) * da * (255 - sa)) / oa;</span>
+<span class="fc" id="L205">        return (((oa + 127) / 255) &lt;&lt; 24) | (r &lt;&lt; 16) | (g &lt;&lt; 8) | b;</span>
+    }
+
+    /// Multiplies each pixel's alpha by a coverage mask of the same geometry (0..255).
+    ///
+    /// #### Parameters
+    ///
+    /// - `mask`: one byte of coverage per pixel
+    public void applyMask(byte[] mask) {
+<span class="fc bfc" id="L214" title="All 2 branches covered.">        for (int i = 0; i &lt; pixels.length; i++) {</span>
+<span class="fc" id="L215">            int m = mask[i] &amp; 0xff;</span>
+<span class="fc bfc" id="L216" title="All 2 branches covered.">            if (m != 255) {</span>
+<span class="fc" id="L217">                int p = pixels[i];</span>
+<span class="fc" id="L218">                int a = ((p &gt;&gt;&gt; 24) * m + 127) / 255;</span>
+<span class="fc" id="L219">                pixels[i] = (a &lt;&lt; 24) | (p &amp; 0xffffff);</span>
+            }
+        }
+<span class="fc" id="L222">    }</span>
+
+    /// Returns this raster drawn through a transform, sampled bilinearly, clipped to the
+    /// device rectangle `clip` (x, y, w, h) when it is not null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: maps this raster's absolute coordinates to device coordinates
+    /// - `clip`: limits the result; may be null
+    public Raster transform(Matrix m, int[] clip) {
+<span class="pc bpc" id="L232" title="1 of 4 branches missed.">        if (m.isIdentity() &amp;&amp; clip == null) {</span>
+<span class="nc" id="L233">            return this;</span>
+        }
+<span class="fc" id="L235">        double[] xs = {x, x + width, x, x + width};</span>
+<span class="fc" id="L236">        double[] ys = {y, y, y + height, y + height};</span>
+<span class="fc" id="L237">        double minX = Double.MAX_VALUE;</span>
+<span class="fc" id="L238">        double minY = Double.MAX_VALUE;</span>
+<span class="fc" id="L239">        double maxX = -Double.MAX_VALUE;</span>
+<span class="fc" id="L240">        double maxY = -Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L241" title="All 2 branches covered.">        for (int i = 0; i &lt; 4; i++) {</span>
+<span class="fc" id="L242">            double tx = m.mapX(xs[i], ys[i]);</span>
+<span class="fc" id="L243">            double ty = m.mapY(xs[i], ys[i]);</span>
+<span class="fc" id="L244">            minX = Math.min(minX, tx);</span>
+<span class="fc" id="L245">            minY = Math.min(minY, ty);</span>
+<span class="fc" id="L246">            maxX = Math.max(maxX, tx);</span>
+<span class="fc" id="L247">            maxY = Math.max(maxY, ty);</span>
+        }
+<span class="fc" id="L249">        int nx = (int) Math.floor(minX);</span>
+<span class="fc" id="L250">        int ny = (int) Math.floor(minY);</span>
+<span class="fc" id="L251">        int nx1 = (int) Math.ceil(maxX);</span>
+<span class="fc" id="L252">        int ny1 = (int) Math.ceil(maxY);</span>
+<span class="pc bpc" id="L253" title="1 of 2 branches missed.">        if (clip != null) {</span>
+<span class="fc" id="L254">            nx = Math.max(nx, clip[0]);</span>
+<span class="fc" id="L255">            ny = Math.max(ny, clip[1]);</span>
+<span class="fc" id="L256">            nx1 = Math.min(nx1, clip[0] + clip[2]);</span>
+<span class="fc" id="L257">            ny1 = Math.min(ny1, clip[1] + clip[3]);</span>
+        }
+<span class="pc bpc" id="L259" title="2 of 4 branches missed.">        if (nx1 &lt;= nx || ny1 &lt;= ny) {</span>
+<span class="nc" id="L260">            return new Raster(nx, ny, 0, 0);</span>
+        }
+<span class="fc" id="L262">        Raster out = new Raster(nx, ny, nx1 - nx, ny1 - ny);</span>
+<span class="fc" id="L263">        Matrix inv = m.invert();</span>
+<span class="pc bpc" id="L264" title="1 of 2 branches missed.">        if (inv == null) {</span>
+<span class="nc" id="L265">            return out;</span>
+        }
+<span class="fc" id="L267">        int[] op = out.pixels;</span>
+<span class="fc" id="L268">        int i = 0;</span>
+<span class="fc bfc" id="L269" title="All 2 branches covered.">        for (int yy = ny; yy &lt; ny1; yy++) {</span>
+<span class="fc bfc" id="L270" title="All 2 branches covered.">            for (int xx = nx; xx &lt; nx1; xx++) {</span>
+<span class="fc" id="L271">                double sx = inv.mapX(xx + 0.5, yy + 0.5) - 0.5;</span>
+<span class="fc" id="L272">                double sy = inv.mapY(xx + 0.5, yy + 0.5) - 0.5;</span>
+<span class="fc" id="L273">                op[i++] = sample(sx, sy);</span>
+            }
+        }
+<span class="fc" id="L276">        return out;</span>
+    }
+
+    /// Bilinear sample at absolute pixel-center coordinates.
+    int sample(double sx, double sy) {
+<span class="fc" id="L281">        int x0 = (int) Math.floor(sx);</span>
+<span class="fc" id="L282">        int y0 = (int) Math.floor(sy);</span>
+<span class="fc" id="L283">        double fx = sx - x0;</span>
+<span class="fc" id="L284">        double fy = sy - y0;</span>
+<span class="fc" id="L285">        int p00 = get(x0, y0);</span>
+<span class="fc" id="L286">        int p10 = get(x0 + 1, y0);</span>
+<span class="fc" id="L287">        int p01 = get(x0, y0 + 1);</span>
+<span class="fc" id="L288">        int p11 = get(x0 + 1, y0 + 1);</span>
+<span class="fc bfc" id="L289" title="All 6 branches covered.">        if (p00 == p10 &amp;&amp; p00 == p01 &amp;&amp; p00 == p11) {</span>
+<span class="fc" id="L290">            return p00;</span>
+        }
+<span class="fc" id="L292">        double w00 = (1 - fx) * (1 - fy);</span>
+<span class="fc" id="L293">        double w10 = fx * (1 - fy);</span>
+<span class="fc" id="L294">        double w01 = (1 - fx) * fy;</span>
+<span class="fc" id="L295">        double w11 = fx * fy;</span>
+<span class="fc" id="L296">        double a00 = (p00 &gt;&gt;&gt; 24) * w00;</span>
+<span class="fc" id="L297">        double a10 = (p10 &gt;&gt;&gt; 24) * w10;</span>
+<span class="fc" id="L298">        double a01 = (p01 &gt;&gt;&gt; 24) * w01;</span>
+<span class="fc" id="L299">        double a11 = (p11 &gt;&gt;&gt; 24) * w11;</span>
+<span class="fc" id="L300">        double a = a00 + a10 + a01 + a11;</span>
+<span class="fc bfc" id="L301" title="All 2 branches covered.">        if (a &lt;= 0.001) {</span>
+<span class="fc" id="L302">            return 0;</span>
+        }
+<span class="fc" id="L304">        int out = clamp(a) &lt;&lt; 24;</span>
+<span class="fc bfc" id="L305" title="All 2 branches covered.">        for (int sh = 16; sh &gt;= 0; sh -= 8) {</span>
+<span class="fc" id="L306">            double v = ((p00 &gt;&gt; sh) &amp; 0xff) * a00 + ((p10 &gt;&gt; sh) &amp; 0xff) * a10</span>
+                    + ((p01 &gt;&gt; sh) &amp; 0xff) * a01 + ((p11 &gt;&gt; sh) &amp; 0xff) * a11;
+<span class="fc" id="L308">            out |= clamp(v / a) &lt;&lt; sh;</span>
+        }
+<span class="fc" id="L310">        return out;</span>
+    }
+
+    static int clamp(double v) {
+<span class="fc" id="L314">        int i = (int) (v + 0.5);</span>
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">        if (i &lt; 0) {</span>
+<span class="nc" id="L316">            return 0;</span>
+        }
+<span class="pc bpc" id="L318" title="1 of 2 branches missed.">        return i &gt; 255 ? 255 : i;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

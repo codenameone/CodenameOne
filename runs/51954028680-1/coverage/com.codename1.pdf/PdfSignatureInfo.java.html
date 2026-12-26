@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PdfSignatureInfo.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pdf</a> &gt; <span class="el_source">PdfSignatureInfo.java</span></div><h1>PdfSignatureInfo.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pdf;
+
+import com.codename1.impl.pdf.PdfCms;
+import com.codename1.security.Hash;
+import java.util.ArrayList;
+import java.util.List;
+
+/// One digital signature found in a PDF, as [#find(byte[])] reads it.
+///
+/// This class checks everything that needs no public-key cryptography:
+/// that the signed byte ranges hash to the digest the signature commits
+/// to ([#isDigestValid()]), that the certificate is the one the signature
+/// names ([#isCertificateBound()]) and that nothing was appended after
+/// signing ([#coversWholeDocument()]). The signature itself is verified by
+/// `PdfSigner.verify` on a device, or by the JDK on a
+/// server over [#getSignedAttributes()] and [#getSignatureValue()].
+///
+/// Trust is out of scope: a self-signed certificate verifies as well as a
+/// CA-issued one. Compare [#getSignerCertificate()] with the certificate
+/// you expect, or validate its chain, before believing who signed.
+@com.codename1.impl.SharedWithBackend
+public final class PdfSignatureInfo {
+    private final long[] byteRange;
+    private final boolean wholeDocument;
+    private final boolean digestValid;
+    private final boolean certificateBound;
+    private final byte[] signedAttributes;
+    private final byte[] signatureValue;
+    private final byte[] certificate;
+    private final String algorithm;
+
+<span class="fc" id="L54">    private PdfSignatureInfo(long[] byteRange, boolean wholeDocument, boolean digestValid, byte[][] parts) {</span>
+<span class="fc" id="L55">        this.byteRange = byteRange;</span>
+<span class="fc" id="L56">        this.wholeDocument = wholeDocument;</span>
+<span class="fc" id="L57">        this.digestValid = digestValid;</span>
+<span class="fc" id="L58">        this.signedAttributes = parts[0];</span>
+<span class="fc" id="L59">        this.signatureValue = parts[1];</span>
+<span class="fc" id="L60">        this.certificate = parts[2];</span>
+<span class="fc" id="L61">        byte[] certHash = parts[4];</span>
+<span class="pc bpc" id="L62" title="2 of 4 branches missed.">        this.certificateBound = certHash.length &gt; 0 &amp;&amp; equal(certHash, Hash.sha256(parts[2]));</span>
+<span class="fc" id="L63">        this.algorithm = ascii(parts[5]);</span>
+<span class="fc" id="L64">    }</span>
+
+    /// Every `adbe.pkcs7.detached` (or `ETSI.CAdES.detached`) signature in
+    /// `pdf`, in file order. A signature dictionary whose contents cannot
+    /// be read as a SHA-256 CMS signature is skipped.
+    public static List&lt;PdfSignatureInfo&gt; find(byte[] pdf) {
+<span class="fc" id="L70">        List&lt;PdfSignatureInfo&gt; out = new ArrayList&lt;PdfSignatureInfo&gt;();</span>
+<span class="fc" id="L71">        byte[] key = {'/', 'B', 'y', 't', 'e', 'R', 'a', 'n', 'g', 'e'};</span>
+<span class="fc" id="L72">        int from = 0;</span>
+        while (true) {
+<span class="fc" id="L74">            int at = indexOf(pdf, key, from);</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">            if (at &lt; 0) {</span>
+<span class="fc" id="L76">                return out;</span>
+            }
+<span class="fc" id="L78">            from = at + key.length;</span>
+<span class="fc" id="L79">            long[] br = parseByteRange(pdf, from);</span>
+<span class="pc bpc" id="L80" title="1 of 2 branches missed.">            if (br == null) {</span>
+<span class="nc" id="L81">                continue;</span>
+            }
+<span class="fc" id="L83">            PdfSignatureInfo info = read(pdf, br);</span>
+<span class="pc bpc" id="L84" title="1 of 2 branches missed.">            if (info != null) {</span>
+<span class="fc" id="L85">                out.add(info);</span>
+            }
+<span class="fc" id="L87">        }</span>
+    }
+
+    private static PdfSignatureInfo read(byte[] pdf, long[] br) {
+<span class="fc" id="L91">        long len = pdf.length;</span>
+<span class="pc bpc" id="L92" title="5 of 10 branches missed.">        if (br[0] != 0 || br[1] &lt;= 0 || br[2] &lt;= br[1] || br[3] &lt; 0 || br[2] + br[3] &gt; len) {</span>
+<span class="nc" id="L93">            return null;</span>
+        }
+<span class="fc" id="L95">        int gapStart = (int) br[1];</span>
+<span class="fc" id="L96">        int gapEnd = (int) br[2];</span>
+<span class="pc bpc" id="L97" title="2 of 4 branches missed.">        if (pdf[gapStart] != '&lt;' || pdf[gapEnd - 1] != '&gt;') {</span>
+<span class="nc" id="L98">            return null;</span>
+        }
+<span class="fc" id="L100">        byte[] cms = unhex(pdf, gapStart + 1, gapEnd - 1);</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">        if (cms == null) {</span>
+<span class="nc" id="L102">            return null;</span>
+        }
+<span class="fc" id="L104">        byte[][] parts = PdfCms.parse(cms);</span>
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">        if (parts == null) {</span>
+<span class="nc" id="L106">            return null;</span>
+        }
+<span class="fc" id="L108">        Hash h = Hash.create(Hash.SHA256);</span>
+<span class="fc" id="L109">        h.update(pdf, 0, gapStart);</span>
+<span class="fc" id="L110">        h.update(pdf, gapEnd, (int) br[3]);</span>
+<span class="fc" id="L111">        boolean digestValid = equal(h.digest(), parts[3]);</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">        return new PdfSignatureInfo(br, br[2] + br[3] == len, digestValid, parts);</span>
+    }
+
+    /// The four `/ByteRange` numbers: offset and length of the bytes signed
+    /// before the signature, then after it.
+    public long[] getByteRange() {
+<span class="fc" id="L118">        return byteRange.clone();</span>
+    }
+
+    /// True when the signed ranges reach the end of the file, so nothing
+    /// was added after signing. An incremental update after the signature
+    /// (a later annotation, a second signature) makes this false while the
+    /// signature itself stays valid for the bytes it covers.
+    public boolean coversWholeDocument() {
+<span class="fc" id="L126">        return wholeDocument;</span>
+    }
+
+    /// True when the signed bytes hash to the digest the signature commits
+    /// to. False means the document was changed after it was signed.
+    public boolean isDigestValid() {
+<span class="fc" id="L132">        return digestValid;</span>
+    }
+
+    /// True when the signature's `signingCertificateV2` attribute names the
+    /// embedded signer certificate, so the certificate cannot have been
+    /// swapped for another with the same key.
+    public boolean isCertificateBound() {
+<span class="fc" id="L139">        return certificateBound;</span>
+    }
+
+    /// The DER signed attributes, the exact bytes the signature is over.
+    public byte[] getSignedAttributes() {
+<span class="fc" id="L144">        return signedAttributes.clone();</span>
+    }
+
+    /// The raw signature value (DER for ECDSA).
+    public byte[] getSignatureValue() {
+<span class="fc" id="L149">        return signatureValue.clone();</span>
+    }
+
+    /// The signer's DER X.509 certificate.
+    public byte[] getSignerCertificate() {
+<span class="fc" id="L154">        return certificate.clone();</span>
+    }
+
+    /// The certificate's DER `SubjectPublicKeyInfo`, the key to verify with.
+    public byte[] getSignerPublicKey() {
+<span class="fc" id="L159">        return PdfCms.subjectPublicKeyInfo(certificate);</span>
+    }
+
+    /// The common name of the signer's certificate, or null.
+    public String getSignerName() {
+<span class="fc" id="L164">        return PdfCms.subjectCommonName(certificate);</span>
+    }
+
+    /// `SHA256withRSA` or `SHA256withECDSA`.
+    public String getSignatureAlgorithm() {
+<span class="fc" id="L169">        return algorithm;</span>
+    }
+
+    private static long[] parseByteRange(byte[] pdf, int p) {
+<span class="pc bpc" id="L173" title="1 of 4 branches missed.">        while (p &lt; pdf.length &amp;&amp; isSpace(pdf[p])) {</span>
+<span class="fc" id="L174">            p++;</span>
+        }
+<span class="pc bpc" id="L176" title="2 of 4 branches missed.">        if (p &gt;= pdf.length || pdf[p] != '[') {</span>
+<span class="nc" id="L177">            return null;</span>
+        }
+<span class="fc" id="L179">        p++;</span>
+<span class="fc" id="L180">        long[] out = new long[4];</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">        for (int i = 0; i &lt; 4; i++) {</span>
+<span class="pc bpc" id="L182" title="1 of 4 branches missed.">            while (p &lt; pdf.length &amp;&amp; isSpace(pdf[p])) {</span>
+<span class="fc" id="L183">                p++;</span>
+            }
+<span class="fc" id="L185">            int start = p;</span>
+<span class="fc" id="L186">            long v = 0;</span>
+<span class="pc bpc" id="L187" title="3 of 8 branches missed.">            while (p &lt; pdf.length &amp;&amp; pdf[p] &gt;= '0' &amp;&amp; pdf[p] &lt;= '9' &amp;&amp; p - start &lt; 15) {</span>
+<span class="fc" id="L188">                v = v * 10 + (pdf[p] - '0');</span>
+<span class="fc" id="L189">                p++;</span>
+            }
+<span class="pc bpc" id="L191" title="1 of 2 branches missed.">            if (p == start) {</span>
+<span class="nc" id="L192">                return null;</span>
+            }
+<span class="fc" id="L194">            out[i] = v;</span>
+        }
+<span class="fc" id="L196">        return out;</span>
+    }
+
+    private static boolean isSpace(byte b) {
+<span class="pc bpc" id="L200" title="5 of 12 branches missed.">        return b == ' ' || b == '\n' || b == '\r' || b == '\t' || b == '\f' || b == 0;</span>
+    }
+
+    private static int indexOf(byte[] data, byte[] key, int from) {
+<span class="fc bfc" id="L204" title="All 2 branches covered.">        for (int i = from; i &lt;= data.length - key.length; i++) {</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">            if (matchesAt(data, key, i)) {</span>
+<span class="fc" id="L206">                return i;</span>
+            }
+        }
+<span class="fc" id="L209">        return -1;</span>
+    }
+
+    private static boolean matchesAt(byte[] data, byte[] key, int at) {
+<span class="fc bfc" id="L213" title="All 2 branches covered.">        for (int j = 0; j &lt; key.length; j++) {</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">            if (data[at + j] != key[j]) {</span>
+<span class="fc" id="L215">                return false;</span>
+            }
+        }
+<span class="fc" id="L218">        return true;</span>
+    }
+
+    /// Hex digits between `start` and `end`, whitespace ignored. Trailing
+    /// zero padding past the DER element is harmless: the parser reads one
+    /// element and stops.
+    private static byte[] unhex(byte[] pdf, int start, int end) {
+<span class="fc" id="L225">        byte[] out = new byte[(end - start) / 2 + 1];</span>
+<span class="fc" id="L226">        int n = 0;</span>
+<span class="fc" id="L227">        int hi = -1;</span>
+<span class="fc bfc" id="L228" title="All 2 branches covered.">        for (int i = start; i &lt; end; i++) {</span>
+<span class="fc" id="L229">            int c = pdf[i];</span>
+            int v;
+<span class="pc bpc" id="L231" title="1 of 4 branches missed.">            if (c &gt;= '0' &amp;&amp; c &lt;= '9') {</span>
+<span class="fc" id="L232">                v = c - '0';</span>
+<span class="pc bpc" id="L233" title="3 of 4 branches missed.">            } else if (c &gt;= 'a' &amp;&amp; c &lt;= 'f') {</span>
+<span class="nc" id="L234">                v = c - 'a' + 10;</span>
+<span class="pc bpc" id="L235" title="2 of 4 branches missed.">            } else if (c &gt;= 'A' &amp;&amp; c &lt;= 'F') {</span>
+<span class="fc" id="L236">                v = c - 'A' + 10;</span>
+<span class="nc bnc" id="L237" title="All 2 branches missed.">            } else if (isSpace((byte) c)) {</span>
+<span class="nc" id="L238">                continue;</span>
+            } else {
+<span class="nc" id="L240">                return null;</span>
+            }
+<span class="fc bfc" id="L242" title="All 2 branches covered.">            if (hi &lt; 0) {</span>
+<span class="fc" id="L243">                hi = v;</span>
+            } else {
+<span class="fc" id="L245">                out[n++] = (byte) ((hi &lt;&lt; 4) | v);</span>
+<span class="fc" id="L246">                hi = -1;</span>
+            }
+        }
+<span class="fc" id="L249">        byte[] r = new byte[n];</span>
+<span class="fc" id="L250">        System.arraycopy(out, 0, r, 0, n);</span>
+<span class="fc" id="L251">        return r;</span>
+    }
+
+    private static boolean equal(byte[] a, byte[] b) {
+<span class="pc bpc" id="L255" title="1 of 2 branches missed.">        if (a.length != b.length) {</span>
+<span class="nc" id="L256">            return false;</span>
+        }
+<span class="fc" id="L258">        int diff = 0;</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">        for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="fc" id="L260">            diff |= a[i] ^ b[i];</span>
+        }
+<span class="fc bfc" id="L262" title="All 2 branches covered.">        return diff == 0;</span>
+    }
+
+    private static String ascii(byte[] b) {
+<span class="fc" id="L266">        StringBuilder sb = new StringBuilder(b.length);</span>
+<span class="fc bfc" id="L267" title="All 2 branches covered.">        for (byte c : b) {</span>
+<span class="fc" id="L268">            sb.append((char) (c &amp; 0x7f));</span>
+        }
+<span class="fc" id="L270">        return sb.toString();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

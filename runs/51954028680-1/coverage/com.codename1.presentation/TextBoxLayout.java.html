@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TextBoxLayout.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">TextBoxLayout.java</span></div><h1>TextBoxLayout.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.wordprocessing.DocumentLayout;
+import com.codename1.wordprocessing.LayoutItem;
+import com.codename1.wordprocessing.LayoutPage;
+import com.codename1.wordprocessing.Measurer;
+
+/// The text of a shape laid out in its box: the word processing layout, where its first line
+/// starts, and how much it was shrunk to fit.
+///
+/// `SlideRenderer` paints from this, and a `SlideView` editing the text in place uses it to
+/// put its editor exactly over the painted words.
+public final class TextBoxLayout {
+    /// The layout, in points, of a page as wide as the box less nothing (the insets are the
+    /// page margins); multiply by `shrink` to get box points.
+    public final DocumentLayout layout;
+
+    /// Where the layout's top is in the box, in box points: the anchor's offset.
+    public final float offsetY;
+
+    /// The factor the text is drawn at, 1 unless the frame shrinks text to fit.
+    public final float shrink;
+
+    /// The height the text uses in box points, insets included.
+    public final float usedHeight;
+
+<span class="fc" id="L49">    private TextBoxLayout(DocumentLayout layout, float offsetY, float shrink, float usedHeight) {</span>
+<span class="fc" id="L50">        this.layout = layout;</span>
+<span class="fc" id="L51">        this.offsetY = offsetY;</span>
+<span class="fc" id="L52">        this.shrink = shrink;</span>
+<span class="fc" id="L53">        this.usedHeight = usedHeight;</span>
+<span class="fc" id="L54">    }</span>
+
+    /// Lays a frame out in a box.
+    ///
+    /// #### Parameters
+    ///
+    /// - `frame`: the text
+    ///
+    /// - `width`: the box width in points
+    ///
+    /// - `height`: the box height in points
+    ///
+    /// - `measurer`: measures text; the painter must use the same kind
+    ///
+    /// #### Returns
+    ///
+    /// the layout
+    public static TextBoxLayout of(TextFrame frame, float width, float height,
+            Measurer measurer) {
+<span class="fc" id="L73">        float shrink = 1;</span>
+<span class="fc" id="L74">        DocumentLayout l = new DocumentLayout(frame.toDocument(width, height), measurer);</span>
+<span class="fc" id="L75">        float used = used(l, frame);</span>
+<span class="pc bpc" id="L76" title="1 of 6 branches missed.">        if (TextFrame.FIT_SHRINK.equals(frame.autofit) &amp;&amp; used &gt; height &amp;&amp; used &gt; 0) {</span>
+<span class="pc bpc" id="L77" title="1 of 4 branches missed.">            for (int i = 0; i &lt; 3 &amp;&amp; used * shrink &gt; height; i++) {</span>
+<span class="fc" id="L78">                shrink = Math.max(0.25f, shrink * height / (used * shrink));</span>
+<span class="fc" id="L79">                l = new DocumentLayout(frame.toDocument(width / shrink, height / shrink),</span>
+                        measurer);
+<span class="fc" id="L81">                used = used(l, frame);</span>
+            }
+        }
+<span class="fc" id="L84">        float u = used * shrink;</span>
+<span class="fc" id="L85">        float off = 0;</span>
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">        if (u &lt; height) {</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">            if (TextFrame.MIDDLE.equals(frame.anchor)) {</span>
+<span class="fc" id="L88">                off = (height - u) / 2;</span>
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">            } else if (TextFrame.BOTTOM.equals(frame.anchor)) {</span>
+<span class="nc" id="L90">                off = height - u;</span>
+            }
+        }
+<span class="fc" id="L93">        return new TextBoxLayout(l, off, shrink, u);</span>
+    }
+
+    private static float used(DocumentLayout l, TextFrame frame) {
+<span class="fc" id="L97">        float bottom = frame.top;</span>
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">        if (l.getPageCount() &gt; 0) {</span>
+<span class="fc" id="L99">            LayoutPage p = l.getPage(0);</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">            for (LayoutItem it : p.getItems()) {</span>
+<span class="fc" id="L101">                bottom = Math.max(bottom, it.y + it.height);</span>
+<span class="fc" id="L102">            }</span>
+        }
+<span class="fc" id="L104">        return bottom + frame.bottom;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CubeTexture.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">CubeTexture.java</span></div><h1>CubeTexture.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.ui.Image;
+
+/// Six square images facing +X, -X, +Y, -Y, +Z and -Z, as three.js
+/// `CubeTexture`. The engine works with equirectangular panoramas, so
+/// `getImage()` resamples the faces into one, for `Scene.backgroundImage`,
+/// `Scene.environmentImage` or a material.
+///
+/// Each face is read by the OpenGL cube map rules (the major axis picks the
+/// face, the other two its texel), which skybox packs are drawn for.
+public class CubeTexture {
+    private final Image[] faces;
+    private final int width;
+    private Image panorama;
+
+    /// Creates a cube texture.
+    ///
+    /// #### Parameters
+    ///
+    /// - `faces`: px, nx, py, ny, pz, nz
+    public CubeTexture(Image[] faces) {
+<span class="nc" id="L45">        this(faces, 1024);</span>
+<span class="nc" id="L46">    }</span>
+
+    /// Creates a cube texture with the width of its panorama.
+    ///
+    /// #### Parameters
+    ///
+    /// - `faces`: px, nx, py, ny, pz, nz
+    ///
+    /// - `panoramaWidth`: width of `getImage()`; its height is half that
+<span class="fc" id="L55">    public CubeTexture(Image[] faces, int panoramaWidth) {</span>
+<span class="pc bpc" id="L56" title="1 of 2 branches missed.">        if (faces.length != 6) {</span>
+<span class="nc" id="L57">            throw new IllegalArgumentException(&quot;a cube texture needs six faces&quot;);</span>
+        }
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        for (int f = 0; f &lt; 6; f++) {</span>
+            // each face is sampled as an n x n grid; anything else would read
+            // with the wrong row stride
+<span class="pc bpc" id="L62" title="2 of 4 branches missed.">            if (faces[f] == null || faces[f].getWidth() != faces[f].getHeight()) {</span>
+<span class="nc" id="L63">                throw new IllegalArgumentException(&quot;cube face &quot; + f + &quot; must be a square image&quot;);</span>
+            }
+        }
+<span class="fc" id="L66">        this.faces = new Image[6];</span>
+<span class="fc" id="L67">        System.arraycopy(faces, 0, this.faces, 0, 6);</span>
+<span class="fc" id="L68">        this.width = Math.max(4, panoramaWidth);</span>
+<span class="fc" id="L69">    }</span>
+
+    /// The faces, px, nx, py, ny, pz, nz.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the face index
+    ///
+    /// #### Returns
+    ///
+    /// the face image
+    public Image getFace(int i) {
+<span class="nc" id="L81">        return faces[i];</span>
+    }
+
+    /// The faces as one equirectangular panorama, made on first call and kept:
+    /// the faces are read once, so build it outside the animation loop.
+    ///
+    /// #### Returns
+    ///
+    /// the panorama, twice as wide as it is tall
+    public Image getImage() {
+<span class="pc bpc" id="L91" title="1 of 2 branches missed.">        if (panorama == null) {</span>
+<span class="fc" id="L92">            panorama = Image.createImage(toPanorama(), width, width / 2);</span>
+        }
+<span class="fc" id="L94">        return panorama;</span>
+    }
+
+    int[] toPanorama() {
+<span class="fc" id="L98">        int h = width / 2;</span>
+<span class="fc" id="L99">        int[][] px = new int[6][];</span>
+<span class="fc" id="L100">        int[] size = new int[6];</span>
+<span class="fc bfc" id="L101" title="All 2 branches covered.">        for (int f = 0; f &lt; 6; f++) {</span>
+<span class="fc" id="L102">            size[f] = faces[f].getWidth();</span>
+<span class="fc" id="L103">            px[f] = faces[f].getRGB();</span>
+        }
+<span class="fc" id="L105">        int[] out = new int[width * h];</span>
+<span class="fc" id="L106">        float[] dir = new float[3];</span>
+<span class="fc bfc" id="L107" title="All 2 branches covered.">        for (int y = 0; y &lt; h; y++) {</span>
+<span class="fc" id="L108">            double theta = Math.PI * (y + 0.5) / h;</span>
+<span class="fc" id="L109">            double st = Math.sin(theta);</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">            for (int x = 0; x &lt; width; x++) {</span>
+                // the direction EnvironmentMaps and the background sphere use
+<span class="fc" id="L112">                double phi = 2 * Math.PI * ((x + 0.5) / width - 0.5);</span>
+<span class="fc" id="L113">                dir[0] = (float) (Math.cos(phi) * st);</span>
+<span class="fc" id="L114">                dir[1] = (float) Math.cos(theta);</span>
+<span class="fc" id="L115">                dir[2] = (float) (Math.sin(phi) * st);</span>
+<span class="fc" id="L116">                out[y * width + x] = sample(px, size, dir[0], dir[1], dir[2]);</span>
+            }
+        }
+<span class="fc" id="L119">        return out;</span>
+    }
+
+    /// The colour of the cube along a direction, by the cube map rules.
+    static int sample(int[][] px, int[] size, float x, float y, float z) {
+<span class="fc" id="L124">        float ax = Math.abs(x);</span>
+<span class="fc" id="L125">        float ay = Math.abs(y);</span>
+<span class="fc" id="L126">        float az = Math.abs(z);</span>
+        int face;
+        float sc;
+        float tc;
+        float ma;
+<span class="fc bfc" id="L131" title="All 4 branches covered.">        if (ax &gt;= ay &amp;&amp; ax &gt;= az) {</span>
+<span class="fc" id="L132">            ma = ax;</span>
+<span class="fc bfc" id="L133" title="All 2 branches covered.">            face = x &gt; 0 ? 0 : 1;</span>
+<span class="fc bfc" id="L134" title="All 2 branches covered.">            sc = x &gt; 0 ? -z : z;</span>
+<span class="fc" id="L135">            tc = -y;</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">        } else if (ay &gt;= az) {</span>
+<span class="fc" id="L137">            ma = ay;</span>
+<span class="fc bfc" id="L138" title="All 2 branches covered.">            face = y &gt; 0 ? 2 : 3;</span>
+<span class="fc" id="L139">            sc = x;</span>
+<span class="fc bfc" id="L140" title="All 2 branches covered.">            tc = y &gt; 0 ? z : -z;</span>
+        } else {
+<span class="fc" id="L142">            ma = az;</span>
+<span class="fc bfc" id="L143" title="All 2 branches covered.">            face = z &gt; 0 ? 4 : 5;</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">            sc = z &gt; 0 ? x : -x;</span>
+<span class="fc" id="L145">            tc = -y;</span>
+        }
+<span class="fc" id="L147">        int n = size[face];</span>
+<span class="fc" id="L148">        float s = (sc / ma + 1f) * 0.5f;</span>
+<span class="fc" id="L149">        float t = (tc / ma + 1f) * 0.5f;</span>
+<span class="fc" id="L150">        int i = Math.min(n - 1, Math.max(0, (int) (s * n)));</span>
+<span class="fc" id="L151">        int j = Math.min(n - 1, Math.max(0, (int) (t * n)));</span>
+<span class="fc" id="L152">        int[] p = px[face];</span>
+<span class="fc" id="L153">        int k = j * n + i;</span>
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">        return k &lt; p.length ? p[k] | 0xff000000 : 0xff000000;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

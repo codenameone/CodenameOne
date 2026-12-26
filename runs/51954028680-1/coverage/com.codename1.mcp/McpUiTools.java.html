@@ -1,0 +1,601 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>McpUiTools.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mcp</a> &gt; <span class="el_source">McpUiTools.java</span></div><h1>McpUiTools.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mcp;
+
+import com.codename1.ai.Tool;
+import com.codename1.ai.ToolHandler;
+import com.codename1.io.JSONParser;
+import com.codename1.ui.Display;
+import com.codename1.ui.Desktop;
+import com.codename1.ui.Window;
+import com.codename1.ui.Component;
+import com.codename1.ui.TopLevelContainer;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.animations.AnimationTime;
+import com.codename1.ui.accessibility.AccessibilityManager;
+import com.codename1.ui.accessibility.AccessibilityNodeSnapshot;
+import com.codename1.ui.accessibility.AccessibilityTreeSnapshot;
+import com.codename1.ui.geom.Rectangle;
+import com.codename1.ui.util.ImageIO;
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/// Built in MCP tools that turn any Codename One application into an agent drivable
+/// surface with no application code. They wrap the portable accessibility semantics
+/// tree: {@link AccessibilityTreeSnapshot#toJson()} reads the current screen and
+/// {@link AccessibilityAction} entries drive it. All tree access is marshalled onto
+/// the Codename One EDT because the live component hierarchy must never be walked off
+/// thread.
+final class McpUiTools {
+    private McpUiTools() {
+    }
+
+    private static final String WINDOW_PROPERTY = &quot;\&quot;windowId\&quot;:{\&quot;type\&quot;:\&quot;integer\&quot;,\&quot;description\&quot;:\&quot;Optional window id from ui_windows; 0 is the main form, omitted uses current focus\&quot;}&quot;;
+
+    static List&lt;Tool&gt; builtInTools() {
+<span class="fc" id="L62">        List&lt;Tool&gt; tools = new ArrayList&lt;Tool&gt;();</span>
+
+<span class="fc" id="L64">        tools.add(new Tool(&quot;ui_windows&quot;, &quot;List application windows with ids, titles, visibility, focus and modal blocking. Use windowId with UI tools to address a dialog explicitly.&quot;,</span>
+<span class="fc" id="L65">                &quot;{\&quot;type\&quot;:\&quot;object\&quot;,\&quot;properties\&quot;:{}}&quot;, new ToolHandler() {</span>
+                    @Override
+                    public String invoke(String argumentsJson) {
+<span class="fc" id="L68">                        final List&lt;Object&gt; windows = new ArrayList&lt;Object&gt;();</span>
+<span class="fc" id="L69">                        runOnEdt(new Runnable() {</span>
+                            @Override
+                            public void run() {
+<span class="fc" id="L72">                                TopLevelContainer main = Display.getInstance().getCurrent();</span>
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">                                if (main != null) {</span>
+<span class="fc" id="L74">                                    windows.add(windowInfo(0, main));</span>
+                                }
+<span class="pc bpc" id="L76" title="1 of 2 branches missed.">                                if (Desktop.isSupported()) {</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">                                    for (Window window : Desktop.getInstance().getWindows()) {</span>
+<span class="fc" id="L78">                                        windows.add(windowInfo(window.getWindowId(), window));</span>
+                                    }
+                                }
+<span class="fc" id="L81">                            }</span>
+                        });
+<span class="fc" id="L83">                        return JSONParser.toJson(windows);</span>
+                    }
+                }));
+
+<span class="fc" id="L87">        tools.add(new Tool(&quot;ui_snapshot&quot;,</span>
+                &quot;Returns the accessibility semantics tree of the current screen as JSON: every &quot;
+                        + &quot;visible node with its id, role, label, value, state and the ids of the &quot;
+                        + &quot;actions that can be performed on it.&quot;,
+                &quot;{\&quot;type\&quot;:\&quot;object\&quot;,\&quot;properties\&quot;:{&quot; + WINDOW_PROPERTY + &quot;}}&quot;,
+<span class="fc" id="L92">                new ToolHandler() {</span>
+                    @Override
+                    public String invoke(String argumentsJson) throws Exception {
+<span class="fc" id="L95">                        return snapshotJson((int) longArg(parse(argumentsJson), &quot;windowId&quot;, -1));</span>
+                    }
+                }));
+
+<span class="fc" id="L99">        tools.add(new Tool(&quot;ui_perform_action&quot;,</span>
+                &quot;Performs an accessibility action on a node from ui_snapshot. actionId is one of the &quot;
+                        + &quot;action ids listed on the node (for example activate, setText, increment, focus). &quot;
+                        + &quot;Returns success and a fresh snapshot. If a modal action is still running, &quot;
+                        + &quot;returns pending:true without a completed success result; use subsequent UI calls to interact with the dialog.&quot;,
+                &quot;{\&quot;type\&quot;:\&quot;object\&quot;,\&quot;properties\&quot;:{&quot; + WINDOW_PROPERTY + &quot;,&quot;
+                        + &quot;\&quot;nodeId\&quot;:{\&quot;type\&quot;:\&quot;integer\&quot;,\&quot;description\&quot;:\&quot;id of the target node\&quot;},&quot;
+                        + &quot;\&quot;actionId\&quot;:{\&quot;type\&quot;:\&quot;string\&quot;,\&quot;description\&quot;:\&quot;id of the action to perform\&quot;},&quot;
+                        + &quot;\&quot;argument\&quot;:{\&quot;type\&quot;:\&quot;string\&quot;,\&quot;description\&quot;:\&quot;optional argument, e.g. text for setText\&quot;}&quot;
+                        + &quot;},\&quot;required\&quot;:[\&quot;nodeId\&quot;,\&quot;actionId\&quot;]}&quot;,
+<span class="fc" id="L109">                new ToolHandler() {</span>
+                    @Override
+                    public String invoke(String argumentsJson) throws Exception {
+<span class="nc" id="L112">                        Map&lt;String, Object&gt; args = parse(argumentsJson);</span>
+<span class="nc" id="L113">                        long nodeId = longArg(args, &quot;nodeId&quot;, -1);</span>
+<span class="nc" id="L114">                        String actionId = JSONParser.getString(args, &quot;actionId&quot;);</span>
+<span class="nc" id="L115">                        Object argument = args.get(&quot;argument&quot;);</span>
+<span class="nc" id="L116">                        return JSONParser.toJson(performAction(nodeId, actionId, argument, (int) longArg(args, &quot;windowId&quot;, -1)));</span>
+                    }
+                }));
+
+<span class="fc" id="L120">        tools.add(new Tool(&quot;ui_activate&quot;,</span>
+                &quot;Convenience wrapper that performs the activate action on a node (equivalent to a tap &quot;
+                        + &quot;or click). Returns success and a fresh snapshot. Modal actions return pending:true &quot;
+                        + &quot;without a completed success result so subsequent calls can interact with the dialog.&quot;,
+                &quot;{\&quot;type\&quot;:\&quot;object\&quot;,\&quot;properties\&quot;:{&quot; + WINDOW_PROPERTY + &quot;,&quot;
+                        + &quot;\&quot;nodeId\&quot;:{\&quot;type\&quot;:\&quot;integer\&quot;,\&quot;description\&quot;:\&quot;id of the node to activate\&quot;}&quot;
+                        + &quot;},\&quot;required\&quot;:[\&quot;nodeId\&quot;]}&quot;,
+<span class="fc" id="L127">                new ToolHandler() {</span>
+                    @Override
+                    public String invoke(String argumentsJson) throws Exception {
+<span class="fc" id="L130">                        Map&lt;String, Object&gt; args = parse(argumentsJson);</span>
+<span class="fc" id="L131">                        return JSONParser.toJson(performAction(longArg(args, &quot;nodeId&quot;, -1),</span>
+<span class="fc" id="L132">                                AccessibilityAction.ACTIVATE, null, (int) longArg(args, &quot;windowId&quot;, -1)));</span>
+                    }
+                }));
+
+<span class="fc" id="L136">        tools.add(new Tool(&quot;ui_set_text&quot;,</span>
+                &quot;Convenience wrapper that sets the text of an editable node (performs the setText &quot;
+                        + &quot;action with the given text). Returns whether it succeeded and a fresh snapshot.&quot;,
+                &quot;{\&quot;type\&quot;:\&quot;object\&quot;,\&quot;properties\&quot;:{&quot; + WINDOW_PROPERTY + &quot;,&quot;
+                        + &quot;\&quot;nodeId\&quot;:{\&quot;type\&quot;:\&quot;integer\&quot;,\&quot;description\&quot;:\&quot;id of the editable node\&quot;},&quot;
+                        + &quot;\&quot;text\&quot;:{\&quot;type\&quot;:\&quot;string\&quot;,\&quot;description\&quot;:\&quot;the text to set\&quot;}&quot;
+                        + &quot;},\&quot;required\&quot;:[\&quot;nodeId\&quot;,\&quot;text\&quot;]}&quot;,
+<span class="fc" id="L143">                new ToolHandler() {</span>
+                    @Override
+                    public String invoke(String argumentsJson) throws Exception {
+<span class="fc" id="L146">                        Map&lt;String, Object&gt; args = parse(argumentsJson);</span>
+<span class="fc" id="L147">                        return JSONParser.toJson(performAction(longArg(args, &quot;nodeId&quot;, -1),</span>
+<span class="fc" id="L148">                                AccessibilityAction.SET_TEXT, JSONParser.getString(args, &quot;text&quot;), (int) longArg(args, &quot;windowId&quot;, -1)));</span>
+                    }
+                }));
+
+<span class="fc" id="L152">        tools.add(new Tool(&quot;ui_find&quot;,</span>
+                &quot;Finds nodes on the current screen by application identifier, by a case insensitive &quot;
+                        + &quot;substring of their label, or by a screen coordinate. Returns a compact JSON array &quot;
+                        + &quot;of matches with their id, role, label and available action ids.&quot;,
+                &quot;{\&quot;type\&quot;:\&quot;object\&quot;,\&quot;properties\&quot;:{&quot; + WINDOW_PROPERTY + &quot;,&quot;
+                        + &quot;\&quot;identifier\&quot;:{\&quot;type\&quot;:\&quot;string\&quot;,\&quot;description\&quot;:\&quot;exact application identifier\&quot;},&quot;
+                        + &quot;\&quot;label\&quot;:{\&quot;type\&quot;:\&quot;string\&quot;,\&quot;description\&quot;:\&quot;label substring to search for\&quot;},&quot;
+                        + &quot;\&quot;x\&quot;:{\&quot;type\&quot;:\&quot;integer\&quot;,\&quot;description\&quot;:\&quot;screen x coordinate\&quot;},&quot;
+                        + &quot;\&quot;y\&quot;:{\&quot;type\&quot;:\&quot;integer\&quot;,\&quot;description\&quot;:\&quot;screen y coordinate\&quot;}&quot;
+                        + &quot;}}&quot;,
+<span class="fc" id="L162">                new ToolHandler() {</span>
+                    @Override
+                    public String invoke(String argumentsJson) throws Exception {
+<span class="fc" id="L165">                        Map&lt;String, Object&gt; args = parse(argumentsJson);</span>
+<span class="fc" id="L166">                        return findNodes(JSONParser.getString(args, &quot;identifier&quot;),</span>
+<span class="fc" id="L167">                                JSONParser.getString(args, &quot;label&quot;),</span>
+<span class="fc" id="L168">                                (int) longArg(args, &quot;x&quot;, Integer.MIN_VALUE),</span>
+<span class="fc" id="L169">                                (int) longArg(args, &quot;y&quot;, Integer.MIN_VALUE), (int) longArg(args, &quot;windowId&quot;, -1));</span>
+                    }
+                }));
+
+<span class="fc" id="L173">        tools.add(new Tool(&quot;ui_clock_freeze&quot;,</span>
+                &quot;Freezes animation time. Motions, transitions, timers, tickers and caret blinks then move only &quot;
+                        + &quot;when ui_clock_advance or ui_clock_settle moves them, so screenshots never race an &quot;
+                        + &quot;animation and the same script gives the same pictures every run. Input timing (long &quot;
+                        + &quot;press, double tap, fling) is unaffected. Use this instead of sleeping.&quot;,
+                &quot;{\&quot;type\&quot;:\&quot;object\&quot;,\&quot;properties\&quot;:{}}&quot;,
+<span class="fc" id="L179">                new ToolHandler() {</span>
+                    @Override
+                    public String invoke(String argumentsJson) throws Exception {
+<span class="fc" id="L182">                        return JSONParser.toJson(McpClock.freeze());</span>
+                    }
+                }));
+
+<span class="fc" id="L186">        tools.add(new Tool(&quot;ui_clock_advance&quot;,</span>
+                &quot;Moves frozen animation time forward by ms, painting every 16 ms frame on the way, then returns &quot;
+                        + &quot;with the frame for the new time on screen. Use it to look at a point inside an &quot;
+                        + &quot;animation or to make a timer or dialog timeout fire.&quot;,
+                &quot;{\&quot;type\&quot;:\&quot;object\&quot;,\&quot;properties\&quot;:{\&quot;ms\&quot;:{\&quot;type\&quot;:\&quot;integer\&quot;,\&quot;description\&quot;:\&quot;milliseconds of animation time to advance\&quot;}},\&quot;required\&quot;:[\&quot;ms\&quot;]}&quot;,
+<span class="fc" id="L191">                new ToolHandler() {</span>
+                    @Override
+                    public String invoke(String argumentsJson) throws Exception {
+<span class="fc" id="L194">                        return JSONParser.toJson(McpClock.advance(longArg(parse(argumentsJson), &quot;ms&quot;, 0)));</span>
+                    }
+                }));
+
+<span class="fc" id="L198">        tools.add(new Tool(&quot;ui_clock_settle&quot;,</span>
+                &quot;Advances frozen animation time until no form transition is running and the screen stops &quot;
+                        + &quot;changing, or until maxMs (default 5000) of animation time has passed. Call it after &quot;
+                        + &quot;every tap that navigates or animates, then read the screen. Returns settled=false &quot;
+                        + &quot;when the limit was reached first (an endless animation such as a spinner).&quot;,
+                &quot;{\&quot;type\&quot;:\&quot;object\&quot;,\&quot;properties\&quot;:{\&quot;maxMs\&quot;:{\&quot;type\&quot;:\&quot;integer\&quot;,\&quot;description\&quot;:\&quot;most animation time to spend, default 5000\&quot;}}}&quot;,
+<span class="fc" id="L204">                new ToolHandler() {</span>
+                    @Override
+                    public String invoke(String argumentsJson) throws Exception {
+<span class="fc" id="L207">                        return JSONParser.toJson(McpClock.settle(longArg(parse(argumentsJson), &quot;maxMs&quot;, 5000)));</span>
+                    }
+                }));
+
+<span class="fc" id="L211">        tools.add(new Tool(&quot;ui_clock_release&quot;,</span>
+                &quot;Lets animation time run again at the wall clock's pace, carrying on from where the frozen &quot;
+                        + &quot;clock stood, so animations and timers continue without a jump.&quot;,
+                &quot;{\&quot;type\&quot;:\&quot;object\&quot;,\&quot;properties\&quot;:{}}&quot;,
+<span class="fc" id="L215">                new ToolHandler() {</span>
+                    @Override
+                    public String invoke(String argumentsJson) throws Exception {
+<span class="fc" id="L218">                        return JSONParser.toJson(McpClock.release());</span>
+                    }
+                }));
+
+<span class="fc" id="L222">        return tools;</span>
+    }
+
+    static String snapshotJson() {
+<span class="nc" id="L226">        return snapshotJson(-1);</span>
+    }
+
+    private static String snapshotJson(final int windowId) {
+<span class="fc" id="L230">        final String[] holder = new String[1];</span>
+<span class="fc" id="L231">        runOnEdt(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L234">                holder[0] = currentSnapshot(windowId).toJson();</span>
+<span class="fc" id="L235">            }</span>
+        });
+<span class="fc" id="L237">        return holder[0];</span>
+    }
+
+    static Map&lt;String, Object&gt; performAction(final long nodeId, final String actionId, final Object argument, final int windowId) {
+<span class="fc" id="L241">        final Map&lt;String, Object&gt; outcome = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L242">        final boolean[] complete = new boolean[1];</span>
+<span class="fc" id="L243">        final Object lock = new Object();</span>
+<span class="fc" id="L244">        Runnable perform = new Runnable() {</span>
+            @Override
+            public void run() {
+                try {
+<span class="fc" id="L248">                    AccessibilityManager mgr = AccessibilityManager.getInstance();</span>
+<span class="fc" id="L249">                    AccessibilityTreeSnapshot snap = currentSnapshot(windowId);</span>
+<span class="fc" id="L250">                    AccessibilityNodeSnapshot node = snap.getNode(nodeId);</span>
+<span class="pc bpc" id="L251" title="1 of 2 branches missed.">                    AccessibilityAction action = node == null ? null : node.getAction(actionId);</span>
+<span class="fc" id="L252">                    boolean ok = false;</span>
+<span class="fc" id="L253">                    TopLevelContainer top = resolveWindow(windowId);</span>
+<span class="fc bfc" id="L254" title="All 2 branches covered.">                    int targetId = top instanceof Window ? ((Window) top).getWindowId() : 0;</span>
+<span class="fc bfc" id="L255" title="All 4 branches covered.">                    if (Desktop.isSupported() &amp;&amp; Desktop.getInstance().isWindowInputBlocked(targetId)) {</span>
+<span class="fc" id="L256">                        throw new IllegalStateException(&quot;Window is blocked by a modal dialog; inspect ui_windows&quot;);</span>
+                    }
+<span class="pc bpc" id="L258" title="3 of 6 branches missed.">                    if (node != null &amp;&amp; action != null &amp;&amp; action.isEnabled()) {</span>
+<span class="fc" id="L259">                        ok = action.perform(node.getComponent(), argument);</span>
+<span class="fc" id="L260">                        mgr.invalidate(node.getComponent(), AccessibilityManager.CHANGE_STATE</span>
+                                | AccessibilityManager.CHANGE_VALUE | AccessibilityManager.CHANGE_CONTENT
+                                | AccessibilityManager.CHANGE_STRUCTURE);
+                    }
+<span class="fc" id="L264">                    outcome.put(&quot;success&quot;, Boolean.valueOf(ok));</span>
+<span class="pc bpc" id="L265" title="1 of 2 branches missed.">                    if (node == null) {</span>
+<span class="nc" id="L266">                        outcome.put(&quot;error&quot;, &quot;no node with id &quot; + nodeId);</span>
+<span class="pc bpc" id="L267" title="1 of 2 branches missed.">                    } else if (action == null) {</span>
+<span class="nc" id="L268">                        outcome.put(&quot;error&quot;, &quot;node &quot; + nodeId + &quot; has no action &quot; + actionId);</span>
+                    }
+<span class="fc" id="L270">                } catch (RuntimeException ex) {</span>
+<span class="fc" id="L271">                    outcome.put(&quot;success&quot;, Boolean.FALSE);</span>
+<span class="fc" id="L272">                    outcome.put(&quot;error&quot;, ex.toString());</span>
+                } finally {
+<span class="fc" id="L274">                    synchronized (lock) {</span>
+<span class="fc" id="L275">                        complete[0] = true;</span>
+<span class="fc" id="L276">                    }</span>
+                }
+<span class="fc" id="L278">            }</span>
+        };
+<span class="fc" id="L280">        final Display display = Display.getInstance();</span>
+<span class="fc" id="L281">        final Map&lt;String, Object&gt; out = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L282">        final boolean[] ready = new boolean[1];</span>
+        // Set when the caller stopped waiting (frozen clock, see below). A snapshot that
+        // runs after that must not write into a map that was already returned.
+<span class="fc" id="L285">        final boolean[] abandoned = new boolean[1];</span>
+<span class="fc" id="L286">        final Runnable snapshot = new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L289">                synchronized (lock) {</span>
+<span class="fc bfc" id="L290" title="All 2 branches covered.">                    if (abandoned[0]) {</span>
+<span class="fc" id="L291">                        return;</span>
+                    }
+<span class="fc" id="L293">                }</span>
+                try {
+<span class="fc" id="L295">                    out.putAll(outcome);</span>
+<span class="fc bfc" id="L296" title="All 2 branches covered.">                    out.put(&quot;pending&quot;, Boolean.valueOf(!complete[0]));</span>
+<span class="fc bfc" id="L297" title="All 2 branches covered.">                    if (!complete[0]) {</span>
+<span class="fc" id="L298">                        out.put(&quot;success&quot;, null);</span>
+                    }
+<span class="fc" id="L300">                    int snapshotWindow = windowId;</span>
+<span class="fc bfc" id="L301" title="All 2 branches covered.">                    if (snapshotWindow &gt; 0) {</span>
+<span class="fc" id="L302">                        Window window = Desktop.getInstance().windowById(snapshotWindow);</span>
+<span class="pc bpc" id="L303" title="2 of 4 branches missed.">                        if (window == null || !window.isWindowShowing()) {</span>
+<span class="nc" id="L304">                            snapshotWindow = -1;</span>
+                        }
+                    }
+<span class="fc" id="L307">                    out.put(&quot;snapshot&quot;, JSONParser.rawJson(currentSnapshot(snapshotWindow).toJson()));</span>
+<span class="nc" id="L308">                } catch (RuntimeException ex) {</span>
+<span class="nc" id="L309">                    out.put(&quot;success&quot;, Boolean.FALSE);</span>
+<span class="nc" id="L310">                    out.put(&quot;error&quot;, ex.toString());</span>
+                } finally {
+<span class="fc" id="L312">                    synchronized (lock) {</span>
+<span class="pc bpc" id="L313" title="1 of 2 branches missed.">                        if (!abandoned[0]) {</span>
+<span class="fc" id="L314">                            ready[0] = true;</span>
+                        }
+<span class="fc" id="L316">                        lock.notifyAll();</span>
+<span class="fc" id="L317">                    }</span>
+                }
+<span class="fc" id="L319">            }</span>
+        };
+<span class="fc bfc" id="L321" title="All 2 branches covered.">        if (display.isEdt()) {</span>
+<span class="fc" id="L322">            perform.run();</span>
+<span class="fc" id="L323">            snapshot.run();</span>
+        } else {
+<span class="fc" id="L325">            final Runnable action = perform;</span>
+<span class="fc" id="L326">            display.callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+                    // Queue from INSIDE the action turn: otherwise both callbacks
+                    // can land in one serial-call batch and the snapshot gets stuck
+                    // behind the suspended modal action. Dialog's nested EDT loop
+                    // can now run the snapshot and release the MCP reader.
+<span class="fc" id="L333">                    display.callSerially(snapshot);</span>
+<span class="fc" id="L334">                    action.run();</span>
+<span class="fc" id="L335">                }</span>
+            });
+            // On a frozen clock an action that starts a form transition leaves the
+            // snapshot queued behind a transition that never ends, so the wait is
+            // bounded there and the action's own outcome is returned with advice.
+<span class="fc" id="L340">            boolean frozen = AnimationTime.isOverridden();</span>
+<span class="fc" id="L341">            long deadline = System.currentTimeMillis() + FROZEN_EDT_WAIT_MS;</span>
+<span class="fc" id="L342">            synchronized (lock) {</span>
+<span class="fc bfc" id="L343" title="All 2 branches covered.">                while (!ready[0]) {</span>
+<span class="fc" id="L344">                    long remaining = deadline - System.currentTimeMillis();</span>
+<span class="fc bfc" id="L345" title="All 4 branches covered.">                    if (frozen &amp;&amp; remaining &lt;= 0) {</span>
+<span class="fc" id="L346">                        abandoned[0] = true;</span>
+                        // Read only once the action is over: a modal action still
+                        // running writes its outcome later, on the EDT.
+<span class="pc bpc" id="L349" title="1 of 2 branches missed.">                        if (complete[0]) {</span>
+<span class="fc" id="L350">                            out.putAll(outcome);</span>
+                        }
+<span class="pc bpc" id="L352" title="1 of 2 branches missed.">                        out.put(&quot;pending&quot;, Boolean.valueOf(!complete[0]));</span>
+<span class="pc bpc" id="L353" title="1 of 2 branches missed.">                        if (!complete[0]) {</span>
+<span class="nc" id="L354">                            out.put(&quot;success&quot;, null);</span>
+                        }
+<span class="fc" id="L356">                        out.put(&quot;note&quot;, &quot;A form transition is running and the clock is frozen; call &quot;</span>
+                                + &quot;ui_clock_settle, then ui_snapshot.&quot;);
+<span class="fc" id="L358">                        break;</span>
+                    }
+                    try {
+<span class="fc bfc" id="L361" title="All 2 branches covered.">                        lock.wait(frozen ? remaining : 0);</span>
+<span class="nc" id="L362">                    } catch (InterruptedException ex) {</span>
+<span class="nc" id="L363">                        throw new RuntimeException(&quot;Interrupted while waiting for UI action&quot;, ex);</span>
+<span class="fc" id="L364">                    }</span>
+<span class="fc" id="L365">                }</span>
+<span class="fc" id="L366">            }</span>
+        }
+<span class="fc" id="L368">        return out;</span>
+    }
+
+    static String findNodes(final String identifier, final String label, final int x, final int y, final int windowId) {
+<span class="fc" id="L372">        final List&lt;Object&gt; matches = new ArrayList&lt;Object&gt;();</span>
+<span class="fc" id="L373">        runOnEdt(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L376">                AccessibilityTreeSnapshot snap = currentSnapshot(windowId);</span>
+<span class="pc bpc" id="L377" title="3 of 4 branches missed.">                if (identifier != null &amp;&amp; identifier.length() &gt; 0) {</span>
+<span class="nc" id="L378">                    addNode(matches, snap.getNodeByIdentifier(identifier));</span>
+<span class="pc bpc" id="L379" title="3 of 4 branches missed.">                } else if (x != Integer.MIN_VALUE &amp;&amp; y != Integer.MIN_VALUE) {</span>
+<span class="nc" id="L380">                    addNode(matches, snap.getNodeAt(x, y));</span>
+<span class="pc bpc" id="L381" title="2 of 4 branches missed.">                } else if (label != null &amp;&amp; label.length() &gt; 0) {</span>
+<span class="fc" id="L382">                    String needle = label.toLowerCase();</span>
+<span class="fc bfc" id="L383" title="All 2 branches covered.">                    for (AccessibilityNodeSnapshot node : snap.getNodes().values()) {</span>
+<span class="fc" id="L384">                        String candidate = node.getLabel();</span>
+<span class="fc bfc" id="L385" title="All 4 branches covered.">                        if (candidate != null &amp;&amp; candidate.toLowerCase().indexOf(needle) &gt;= 0) {</span>
+<span class="fc" id="L386">                            addNode(matches, node);</span>
+                        }
+<span class="fc" id="L388">                    }</span>
+                }
+<span class="fc" id="L390">            }</span>
+        });
+<span class="fc" id="L392">        return JSONParser.toJson(matches);</span>
+    }
+
+    /// Renders the focused top level to a PNG. Returns null when none is showing or the
+    /// platform cannot encode PNG images. Runs on the EDT.
+    static byte[] screenshotPng() {
+<span class="nc" id="L398">        final byte[][] holder = new byte[1][];</span>
+<span class="nc" id="L399">        runOnEdt(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L402">                holder[0] = renderCurrentFormPng();</span>
+<span class="nc" id="L403">            }</span>
+        });
+<span class="nc" id="L405">        return holder[0];</span>
+    }
+
+    /// The focused top level's pixels, for telling whether the screen still changes.
+    /// Null when nothing is showing. Unlike the PNG it needs no image encoder, which
+    /// not every platform has. Runs on the EDT.
+    static int[] currentFramePixels() {
+<span class="fc" id="L412">        final int[][] holder = new int[1][];</span>
+<span class="fc" id="L413">        runOnEdt(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L416">                Image image = renderCurrentForm();</span>
+<span class="pc bpc" id="L417" title="1 of 2 branches missed.">                holder[0] = image == null ? null : image.getRGB();</span>
+<span class="fc" id="L418">            }</span>
+        });
+<span class="fc" id="L420">        return holder[0];</span>
+    }
+
+    private static Image renderCurrentForm() {
+<span class="fc" id="L424">        TopLevelContainer top = Display.getInstance().getCurrentTopLevel();</span>
+<span class="pc bpc" id="L425" title="1 of 2 branches missed.">        Component form = top == null ? null : top.asContainer();</span>
+<span class="pc bpc" id="L426" title="1 of 2 branches missed.">        if (form == null) {</span>
+<span class="nc" id="L427">            return null;</span>
+        }
+<span class="fc" id="L429">        int w = form.getWidth();</span>
+<span class="fc" id="L430">        int h = form.getHeight();</span>
+<span class="pc bpc" id="L431" title="2 of 4 branches missed.">        if (w &lt;= 0 || h &lt;= 0) {</span>
+<span class="nc" id="L432">            return null;</span>
+        }
+<span class="fc" id="L434">        Image image = Image.createImage(w, h, 0xffffffff);</span>
+<span class="fc" id="L435">        Graphics g = image.getGraphics();</span>
+<span class="fc" id="L436">        form.paintComponent(g, true);</span>
+<span class="fc" id="L437">        return image;</span>
+    }
+
+    private static byte[] renderCurrentFormPng() {
+<span class="nc" id="L441">        ImageIO io = ImageIO.getImageIO();</span>
+<span class="nc bnc" id="L442" title="All 2 branches missed.">        Image image = io == null ? null : renderCurrentForm();</span>
+<span class="nc bnc" id="L443" title="All 2 branches missed.">        if (image == null) {</span>
+<span class="nc" id="L444">            return null;</span>
+        }
+        try {
+<span class="nc" id="L447">            ByteArrayOutputStream bo = new ByteArrayOutputStream();</span>
+<span class="nc" id="L448">            io.save(image, bo, ImageIO.FORMAT_PNG, 1);</span>
+<span class="nc" id="L449">            return bo.toByteArray();</span>
+<span class="nc" id="L450">        } catch (Exception ex) {</span>
+<span class="nc" id="L451">            return null;</span>
+        }
+    }
+
+    private static void addNode(List&lt;Object&gt; matches, AccessibilityNodeSnapshot node) {
+<span class="pc bpc" id="L456" title="1 of 2 branches missed.">        if (node == null) {</span>
+<span class="nc" id="L457">            return;</span>
+        }
+<span class="fc" id="L459">        Map&lt;String, Object&gt; out = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L460">        out.put(&quot;id&quot;, Long.valueOf(node.getId()));</span>
+<span class="fc" id="L461">        out.put(&quot;role&quot;, node.getRole().name());</span>
+<span class="fc" id="L462">        out.put(&quot;label&quot;, node.getLabel());</span>
+<span class="fc" id="L463">        out.put(&quot;value&quot;, node.getValue());</span>
+<span class="fc" id="L464">        out.put(&quot;identifier&quot;, node.getIdentifier());</span>
+<span class="fc" id="L465">        Rectangle b = node.getBounds();</span>
+<span class="fc" id="L466">        List&lt;Object&gt; bounds = new ArrayList&lt;Object&gt;();</span>
+<span class="fc" id="L467">        bounds.add(Integer.valueOf(b.getX()));</span>
+<span class="fc" id="L468">        bounds.add(Integer.valueOf(b.getY()));</span>
+<span class="fc" id="L469">        bounds.add(Integer.valueOf(b.getWidth()));</span>
+<span class="fc" id="L470">        bounds.add(Integer.valueOf(b.getHeight()));</span>
+<span class="fc" id="L471">        out.put(&quot;bounds&quot;, bounds);</span>
+<span class="fc" id="L472">        List&lt;Object&gt; actions = new ArrayList&lt;Object&gt;();</span>
+<span class="fc bfc" id="L473" title="All 2 branches covered.">        for (AccessibilityAction action : node.getActions()) {</span>
+<span class="fc" id="L474">            actions.add(action.getId());</span>
+<span class="fc" id="L475">        }</span>
+<span class="fc" id="L476">        out.put(&quot;actions&quot;, actions);</span>
+<span class="fc" id="L477">        matches.add(out);</span>
+<span class="fc" id="L478">    }</span>
+
+    private static TopLevelContainer resolveWindow(int windowId) {
+<span class="fc bfc" id="L481" title="All 2 branches covered.">        if (windowId == -1) {</span>
+<span class="fc" id="L482">            return Display.getInstance().getCurrentTopLevel();</span>
+        }
+<span class="fc bfc" id="L484" title="All 2 branches covered.">        if (windowId == 0) {</span>
+<span class="fc" id="L485">            return Display.getInstance().getCurrent();</span>
+        }
+<span class="fc" id="L487">        Window window = Desktop.getInstance().windowById(windowId);</span>
+<span class="pc bpc" id="L488" title="2 of 4 branches missed.">        if (window == null || !window.isWindowShowing()) {</span>
+<span class="nc" id="L489">            throw new IllegalArgumentException(&quot;No visible window with id &quot; + windowId);</span>
+        }
+<span class="fc" id="L491">        return window;</span>
+    }
+
+    private static Map&lt;String, Object&gt; windowInfo(int id, TopLevelContainer top) {
+<span class="fc" id="L495">        Map&lt;String, Object&gt; info = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L496">        info.put(&quot;windowId&quot;, Integer.valueOf(id));</span>
+<span class="fc" id="L497">        info.put(&quot;title&quot;, top.getTitle());</span>
+<span class="pc bpc" id="L498" title="1 of 4 branches missed.">        info.put(&quot;visible&quot;, Boolean.valueOf(!(top instanceof Window) || ((Window) top).isWindowShowing()));</span>
+<span class="fc bfc" id="L499" title="All 2 branches covered.">        info.put(&quot;focused&quot;, Boolean.valueOf(top == Display.getInstance().getCurrentTopLevel())); // NOPMD CompareObjectsWithEquals - focus identifies the exact window instance</span>
+<span class="pc bpc" id="L500" title="2 of 4 branches missed.">        info.put(&quot;blocked&quot;, Boolean.valueOf(Desktop.isSupported() &amp;&amp; Desktop.getInstance().isWindowInputBlocked(id)));</span>
+<span class="fc" id="L501">        return info;</span>
+    }
+
+    private static AccessibilityTreeSnapshot currentSnapshot(int windowId) {
+<span class="fc" id="L505">        return AccessibilityManager.getInstance().getSnapshot(resolveWindow(windowId));</span>
+    }
+
+    /// How long a tool waits for the EDT while the agent clock is frozen.
+    private static final int FROZEN_EDT_WAIT_MS = 1500;
+
+    private static void runOnEdt(final Runnable r) {
+<span class="fc" id="L512">        Display display = Display.getInstance();</span>
+<span class="fc bfc" id="L513" title="All 2 branches covered.">        if (display.isEdt()) {</span>
+<span class="fc" id="L514">            r.run();</span>
+<span class="fc bfc" id="L515" title="All 2 branches covered.">        } else if (AnimationTime.isOverridden()) {</span>
+<span class="fc" id="L516">            runOnEdtWhileFrozen(display, r);</span>
+        } else {
+<span class="fc" id="L518">            final RuntimeException[] error = new RuntimeException[1];</span>
+<span class="fc" id="L519">            display.callSeriallyAndWait(new Runnable() {</span>
+                @Override
+                public void run() {
+                    try {
+<span class="fc" id="L523">                        r.run();</span>
+<span class="nc" id="L524">                    } catch (RuntimeException ex) {</span>
+<span class="nc" id="L525">                        error[0] = ex;</span>
+<span class="fc" id="L526">                    }</span>
+<span class="fc" id="L527">                }</span>
+            });
+<span class="pc bpc" id="L529" title="1 of 2 branches missed.">            if (error[0] != null) {</span>
+<span class="nc" id="L530">                throw error[0];</span>
+            }
+        }
+<span class="fc" id="L533">    }</span>
+
+    /// `runOnEdt` for a frozen clock, where waiting without a limit can hang for good.
+    ///
+    /// The EDT runs no serial calls while it paints a form transition, and a transition
+    /// on a frozen clock never ends -- so a tap that starts one, followed by a snapshot,
+    /// would block the snapshot forever. Instead the call is withdrawn after a while and
+    /// the client is told what to do. Withdrawn means it never runs: an action that ran
+    /// seconds later, after its caller had already been told it failed, would be worse
+    /// than the hang. The state is 0 queued, 1 running, 2 withdrawn, 3 done.
+    private static void runOnEdtWhileFrozen(Display display, final Runnable r) {
+<span class="fc" id="L544">        final AtomicInteger state = new AtomicInteger(0);</span>
+<span class="fc" id="L545">        final RuntimeException[] error = new RuntimeException[1];</span>
+<span class="fc" id="L546">        display.callSerially(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc bfc" id="L549" title="All 2 branches covered.">                if (!state.compareAndSet(0, 1)) {</span>
+<span class="fc" id="L550">                    return;</span>
+                }
+                try {
+<span class="fc" id="L553">                    r.run();</span>
+<span class="nc" id="L554">                } catch (RuntimeException ex) {</span>
+<span class="nc" id="L555">                    error[0] = ex;</span>
+                } finally {
+<span class="fc" id="L557">                    state.set(3);</span>
+                }
+<span class="fc" id="L559">            }</span>
+        });
+<span class="fc" id="L561">        long deadline = System.currentTimeMillis() + FROZEN_EDT_WAIT_MS;</span>
+<span class="fc bfc" id="L562" title="All 2 branches covered.">        while (state.get() != 3) {</span>
+<span class="pc bpc" id="L563" title="1 of 4 branches missed.">            boolean expired = System.currentTimeMillis() &gt;= deadline || !McpClock.sleep(2);</span>
+<span class="pc bpc" id="L564" title="1 of 4 branches missed.">            if (expired &amp;&amp; state.compareAndSet(0, 2)) {</span>
+<span class="fc" id="L565">                throw new IllegalStateException(&quot;A form transition is running and the clock is frozen, so the &quot;</span>
+                        + &quot;screen cannot be read or driven until it finishes. Call ui_clock_settle (or &quot;
+                        + &quot;ui_clock_advance), then try again.&quot;);
+            }
+<span class="fc" id="L569">        }</span>
+<span class="pc bpc" id="L570" title="1 of 2 branches missed.">        if (error[0] != null) {</span>
+<span class="nc" id="L571">            throw error[0];</span>
+        }
+<span class="fc" id="L573">    }</span>
+
+    private static Map&lt;String, Object&gt; parse(String json) throws Exception {
+<span class="pc bpc" id="L576" title="2 of 4 branches missed.">        if (json == null || json.length() == 0) {</span>
+<span class="nc" id="L577">            return new LinkedHashMap&lt;String, Object&gt;();</span>
+        }
+<span class="fc" id="L579">        Map&lt;String, Object&gt; parsed = JSONParser.parseJSON(json);</span>
+<span class="pc bpc" id="L580" title="1 of 2 branches missed.">        return parsed == null ? new LinkedHashMap&lt;String, Object&gt;() : parsed;</span>
+    }
+
+    private static long longArg(Map&lt;String, Object&gt; args, String key, long defaultValue) {
+<span class="pc bpc" id="L584" title="1 of 2 branches missed.">        if (args == null) {</span>
+<span class="nc" id="L585">            return defaultValue;</span>
+        }
+<span class="fc" id="L587">        Object v = args.get(key);</span>
+<span class="fc bfc" id="L588" title="All 2 branches covered.">        if (v instanceof Number) {</span>
+<span class="fc" id="L589">            return ((Number) v).longValue();</span>
+        }
+<span class="pc bpc" id="L591" title="1 of 2 branches missed.">        if (v instanceof String) {</span>
+            try {
+<span class="nc" id="L593">                return Long.parseLong(((String) v).trim());</span>
+<span class="nc" id="L594">            } catch (NumberFormatException ex) {</span>
+<span class="nc" id="L595">                return defaultValue;</span>
+            }
+        }
+<span class="fc" id="L598">        return defaultValue;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

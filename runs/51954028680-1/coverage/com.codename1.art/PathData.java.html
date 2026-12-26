@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PathData.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">PathData.java</span></div><h1>PathData.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.ui.geom.GeneralPath;
+import com.codename1.util.MathUtil;
+
+/// Parses SVG path data (the `d` attribute) into a `GeneralPath`.
+///
+/// Supports every command of SVG 1.1 in absolute and relative form, implicit repeats,
+/// and elliptical arcs, which are converted to cubic curves. Figma's `fillGeometry` uses the
+/// same syntax. Malformed data ends the path at the last complete command, as browsers do,
+/// rather than throwing.
+public final class PathData {
+    private final String s;
+    private int pos;
+
+<span class="fc" id="L38">    private PathData(String s) {</span>
+<span class="fc" id="L39">        this.s = s;</span>
+<span class="fc" id="L40">    }</span>
+
+    /// Parses path data.
+    ///
+    /// #### Parameters
+    ///
+    /// - `d`: the path data
+    ///
+    /// #### Returns
+    ///
+    /// the path; empty when `d` is null or has no valid command
+    public static GeneralPath parse(String d) {
+<span class="fc" id="L52">        GeneralPath p = new GeneralPath();</span>
+<span class="pc bpc" id="L53" title="1 of 2 branches missed.">        if (d != null) {</span>
+<span class="fc" id="L54">            new PathData(d).run(p);</span>
+        }
+<span class="fc" id="L56">        return p;</span>
+    }
+
+    private void run(GeneralPath p) {
+<span class="fc" id="L60">        double cx = 0;</span>
+<span class="fc" id="L61">        double cy = 0;</span>
+<span class="fc" id="L62">        double sx = 0;</span>
+<span class="fc" id="L63">        double sy = 0;</span>
+<span class="fc" id="L64">        double lcx = 0;</span>
+<span class="fc" id="L65">        double lcy = 0;</span>
+<span class="fc" id="L66">        char last = 0;</span>
+<span class="fc" id="L67">        char cmd = 0;</span>
+<span class="fc" id="L68">        boolean open = false;</span>
+        while (true) {
+<span class="fc" id="L70">            skipSep();</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">            if (pos &gt;= s.length()) {</span>
+<span class="fc" id="L72">                return;</span>
+            }
+<span class="fc" id="L74">            char c = s.charAt(pos);</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">            if (isCommand(c)) {</span>
+<span class="fc" id="L76">                cmd = c;</span>
+<span class="fc" id="L77">                pos++;</span>
+<span class="pc bpc" id="L78" title="3 of 6 branches missed.">            } else if (cmd == 0 || cmd == 'Z' || cmd == 'z') {</span>
+<span class="nc" id="L79">                return;</span>
+            }
+<span class="fc bfc" id="L81" title="All 2 branches covered.">            boolean rel = cmd &gt;= 'a';</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">            char u = rel ? (char) (cmd - 32) : cmd;</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">            double ox = rel ? cx : 0;</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">            double oy = rel ? cy : 0;</span>
+            try {
+<span class="pc bpc" id="L86" title="7 of 11 branches missed.">                switch (u) {</span>
+                    case 'M':
+<span class="fc" id="L88">                        cx = ox + num();</span>
+<span class="fc" id="L89">                        cy = oy + num();</span>
+<span class="fc" id="L90">                        p.moveTo(cx, cy);</span>
+<span class="fc" id="L91">                        open = true;</span>
+<span class="fc" id="L92">                        sx = cx;</span>
+<span class="fc" id="L93">                        sy = cy;</span>
+<span class="pc bpc" id="L94" title="1 of 2 branches missed.">                        cmd = rel ? 'l' : 'L';</span>
+<span class="fc" id="L95">                        break;</span>
+                    case 'L':
+<span class="fc" id="L97">                        cx = ox + num();</span>
+<span class="fc" id="L98">                        cy = oy + num();</span>
+<span class="fc" id="L99">                        p.lineTo(cx, cy);</span>
+<span class="fc" id="L100">                        break;</span>
+                    case 'H':
+<span class="nc" id="L102">                        cx = ox + num();</span>
+<span class="nc" id="L103">                        p.lineTo(cx, cy);</span>
+<span class="nc" id="L104">                        break;</span>
+                    case 'V':
+<span class="nc" id="L106">                        cy = oy + num();</span>
+<span class="nc" id="L107">                        p.lineTo(cx, cy);</span>
+<span class="nc" id="L108">                        break;</span>
+                    case 'C': {
+<span class="nc" id="L110">                        double x1 = ox + num();</span>
+<span class="nc" id="L111">                        double y1 = oy + num();</span>
+<span class="nc" id="L112">                        lcx = ox + num();</span>
+<span class="nc" id="L113">                        lcy = oy + num();</span>
+<span class="nc" id="L114">                        cx = ox + num();</span>
+<span class="nc" id="L115">                        cy = oy + num();</span>
+<span class="nc" id="L116">                        p.curveTo(x1, y1, lcx, lcy, cx, cy);</span>
+<span class="nc" id="L117">                        break;</span>
+                    }
+                    case 'S': {
+<span class="nc" id="L120">                        double x1 = cx;</span>
+<span class="nc" id="L121">                        double y1 = cy;</span>
+<span class="nc bnc" id="L122" title="All 4 branches missed.">                        if (last == 'C' || last == 'S') {</span>
+<span class="nc" id="L123">                            x1 = 2 * cx - lcx;</span>
+<span class="nc" id="L124">                            y1 = 2 * cy - lcy;</span>
+                        }
+<span class="nc" id="L126">                        lcx = ox + num();</span>
+<span class="nc" id="L127">                        lcy = oy + num();</span>
+<span class="nc" id="L128">                        cx = ox + num();</span>
+<span class="nc" id="L129">                        cy = oy + num();</span>
+<span class="nc" id="L130">                        p.curveTo(x1, y1, lcx, lcy, cx, cy);</span>
+<span class="nc" id="L131">                        break;</span>
+                    }
+                    case 'Q':
+<span class="nc" id="L134">                        lcx = ox + num();</span>
+<span class="nc" id="L135">                        lcy = oy + num();</span>
+<span class="nc" id="L136">                        cx = ox + num();</span>
+<span class="nc" id="L137">                        cy = oy + num();</span>
+<span class="nc" id="L138">                        p.quadTo(lcx, lcy, cx, cy);</span>
+<span class="nc" id="L139">                        break;</span>
+                    case 'T':
+<span class="nc bnc" id="L141" title="All 4 branches missed.">                        if (last == 'Q' || last == 'T') {</span>
+<span class="nc" id="L142">                            lcx = 2 * cx - lcx;</span>
+<span class="nc" id="L143">                            lcy = 2 * cy - lcy;</span>
+                        } else {
+<span class="nc" id="L145">                            lcx = cx;</span>
+<span class="nc" id="L146">                            lcy = cy;</span>
+                        }
+<span class="nc" id="L148">                        cx = ox + num();</span>
+<span class="nc" id="L149">                        cy = oy + num();</span>
+<span class="nc" id="L150">                        p.quadTo(lcx, lcy, cx, cy);</span>
+<span class="nc" id="L151">                        break;</span>
+                    case 'A': {
+<span class="fc" id="L153">                        double rx = Math.abs(num());</span>
+<span class="fc" id="L154">                        double ry = Math.abs(num());</span>
+<span class="fc" id="L155">                        double rot = num();</span>
+<span class="fc" id="L156">                        boolean large = flag();</span>
+<span class="fc" id="L157">                        boolean sweep = flag();</span>
+<span class="fc" id="L158">                        double x = ox + num();</span>
+<span class="fc" id="L159">                        double y = oy + num();</span>
+<span class="fc" id="L160">                        arc(p, cx, cy, rx, ry, rot, large, sweep, x, y);</span>
+<span class="fc" id="L161">                        cx = x;</span>
+<span class="fc" id="L162">                        cy = y;</span>
+<span class="fc" id="L163">                        break;</span>
+                    }
+                    case 'Z':
+<span class="pc bpc" id="L166" title="1 of 2 branches missed.">                        if (open) {</span>
+<span class="fc" id="L167">                            p.closePath();</span>
+                        }
+<span class="fc" id="L169">                        cx = sx;</span>
+<span class="fc" id="L170">                        cy = sy;</span>
+<span class="fc" id="L171">                        break;</span>
+                    default:
+<span class="nc" id="L173">                        return;</span>
+                }
+<span class="fc" id="L175">            } catch (NumberFormatException e) {</span>
+<span class="fc" id="L176">                return;</span>
+<span class="fc" id="L177">            }</span>
+<span class="fc" id="L178">            last = u;</span>
+<span class="pc bpc" id="L179" title="3 of 4 branches missed.">            if (!open &amp;&amp; u != 'M') {</span>
+<span class="nc" id="L180">                return;</span>
+            }
+<span class="fc" id="L182">        }</span>
+    }
+
+    private static boolean isCommand(char c) {
+<span class="fc bfc" id="L186" title="All 2 branches covered.">        return &quot;MmLlHhVvCcSsQqTtAaZz&quot;.indexOf(c) &gt;= 0;</span>
+    }
+
+    private void skipSep() {
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        while (pos &lt; s.length()) {</span>
+<span class="fc" id="L191">            char c = s.charAt(pos);</span>
+<span class="pc bpc" id="L192" title="5 of 12 branches missed.">            if (c == ' ' || c == ',' || c == '\t' || c == '\n' || c == '\r' || c == '\f') {</span>
+<span class="fc" id="L193">                pos++;</span>
+            } else {
+<span class="fc" id="L195">                return;</span>
+            }
+<span class="fc" id="L197">        }</span>
+<span class="fc" id="L198">    }</span>
+
+    private boolean flag() {
+<span class="fc" id="L201">        skipSep();</span>
+<span class="pc bpc" id="L202" title="1 of 2 branches missed.">        if (pos &lt; s.length()) {</span>
+<span class="fc" id="L203">            char c = s.charAt(pos);</span>
+<span class="pc bpc" id="L204" title="1 of 4 branches missed.">            if (c == '0' || c == '1') {</span>
+<span class="fc" id="L205">                pos++;</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">                return c == '1';</span>
+            }
+        }
+<span class="nc" id="L209">        throw new NumberFormatException(&quot;flag&quot;);</span>
+    }
+
+    private double num() {
+<span class="fc" id="L213">        skipSep();</span>
+<span class="fc" id="L214">        int start = pos;</span>
+<span class="fc" id="L215">        int n = s.length();</span>
+<span class="pc bpc" id="L216" title="3 of 6 branches missed.">        if (pos &lt; n &amp;&amp; (s.charAt(pos) == '-' || s.charAt(pos) == '+')) {</span>
+<span class="nc" id="L217">            pos++;</span>
+        }
+<span class="fc" id="L219">        boolean digits = false;</span>
+<span class="fc bfc" id="L220" title="All 4 branches covered.">        while (pos &lt; n &amp;&amp; isDigit(s.charAt(pos))) {</span>
+<span class="fc" id="L221">            pos++;</span>
+<span class="fc" id="L222">            digits = true;</span>
+        }
+<span class="pc bpc" id="L224" title="1 of 4 branches missed.">        if (pos &lt; n &amp;&amp; s.charAt(pos) == '.') {</span>
+<span class="nc" id="L225">            pos++;</span>
+<span class="nc bnc" id="L226" title="All 4 branches missed.">            while (pos &lt; n &amp;&amp; isDigit(s.charAt(pos))) {</span>
+<span class="nc" id="L227">                pos++;</span>
+<span class="nc" id="L228">                digits = true;</span>
+            }
+        }
+<span class="fc bfc" id="L231" title="All 2 branches covered.">        if (!digits) {</span>
+<span class="fc" id="L232">            pos = start;</span>
+<span class="fc" id="L233">            throw new NumberFormatException(&quot;number&quot;);</span>
+        }
+<span class="pc bpc" id="L235" title="2 of 6 branches missed.">        if (pos &lt; n &amp;&amp; (s.charAt(pos) == 'e' || s.charAt(pos) == 'E')) {</span>
+<span class="nc" id="L236">            int mark = pos;</span>
+<span class="nc" id="L237">            pos++;</span>
+<span class="nc bnc" id="L238" title="All 6 branches missed.">            if (pos &lt; n &amp;&amp; (s.charAt(pos) == '-' || s.charAt(pos) == '+')) {</span>
+<span class="nc" id="L239">                pos++;</span>
+            }
+<span class="nc" id="L241">            int ds = pos;</span>
+<span class="nc bnc" id="L242" title="All 4 branches missed.">            while (pos &lt; n &amp;&amp; isDigit(s.charAt(pos))) {</span>
+<span class="nc" id="L243">                pos++;</span>
+            }
+<span class="nc bnc" id="L245" title="All 2 branches missed.">            if (pos == ds) {</span>
+<span class="nc" id="L246">                pos = mark;</span>
+            }
+        }
+<span class="fc" id="L249">        return Double.parseDouble(s.substring(start, pos));</span>
+    }
+
+    private static boolean isDigit(char c) {
+<span class="fc bfc" id="L253" title="All 4 branches covered.">        return c &gt;= '0' &amp;&amp; c &lt;= '9';</span>
+    }
+
+    /// Appends an SVG elliptical arc as cubic curves (SVG 1.1 implementation notes, F.6).
+    static void arc(GeneralPath p, double x1, double y1, double rx, double ry, double angleDeg,
+            boolean large, boolean sweep, double x2, double y2) {
+<span class="pc bpc" id="L259" title="3 of 4 branches missed.">        if (x1 == x2 &amp;&amp; y1 == y2) {</span>
+<span class="nc" id="L260">            return;</span>
+        }
+<span class="pc bpc" id="L262" title="2 of 4 branches missed.">        if (rx == 0 || ry == 0) {</span>
+<span class="nc" id="L263">            p.lineTo(x2, y2);</span>
+<span class="nc" id="L264">            return;</span>
+        }
+<span class="fc" id="L266">        double phi = Math.toRadians(angleDeg);</span>
+<span class="fc" id="L267">        double cos = Math.cos(phi);</span>
+<span class="fc" id="L268">        double sin = Math.sin(phi);</span>
+<span class="fc" id="L269">        double dx = (x1 - x2) / 2;</span>
+<span class="fc" id="L270">        double dy = (y1 - y2) / 2;</span>
+<span class="fc" id="L271">        double x1p = cos * dx + sin * dy;</span>
+<span class="fc" id="L272">        double y1p = -sin * dx + cos * dy;</span>
+<span class="fc" id="L273">        double lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);</span>
+<span class="pc bpc" id="L274" title="1 of 2 branches missed.">        if (lambda &gt; 1) {</span>
+<span class="nc" id="L275">            double sq = Math.sqrt(lambda);</span>
+<span class="nc" id="L276">            rx *= sq;</span>
+<span class="nc" id="L277">            ry *= sq;</span>
+        }
+<span class="fc" id="L279">        double num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;</span>
+<span class="fc" id="L280">        double den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;</span>
+<span class="pc bpc" id="L281" title="1 of 2 branches missed.">        double coef = den == 0 ? 0 : Math.sqrt(Math.max(0, num / den));</span>
+<span class="pc bpc" id="L282" title="1 of 2 branches missed.">        if (large == sweep) {</span>
+<span class="nc" id="L283">            coef = -coef;</span>
+        }
+<span class="fc" id="L285">        double cxp = coef * rx * y1p / ry;</span>
+<span class="fc" id="L286">        double cyp = -coef * ry * x1p / rx;</span>
+<span class="fc" id="L287">        double cx = cos * cxp - sin * cyp + (x1 + x2) / 2;</span>
+<span class="fc" id="L288">        double cy = sin * cxp + cos * cyp + (y1 + y2) / 2;</span>
+<span class="fc" id="L289">        double theta1 = angle(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);</span>
+<span class="fc" id="L290">        double dtheta = angle((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);</span>
+<span class="pc bpc" id="L291" title="3 of 4 branches missed.">        if (!sweep &amp;&amp; dtheta &gt; 0) {</span>
+<span class="nc" id="L292">            dtheta -= 2 * Math.PI;</span>
+<span class="pc bpc" id="L293" title="2 of 4 branches missed.">        } else if (sweep &amp;&amp; dtheta &lt; 0) {</span>
+<span class="nc" id="L294">            dtheta += 2 * Math.PI;</span>
+        }
+<span class="fc" id="L296">        int segs = (int) Math.ceil(Math.abs(dtheta) / (Math.PI / 2) - 1e-9);</span>
+<span class="pc bpc" id="L297" title="1 of 2 branches missed.">        if (segs &lt; 1) {</span>
+<span class="nc" id="L298">            segs = 1;</span>
+        }
+<span class="fc" id="L300">        double delta = dtheta / segs;</span>
+<span class="fc" id="L301">        double t = 4.0 / 3.0 * Math.tan(delta / 4);</span>
+<span class="fc" id="L302">        double th = theta1;</span>
+<span class="fc bfc" id="L303" title="All 2 branches covered.">        for (int i = 0; i &lt; segs; i++) {</span>
+<span class="fc" id="L304">            double c1 = Math.cos(th);</span>
+<span class="fc" id="L305">            double s1 = Math.sin(th);</span>
+<span class="fc" id="L306">            double th2 = th + delta;</span>
+<span class="fc" id="L307">            double c2 = Math.cos(th2);</span>
+<span class="fc" id="L308">            double s2 = Math.sin(th2);</span>
+<span class="fc" id="L309">            double ax = c1 - t * s1;</span>
+<span class="fc" id="L310">            double ay = s1 + t * c1;</span>
+<span class="fc" id="L311">            double bx = c2 + t * s2;</span>
+<span class="fc" id="L312">            double by = s2 - t * c2;</span>
+<span class="fc" id="L313">            p.curveTo(</span>
+                    cx + rx * cos * ax - ry * sin * ay, cy + rx * sin * ax + ry * cos * ay,
+                    cx + rx * cos * bx - ry * sin * by, cy + rx * sin * bx + ry * cos * by,
+                    cx + rx * cos * c2 - ry * sin * s2, cy + rx * sin * c2 + ry * cos * s2);
+<span class="fc" id="L317">            th = th2;</span>
+        }
+<span class="fc" id="L319">    }</span>
+
+    private static double angle(double ux, double uy, double vx, double vy) {
+<span class="fc" id="L322">        return MathUtil.atan2(ux * vy - uy * vx, ux * vx + uy * vy);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

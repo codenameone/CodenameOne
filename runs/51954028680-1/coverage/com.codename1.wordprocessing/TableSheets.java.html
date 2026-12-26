@@ -1,0 +1,515 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TableSheets.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">TableSheets.java</span></div><h1>TableSheets.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import com.codename1.spreadsheet.Sheet;
+import com.codename1.spreadsheet.Workbook;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Moves tables between documents and spreadsheets, so a table's numbers and formulas are
+/// calculated by the same engine as a `Workbook`'s.
+///
+/// A cell is a formula when its text starts with `=`, or when it holds a field whose instruction
+/// does -- the form Word writes for a table formula, such as `= SUM(ABOVE)`. Word's position
+/// words become ranges: `ABOVE` is the cells over the formula in its column, below the header
+/// rows; `LEFT` the cells before it in its row; `BELOW` and `RIGHT` likewise. A number format
+/// switch such as `\# &quot;0.00&quot;` is dropped. Every other cell holds its text, or a number when its
+/// text is one.
+///
+/// ```java
+/// DocumentModel model = new DocumentModel(new Document());
+/// try {
+///     model.setDocument(Document.read(new ByteArrayInputStream((&quot;&lt;table&gt;&lt;tr&gt;&lt;th&gt;Region&lt;/th&gt;&quot;
+///             + &quot;&lt;th&gt;Q1&lt;/th&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;North&lt;/td&gt;&lt;td&gt;120&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&quot;).getBytes()),
+///             Document.Format.HTML));
+/// } catch (IOException e) {
+///     Log.e(e);
+/// }
+/// // wordprocessing has a Table, and so does com.codename1.ui.table
+/// com.codename1.wordprocessing.Table table = null;
+/// for (int i = 0; i &lt; model.size(); i++) {
+///     if (model.getDocument().get(i) instanceof com.codename1.wordprocessing.Table) {
+///         table = (com.codename1.wordprocessing.Table) model.getDocument().get(i);
+///     }
+/// }
+/// // every formula field shows its value
+/// Document recalculated = TableSheets.recalculate(model.getDocument());
+/// // com.codename1.ui has a Sheet too, hence the full name
+/// com.codename1.spreadsheet.Sheet s = TableSheets.toSheet(table, new Workbook(), &quot;Table 1&quot;);
+/// Log.p(s.getCellText(1, 1));
+/// ```
+public final class TableSheets {
+    private TableSheets() {
+    }
+
+    /// Whether a table holds any formula.
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: the table
+    ///
+    /// #### Returns
+    ///
+    /// true when a cell is a formula
+    public static boolean hasFormulas(Table t) {
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        for (int r = 0; r &lt; t.rows(); r++) {</span>
+<span class="fc bfc" id="L78" title="All 2 branches covered.">            for (int c = 0; c &lt; t.columns(); c++) {</span>
+<span class="fc bfc" id="L79" title="All 2 branches covered.">                if (formulaOf(t, r, c) != null) {</span>
+<span class="fc" id="L80">                    return true;</span>
+                }
+            }
+        }
+<span class="fc" id="L84">        return false;</span>
+    }
+
+    /// Copies a table into a new sheet of a workbook.
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: the table
+    ///
+    /// - `book`: the workbook
+    ///
+    /// - `name`: the new sheet's name
+    ///
+    /// #### Returns
+    ///
+    /// the sheet; when the table has one header row, the sheet's first row is its header
+    public static Sheet toSheet(Table t, Workbook book, String name) {
+<span class="fc" id="L101">        Sheet s = book.addSheet(name);</span>
+<span class="fc" id="L102">        fill(s, t);</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        s.setHeaderRow(t.headerRows == 1);</span>
+<span class="fc" id="L104">        return s;</span>
+    }
+
+    /// Writes a table's cells into an existing sheet, replacing what it held.
+    static void fill(Sheet s, Table t) {
+<span class="pc bpc" id="L109" title="1 of 4 branches missed.">        if (s.getRowCount() &gt; 0 || s.getColumnCount() &gt; 0) {</span>
+<span class="fc" id="L110">            boolean header = s.isHeaderRow();</span>
+<span class="fc" id="L111">            s.setHeaderRow(false);</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">            for (int r = 0; r &lt; Math.max(s.getRowCount(), t.rows()); r++) {</span>
+<span class="fc bfc" id="L113" title="All 2 branches covered.">                for (int c = 0; c &lt; Math.max(s.getColumnCount(), t.columns()); c++) {</span>
+<span class="pc bpc" id="L114" title="2 of 4 branches missed.">                    if (r &gt;= t.rows() || c &gt;= t.columns()) {</span>
+<span class="nc" id="L115">                        s.setCellValue(r, c, null);</span>
+                    }
+                }
+            }
+<span class="fc" id="L119">            s.setHeaderRow(header);</span>
+        }
+<span class="fc bfc" id="L121" title="All 2 branches covered.">        for (int r = 0; r &lt; t.rows(); r++) {</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">            for (int c = 0; c &lt; t.columns(); c++) {</span>
+<span class="fc" id="L123">                String f = formulaOf(t, r, c);</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">                if (f != null) {</span>
+                    try {
+<span class="fc" id="L126">                        s.setCellFormula(r, c, excelFormula(f, t, r, c));</span>
+<span class="nc" id="L127">                    } catch (IllegalArgumentException e) {</span>
+<span class="nc" id="L128">                        s.setCellValue(r, c, plain(t.cell(r, c)));</span>
+<span class="pc" id="L129">                    }</span>
+                } else {
+<span class="fc" id="L131">                    s.setCellValue(r, c, value(plain(t.cell(r, c))));</span>
+                }
+            }
+        }
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">        if (s.getMergedRegionCount() &gt; 0) {</span>
+            // a sheet filled again keeps the regions it has
+<span class="nc" id="L137">            return;</span>
+        }
+<span class="pc bpc" id="L139" title="1 of 2 branches missed.">        for (Table.Merge m : t.merges) {</span>
+<span class="nc bnc" id="L140" title="All 4 branches missed.">            if (m.rows &gt; 1 || m.columns &gt; 1) {</span>
+<span class="nc" id="L141">                s.addMergedRegion(m.row, m.column, m.row + m.rows - 1, m.column + m.columns - 1);</span>
+            }
+<span class="nc" id="L143">        }</span>
+<span class="fc" id="L144">    }</span>
+
+    /// A table made from a sheet: one paragraph per cell, formulas as fields showing their
+    /// values, merged regions as merges.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the sheet
+    ///
+    /// - `ids`: the model whose document the table is for; its ids are reserved for the table
+    /// and its paragraphs
+    ///
+    /// #### Returns
+    ///
+    /// the table, not yet in the document
+    public static Table fromSheet(Sheet s, DocumentModel ids) {
+<span class="fc" id="L160">        boolean header = s.isHeaderRow();</span>
+<span class="fc" id="L161">        s.setHeaderRow(false);</span>
+        try {
+<span class="fc" id="L163">            int rows = Math.max(1, s.getRowCount());</span>
+<span class="fc" id="L164">            int cols = Math.max(1, s.getColumnCount());</span>
+<span class="fc" id="L165">            String id = ids.newId('t');</span>
+<span class="fc" id="L166">            List&lt;List&lt;List&lt;Block&gt;&gt;&gt; cells = new ArrayList&lt;List&lt;List&lt;Block&gt;&gt;&gt;();</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">            for (int r = 0; r &lt; rows; r++) {</span>
+<span class="fc" id="L168">                List&lt;List&lt;Block&gt;&gt; row = new ArrayList&lt;List&lt;Block&gt;&gt;();</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">                for (int c = 0; c &lt; cols; c++) {</span>
+<span class="fc" id="L170">                    List&lt;Block&gt; cell = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L171">                    cell.add(new Paragraph(ids.newId('p'), cellText(s, r, c, TextStyle.DEFAULT)));</span>
+<span class="fc" id="L172">                    row.add(cell);</span>
+                }
+<span class="fc" id="L174">                cells.add(row);</span>
+            }
+<span class="fc" id="L176">            List&lt;Table.Merge&gt; merges = new ArrayList&lt;Table.Merge&gt;();</span>
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">            for (int i = 0; i &lt; s.getMergedRegionCount(); i++) {</span>
+<span class="nc" id="L178">                int[] m = s.getMergedRegion(i);</span>
+<span class="nc" id="L179">                merges.add(new Table.Merge(m[0], m[1], m[2] - m[0] + 1, m[3] - m[1] + 1));</span>
+            }
+<span class="pc bpc" id="L181" title="1 of 2 branches missed.">            return new Table(id, cells, merges, header ? 1 : 0);</span>
+        } finally {
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">            if (header) {</span>
+<span class="fc" id="L184">                s.setHeaderRow(true);</span>
+            }
+        }
+    }
+
+    /// The content a sheet's cell gives a table cell's paragraph.
+    static RichText cellText(Sheet s, int r, int c, TextStyle style) {
+<span class="fc" id="L191">        String f = s.getCellFormula(r, c);</span>
+<span class="fc" id="L192">        String text = s.getCellText(r, c);</span>
+<span class="fc bfc" id="L193" title="All 2 branches covered.">        if (f != null) {</span>
+<span class="pc bpc" id="L194" title="1 of 2 branches missed.">            return RichText.of(new Field(f.startsWith(&quot;=&quot;) ? f : &quot;=&quot; + f, text, false), style);</span>
+        }
+<span class="fc" id="L196">        return RichText.of(text, style);</span>
+    }
+
+    /// Writes a sheet's cells back into a table of the same shape, keeping each cell's
+    /// paragraphs and formatting and changing only the text of what changed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: the table
+    ///
+    /// - `s`: the sheet, as `toSheet` made it and then edited
+    ///
+    /// #### Returns
+    ///
+    /// the updated table, or `t` itself when nothing changed
+    public static Table update(Table t, Sheet s) {
+<span class="fc" id="L212">        boolean header = s.isHeaderRow();</span>
+        // setHeaderRow tells the sheet's listeners, and a TableBinding answers by calling this
+        // again: only touch it when it has to change
+<span class="fc bfc" id="L215" title="All 2 branches covered.">        if (header) {</span>
+<span class="fc" id="L216">            s.setHeaderRow(false);</span>
+        }
+        try {
+<span class="fc" id="L219">            Table out = t;</span>
+<span class="fc bfc" id="L220" title="All 2 branches covered.">            for (int r = 0; r &lt; t.rows(); r++) {</span>
+<span class="fc bfc" id="L221" title="All 2 branches covered.">                for (int c = 0; c &lt; t.columns(); c++) {</span>
+<span class="fc" id="L222">                    List&lt;Block&gt; cell = out.cell(r, c);</span>
+<span class="fc" id="L223">                    List&lt;Block&gt; updated = updateCell(cell, s, r, c);</span>
+<span class="fc bfc" id="L224" title="All 2 branches covered.">                    if (updated != cell) { //NOPMD CompareObjectsWithEquals - updateCell returns the same list when nothing changed</span>
+<span class="fc" id="L225">                        out = out.withCell(r, c, updated);</span>
+                    }
+                }
+            }
+<span class="fc" id="L229">            return out;</span>
+        } finally {
+<span class="fc bfc" id="L231" title="All 2 branches covered.">            if (header) {</span>
+<span class="fc" id="L232">                s.setHeaderRow(true);</span>
+            }
+        }
+    }
+
+    private static List&lt;Block&gt; updateCell(List&lt;Block&gt; cell, Sheet s, int r, int c) {
+<span class="fc" id="L238">        Paragraph first = null;</span>
+<span class="fc" id="L239">        int index = -1;</span>
+<span class="pc bpc" id="L240" title="1 of 2 branches missed.">        for (int i = 0; i &lt; cell.size(); i++) {</span>
+<span class="pc bpc" id="L241" title="1 of 2 branches missed.">            if (cell.get(i) instanceof Paragraph) {</span>
+<span class="fc" id="L242">                first = (Paragraph) cell.get(i);</span>
+<span class="fc" id="L243">                index = i;</span>
+<span class="fc" id="L244">                break;</span>
+            }
+        }
+<span class="fc" id="L247">        String formula = s.getCellFormula(r, c);</span>
+<span class="fc" id="L248">        String text = s.getCellText(r, c);</span>
+<span class="pc bpc" id="L249" title="1 of 2 branches missed.">        if (first == null) {</span>
+            // a cell of pictures or nested tables has no text to change
+<span class="nc" id="L251">            return cell;</span>
+        }
+<span class="fc" id="L253">        Field field = fieldOf(first.text);</span>
+        RichText next;
+<span class="pc bpc" id="L255" title="1 of 4 branches missed.">        if (field != null &amp;&amp; formula != null) {</span>
+<span class="fc bfc" id="L256" title="All 2 branches covered.">            if (text.equals(field.result)) {</span>
+<span class="fc" id="L257">                return cell;</span>
+            }
+<span class="fc" id="L259">            int at = first.text.plainText().indexOf(RichText.OBJECT);</span>
+<span class="fc" id="L260">            next = first.text.withObject(at, field.withResult(text));</span>
+<span class="fc" id="L261">        } else {</span>
+<span class="fc bfc" id="L262" title="All 4 branches covered.">            if (formula == null &amp;&amp; sameValue(plain(cell), text, s.getCellValue(r, c))) {</span>
+<span class="fc" id="L263">                return cell;</span>
+            }
+<span class="pc bpc" id="L265" title="1 of 2 branches missed.">            TextStyle style = first.text.isEmpty() ? TextStyle.DEFAULT : first.text.styleAt(0);</span>
+<span class="fc" id="L266">            next = cellText(s, r, c, style);</span>
+        }
+<span class="fc" id="L268">        List&lt;Block&gt; out = new ArrayList&lt;Block&gt;(cell);</span>
+<span class="fc" id="L269">        out.set(index, first.withText(next));</span>
+<span class="fc" id="L270">        return out;</span>
+    }
+
+    /// Calculates every table formula in a document and shows each value in its field.
+    ///
+    /// #### Parameters
+    ///
+    /// - `d`: the document
+    ///
+    /// #### Returns
+    ///
+    /// the document with current values, or `d` itself when none changed
+    public static Document recalculate(Document d) {
+<span class="fc" id="L283">        List&lt;Block&gt; out = null;</span>
+<span class="fc bfc" id="L284" title="All 2 branches covered.">        for (int i = 0; i &lt; d.size(); i++) {</span>
+<span class="fc" id="L285">            Block b = d.get(i);</span>
+<span class="fc bfc" id="L286" title="All 4 branches covered.">            if (b instanceof Table &amp;&amp; hasFormulas((Table) b)) {</span>
+<span class="fc" id="L287">                Table t = (Table) b;</span>
+<span class="fc" id="L288">                Sheet s = toSheet(t, new Workbook(), &quot;T&quot;);</span>
+<span class="fc" id="L289">                s.getWorkbook().recalculate();</span>
+<span class="fc" id="L290">                Table u = update(t, s);</span>
+<span class="fc bfc" id="L291" title="All 2 branches covered.">                if (u != t) { //NOPMD CompareObjectsWithEquals - update returns the same table when nothing changed</span>
+<span class="pc bpc" id="L292" title="1 of 2 branches missed.">                    if (out == null) {</span>
+<span class="fc" id="L293">                        out = new ArrayList&lt;Block&gt;(d.blocks);</span>
+                    }
+<span class="fc" id="L295">                    out.set(i, u);</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L299" title="All 2 branches covered.">        return out == null ? d : d.withBlocks(out);</span>
+    }
+
+    // ------------------------------------------------------------------ formulas
+
+    /// The formula of a cell, with its leading `=`, or null.
+    static String formulaOf(Table t, int r, int c) {
+<span class="fc" id="L306">        List&lt;Block&gt; cell = t.cell(r, c);</span>
+<span class="pc bpc" id="L307" title="1 of 2 branches missed.">        for (Block b : cell) {</span>
+<span class="pc bpc" id="L308" title="1 of 2 branches missed.">            if (b instanceof Paragraph) {</span>
+<span class="fc" id="L309">                Paragraph p = (Paragraph) b;</span>
+<span class="fc" id="L310">                Field f = fieldOf(p.text);</span>
+<span class="pc bpc" id="L311" title="1 of 4 branches missed.">                if (f != null &amp;&amp; f.instruction.trim().startsWith(&quot;=&quot;)) {</span>
+<span class="fc" id="L312">                    return f.instruction.trim();</span>
+                }
+<span class="fc" id="L314">                String s = p.text.plainText().trim();</span>
+<span class="fc bfc" id="L315" title="All 4 branches covered.">                if (s.length() &gt; 1 &amp;&amp; s.charAt(0) == '=') {</span>
+<span class="fc" id="L316">                    return s;</span>
+                }
+<span class="fc" id="L318">                return null;</span>
+            }
+<span class="nc" id="L320">        }</span>
+<span class="nc" id="L321">        return null;</span>
+    }
+
+    private static Field fieldOf(RichText t) {
+<span class="fc bfc" id="L325" title="All 2 branches covered.">        for (int i = 0; i &lt; t.length(); i++) {</span>
+<span class="fc" id="L326">            Inline o = t.objectAt(i);</span>
+<span class="fc bfc" id="L327" title="All 2 branches covered.">            if (o instanceof Field) {</span>
+<span class="fc" id="L328">                return (Field) o;</span>
+            }
+        }
+<span class="fc" id="L331">        return null;</span>
+    }
+
+    /// A Word table formula in the spreadsheet engine's syntax, for the cell at `row`,
+    /// `column`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `formula`: the formula, with or without `=`
+    ///
+    /// - `t`: the table it is in
+    ///
+    /// - `row`: its row
+    ///
+    /// - `column`: its column
+    ///
+    /// #### Returns
+    ///
+    /// the formula with a leading `=`
+    public static String excelFormula(String formula, Table t, int row, int column) {
+<span class="fc" id="L351">        String f = formula.trim();</span>
+<span class="fc bfc" id="L352" title="All 2 branches covered.">        if (f.startsWith(&quot;=&quot;)) {</span>
+<span class="fc" id="L353">            f = f.substring(1).trim();</span>
+        }
+<span class="fc" id="L355">        int sw = f.indexOf('\\');</span>
+<span class="fc bfc" id="L356" title="All 2 branches covered.">        if (sw &gt;= 0) {</span>
+<span class="fc" id="L357">            f = f.substring(0, sw).trim();</span>
+        }
+<span class="fc" id="L359">        StringBuilder out = new StringBuilder(&quot;=&quot;);</span>
+<span class="fc" id="L360">        int i = 0;</span>
+<span class="fc" id="L361">        boolean quoted = false;</span>
+<span class="fc bfc" id="L362" title="All 2 branches covered.">        while (i &lt; f.length()) {</span>
+<span class="fc" id="L363">            char ch = f.charAt(i);</span>
+<span class="fc bfc" id="L364" title="All 2 branches covered.">            if (ch == '&quot;') {</span>
+<span class="fc bfc" id="L365" title="All 2 branches covered.">                quoted = !quoted;</span>
+            }
+<span class="pc bpc" id="L367" title="1 of 8 branches missed.">            if (!quoted &amp;&amp; Character.isLetter(ch) &amp;&amp; (i == 0 || !isWordChar(f.charAt(i - 1)))) {</span>
+<span class="fc" id="L368">                int j = i;</span>
+<span class="pc bpc" id="L369" title="1 of 4 branches missed.">                while (j &lt; f.length() &amp;&amp; isWordChar(f.charAt(j))) {</span>
+<span class="fc" id="L370">                    j++;</span>
+                }
+<span class="fc" id="L372">                String word = f.substring(i, j);</span>
+<span class="pc bpc" id="L373" title="1 of 4 branches missed.">                String range = j &lt; f.length() &amp;&amp; f.charAt(j) == '(' ? null</span>
+<span class="fc" id="L374">                        : positionRange(word, t, row, column);</span>
+<span class="fc bfc" id="L375" title="All 2 branches covered.">                out.append(range != null ? range : word);</span>
+<span class="fc" id="L376">                i = j;</span>
+<span class="fc" id="L377">                continue;</span>
+            }
+<span class="fc" id="L379">            out.append(ch);</span>
+<span class="fc" id="L380">            i++;</span>
+<span class="fc" id="L381">        }</span>
+<span class="fc" id="L382">        return out.toString();</span>
+    }
+
+    private static boolean isWordChar(char c) {
+<span class="pc bpc" id="L386" title="2 of 6 branches missed.">        return Character.isLetterOrDigit(c) || c == '_' || c == '.';</span>
+    }
+
+    private static String positionRange(String word, Table t, int row, int column) {
+        int r0;
+        int c0;
+        int r1;
+        int c1;
+<span class="fc bfc" id="L394" title="All 2 branches covered.">        if (&quot;ABOVE&quot;.equalsIgnoreCase(word)) {</span>
+<span class="fc" id="L395">            r0 = t.headerRows;</span>
+<span class="fc" id="L396">            r1 = row - 1;</span>
+<span class="fc" id="L397">            c0 = column;</span>
+<span class="fc" id="L398">            c1 = column;</span>
+<span class="fc bfc" id="L399" title="All 2 branches covered.">        } else if (&quot;BELOW&quot;.equalsIgnoreCase(word)) {</span>
+<span class="fc" id="L400">            r0 = row + 1;</span>
+<span class="fc" id="L401">            r1 = t.rows() - 1;</span>
+<span class="fc" id="L402">            c0 = column;</span>
+<span class="fc" id="L403">            c1 = column;</span>
+<span class="fc bfc" id="L404" title="All 2 branches covered.">        } else if (&quot;LEFT&quot;.equalsIgnoreCase(word)) {</span>
+<span class="fc" id="L405">            r0 = row;</span>
+<span class="fc" id="L406">            r1 = row;</span>
+<span class="fc" id="L407">            c0 = 0;</span>
+<span class="fc" id="L408">            c1 = column - 1;</span>
+<span class="pc bpc" id="L409" title="1 of 2 branches missed.">        } else if (&quot;RIGHT&quot;.equalsIgnoreCase(word)) {</span>
+<span class="nc" id="L410">            r0 = row;</span>
+<span class="nc" id="L411">            r1 = row;</span>
+<span class="nc" id="L412">            c0 = column + 1;</span>
+<span class="nc" id="L413">            c1 = t.columns() - 1;</span>
+        } else {
+<span class="fc" id="L415">            return null;</span>
+        }
+<span class="pc bpc" id="L417" title="1 of 4 branches missed.">        if (r1 &lt; r0 || c1 &lt; c0) {</span>
+            // nothing there: a reference to an empty cell far away sums to nothing
+<span class="fc" id="L419">            return &quot;XFD1048576&quot;;</span>
+        }
+<span class="fc" id="L421">        return address(r0, c0) + &quot;:&quot; + address(r1, c1);</span>
+    }
+
+    /// The spreadsheet address of a cell, such as `B3` for row 2, column 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: from zero
+    ///
+    /// - `column`: from zero
+    ///
+    /// #### Returns
+    ///
+    /// the address
+    public static String address(int row, int column) {
+<span class="fc" id="L436">        StringBuilder letters = new StringBuilder();</span>
+<span class="fc" id="L437">        int c = column + 1;</span>
+<span class="fc bfc" id="L438" title="All 2 branches covered.">        while (c &gt; 0) {</span>
+<span class="fc" id="L439">            int m = (c - 1) % 26;</span>
+<span class="fc" id="L440">            letters.insert(0, (char) ('A' + m));</span>
+<span class="fc" id="L441">            c = (c - 1) / 26;</span>
+<span class="fc" id="L442">        }</span>
+<span class="fc" id="L443">        return letters.toString() + (row + 1);</span>
+    }
+
+    // ------------------------------------------------------------------ values
+
+    /// The plain text of a cell's blocks, paragraphs joined by spaces.
+    static String plain(List&lt;Block&gt; cell) {
+<span class="fc" id="L450">        StringBuilder b = new StringBuilder();</span>
+<span class="fc bfc" id="L451" title="All 2 branches covered.">        for (Block x : cell) {</span>
+<span class="pc bpc" id="L452" title="1 of 2 branches missed.">            if (x instanceof Paragraph) {</span>
+<span class="pc bpc" id="L453" title="1 of 2 branches missed.">                if (b.length() &gt; 0) {</span>
+<span class="nc" id="L454">                    b.append(' ');</span>
+                }
+<span class="fc" id="L456">                b.append(((Paragraph) x).text.plainText());</span>
+            }
+<span class="fc" id="L458">        }</span>
+<span class="fc" id="L459">        return b.toString().trim();</span>
+    }
+
+    /// A number when the text is one (thousands separators and a trailing percent allowed),
+    /// the text otherwise, null when empty.
+    /// Whether a cell's text already says what the sheet holds: &quot;1,200&quot; and a sheet showing
+    /// 1200 are the same number, and rewriting the cell would lose the author's formatting
+    /// (and, for a binding, echo every edit back as a second change).
+    private static boolean sameValue(String cellText, String sheetText, Object sheetValue) {
+<span class="fc bfc" id="L468" title="All 2 branches covered.">        if (cellText.equals(sheetText)) {</span>
+<span class="fc" id="L469">            return true;</span>
+        }
+<span class="fc" id="L471">        Object v = value(cellText);</span>
+<span class="pc bpc" id="L472" title="2 of 4 branches missed.">        return v instanceof Double &amp;&amp; sheetValue instanceof Number</span>
+<span class="fc bfc" id="L473" title="All 2 branches covered.">                &amp;&amp; ((Double) v).doubleValue() == ((Number) sheetValue).doubleValue();</span>
+    }
+
+    static Object value(String text) {
+<span class="pc bpc" id="L477" title="1 of 2 branches missed.">        if (text.length() == 0) {</span>
+<span class="nc" id="L478">            return null;</span>
+        }
+<span class="fc" id="L480">        String s = text;</span>
+<span class="fc" id="L481">        boolean percent = s.endsWith(&quot;%&quot;);</span>
+<span class="fc bfc" id="L482" title="All 2 branches covered.">        if (percent) {</span>
+<span class="fc" id="L483">            s = s.substring(0, s.length() - 1).trim();</span>
+        }
+<span class="fc" id="L485">        StringBuilder digits = new StringBuilder();</span>
+<span class="fc" id="L486">        boolean seenDigit = false;</span>
+<span class="fc" id="L487">        boolean seenDot = false;</span>
+<span class="fc bfc" id="L488" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L489">            char c = s.charAt(i);</span>
+<span class="fc bfc" id="L490" title="All 4 branches covered.">            if (c &gt;= '0' &amp;&amp; c &lt;= '9') {</span>
+<span class="fc" id="L491">                seenDigit = true;</span>
+<span class="fc" id="L492">                digits.append(c);</span>
+<span class="pc bpc" id="L493" title="1 of 4 branches missed.">            } else if (c == '.' &amp;&amp; !seenDot) {</span>
+<span class="fc" id="L494">                seenDot = true;</span>
+<span class="fc" id="L495">                digits.append(c);</span>
+<span class="pc bpc" id="L496" title="2 of 6 branches missed.">            } else if (c == ',' &amp;&amp; seenDigit &amp;&amp; !seenDot) {</span>
+<span class="fc" id="L497">                continue;</span>
+<span class="pc bpc" id="L498" title="4 of 6 branches missed.">            } else if ((c == '-' || c == '+') &amp;&amp; i == 0) {</span>
+<span class="nc" id="L499">                digits.append(c);</span>
+            } else {
+<span class="fc" id="L501">                return text;</span>
+            }
+        }
+<span class="pc bpc" id="L504" title="1 of 2 branches missed.">        if (!seenDigit) {</span>
+<span class="nc" id="L505">            return text;</span>
+        }
+        try {
+<span class="fc" id="L508">            double d = Double.parseDouble(digits.toString());</span>
+<span class="fc bfc" id="L509" title="All 2 branches covered.">            return Double.valueOf(percent ? d / 100 : d);</span>
+<span class="nc" id="L510">        } catch (NumberFormatException e) {</span>
+<span class="nc" id="L511">            return text;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

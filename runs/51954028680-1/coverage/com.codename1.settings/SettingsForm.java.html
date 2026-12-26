@@ -1,0 +1,557 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SettingsForm.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.settings</a> &gt; <span class="el_source">SettingsForm.java</span></div><h1>SettingsForm.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.settings;
+
+import com.codename1.components.SpanLabel;
+import com.codename1.components.Switch;
+import com.codename1.ui.Button;
+import com.codename1.ui.Command;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Dialog;
+import com.codename1.ui.Display;
+import com.codename1.ui.Font;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Form;
+import com.codename1.ui.Label;
+import com.codename1.ui.TextArea;
+import com.codename1.ui.TextField;
+import com.codename1.ui.Toolbar;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.plaf.UIManager;
+import com.codename1.ui.spinner.Picker;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// The settings screen `Settings#show()` opens: every registered setting the
+/// user may see, grouped into sections, each with the control its type calls
+/// for. A change is stored the moment it is made; there is no save button.
+///
+/// Every row has the same shape: title and description on the left, the
+/// control on the right. A choice or a number shows its value with a chevron
+/// and opens a picker, or a dialog for free text, when the row is tapped.
+///
+/// The screen styles itself with the UIIDs `SettingsGroupHeader`,
+/// `SettingsTitle`, `SettingsDescription`, `SettingsValue`, `SettingsAction`,
+/// `SettingsVersion` and `SettingsRow` when the theme defines them, and with
+/// the theme's list text styles and its own spacing otherwise.
+///
+/// An application rarely needs this class directly; it is public so the screen
+/// can be shown from a custom command or filtered from code.
+public class SettingsForm extends Form {
+    private final Form previous;
+    private final Container list;
+    private boolean advanced;
+<span class="fc" id="L71">    private String filter = &quot;&quot;;</span>
+    private int versionTaps;
+
+    /// Creates the screen.
+    ///
+    /// #### Parameters
+    ///
+    /// - `previous`: the form its back command returns to, or null for none
+    public SettingsForm(Form previous) {
+<span class="fc" id="L80">        super(Settings.getTitle(), new BorderLayout());</span>
+<span class="fc" id="L81">        this.previous = previous;</span>
+<span class="fc" id="L82">        list = new Container(BoxLayout.y());</span>
+<span class="fc" id="L83">        list.setScrollableY(true);</span>
+<span class="fc" id="L84">        add(BorderLayout.CENTER, list);</span>
+<span class="pc bpc" id="L85" title="1 of 2 branches missed.">        if (getToolbar() == null) {</span>
+<span class="fc" id="L86">            setToolbar(new Toolbar());</span>
+            // A toolbar installed after the constructor starts out without the title.
+<span class="fc" id="L88">            setTitle(Settings.getTitle());</span>
+        }
+<span class="pc bpc" id="L90" title="1 of 2 branches missed.">        if (previous != null) {</span>
+<span class="nc" id="L91">            getToolbar().setBackCommand(new Command(&quot;&quot;) {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L94">                    Form p = SettingsForm.this.previous;</span>
+<span class="nc" id="L95">                    p.showBack();</span>
+<span class="nc" id="L96">                }</span>
+            });
+        }
+<span class="fc" id="L99">        getToolbar().addSearchCommand(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L102">                Object src = evt.getSource();</span>
+<span class="nc bnc" id="L103" title="All 2 branches missed.">                String text = src instanceof String ? (String) src : &quot;&quot;;</span>
+<span class="nc" id="L104">                setFilter(text);</span>
+<span class="nc" id="L105">            }</span>
+        });
+<span class="fc" id="L107">        rebuild();</span>
+<span class="fc" id="L108">    }</span>
+
+    /// Shows only the settings whose title, description or group contains
+    /// `text`, ignoring case. Empty shows all of them.
+    public void setFilter(String text) {
+<span class="pc bpc" id="L113" title="1 of 2 branches missed.">        filter = text == null ? &quot;&quot; : text;</span>
+<span class="fc" id="L114">        rebuild();</span>
+<span class="fc" id="L115">    }</span>
+
+    /// Whether advanced settings are shown.
+    public boolean isShowAdvanced() {
+<span class="nc" id="L119">        return advanced;</span>
+    }
+
+    /// Shows or hides the advanced settings.
+    public void setShowAdvanced(boolean show) {
+<span class="nc" id="L124">        advanced = show;</span>
+<span class="nc" id="L125">        rebuild();</span>
+<span class="nc" id="L126">    }</span>
+
+    /// Rebuilds the list from the registry, for after settings were added or
+    /// the unlock state changed.
+    public final void rebuild() {
+<span class="fc" id="L131">        list.removeAll();</span>
+<span class="fc" id="L132">        List&lt;Setting&gt; all = Settings.getAll();</span>
+<span class="fc" id="L133">        List&lt;String&gt; groups = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L134">        boolean anyAdvanced = false;</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        for (Setting s : all) {</span>
+<span class="pc bpc" id="L136" title="1 of 2 branches missed.">            if (s.getVisibility() == Setting.VISIBILITY_ADVANCED) {</span>
+<span class="nc" id="L137">                anyAdvanced = true;</span>
+            }
+<span class="fc" id="L139">            String g = s.getGroup();</span>
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">            if (!groups.contains(g)) {</span>
+<span class="fc" id="L141">                groups.add(g);</span>
+            }
+<span class="fc" id="L143">        }</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">        for (String g : groups) {</span>
+<span class="fc" id="L145">            List&lt;Setting&gt; rows = rowsOf(all, g);</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">            if (rows.isEmpty()) {</span>
+<span class="fc" id="L147">                continue;</span>
+            }
+<span class="pc bpc" id="L149" title="1 of 2 branches missed.">            if (g != null) {</span>
+<span class="fc" id="L150">                list.add(groupHeader(g));</span>
+            }
+<span class="fc bfc" id="L152" title="All 2 branches covered.">            for (Setting s : rows) {</span>
+<span class="fc" id="L153">                list.add(row(s));</span>
+<span class="fc" id="L154">            }</span>
+<span class="fc" id="L155">        }</span>
+<span class="pc bpc" id="L156" title="3 of 4 branches missed.">        if (anyAdvanced &amp;&amp; filter.length() == 0) {</span>
+<span class="nc" id="L157">            final Switch sw = new Switch();</span>
+<span class="nc" id="L158">            sw.setValue(advanced);</span>
+<span class="nc" id="L159">            sw.addChangeListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L162">                    setShowAdvanced(sw.isValue());</span>
+<span class="nc" id="L163">                }</span>
+            });
+<span class="nc" id="L165">            list.add(rowOf(&quot;Show advanced settings&quot;, null, sw));</span>
+        }
+<span class="pc bpc" id="L167" title="1 of 4 branches missed.">        if (Settings.isDebugUnlocked() &amp;&amp; filter.length() == 0</span>
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">                &amp;&amp; Settings.getDebugUnlock().getMode() == DebugUnlock.TAPS) {</span>
+<span class="fc" id="L169">            Button hide = actionButton(&quot;Hide debug settings&quot;);</span>
+<span class="fc" id="L170">            hide.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L173">                    Settings.setDebugUnlocked(false);</span>
+<span class="nc" id="L174">                    rebuild();</span>
+<span class="nc" id="L175">                }</span>
+            });
+<span class="fc" id="L177">            list.add(rowOf(hide, null, null));</span>
+        }
+<span class="fc" id="L179">        list.add(versionRow());</span>
+<span class="pc bpc" id="L180" title="1 of 2 branches missed.">        if (isInitialized()) {</span>
+<span class="nc" id="L181">            revalidate();</span>
+        }
+<span class="fc" id="L183">    }</span>
+
+    private List&lt;Setting&gt; rowsOf(List&lt;Setting&gt; all, String group) {
+<span class="fc" id="L186">        List&lt;Setting&gt; out = new ArrayList&lt;Setting&gt;();</span>
+<span class="fc bfc" id="L187" title="All 2 branches covered.">        for (Setting s : all) {</span>
+<span class="pc bpc" id="L188" title="3 of 4 branches missed.">            boolean sameGroup = group == null ? s.getGroup() == null : group.equals(s.getGroup());</span>
+<span class="pc bpc" id="L189" title="1 of 10 branches missed.">            if (sameGroup &amp;&amp; Settings.isVisible(s, advanced || filter.length() &gt; 0) &amp;&amp; matches(s)) {</span>
+                // Insertion keeps the registration order between equal orders.
+<span class="fc" id="L191">                int at = out.size();</span>
+<span class="pc bpc" id="L192" title="3 of 4 branches missed.">                while (at &gt; 0 &amp;&amp; out.get(at - 1).getOrder() &gt; s.getOrder()) {</span>
+<span class="nc" id="L193">                    at--;</span>
+                }
+<span class="fc" id="L195">                out.add(at, s);</span>
+            }
+<span class="fc" id="L197">        }</span>
+<span class="fc" id="L198">        return out;</span>
+    }
+
+    private boolean matches(Setting s) {
+<span class="fc bfc" id="L202" title="All 2 branches covered.">        if (filter.length() == 0) {</span>
+<span class="fc" id="L203">            return true;</span>
+        }
+<span class="pc bpc" id="L205" title="2 of 6 branches missed.">        return contains(s.getTitle()) || contains(s.getDescription()) || contains(s.getGroup());</span>
+    }
+
+    private boolean contains(String text) {
+<span class="fc bfc" id="L209" title="All 2 branches covered.">        if (text == null) {</span>
+<span class="fc" id="L210">            return false;</span>
+        }
+<span class="fc" id="L212">        int n = filter.length();</span>
+<span class="fc bfc" id="L213" title="All 2 branches covered.">        for (int i = 0; i + n &lt;= text.length(); i++) {</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">            if (text.regionMatches(true, i, filter, 0, n)) {</span>
+<span class="fc" id="L215">                return true;</span>
+            }
+        }
+<span class="fc" id="L218">        return false;</span>
+    }
+
+    private static Label label(String text, String uiid, String fallback) {
+<span class="fc" id="L222">        Label l = new Label(text);</span>
+<span class="fc" id="L223">        l.setUIID(uiid(uiid, fallback));</span>
+<span class="fc" id="L224">        return l;</span>
+    }
+
+    private static String uiid(String preferred, String fallback) {
+<span class="pc bpc" id="L228" title="1 of 2 branches missed.">        return UIManager.getInstance().isThemeStyleDefined(preferred) ? preferred : fallback;</span>
+    }
+
+    /// True when the theme styles `uiid` itself, so the screen must not
+    /// override its spacing.
+    private static boolean themed(String uiid) {
+<span class="fc" id="L234">        return UIManager.getInstance().isThemeStyleDefined(uiid);</span>
+    }
+
+    /// Sets padding in millimeters (`UNIT_TYPE_DIPS` is millimeters) and
+    /// clears the margin, on every state.
+    private static void space(Component c, float top, float bottom, float left, float right) {
+<span class="fc" id="L240">        Style s = c.getAllStyles();</span>
+<span class="fc" id="L241">        s.setPaddingUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="fc" id="L242">        s.setPadding(top, bottom, left, right);</span>
+<span class="fc" id="L243">        s.setMargin(0, 0, 0, 0);</span>
+<span class="fc" id="L244">    }</span>
+
+    private static Label groupHeader(String text) {
+<span class="fc" id="L247">        Label l = label(text, &quot;SettingsGroupHeader&quot;, &quot;MultiLine2&quot;);</span>
+<span class="pc bpc" id="L248" title="1 of 2 branches missed.">        if (!themed(&quot;SettingsGroupHeader&quot;)) {</span>
+            // Aligned with the row text, with air above to separate groups.
+<span class="fc" id="L250">            space(l, 3.5f, 1, ROW_SIDE, ROW_SIDE);</span>
+<span class="fc" id="L251">            l.getAllStyles().setFont(Font.createSystemFont(Font.FACE_SYSTEM,</span>
+                    Font.STYLE_BOLD, Font.SIZE_SMALL));
+        }
+<span class="fc" id="L254">        return l;</span>
+    }
+
+    private static final float ROW_SIDE = 3;
+
+    private Container rowOf(String title, String description, Component control) {
+<span class="pc bpc" id="L260" title="1 of 2 branches missed.">        return rowOf(title == null ? null : label(title, &quot;SettingsTitle&quot;, &quot;MultiLine1&quot;),</span>
+                description, control);
+    }
+
+    /// One row: the title and description on the left, the control on the
+    /// right and centered vertically. A row whose control is null and whose
+    /// title is a button is tapped as a whole.
+    private Container rowOf(Component title, String description, Component control) {
+<span class="fc" id="L268">        Container text = new Container(BoxLayout.yCenter());</span>
+<span class="pc bpc" id="L269" title="1 of 2 branches missed.">        if (title != null) {</span>
+<span class="pc bpc" id="L270" title="1 of 2 branches missed.">            if (!themed(&quot;SettingsTitle&quot;)) {</span>
+<span class="fc" id="L271">                space(title, 0, 0, 0, 0);</span>
+            }
+<span class="fc" id="L273">            text.add(title);</span>
+        }
+<span class="pc bpc" id="L275" title="3 of 4 branches missed.">        if (description != null &amp;&amp; description.length() &gt; 0) {</span>
+<span class="nc" id="L276">            SpanLabel d = new SpanLabel(description);</span>
+<span class="nc" id="L277">            d.setTextUIID(uiid(&quot;SettingsDescription&quot;, &quot;MultiLine2&quot;));</span>
+<span class="nc bnc" id="L278" title="All 2 branches missed.">            if (!themed(&quot;SettingsDescription&quot;)) {</span>
+<span class="nc bnc" id="L279" title="All 2 branches missed.">                space(d, title == null ? 0 : 0.5f, 0, 0, 0);</span>
+<span class="nc" id="L280">                space(d.getTextComponent(), 0, 0, 0, 0);</span>
+            }
+<span class="nc" id="L282">            text.add(d);</span>
+        }
+<span class="fc" id="L284">        Container row = new Container(new BorderLayout());</span>
+<span class="fc" id="L285">        row.setUIID(uiid(&quot;SettingsRow&quot;, &quot;Container&quot;));</span>
+<span class="pc bpc" id="L286" title="1 of 2 branches missed.">        if (!themed(&quot;SettingsRow&quot;)) {</span>
+<span class="fc" id="L287">            space(row, 2, 2, ROW_SIDE, ROW_SIDE);</span>
+        }
+<span class="fc" id="L289">        row.add(BorderLayout.CENTER, text);</span>
+<span class="fc bfc" id="L290" title="All 2 branches covered.">        if (control != null) {</span>
+<span class="fc" id="L291">            Container east = FlowLayout.encloseRightMiddle(control);</span>
+<span class="fc" id="L292">            space(east, 0, 0, 2, 0);</span>
+<span class="fc" id="L293">            row.add(BorderLayout.EAST, east);</span>
+<span class="pc bpc" id="L294" title="1 of 2 branches missed.">            if (control instanceof Button) {</span>
+                // The value buttons answer a tap anywhere on the row.
+<span class="nc" id="L296">                row.setLeadComponent(control);</span>
+            }
+<span class="pc bpc" id="L298" title="1 of 2 branches missed.">        } else if (title instanceof Button) {</span>
+<span class="fc" id="L299">            row.setLeadComponent(title);</span>
+        }
+<span class="fc" id="L301">        return row;</span>
+    }
+
+    /// The row for one setting. Private because the constructor builds the
+    /// rows: an override would run before the subclass is constructed.
+    private Component row(Setting s) {
+<span class="fc" id="L307">        String description = s.getDescription();</span>
+<span class="pc bpc" id="L308" title="1 of 2 branches missed.">        if (s.isRequiresRestart()) {</span>
+<span class="nc bnc" id="L309" title="All 4 branches missed.">            description = description == null || description.length() == 0</span>
+                    ? &quot;Takes effect after a restart&quot;
+                    : description + &quot; (takes effect after a restart)&quot;;
+        }
+<span class="pc bpc" id="L313" title="1 of 2 branches missed.">        if (s instanceof BooleanSetting) {</span>
+<span class="fc" id="L314">            return rowOf(s.getTitle(), description, booleanControl((BooleanSetting) s));</span>
+        }
+<span class="nc bnc" id="L316" title="All 2 branches missed.">        if (s instanceof ChoiceSetting) {</span>
+<span class="nc" id="L317">            return rowOf(s.getTitle(), description, choiceControl((ChoiceSetting) s));</span>
+        }
+<span class="nc bnc" id="L319" title="All 2 branches missed.">        if (s instanceof IntSetting) {</span>
+<span class="nc" id="L320">            return rowOf(s.getTitle(), description, intControl((IntSetting) s));</span>
+        }
+<span class="nc bnc" id="L322" title="All 2 branches missed.">        if (s instanceof DoubleSetting) {</span>
+<span class="nc" id="L323">            return rowOf(s.getTitle(), description, doubleControl((DoubleSetting) s));</span>
+        }
+<span class="nc bnc" id="L325" title="All 2 branches missed.">        if (s instanceof TextSetting) {</span>
+<span class="nc" id="L326">            return rowOf(s.getTitle(), description, textControl((TextSetting) s));</span>
+        }
+<span class="nc bnc" id="L328" title="All 2 branches missed.">        if (s instanceof ActionSetting) {</span>
+<span class="nc" id="L329">            Button b = actionButton(s.getTitle());</span>
+<span class="nc" id="L330">            b.addActionListener(new RunAction((ActionSetting) s));</span>
+<span class="nc" id="L331">            return rowOf(b, description, null);</span>
+        }
+<span class="nc" id="L333">        return rowOf(s.getTitle(), description, new Label(s.getValueAsString()));</span>
+    }
+
+    /// A row title that is itself the tap target, for actions.
+    private static Button actionButton(String title) {
+<span class="fc" id="L338">        Button b = new Button(title);</span>
+<span class="fc" id="L339">        b.setUIID(uiid(&quot;SettingsAction&quot;, &quot;MultiLine1&quot;));</span>
+<span class="pc bpc" id="L340" title="1 of 2 branches missed.">        if (!themed(&quot;SettingsAction&quot;)) {</span>
+<span class="fc" id="L341">            space(b, 0, 0, 0, 0);</span>
+<span class="fc" id="L342">            b.getAllStyles().setAlignment(Component.LEFT);</span>
+        }
+<span class="fc" id="L344">        return b;</span>
+    }
+
+    /// Styles a value button: the current value in the secondary text style
+    /// with a chevron after it, the way platform settings screens show a value
+    /// that opens a chooser.
+    private static void styleValue(Button b) {
+<span class="nc" id="L351">        b.setUIID(uiid(&quot;SettingsValue&quot;, &quot;MultiLine2&quot;));</span>
+<span class="nc bnc" id="L352" title="All 2 branches missed.">        if (!themed(&quot;SettingsValue&quot;)) {</span>
+<span class="nc" id="L353">            space(b, 0, 0, 0, 0);</span>
+        }
+<span class="nc" id="L355">        b.setTextPosition(Component.LEFT);</span>
+<span class="nc" id="L356">        b.setGap(Display.getInstance().convertToPixels(1));</span>
+<span class="nc" id="L357">        b.setMaterialIcon(FontImage.MATERIAL_CHEVRON_RIGHT);</span>
+<span class="nc" id="L358">    }</span>
+
+    private static Component booleanControl(final BooleanSetting s) {
+<span class="fc" id="L361">        final Switch sw = new Switch();</span>
+<span class="fc" id="L362">        sw.setValue(s.get());</span>
+<span class="fc" id="L363">        sw.addChangeListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L366">                s.set(sw.isValue());</span>
+<span class="nc" id="L367">            }</span>
+        });
+<span class="fc" id="L369">        return sw;</span>
+    }
+
+    private static Component choiceControl(final ChoiceSetting s) {
+<span class="nc" id="L373">        final Picker p = new Picker();</span>
+<span class="nc" id="L374">        p.setType(Display.PICKER_TYPE_STRINGS);</span>
+<span class="nc" id="L375">        String[] labels = new String[s.getChoiceCount()];</span>
+<span class="nc bnc" id="L376" title="All 2 branches missed.">        for (int i = 0; i &lt; labels.length; i++) {</span>
+<span class="nc" id="L377">            labels[i] = s.getChoiceLabel(i);</span>
+        }
+<span class="nc" id="L379">        p.setStrings(labels);</span>
+<span class="nc" id="L380">        p.setSelectedStringIndex(s.getSelectedIndex());</span>
+<span class="nc" id="L381">        styleValue(p);</span>
+<span class="nc" id="L382">        p.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L385">                int i = p.getSelectedStringIndex();</span>
+<span class="nc bnc" id="L386" title="All 2 branches missed.">                if (i &gt;= 0) {</span>
+<span class="nc" id="L387">                    s.set(s.getChoiceValue(i));</span>
+                }
+<span class="nc" id="L389">            }</span>
+        });
+<span class="nc" id="L391">        return p;</span>
+    }
+
+    private static Component intControl(final IntSetting s) {
+        // In long: an unbounded int setting spans the whole int range.
+<span class="nc" id="L396">        long span = ((long) s.getMax() - (long) s.getMin()) / s.getStep() + 1;</span>
+<span class="nc bnc" id="L397" title="All 2 branches missed.">        if (span &lt;= 1000) {</span>
+<span class="nc" id="L398">            int count = (int) span;</span>
+<span class="nc" id="L399">            final Picker p = new Picker();</span>
+<span class="nc" id="L400">            p.setType(Display.PICKER_TYPE_STRINGS);</span>
+<span class="nc" id="L401">            String[] values = new String[count];</span>
+<span class="nc bnc" id="L402" title="All 2 branches missed.">            for (int i = 0; i &lt; count; i++) {</span>
+<span class="nc" id="L403">                values[i] = String.valueOf(s.getMin() + i * s.getStep());</span>
+            }
+<span class="nc" id="L405">            p.setStrings(values);</span>
+<span class="nc" id="L406">            p.setSelectedString(String.valueOf(s.get()));</span>
+<span class="nc" id="L407">            styleValue(p);</span>
+<span class="nc" id="L408">            p.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L411">                    int i = p.getSelectedStringIndex();</span>
+<span class="nc bnc" id="L412" title="All 2 branches missed.">                    if (i &gt;= 0) {</span>
+<span class="nc" id="L413">                        s.set(s.getMin() + i * s.getStep());</span>
+                    }
+<span class="nc" id="L415">                }</span>
+            });
+<span class="nc" id="L417">            return p;</span>
+        }
+<span class="nc" id="L419">        return new EditValue(s, TextArea.NUMERIC);</span>
+    }
+
+    private static Component doubleControl(final DoubleSetting s) {
+<span class="nc" id="L423">        return new EditValue(s, TextArea.DECIMAL);</span>
+    }
+
+    private static Component textControl(final TextSetting s) {
+<span class="nc" id="L427">        return new EditValue(s, s.getConstraint());</span>
+    }
+
+    /// A value that is edited in a dialog: numbers too wide for a picker,
+    /// decimals and text. Showing the value in the row and editing it on tap
+    /// keeps every row the same shape, as Android's and iOS's settings screens
+    /// do, instead of a text field box in the middle of the list.
+    private static final class EditValue extends Button {
+        private final Setting setting;
+        private final int constraint;
+
+<span class="nc" id="L438">        EditValue(Setting setting, int constraint) {</span>
+<span class="nc" id="L439">            this.setting = setting;</span>
+<span class="nc" id="L440">            this.constraint = constraint;</span>
+<span class="nc" id="L441">            styleValue(this);</span>
+<span class="nc" id="L442">            refresh();</span>
+<span class="nc" id="L443">            addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L446">                    edit();</span>
+<span class="nc" id="L447">                }</span>
+            });
+<span class="nc" id="L449">        }</span>
+
+        private void refresh() {
+<span class="nc" id="L452">            String v = setting.getValueAsString();</span>
+<span class="nc bnc" id="L453" title="All 4 branches missed.">            if (v == null || v.length() == 0) {</span>
+<span class="nc" id="L454">                setText(&quot;Not set&quot;);</span>
+<span class="nc bnc" id="L455" title="All 2 branches missed.">            } else if ((constraint &amp; TextArea.PASSWORD) != 0) {</span>
+<span class="nc" id="L456">                setText(&quot;********&quot;);</span>
+            } else {
+<span class="nc" id="L458">                setText(v);</span>
+            }
+<span class="nc" id="L460">        }</span>
+
+        private void edit() {
+<span class="nc" id="L463">            String v = setting.getValueAsString();</span>
+<span class="nc bnc" id="L464" title="All 2 branches missed.">            boolean secret = (constraint &amp; TextArea.PASSWORD) != 0;</span>
+<span class="nc bnc" id="L465" title="All 4 branches missed.">            TextField entry = new TextField(v == null || secret ? &quot;&quot; : v, setting.getTitle(), 20, constraint);</span>
+<span class="nc" id="L466">            Command ok = new Command(&quot;OK&quot;);</span>
+<span class="nc" id="L467">            Command clear = new Command(&quot;Clear&quot;);</span>
+<span class="nc bnc" id="L468" title="All 2 branches missed.">            Command picked = secret</span>
+<span class="nc" id="L469">                    ? Dialog.show(setting.getTitle(), entry, ok, clear, new Command(&quot;Cancel&quot;))</span>
+<span class="nc" id="L470">                    : Dialog.show(setting.getTitle(), entry, ok, new Command(&quot;Cancel&quot;));</span>
+<span class="nc bnc" id="L471" title="All 4 branches missed.">            if (secret &amp;&amp; clear.equals(picked)) {</span>
+<span class="nc" id="L472">                ((TextSetting) setting).set(&quot;&quot;);</span>
+<span class="nc" id="L473">                refresh();</span>
+<span class="nc" id="L474">                return;</span>
+            }
+<span class="nc bnc" id="L476" title="All 2 branches missed.">            if (!ok.equals(picked)) {</span>
+<span class="nc" id="L477">                return;</span>
+            }
+<span class="nc" id="L479">            String text = entry.getText().trim();</span>
+<span class="nc bnc" id="L480" title="All 4 branches missed.">            if (secret &amp;&amp; entry.getText().length() == 0) {</span>
+                // The field opens empty so the secret is never shown; OK on an
+                // untouched field keeps it rather than erasing it. Clear erases.
+<span class="nc" id="L483">                return;</span>
+            }
+            try {
+<span class="nc bnc" id="L486" title="All 2 branches missed.">                if (setting instanceof IntSetting) {</span>
+<span class="nc" id="L487">                    ((IntSetting) setting).set(Integer.parseInt(text));</span>
+<span class="nc bnc" id="L488" title="All 2 branches missed.">                } else if (setting instanceof DoubleSetting) {</span>
+<span class="nc" id="L489">                    ((DoubleSetting) setting).set(Double.parseDouble(text));</span>
+<span class="nc bnc" id="L490" title="All 2 branches missed.">                } else if (setting instanceof TextSetting) {</span>
+<span class="nc" id="L491">                    ((TextSetting) setting).set(entry.getText());</span>
+                }
+<span class="nc" id="L493">            } catch (NumberFormatException e) {</span>
+                // Not a number: the stored value stays.
+<span class="nc" id="L495">            }</span>
+<span class="nc" id="L496">            refresh();</span>
+<span class="nc" id="L497">            Container parent = getParent();</span>
+<span class="nc bnc" id="L498" title="All 2 branches missed.">            if (parent != null) {</span>
+<span class="nc" id="L499">                parent.revalidate();</span>
+            }
+<span class="nc" id="L501">        }</span>
+    }
+
+    private Component versionRow() {
+<span class="fc" id="L505">        Button version = new Button(Settings.getVersionText());</span>
+<span class="fc" id="L506">        version.setUIID(uiid(&quot;SettingsVersion&quot;, &quot;MultiLine2&quot;));</span>
+<span class="pc bpc" id="L507" title="1 of 2 branches missed.">        if (!themed(&quot;SettingsVersion&quot;)) {</span>
+<span class="fc" id="L508">            space(version, 4, 4, ROW_SIDE, ROW_SIDE);</span>
+<span class="fc" id="L509">            version.getAllStyles().setAlignment(Component.CENTER);</span>
+        }
+<span class="fc" id="L511">        version.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L514">                versionTapped();</span>
+<span class="fc" id="L515">            }</span>
+        });
+<span class="fc" id="L517">        return version;</span>
+    }
+
+    private void versionTapped() {
+<span class="fc" id="L521">        DebugUnlock policy = Settings.getDebugUnlock();</span>
+<span class="pc bpc" id="L522" title="2 of 4 branches missed.">        if (policy.getMode() != DebugUnlock.TAPS || Settings.isDebugUnlocked()) {</span>
+<span class="nc" id="L523">            return;</span>
+        }
+<span class="fc" id="L525">        versionTaps++;</span>
+<span class="fc bfc" id="L526" title="All 2 branches covered.">        if (versionTaps &lt; policy.getTaps()) {</span>
+<span class="fc" id="L527">            return;</span>
+        }
+<span class="fc" id="L529">        versionTaps = 0;</span>
+<span class="fc" id="L530">        String code = policy.getPasscode();</span>
+<span class="pc bpc" id="L531" title="1 of 2 branches missed.">        if (code != null) {</span>
+<span class="nc" id="L532">            TextField entry = new TextField(&quot;&quot;, &quot;Passcode&quot;, 12, TextArea.PASSWORD);</span>
+<span class="nc" id="L533">            Command ok = new Command(&quot;OK&quot;);</span>
+<span class="nc" id="L534">            Command picked = Dialog.show(&quot;Debug settings&quot;, entry, ok, new Command(&quot;Cancel&quot;));</span>
+<span class="nc bnc" id="L535" title="All 4 branches missed.">            if (!ok.equals(picked) || !code.equals(entry.getText())) {</span>
+<span class="nc" id="L536">                return;</span>
+            }
+        }
+<span class="fc" id="L539">        Settings.setDebugUnlocked(true);</span>
+<span class="fc" id="L540">        rebuild();</span>
+<span class="fc" id="L541">    }</span>
+
+    /// Runs an action setting; static so the button does not hold the form.
+    private static final class RunAction implements ActionListener {
+        private final ActionSetting action;
+
+<span class="nc" id="L547">        RunAction(ActionSetting action) {</span>
+<span class="nc" id="L548">            this.action = action;</span>
+<span class="nc" id="L549">        }</span>
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L553">            action.run();</span>
+<span class="nc" id="L554">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

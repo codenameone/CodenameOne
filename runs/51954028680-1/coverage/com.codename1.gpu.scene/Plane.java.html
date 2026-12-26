@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Plane.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">Plane.java</span></div><h1>Plane.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// An infinite plane, as three.js `Plane`: the points `p` where
+/// `normal . p + constant == 0`. Used for ground picking with a `Raycaster`
+/// and for clipping maths.
+public class Plane {
+    /// The unit normal.
+<span class="fc" id="L30">    public final Vector3 normal = new Vector3(1f, 0f, 0f);</span>
+    /// The signed distance from the origin along the negated normal.
+    public float constant;
+
+    /// Creates the plane x = 0.
+<span class="fc" id="L35">    public Plane() {</span>
+<span class="fc" id="L36">    }</span>
+
+    /// Creates a plane.
+    ///
+    /// #### Parameters
+    ///
+    /// - `normal`: the unit normal
+    ///
+    /// - `constant`: the constant
+<span class="fc" id="L45">    public Plane(Vector3 normal, float constant) {</span>
+<span class="fc" id="L46">        this.normal.copyFrom(normal);</span>
+<span class="fc" id="L47">        this.constant = constant;</span>
+<span class="fc" id="L48">    }</span>
+
+    /// Sets the plane from a normal and a point on it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the normal; it is normalized
+    ///
+    /// - `p`: a point on the plane
+    ///
+    /// #### Returns
+    ///
+    /// this plane
+    public Plane setFromNormalAndCoplanarPoint(Vector3 n, Vector3 p) {
+<span class="fc" id="L62">        normal.copyFrom(n).normalize();</span>
+<span class="fc" id="L63">        constant = -p.dot(normal);</span>
+<span class="fc" id="L64">        return this;</span>
+    }
+
+    /// Sets the plane through three points, counter-clockwise seen from the
+    /// side the normal faces.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: first point
+    ///
+    /// - `b`: second point
+    ///
+    /// - `c`: third point
+    ///
+    /// #### Returns
+    ///
+    /// this plane
+    public Plane setFromCoplanarPoints(Vector3 a, Vector3 b, Vector3 c) {
+<span class="fc" id="L82">        Vector3 ab = b.copy().sub(a);</span>
+<span class="fc" id="L83">        Vector3 ac = c.copy().sub(a);</span>
+<span class="fc" id="L84">        return setFromNormalAndCoplanarPoint(ab.cross(ac), a);</span>
+    }
+
+    /// Returns the signed distance of a point; positive on the normal's side.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the point
+    ///
+    /// #### Returns
+    ///
+    /// the distance
+    public float distanceToPoint(Vector3 p) {
+<span class="fc" id="L97">        return normal.dot(p) + constant;</span>
+    }
+
+    /// Writes the closest point on the plane to `p` into `target`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the point
+    ///
+    /// - `target`: receives the projection
+    ///
+    /// #### Returns
+    ///
+    /// `target`
+    public Vector3 projectPoint(Vector3 p, Vector3 target) {
+<span class="fc" id="L112">        float d = distanceToPoint(p);</span>
+<span class="fc" id="L113">        return target.set(p.x - normal.x * d, p.y - normal.y * d, p.z - normal.z * d);</span>
+    }
+
+    /// Scales the normal to length 1, keeping the plane in place.
+    ///
+    /// #### Returns
+    ///
+    /// this plane
+    public Plane normalize() {
+<span class="nc" id="L122">        float l = normal.length();</span>
+<span class="nc bnc" id="L123" title="All 2 branches missed.">        if (l &gt; 0f) {</span>
+<span class="nc" id="L124">            normal.multiplyScalar(1f / l);</span>
+<span class="nc" id="L125">            constant /= l;</span>
+        }
+<span class="nc" id="L127">        return this;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

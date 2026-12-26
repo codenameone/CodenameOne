@@ -1,0 +1,514 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SwipeDeck.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">SwipeDeck.java</span></div><h1>SwipeDeck.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Form;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Transform;
+import com.codename1.ui.animations.Animation;
+import com.codename1.ui.animations.Motion;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.layouts.Layout;
+import com.codename1.ui.plaf.Style;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A stack of cards the user swipes away one at a time, left or right (and
+/// optionally up), as in a dating or flash card app.
+///
+/// ```java
+/// SwipeDeck deck = new SwipeDeck();
+/// deck.addCard(new Label(&quot;First&quot;));
+/// deck.addCard(new Label(&quot;Second&quot;));
+/// deck.addCard(new Label(&quot;Third&quot;));
+/// deck.setSwipeListener((card, direction) -&gt;
+///         Log.p(direction == SwipeDeck.RIGHT ? &quot;Liked&quot; : &quot;Passed&quot;));
+/// ```
+///
+/// The top card follows the finger and tilts with the drag. Released past a
+/// threshold, a third of the deck's width by default, it flies off that side and
+/// the listener is told the direction; released short of it, it springs back. The
+/// next two cards show behind the top one, a little smaller. `#swipeLeft()`,
+/// `#swipeRight()` and `#swipeUp()` dismiss the top card from code, and
+/// `#undo()` brings back the last dismissed card. The deck takes the pointer
+/// events over its area, so a card shows but its own buttons do not respond to taps.
+public class SwipeDeck extends Container {
+    /// The card left on the left.
+    public static final int LEFT = 1;
+    /// The card left on the right.
+    public static final int RIGHT = 2;
+    /// The card left over the top.
+    public static final int UP = 3;
+
+    private static final int VISIBLE = 3;
+    private static final int ANIMATION_MS = 250;
+
+    /// Told when a card leaves the deck.
+    public interface SwipeListener {
+        /// A card was swiped away.
+        ///
+        /// #### Parameters
+        ///
+        /// - `card`: the card that left
+        ///
+        /// - `direction`: `#LEFT`, `#RIGHT` or `#UP`
+        void cardSwiped(Component card, int direction);
+    }
+
+<span class="fc" id="L82">    private final List&lt;Component&gt; cards = new ArrayList&lt;Component&gt;();</span>
+<span class="fc" id="L83">    private final List&lt;Component&gt; dismissed = new ArrayList&lt;Component&gt;();</span>
+    private SwipeListener listener;
+    private boolean upEnabled;
+<span class="fc" id="L86">    private float threshold = 0.33f;</span>
+    private int dragX;
+    private int dragY;
+    private int pressX;
+    private int pressY;
+    private boolean dragging;
+    private Motion motionX;
+    private Motion motionY;
+    /// The form the animation is registered with, so it is deregistered from
+    /// that form even after this component left it.
+    private Form animForm;
+    private int pendingDirection;
+<span class="fc" id="L98">    private final DeckAnimation animation = new DeckAnimation(this);</span>
+
+    /// An empty deck.
+    public SwipeDeck() {
+<span class="fc" id="L102">        super(new DeckLayout());</span>
+<span class="fc" id="L103">        setUIID(Palette.uiid(this, &quot;SwipeDeck&quot;, &quot;Container&quot;));</span>
+<span class="fc" id="L104">    }</span>
+
+    /// Adds a card to the bottom of the deck.
+    ///
+    /// #### Parameters
+    ///
+    /// - `card`: the card
+    public void addCard(Component card) {
+<span class="fc" id="L112">        cards.add(card);</span>
+<span class="fc" id="L113">        sync();</span>
+<span class="fc" id="L114">    }</span>
+
+    /// Removes every card and forgets the undo history.
+    public void clearCards() {
+<span class="nc" id="L118">        cards.clear();</span>
+<span class="nc" id="L119">        dismissed.clear();</span>
+<span class="nc" id="L120">        sync();</span>
+<span class="nc" id="L121">    }</span>
+
+    /// The number of cards still in the deck.
+    ///
+    /// #### Returns
+    ///
+    /// the count, including the top card
+    public int getCardCount() {
+<span class="fc" id="L129">        return cards.size();</span>
+    }
+
+    /// The card on top.
+    ///
+    /// #### Returns
+    ///
+    /// the top card, or null when the deck is empty
+    public Component getTopCard() {
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">        return cards.isEmpty() ? null : cards.get(0);</span>
+    }
+
+    /// Sets the listener told when a card leaves.
+    ///
+    /// #### Parameters
+    ///
+    /// - `listener`: the listener, or null
+    public void setSwipeListener(SwipeListener listener) {
+<span class="fc" id="L147">        this.listener = listener;</span>
+<span class="fc" id="L148">    }</span>
+
+    /// Lets the user swipe a card up as well as sideways.
+    ///
+    /// #### Parameters
+    ///
+    /// - `upEnabled`: true to accept an upward swipe
+    public void setUpEnabled(boolean upEnabled) {
+<span class="fc" id="L156">        this.upEnabled = upEnabled;</span>
+<span class="fc" id="L157">    }</span>
+
+    /// Whether an upward swipe dismisses a card.
+    ///
+    /// #### Returns
+    ///
+    /// true when enabled
+    public boolean isUpEnabled() {
+<span class="nc" id="L165">        return upEnabled;</span>
+    }
+
+    /// Sets how far a card must travel to be dismissed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `threshold`: a fraction of the deck's width (or height for up), 0.33 by default
+    public void setThreshold(float threshold) {
+<span class="nc" id="L174">        this.threshold = Math.max(0.05f, Math.min(1f, threshold));</span>
+<span class="nc" id="L175">    }</span>
+
+    /// Dismisses the top card to the left.
+    public void swipeLeft() {
+<span class="fc" id="L179">        dismiss(LEFT);</span>
+<span class="fc" id="L180">    }</span>
+
+    /// Dismisses the top card to the right.
+    public void swipeRight() {
+<span class="nc" id="L184">        dismiss(RIGHT);</span>
+<span class="nc" id="L185">    }</span>
+
+    /// Dismisses the top card over the top.
+    public void swipeUp() {
+<span class="nc" id="L189">        dismiss(UP);</span>
+<span class="nc" id="L190">    }</span>
+
+    /// Brings back the last dismissed card to the top of the deck.
+    ///
+    /// #### Returns
+    ///
+    /// true if there was a card to bring back
+    public boolean undo() {
+<span class="fc" id="L198">        finishAnimation();</span>
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">        if (dismissed.isEmpty()) {</span>
+<span class="nc" id="L200">            return false;</span>
+        }
+<span class="fc" id="L202">        cards.add(0, dismissed.remove(dismissed.size() - 1));</span>
+<span class="fc" id="L203">        sync();</span>
+<span class="fc" id="L204">        return true;</span>
+    }
+
+    /// Whether a card is flying off or springing back.
+    ///
+    /// #### Returns
+    ///
+    /// true while animating
+    public boolean isAnimating() {
+<span class="pc bpc" id="L213" title="1 of 2 branches missed.">        return motionX != null;</span>
+    }
+
+    /// The direction a release at an offset decides, before any animation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dx`: horizontal travel of the top card
+    ///
+    /// - `dy`: vertical travel, negative upward
+    ///
+    /// #### Returns
+    ///
+    /// `#LEFT`, `#RIGHT`, `#UP`, or 0 for springing back
+    public int directionFor(int dx, int dy) {
+<span class="fc" id="L228">        int w = Math.max(1, getWidth());</span>
+<span class="fc" id="L229">        int h = Math.max(1, getHeight());</span>
+<span class="pc bpc" id="L230" title="1 of 6 branches missed.">        if (upEnabled &amp;&amp; -dy &gt; h * threshold &amp;&amp; -dy &gt; Math.abs(dx)) {</span>
+<span class="fc" id="L231">            return UP;</span>
+        }
+<span class="fc bfc" id="L233" title="All 2 branches covered.">        if (dx &gt; w * threshold) {</span>
+<span class="fc" id="L234">            return RIGHT;</span>
+        }
+<span class="fc bfc" id="L236" title="All 2 branches covered.">        if (-dx &gt; w * threshold) {</span>
+<span class="fc" id="L237">            return LEFT;</span>
+        }
+<span class="fc" id="L239">        return 0;</span>
+    }
+
+    private void sync() {
+<span class="fc" id="L243">        removeAll();</span>
+<span class="fc" id="L244">        int n = Math.min(VISIBLE, cards.size());</span>
+<span class="fc bfc" id="L245" title="All 2 branches covered.">        for (int i = n - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L246">            addComponent(cards.get(i));</span>
+        }
+<span class="fc" id="L248">        dragX = 0;</span>
+<span class="fc" id="L249">        dragY = 0;</span>
+<span class="fc bfc" id="L250" title="All 2 branches covered.">        if (isInitialized()) {</span>
+<span class="fc" id="L251">            revalidate();</span>
+        }
+<span class="fc" id="L253">    }</span>
+
+    private void dismiss(int direction) {
+<span class="fc" id="L256">        finishAnimation();</span>
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">        if (cards.isEmpty()) {</span>
+<span class="nc" id="L258">            return;</span>
+        }
+<span class="fc" id="L260">        int w = Math.max(1, getWidth());</span>
+<span class="fc" id="L261">        int h = Math.max(1, getHeight());</span>
+<span class="pc bpc" id="L262" title="1 of 4 branches missed.">        int tx = direction == LEFT ? -w * 3 / 2 : direction == RIGHT ? w * 3 / 2 : dragX;</span>
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">        int ty = direction == UP ? -h * 3 / 2 : dragY;</span>
+<span class="fc" id="L264">        pendingDirection = direction;</span>
+<span class="fc" id="L265">        animateTo(tx, ty);</span>
+<span class="fc" id="L266">    }</span>
+
+    private void animateTo(int tx, int ty) {
+<span class="fc" id="L269">        Form f = getComponentForm();</span>
+<span class="pc bpc" id="L270" title="2 of 4 branches missed.">        if (f == null || !isInitialized()) {</span>
+<span class="nc" id="L271">            completeAnimation();</span>
+<span class="nc" id="L272">            return;</span>
+        }
+<span class="fc" id="L274">        motionX = Motion.createEaseInOutMotion(dragX, tx, ANIMATION_MS);</span>
+<span class="fc" id="L275">        motionY = Motion.createEaseInOutMotion(dragY, ty, ANIMATION_MS);</span>
+<span class="fc" id="L276">        motionX.start();</span>
+<span class="fc" id="L277">        motionY.start();</span>
+<span class="fc" id="L278">        register(f);</span>
+<span class="fc" id="L279">    }</span>
+
+    private void register(Form f) {
+<span class="pc bpc" id="L282" title="3 of 4 branches missed.">        if (animForm != null &amp;&amp; animForm != f) { //NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L283">            animForm.deregisterAnimated(animation);</span>
+        }
+<span class="fc" id="L285">        animForm = f;</span>
+<span class="fc" id="L286">        f.registerAnimated(animation);</span>
+<span class="fc" id="L287">    }</span>
+
+    private void unregister() {
+<span class="fc bfc" id="L290" title="All 2 branches covered.">        if (animForm != null) {</span>
+<span class="fc" id="L291">            animForm.deregisterAnimated(animation);</span>
+<span class="fc" id="L292">            animForm = null;</span>
+        }
+<span class="fc" id="L294">    }</span>
+
+    @Override
+    protected void initComponent() {
+<span class="fc" id="L298">        super.initComponent();</span>
+<span class="fc" id="L299">        Form f = getComponentForm();</span>
+<span class="pc bpc" id="L300" title="3 of 4 branches missed.">        if (motionX != null &amp;&amp; f != null) {</span>
+<span class="nc" id="L301">            register(f);</span>
+        }
+<span class="fc" id="L303">    }</span>
+
+    @Override
+    protected void deinitialize() {
+<span class="fc" id="L307">        unregister();</span>
+<span class="fc" id="L308">        super.deinitialize();</span>
+<span class="fc" id="L309">    }</span>
+
+    /// Ends a running animation at once, as if it had played out.
+    void finishAnimation() {
+<span class="fc bfc" id="L313" title="All 2 branches covered.">        if (motionX != null) {</span>
+<span class="fc" id="L314">            completeAnimation();</span>
+        }
+<span class="fc" id="L316">    }</span>
+
+    private void completeAnimation() {
+<span class="fc" id="L319">        unregister();</span>
+<span class="fc" id="L320">        motionX = null;</span>
+<span class="fc" id="L321">        motionY = null;</span>
+<span class="fc" id="L322">        int direction = pendingDirection;</span>
+<span class="fc" id="L323">        pendingDirection = 0;</span>
+<span class="pc bpc" id="L324" title="1 of 4 branches missed.">        if (direction != 0 &amp;&amp; !cards.isEmpty()) {</span>
+<span class="fc" id="L325">            Component card = cards.remove(0);</span>
+<span class="fc" id="L326">            dismissed.add(card);</span>
+<span class="fc" id="L327">            sync();</span>
+<span class="pc bpc" id="L328" title="1 of 2 branches missed.">            if (listener != null) {</span>
+<span class="fc" id="L329">                listener.cardSwiped(card, direction);</span>
+            }
+<span class="fc" id="L331">        } else {</span>
+<span class="fc" id="L332">            dragX = 0;</span>
+<span class="fc" id="L333">            dragY = 0;</span>
+<span class="fc" id="L334">            layoutTop();</span>
+        }
+<span class="fc" id="L336">    }</span>
+
+    boolean stepAnimation() {
+<span class="nc bnc" id="L339" title="All 2 branches missed.">        if (motionX == null) {</span>
+<span class="nc" id="L340">            return false;</span>
+        }
+<span class="nc" id="L342">        dragX = motionX.getValue();</span>
+<span class="nc" id="L343">        dragY = motionY.getValue();</span>
+<span class="nc" id="L344">        layoutTop();</span>
+<span class="nc bnc" id="L345" title="All 4 branches missed.">        if (motionX.isFinished() &amp;&amp; motionY.isFinished()) {</span>
+<span class="nc" id="L346">            completeAnimation();</span>
+        }
+<span class="nc" id="L348">        return true;</span>
+    }
+
+    private void layoutTop() {
+<span class="pc bpc" id="L352" title="2 of 4 branches missed.">        if (!cards.isEmpty() &amp;&amp; cards.get(0).getParent() == this) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L353">            getLayout().layoutContainer(this);</span>
+        }
+<span class="fc" id="L355">        repaint();</span>
+<span class="fc" id="L356">    }</span>
+
+    @Override
+    public Component getComponentAt(int x, int y) {
+<span class="pc bpc" id="L360" title="1 of 2 branches missed.">        if (contains(x, y)) {</span>
+<span class="fc" id="L361">            return this;</span>
+        }
+<span class="nc" id="L363">        return super.getComponentAt(x, y);</span>
+    }
+
+    @Override
+    protected boolean isStickyDrag() {
+<span class="nc" id="L368">        return dragging;</span>
+    }
+
+    @Override
+    public void pointerPressed(int x, int y) {
+<span class="fc" id="L373">        super.pointerPressed(x, y);</span>
+<span class="pc bpc" id="L374" title="2 of 4 branches missed.">        if (isAnimating() || cards.isEmpty()) {</span>
+<span class="nc" id="L375">            return;</span>
+        }
+<span class="fc" id="L377">        pressX = x;</span>
+<span class="fc" id="L378">        pressY = y;</span>
+<span class="fc" id="L379">        dragging = true;</span>
+<span class="fc" id="L380">    }</span>
+
+    @Override
+    public void pointerDragged(int x, int y) {
+<span class="pc bpc" id="L384" title="1 of 2 branches missed.">        if (!dragging) {</span>
+<span class="nc" id="L385">            super.pointerDragged(x, y);</span>
+<span class="nc" id="L386">            return;</span>
+        }
+<span class="fc" id="L388">        dragX = x - pressX;</span>
+<span class="fc" id="L389">        dragY = y - pressY;</span>
+<span class="fc" id="L390">        layoutTop();</span>
+<span class="fc" id="L391">    }</span>
+
+    @Override
+    public void pointerReleased(int x, int y) {
+<span class="fc" id="L395">        super.pointerReleased(x, y);</span>
+<span class="pc bpc" id="L396" title="1 of 2 branches missed.">        if (!dragging) {</span>
+<span class="nc" id="L397">            return;</span>
+        }
+<span class="fc" id="L399">        dragging = false;</span>
+<span class="fc" id="L400">        int direction = directionFor(dragX, dragY);</span>
+<span class="fc bfc" id="L401" title="All 2 branches covered.">        if (direction != 0) {</span>
+<span class="fc" id="L402">            dismiss(direction);</span>
+        } else {
+<span class="fc" id="L404">            pendingDirection = 0;</span>
+<span class="fc" id="L405">            animateTo(0, 0);</span>
+        }
+<span class="fc" id="L407">    }</span>
+
+    /// The tilt of the top card for its horizontal travel.
+    ///
+    /// #### Returns
+    ///
+    /// the angle in radians, up to about 15 degrees either way
+    float tilt() {
+<span class="fc" id="L415">        int w = Math.max(1, getWidth());</span>
+<span class="fc" id="L416">        float f = Math.max(-1f, Math.min(1f, dragX / (float) w));</span>
+<span class="fc" id="L417">        return f * 0.26f;</span>
+    }
+
+    @Override
+    public void paint(Graphics g) {
+<span class="fc" id="L422">        Component top = getTopCard();</span>
+<span class="pc bpc" id="L423" title="4 of 6 branches missed.">        if (top == null || dragX == 0 || !g.isAffineSupported()) {</span>
+<span class="fc" id="L424">            super.paint(g);</span>
+<span class="fc" id="L425">            return;</span>
+        }
+<span class="nc" id="L427">        g.translate(getX(), getY());</span>
+<span class="nc" id="L428">        int count = getComponentCount();</span>
+<span class="nc bnc" id="L429" title="All 2 branches missed.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="nc" id="L430">            Component c = getComponentAt(i);</span>
+<span class="nc bnc" id="L431" title="All 2 branches missed.">            if (c == top) { //NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L432">                Transform t = g.getTransform();</span>
+<span class="nc" id="L433">                Transform orig = t.copy();</span>
+<span class="nc" id="L434">                float px = g.getTranslateX() + c.getX() + c.getWidth() / 2f;</span>
+<span class="nc" id="L435">                float py = g.getTranslateY() + c.getY() + c.getHeight();</span>
+<span class="nc" id="L436">                t.rotate(tilt(), px, py);</span>
+<span class="nc" id="L437">                g.setTransform(t);</span>
+<span class="nc" id="L438">                c.paintComponent(g);</span>
+<span class="nc" id="L439">                g.setTransform(orig);</span>
+<span class="nc" id="L440">            } else {</span>
+<span class="nc" id="L441">                c.paintComponent(g);</span>
+            }
+        }
+<span class="nc" id="L444">        g.translate(-getX(), -getY());</span>
+<span class="nc" id="L445">    }</span>
+
+    private static final class DeckAnimation implements Animation {
+        private final SwipeDeck deck;
+
+<span class="fc" id="L450">        DeckAnimation(SwipeDeck deck) {</span>
+<span class="fc" id="L451">            this.deck = deck;</span>
+<span class="fc" id="L452">        }</span>
+
+        @Override
+        public boolean animate() {
+<span class="nc" id="L456">            return deck.stepAnimation();</span>
+        }
+
+        @Override
+        public void paint(Graphics g) {
+<span class="nc" id="L461">        }</span>
+    }
+
+    /// Stacks the cards: the top one full size and moved by the drag, the two behind
+    /// it inset and lowered so their edges show.
+    private static final class DeckLayout extends Layout {
+        @Override
+        public void layoutContainer(Container parent) {
+<span class="pc bpc" id="L469" title="1 of 2 branches missed.">            if (!(parent instanceof SwipeDeck)) {</span>
+<span class="nc" id="L470">                return;</span>
+            }
+<span class="fc" id="L472">            SwipeDeck deck = (SwipeDeck) parent;</span>
+<span class="fc" id="L473">            Style s = parent.getStyle();</span>
+<span class="fc" id="L474">            int left = s.getPaddingLeftNoRTL();</span>
+<span class="fc" id="L475">            int top = s.getPaddingTop();</span>
+<span class="fc" id="L476">            int step = CN.convertToPixels(3);</span>
+<span class="fc" id="L477">            int w = parent.getLayoutWidth() - s.getHorizontalPadding();</span>
+<span class="fc" id="L478">            int h = parent.getLayoutHeight() - s.getVerticalPadding() - step * (VISIBLE - 1);</span>
+<span class="fc" id="L479">            int n = deck.cards.size();</span>
+<span class="fc bfc" id="L480" title="All 2 branches covered.">            for (int i = 0; i &lt; Math.min(VISIBLE, n); i++) {</span>
+<span class="fc" id="L481">                Component c = deck.cards.get(i);</span>
+<span class="fc" id="L482">                int inset = step * i;</span>
+<span class="fc bfc" id="L483" title="All 2 branches covered.">                if (i == 0) {</span>
+<span class="fc" id="L484">                    c.setX(left + deck.dragX);</span>
+<span class="fc" id="L485">                    c.setY(top + deck.dragY);</span>
+<span class="fc" id="L486">                    c.setWidth(w);</span>
+<span class="fc" id="L487">                    c.setHeight(h);</span>
+                } else {
+<span class="fc" id="L489">                    c.setX(left + inset);</span>
+<span class="fc" id="L490">                    c.setY(top + inset * 2);</span>
+<span class="fc" id="L491">                    c.setWidth(Math.max(1, w - inset * 2));</span>
+<span class="fc" id="L492">                    c.setHeight(Math.max(1, h - inset));</span>
+                }
+            }
+<span class="fc" id="L495">        }</span>
+
+        @Override
+        public Dimension getPreferredSize(Container parent) {
+<span class="nc" id="L499">            int w = 0;</span>
+<span class="nc" id="L500">            int h = 0;</span>
+<span class="nc" id="L501">            int count = parent.getComponentCount();</span>
+<span class="nc bnc" id="L502" title="All 2 branches missed.">            for (int i = 0; i &lt; count; i++) {</span>
+<span class="nc" id="L503">                Dimension d = parent.getComponentAt(i).getPreferredSize();</span>
+<span class="nc" id="L504">                w = Math.max(w, d.getWidth());</span>
+<span class="nc" id="L505">                h = Math.max(h, d.getHeight());</span>
+            }
+<span class="nc" id="L507">            Style s = parent.getStyle();</span>
+<span class="nc" id="L508">            int step = CN.convertToPixels(3);</span>
+<span class="nc" id="L509">            return new Dimension(w + s.getHorizontalPadding(),</span>
+<span class="nc" id="L510">                    h + s.getVerticalPadding() + step * (VISIBLE - 1));</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

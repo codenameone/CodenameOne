@@ -1,0 +1,2750 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Oracle.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.db.sql</a> &gt; <span class="el_source">Oracle.java</span></div><h1>Oracle.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2020, 2024, Oracle and/or its affiliates.
+ *
+ * This software is dual-licensed to you under the Universal Permissive License
+ * (UPL) 1.0 as shown at https://oss.oracle.com/licenses/upl and Apache License
+ * 2.0 as shown at http://www.apache.org/licenses/LICENSE-2.0. You may choose
+ * either license.
+ *
+ * If you elect to accept the software under the Apache License, Version 2.0,
+ * the following applies:
+ *
+ * Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *    https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * Rewritten in Java for Codename One from python-oracledb's thin mode
+ * (src/oracledb/impl/thin: packet.pyx, messages.pyx, capabilities.pyx,
+ * data_types.pyx, crypto.pyx, constants.pxi). The protocol layout -- packet
+ * framing, the TTC messages, the capability and data type tables and the
+ * O5LOGON key derivation -- follows that implementation; the code is new.
+ * Changes and additions are Copyright (c) Codename One and offered under the
+ * same choice of licenses.
+ */
+package com.codename1.db.sql;
+
+import com.codename1.security.Hash;
+import com.codename1.security.Aes;
+
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// An Oracle Database client speaking TNS and TTC, the protocol of Oracle's
+/// own &quot;thin&quot; drivers. Oracle Database 19c and later.
+///
+/// ```java
+/// Oracle db = Oracle.connect(&quot;db.internal&quot;, 1521, &quot;FREEPDB1&quot;, &quot;app&quot;, &quot;secret&quot;,
+///         &quot;disable&quot;, null, 10000, 0);
+/// List rows = db.query(&quot;SELECT id, name FROM users WHERE id = :1&quot;, new Object[] {7L});
+/// ```
+///
+/// #### Statements
+///
+/// Parameters are written `:1`, `:2` and so on and bound by number: the same
+/// number used twice binds the same value twice. A DML statement that ends in
+/// `RETURNING ... INTO :n` answers [#query] with one row holding what it
+/// returned. Outside a transaction every statement commits as it completes,
+/// as on the other engines.
+///
+/// #### Encryption
+///
+/// `sslmode` `require`, `verify-full` and `verify-ca` connect over TLS
+/// (TCPS), which is a listener port of its own, usually 2484. Without TLS the
+/// password still never crosses the network: the O5LOGON exchange proves it
+/// with keys derived from it. Oracle's Native Network Encryption is not
+/// implemented, and neither are wallets.
+///
+/// #### Values
+///
+/// A NUMBER that is a whole number within the range of a `long` arrives as
+/// `Long`, any other NUMBER as its exact digits in a `String`. BINARY_DOUBLE
+/// and BINARY_FLOAT arrive as `Double`, RAW and BLOB as `byte[]`, text and
+/// CLOB as `String`, and DATE and TIMESTAMP as `yyyy-MM-dd HH:mm:ss[.fff]`.
+@com.codename1.impl.SharedWithBackend
+public final class Oracle extends ServerSession {
+    /// Opens Oracle sessions; naming this constant is what puts the engine in an
+    /// application. See [ServerSession.Connector].
+<span class="nc" id="L81">    public static final ServerSession.Connector CONNECTOR = new ServerSession.Connector() {</span>
+        @Override
+        public String engine() {
+<span class="nc" id="L84">            return Engines.ORACLE;</span>
+        }
+
+        @Override
+        public ServerSession connect(String host, int port, String database, String user,
+                                     String password, String sslMode, String caFile,
+                                     int timeoutMillis, int socketTimeoutMillis)
+                throws IOException {
+<span class="nc" id="L92">            return Oracle.connect(host, port, database, user, password, sslMode, caFile,</span>
+                    timeoutMillis, socketTimeoutMillis);
+        }
+    };
+
+    @Override
+    public Dialect dialect() {
+<span class="nc" id="L99">        return Dialect.ORACLE;</span>
+    }
+
+    @Override
+    public boolean ownsTransactionControl() {
+<span class="nc" id="L104">        return true;</span>
+    }
+
+    // Packet types.
+    private static final int PACKET_CONNECT = 1;
+    private static final int PACKET_ACCEPT = 2;
+    private static final int PACKET_REFUSE = 4;
+    private static final int PACKET_REDIRECT = 5;
+    private static final int PACKET_DATA = 6;
+    private static final int PACKET_RESEND = 11;
+    private static final int PACKET_MARKER = 12;
+
+    private static final int DATA_FLAGS_EOF = 0x40;
+
+    // Message types.
+    private static final int MSG_PROTOCOL = 1;
+    private static final int MSG_DATA_TYPES = 2;
+    private static final int MSG_FUNCTION = 3;
+    private static final int MSG_ERROR = 4;
+    private static final int MSG_ROW_HEADER = 6;
+    private static final int MSG_ROW_DATA = 7;
+    private static final int MSG_PARAMETER = 8;
+    private static final int MSG_STATUS = 9;
+    private static final int MSG_WARNING = 15;
+    private static final int MSG_DESCRIBE_INFO = 16;
+    private static final int MSG_FLUSH_OUT_BINDS = 19;
+    private static final int MSG_PIGGYBACK = 17;
+    private static final int MSG_BIT_VECTOR = 21;
+    private static final int MSG_SERVER_PIGGYBACK = 23;
+    private static final int MSG_END_OF_RESPONSE = 29;
+
+    // Function codes.
+    private static final int FUNC_FETCH = 5;
+    private static final int FUNC_EXECUTE = 94;
+    private static final int FUNC_CLOSE_CURSORS = 105;
+    private static final int FUNC_AUTH_PHASE_TWO = 115;
+    private static final int FUNC_AUTH_PHASE_ONE = 118;
+
+    // Execute options.
+    private static final int EXEC_PARSE = 0x01;
+    private static final int EXEC_BIND = 0x08;
+    private static final int EXEC_DEFINE = 0x10;
+    private static final int EXEC_EXECUTE = 0x20;
+    private static final int EXEC_FETCH = 0x40;
+    private static final int EXEC_COMMIT = 0x100;
+    private static final int EXEC_PLSQL_BIND = 0x400;
+    private static final int EXEC_NOT_PLSQL = 0x8000;
+
+    // Data types.
+    static final int TYPE_VARCHAR = 1;
+    static final int TYPE_NUMBER = 2;
+    static final int TYPE_LONG = 8;
+    static final int TYPE_ROWID = 11;
+    static final int TYPE_DATE = 12;
+    static final int TYPE_RAW = 23;
+    static final int TYPE_LONG_RAW = 24;
+    static final int TYPE_CHAR = 96;
+    static final int TYPE_BINARY_FLOAT = 100;
+    static final int TYPE_BINARY_DOUBLE = 101;
+    static final int TYPE_CLOB = 112;
+    static final int TYPE_BLOB = 113;
+    static final int TYPE_TIMESTAMP = 180;
+    static final int TYPE_TIMESTAMP_TZ = 181;
+    static final int TYPE_UROWID = 208;
+    static final int TYPE_TIMESTAMP_LTZ = 231;
+    static final int TYPE_BOOLEAN = 252;
+
+    private static final int CHARSET_UTF8 = 873;
+    private static final int CSFRM_IMPLICIT = 1;
+    private static final int CSFRM_NCHAR = 2;
+
+    private static final int VERIFIER_11G_1 = 0xb152;
+    private static final int VERIFIER_11G_2 = 0x1b25;
+    private static final int VERIFIER_12C = 0x4815;
+
+    private static final long MAX_LONG_LENGTH = 0x7fffffffL;
+    /// The longest VARCHAR2 a bind may be before it travels as a LONG, the
+    /// server's limit under the default MAX_STRING_SIZE.
+    private static final int MAX_STRING = 4000;
+    private static final int MAX_RAW = 2000;
+    private static final int PREFETCH = 100;
+    private static final int SDU = 8192;
+
+    /// The field version this client speaks, Oracle's 23 with its first
+    /// extension. The server answers with its own and the lower one is used.
+    private static final int FIELD_VERSION = 24;
+    // Named for the release each number belongs to in python-oracledb's
+    // constants.pxi; the gates below compare against these values, so a
+    // label must follow its number, never the other way round.
+    private static final int FIELD_VERSION_12_2 = 8;
+    private static final int FIELD_VERSION_12_2_EXT1 = 9;
+    private static final int FIELD_VERSION_20_1 = 14;
+    private static final int FIELD_VERSION_23_1 = 17;
+    private static final int FIELD_VERSION_23_1_EXT_3 = 20;
+    private static final int FIELD_VERSION_23_1_EXT_1 = 18;
+    private static final int FIELD_VERSION_23_4 = 24;
+
+    /// The data types this client declares it reads, as triples of type,
+    /// converted type and representation, from data_types.pyx.
+<span class="nc" id="L203">    private static final int[] DATA_TYPES = {</span>
+        1, 1, 1, 2, 2, 10, 8, 8, 1, 12, 12, 10, 23, 23, 1, 24, 24, 1, 25, 25, 1, 26, 26, 1, 27,
+        27, 10, 28, 28, 1, 29, 29, 1, 30, 30, 1, 31, 31, 1, 32, 32, 1, 33, 33, 1, 10, 10, 1, 11,
+        11, 1, 40, 40, 1, 41, 41, 1, 117, 117, 1, 120, 120, 1, 290, 290, 1, 291, 291, 1, 292,
+        292, 1, 293, 293, 1, 294, 294, 1, 298, 298, 1, 299, 299, 1, 300, 300, 1, 301, 301, 1,
+        302, 302, 1, 303, 303, 1, 304, 304, 1, 305, 305, 1, 306, 306, 1, 307, 307, 1, 308, 308,
+        1, 309, 309, 1, 310, 310, 1, 311, 311, 1, 312, 312, 1, 313, 313, 1, 315, 315, 1, 316,
+        316, 1, 317, 317, 1, 318, 318, 1, 319, 319, 1, 320, 320, 1, 321, 321, 1, 322, 322, 1,
+        323, 323, 1, 327, 327, 1, 328, 328, 1, 329, 329, 1, 331, 331, 1, 333, 333, 1, 334, 334,
+        1, 335, 335, 1, 336, 336, 1, 337, 337, 1, 338, 338, 1, 339, 339, 1, 340, 340, 1, 341,
+        341, 1, 342, 342, 1, 343, 343, 1, 344, 344, 1, 345, 345, 1, 346, 346, 1, 348, 348, 1,
+        349, 349, 1, 354, 354, 1, 355, 355, 1, 359, 359, 1, 363, 363, 1, 380, 380, 1, 381, 381,
+        1, 382, 382, 1, 383, 383, 1, 384, 384, 1, 385, 385, 1, 386, 386, 1, 387, 387, 1, 388,
+        388, 1, 389, 389, 1, 390, 390, 1, 391, 391, 1, 393, 393, 1, 394, 394, 1, 395, 395, 1,
+        396, 396, 1, 397, 397, 1, 398, 398, 1, 399, 399, 1, 400, 400, 1, 401, 401, 1, 404, 404,
+        1, 405, 405, 1, 406, 406, 1, 407, 407, 1, 413, 413, 1, 414, 414, 1, 415, 415, 1, 416,
+        416, 1, 417, 417, 1, 418, 418, 1, 419, 419, 1, 420, 420, 1, 421, 421, 1, 422, 422, 1,
+        423, 423, 1, 424, 424, 1, 425, 425, 1, 426, 426, 1, 427, 427, 1, 429, 429, 1, 430, 430,
+        1, 431, 431, 1, 432, 432, 1, 433, 433, 1, 449, 449, 1, 450, 450, 1, 454, 454, 1, 455,
+        455, 1, 456, 456, 1, 457, 457, 1, 458, 458, 1, 459, 459, 1, 460, 460, 1, 461, 461, 1,
+        462, 462, 1, 463, 463, 1, 466, 466, 1, 467, 467, 1, 468, 468, 1, 469, 469, 1, 470, 470,
+        1, 471, 471, 1, 472, 472, 1, 473, 473, 1, 474, 474, 1, 475, 475, 1, 476, 476, 1, 477,
+        477, 1, 478, 478, 1, 479, 479, 1, 480, 480, 1, 481, 481, 1, 482, 482, 1, 483, 483, 1,
+        484, 484, 1, 485, 485, 1, 486, 486, 1, 490, 490, 1, 491, 491, 1, 492, 492, 1, 493, 493,
+        1, 494, 494, 1, 495, 495, 1, 496, 496, 1, 498, 498, 1, 499, 499, 1, 500, 500, 1, 501,
+        501, 1, 502, 502, 1, 509, 509, 1, 510, 510, 1, 513, 513, 1, 514, 514, 1, 516, 516, 1,
+        517, 517, 1, 518, 518, 1, 519, 519, 1, 520, 520, 1, 521, 521, 1, 522, 522, 1, 523, 523,
+        1, 524, 524, 1, 525, 525, 1, 526, 526, 1, 527, 527, 1, 528, 528, 1, 529, 529, 1, 530,
+        530, 1, 531, 531, 1, 532, 532, 1, 533, 533, 1, 534, 534, 1, 535, 535, 1, 536, 536, 1,
+        537, 537, 1, 538, 538, 1, 539, 539, 1, 540, 540, 1, 541, 541, 1, 542, 542, 1, 543, 543,
+        1, 560, 560, 1, 565, 565, 1, 572, 572, 1, 573, 573, 1, 574, 574, 1, 575, 575, 1, 576,
+        576, 1, 578, 578, 1, 563, 563, 1, 564, 564, 1, 579, 579, 1, 580, 580, 1, 581, 581, 1,
+        582, 582, 1, 583, 583, 1, 584, 584, 1, 585, 585, 1, 3, 2, 10, 4, 2, 10, 5, 1, 1, 6, 2,
+        10, 7, 2, 10, 9, 1, 1, 15, 1, 1, 39, 39, 1, 68, 2, 10, 91, 2, 10, 94, 1, 1, 95, 23, 1,
+        96, 96, 1, 97, 96, 1, 100, 100, 1, 101, 101, 1, 102, 102, 1, 104, 11, 1, 106, 106, 1,
+        108, 109, 1, 109, 109, 1, 110, 111, 1, 111, 111, 1, 112, 112, 1, 113, 113, 1, 114, 114,
+        1, 115, 115, 1, 116, 102, 1, 119, 119, 1, 198, 198, 1, 146, 146, 1, 152, 2, 10, 153, 2,
+        10, 154, 2, 10, 155, 1, 1, 156, 12, 10, 172, 2, 10, 178, 178, 1, 179, 179, 1, 180, 180,
+        1, 181, 181, 1, 182, 182, 1, 183, 183, 1, 184, 12, 10, 185, 185, 1, 186, 186, 1, 187,
+        187, 1, 188, 188, 1, 189, 189, 1, 190, 190, 1, 195, 112, 1, 196, 113, 1, 197, 114, 1,
+        208, 208, 1, 231, 231, 1, 232, 231, 1, 233, 233, 1, 241, 109, 1, 252, 252, 1, 590, 590,
+        1, 591, 591, 1, 592, 592, 1, 613, 613, 1, 614, 614, 1, 615, 615, 1, 616, 616, 1, 611,
+        611, 1, 612, 612, 1, 593, 593, 1, 594, 594, 1, 595, 595, 1, 596, 596, 1, 597, 597, 1,
+        598, 598, 1, 599, 599, 1, 600, 600, 1, 601, 601, 1, 602, 602, 1, 603, 603, 1, 604, 604,
+        1, 605, 605, 1, 622, 622, 1, 623, 623, 1, 624, 624, 1, 625, 625, 1, 626, 626, 1, 627,
+        627, 1, 628, 628, 1, 629, 629, 1, 630, 630, 1, 631, 631, 1, 632, 632, 1, 637, 637, 1,
+        638, 638, 1, 636, 636, 1, 639, 639, 1, 663, 663, 1, 640, 640, 1, 652, 652, 1, 646, 646,
+        1, 127, 127, 1, 660, 660, 1, 661, 661, 1, 665, 665, 1
+    };
+
+    private final SqlSocket connection;
+    private final Wire wire;
+    /// VOLATILE: isClosed() is read by whoever is deciding whether to reuse this
+    /// session -- a pool, a health check -- from a thread that does not run its
+    /// statements.
+    private volatile boolean closed; //NOPMD AvoidUsingVolatile - read by a pool's thread, see above
+
+    private boolean largeSdu;
+<span class="nc" id="L261">    private int sdu = SDU;</span>
+<span class="nc" id="L262">    private int fieldVersion = FIELD_VERSION;</span>
+    private int sequence;
+    private boolean inTransaction;
+<span class="nc" id="L265">    private final List cursorsToClose = new ArrayList();</span>
+
+    // The response being read: the current DATA packet's payload.
+<span class="nc" id="L268">    private byte[] packet = new byte[0];</span>
+    private int position;
+    private int packetType;
+
+    // What a response left behind for its caller.
+    private int errorNumber;
+    private String errorMessage;
+    private long rowCount;
+    private int cursorId;
+
+    // The statement being read: its columns and the rows so far.
+    private Column[] columns;
+    private byte[] bitVector;
+    private Object[] previousRow;
+    private boolean moreRows;
+    private int[] outTypes;
+    private Object[] returned;
+
+<span class="nc" id="L286">    private Oracle(SqlSocket connection) {</span>
+<span class="nc" id="L287">        this.connection = connection;</span>
+<span class="nc" id="L288">        this.wire = new Wire(connection);</span>
+<span class="nc" id="L289">    }</span>
+
+    /// One column of a result, from the server's description of it.
+<span class="nc" id="L292">    static final class Column {</span>
+        String name;
+        int type;
+        int csfrm;
+        int scale;
+        long bufferSize;
+    }
+
+    /// Opens a session to the service `service` on a listener.
+    ///
+    /// `sslMode` is what the other engines take, except that a connection
+    /// without TLS is a plain listener port and never an attempt that falls
+    /// back: `require` and `verify-full` demand TLS to a certificate that
+    /// verifies for `host`, and `verify-ca` a chain to `caFile` without the name.
+    /// Without TLS the password is still never sent, but an active attacker
+    /// can pick the verifier and its iteration count and crack the answer
+    /// offline, and every row crosses in the clear, so plaintext is only
+    /// `disable`, written deliberately; an absent mode or `prefer` is refused,
+    /// as SQL Server refuses it.
+    public static Oracle connect(String host, int port, String service, String user,
+            String password, String sslMode, String caFile, int timeoutMillis,
+            int socketTimeoutMillis) throws IOException {
+<span class="nc bnc" id="L314" title="All 2 branches missed.">        String mode = SqlLimits.canonicalSslMode(sslMode == null ? &quot;prefer&quot; : sslMode);</span>
+<span class="nc bnc" id="L315" title="All 2 branches missed.">        if (&quot;prefer&quot;.equals(mode)) {</span>
+<span class="nc" id="L316">            throw new IOException(&quot;Oracle serves TLS on a listener port of its own and never &quot;</span>
+                    + &quot;falls back, so sslmode=prefer cannot mean anything here. Set sslmode=require &quot;
+                    + &quot;for a TCPS listener (usually port 2484), or sslmode=disable to connect in &quot;
+                    + &quot;the clear deliberately.&quot;);
+        }
+<span class="nc" id="L321">        SqlLimits.requireRootForVerifyCa(mode, caFile);</span>
+<span class="nc bnc" id="L322" title="All 4 branches missed.">        if (service == null || service.length() == 0) {</span>
+<span class="nc" id="L323">            throw new IOException(&quot;An Oracle URL names its service after the port: &quot;</span>
+                    + &quot;oracle://user:password@host:1521/SERVICE&quot;);
+        }
+<span class="nc" id="L326">        checkDescriptorValue(&quot;host&quot;, host);</span>
+<span class="nc" id="L327">        checkDescriptorValue(&quot;service&quot;, service);</span>
+<span class="nc" id="L328">        String targetHost = host;</span>
+<span class="nc bnc" id="L329" title="All 2 branches missed.">        int targetPort = port &lt;= 0 ? 1521 : port;</span>
+<span class="nc" id="L330">        String descriptor = null;</span>
+<span class="nc" id="L331">        for (int hop = 0 ; ; hop++) {</span>
+<span class="nc" id="L332">            SqlSocket tcp = SqlPlatform.get().connect(targetHost, targetPort, timeoutMillis);</span>
+<span class="nc" id="L333">            Oracle session = new Oracle(tcp);</span>
+            try {
+<span class="nc bnc" id="L335" title="All 2 branches missed.">                if (socketTimeoutMillis &gt; 0) {</span>
+<span class="nc" id="L336">                    tcp.setReadTimeout(socketTimeoutMillis);</span>
+                }
+<span class="nc bnc" id="L338" title="All 2 branches missed.">                if (SqlLimits.demandsTls(mode)) {</span>
+                    // The host dialled, which a redirect may have changed.
+<span class="nc" id="L340">                    tcp.startTls(targetHost, caFile, SqlLimits.verifiesHost(mode));</span>
+                }
+<span class="nc bnc" id="L342" title="All 2 branches missed.">                String sent = descriptor != null ? descriptor</span>
+<span class="nc" id="L343">                        : descriptor(targetHost, targetPort, service,</span>
+<span class="nc" id="L344">                                SqlLimits.demandsTls(mode));</span>
+<span class="nc" id="L345">                String[] redirect = session.connectPacket(sent);</span>
+<span class="nc bnc" id="L346" title="All 2 branches missed.">                if (redirect != null) {</span>
+<span class="nc" id="L347">                    tcp.close();</span>
+<span class="nc bnc" id="L348" title="All 2 branches missed.">                    if (hop &gt; 0) {</span>
+<span class="nc" id="L349">                        throw new IOException(&quot;The listener at &quot; + host</span>
+                                + &quot; redirected the connection twice&quot;);
+                    }
+                    // verify-ca checks the issuer and not the name, so any host
+                    // holding a certificate from that CA would pass: a redirect
+                    // there may change only the port, as on SQL Server.
+<span class="nc bnc" id="L355" title="All 4 branches missed.">                    if (&quot;verify-ca&quot;.equals(mode) &amp;&amp; !host.equalsIgnoreCase(redirect[0])) {</span>
+<span class="nc" id="L356">                        throw new IOException(&quot;The listener at &quot; + host + &quot; redirected to &quot;</span>
+                                + redirect[0] + &quot;; sslmode=verify-ca cannot check that host name, &quot;
+                                + &quot;use verify-full&quot;);
+                    }
+<span class="nc" id="L360">                    targetHost = redirect[0];</span>
+<span class="nc" id="L361">                    targetPort = Integer.parseInt(redirect[1]);</span>
+<span class="nc" id="L362">                    descriptor = redirect[2];</span>
+<span class="nc" id="L363">                    continue;</span>
+                }
+<span class="nc" id="L365">                session.negotiate();</span>
+<span class="nc bnc" id="L366" title="All 4 branches missed.">                session.login(user == null ? &quot;&quot; : user, password == null ? &quot;&quot; : password);</span>
+<span class="nc" id="L367">                return session;</span>
+<span class="nc" id="L368">            } catch (IOException err) {</span>
+<span class="nc" id="L369">                tcp.close();</span>
+<span class="nc" id="L370">                throw err;</span>
+<span class="nc" id="L371">            } catch (NumberFormatException err) {</span>
+<span class="nc" id="L372">                tcp.close();</span>
+<span class="nc" id="L373">                throw new IOException(&quot;The listener at &quot; + host</span>
+                        + &quot; redirected to an address this client cannot read&quot;, err);
+<span class="nc" id="L375">            } catch (RuntimeException err) {</span>
+<span class="nc" id="L376">                tcp.close();</span>
+<span class="nc" id="L377">                throw new IOException(&quot;Malformed reply from the server at &quot; + targetHost, err);</span>
+            }
+        }
+    }
+
+    private static void checkDescriptorValue(String what, String value) throws IOException {
+<span class="nc bnc" id="L383" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L384">            throw new IOException(&quot;No &quot; + what + &quot; in the Oracle URL&quot;);</span>
+        }
+<span class="nc bnc" id="L386" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; value.length() ; iter++) {</span>
+<span class="nc" id="L387">            char c = value.charAt(iter);</span>
+<span class="nc bnc" id="L388" title="All 10 branches missed.">            if (c == '(' || c == ')' || c == '=' || c &lt; ' ' || c &gt; '~') {</span>
+<span class="nc" id="L389">                throw new IOException(&quot;The Oracle &quot; + what + &quot; cannot contain '&quot; + c + &quot;': &quot;</span>
+                        + value);
+            }
+        }
+<span class="nc" id="L393">    }</span>
+
+    static String descriptor(String host, int port, String service, boolean tls) {
+<span class="nc bnc" id="L396" title="All 2 branches missed.">        return &quot;(DESCRIPTION=(ADDRESS=(PROTOCOL=&quot; + (tls ? &quot;TCPS&quot; : &quot;TCP&quot;) + &quot;)(HOST=&quot; + host</span>
+                + &quot;)(PORT=&quot; + port + &quot;))(CONNECT_DATA=(SERVICE_NAME=&quot; + service
+                + &quot;)(CID=(PROGRAM=cn1)(HOST=localhost)(USER=cn1))))&quot;;
+    }
+
+    // ---------------- CONNECT and ACCEPT ----------------
+
+    /// Sends CONNECT and reads the listener's answer: null once accepted, or
+    /// the host, port and descriptor of a redirect.
+    private String[] connectPacket(String descriptor) throws IOException {
+<span class="nc" id="L406">        byte[] text = Wire.utf8(descriptor);</span>
+<span class="nc bnc" id="L407" title="All 2 branches missed.">        for (int attempt = 0 ; attempt &lt; 3 ; attempt++) {</span>
+<span class="nc" id="L408">            Buf out = new Buf(); // NOPMD CloseResource - an in-memory buffer</span>
+<span class="nc" id="L409">            out.u16(319);               // version</span>
+<span class="nc" id="L410">            out.u16(300);               // lowest version accepted</span>
+<span class="nc" id="L411">            out.u16(1);                 // service options: none</span>
+<span class="nc" id="L412">            out.u16(SDU);</span>
+<span class="nc" id="L413">            out.u16(SDU);</span>
+<span class="nc" id="L414">            out.u16(0x4f98);            // protocol characteristics</span>
+<span class="nc" id="L415">            out.u16(0);</span>
+<span class="nc" id="L416">            out.u16(1);                 // byte order</span>
+<span class="nc" id="L417">            out.u16(text.length);</span>
+<span class="nc" id="L418">            out.u16(74);                // offset of the descriptor</span>
+<span class="nc" id="L419">            out.u32(0);</span>
+<span class="nc" id="L420">            out.write(0x84);            // NSI flags: no Native Network Encryption</span>
+<span class="nc" id="L421">            out.write(0x84);</span>
+<span class="nc bnc" id="L422" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; 24 ; iter++) {</span>
+<span class="nc" id="L423">                out.write(0);</span>
+            }
+<span class="nc" id="L425">            out.u32(SDU);</span>
+<span class="nc" id="L426">            out.u32(SDU);</span>
+<span class="nc" id="L427">            out.u32(0);</span>
+<span class="nc" id="L428">            out.u32(0);</span>
+<span class="nc bnc" id="L429" title="All 2 branches missed.">            if (text.length &gt; 230) {</span>
+<span class="nc" id="L430">                sendPacket(PACKET_CONNECT, out.toByteArray(), 0);</span>
+<span class="nc" id="L431">                byte[] data = new byte[text.length + 2];</span>
+<span class="nc" id="L432">                System.arraycopy(text, 0, data, 2, text.length);</span>
+<span class="nc" id="L433">                sendPacket(PACKET_DATA, data, 0);</span>
+<span class="nc" id="L434">            } else {</span>
+<span class="nc" id="L435">                out.write(text, 0, text.length);</span>
+<span class="nc" id="L436">                sendPacket(PACKET_CONNECT, out.toByteArray(), 0);</span>
+            }
+<span class="nc" id="L438">            byte[] answer = readPacket();</span>
+<span class="nc bnc" id="L439" title="All 2 branches missed.">            if (packetType == PACKET_RESEND) {</span>
+<span class="nc" id="L440">                continue;</span>
+            }
+<span class="nc bnc" id="L442" title="All 2 branches missed.">            if (packetType == PACKET_ACCEPT) {</span>
+<span class="nc bnc" id="L443" title="All 2 branches missed.">                if (answer.length &lt; 28) {</span>
+<span class="nc" id="L444">                    throw new IOException(&quot;The Oracle listener sent a short ACCEPT&quot;);</span>
+                }
+<span class="nc" id="L446">                int version = be16(answer, 0);</span>
+<span class="nc bnc" id="L447" title="All 2 branches missed.">                if (version &lt; 315) {</span>
+<span class="nc" id="L448">                    throw new IOException(&quot;The Oracle server speaks protocol version &quot; + version</span>
+                            + &quot;; this client needs 315 (Oracle Database 12.1) or later&quot;);
+                }
+<span class="nc" id="L451">                largeSdu = true;</span>
+<span class="nc" id="L452">                int accepted = be32(answer, 24);</span>
+<span class="nc bnc" id="L453" title="All 4 branches missed.">                if (accepted &gt; 0 &amp;&amp; accepted &lt; sdu) {</span>
+<span class="nc" id="L454">                    sdu = accepted;</span>
+                }
+<span class="nc" id="L456">                return null;</span>
+            }
+<span class="nc bnc" id="L458" title="All 2 branches missed.">            if (packetType == PACKET_REFUSE) {</span>
+<span class="nc bnc" id="L459" title="All 2 branches missed.">                String reason = answer.length &gt; 4 ? Wire.fromUtf8(answer, 4, answer.length - 4) : &quot;&quot;;</span>
+<span class="nc" id="L460">                throw new IOException(&quot;The Oracle listener refused the connection: &quot;</span>
+<span class="nc" id="L461">                        + refusal(reason));</span>
+            }
+<span class="nc bnc" id="L463" title="All 2 branches missed.">            if (packetType == PACKET_REDIRECT) {</span>
+<span class="nc" id="L464">                return redirect(answer);</span>
+            }
+<span class="nc" id="L466">            throw new IOException(&quot;The Oracle listener answered CONNECT with packet type &quot;</span>
+                    + packetType);
+        }
+<span class="nc" id="L469">        throw new IOException(&quot;The Oracle listener asked for CONNECT to be resent three times&quot;);</span>
+    }
+
+    /// The error a refusal carries, ERR=12514 and the like, with what it means
+    /// when it is one of the two everybody meets.
+    static String refusal(String reason) {
+<span class="nc" id="L475">        int at = reason.indexOf(&quot;(ERR=&quot;);</span>
+<span class="nc bnc" id="L476" title="All 2 branches missed.">        if (at &lt; 0) {</span>
+<span class="nc" id="L477">            return reason;</span>
+        }
+<span class="nc" id="L479">        int end = reason.indexOf(')', at);</span>
+<span class="nc bnc" id="L480" title="All 2 branches missed.">        String code = end &gt; at ? reason.substring(at + 5, end) : &quot;&quot;;</span>
+<span class="nc bnc" id="L481" title="All 2 branches missed.">        if (&quot;12514&quot;.equals(code)) {</span>
+<span class="nc" id="L482">            return &quot;ORA-12514: the listener does not know the service named in the URL&quot;;</span>
+        }
+<span class="nc bnc" id="L484" title="All 2 branches missed.">        if (&quot;12505&quot;.equals(code)) {</span>
+<span class="nc" id="L485">            return &quot;ORA-12505: the listener does not know the SID named in the URL&quot;;</span>
+        }
+<span class="nc" id="L487">        return &quot;ORA-&quot; + code + &quot; &quot; + reason;</span>
+    }
+
+    private static String[] redirect(byte[] answer) throws IOException {
+<span class="nc bnc" id="L491" title="All 2 branches missed.">        if (answer.length &lt; 2) {</span>
+<span class="nc" id="L492">            throw new IOException(&quot;The Oracle listener sent an empty redirect&quot;);</span>
+        }
+<span class="nc" id="L494">        int length = be16(answer, 0);</span>
+<span class="nc" id="L495">        byte[] data = answer;</span>
+<span class="nc" id="L496">        int from = 2;</span>
+<span class="nc bnc" id="L497" title="All 2 branches missed.">        if (length &gt; answer.length - 2) {</span>
+<span class="nc" id="L498">            throw new IOException(&quot;The Oracle listener sent a truncated redirect&quot;);</span>
+        }
+<span class="nc" id="L500">        String text = Wire.fromUtf8(data, from, length);</span>
+<span class="nc" id="L501">        int nul = text.indexOf('\0');</span>
+<span class="nc bnc" id="L502" title="All 2 branches missed.">        String address = nul &lt; 0 ? text : text.substring(0, nul);</span>
+<span class="nc bnc" id="L503" title="All 2 branches missed.">        String descriptor = nul &lt; 0 ? null : text.substring(nul + 1);</span>
+<span class="nc" id="L504">        String host = descriptorValue(address, &quot;HOST&quot;);</span>
+<span class="nc" id="L505">        String port = descriptorValue(address, &quot;PORT&quot;);</span>
+<span class="nc bnc" id="L506" title="All 8 branches missed.">        if (host == null || port == null || descriptor == null || descriptor.length() == 0) {</span>
+<span class="nc" id="L507">            throw new IOException(&quot;The Oracle listener redirected to an address this client &quot;</span>
+                    + &quot;cannot read: &quot; + text);
+        }
+<span class="nc" id="L510">        return new String[] {host, port, descriptor};</span>
+    }
+
+    static String descriptorValue(String descriptor, String key) {
+<span class="nc" id="L514">        int length = descriptor.length();</span>
+<span class="nc bnc" id="L515" title="All 2 branches missed.">        for (int at = 0 ; at + key.length() + 2 &lt;= length ; at++) {</span>
+<span class="nc bnc" id="L516" title="All 2 branches missed.">            if (descriptor.charAt(at) == '('</span>
+<span class="nc bnc" id="L517" title="All 2 branches missed.">                    &amp;&amp; descriptor.regionMatches(true, at + 1, key, 0, key.length())) {</span>
+<span class="nc" id="L518">                int equals = at + 1 + key.length();</span>
+<span class="nc bnc" id="L519" title="All 4 branches missed.">                while (equals &lt; length &amp;&amp; descriptor.charAt(equals) == ' ') {</span>
+<span class="nc" id="L520">                    equals++;</span>
+                }
+<span class="nc bnc" id="L522" title="All 4 branches missed.">                if (equals &lt; length &amp;&amp; descriptor.charAt(equals) == '=') {</span>
+<span class="nc" id="L523">                    int end = descriptor.indexOf(')', equals);</span>
+<span class="nc bnc" id="L524" title="All 2 branches missed.">                    if (end &gt; equals) {</span>
+<span class="nc" id="L525">                        return descriptor.substring(equals + 1, end).trim();</span>
+                    }
+                }
+            }
+        }
+<span class="nc" id="L530">        return null;</span>
+    }
+
+    // ---------------- protocol and data types ----------------
+
+    private void negotiate() throws IOException {
+<span class="nc" id="L536">        Buf protocol = new Buf(); // NOPMD CloseResource - an in-memory buffer</span>
+<span class="nc" id="L537">        protocol.write(MSG_PROTOCOL);</span>
+<span class="nc" id="L538">        protocol.write(6);              // protocol version 8.1 and later</span>
+<span class="nc" id="L539">        protocol.write(0);              // array terminator</span>
+<span class="nc" id="L540">        byte[] name = Wire.utf8(&quot;cn1&quot;);</span>
+<span class="nc" id="L541">        protocol.write(name, 0, name.length);</span>
+<span class="nc" id="L542">        protocol.write(0);</span>
+<span class="nc" id="L543">        sendData(protocol.toByteArray());</span>
+<span class="nc" id="L544">        int type = u8();</span>
+<span class="nc bnc" id="L545" title="All 2 branches missed.">        if (type == MSG_ERROR) {</span>
+<span class="nc" id="L546">            readError();</span>
+<span class="nc" id="L547">            throw new IOException(&quot;The Oracle server refused the protocol: &quot; + errorMessage);</span>
+        }
+<span class="nc bnc" id="L549" title="All 2 branches missed.">        if (type != MSG_PROTOCOL) {</span>
+<span class="nc" id="L550">            throw new IOException(&quot;The Oracle server answered the protocol with message &quot;</span>
+                    + type);
+        }
+<span class="nc" id="L553">        u8();                           // server version</span>
+<span class="nc" id="L554">        u8();</span>
+<span class="nc" id="L555">        int banner = u8();</span>
+<span class="nc bnc" id="L556" title="All 2 branches missed.">        while (banner != 0) {                // the server's banner</span>
+<span class="nc" id="L557">            banner = u8();</span>
+        }
+<span class="nc" id="L559">        int charset = u8() | (u8() &lt;&lt; 8);</span>
+<span class="nc" id="L560">        u8();                           // server flags</span>
+<span class="nc" id="L561">        int elements = u8() | (u8() &lt;&lt; 8);</span>
+<span class="nc" id="L562">        skip(elements * 5);</span>
+<span class="nc" id="L563">        int fdoLength = (u8() &lt;&lt; 8) | u8();</span>
+<span class="nc" id="L564">        skip(fdoLength);</span>
+<span class="nc" id="L565">        byte[] caps = bytesWithLength();</span>
+<span class="nc" id="L566">        bytesWithLength();              // runtime capabilities</span>
+<span class="nc bnc" id="L567" title="All 6 branches missed.">        if (caps != null &amp;&amp; caps.length &gt; 7 &amp;&amp; (caps[7] &amp; 0xff) &lt; fieldVersion) {</span>
+<span class="nc" id="L568">            fieldVersion = caps[7] &amp; 0xff;</span>
+        }
+<span class="nc bnc" id="L570" title="All 2 branches missed.">        if (fieldVersion &lt; FIELD_VERSION_12_2) {</span>
+<span class="nc" id="L571">            throw new IOException(&quot;The Oracle server is older than 12.2, which this client &quot;</span>
+                    + &quot;does not speak to&quot;);
+        }
+<span class="nc bnc" id="L574" title="All 2 branches missed.">        if (charset != CHARSET_UTF8) {</span>
+            // NOT a refusal of the data: every value travels in the client's
+            // character set, which is declared as AL32UTF8 below, and the server
+            // converts. Only NCHAR columns use the national set.
+<span class="nc" id="L578">            charset = CHARSET_UTF8;</span>
+        }
+
+<span class="nc" id="L581">        Buf types = new Buf(); // NOPMD CloseResource - an in-memory buffer</span>
+<span class="nc" id="L582">        types.write(MSG_DATA_TYPES);</span>
+<span class="nc" id="L583">        types.write(CHARSET_UTF8 &amp; 0xff);</span>
+<span class="nc" id="L584">        types.write(CHARSET_UTF8 &gt;&gt; 8);</span>
+<span class="nc" id="L585">        types.write(CHARSET_UTF8 &amp; 0xff);</span>
+<span class="nc" id="L586">        types.write(CHARSET_UTF8 &gt;&gt; 8);</span>
+<span class="nc" id="L587">        types.write(3);                 // flags: UCS2 conversion for NCHAR</span>
+<span class="nc" id="L588">        byte[] compile = compileCapabilities();</span>
+<span class="nc" id="L589">        types.write(compile.length);</span>
+<span class="nc" id="L590">        types.write(compile, 0, compile.length);</span>
+<span class="nc" id="L591">        byte[] runtime = new byte[11];</span>
+<span class="nc" id="L592">        runtime[0] = 2;                 // version: 6.1</span>
+<span class="nc" id="L593">        runtime[6] = 5;                 // TTC and TTC returned-value flags</span>
+<span class="nc" id="L594">        types.write(runtime.length);</span>
+<span class="nc" id="L595">        types.write(runtime, 0, runtime.length);</span>
+<span class="nc bnc" id="L596" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; DATA_TYPES.length ; iter += 3) {</span>
+<span class="nc" id="L597">            types.u16(DATA_TYPES[iter]);</span>
+<span class="nc" id="L598">            types.u16(DATA_TYPES[iter + 1]);</span>
+<span class="nc" id="L599">            types.u16(DATA_TYPES[iter + 2]);</span>
+<span class="nc" id="L600">            types.u16(0);</span>
+        }
+<span class="nc" id="L602">        types.u16(0);</span>
+<span class="nc" id="L603">        sendData(types.toByteArray());</span>
+<span class="nc" id="L604">        type = u8();</span>
+<span class="nc bnc" id="L605" title="All 2 branches missed.">        if (type != MSG_DATA_TYPES) {</span>
+<span class="nc" id="L606">            throw new IOException(&quot;The Oracle server answered the data types with message &quot;</span>
+                    + type);
+        }
+        while (true) {
+<span class="nc" id="L610">            int dataType = (u8() &lt;&lt; 8) | u8();</span>
+<span class="nc bnc" id="L611" title="All 2 branches missed.">            if (dataType == 0) {</span>
+<span class="nc" id="L612">                break;</span>
+            }
+<span class="nc" id="L614">            int converted = (u8() &lt;&lt; 8) | u8();</span>
+<span class="nc bnc" id="L615" title="All 2 branches missed.">            if (converted != 0) {</span>
+<span class="nc" id="L616">                skip(4);</span>
+            }
+<span class="nc" id="L618">        }</span>
+<span class="nc" id="L619">    }</span>
+
+    /// The compile-time capabilities this client declares, from
+    /// capabilities.pyx: what it can read and write, and the field version.
+    static byte[] compileCapabilities() {
+<span class="nc" id="L624">        byte[] caps = new byte[53];</span>
+<span class="nc" id="L625">        caps[0] = 6;                    // SQL version</span>
+<span class="nc" id="L626">        caps[4] = (byte) 0xea;          // logon flags: O5LOGON, UB2 in DTY, ...</span>
+<span class="nc" id="L627">        caps[5] = 0x08;                 // features</span>
+<span class="nc" id="L628">        caps[7] = (byte) FIELD_VERSION;</span>
+<span class="nc" id="L629">        caps[8] = 1;                    // server compiles the column info</span>
+<span class="nc" id="L630">        caps[15] = 0x29;                // LOB features</span>
+<span class="nc" id="L631">        caps[16] = (byte) 0x90;         // remote OCI</span>
+<span class="nc" id="L632">        caps[17] = 3;                   // database charset conversion</span>
+<span class="nc" id="L633">        caps[18] = 7;                   // RPC for 8.1 and later</span>
+<span class="nc" id="L634">        caps[19] = 3;</span>
+<span class="nc" id="L635">        caps[21] = 1;</span>
+<span class="nc" id="L636">        caps[23] = (byte) 0xcf;         // TTC capabilities</span>
+<span class="nc" id="L637">        caps[26] = 4;</span>
+<span class="nc" id="L638">        caps[27] = 1;</span>
+<span class="nc" id="L639">        caps[31] = 0x10;                // sessionless transactions</span>
+<span class="nc" id="L640">        caps[34] = 12;</span>
+<span class="nc" id="L641">        caps[37] = (byte) 0xb0;         // LOB prefetch, 12c features</span>
+<span class="nc" id="L642">        caps[40] = 4;</span>
+<span class="nc" id="L643">        caps[42] = 5;</span>
+<span class="nc" id="L644">        return caps;</span>
+    }
+
+    // ---------------- O5LOGON ----------------
+
+    private void login(String user, String password) throws IOException {
+<span class="nc" id="L650">        byte[] name = Wire.utf8(user);</span>
+<span class="nc" id="L651">        Buf first = new Buf(); // NOPMD CloseResource - an in-memory buffer</span>
+<span class="nc" id="L652">        function(first, FUNC_AUTH_PHASE_ONE);</span>
+<span class="nc" id="L653">        first.write(1);                 // has a user</span>
+<span class="nc" id="L654">        first.ub4(name.length);</span>
+<span class="nc" id="L655">        first.ub4(1);                   // mode: logon</span>
+<span class="nc" id="L656">        first.write(1);                 // has key/value pairs</span>
+<span class="nc" id="L657">        first.ub4(5);</span>
+<span class="nc" id="L658">        first.write(1);</span>
+<span class="nc" id="L659">        first.write(1);</span>
+<span class="nc" id="L660">        first.bytesWithLength(name);</span>
+<span class="nc" id="L661">        first.keyValue(&quot;AUTH_TERMINAL&quot;, &quot;unknown&quot;, 0);</span>
+<span class="nc" id="L662">        first.keyValue(&quot;AUTH_PROGRAM_NM&quot;, &quot;cn1&quot;, 0);</span>
+<span class="nc" id="L663">        first.keyValue(&quot;AUTH_MACHINE&quot;, &quot;localhost&quot;, 0);</span>
+<span class="nc" id="L664">        first.keyValue(&quot;AUTH_PID&quot;, &quot;1&quot;, 0);</span>
+<span class="nc" id="L665">        first.keyValue(&quot;AUTH_SID&quot;, &quot;cn1&quot;, 0);</span>
+<span class="nc" id="L666">        sendData(first.toByteArray());</span>
+<span class="nc" id="L667">        Map session = new HashMap();</span>
+<span class="nc" id="L668">        int verifier = readAuth(session);</span>
+
+<span class="nc" id="L670">        byte[] secret = Wire.utf8(password);</span>
+<span class="nc" id="L671">        String vfrHex = (String) session.get(&quot;AUTH_VFR_DATA&quot;);</span>
+<span class="nc" id="L672">        String sessionKeyHex = (String) session.get(&quot;AUTH_SESSKEY&quot;);</span>
+<span class="nc bnc" id="L673" title="All 4 branches missed.">        if (vfrHex == null || sessionKeyHex == null) {</span>
+<span class="nc" id="L674">            throw new IOException(&quot;The Oracle server sent no password verifier for &quot; + user);</span>
+        }
+<span class="nc" id="L676">        byte[] vfr = unhex(vfrHex);</span>
+        byte[] passwordHash;
+<span class="nc" id="L678">        byte[] passwordKey = null;</span>
+        int keyLength;
+<span class="nc bnc" id="L680" title="All 2 branches missed.">        if (verifier == VERIFIER_12C) {</span>
+<span class="nc" id="L681">            keyLength = 32;</span>
+<span class="nc" id="L682">            int iterations = parseCount(session, &quot;AUTH_PBKDF2_VGEN_COUNT&quot;);</span>
+<span class="nc" id="L683">            passwordKey = SqlPlatform.get().pbkdf2(Hash.SHA512, secret,</span>
+<span class="nc" id="L684">                    concat(vfr, Wire.utf8(&quot;AUTH_PBKDF2_SPEEDY_KEY&quot;)), iterations, 64);</span>
+<span class="nc" id="L685">            passwordHash = slice(Hash.sha512(concat(passwordKey, vfr)), 0, 32);</span>
+<span class="nc bnc" id="L686" title="All 4 branches missed.">        } else if (verifier == VERIFIER_11G_1 || verifier == VERIFIER_11G_2) {</span>
+<span class="nc" id="L687">            keyLength = 24;</span>
+<span class="nc" id="L688">            passwordHash = concat(Hash.sha1(concat(secret, vfr)), new byte[4]);</span>
+        } else {
+<span class="nc" id="L690">            throw new IOException(&quot;The account &quot; + user + &quot; has only a password verifier &quot;</span>
+<span class="nc" id="L691">                    + &quot;older than 11g (0x&quot; + Integer.toHexString(verifier) + &quot;), which this &quot;</span>
+                    + &quot;client does not implement. Reset its password on a server with &quot;
+                    + &quot;SQLNET.ALLOWED_LOGON_VERSION_SERVER at 12 or higher&quot;);
+        }
+<span class="nc" id="L695">        byte[] serverKey = unhex(sessionKeyHex);</span>
+        // 48 bytes with an 11g verifier, 32 with 12c; anything else would
+        // index past the key below.
+<span class="nc bnc" id="L698" title="All 4 branches missed.">        if (serverKey.length != (verifier == VERIFIER_12C ? 32 : 48)) {</span>
+<span class="nc" id="L699">            throw new IOException(&quot;The Oracle server sent a session key of &quot; + serverKey.length</span>
+<span class="nc" id="L700">                    + &quot; bytes for verifier 0x&quot; + Integer.toHexString(verifier));</span>
+        }
+<span class="nc" id="L702">        byte[] serverPart = Aes.cbcDecryptZeroIv(passwordHash, serverKey);</span>
+<span class="nc" id="L703">        byte[] clientPart = SqlPlatform.get().randomBytes(serverPart.length);</span>
+<span class="nc" id="L704">        byte[] encryptedClient = Aes.cbcEncryptZeroIv(passwordHash, clientPart);</span>
+        String sessionKey;
+        byte[] combined;
+<span class="nc bnc" id="L707" title="All 2 branches missed.">        if (serverPart.length == 48) {</span>
+<span class="nc" id="L708">            sessionKey = hex(encryptedClient).substring(0, 96);</span>
+<span class="nc" id="L709">            byte[] mixed = new byte[24];</span>
+<span class="nc bnc" id="L710" title="All 2 branches missed.">            for (int iter = 16 ; iter &lt; 40 ; iter++) {</span>
+<span class="nc" id="L711">                mixed[iter - 16] = (byte) (serverPart[iter] ^ clientPart[iter]);</span>
+            }
+<span class="nc" id="L713">            combined = slice(concat(Hash.md5(slice(mixed, 0, 16)),</span>
+<span class="nc" id="L714">                    Hash.md5(slice(mixed, 16, 24))), 0, keyLength);</span>
+<span class="nc" id="L715">        } else {</span>
+<span class="nc" id="L716">            sessionKey = hex(encryptedClient).substring(0, 64);</span>
+<span class="nc" id="L717">            byte[] salt = unhex((String) session.get(&quot;AUTH_PBKDF2_CSK_SALT&quot;));</span>
+<span class="nc" id="L718">            int iterations = parseCount(session, &quot;AUTH_PBKDF2_SDER_COUNT&quot;);</span>
+<span class="nc" id="L719">            byte[] mixed = concat(slice(clientPart, 0, keyLength), slice(serverPart, 0, keyLength));</span>
+<span class="nc" id="L720">            combined = SqlPlatform.get().pbkdf2(Hash.SHA512, Wire.utf8(hex(mixed)), salt, iterations,</span>
+                    keyLength);
+        }
+<span class="nc" id="L723">        String speedyKey = null;</span>
+<span class="nc bnc" id="L724" title="All 2 branches missed.">        if (verifier == VERIFIER_12C) {</span>
+<span class="nc" id="L725">            speedyKey = hex(slice(encryptPadded(combined,</span>
+<span class="nc" id="L726">                    concat(SqlPlatform.get().randomBytes(16), passwordKey)), 0, 80));</span>
+        }
+<span class="nc" id="L728">        String encryptedPassword = hex(encryptPadded(combined,</span>
+<span class="nc" id="L729">                concat(SqlPlatform.get().randomBytes(16), secret)));</span>
+
+<span class="nc" id="L731">        Buf second = new Buf(); // NOPMD CloseResource - an in-memory buffer</span>
+<span class="nc" id="L732">        function(second, FUNC_AUTH_PHASE_TWO);</span>
+<span class="nc" id="L733">        second.write(1);</span>
+<span class="nc" id="L734">        second.ub4(name.length);</span>
+<span class="nc" id="L735">        second.ub4(1 | 0x100);          // logon, with the password</span>
+<span class="nc" id="L736">        second.write(1);</span>
+<span class="nc bnc" id="L737" title="All 2 branches missed.">        second.ub4(speedyKey != null ? 7 : 6);</span>
+<span class="nc" id="L738">        second.write(1);</span>
+<span class="nc" id="L739">        second.write(1);</span>
+<span class="nc" id="L740">        second.bytesWithLength(name);</span>
+<span class="nc" id="L741">        second.keyValue(&quot;AUTH_SESSKEY&quot;, sessionKey, 1);</span>
+<span class="nc bnc" id="L742" title="All 2 branches missed.">        if (speedyKey != null) {</span>
+<span class="nc" id="L743">            second.keyValue(&quot;AUTH_PBKDF2_SPEEDY_KEY&quot;, speedyKey, 0);</span>
+        }
+<span class="nc" id="L745">        second.keyValue(&quot;AUTH_PASSWORD&quot;, encryptedPassword, 0);</span>
+<span class="nc" id="L746">        second.keyValue(&quot;SESSION_CLIENT_CHARSET&quot;, &quot;873&quot;, 0);</span>
+<span class="nc" id="L747">        second.keyValue(&quot;SESSION_CLIENT_DRIVER_NAME&quot;, &quot;cn1&quot;, 0);</span>
+<span class="nc" id="L748">        second.keyValue(&quot;SESSION_CLIENT_VERSION&quot;, &quot;0&quot;, 0);</span>
+<span class="nc" id="L749">        second.keyValue(&quot;AUTH_ALTER_SESSION&quot;, &quot;ALTER SESSION SET TIME_ZONE='+00:00'\0&quot;, 1);</span>
+<span class="nc" id="L750">        sendData(second.toByteArray());</span>
+<span class="nc" id="L751">        session.clear();</span>
+<span class="nc" id="L752">        readAuth(session);</span>
+        // The server's half: its reply decrypts under the combined key only if
+        // it knew the verifier, so a listener that merely answers is refused
+        // here, before any statement or bind value reaches it.
+<span class="nc" id="L756">        String response = (String) session.get(&quot;AUTH_SVR_RESPONSE&quot;);</span>
+<span class="nc bnc" id="L757" title="All 2 branches missed.">        byte[] proof = response == null ? new byte[0] : unhex(response);</span>
+<span class="nc bnc" id="L758" title="All 4 branches missed.">        if (proof.length &lt; 32 || proof.length % 16 != 0</span>
+<span class="nc bnc" id="L759" title="All 2 branches missed.">                || !hex(Wire.utf8(&quot;SERVER_TO_CLIENT&quot;)).equals(hex(slice(</span>
+<span class="nc" id="L760">                        Aes.cbcDecryptZeroIv(combined, proof), 16, 32)))) {</span>
+<span class="nc" id="L761">            throw new IOException(&quot;The Oracle server did not prove it knows the password &quot;</span>
+                    + &quot;verifier for &quot; + user);
+        }
+        // Text that converts to a date, a timestamp or a number is read in ONE
+        // format whatever the server's locale says, the same text the other
+        // engines accept and this client returns.
+<span class="nc" id="L767">        run(&quot;ALTER SESSION SET NLS_DATE_FORMAT='YYYY-MM-DD HH24:MI:SS' &quot;</span>
+                + &quot;NLS_TIMESTAMP_FORMAT='YYYY-MM-DD HH24:MI:SS.FF' &quot;
+                + &quot;NLS_TIMESTAMP_TZ_FORMAT='YYYY-MM-DD HH24:MI:SS.FF TZH:TZM' &quot;
+                + &quot;NLS_NUMERIC_CHARACTERS='.,'&quot;, new Object[0], null);
+<span class="nc" id="L771">    }</span>
+
+    private static final int MAX_PBKDF2_ITERATIONS = 1000000;
+
+    private static int parseCount(Map session, String key) throws IOException {
+<span class="nc" id="L776">        Object value = session.get(key);</span>
+<span class="nc bnc" id="L777" title="All 2 branches missed.">        if (value instanceof String) {</span>
+            try {
+<span class="nc" id="L779">                int count = Integer.parseInt((String) value);</span>
+                // A server picks these, so a hostile one could ask for hours
+                // of PBKDF2. Oracle's defaults are 4096 and 3.
+<span class="nc bnc" id="L782" title="All 4 branches missed.">                if (count &gt;= 1 &amp;&amp; count &lt;= MAX_PBKDF2_ITERATIONS) {</span>
+<span class="nc" id="L783">                    return count;</span>
+                }
+<span class="nc" id="L785">            } catch (NumberFormatException err) {</span>
+                // reported below
+<span class="nc" id="L787">            }</span>
+        }
+<span class="nc" id="L789">        throw new IOException(&quot;The Oracle server sent no usable &quot; + key);</span>
+    }
+
+    /// AES-CBC with a zero IV and PKCS#7 padding, as O5LOGON encrypts.
+    private static byte[] encryptPadded(byte[] key, byte[] data) throws IOException {
+<span class="nc" id="L794">        int pad = 16 - data.length % 16;</span>
+<span class="nc" id="L795">        byte[] padded = new byte[data.length + pad];</span>
+<span class="nc" id="L796">        System.arraycopy(data, 0, padded, 0, data.length);</span>
+<span class="nc bnc" id="L797" title="All 2 branches missed.">        for (int iter = data.length ; iter &lt; padded.length ; iter++) {</span>
+<span class="nc" id="L798">            padded[iter] = (byte) pad;</span>
+        }
+<span class="nc" id="L800">        return Aes.cbcEncryptZeroIv(key, padded);</span>
+    }
+
+    /// Reads an authentication response into `session`, answering with the
+    /// verifier type the server named.
+    private int readAuth(Map session) throws IOException {
+<span class="nc" id="L806">        int verifier = 0;</span>
+<span class="nc" id="L807">        errorNumber = 0;</span>
+        while (true) {
+<span class="nc" id="L809">            int type = u8();</span>
+<span class="nc bnc" id="L810" title="All 2 branches missed.">            if (type == MSG_PARAMETER) {</span>
+<span class="nc" id="L811">                int count = (int) ub();</span>
+<span class="nc bnc" id="L812" title="All 2 branches missed.">                for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc" id="L813">                    ub();</span>
+<span class="nc" id="L814">                    String key = text();</span>
+<span class="nc" id="L815">                    long valueLength = ub();</span>
+<span class="nc bnc" id="L816" title="All 2 branches missed.">                    String value = valueLength &gt; 0 ? text() : &quot;&quot;;</span>
+<span class="nc" id="L817">                    long flags = ub();</span>
+<span class="nc bnc" id="L818" title="All 2 branches missed.">                    if (&quot;AUTH_VFR_DATA&quot;.equals(key)) {</span>
+<span class="nc" id="L819">                        verifier = (int) flags;</span>
+                    }
+<span class="nc bnc" id="L821" title="All 2 branches missed.">                    if (key != null) {</span>
+<span class="nc" id="L822">                        session.put(key, value);</span>
+                    }
+                }
+<span class="nc bnc" id="L825" title="All 2 branches missed.">            } else if (type == MSG_ERROR) {</span>
+<span class="nc" id="L826">                readError();</span>
+<span class="nc bnc" id="L827" title="All 2 branches missed.">                if (errorNumber != 0) {</span>
+<span class="nc" id="L828">                    throw new IOException(errorMessage);</span>
+                }
+<span class="nc" id="L830">                return verifier;</span>
+<span class="nc bnc" id="L831" title="All 2 branches missed.">            } else if (type == MSG_STATUS) {</span>
+<span class="nc" id="L832">                ub();</span>
+<span class="nc" id="L833">                ub();</span>
+<span class="nc" id="L834">                return verifier;</span>
+<span class="nc bnc" id="L835" title="All 2 branches missed.">            } else if (type == MSG_SERVER_PIGGYBACK) {</span>
+<span class="nc" id="L836">                serverPiggyback();</span>
+<span class="nc bnc" id="L837" title="All 2 branches missed.">            } else if (type == MSG_WARNING) {</span>
+<span class="nc" id="L838">                warning();</span>
+            } else {
+<span class="nc" id="L840">                throw new IOException(&quot;The Oracle server sent message &quot; + type</span>
+                        + &quot; during the login&quot;);
+            }
+<span class="nc" id="L843">        }</span>
+    }
+
+    // ---------------- statements ----------------
+
+    /// Runs a statement that returns no rows and answers with the number of
+    /// rows it affected.
+    @Override
+    public int execute(String sql, Object[] params) throws IOException {
+<span class="nc" id="L852">        return run(sql, params, null);</span>
+    }
+
+    /// Runs a statement and answers with its rows, each a `Map` of column name
+    /// to value in projection order. A DML statement with `RETURNING ... INTO`
+    /// answers with one row of the values it returned.
+    @Override
+    public List query(String sql, Object[] params) throws IOException {
+<span class="nc" id="L860">        QueryRows rows = new QueryRows(0);</span>
+<span class="nc" id="L861">        run(sql, params, rows);</span>
+<span class="nc" id="L862">        return rows;</span>
+    }
+
+    private int run(String sql, Object[] params, QueryRows rows) throws IOException {
+<span class="nc" id="L866">        checkOpen();</span>
+<span class="nc bnc" id="L867" title="All 2 branches missed.">        Object[] values = params == null ? new Object[0] : params;</span>
+        try {
+<span class="nc" id="L869">            return statement(sql, values, rows);</span>
+<span class="nc" id="L870">        } catch (OracleError err) {</span>
+<span class="nc bnc" id="L871" title="All 2 branches missed.">            if (endsSession(err.number)) {</span>
+                // The server ended this session; a pool must not hand it out again.
+<span class="nc" id="L873">                close();</span>
+            }
+<span class="nc" id="L875">            IOException failure = classify(err.number, err.getMessage() + &quot; [&quot; + sql + &quot;]&quot;);</span>
+<span class="nc" id="L876">            failure.initCause(err);</span>
+<span class="nc" id="L877">            throw failure;</span>
+<span class="nc" id="L878">        } catch (Refusal err) {</span>
+<span class="nc" id="L879">            throw err;</span>
+<span class="nc" id="L880">        } catch (IOException err) {</span>
+            // Half a request sent or half an answer read: nothing that follows
+            // on this connection can be trusted to be the answer to its question.
+<span class="nc" id="L883">            close();</span>
+<span class="nc" id="L884">            throw err;</span>
+<span class="nc" id="L885">        } catch (IndexOutOfBoundsException err) {</span>
+            // A server length or bit vector that disagrees with the data: the
+            // stream is out of step, so the connection is done.
+<span class="nc" id="L888">            close();</span>
+<span class="nc" id="L889">            throw (IOException) new IOException(&quot;Malformed reply from the server [&quot; + sql + &quot;]&quot;).initCause(err);</span>
+<span class="nc" id="L890">        } catch (NegativeArraySizeException err) {</span>
+<span class="nc" id="L891">            close();</span>
+<span class="nc" id="L892">            throw (IOException) new IOException(&quot;Malformed reply from the server [&quot; + sql + &quot;]&quot;).initCause(err);</span>
+        }
+    }
+
+    /// A statement refused before anything was sent, which leaves the
+    /// session as it was.
+    private static final class Refusal extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        Refusal(String message) {
+<span class="nc" id="L902">            super(message);</span>
+<span class="nc" id="L903">        }</span>
+    }
+
+    /// An error the server reported for the statement, which leaves the
+    /// session usable.
+    /// Errors after which the session is gone: killed (ORA-00028), logged off
+    /// (ORA-01012), shutdown in progress (ORA-01089, ORA-01092), the connection
+    /// lost (ORA-03113, ORA-03114, ORA-03135) or idle time exceeded (ORA-02396).
+    static boolean endsSession(int number) {
+<span class="nc bnc" id="L912" title="All 2 branches missed.">        switch (number) {</span>
+            case 28:
+            case 1012:
+            case 1089:
+            case 1092:
+            case 2396:
+            case 3113:
+            case 3114:
+            case 3135:
+<span class="nc" id="L921">                return true;</span>
+            default:
+<span class="nc" id="L923">                return false;</span>
+        }
+    }
+
+    private static final class OracleError extends IOException {
+        private static final long serialVersionUID = 1L;
+        final int number;
+
+        OracleError(int number, String message) {
+<span class="nc" id="L932">            super(message);</span>
+<span class="nc" id="L933">            this.number = number;</span>
+<span class="nc" id="L934">        }</span>
+    }
+
+    static IOException classify(int number, String text) {
+<span class="nc bnc" id="L938" title="All 2 branches missed.">        if (isConcurrencyFailure(number)) {</span>
+<span class="nc" id="L939">            return SqlPlatform.get().concurrencyFailure(text);</span>
+        }
+<span class="nc bnc" id="L941" title="All 2 branches missed.">        if (isIntegrityViolation(number)) {</span>
+<span class="nc" id="L942">            return SqlPlatform.get().integrityViolation(text);</span>
+        }
+<span class="nc" id="L944">        return new IOException(text);</span>
+    }
+
+    /// Deadlock, a serializable transaction that cannot proceed, and a lock
+    /// that NOWAIT would not wait for.
+    static boolean isConcurrencyFailure(int number) {
+<span class="nc bnc" id="L950" title="All 8 branches missed.">        return number == 60 || number == 8177 || number == 54 || number == 30006;</span>
+    }
+
+    /// A unique key, a foreign key in either direction, a NOT NULL column and
+    /// a check constraint.
+    static boolean isIntegrityViolation(int number) {
+<span class="nc bnc" id="L956" title="All 12 branches missed.">        return number == 1 || number == 2291 || number == 2292 || number == 1400</span>
+                || number == 1407 || number == 2290;
+    }
+
+    private int statement(String sql, Object[] params, QueryRows rows) throws IOException {
+<span class="nc" id="L961">        Binds binds = Binds.of(sql, params);</span>
+<span class="nc" id="L962">        String keyword = firstKeyword(sql);</span>
+<span class="nc bnc" id="L963" title="All 4 branches missed.">        boolean query = &quot;SELECT&quot;.equals(keyword) || &quot;WITH&quot;.equals(keyword);</span>
+<span class="nc bnc" id="L964" title="All 4 branches missed.">        boolean plsql = &quot;BEGIN&quot;.equals(keyword) || &quot;DECLARE&quot;.equals(keyword)</span>
+<span class="nc bnc" id="L965" title="All 2 branches missed.">                || &quot;CALL&quot;.equals(keyword);</span>
+<span class="nc bnc" id="L966" title="All 4 branches missed.">        boolean ddl = &quot;CREATE&quot;.equals(keyword) || &quot;ALTER&quot;.equals(keyword)</span>
+<span class="nc bnc" id="L967" title="All 4 branches missed.">                || &quot;DROP&quot;.equals(keyword) || &quot;TRUNCATE&quot;.equals(keyword)</span>
+<span class="nc bnc" id="L968" title="All 4 branches missed.">                || &quot;GRANT&quot;.equals(keyword) || &quot;REVOKE&quot;.equals(keyword)</span>
+<span class="nc bnc" id="L969" title="All 4 branches missed.">                || &quot;COMMENT&quot;.equals(keyword) || &quot;RENAME&quot;.equals(keyword);</span>
+<span class="nc" id="L970">        int count = binds.values.length;</span>
+<span class="nc bnc" id="L971" title="All 2 branches missed.">        outTypes = binds.outCount &gt; 0 ? new int[binds.outCount] : null;</span>
+<span class="nc" id="L972">        returned = null;</span>
+
+<span class="nc" id="L974">        Buf out = new Buf(); // NOPMD CloseResource - an in-memory buffer</span>
+<span class="nc" id="L975">        closeCursorsPiggyback(out);</span>
+<span class="nc" id="L976">        int options = EXEC_PARSE | EXEC_EXECUTE;</span>
+<span class="nc bnc" id="L977" title="All 2 branches missed.">        if (query) {</span>
+<span class="nc" id="L978">            options |= EXEC_FETCH;</span>
+        }
+<span class="nc bnc" id="L980" title="All 2 branches missed.">        if (!plsql) {</span>
+<span class="nc" id="L981">            options |= EXEC_NOT_PLSQL;</span>
+<span class="nc bnc" id="L982" title="All 2 branches missed.">        } else if (count &gt; 0) {</span>
+<span class="nc" id="L983">            options |= EXEC_PLSQL_BIND;</span>
+        }
+<span class="nc bnc" id="L985" title="All 2 branches missed.">        if (count &gt; 0) {</span>
+<span class="nc" id="L986">            options |= EXEC_BIND;</span>
+        }
+<span class="nc bnc" id="L988" title="All 6 branches missed.">        if (!inTransaction &amp;&amp; !query &amp;&amp; !ddl) {</span>
+<span class="nc" id="L989">            options |= EXEC_COMMIT;</span>
+        }
+<span class="nc" id="L991">        byte[] text = Wire.utf8(trimTerminator(sql, plsql));</span>
+<span class="nc" id="L992">        function(out, FUNC_EXECUTE);</span>
+<span class="nc bnc" id="L993" title="All 2 branches missed.">        executeHeader(out, options, 0, text.length, query ? PREFETCH : 1, count, 0);</span>
+<span class="nc" id="L994">        out.bytesWithLength(text);</span>
+<span class="nc bnc" id="L995" title="All 2 branches missed.">        al8i4(out, query, query ? 0 : 1);</span>
+<span class="nc bnc" id="L996" title="All 2 branches missed.">        if (count &gt; 0) {</span>
+<span class="nc" id="L997">            boolean hasInput = false;</span>
+<span class="nc bnc" id="L998" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc" id="L999">                Object value = binds.values[iter];</span>
+                int type;
+                long size;
+<span class="nc" id="L1002">                int csfrm = 0;</span>
+<span class="nc bnc" id="L1003" title="All 2 branches missed.">                if (value instanceof Out) {</span>
+<span class="nc" id="L1004">                    type = TYPE_VARCHAR;</span>
+<span class="nc" id="L1005">                    size = MAX_STRING;</span>
+<span class="nc" id="L1006">                    csfrm = CSFRM_IMPLICIT;</span>
+                } else {
+<span class="nc" id="L1008">                    hasInput = true;</span>
+<span class="nc" id="L1009">                    type = bindType(value);</span>
+<span class="nc" id="L1010">                    size = bindSize(value, type);</span>
+<span class="nc bnc" id="L1011" title="All 4 branches missed.">                    if (type == TYPE_VARCHAR || type == TYPE_LONG) {</span>
+<span class="nc" id="L1012">                        csfrm = CSFRM_IMPLICIT;</span>
+                    }
+                }
+<span class="nc" id="L1015">                bindMetadata(out, type, size, csfrm);</span>
+            }
+<span class="nc bnc" id="L1017" title="All 2 branches missed.">            if (hasInput) {</span>
+<span class="nc" id="L1018">                out.write(MSG_ROW_DATA);</span>
+                // A value too long for a VARCHAR2 or a RAW travels as a LONG,
+                // and the server reads the LONGs AFTER every other value.
+<span class="nc bnc" id="L1021" title="All 2 branches missed.">                for (int pass = 0 ; pass &lt; 2 ; pass++) {</span>
+<span class="nc bnc" id="L1022" title="All 2 branches missed.">                    for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc" id="L1023">                        Object value = binds.values[iter];</span>
+<span class="nc bnc" id="L1024" title="All 2 branches missed.">                        if (value instanceof Out) {</span>
+<span class="nc" id="L1025">                            continue;</span>
+                        }
+<span class="nc" id="L1027">                        int type = bindType(value);</span>
+<span class="nc bnc" id="L1028" title="All 4 branches missed.">                        boolean isLong = type == TYPE_LONG || type == TYPE_LONG_RAW;</span>
+<span class="nc bnc" id="L1029" title="All 4 branches missed.">                        if (isLong == (pass == 1)) {</span>
+<span class="nc" id="L1030">                            writeValue(out, value, type);</span>
+                        }
+                    }
+                }
+            }
+        }
+<span class="nc" id="L1036">        sendData(out.toByteArray());</span>
+
+<span class="nc" id="L1038">        columns = null;</span>
+<span class="nc" id="L1039">        previousRow = null;</span>
+<span class="nc" id="L1040">        moreRows = false;</span>
+<span class="nc" id="L1041">        cursorId = 0;</span>
+<span class="nc" id="L1042">        List read = new ArrayList();</span>
+<span class="nc" id="L1043">        readExecute(read);</span>
+<span class="nc bnc" id="L1044" title="All 4 branches missed.">        if (columns != null &amp;&amp; hasLob(columns)) {</span>
+            // A LOB column arrives as a locator, which would need a round trip
+            // per value to read. Defining it as a LONG asks the server to send
+            // the value itself, as python-oracledb's fetch_lobs=False does.
+<span class="nc" id="L1048">            read.clear();</span>
+<span class="nc" id="L1049">            previousRow = null;</span>
+<span class="nc" id="L1050">            defineLobsAsLongs();</span>
+<span class="nc" id="L1051">            readExecute(read);</span>
+        }
+<span class="nc bnc" id="L1053" title="All 4 branches missed.">        while (moreRows &amp;&amp; cursorId != 0) {</span>
+<span class="nc" id="L1054">            Buf fetch = new Buf(); // NOPMD CloseResource - an in-memory buffer</span>
+<span class="nc" id="L1055">            function(fetch, FUNC_FETCH);</span>
+<span class="nc" id="L1056">            fetch.ub4(cursorId);</span>
+<span class="nc" id="L1057">            fetch.ub4(PREFETCH);</span>
+<span class="nc" id="L1058">            sendData(fetch.toByteArray());</span>
+<span class="nc" id="L1059">            readExecute(read);</span>
+<span class="nc" id="L1060">        }</span>
+<span class="nc bnc" id="L1061" title="All 2 branches missed.">        if (cursorId != 0) {</span>
+<span class="nc" id="L1062">            cursorsToClose.add(Integer.valueOf(cursorId));</span>
+        }
+<span class="nc bnc" id="L1064" title="All 2 branches missed.">        if (errorNumber != 0) {</span>
+<span class="nc" id="L1065">            throw new OracleError(errorNumber, errorMessage);</span>
+        }
+<span class="nc bnc" id="L1067" title="All 2 branches missed.">        if (rows != null) {</span>
+<span class="nc" id="L1068">            fill(rows, read, binds);</span>
+        }
+<span class="nc" id="L1070">        return (int) rowCount;</span>
+    }
+
+    private void fill(QueryRows rows, List read, Binds binds) {
+<span class="nc bnc" id="L1074" title="All 2 branches missed.">        if (returned != null) {</span>
+<span class="nc" id="L1075">            String[] names = binds.returningNames;</span>
+<span class="nc" id="L1076">            rows.setColumnCount(returned.length);</span>
+<span class="nc bnc" id="L1077" title="All 2 branches missed.">            if (rowCount == 0) {</span>
+                // The statement wrote no row -- an ignored duplicate, an UPDATE
+                // that matched nothing -- so there is nothing it returned, as a
+                // PostgreSQL RETURNING that matched no row answers no rows.
+<span class="nc" id="L1081">                return;</span>
+            }
+<span class="nc" id="L1083">            Map row = new LinkedHashMap();</span>
+<span class="nc bnc" id="L1084" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; returned.length ; iter++) {</span>
+<span class="nc bnc" id="L1085" title="All 4 branches missed.">                String name = names != null &amp;&amp; iter &lt; names.length ? names[iter] : &quot;RETURNED&quot; + (iter + 1);</span>
+<span class="nc" id="L1086">                row.put(name, returned[iter]);</span>
+            }
+<span class="nc" id="L1088">            rows.add(row);</span>
+<span class="nc" id="L1089">            return;</span>
+        }
+<span class="nc bnc" id="L1091" title="All 2 branches missed.">        if (columns == null) {</span>
+<span class="nc" id="L1092">            return;</span>
+        }
+<span class="nc" id="L1094">        rows.setColumnCount(columns.length);</span>
+<span class="nc" id="L1095">        String[] kinds = new String[columns.length];</span>
+<span class="nc" id="L1096">        String[] labels = new String[columns.length];</span>
+<span class="nc" id="L1097">        boolean anyKind = false;</span>
+<span class="nc bnc" id="L1098" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; columns.length ; iter++) {</span>
+<span class="nc" id="L1099">            labels[iter] = columns[iter].name;</span>
+<span class="nc" id="L1100">            kinds[iter] = kind(columns[iter]);</span>
+<span class="nc bnc" id="L1101" title="All 2 branches missed.">            anyKind |= kinds[iter] != null;</span>
+        }
+<span class="nc" id="L1103">        rows.setColumnNames(labels);</span>
+<span class="nc bnc" id="L1104" title="All 2 branches missed.">        if (anyKind) {</span>
+<span class="nc" id="L1105">            rows.setColumnTypes(kinds);</span>
+        }
+<span class="nc bnc" id="L1107" title="All 2 branches missed.">        for (Object each : read) {</span>
+<span class="nc" id="L1108">            Object[] values = (Object[]) each;</span>
+<span class="nc" id="L1109">            Map row = new LinkedHashMap();</span>
+<span class="nc bnc" id="L1110" title="All 2 branches missed.">            for (int column = 0 ; column &lt; columns.length ; column++) {</span>
+<span class="nc" id="L1111">                row.put(columns[column].name, values[column]);</span>
+            }
+<span class="nc" id="L1113">            rows.add(row);</span>
+<span class="nc" id="L1114">        }</span>
+<span class="nc" id="L1115">    }</span>
+
+    /// The portable column kind (`Database.columnTypes(List)`) of a column,
+    /// for the kinds whose values arrive as text a caller must parse.
+    static String kind(Column column) {
+<span class="nc bnc" id="L1120" title="All 4 branches missed.">        switch (column.type) {</span>
+            case TYPE_NUMBER:
+<span class="nc bnc" id="L1122" title="All 4 branches missed.">                return column.scale &gt; 0 &amp;&amp; column.scale != 0x81 ? &quot;decimal&quot; : null;</span>
+            case TYPE_DATE:
+            case TYPE_TIMESTAMP:
+            case TYPE_TIMESTAMP_LTZ:
+<span class="nc" id="L1126">                return &quot;datetime&quot;;</span>
+            case TYPE_TIMESTAMP_TZ:
+<span class="nc" id="L1128">                return &quot;datetimetz&quot;;</span>
+            default:
+<span class="nc" id="L1130">                return null;</span>
+        }
+    }
+
+    private static boolean hasLob(Column[] columns) {
+<span class="nc bnc" id="L1135" title="All 2 branches missed.">        for (Column column : columns) {</span>
+<span class="nc bnc" id="L1136" title="All 4 branches missed.">            if (column.type == TYPE_CLOB || column.type == TYPE_BLOB) {</span>
+<span class="nc" id="L1137">                return true;</span>
+            }
+        }
+<span class="nc" id="L1140">        return false;</span>
+    }
+
+    private void defineLobsAsLongs() throws IOException {
+<span class="nc" id="L1144">        Buf out = new Buf(); // NOPMD CloseResource - an in-memory buffer</span>
+<span class="nc" id="L1145">        function(out, FUNC_EXECUTE);</span>
+<span class="nc" id="L1146">        executeHeader(out, EXEC_DEFINE | EXEC_NOT_PLSQL, cursorId, 0, PREFETCH, 0,</span>
+                columns.length);
+<span class="nc" id="L1148">        al8i4(out, true, PREFETCH);</span>
+<span class="nc bnc" id="L1149" title="All 2 branches missed.">        for (Column column : columns) {</span>
+<span class="nc bnc" id="L1150" title="All 2 branches missed.">            if (column.type == TYPE_CLOB) {</span>
+<span class="nc" id="L1151">                column.type = TYPE_LONG;</span>
+<span class="nc bnc" id="L1152" title="All 2 branches missed.">            } else if (column.type == TYPE_BLOB) {</span>
+<span class="nc" id="L1153">                column.type = TYPE_LONG_RAW;</span>
+            }
+<span class="nc bnc" id="L1155" title="All 4 branches missed.">            boolean isLong = column.type == TYPE_LONG || column.type == TYPE_LONG_RAW;</span>
+<span class="nc bnc" id="L1156" title="All 2 branches missed.">            long size = isLong ? MAX_LONG_LENGTH : column.bufferSize;</span>
+<span class="nc bnc" id="L1157" title="All 6 branches missed.">            boolean text = column.type == TYPE_VARCHAR || column.type == TYPE_CHAR</span>
+                    || column.type == TYPE_LONG;
+<span class="nc" id="L1159">            out.write(column.type);</span>
+<span class="nc" id="L1160">            out.write(1);               // use indicators</span>
+<span class="nc" id="L1161">            out.write(0);</span>
+<span class="nc" id="L1162">            out.write(0);</span>
+<span class="nc" id="L1163">            out.ub4(size);</span>
+<span class="nc" id="L1164">            out.ub4(0);</span>
+<span class="nc" id="L1165">            out.ub8(0);</span>
+<span class="nc" id="L1166">            out.ub4(0);</span>
+<span class="nc" id="L1167">            out.ub2(0);</span>
+<span class="nc bnc" id="L1168" title="All 2 branches missed.">            out.ub2(text ? CHARSET_UTF8 : 0);</span>
+<span class="nc bnc" id="L1169" title="All 2 branches missed.">            out.write(text ? column.csfrm : 0);</span>
+<span class="nc" id="L1170">            out.ub4(0);</span>
+<span class="nc" id="L1171">            out.ub4(0);                 // field version 12.2 and later</span>
+        }
+<span class="nc" id="L1173">        sendData(out.toByteArray());</span>
+<span class="nc" id="L1174">    }</span>
+
+    /// The fixed part of an execute message, from messages.pyx.
+    private void executeHeader(Buf out, int options, int cursor, int sqlLength, int iterations,
+            int bindCount, int defineCount) {
+<span class="nc" id="L1179">        out.ub4(options);</span>
+<span class="nc" id="L1180">        out.ub4(cursor);</span>
+<span class="nc bnc" id="L1181" title="All 2 branches missed.">        out.write(cursor == 0 ? 1 : 0); // pointer to the statement</span>
+<span class="nc" id="L1182">        out.ub4(sqlLength);</span>
+<span class="nc" id="L1183">        out.write(1);                   // pointer to al8i4</span>
+<span class="nc" id="L1184">        out.ub4(13);</span>
+<span class="nc" id="L1185">        out.write(0);</span>
+<span class="nc" id="L1186">        out.write(0);</span>
+<span class="nc" id="L1187">        out.ub4(0);                     // prefetch buffer size</span>
+<span class="nc" id="L1188">        out.ub4(iterations);</span>
+<span class="nc" id="L1189">        out.ub4(MAX_LONG_LENGTH);</span>
+<span class="nc bnc" id="L1190" title="All 2 branches missed.">        out.write(bindCount &gt; 0 ? 1 : 0);</span>
+<span class="nc" id="L1191">        out.ub4(bindCount);</span>
+<span class="nc" id="L1192">        out.write(0);                   // al8app</span>
+<span class="nc" id="L1193">        out.write(0);                   // al8txn</span>
+<span class="nc" id="L1194">        out.write(0);                   // al8txl</span>
+<span class="nc" id="L1195">        out.write(0);                   // al8kv</span>
+<span class="nc" id="L1196">        out.write(0);                   // al8kvl</span>
+<span class="nc bnc" id="L1197" title="All 2 branches missed.">        out.write(defineCount &gt; 0 ? 1 : 0);</span>
+<span class="nc" id="L1198">        out.ub4(defineCount);</span>
+<span class="nc" id="L1199">        out.ub4(0);                     // registration id</span>
+<span class="nc" id="L1200">        out.write(0);                   // al8objlist</span>
+<span class="nc" id="L1201">        out.write(1);                   // al8objlen</span>
+<span class="nc" id="L1202">        out.write(0);                   // al8blv</span>
+<span class="nc" id="L1203">        out.ub4(0);</span>
+<span class="nc" id="L1204">        out.write(0);                   // al8dnam</span>
+<span class="nc" id="L1205">        out.ub4(0);</span>
+<span class="nc" id="L1206">        out.ub4(0);                     // registration id, part 2</span>
+<span class="nc" id="L1207">        out.write(0);                   // al8pidmlrc</span>
+<span class="nc" id="L1208">        out.ub4(0);</span>
+<span class="nc" id="L1209">        out.write(0);</span>
+        // field version 12.2 and later: SQL signature, and 12.2 ext 1: chunk ids
+<span class="nc" id="L1211">        out.write(0);</span>
+<span class="nc" id="L1212">        out.ub4(0);</span>
+<span class="nc" id="L1213">        out.write(0);</span>
+<span class="nc" id="L1214">        out.ub4(0);</span>
+<span class="nc" id="L1215">        out.write(0);</span>
+<span class="nc bnc" id="L1216" title="All 2 branches missed.">        if (fieldVersion &gt;= FIELD_VERSION_12_2_EXT1) {</span>
+<span class="nc" id="L1217">            out.write(0);</span>
+<span class="nc" id="L1218">            out.ub4(0);</span>
+        }
+<span class="nc" id="L1220">    }</span>
+
+    private static void al8i4(Buf out, boolean query, int executions) {
+<span class="nc" id="L1223">        out.ub4(1);                     // parse</span>
+<span class="nc" id="L1224">        out.ub4(executions);</span>
+<span class="nc" id="L1225">        out.ub4(0);</span>
+<span class="nc" id="L1226">        out.ub4(0);</span>
+<span class="nc" id="L1227">        out.ub4(0);</span>
+<span class="nc" id="L1228">        out.ub4(0);                     // SCN, part 1</span>
+<span class="nc" id="L1229">        out.ub4(0);                     // SCN, part 2</span>
+<span class="nc bnc" id="L1230" title="All 2 branches missed.">        out.ub4(query ? 1 : 0);</span>
+<span class="nc" id="L1231">        out.ub4(0);</span>
+<span class="nc bnc" id="L1232" title="All 2 branches missed.">        out.ub4(query ? 0 : 0x8000);    // implicit result sets</span>
+<span class="nc" id="L1233">        out.ub4(0);</span>
+<span class="nc" id="L1234">        out.ub4(0);</span>
+<span class="nc" id="L1235">        out.ub4(0);</span>
+<span class="nc" id="L1236">    }</span>
+
+    private void bindMetadata(Buf out, int type, long size, int csfrm) {
+<span class="nc" id="L1239">        out.write(type);</span>
+<span class="nc" id="L1240">        out.write(1);                   // use indicators</span>
+<span class="nc" id="L1241">        out.write(0);</span>
+<span class="nc" id="L1242">        out.write(0);</span>
+<span class="nc" id="L1243">        out.ub4(size);</span>
+<span class="nc" id="L1244">        out.ub4(0);</span>
+<span class="nc" id="L1245">        out.ub8(0);</span>
+<span class="nc" id="L1246">        out.ub4(0);</span>
+<span class="nc" id="L1247">        out.ub2(0);</span>
+<span class="nc bnc" id="L1248" title="All 2 branches missed.">        out.ub2(csfrm != 0 ? CHARSET_UTF8 : 0);</span>
+<span class="nc" id="L1249">        out.write(csfrm);</span>
+<span class="nc" id="L1250">        out.ub4(0);</span>
+<span class="nc" id="L1251">        out.ub4(0);                     // field version 12.2 and later</span>
+<span class="nc" id="L1252">    }</span>
+
+    private void closeCursorsPiggyback(Buf out) {
+<span class="nc bnc" id="L1255" title="All 2 branches missed.">        if (cursorsToClose.isEmpty()) {</span>
+<span class="nc" id="L1256">            return;</span>
+        }
+<span class="nc" id="L1258">        out.write(MSG_PIGGYBACK);</span>
+<span class="nc" id="L1259">        out.write(FUNC_CLOSE_CURSORS);</span>
+<span class="nc" id="L1260">        out.write(nextSequence());</span>
+<span class="nc bnc" id="L1261" title="All 2 branches missed.">        if (fieldVersion &gt;= FIELD_VERSION_23_1_EXT_1) {</span>
+<span class="nc" id="L1262">            out.ub8(0);                 // token number</span>
+        }
+<span class="nc" id="L1264">        out.write(1);</span>
+<span class="nc" id="L1265">        out.ub4(cursorsToClose.size());</span>
+<span class="nc bnc" id="L1266" title="All 2 branches missed.">        for (Object cursor : cursorsToClose) {</span>
+<span class="nc" id="L1267">            out.ub4(((Integer) cursor).intValue());</span>
+<span class="nc" id="L1268">        }</span>
+<span class="nc" id="L1269">        cursorsToClose.clear();</span>
+<span class="nc" id="L1270">    }</span>
+
+    static int bindType(Object value) {
+<span class="nc bnc" id="L1273" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L1274">            return TYPE_VARCHAR;</span>
+        }
+<span class="nc bnc" id="L1276" title="All 4 branches missed.">        if (value instanceof Double || value instanceof Float) {</span>
+<span class="nc" id="L1277">            return TYPE_BINARY_DOUBLE;</span>
+        }
+<span class="nc bnc" id="L1279" title="All 2 branches missed.">        if (value instanceof byte[]) {</span>
+<span class="nc bnc" id="L1280" title="All 2 branches missed.">            return ((byte[]) value).length &gt; MAX_RAW ? TYPE_LONG_RAW : TYPE_RAW;</span>
+        }
+<span class="nc bnc" id="L1282" title="All 4 branches missed.">        if (value instanceof Number || value instanceof Boolean) {</span>
+<span class="nc" id="L1283">            return TYPE_NUMBER;</span>
+        }
+<span class="nc bnc" id="L1285" title="All 2 branches missed.">        return Wire.utf8(value.toString()).length &gt; MAX_STRING ? TYPE_LONG : TYPE_VARCHAR;</span>
+    }
+
+    private static long bindSize(Object value, int type) {
+<span class="nc bnc" id="L1289" title="All 5 branches missed.">        switch (type) {</span>
+            case TYPE_BINARY_DOUBLE:
+<span class="nc" id="L1291">                return 8;</span>
+            case TYPE_NUMBER:
+<span class="nc" id="L1293">                return 22;</span>
+            case TYPE_RAW:
+<span class="nc" id="L1295">                return Math.max(1, ((byte[]) value).length);</span>
+            case TYPE_LONG:
+            case TYPE_LONG_RAW:
+<span class="nc" id="L1298">                return MAX_LONG_LENGTH;</span>
+            default:
+<span class="nc bnc" id="L1300" title="All 2 branches missed.">                return value == null ? 1 : Math.max(1, Wire.utf8(value.toString()).length);</span>
+        }
+    }
+
+    private static void writeValue(Buf out, Object value, int type) throws IOException {
+<span class="nc bnc" id="L1305" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L1306">            out.write(0);</span>
+<span class="nc" id="L1307">            return;</span>
+        }
+<span class="nc bnc" id="L1309" title="All 4 branches missed.">        switch (type) {</span>
+            case TYPE_BINARY_DOUBLE:
+<span class="nc" id="L1311">                out.bytesWithLength(encodeDouble(((Number) value).doubleValue()));</span>
+<span class="nc" id="L1312">                break;</span>
+            case TYPE_NUMBER:
+<span class="nc bnc" id="L1314" title="All 2 branches missed.">                if (value instanceof Boolean) {</span>
+<span class="nc bnc" id="L1315" title="All 2 branches missed.">                    out.bytesWithLength(encodeNumber(((Boolean) value).booleanValue() ? &quot;1&quot; : &quot;0&quot;));</span>
+                } else {
+<span class="nc" id="L1317">                    out.bytesWithLength(encodeNumber(value.toString()));</span>
+                }
+<span class="nc" id="L1319">                break;</span>
+            case TYPE_RAW:
+            case TYPE_LONG_RAW:
+<span class="nc" id="L1322">                out.bytesWithLength((byte[]) value);</span>
+<span class="nc" id="L1323">                break;</span>
+            default:
+<span class="nc" id="L1325">                out.bytesWithLength(Wire.utf8(value.toString()));</span>
+                break;
+        }
+<span class="nc" id="L1328">    }</span>
+
+    /// Reads one response to an execute or a fetch.
+    private void readExecute(List rows) throws IOException {
+<span class="nc" id="L1332">        errorNumber = 0;</span>
+<span class="nc" id="L1333">        errorMessage = null;</span>
+        while (true) {
+<span class="nc" id="L1335">            int type = u8();</span>
+<span class="nc bnc" id="L1336" title="All 12 branches missed.">            switch (type) {</span>
+                case MSG_DESCRIBE_INFO:
+<span class="nc" id="L1338">                    bytesWithLength();          // chunked, unused</span>
+<span class="nc" id="L1339">                    describe();</span>
+<span class="nc" id="L1340">                    moreRows = true;</span>
+<span class="nc" id="L1341">                    break;</span>
+                case MSG_ROW_HEADER:
+<span class="nc" id="L1343">                    rowHeader();</span>
+<span class="nc" id="L1344">                    break;</span>
+                case MSG_BIT_VECTOR: {
+<span class="nc" id="L1346">                    ub();                       // columns sent</span>
+<span class="nc bnc" id="L1347" title="All 2 branches missed.">                    int length = columns == null ? 0 : (columns.length + 7) / 8;</span>
+<span class="nc" id="L1348">                    bitVector = raw(length);</span>
+<span class="nc" id="L1349">                    break;</span>
+                }
+                case MSG_ROW_DATA:
+<span class="nc bnc" id="L1352" title="All 4 branches missed.">                    if (outTypes != null &amp;&amp; columns == null) {</span>
+<span class="nc" id="L1353">                        readReturned();</span>
+                    } else {
+<span class="nc" id="L1355">                        rows.add(readRow());</span>
+                    }
+<span class="nc" id="L1357">                    break;</span>
+                case MSG_ERROR:
+<span class="nc" id="L1359">                    readError();</span>
+<span class="nc bnc" id="L1360" title="All 2 branches missed.">                    if (errorNumber == 1403) {</span>
+<span class="nc" id="L1361">                        errorNumber = 0;</span>
+<span class="nc" id="L1362">                        moreRows = false;</span>
+<span class="nc bnc" id="L1363" title="All 2 branches missed.">                    } else if (errorNumber != 0) {</span>
+<span class="nc" id="L1364">                        moreRows = false;</span>
+                    }
+<span class="nc" id="L1366">                    return;</span>
+                case MSG_PARAMETER:
+<span class="nc" id="L1368">                    returnParameters();</span>
+<span class="nc" id="L1369">                    break;</span>
+                case MSG_SERVER_PIGGYBACK:
+<span class="nc" id="L1371">                    serverPiggyback();</span>
+<span class="nc" id="L1372">                    break;</span>
+                case MSG_WARNING:
+<span class="nc" id="L1374">                    warning();</span>
+<span class="nc" id="L1375">                    break;</span>
+                case MSG_STATUS:
+<span class="nc" id="L1377">                    ub();</span>
+<span class="nc" id="L1378">                    ub();</span>
+<span class="nc" id="L1379">                    return;</span>
+                case MSG_END_OF_RESPONSE:
+<span class="nc" id="L1381">                    return;</span>
+                case MSG_FLUSH_OUT_BINDS:
+                    // The response ends here: the server holds the out binds
+                    // (the values RETURNING ... INTO wrote) until the client
+                    // asks for them with the same one-byte message, and then
+                    // sends them as the rest of this response.
+<span class="nc" id="L1387">                    sendData(new byte[] {(byte) MSG_FLUSH_OUT_BINDS});</span>
+<span class="nc" id="L1388">                    break;</span>
+                default:
+<span class="nc" id="L1390">                    throw new IOException(&quot;The Oracle server sent message &quot; + type</span>
+                            + &quot;, which this client does not read&quot;);
+            }
+<span class="nc" id="L1393">        }</span>
+    }
+
+    private void describe() throws IOException {
+<span class="nc" id="L1397">        ub();                                   // longest row</span>
+<span class="nc" id="L1398">        int count = (int) ub();</span>
+<span class="nc bnc" id="L1399" title="All 2 branches missed.">        if (count &gt; 0) {</span>
+<span class="nc" id="L1400">            u8();</span>
+        }
+<span class="nc bnc" id="L1402" title="All 2 branches missed.">        if (count &gt; 65535) {</span>
+<span class="nc" id="L1403">            throw new IOException(&quot;The Oracle server described &quot; + count + &quot; columns&quot;);</span>
+        }
+<span class="nc" id="L1405">        Column[] described = new Column[count];</span>
+<span class="nc bnc" id="L1406" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc" id="L1407">            Column column = new Column();</span>
+<span class="nc" id="L1408">            column.type = u8();</span>
+<span class="nc" id="L1409">            u8();                               // flags</span>
+<span class="nc" id="L1410">            u8();                               // precision; scale is what decides</span>
+<span class="nc" id="L1411">            column.scale = u8();</span>
+<span class="nc" id="L1412">            column.bufferSize = ub();</span>
+<span class="nc" id="L1413">            ub();                               // largest array elements</span>
+<span class="nc" id="L1414">            ub();                               // continuation flags</span>
+<span class="nc bnc" id="L1415" title="All 2 branches missed.">            if (ub() &gt; 0) {</span>
+<span class="nc" id="L1416">                bytesWithLength();              // object type id</span>
+            }
+<span class="nc" id="L1418">            ub();                               // version</span>
+<span class="nc" id="L1419">            ub();                               // character set id</span>
+<span class="nc" id="L1420">            column.csfrm = u8();</span>
+<span class="nc" id="L1421">            ub();                               // size in characters</span>
+<span class="nc bnc" id="L1422" title="All 2 branches missed.">            if (fieldVersion &gt;= FIELD_VERSION_12_2) {</span>
+<span class="nc" id="L1423">                ub();                           // OAC MXLNLEN</span>
+            }
+<span class="nc" id="L1425">            u8();                               // nullable</span>
+<span class="nc" id="L1426">            u8();                               // v7 length of name</span>
+<span class="nc bnc" id="L1427" title="All 2 branches missed.">            column.name = ub() &gt; 0 ? foldLabel(text()) : &quot;&quot;;</span>
+<span class="nc bnc" id="L1428" title="All 2 branches missed.">            if (ub() &gt; 0) {</span>
+<span class="nc" id="L1429">                text();                         // schema</span>
+            }
+<span class="nc bnc" id="L1431" title="All 2 branches missed.">            if (ub() &gt; 0) {</span>
+<span class="nc" id="L1432">                text();                         // type name</span>
+            }
+<span class="nc" id="L1434">            ub();                               // position</span>
+<span class="nc" id="L1435">            ub();                               // uds flags</span>
+<span class="nc bnc" id="L1436" title="All 2 branches missed.">            if (fieldVersion &gt;= FIELD_VERSION_23_1) {</span>
+<span class="nc bnc" id="L1437" title="All 2 branches missed.">                if (ub() &gt; 0) {</span>
+<span class="nc" id="L1438">                    text();                     // domain schema</span>
+                }
+<span class="nc bnc" id="L1440" title="All 2 branches missed.">                if (ub() &gt; 0) {</span>
+<span class="nc" id="L1441">                    text();                     // domain name</span>
+                }
+            }
+<span class="nc bnc" id="L1444" title="All 2 branches missed.">            if (fieldVersion &gt;= FIELD_VERSION_23_1_EXT_3) {</span>
+<span class="nc" id="L1445">                long annotations = ub();</span>
+<span class="nc bnc" id="L1446" title="All 2 branches missed.">                if (annotations &gt; 0) {</span>
+<span class="nc" id="L1447">                    u8();</span>
+<span class="nc" id="L1448">                    annotations = ub();</span>
+<span class="nc" id="L1449">                    u8();</span>
+<span class="nc bnc" id="L1450" title="All 2 branches missed.">                    for (long a = 0 ; a &lt; annotations ; a++) {</span>
+<span class="nc" id="L1451">                        ub();</span>
+<span class="nc" id="L1452">                        text();</span>
+<span class="nc bnc" id="L1453" title="All 2 branches missed.">                        if (ub() &gt; 0) {</span>
+<span class="nc" id="L1454">                            text();</span>
+                        }
+<span class="nc" id="L1456">                        ub();</span>
+                    }
+<span class="nc" id="L1458">                    ub();</span>
+                }
+            }
+<span class="nc bnc" id="L1461" title="All 2 branches missed.">            if (fieldVersion &gt;= FIELD_VERSION_23_4) {</span>
+<span class="nc" id="L1462">                ub();                           // vector dimensions</span>
+<span class="nc" id="L1463">                u8();                           // vector format</span>
+<span class="nc" id="L1464">                u8();                           // vector flags</span>
+            }
+<span class="nc" id="L1466">            described[iter] = column;</span>
+        }
+<span class="nc bnc" id="L1468" title="All 2 branches missed.">        if (ub() &gt; 0) {</span>
+<span class="nc" id="L1469">            bytesWithLength();                  // current date</span>
+        }
+<span class="nc" id="L1471">        ub();</span>
+<span class="nc" id="L1472">        ub();</span>
+<span class="nc" id="L1473">        ub();</span>
+<span class="nc" id="L1474">        ub();</span>
+<span class="nc bnc" id="L1475" title="All 2 branches missed.">        if (ub() &gt; 0) {</span>
+<span class="nc" id="L1476">            bytesWithLength();</span>
+        }
+<span class="nc" id="L1478">        columns = described;</span>
+<span class="nc" id="L1479">    }</span>
+
+    /// An all-upper-case label in lower case. Oracle reports an unquoted name
+    /// upper-cased, `SELECT id FROM t` as `ID`, where every other engine keys the
+    /// row as written; a label with any lower-case letter was quoted on purpose
+    /// and is kept.
+    static String foldLabel(String name) {
+<span class="nc bnc" id="L1486" title="All 2 branches missed.">        if (name == null) {</span>
+<span class="nc" id="L1487">            return &quot;&quot;;</span>
+        }
+<span class="nc bnc" id="L1489" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; name.length() ; iter++) {</span>
+<span class="nc" id="L1490">            char c = name.charAt(iter);</span>
+<span class="nc bnc" id="L1491" title="All 6 branches missed.">            if (c &gt;= 'a' &amp;&amp; c &lt;= 'z' || c &gt; 127) {</span>
+<span class="nc" id="L1492">                return name;</span>
+            }
+        }
+<span class="nc" id="L1495">        StringBuilder out = new StringBuilder(name.length());</span>
+<span class="nc bnc" id="L1496" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; name.length() ; iter++) {</span>
+<span class="nc" id="L1497">            char c = name.charAt(iter);</span>
+<span class="nc bnc" id="L1498" title="All 4 branches missed.">            out.append(c &gt;= 'A' &amp;&amp; c &lt;= 'Z' ? (char) (c + 32) : c);</span>
+        }
+<span class="nc" id="L1500">        return out.toString();</span>
+    }
+
+    private void rowHeader() throws IOException {
+<span class="nc" id="L1504">        u8();                                   // flags</span>
+<span class="nc" id="L1505">        ub();                                   // requests</span>
+<span class="nc" id="L1506">        ub();                                   // iteration number</span>
+<span class="nc" id="L1507">        ub();                                   // iterations</span>
+<span class="nc" id="L1508">        ub();                                   // buffer length</span>
+<span class="nc" id="L1509">        long length = ub();</span>
+<span class="nc bnc" id="L1510" title="All 2 branches missed.">        if (length &gt; 0) {</span>
+<span class="nc" id="L1511">            u8();</span>
+<span class="nc" id="L1512">            bitVector = raw((int) length);</span>
+        }
+<span class="nc bnc" id="L1514" title="All 2 branches missed.">        if (ub() &gt; 0) {</span>
+<span class="nc" id="L1515">            bytesWithLength();                  // rxhrid</span>
+        }
+<span class="nc" id="L1517">    }</span>
+
+    private Object[] readRow() throws IOException {
+<span class="nc bnc" id="L1520" title="All 2 branches missed.">        int count = columns == null ? 0 : columns.length;</span>
+<span class="nc" id="L1521">        Object[] row = new Object[count];</span>
+<span class="nc bnc" id="L1522" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc bnc" id="L1523" title="All 6 branches missed.">            if (bitVector != null &amp;&amp; previousRow != null</span>
+                    &amp;&amp; (bitVector[iter &gt;&gt; 3] &amp; (1 &lt;&lt; (iter &amp; 7))) == 0) {
+                // The server sends a value only where it differs from the row
+                // before; a clear bit means &quot;the same as above&quot;.
+<span class="nc" id="L1527">                row[iter] = previousRow[iter];</span>
+            } else {
+<span class="nc" id="L1529">                row[iter] = value(columns[iter], true);</span>
+            }
+        }
+<span class="nc" id="L1532">        bitVector = null;</span>
+<span class="nc" id="L1533">        previousRow = row;</span>
+<span class="nc" id="L1534">        return row;</span>
+    }
+
+    private void readReturned() throws IOException {
+<span class="nc" id="L1538">        Object[] values = new Object[outTypes.length];</span>
+<span class="nc" id="L1539">        Column column = new Column();</span>
+<span class="nc" id="L1540">        column.type = TYPE_VARCHAR;</span>
+<span class="nc" id="L1541">        column.csfrm = CSFRM_IMPLICIT;</span>
+<span class="nc" id="L1542">        column.bufferSize = MAX_STRING;</span>
+<span class="nc bnc" id="L1543" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; outTypes.length ; iter++) {</span>
+<span class="nc" id="L1544">            long count = ub();</span>
+<span class="nc bnc" id="L1545" title="All 2 branches missed.">            for (long row = 0 ; row &lt; count ; row++) {</span>
+<span class="nc" id="L1546">                Object value = value(column, false);</span>
+<span class="nc bnc" id="L1547" title="All 2 branches missed.">                if (row == 0) {</span>
+<span class="nc" id="L1548">                    values[iter] = value;</span>
+                }
+            }
+        }
+<span class="nc" id="L1552">        returned = values;</span>
+<span class="nc" id="L1553">    }</span>
+
+    private void returnParameters() throws IOException {
+<span class="nc" id="L1556">        int count = (int) ub();</span>
+<span class="nc bnc" id="L1557" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc" id="L1558">            ub();</span>
+        }
+<span class="nc" id="L1560">        count = (int) ub();</span>
+<span class="nc bnc" id="L1561" title="All 2 branches missed.">        if (count &gt; 0) {</span>
+<span class="nc" id="L1562">            skip(count);</span>
+        }
+<span class="nc" id="L1564">        count = (int) ub();</span>
+<span class="nc bnc" id="L1565" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc bnc" id="L1566" title="All 2 branches missed.">            if (ub() &gt; 0) {</span>
+<span class="nc" id="L1567">                bytesWithLength();</span>
+            }
+<span class="nc bnc" id="L1569" title="All 2 branches missed.">            if (ub() &gt; 0) {</span>
+<span class="nc" id="L1570">                bytesWithLength();</span>
+            }
+<span class="nc" id="L1572">            ub();</span>
+        }
+<span class="nc" id="L1574">        count = (int) ub();</span>
+<span class="nc bnc" id="L1575" title="All 2 branches missed.">        if (count &gt; 0) {</span>
+<span class="nc" id="L1576">            skip(count);</span>
+        }
+<span class="nc" id="L1578">    }</span>
+
+    private Object value(Column column, boolean fetching) throws IOException {
+<span class="nc bnc" id="L1581" title="All 10 branches missed.">        if (fetching &amp;&amp; column.bufferSize == 0 &amp;&amp; column.type != TYPE_LONG</span>
+                &amp;&amp; column.type != TYPE_LONG_RAW &amp;&amp; column.type != TYPE_UROWID) {
+            // A column that can only be NULL -- SELECT NULL -- is described
+            // with no buffer, and the server sends nothing at all for it.
+<span class="nc" id="L1585">            return null;</span>
+        }
+        Object result;
+<span class="nc bnc" id="L1588" title="All 8 branches missed.">        switch (column.type) {</span>
+            case TYPE_VARCHAR:
+            case TYPE_CHAR:
+            case TYPE_LONG: {
+<span class="nc" id="L1592">                byte[] data = bytesWithLength();</span>
+<span class="nc bnc" id="L1593" title="All 4 branches missed.">                result = data == null ? null : column.csfrm == CSFRM_NCHAR</span>
+<span class="nc" id="L1594">                        ? fromUtf16be(data) : Wire.fromUtf8(data, 0, data.length);</span>
+<span class="nc" id="L1595">                break;</span>
+            }
+            case TYPE_RAW:
+            case TYPE_LONG_RAW:
+<span class="nc" id="L1599">                result = bytesWithLength();</span>
+<span class="nc" id="L1600">                break;</span>
+            case TYPE_NUMBER: {
+<span class="nc" id="L1602">                byte[] data = bytesWithLength();</span>
+<span class="nc bnc" id="L1603" title="All 2 branches missed.">                result = data == null ? null : number(decodeNumber(data));</span>
+<span class="nc" id="L1604">                break;</span>
+            }
+            case TYPE_BINARY_DOUBLE:
+            case TYPE_BINARY_FLOAT: {
+<span class="nc" id="L1608">                byte[] data = bytesWithLength();</span>
+<span class="nc bnc" id="L1609" title="All 2 branches missed.">                result = data == null ? null : Double.valueOf(decodeBinary(data));</span>
+<span class="nc" id="L1610">                break;</span>
+            }
+            case TYPE_DATE:
+            case TYPE_TIMESTAMP:
+            case TYPE_TIMESTAMP_TZ:
+            case TYPE_TIMESTAMP_LTZ: {
+<span class="nc" id="L1616">                byte[] data = bytesWithLength();</span>
+<span class="nc bnc" id="L1617" title="All 4 branches missed.">                result = data == null ? null : decodeDate(data, column.type == TYPE_TIMESTAMP_TZ);</span>
+<span class="nc" id="L1618">                break;</span>
+            }
+            case TYPE_BOOLEAN: {
+<span class="nc" id="L1621">                byte[] data = bytesWithLength();</span>
+<span class="nc bnc" id="L1622" title="All 6 branches missed.">                result = data == null || data.length == 0 ? null</span>
+<span class="nc" id="L1623">                        : Long.valueOf(data[data.length - 1] == 1 ? 1 : 0);</span>
+<span class="nc" id="L1624">                break;</span>
+            }
+            case TYPE_ROWID:
+            case TYPE_UROWID:
+<span class="nc" id="L1628">                throw new IOException(&quot;A ROWID column is not read by this client; select &quot;</span>
+                        + &quot;ROWIDTOCHAR(ROWID) instead&quot;);
+            default:
+<span class="nc" id="L1631">                throw new IOException(&quot;An Oracle column of data type &quot; + column.type</span>
+                        + &quot; is not read by this client&quot;);
+        }
+<span class="nc bnc" id="L1634" title="All 2 branches missed.">        if (fetching) {</span>
+<span class="nc bnc" id="L1635" title="All 4 branches missed.">            if (column.type == TYPE_LONG || column.type == TYPE_LONG_RAW) {</span>
+<span class="nc" id="L1636">                sb();                           // null indicator</span>
+<span class="nc" id="L1637">                ub();                           // return code</span>
+            }
+        } else {
+<span class="nc" id="L1640">            sb();                               // actual length</span>
+        }
+<span class="nc" id="L1642">        return result;</span>
+    }
+
+    /// A NUMBER's digits as the value a caller receives: a Long for a whole
+    /// number a long holds, otherwise the exact text.
+    static Object number(String digits) {
+<span class="nc bnc" id="L1648" title="All 6 branches missed.">        if (digits.indexOf('.') &lt; 0 &amp;&amp; digits.indexOf('E') &lt; 0 &amp;&amp; digits.length() &lt;= 20) {</span>
+            // 20 is nineteen digits and a sign; parseLong refuses what overflows.
+            try {
+<span class="nc" id="L1651">                return Long.valueOf(Long.parseLong(digits));</span>
+<span class="nc" id="L1652">            } catch (NumberFormatException err) {</span>
+<span class="nc" id="L1653">                return digits;</span>
+            }
+        }
+<span class="nc" id="L1656">        return digits;</span>
+    }
+
+    private void readError() throws IOException {
+<span class="nc" id="L1660">        ub();                                   // call status</span>
+<span class="nc" id="L1661">        ub();                                   // end to end sequence</span>
+<span class="nc" id="L1662">        ub();                                   // current row number</span>
+<span class="nc" id="L1663">        ub();                                   // error number, short</span>
+<span class="nc" id="L1664">        ub();                                   // array element errors</span>
+<span class="nc" id="L1665">        ub();</span>
+<span class="nc" id="L1666">        int cursor = (int) ub();</span>
+<span class="nc" id="L1667">        sb();                                   // error position</span>
+<span class="nc" id="L1668">        u8();                                   // SQL type</span>
+<span class="nc" id="L1669">        u8();                                   // fatal</span>
+<span class="nc" id="L1670">        u8();</span>
+<span class="nc" id="L1671">        u8();</span>
+<span class="nc" id="L1672">        u8();</span>
+<span class="nc" id="L1673">        u8();</span>
+<span class="nc" id="L1674">        ub();                                   // rowid: rba</span>
+<span class="nc" id="L1675">        ub();                                   // partition</span>
+<span class="nc" id="L1676">        u8();</span>
+<span class="nc" id="L1677">        ub();                                   // block</span>
+<span class="nc" id="L1678">        ub();                                   // slot</span>
+<span class="nc" id="L1679">        ub();                                   // OS error</span>
+<span class="nc" id="L1680">        u8();                                   // statement number</span>
+<span class="nc" id="L1681">        u8();                                   // call number</span>
+<span class="nc" id="L1682">        ub();</span>
+<span class="nc" id="L1683">        ub();                                   // success iterations</span>
+<span class="nc bnc" id="L1684" title="All 2 branches missed.">        if (ub() &gt; 0) {</span>
+<span class="nc" id="L1685">            bytesWithLength();</span>
+        }
+<span class="nc" id="L1687">        int batchErrors = (int) ub();</span>
+<span class="nc bnc" id="L1688" title="All 2 branches missed.">        if (batchErrors &gt; 0) {</span>
+<span class="nc" id="L1689">            throw new IOException(&quot;The Oracle server sent batch errors this client did &quot;</span>
+                    + &quot;not ask for&quot;);
+        }
+<span class="nc bnc" id="L1692" title="All 4 branches missed.">        if (ub() &gt; 0 || ub() &gt; 0) {</span>
+<span class="nc" id="L1693">            throw new IOException(&quot;The Oracle server sent batch errors this client did &quot;</span>
+                    + &quot;not ask for&quot;);
+        }
+<span class="nc" id="L1696">        long number = ub();</span>
+<span class="nc" id="L1697">        rowCount = ub();</span>
+<span class="nc bnc" id="L1698" title="All 2 branches missed.">        if (fieldVersion &gt;= FIELD_VERSION_20_1) {</span>
+<span class="nc" id="L1699">            ub();                               // sql type</span>
+<span class="nc" id="L1700">            ub();                               // server checksum</span>
+        }
+<span class="nc bnc" id="L1702" title="All 2 branches missed.">        if (cursor != 0) {</span>
+<span class="nc" id="L1703">            cursorId = cursor;</span>
+        }
+<span class="nc" id="L1705">        errorNumber = (int) number;</span>
+<span class="nc bnc" id="L1706" title="All 2 branches missed.">        errorMessage = number != 0 ? trimMessage(text()) : null;</span>
+<span class="nc" id="L1707">    }</span>
+
+    private static String trimMessage(String message) {
+<span class="nc bnc" id="L1710" title="All 2 branches missed.">        if (message == null) {</span>
+<span class="nc" id="L1711">            return &quot;ORA-?&quot;;</span>
+        }
+<span class="nc" id="L1713">        int end = message.length();</span>
+<span class="nc bnc" id="L1714" title="All 4 branches missed.">        while (end &gt; 0 &amp;&amp; message.charAt(end - 1) &lt;= ' ') {</span>
+<span class="nc" id="L1715">            end--;</span>
+        }
+<span class="nc" id="L1717">        return message.substring(0, end);</span>
+    }
+
+    private void warning() throws IOException {
+<span class="nc" id="L1721">        ub();                                   // number</span>
+<span class="nc" id="L1722">        long length = ub();</span>
+<span class="nc" id="L1723">        ub();                                   // flags</span>
+<span class="nc bnc" id="L1724" title="All 2 branches missed.">        if (length &gt; 0) {</span>
+<span class="nc" id="L1725">            text();</span>
+        }
+<span class="nc" id="L1727">    }</span>
+
+    private void serverPiggyback() throws IOException {
+<span class="nc" id="L1730">        int opcode = u8();</span>
+<span class="nc bnc" id="L1731" title="All 8 branches missed.">        switch (opcode) {</span>
+            case 1:                             // query cache invalidation
+            case 3:                             // trace event
+<span class="nc" id="L1734">                break;</span>
+            case 2:                             // OS process id
+<span class="nc" id="L1736">                ub();</span>
+<span class="nc" id="L1737">                bytesWithLength();</span>
+<span class="nc" id="L1738">                break;</span>
+            case 4: {                           // session state return
+<span class="nc" id="L1740">                ub();</span>
+<span class="nc" id="L1741">                u8();</span>
+<span class="nc" id="L1742">                int count = (int) ub();</span>
+<span class="nc bnc" id="L1743" title="All 2 branches missed.">                if (count &gt; 0) {</span>
+<span class="nc" id="L1744">                    u8();</span>
+<span class="nc bnc" id="L1745" title="All 2 branches missed.">                    for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc bnc" id="L1746" title="All 2 branches missed.">                        if (ub() &gt; 0) {</span>
+<span class="nc" id="L1747">                            bytesWithLength();</span>
+                        }
+<span class="nc bnc" id="L1749" title="All 2 branches missed.">                        if (ub() &gt; 0) {</span>
+<span class="nc" id="L1750">                            bytesWithLength();</span>
+                        }
+<span class="nc" id="L1752">                        ub();</span>
+                    }
+                }
+<span class="nc" id="L1755">                ub();</span>
+<span class="nc" id="L1756">                ub();</span>
+<span class="nc" id="L1757">                ub();</span>
+<span class="nc" id="L1758">                break;</span>
+            }
+            case 5: {                           // sync
+<span class="nc" id="L1761">                ub();</span>
+<span class="nc" id="L1762">                u8();</span>
+<span class="nc" id="L1763">                int count = (int) ub();</span>
+<span class="nc" id="L1764">                u8();</span>
+<span class="nc bnc" id="L1765" title="All 2 branches missed.">                for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc bnc" id="L1766" title="All 2 branches missed.">                    if (ub() &gt; 0) {</span>
+<span class="nc" id="L1767">                        bytesWithLength();</span>
+                    }
+<span class="nc bnc" id="L1769" title="All 2 branches missed.">                    if (ub() &gt; 0) {</span>
+<span class="nc" id="L1770">                        bytesWithLength();</span>
+                    }
+<span class="nc" id="L1772">                    ub();</span>
+                }
+<span class="nc" id="L1774">                ub();</span>
+<span class="nc" id="L1775">                break;</span>
+            }
+            case 7: {                           // LTXID
+<span class="nc" id="L1778">                long length = ub();</span>
+<span class="nc bnc" id="L1779" title="All 2 branches missed.">                if (length &gt; 0) {</span>
+<span class="nc" id="L1780">                    skip((int) length);</span>
+                }
+                break;
+            }
+            case 8:                             // application continuity context
+<span class="nc" id="L1785">                ub();</span>
+<span class="nc" id="L1786">                u8();</span>
+<span class="nc" id="L1787">                ub();</span>
+<span class="nc" id="L1788">                ub();</span>
+<span class="nc" id="L1789">                u8();</span>
+<span class="nc bnc" id="L1790" title="All 2 branches missed.">                if (ub() &gt; 0) {</span>
+<span class="nc" id="L1791">                    bytesWithLength();</span>
+                }
+                break;
+            case 9:                             // session signature
+<span class="nc" id="L1795">                ub();</span>
+<span class="nc" id="L1796">                u8();</span>
+<span class="nc" id="L1797">                break;</span>
+            default:
+<span class="nc" id="L1799">                throw new IOException(&quot;The Oracle server sent piggyback &quot; + opcode</span>
+                        + &quot;, which this client does not read&quot;);
+        }
+<span class="nc" id="L1802">    }</span>
+
+    // ---------------- transactions ----------------
+
+    /// Opens a transaction: statements stop committing as they complete.
+    @Override
+    public void begin() throws IOException {
+<span class="nc" id="L1809">        checkOpen();</span>
+<span class="nc" id="L1810">        inTransaction = true;</span>
+<span class="nc" id="L1811">    }</span>
+
+    /// Opens a read-only transaction.
+    @Override
+    public void beginReadOnly() throws IOException {
+<span class="nc" id="L1816">        begin(true, TransactionIsolation.DEFAULT);</span>
+<span class="nc" id="L1817">    }</span>
+
+    /// Opens a transaction at an isolation level. Oracle has two: READ
+    /// COMMITTED, its default, and SERIALIZABLE. REPEATABLE READ is given
+    /// SERIALIZABLE, the stronger of them, and READ UNCOMMITTED is READ
+    /// COMMITTED, since Oracle never reads uncommitted data.
+    @Override
+    public void begin(boolean readOnly, TransactionIsolation isolation) throws IOException {
+<span class="nc" id="L1825">        checkOpen();</span>
+<span class="nc bnc" id="L1826" title="All 2 branches missed.">        if (readOnly) {</span>
+<span class="nc" id="L1827">            run(&quot;SET TRANSACTION READ ONLY&quot;, null, null);</span>
+<span class="nc bnc" id="L1828" title="All 4 branches missed.">        } else if (isolation == TransactionIsolation.SERIALIZABLE</span>
+                || isolation == TransactionIsolation.REPEATABLE_READ) {
+<span class="nc" id="L1830">            run(&quot;SET TRANSACTION ISOLATION LEVEL SERIALIZABLE&quot;, null, null);</span>
+        }
+<span class="nc" id="L1832">        inTransaction = true;</span>
+<span class="nc" id="L1833">    }</span>
+
+    /// Commits the open transaction.
+    @Override
+    public void commit() throws IOException {
+        try {
+<span class="nc" id="L1839">            run(&quot;COMMIT&quot;, null, null);</span>
+        } finally {
+<span class="nc" id="L1841">            inTransaction = false;</span>
+        }
+<span class="nc" id="L1843">    }</span>
+
+    /// Rolls the open transaction back.
+    @Override
+    public void rollback() throws IOException {
+        try {
+<span class="nc" id="L1849">            run(&quot;ROLLBACK&quot;, null, null);</span>
+        } finally {
+<span class="nc" id="L1851">            inTransaction = false;</span>
+        }
+<span class="nc" id="L1853">    }</span>
+
+    /// Savepoints, under the verbs the other engines use. Oracle has nothing to
+    /// release: a savepoint lasts until its transaction ends.
+    @Override
+    public void savepoint(String verb, String name) throws IOException {
+<span class="nc" id="L1859">        String checked = Dialect.checkIdentifier(name);</span>
+<span class="nc bnc" id="L1860" title="All 2 branches missed.">        if (&quot;SAVEPOINT&quot;.equals(verb)) {</span>
+<span class="nc" id="L1861">            run(&quot;SAVEPOINT &quot; + checked, null, null);</span>
+<span class="nc bnc" id="L1862" title="All 2 branches missed.">        } else if (&quot;ROLLBACK TO SAVEPOINT&quot;.equals(verb)) {</span>
+<span class="nc" id="L1863">            run(&quot;ROLLBACK TO SAVEPOINT &quot; + checked, null, null);</span>
+<span class="nc bnc" id="L1864" title="All 2 branches missed.">        } else if (!&quot;RELEASE SAVEPOINT&quot;.equals(verb)) {</span>
+<span class="nc" id="L1865">            throw new IOException(&quot;Not a savepoint statement: &quot; + verb);</span>
+        }
+<span class="nc" id="L1867">    }</span>
+
+    /// Always 0: Oracle reports a generated key through `RETURNING ... INTO`.
+    @Override
+    public long lastInsertId() {
+<span class="nc" id="L1872">        return 0;</span>
+    }
+
+    /// Closes the connection. An open transaction is rolled back by the server.
+    @Override
+    public void close() {
+<span class="nc bnc" id="L1878" title="All 2 branches missed.">        if (closed) {</span>
+<span class="nc" id="L1879">            return;</span>
+        }
+<span class="nc" id="L1881">        closed = true;</span>
+        try {
+            // End of file, so the server logs a clean disconnect.
+<span class="nc" id="L1884">            sendPacket(PACKET_DATA, new byte[] {0, DATA_FLAGS_EOF}, 0);</span>
+<span class="nc" id="L1885">        } catch (IOException ignored) {</span>
+            // the connection is going away regardless
+<span class="nc" id="L1887">        }</span>
+<span class="nc" id="L1888">        connection.close();</span>
+<span class="nc" id="L1889">    }</span>
+
+    @Override
+    public boolean isClosed() {
+<span class="nc" id="L1893">        return closed;</span>
+    }
+
+    private void checkOpen() throws IOException {
+<span class="nc bnc" id="L1897" title="All 2 branches missed.">        if (closed) {</span>
+<span class="nc" id="L1898">            throw new IOException(&quot;The Oracle connection is closed&quot;);</span>
+        }
+<span class="nc" id="L1900">    }</span>
+
+    // ---------------- statement text ----------------
+
+    /// The statement's first word, upper-cased, past comments and brackets.
+    static String firstKeyword(String sql) {
+<span class="nc" id="L1906">        int at = 0;</span>
+<span class="nc" id="L1907">        int length = sql.length();</span>
+<span class="nc bnc" id="L1908" title="All 2 branches missed.">        while (at &lt; length) {</span>
+<span class="nc" id="L1909">            char c = sql.charAt(at);</span>
+<span class="nc bnc" id="L1910" title="All 4 branches missed.">            if (c &lt;= ' ' || c == '(') {</span>
+<span class="nc" id="L1911">                at++;</span>
+<span class="nc bnc" id="L1912" title="All 6 branches missed.">            } else if (c == '-' &amp;&amp; at + 1 &lt; length &amp;&amp; sql.charAt(at + 1) == '-') {</span>
+<span class="nc" id="L1913">                int end = sql.indexOf('\n', at);</span>
+<span class="nc bnc" id="L1914" title="All 2 branches missed.">                at = end &lt; 0 ? length : end + 1;</span>
+<span class="nc bnc" id="L1915" title="All 6 branches missed.">            } else if (c == '/' &amp;&amp; at + 1 &lt; length &amp;&amp; sql.charAt(at + 1) == '*') {</span>
+<span class="nc" id="L1916">                int end = sql.indexOf(&quot;*/&quot;, at + 2);</span>
+<span class="nc bnc" id="L1917" title="All 2 branches missed.">                at = end &lt; 0 ? length : end + 2;</span>
+            } else {
+                break;
+            }
+<span class="nc" id="L1921">        }</span>
+<span class="nc" id="L1922">        int end = at;</span>
+<span class="nc bnc" id="L1923" title="All 4 branches missed.">        while (end &lt; length &amp;&amp; isWordChar(sql.charAt(end))) {</span>
+<span class="nc" id="L1924">            end++;</span>
+        }
+<span class="nc" id="L1926">        StringBuilder out = new StringBuilder(end - at);</span>
+<span class="nc bnc" id="L1927" title="All 2 branches missed.">        for (int iter = at ; iter &lt; end ; iter++) {</span>
+<span class="nc" id="L1928">            char c = sql.charAt(iter);</span>
+<span class="nc bnc" id="L1929" title="All 4 branches missed.">            out.append(c &gt;= 'a' &amp;&amp; c &lt;= 'z' ? (char) (c - 32) : c);</span>
+        }
+<span class="nc" id="L1931">        return out.toString();</span>
+    }
+
+    private static boolean isWordChar(char c) {
+<span class="nc bnc" id="L1935" title="All 14 branches missed.">        return c &gt;= 'a' &amp;&amp; c &lt;= 'z' || c &gt;= 'A' &amp;&amp; c &lt;= 'Z' || c &gt;= '0' &amp;&amp; c &lt;= '9' || c == '_';</span>
+    }
+
+    /// Oracle refuses a SQL statement that ends in `;`, where every other
+    /// engine accepts one; a PL/SQL block needs its own.
+    static String trimTerminator(String sql, boolean plsql) {
+<span class="nc" id="L1941">        int end = sql.length();</span>
+<span class="nc bnc" id="L1942" title="All 4 branches missed.">        while (end &gt; 0 &amp;&amp; sql.charAt(end - 1) &lt;= ' ') {</span>
+<span class="nc" id="L1943">            end--;</span>
+        }
+<span class="nc bnc" id="L1945" title="All 6 branches missed.">        if (!plsql &amp;&amp; end &gt; 0 &amp;&amp; sql.charAt(end - 1) == ';') {</span>
+<span class="nc" id="L1946">            end--;</span>
+        }
+<span class="nc" id="L1948">        return sql.substring(0, end);</span>
+    }
+
+    /// The marker for an OUT bind, a value RETURNING ... INTO writes.
+<span class="nc" id="L1952">    static final class Out {</span>
+<span class="nc" id="L1953">        static final Out INSTANCE = new Out();</span>
+    }
+
+    /// The values to bind, one per placeholder in the order they appear.
+<span class="nc" id="L1957">    static final class Binds {</span>
+<span class="nc" id="L1958">        Object[] values = new Object[0];</span>
+        int outCount;
+        String[] returningNames;
+
+        static Binds of(String sql, Object[] params) throws IOException {
+<span class="nc" id="L1963">            Binds binds = new Binds();</span>
+<span class="nc" id="L1964">            List markers = markers(sql);</span>
+<span class="nc" id="L1965">            int into = returningInto(sql);</span>
+<span class="nc" id="L1966">            List values = new ArrayList();</span>
+<span class="nc" id="L1967">            int highest = 0;</span>
+<span class="nc bnc" id="L1968" title="All 2 branches missed.">            for (Object each : markers) {</span>
+<span class="nc" id="L1969">                int[] marker = (int[]) each;</span>
+<span class="nc bnc" id="L1970" title="All 4 branches missed.">                if (into &gt;= 0 &amp;&amp; marker[0] &gt; into) {</span>
+<span class="nc" id="L1971">                    values.add(Out.INSTANCE);</span>
+<span class="nc" id="L1972">                    binds.outCount++;</span>
+<span class="nc" id="L1973">                    continue;</span>
+                }
+<span class="nc" id="L1975">                int number = marker[1];</span>
+<span class="nc bnc" id="L1976" title="All 2 branches missed.">                if (number &lt; 1) {</span>
+<span class="nc" id="L1977">                    throw new Refusal(&quot;Oracle parameters are written :1, :2 and so on, &quot;</span>
+                            + &quot;bound by number: [&quot; + sql + &quot;]&quot;);
+                }
+<span class="nc bnc" id="L1980" title="All 2 branches missed.">                if (number &gt; params.length) {</span>
+<span class="nc bnc" id="L1981" title="All 2 branches missed.">                    throw new Refusal(&quot;The statement names :&quot; + number + &quot; and &quot;</span>
+                            + params.length + &quot; value&quot; + (params.length == 1 ? &quot; was&quot; : &quot;s were&quot;)
+                            + &quot; supplied: [&quot; + sql + &quot;]&quot;);
+                }
+<span class="nc bnc" id="L1985" title="All 2 branches missed.">                if (number &gt; highest) {</span>
+<span class="nc" id="L1986">                    highest = number;</span>
+                }
+<span class="nc" id="L1988">                values.add(params[number - 1]);</span>
+<span class="nc" id="L1989">            }</span>
+<span class="nc bnc" id="L1990" title="All 2 branches missed.">            if (highest &lt; params.length) {</span>
+<span class="nc bnc" id="L1991" title="All 2 branches missed.">                throw new Refusal(&quot;The statement does not use :&quot; + params.length + &quot; and &quot;</span>
+                        + params.length + &quot; value&quot; + (params.length == 1 ? &quot; was&quot; : &quot;s were&quot;)
+                        + &quot; supplied: [&quot; + sql + &quot;]&quot;);
+            }
+<span class="nc" id="L1995">            binds.values = values.toArray();</span>
+<span class="nc bnc" id="L1996" title="All 2 branches missed.">            if (binds.outCount &gt; 0) {</span>
+<span class="nc" id="L1997">                binds.returningNames = returningNames(sql, into);</span>
+            }
+<span class="nc" id="L1999">            return binds;</span>
+        }
+    }
+
+    /// Every bind marker outside literals, quoted names and comments, as its
+    /// offset and its number (0 for a named marker).
+    static List markers(String sql) {
+<span class="nc" id="L2006">        List out = new ArrayList();</span>
+<span class="nc" id="L2007">        int length = sql.length();</span>
+<span class="nc" id="L2008">        int at = 0;</span>
+<span class="nc bnc" id="L2009" title="All 2 branches missed.">        while (at &lt; length) {</span>
+<span class="nc" id="L2010">            char c = sql.charAt(at);</span>
+<span class="nc bnc" id="L2011" title="All 4 branches missed.">            if (c == '\'' || c == '&quot;') {</span>
+<span class="nc" id="L2012">                int end = at + 1;</span>
+<span class="nc bnc" id="L2013" title="All 2 branches missed.">                while (end &lt; length) {</span>
+<span class="nc bnc" id="L2014" title="All 2 branches missed.">                    if (sql.charAt(end) == c) {</span>
+<span class="nc bnc" id="L2015" title="All 4 branches missed.">                        if (end + 1 &lt; length &amp;&amp; sql.charAt(end + 1) == c) {</span>
+<span class="nc" id="L2016">                            end += 2;</span>
+<span class="nc" id="L2017">                            continue;</span>
+                        }
+                        break;
+                    }
+<span class="nc" id="L2021">                    end++;</span>
+                }
+<span class="nc" id="L2023">                at = end + 1;</span>
+<span class="nc bnc" id="L2024" title="All 6 branches missed.">            } else if (c == '-' &amp;&amp; at + 1 &lt; length &amp;&amp; sql.charAt(at + 1) == '-') {</span>
+<span class="nc" id="L2025">                int end = sql.indexOf('\n', at);</span>
+<span class="nc bnc" id="L2026" title="All 2 branches missed.">                at = end &lt; 0 ? length : end + 1;</span>
+<span class="nc bnc" id="L2027" title="All 6 branches missed.">            } else if (c == '/' &amp;&amp; at + 1 &lt; length &amp;&amp; sql.charAt(at + 1) == '*') {</span>
+<span class="nc" id="L2028">                int end = sql.indexOf(&quot;*/&quot;, at + 2);</span>
+<span class="nc bnc" id="L2029" title="All 2 branches missed.">                at = end &lt; 0 ? length : end + 2;</span>
+<span class="nc bnc" id="L2030" title="All 8 branches missed.">            } else if (c == ':' &amp;&amp; at + 1 &lt; length &amp;&amp; isWordChar(sql.charAt(at + 1))</span>
+<span class="nc bnc" id="L2031" title="All 2 branches missed.">                    &amp;&amp; (at == 0 || sql.charAt(at - 1) != ':')) {</span>
+<span class="nc" id="L2032">                int end = at + 1;</span>
+<span class="nc" id="L2033">                int number = 0;</span>
+<span class="nc" id="L2034">                boolean digits = true;</span>
+<span class="nc bnc" id="L2035" title="All 4 branches missed.">                while (end &lt; length &amp;&amp; isWordChar(sql.charAt(end))) {</span>
+<span class="nc" id="L2036">                    char d = sql.charAt(end);</span>
+<span class="nc bnc" id="L2037" title="All 8 branches missed.">                    if (d &gt;= '0' &amp;&amp; d &lt;= '9' &amp;&amp; digits &amp;&amp; number &lt; 100000) {</span>
+<span class="nc" id="L2038">                        number = number * 10 + (d - '0');</span>
+                    } else {
+<span class="nc" id="L2040">                        digits = false;</span>
+                    }
+<span class="nc" id="L2042">                    end++;</span>
+<span class="nc" id="L2043">                }</span>
+<span class="nc bnc" id="L2044" title="All 2 branches missed.">                out.add(new int[] {at, digits ? number : 0});</span>
+<span class="nc" id="L2045">                at = end;</span>
+<span class="nc" id="L2046">            } else {</span>
+<span class="nc" id="L2047">                at++;</span>
+            }
+<span class="nc" id="L2049">        }</span>
+<span class="nc" id="L2050">        return out;</span>
+    }
+
+    /// The offset of the INTO that follows the statement's last top-level
+    /// RETURNING, or -1.
+    static int returningInto(String sql) {
+<span class="nc" id="L2056">        String upper = upperOutsideLiterals(sql);</span>
+<span class="nc" id="L2057">        int returning = lastWord(upper, &quot;RETURNING&quot;, upper.length());</span>
+<span class="nc bnc" id="L2058" title="All 2 branches missed.">        if (returning &lt; 0) {</span>
+<span class="nc" id="L2059">            returning = lastWord(upper, &quot;RETURN&quot;, upper.length());</span>
+        }
+<span class="nc bnc" id="L2061" title="All 2 branches missed.">        if (returning &lt; 0) {</span>
+<span class="nc" id="L2062">            return -1;</span>
+        }
+<span class="nc" id="L2064">        return nextWord(upper, &quot;INTO&quot;, returning);</span>
+    }
+
+    private static String[] returningNames(String sql, int into) {
+<span class="nc" id="L2068">        String upper = upperOutsideLiterals(sql);</span>
+<span class="nc" id="L2069">        int returning = lastWord(upper, &quot;RETURNING&quot;, into);</span>
+<span class="nc" id="L2070">        int width = 9;</span>
+<span class="nc bnc" id="L2071" title="All 2 branches missed.">        if (returning &lt; 0) {</span>
+<span class="nc" id="L2072">            returning = lastWord(upper, &quot;RETURN&quot;, into);</span>
+<span class="nc" id="L2073">            width = 6;</span>
+        }
+<span class="nc" id="L2075">        String list = sql.substring(returning + width, into);</span>
+<span class="nc" id="L2076">        List names = new ArrayList();</span>
+<span class="nc" id="L2077">        int depth = 0;</span>
+<span class="nc" id="L2078">        int start = 0;</span>
+<span class="nc bnc" id="L2079" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt;= list.length() ; iter++) {</span>
+<span class="nc bnc" id="L2080" title="All 2 branches missed.">            char c = iter &lt; list.length() ? list.charAt(iter) : ',';</span>
+<span class="nc bnc" id="L2081" title="All 2 branches missed.">            if (c == '(') {</span>
+<span class="nc" id="L2082">                depth++;</span>
+<span class="nc bnc" id="L2083" title="All 2 branches missed.">            } else if (c == ')') {</span>
+<span class="nc" id="L2084">                depth--;</span>
+<span class="nc bnc" id="L2085" title="All 4 branches missed.">            } else if (c == ',' &amp;&amp; depth == 0) {</span>
+<span class="nc" id="L2086">                String name = list.substring(start, iter).trim();</span>
+<span class="nc bnc" id="L2087" title="All 4 branches missed.">                if (name.length() &gt; 1 &amp;&amp; name.charAt(0) == '&quot;'</span>
+<span class="nc bnc" id="L2088" title="All 2 branches missed.">                        &amp;&amp; name.charAt(name.length() - 1) == '&quot;') {</span>
+<span class="nc" id="L2089">                    name = name.substring(1, name.length() - 1);</span>
+                }
+<span class="nc" id="L2091">                name = foldLabel(name);</span>
+<span class="nc" id="L2092">                names.add(name);</span>
+<span class="nc" id="L2093">                start = iter + 1;</span>
+            }
+        }
+<span class="nc" id="L2096">        String[] out = new String[names.size()];</span>
+<span class="nc" id="L2097">        names.toArray(out);</span>
+<span class="nc" id="L2098">        return out;</span>
+    }
+
+    /// `sql` upper-cased with every literal, quoted name and comment blanked,
+    /// so that keyword searches see only the statement's own words.
+    private static String upperOutsideLiterals(String sql) {
+<span class="nc" id="L2104">        StringBuilder out = new StringBuilder(sql.length());</span>
+<span class="nc" id="L2105">        int length = sql.length();</span>
+<span class="nc" id="L2106">        int at = 0;</span>
+<span class="nc bnc" id="L2107" title="All 2 branches missed.">        while (at &lt; length) {</span>
+<span class="nc" id="L2108">            char c = sql.charAt(at);</span>
+            int end;
+<span class="nc bnc" id="L2110" title="All 4 branches missed.">            if (c == '\'' || c == '&quot;') {</span>
+<span class="nc" id="L2111">                end = at + 1;</span>
+<span class="nc bnc" id="L2112" title="All 2 branches missed.">                while (end &lt; length) {</span>
+<span class="nc bnc" id="L2113" title="All 2 branches missed.">                    if (sql.charAt(end) == c) {</span>
+<span class="nc bnc" id="L2114" title="All 4 branches missed.">                        if (end + 1 &lt; length &amp;&amp; sql.charAt(end + 1) == c) {</span>
+<span class="nc" id="L2115">                            end += 2;</span>
+<span class="nc" id="L2116">                            continue;</span>
+                        }
+                        break;
+                    }
+<span class="nc" id="L2120">                    end++;</span>
+                }
+<span class="nc" id="L2122">                end = Math.min(length, end + 1);</span>
+<span class="nc bnc" id="L2123" title="All 6 branches missed.">            } else if (c == '-' &amp;&amp; at + 1 &lt; length &amp;&amp; sql.charAt(at + 1) == '-') {</span>
+<span class="nc" id="L2124">                end = sql.indexOf('\n', at);</span>
+<span class="nc bnc" id="L2125" title="All 2 branches missed.">                end = end &lt; 0 ? length : end;</span>
+<span class="nc bnc" id="L2126" title="All 6 branches missed.">            } else if (c == '/' &amp;&amp; at + 1 &lt; length &amp;&amp; sql.charAt(at + 1) == '*') {</span>
+<span class="nc" id="L2127">                end = sql.indexOf(&quot;*/&quot;, at + 2);</span>
+<span class="nc bnc" id="L2128" title="All 2 branches missed.">                end = end &lt; 0 ? length : end + 2;</span>
+            } else {
+<span class="nc bnc" id="L2130" title="All 4 branches missed.">                out.append(c &gt;= 'a' &amp;&amp; c &lt;= 'z' ? (char) (c - 32) : c);</span>
+<span class="nc" id="L2131">                at++;</span>
+<span class="nc" id="L2132">                continue;</span>
+            }
+<span class="nc bnc" id="L2134" title="All 2 branches missed.">            for (int iter = at ; iter &lt; end ; iter++) {</span>
+<span class="nc" id="L2135">                out.append(' ');</span>
+            }
+<span class="nc" id="L2137">            at = end;</span>
+<span class="nc" id="L2138">        }</span>
+<span class="nc" id="L2139">        return out.toString();</span>
+    }
+
+    private static int lastWord(String upper, String word, int before) {
+<span class="nc" id="L2143">        int at = upper.lastIndexOf(word, before - word.length());</span>
+<span class="nc bnc" id="L2144" title="All 2 branches missed.">        while (at &gt;= 0) {</span>
+<span class="nc bnc" id="L2145" title="All 4 branches missed.">            boolean left = at == 0 || !isWordChar(upper.charAt(at - 1));</span>
+<span class="nc" id="L2146">            int end = at + word.length();</span>
+<span class="nc bnc" id="L2147" title="All 4 branches missed.">            boolean right = end &gt;= upper.length() || !isWordChar(upper.charAt(end));</span>
+<span class="nc bnc" id="L2148" title="All 4 branches missed.">            if (left &amp;&amp; right) {</span>
+<span class="nc" id="L2149">                return at;</span>
+            }
+<span class="nc" id="L2151">            at = upper.lastIndexOf(word, at - 1);</span>
+<span class="nc" id="L2152">        }</span>
+<span class="nc" id="L2153">        return -1;</span>
+    }
+
+    private static int nextWord(String upper, String word, int after) {
+<span class="nc" id="L2157">        int at = upper.indexOf(word, after);</span>
+<span class="nc bnc" id="L2158" title="All 2 branches missed.">        while (at &gt;= 0) {</span>
+<span class="nc bnc" id="L2159" title="All 4 branches missed.">            boolean left = at == 0 || !isWordChar(upper.charAt(at - 1));</span>
+<span class="nc" id="L2160">            int end = at + word.length();</span>
+<span class="nc bnc" id="L2161" title="All 4 branches missed.">            boolean right = end &gt;= upper.length() || !isWordChar(upper.charAt(end));</span>
+<span class="nc bnc" id="L2162" title="All 4 branches missed.">            if (left &amp;&amp; right) {</span>
+<span class="nc" id="L2163">                return at;</span>
+            }
+<span class="nc" id="L2165">            at = upper.indexOf(word, at + 1);</span>
+<span class="nc" id="L2166">        }</span>
+<span class="nc" id="L2167">        return -1;</span>
+    }
+
+    // ---------------- value codecs ----------------
+
+    /// A NUMBER's digits: base 100, an exponent byte then the mantissa, with
+    /// negative values complemented and ended by 102.
+    static String decodeNumber(byte[] data) throws IOException {
+<span class="nc bnc" id="L2175" title="All 2 branches missed.">        if (data.length == 0) {</span>
+<span class="nc" id="L2176">            throw new IOException(&quot;The Oracle server sent an empty NUMBER&quot;);</span>
+        }
+        // Positive infinity, which BINARY_DOUBLE converted to NUMBER can hold;
+        // negative infinity is the one-byte 0x00 below.
+<span class="nc bnc" id="L2180" title="All 6 branches missed.">        if (data.length == 2 &amp;&amp; (data[0] &amp; 0xff) == 0xff &amp;&amp; (data[1] &amp; 0xff) == 101) {</span>
+<span class="nc" id="L2181">            return &quot;1E+126&quot;;</span>
+        }
+<span class="nc" id="L2183">        int exponent = data[0] &amp; 0xff;</span>
+<span class="nc bnc" id="L2184" title="All 2 branches missed.">        boolean positive = (exponent &amp; 0x80) != 0;</span>
+<span class="nc bnc" id="L2185" title="All 2 branches missed.">        if (data.length == 1) {</span>
+<span class="nc bnc" id="L2186" title="All 2 branches missed.">            if (positive) {</span>
+<span class="nc" id="L2187">                return &quot;0&quot;;</span>
+            }
+<span class="nc" id="L2189">            return &quot;-1E+126&quot;;</span>
+        }
+<span class="nc bnc" id="L2191" title="All 2 branches missed.">        if (!positive) {</span>
+<span class="nc" id="L2192">            exponent = ~exponent &amp; 0xff;</span>
+        }
+<span class="nc" id="L2194">        exponent -= 193;</span>
+<span class="nc" id="L2195">        int last = data.length - 1;</span>
+<span class="nc bnc" id="L2196" title="All 4 branches missed.">        if (!positive &amp;&amp; (data[last] &amp; 0xff) == 102) {</span>
+<span class="nc" id="L2197">            last--;</span>
+        }
+<span class="nc" id="L2199">        StringBuilder digits = new StringBuilder(last * 2);</span>
+<span class="nc bnc" id="L2200" title="All 2 branches missed.">        for (int iter = 1 ; iter &lt;= last ; iter++) {</span>
+<span class="nc" id="L2201">            int pair = data[iter] &amp; 0xff;</span>
+<span class="nc bnc" id="L2202" title="All 2 branches missed.">            pair = positive ? pair - 1 : 101 - pair;</span>
+<span class="nc bnc" id="L2203" title="All 4 branches missed.">            if (pair &lt; 0 || pair &gt; 99) {</span>
+<span class="nc" id="L2204">                throw new IOException(&quot;The Oracle server sent a malformed NUMBER&quot;);</span>
+            }
+<span class="nc" id="L2206">            digits.append((char) ('0' + pair / 10)).append((char) ('0' + pair % 10));</span>
+        }
+        // The decimal point falls after (exponent + 1) pairs.
+<span class="nc" id="L2209">        int point = (exponent + 1) * 2;</span>
+<span class="nc" id="L2210">        int start = 0;</span>
+<span class="nc bnc" id="L2211" title="All 6 branches missed.">        while (start &lt; digits.length() - 1 &amp;&amp; start &lt; point - 1 &amp;&amp; digits.charAt(start) == '0') {</span>
+<span class="nc" id="L2212">            start++;</span>
+        }
+<span class="nc" id="L2214">        int end = digits.length();</span>
+<span class="nc" id="L2215">        StringBuilder out = new StringBuilder(digits.length() + 4);</span>
+<span class="nc bnc" id="L2216" title="All 2 branches missed.">        if (!positive) {</span>
+<span class="nc" id="L2217">            out.append('-');</span>
+        }
+<span class="nc bnc" id="L2219" title="All 2 branches missed.">        if (point &lt;= 0) {</span>
+<span class="nc" id="L2220">            out.append(&quot;0.&quot;);</span>
+<span class="nc bnc" id="L2221" title="All 2 branches missed.">            for (int iter = point ; iter &lt; 0 ; iter++) {</span>
+<span class="nc" id="L2222">                out.append('0');</span>
+            }
+<span class="nc bnc" id="L2224" title="All 4 branches missed.">            while (end &gt; 0 &amp;&amp; digits.charAt(end - 1) == '0') {</span>
+<span class="nc" id="L2225">                end--;</span>
+            }
+<span class="nc" id="L2227">            out.append(digits, 0, end);</span>
+<span class="nc" id="L2228">            return out.toString();</span>
+        }
+<span class="nc bnc" id="L2230" title="All 2 branches missed.">        if (point &gt;= end) {</span>
+<span class="nc" id="L2231">            out.append(digits, start, end);</span>
+<span class="nc bnc" id="L2232" title="All 2 branches missed.">            for (int iter = end ; iter &lt; point ; iter++) {</span>
+<span class="nc" id="L2233">                out.append('0');</span>
+            }
+<span class="nc" id="L2235">            return out.toString();</span>
+        }
+<span class="nc bnc" id="L2237" title="All 4 branches missed.">        while (end &gt; point &amp;&amp; digits.charAt(end - 1) == '0') {</span>
+<span class="nc" id="L2238">            end--;</span>
+        }
+<span class="nc" id="L2240">        out.append(digits, start, point);</span>
+<span class="nc bnc" id="L2241" title="All 2 branches missed.">        if (end &gt; point) {</span>
+<span class="nc" id="L2242">            out.append('.').append(digits, point, end);</span>
+        }
+<span class="nc" id="L2244">        return out.toString();</span>
+    }
+
+    /// A number written as decimal text (`-12.5`, `1E10`) in NUMBER form.
+    static byte[] encodeNumber(String text) throws IOException {
+<span class="nc" id="L2249">        String value = text.trim();</span>
+<span class="nc" id="L2250">        boolean negative = false;</span>
+<span class="nc" id="L2251">        int at = 0;</span>
+<span class="nc bnc" id="L2252" title="All 6 branches missed.">        if (at &lt; value.length() &amp;&amp; (value.charAt(at) == '-' || value.charAt(at) == '+')) {</span>
+<span class="nc bnc" id="L2253" title="All 2 branches missed.">            negative = value.charAt(at) == '-';</span>
+<span class="nc" id="L2254">            at++;</span>
+        }
+<span class="nc" id="L2256">        StringBuilder digits = new StringBuilder(value.length());</span>
+<span class="nc" id="L2257">        int point = -1;</span>
+<span class="nc" id="L2258">        int exponent = 0;</span>
+<span class="nc bnc" id="L2259" title="All 2 branches missed.">        for (; at &lt; value.length() ; at++) {</span>
+<span class="nc" id="L2260">            char c = value.charAt(at);</span>
+<span class="nc bnc" id="L2261" title="All 4 branches missed.">            if (c &gt;= '0' &amp;&amp; c &lt;= '9') {</span>
+<span class="nc" id="L2262">                digits.append(c);</span>
+<span class="nc bnc" id="L2263" title="All 4 branches missed.">            } else if (c == '.' &amp;&amp; point &lt; 0) {</span>
+<span class="nc" id="L2264">                point = digits.length();</span>
+<span class="nc bnc" id="L2265" title="All 4 branches missed.">            } else if (c == 'e' || c == 'E') {</span>
+                try {
+<span class="nc bnc" id="L2267" title="All 2 branches missed.">                    exponent = Integer.parseInt(value.substring(at + 1).startsWith(&quot;+&quot;)</span>
+<span class="nc" id="L2268">                            ? value.substring(at + 2) : value.substring(at + 1));</span>
+<span class="nc" id="L2269">                } catch (NumberFormatException err) {</span>
+<span class="nc" id="L2270">                    throw new IOException(&quot;Not a number: &quot; + text, err);</span>
+<span class="nc" id="L2271">                }</span>
+                // Far past NUMBER's range either way; clamped so that adding
+                // it to the point below cannot overflow.
+<span class="nc" id="L2274">                exponent = Math.max(-1000000, Math.min(1000000, exponent));</span>
+<span class="nc" id="L2275">                break;</span>
+            } else {
+<span class="nc" id="L2277">                throw new IOException(&quot;Not a number: &quot; + text);</span>
+            }
+        }
+<span class="nc bnc" id="L2280" title="All 2 branches missed.">        if (digits.length() == 0) {</span>
+<span class="nc" id="L2281">            throw new IOException(&quot;Not a number: &quot; + text);</span>
+        }
+<span class="nc bnc" id="L2283" title="All 2 branches missed.">        if (point &lt; 0) {</span>
+<span class="nc" id="L2284">            point = digits.length();</span>
+        }
+<span class="nc" id="L2286">        point += exponent;</span>
+<span class="nc" id="L2287">        int lead = 0;</span>
+<span class="nc bnc" id="L2288" title="All 4 branches missed.">        while (lead &lt; digits.length() &amp;&amp; digits.charAt(lead) == '0') {</span>
+<span class="nc" id="L2289">            lead++;</span>
+        }
+<span class="nc bnc" id="L2291" title="All 2 branches missed.">        if (lead == digits.length()) {</span>
+<span class="nc" id="L2292">            return new byte[] {(byte) 0x80};</span>
+        }
+<span class="nc" id="L2294">        String significant = digits.substring(lead);</span>
+<span class="nc" id="L2295">        point -= lead;</span>
+<span class="nc" id="L2296">        int end = significant.length();</span>
+<span class="nc bnc" id="L2297" title="All 4 branches missed.">        while (end &gt; 0 &amp;&amp; significant.charAt(end - 1) == '0') {</span>
+<span class="nc" id="L2298">            end--;</span>
+        }
+<span class="nc" id="L2300">        significant = significant.substring(0, end);</span>
+        // Align to base-100 pairs: the point must fall on a pair boundary.
+<span class="nc" id="L2302">        StringBuilder aligned = new StringBuilder(significant.length() + 2);</span>
+<span class="nc bnc" id="L2303" title="All 2 branches missed.">        if ((point % 2 + 2) % 2 != 0) {</span>
+<span class="nc" id="L2304">            aligned.append('0');</span>
+<span class="nc" id="L2305">            point++;</span>
+        }
+<span class="nc" id="L2307">        aligned.append(significant);</span>
+<span class="nc bnc" id="L2308" title="All 2 branches missed.">        if (aligned.length() % 2 != 0) {</span>
+<span class="nc" id="L2309">            aligned.append('0');</span>
+        }
+<span class="nc" id="L2311">        int pairs = aligned.length() / 2;</span>
+<span class="nc bnc" id="L2312" title="All 2 branches missed.">        if (pairs &gt; 20) {</span>
+            // Refused rather than rounded: NUMBER holds 40 digits, and a value
+            // silently cut to fit is a different value.
+<span class="nc" id="L2315">            throw new IOException(&quot;The number &quot; + text + &quot; has more digits than Oracle's &quot;</span>
+                    + &quot;NUMBER holds (40)&quot;);
+        }
+<span class="nc" id="L2318">        int pairExponent = point / 2;</span>
+        // The exponent byte is pairExponent + 192, which must stay in
+        // 128..255 for the sign bit to mean positive.
+<span class="nc bnc" id="L2321" title="All 4 branches missed.">        if (pairExponent &gt; 63 || pairExponent &lt; -64) {</span>
+<span class="nc" id="L2322">            throw new IOException(&quot;The number &quot; + text + &quot; is out of the range Oracle's &quot;</span>
+                    + &quot;NUMBER holds&quot;);
+        }
+<span class="nc bnc" id="L2325" title="All 4 branches missed.">        boolean sentinel = negative &amp;&amp; pairs &lt; 20;</span>
+<span class="nc bnc" id="L2326" title="All 2 branches missed.">        byte[] out = new byte[1 + pairs + (sentinel ? 1 : 0)];</span>
+<span class="nc" id="L2327">        int biased = pairExponent + 192;</span>
+<span class="nc bnc" id="L2328" title="All 2 branches missed.">        out[0] = (byte) (negative ? ~biased : biased);</span>
+<span class="nc bnc" id="L2329" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; pairs ; iter++) {</span>
+<span class="nc" id="L2330">            int pair = (aligned.charAt(iter * 2) - '0') * 10 + (aligned.charAt(iter * 2 + 1) - '0');</span>
+<span class="nc bnc" id="L2331" title="All 2 branches missed.">            out[1 + iter] = (byte) (negative ? 101 - pair : pair + 1);</span>
+        }
+<span class="nc bnc" id="L2333" title="All 2 branches missed.">        if (sentinel) {</span>
+<span class="nc" id="L2334">            out[out.length - 1] = 102;</span>
+        }
+<span class="nc" id="L2336">        return out;</span>
+    }
+
+    /// BINARY_DOUBLE: IEEE big-endian with the sign bit flipped for positive
+    /// values and every bit flipped for negative ones, so that the bytes sort.
+    static byte[] encodeDouble(double value) {
+<span class="nc" id="L2342">        long bits = Double.doubleToLongBits(value);</span>
+<span class="nc" id="L2343">        byte[] out = new byte[8];</span>
+<span class="nc bnc" id="L2344" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; 8 ; iter++) {</span>
+<span class="nc" id="L2345">            out[iter] = (byte) (bits &gt;&gt;&gt; (56 - 8 * iter));</span>
+        }
+<span class="nc bnc" id="L2347" title="All 2 branches missed.">        if ((out[0] &amp; 0x80) == 0) {</span>
+<span class="nc" id="L2348">            out[0] |= (byte) 0x80;</span>
+        } else {
+<span class="nc bnc" id="L2350" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; 8 ; iter++) {</span>
+<span class="nc" id="L2351">                out[iter] = (byte) ~out[iter];</span>
+            }
+        }
+<span class="nc" id="L2354">        return out;</span>
+    }
+
+    static double decodeBinary(byte[] data) {
+<span class="nc" id="L2358">        byte[] copy = new byte[data.length];</span>
+<span class="nc" id="L2359">        System.arraycopy(data, 0, copy, 0, data.length);</span>
+<span class="nc bnc" id="L2360" title="All 2 branches missed.">        if ((copy[0] &amp; 0x80) != 0) {</span>
+<span class="nc" id="L2361">            copy[0] &amp;= 0x7f;</span>
+        } else {
+<span class="nc bnc" id="L2363" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; copy.length ; iter++) {</span>
+<span class="nc" id="L2364">                copy[iter] = (byte) ~copy[iter];</span>
+            }
+        }
+<span class="nc" id="L2367">        long bits = 0;</span>
+<span class="nc bnc" id="L2368" title="All 2 branches missed.">        for (byte each : copy) {</span>
+<span class="nc" id="L2369">            bits = (bits &lt;&lt; 8) | (each &amp; 0xff);</span>
+        }
+<span class="nc bnc" id="L2371" title="All 2 branches missed.">        if (copy.length == 4) {</span>
+<span class="nc" id="L2372">            return Float.intBitsToFloat((int) bits);</span>
+        }
+<span class="nc" id="L2374">        return Double.longBitsToDouble(bits);</span>
+    }
+
+    /// DATE and TIMESTAMP: century and year offset by 100, month, day, and the
+    /// time offset by 1, then nanoseconds. A TIMESTAMP WITH TIME ZONE holds
+    /// UTC and its zone; it is shown in UTC with `+00:00`.
+    static String decodeDate(byte[] data, boolean withZone) {
+<span class="nc bnc" id="L2381" title="All 2 branches missed.">        if (data.length &lt; 7) {</span>
+<span class="nc" id="L2382">            return &quot;&quot;;</span>
+        }
+<span class="nc" id="L2384">        int year = ((data[0] &amp; 0xff) - 100) * 100 + (data[1] &amp; 0xff) - 100;</span>
+<span class="nc" id="L2385">        StringBuilder out = new StringBuilder(32);</span>
+<span class="nc bnc" id="L2386" title="All 2 branches missed.">        if (year &lt; 0) {</span>
+            // BC: the sign before the padding, -0044 rather than 0-44.
+<span class="nc" id="L2388">            out.append('-');</span>
+        }
+<span class="nc bnc" id="L2390" title="All 2 branches missed.">        pad(out, year &lt; 0 ? -year : year, 4).append('-');</span>
+<span class="nc" id="L2391">        pad(out, data[2] &amp; 0xff, 2).append('-');</span>
+<span class="nc" id="L2392">        pad(out, data[3] &amp; 0xff, 2).append(' ');</span>
+<span class="nc" id="L2393">        pad(out, (data[4] &amp; 0xff) - 1, 2).append(':');</span>
+<span class="nc" id="L2394">        pad(out, (data[5] &amp; 0xff) - 1, 2).append(':');</span>
+<span class="nc" id="L2395">        pad(out, (data[6] &amp; 0xff) - 1, 2);</span>
+<span class="nc bnc" id="L2396" title="All 2 branches missed.">        if (data.length &gt;= 11) {</span>
+<span class="nc" id="L2397">            long nanos = ((data[7] &amp; 0xffL) &lt;&lt; 24) | ((data[8] &amp; 0xffL) &lt;&lt; 16)</span>
+                    | ((data[9] &amp; 0xffL) &lt;&lt; 8) | (data[10] &amp; 0xffL);
+<span class="nc bnc" id="L2399" title="All 2 branches missed.">            if (nanos != 0) {</span>
+<span class="nc" id="L2400">                StringBuilder fraction = new StringBuilder(9);</span>
+<span class="nc" id="L2401">                pad(fraction, nanos, 9);</span>
+<span class="nc" id="L2402">                int end = 9;</span>
+<span class="nc bnc" id="L2403" title="All 4 branches missed.">                while (end &gt; 3 &amp;&amp; fraction.charAt(end - 1) == '0') {</span>
+<span class="nc" id="L2404">                    end--;</span>
+                }
+<span class="nc" id="L2406">                out.append('.').append(fraction, 0, end);</span>
+            }
+        }
+<span class="nc bnc" id="L2409" title="All 2 branches missed.">        if (withZone) {</span>
+<span class="nc" id="L2410">            out.append(&quot;+00:00&quot;);</span>
+        }
+<span class="nc" id="L2412">        return out.toString();</span>
+    }
+
+    private static StringBuilder pad(StringBuilder out, long value, int width) {
+<span class="nc" id="L2416">        String digits = Long.toString(value);</span>
+<span class="nc bnc" id="L2417" title="All 2 branches missed.">        for (int iter = digits.length() ; iter &lt; width ; iter++) {</span>
+<span class="nc" id="L2418">            out.append('0');</span>
+        }
+<span class="nc" id="L2420">        return out.append(digits);</span>
+    }
+
+    static String fromUtf16be(byte[] data) {
+<span class="nc" id="L2424">        StringBuilder out = new StringBuilder(data.length / 2);</span>
+<span class="nc bnc" id="L2425" title="All 2 branches missed.">        for (int iter = 0 ; iter + 1 &lt; data.length ; iter += 2) {</span>
+<span class="nc" id="L2426">            out.append((char) (((data[iter] &amp; 0xff) &lt;&lt; 8) | (data[iter + 1] &amp; 0xff)));</span>
+        }
+<span class="nc" id="L2428">        return out.toString();</span>
+    }
+
+    // ---------------- packets ----------------
+
+    private int nextSequence() {
+<span class="nc" id="L2434">        sequence = (sequence + 1) &amp; 0xff;</span>
+<span class="nc bnc" id="L2435" title="All 2 branches missed.">        if (sequence == 0) {</span>
+<span class="nc" id="L2436">            sequence = 1;</span>
+        }
+<span class="nc" id="L2438">        return sequence;</span>
+    }
+
+    private void function(Buf out, int code) {
+<span class="nc" id="L2442">        out.write(MSG_FUNCTION);</span>
+<span class="nc" id="L2443">        out.write(code);</span>
+<span class="nc" id="L2444">        out.write(nextSequence());</span>
+<span class="nc bnc" id="L2445" title="All 2 branches missed.">        if (fieldVersion &gt;= FIELD_VERSION_23_1_EXT_1) {</span>
+<span class="nc" id="L2446">            out.ub8(0);                         // token number</span>
+        }
+<span class="nc" id="L2448">    }</span>
+
+    private void sendPacket(int type, byte[] body, int flags) throws IOException {
+<span class="nc" id="L2451">        int length = body.length + 8;</span>
+<span class="nc" id="L2452">        byte[] framed = new byte[length];</span>
+<span class="nc bnc" id="L2453" title="All 2 branches missed.">        if (largeSdu) {</span>
+<span class="nc" id="L2454">            framed[0] = (byte) (length &gt;&gt;&gt; 24);</span>
+<span class="nc" id="L2455">            framed[1] = (byte) (length &gt;&gt;&gt; 16);</span>
+<span class="nc" id="L2456">            framed[2] = (byte) (length &gt;&gt;&gt; 8);</span>
+<span class="nc" id="L2457">            framed[3] = (byte) length;</span>
+        } else {
+<span class="nc" id="L2459">            framed[0] = (byte) (length &gt;&gt;&gt; 8);</span>
+<span class="nc" id="L2460">            framed[1] = (byte) length;</span>
+        }
+<span class="nc" id="L2462">        framed[4] = (byte) type;</span>
+<span class="nc" id="L2463">        framed[5] = (byte) flags;</span>
+<span class="nc" id="L2464">        System.arraycopy(body, 0, framed, 8, body.length);</span>
+<span class="nc" id="L2465">        connection.write(framed, 0, framed.length);</span>
+<span class="nc" id="L2466">    }</span>
+
+    /// Sends one message as however many DATA packets the SDU needs.
+    private void sendData(byte[] message) throws IOException {
+<span class="nc" id="L2470">        int room = sdu - 10;</span>
+<span class="nc" id="L2471">        int at = 0;</span>
+        do {
+<span class="nc bnc" id="L2473" title="All 2 branches missed.">            int chunk = message.length - at &lt; room ? message.length - at : room;</span>
+<span class="nc" id="L2474">            byte[] body = new byte[chunk + 2];</span>
+<span class="nc" id="L2475">            System.arraycopy(message, at, body, 2, chunk);</span>
+<span class="nc" id="L2476">            sendPacket(PACKET_DATA, body, 0);</span>
+<span class="nc" id="L2477">            at += chunk;</span>
+<span class="nc bnc" id="L2478" title="All 2 branches missed.">        } while (at &lt; message.length);</span>
+<span class="nc" id="L2479">        packet = new byte[0];</span>
+<span class="nc" id="L2480">        position = 0;</span>
+<span class="nc" id="L2481">    }</span>
+
+    private byte[] readPacket() throws IOException {
+<span class="nc" id="L2484">        byte[] header = wire.readFully(8);</span>
+<span class="nc bnc" id="L2485" title="All 2 branches missed.">        int length = largeSdu ? be32(header, 0) : be16(header, 0);</span>
+<span class="nc" id="L2486">        packetType = header[4] &amp; 0xff;</span>
+<span class="nc bnc" id="L2487" title="All 4 branches missed.">        if (length &lt; 8 || length - 8 &gt; SqlLimits.maxMessageBytes()) {</span>
+<span class="nc" id="L2488">            throw new IOException(&quot;A malformed packet arrived from Oracle&quot;);</span>
+        }
+<span class="nc" id="L2490">        return wire.readFully(length - 8);</span>
+    }
+
+    /// Moves to the next DATA packet of the response, answering a break with
+    /// the reset the server waits for.
+    private void nextData() throws IOException {
+        while (true) {
+<span class="nc" id="L2497">            byte[] body = readPacket();</span>
+<span class="nc bnc" id="L2498" title="All 2 branches missed.">            if (packetType == PACKET_DATA) {</span>
+<span class="nc bnc" id="L2499" title="All 2 branches missed.">                if (body.length &lt; 2) {</span>
+<span class="nc" id="L2500">                    throw new IOException(&quot;A malformed DATA packet arrived from Oracle&quot;);</span>
+                }
+<span class="nc bnc" id="L2502" title="All 2 branches missed.">                if ((be16(body, 0) &amp; DATA_FLAGS_EOF) != 0) {</span>
+<span class="nc" id="L2503">                    throw new IOException(&quot;The Oracle server closed the session&quot;);</span>
+                }
+<span class="nc bnc" id="L2505" title="All 2 branches missed.">                if (body.length &gt; 2) {</span>
+<span class="nc" id="L2506">                    packet = body;</span>
+<span class="nc" id="L2507">                    position = 2;</span>
+<span class="nc" id="L2508">                    return;</span>
+                }
+<span class="nc bnc" id="L2510" title="All 2 branches missed.">            } else if (packetType == PACKET_MARKER) {</span>
+                // A break: the server discards what was in flight and expects a
+                // reset marker back before it answers with the error.
+<span class="nc" id="L2513">                sendPacket(PACKET_MARKER, new byte[] {1, 0, 2}, 0);</span>
+                while (true) {
+<span class="nc" id="L2515">                    byte[] marker = readPacket();</span>
+<span class="nc bnc" id="L2516" title="All 6 branches missed.">                    if (packetType == PACKET_MARKER &amp;&amp; marker.length &gt;= 3 &amp;&amp; marker[2] == 2) {</span>
+<span class="nc" id="L2517">                        break;</span>
+                    }
+<span class="nc bnc" id="L2519" title="All 2 branches missed.">                    if (packetType == PACKET_DATA) {</span>
+<span class="nc" id="L2520">                        packet = marker;</span>
+<span class="nc" id="L2521">                        position = 2;</span>
+<span class="nc bnc" id="L2522" title="All 2 branches missed.">                        if (marker.length &gt; 2) {</span>
+<span class="nc" id="L2523">                            return;</span>
+                        }
+                    }
+<span class="nc" id="L2526">                }</span>
+            } else {
+<span class="nc" id="L2528">                throw new IOException(&quot;The Oracle server sent packet type &quot; + packetType</span>
+                        + &quot; inside a response&quot;);
+            }
+<span class="nc" id="L2531">        }</span>
+    }
+
+    private int u8() throws IOException {
+<span class="nc bnc" id="L2535" title="All 2 branches missed.">        if (position &gt;= packet.length) {</span>
+<span class="nc" id="L2536">            nextData();</span>
+        }
+<span class="nc" id="L2538">        return packet[position++] &amp; 0xff;</span>
+    }
+
+    private byte[] raw(int length) throws IOException {
+<span class="nc bnc" id="L2542" title="All 4 branches missed.">        if (length &lt; 0 || length &gt; SqlLimits.maxMessageBytes()) {</span>
+<span class="nc" id="L2543">            throw new IOException(&quot;An Oracle value of &quot; + length + &quot; bytes is over the limit &quot;</span>
+                    + &quot;(CN1_DB_MAX_MESSAGE_MB)&quot;);
+        }
+<span class="nc" id="L2546">        byte[] out = new byte[length];</span>
+<span class="nc" id="L2547">        int at = 0;</span>
+<span class="nc bnc" id="L2548" title="All 2 branches missed.">        while (at &lt; length) {</span>
+<span class="nc bnc" id="L2549" title="All 2 branches missed.">            if (position &gt;= packet.length) {</span>
+<span class="nc" id="L2550">                nextData();</span>
+            }
+<span class="nc" id="L2552">            int chunk = Math.min(length - at, packet.length - position);</span>
+<span class="nc" id="L2553">            System.arraycopy(packet, position, out, at, chunk);</span>
+<span class="nc" id="L2554">            position += chunk;</span>
+<span class="nc" id="L2555">            at += chunk;</span>
+<span class="nc" id="L2556">        }</span>
+<span class="nc" id="L2557">        return out;</span>
+    }
+
+    private void skip(int length) throws IOException {
+<span class="nc" id="L2561">        int left = length;</span>
+<span class="nc bnc" id="L2562" title="All 2 branches missed.">        while (left &gt; 0) {</span>
+<span class="nc bnc" id="L2563" title="All 2 branches missed.">            if (position &gt;= packet.length) {</span>
+<span class="nc" id="L2564">                nextData();</span>
+            }
+<span class="nc" id="L2566">            int chunk = Math.min(left, packet.length - position);</span>
+<span class="nc" id="L2567">            position += chunk;</span>
+<span class="nc" id="L2568">            left -= chunk;</span>
+<span class="nc" id="L2569">        }</span>
+<span class="nc" id="L2570">    }</span>
+
+    /// An unsigned integer of up to eight bytes, preceded by its length.
+    private long ub() throws IOException {
+<span class="nc" id="L2574">        int length = u8();</span>
+<span class="nc bnc" id="L2575" title="All 2 branches missed.">        if ((length &amp; 0x80) != 0) {</span>
+<span class="nc" id="L2576">            throw new IOException(&quot;The Oracle server sent a negative length&quot;);</span>
+        }
+<span class="nc bnc" id="L2578" title="All 2 branches missed.">        if (length &gt; 8) {</span>
+<span class="nc" id="L2579">            throw new IOException(&quot;The Oracle server sent a &quot; + length + &quot;-byte integer&quot;);</span>
+        }
+<span class="nc" id="L2581">        long value = 0;</span>
+<span class="nc bnc" id="L2582" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; length ; iter++) {</span>
+<span class="nc" id="L2583">            value = (value &lt;&lt; 8) | u8();</span>
+        }
+<span class="nc" id="L2585">        return value;</span>
+    }
+
+    private long sb() throws IOException {
+<span class="nc" id="L2589">        int length = u8();</span>
+<span class="nc bnc" id="L2590" title="All 2 branches missed.">        boolean negative = (length &amp; 0x80) != 0;</span>
+<span class="nc" id="L2591">        length &amp;= 0x7f;</span>
+<span class="nc bnc" id="L2592" title="All 2 branches missed.">        if (length &gt; 8) {</span>
+<span class="nc" id="L2593">            throw new IOException(&quot;The Oracle server sent a &quot; + length + &quot;-byte integer&quot;);</span>
+        }
+<span class="nc" id="L2595">        long value = 0;</span>
+<span class="nc bnc" id="L2596" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; length ; iter++) {</span>
+<span class="nc" id="L2597">            value = (value &lt;&lt; 8) | u8();</span>
+        }
+<span class="nc bnc" id="L2599" title="All 2 branches missed.">        return negative ? -value : value;</span>
+    }
+
+    /// Bytes preceded by their length, or by 0xFE and then chunks; null for
+    /// a NULL.
+    private byte[] bytesWithLength() throws IOException {
+<span class="nc" id="L2605">        int length = u8();</span>
+<span class="nc bnc" id="L2606" title="All 4 branches missed.">        if (length == 0 || length == 0xff) {</span>
+<span class="nc" id="L2607">            return null;</span>
+        }
+<span class="nc bnc" id="L2609" title="All 2 branches missed.">        if (length != 0xfe) {</span>
+<span class="nc" id="L2610">            return raw(length);</span>
+        }
+<span class="nc" id="L2612">        ByteArrayOutputStream out = new ByteArrayOutputStream(256);</span>
+        while (true) {
+<span class="nc" id="L2614">            long chunk = ub();</span>
+<span class="nc bnc" id="L2615" title="All 2 branches missed.">            if (chunk == 0) {</span>
+<span class="nc" id="L2616">                break;</span>
+            }
+<span class="nc bnc" id="L2618" title="All 2 branches missed.">            if (out.size() + chunk &gt; SqlLimits.maxMessageBytes()) {</span>
+<span class="nc" id="L2619">                throw new IOException(&quot;An Oracle value is over the limit (CN1_DB_MAX_MESSAGE_MB)&quot;);</span>
+            }
+<span class="nc" id="L2621">            byte[] part = raw((int) chunk);</span>
+<span class="nc" id="L2622">            out.write(part, 0, part.length);</span>
+<span class="nc" id="L2623">        }</span>
+<span class="nc" id="L2624">        return out.toByteArray();</span>
+    }
+
+    private String text() throws IOException {
+<span class="nc" id="L2628">        byte[] data = bytesWithLength();</span>
+<span class="nc bnc" id="L2629" title="All 2 branches missed.">        return data == null ? null : Wire.fromUtf8(data, 0, data.length);</span>
+    }
+
+    private static int be16(byte[] data, int at) {
+<span class="nc" id="L2633">        return ((data[at] &amp; 0xff) &lt;&lt; 8) | (data[at + 1] &amp; 0xff);</span>
+    }
+
+    private static int be32(byte[] data, int at) {
+<span class="nc" id="L2637">        return ((data[at] &amp; 0xff) &lt;&lt; 24) | ((data[at + 1] &amp; 0xff) &lt;&lt; 16)</span>
+                | ((data[at + 2] &amp; 0xff) &lt;&lt; 8) | (data[at + 3] &amp; 0xff);
+    }
+
+    static byte[] concat(byte[] a, byte[] b) {
+<span class="nc" id="L2642">        byte[] out = new byte[a.length + b.length];</span>
+<span class="nc" id="L2643">        System.arraycopy(a, 0, out, 0, a.length);</span>
+<span class="nc" id="L2644">        System.arraycopy(b, 0, out, a.length, b.length);</span>
+<span class="nc" id="L2645">        return out;</span>
+    }
+
+    static byte[] slice(byte[] data, int from, int to) {
+<span class="nc" id="L2649">        byte[] out = new byte[to - from];</span>
+<span class="nc" id="L2650">        System.arraycopy(data, from, out, 0, out.length);</span>
+<span class="nc" id="L2651">        return out;</span>
+    }
+
+    static String hex(byte[] data) {
+<span class="nc" id="L2655">        StringBuilder out = new StringBuilder(data.length * 2);</span>
+<span class="nc bnc" id="L2656" title="All 2 branches missed.">        for (byte each : data) {</span>
+<span class="nc" id="L2657">            int b = each &amp; 0xff;</span>
+<span class="nc" id="L2658">            out.append(&quot;0123456789ABCDEF&quot;.charAt(b &gt;&gt; 4)).append(&quot;0123456789ABCDEF&quot;.charAt(b &amp; 15));</span>
+        }
+<span class="nc" id="L2660">        return out.toString();</span>
+    }
+
+    static byte[] unhex(String text) throws IOException {
+<span class="nc bnc" id="L2664" title="All 4 branches missed.">        if (text == null || text.length() % 2 != 0) {</span>
+<span class="nc" id="L2665">            throw new IOException(&quot;The Oracle server sent malformed hex&quot;);</span>
+        }
+<span class="nc" id="L2667">        byte[] out = new byte[text.length() / 2];</span>
+<span class="nc bnc" id="L2668" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; out.length ; iter++) {</span>
+<span class="nc" id="L2669">            int high = Character.digit(text.charAt(iter * 2), 16);</span>
+<span class="nc" id="L2670">            int low = Character.digit(text.charAt(iter * 2 + 1), 16);</span>
+<span class="nc bnc" id="L2671" title="All 4 branches missed.">            if (high &lt; 0 || low &lt; 0) {</span>
+<span class="nc" id="L2672">                throw new IOException(&quot;The Oracle server sent malformed hex&quot;);</span>
+            }
+<span class="nc" id="L2674">            out[iter] = (byte) ((high &lt;&lt; 4) | low);</span>
+        }
+<span class="nc" id="L2676">        return out;</span>
+    }
+
+    /// A message being written, with TTC's integer and string encodings.
+    static final class Buf extends ByteArrayOutputStream {
+        Buf() {
+<span class="nc" id="L2682">            super(256);</span>
+<span class="nc" id="L2683">        }</span>
+
+        void u16(int value) {
+<span class="nc" id="L2686">            write(value &gt;&gt;&gt; 8);</span>
+<span class="nc" id="L2687">            write(value);</span>
+<span class="nc" id="L2688">        }</span>
+
+        void u32(long value) {
+<span class="nc" id="L2691">            write((int) (value &gt;&gt;&gt; 24));</span>
+<span class="nc" id="L2692">            write((int) (value &gt;&gt;&gt; 16));</span>
+<span class="nc" id="L2693">            write((int) (value &gt;&gt;&gt; 8));</span>
+<span class="nc" id="L2694">            write((int) value);</span>
+<span class="nc" id="L2695">        }</span>
+
+        /// An unsigned integer as its length then its big-endian bytes.
+        void ub8(long value) {
+<span class="nc bnc" id="L2699" title="All 2 branches missed.">            if (value == 0) {</span>
+<span class="nc" id="L2700">                write(0);</span>
+<span class="nc" id="L2701">                return;</span>
+            }
+<span class="nc bnc" id="L2703" title="All 6 branches missed.">            int length = (value &amp; 0xffffffffffffff00L) == 0 ? 1</span>
+                    : (value &amp; 0xffffffffffff0000L) == 0 ? 2
+                    : (value &amp; 0xffffffff00000000L) == 0 ? 4 : 8;
+<span class="nc" id="L2706">            write(length);</span>
+<span class="nc bnc" id="L2707" title="All 2 branches missed.">            for (int iter = length - 1 ; iter &gt;= 0 ; iter--) {</span>
+<span class="nc" id="L2708">                write((int) (value &gt;&gt;&gt; (8 * iter)));</span>
+            }
+<span class="nc" id="L2710">        }</span>
+
+        void ub4(long value) {
+<span class="nc" id="L2713">            ub8(value);</span>
+<span class="nc" id="L2714">        }</span>
+
+        void ub2(int value) {
+<span class="nc" id="L2717">            ub8(value);</span>
+<span class="nc" id="L2718">        }</span>
+
+        /// Bytes preceded by their length, chunked past 252 of them.
+        void bytesWithLength(byte[] data) {
+<span class="nc bnc" id="L2722" title="All 2 branches missed.">            if (data.length &lt;= 252) {</span>
+<span class="nc" id="L2723">                write(data.length);</span>
+<span class="nc" id="L2724">                write(data, 0, data.length);</span>
+<span class="nc" id="L2725">                return;</span>
+            }
+<span class="nc" id="L2727">            write(0xfe);</span>
+<span class="nc bnc" id="L2728" title="All 2 branches missed.">            for (int at = 0 ; at &lt; data.length ; ) {</span>
+<span class="nc" id="L2729">                int chunk = Math.min(32767, data.length - at);</span>
+<span class="nc" id="L2730">                ub4(chunk);</span>
+<span class="nc" id="L2731">                write(data, at, chunk);</span>
+<span class="nc" id="L2732">                at += chunk;</span>
+<span class="nc" id="L2733">            }</span>
+<span class="nc" id="L2734">            ub4(0);</span>
+<span class="nc" id="L2735">        }</span>
+
+        void keyValue(String key, String value, int flags) {
+<span class="nc" id="L2738">            byte[] k = Wire.utf8(key);</span>
+<span class="nc" id="L2739">            byte[] v = Wire.utf8(value);</span>
+<span class="nc" id="L2740">            ub4(k.length);</span>
+<span class="nc" id="L2741">            bytesWithLength(k);</span>
+<span class="nc" id="L2742">            ub4(v.length);</span>
+<span class="nc bnc" id="L2743" title="All 2 branches missed.">            if (v.length &gt; 0) {</span>
+<span class="nc" id="L2744">                bytesWithLength(v);</span>
+            }
+<span class="nc" id="L2746">            ub4(flags);</span>
+<span class="nc" id="L2747">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

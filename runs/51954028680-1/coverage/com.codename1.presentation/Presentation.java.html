@@ -1,0 +1,602 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Presentation.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">Presentation.java</span></div><h1>Presentation.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// A slide presentation: slides of a common size, the theme they were designed with, and the
+/// formats it is read from and written to.
+///
+/// A presentation is immutable. `PresentationModel` is the editable, undoable facade a
+/// `SlideView` edits; `SlideShow` plays one.
+///
+/// ```java
+/// void toPdf(InputStream in, OutputStream out) throws IOException {
+///     Presentation deck = Presentation.read(in, Presentation.Format.PPTX);
+///     Log.p(deck.getSlides().size() + &quot; slides, first: &quot; + deck.getSlides().get(0).title());
+///     deck.write(out, Presentation.Format.PDF);
+/// }
+/// ```
+///
+/// Text inside slides is the word processing model of `com.codename1.wordprocessing`, so
+/// every formatting feature a document has -- fonts, colors, lists, links, tables -- a slide
+/// has too, laid out and drawn by the same code.
+public final class Presentation {
+    /// The formats a presentation is read from and written to.
+<span class="fc" id="L53">    public enum Format {</span>
+        /// Codename One's own `.cn1slides`: a ZIP holding `presentation.xml`, with each text
+        /// box in the `.cn1doc` vocabulary. Keeps everything the model holds, diagrams
+        /// included.
+<span class="fc" id="L57">        NATIVE(&quot;cn1slides&quot;, true, true),</span>
+
+        /// Office Open XML, the format of PowerPoint 2007 and later. Reads and writes shapes
+        /// with preset geometry, fills, outlines and arrowheads, text with layout and master
+        /// placeholder inheritance, pictures with cropping, tables with merged cells, groups,
+        /// charts, speaker notes, transitions and entrance/exit animations. A diagram is
+        /// written as a group of shapes.
+<span class="fc" id="L64">        PPTX(&quot;pptx&quot;, true, true),</span>
+
+        /// OpenDocument presentation, the format of LibreOffice Impress and Keynote's
+        /// export. Reads and writes the same features as PPTX.
+<span class="fc" id="L68">        ODP(&quot;odp&quot;, true, true),</span>
+
+        /// Apple Keynote 2013 and later (`.key`). Read only: slides, text boxes and
+        /// placeholders with their text, shapes, pictures and speaker notes are read from the
+        /// package's archived objects. What cannot be decoded is listed in `getWarnings()`.
+<span class="fc" id="L73">        KEY(&quot;key&quot;, true, false),</span>
+
+        /// PowerPoint 97-2003 (`.ppt`). Read only: text, shapes, pictures, notes and slide
+        /// backgrounds.
+<span class="fc" id="L77">        PPT(&quot;ppt&quot;, true, false),</span>
+
+        /// PDF, one page per visible slide. Write only.
+<span class="fc" id="L80">        PDF(&quot;pdf&quot;, false, true);</span>
+
+        private final String extension;
+        private final boolean readable;
+        private final boolean writable;
+
+<span class="fc" id="L86">        Format(String extension, boolean readable, boolean writable) {</span>
+<span class="fc" id="L87">            this.extension = extension;</span>
+<span class="fc" id="L88">            this.readable = readable;</span>
+<span class="fc" id="L89">            this.writable = writable;</span>
+<span class="fc" id="L90">        }</span>
+
+        /// The file extension without a dot.
+        ///
+        /// #### Returns
+        ///
+        /// the extension
+        public String extension() {
+<span class="nc" id="L98">            return extension;</span>
+        }
+
+        /// True when a presentation can be read from this format.
+        ///
+        /// #### Returns
+        ///
+        /// true when readable
+        public boolean canRead() {
+<span class="nc" id="L107">            return readable;</span>
+        }
+
+        /// True when a presentation can be written in this format.
+        ///
+        /// #### Returns
+        ///
+        /// true when writable
+        public boolean canWrite() {
+<span class="nc" id="L116">            return writable;</span>
+        }
+
+        /// The format a file name's extension names, ignoring case.
+        ///
+        /// #### Parameters
+        ///
+        /// - `fileName`: the name
+        ///
+        /// #### Returns
+        ///
+        /// the format, or null when the extension is not a presentation format
+        public static Format forFileName(String fileName) {
+<span class="nc bnc" id="L129" title="All 2 branches missed.">            if (fileName == null) {</span>
+<span class="nc" id="L130">                return null;</span>
+            }
+<span class="nc" id="L132">            int dot = fileName.lastIndexOf('.');</span>
+<span class="nc bnc" id="L133" title="All 2 branches missed.">            if (dot &lt; 0) {</span>
+<span class="nc" id="L134">                return null;</span>
+            }
+<span class="nc" id="L136">            String ext = fileName.substring(dot + 1);</span>
+<span class="nc bnc" id="L137" title="All 2 branches missed.">            for (Format f : values()) {</span>
+<span class="nc bnc" id="L138" title="All 2 branches missed.">                if (f.extension.equalsIgnoreCase(ext)) {</span>
+<span class="nc" id="L139">                    return f;</span>
+                }
+            }
+<span class="nc" id="L142">            return null;</span>
+        }
+    }
+
+    /// 16:9 at 960 by 540 points, PowerPoint's and Keynote's default.
+    public static final float WIDE_WIDTH = 960;
+
+    /// The height of a 16:9 slide in points.
+    public static final float WIDE_HEIGHT = 540;
+
+    /// The slide width in points.
+    public final float width;
+
+    /// The slide height in points.
+    public final float height;
+
+    /// The slides, never null.
+    public final List&lt;Slide&gt; slides;
+
+    /// The theme.
+    public final Theme theme;
+
+    /// The title, or null.
+    public final String title;
+
+    /// The next number `newId` hands out.
+    public final long nextId;
+
+    private final List&lt;String&gt; warnings;
+
+    /// An empty 16:9 presentation with the default theme.
+    public Presentation() {
+<span class="fc" id="L174">        this(WIDE_WIDTH, WIDE_HEIGHT, null, Theme.DEFAULT, null, 1, null);</span>
+<span class="fc" id="L175">    }</span>
+
+    /// A presentation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: the slide width in points, greater than zero
+    ///
+    /// - `height`: the slide height in points, greater than zero
+    ///
+    /// - `slides`: the slides, or null
+    ///
+    /// - `theme`: the theme, or null for the default
+    ///
+    /// - `title`: the title, or null
+    ///
+    /// - `nextId`: the next id number
+    ///
+    /// - `warnings`: what a reader could not convert, or null
+    public Presentation(float width, float height, List&lt;Slide&gt; slides, Theme theme,
+<span class="fc" id="L195">            String title, long nextId, List&lt;String&gt; warnings) {</span>
+        // !(width &gt; 0) also refuses NaN, which width &lt;= 0 lets through
+<span class="pc bpc" id="L197" title="4 of 8 branches missed.">        if (!(width &gt; 0) || !(height &gt; 0) || width &gt; 100000 || height &gt; 100000) { // NOPMD LogicInversion</span>
+<span class="nc" id="L198">            throw new IllegalArgumentException(&quot;Bad slide size &quot; + width + &quot;x&quot; + height);</span>
+        }
+<span class="fc" id="L200">        this.width = width;</span>
+<span class="fc" id="L201">        this.height = height;</span>
+<span class="fc" id="L202">        List&lt;Slide&gt; s = new ArrayList&lt;Slide&gt;();</span>
+<span class="fc bfc" id="L203" title="All 2 branches covered.">        if (slides != null) {</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">            for (Slide x : slides) {</span>
+<span class="pc bpc" id="L205" title="1 of 2 branches missed.">                if (x != null) {</span>
+<span class="fc" id="L206">                    s.add(x);</span>
+                }
+<span class="fc" id="L208">            }</span>
+        }
+<span class="fc" id="L210">        this.slides = Collections.unmodifiableList(s);</span>
+<span class="fc bfc" id="L211" title="All 2 branches covered.">        this.theme = theme == null ? Theme.DEFAULT : theme;</span>
+<span class="fc" id="L212">        this.title = title;</span>
+<span class="fc" id="L213">        this.nextId = Math.max(1, nextId);</span>
+<span class="fc" id="L214">        List&lt;String&gt; w = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L215" title="All 2 branches covered.">        if (warnings != null) {</span>
+<span class="fc" id="L216">            w.addAll(warnings);</span>
+        }
+<span class="fc" id="L218">        this.warnings = Collections.unmodifiableList(w);</span>
+<span class="fc" id="L219">    }</span>
+
+    /// The slides.
+    ///
+    /// #### Returns
+    ///
+    /// the slides
+    public List&lt;Slide&gt; getSlides() {
+<span class="fc" id="L227">        return slides;</span>
+    }
+
+    /// What the reader could not convert -- an unknown element, an undecodable Keynote
+    /// object -- one line each. Empty for a presentation made in code.
+    ///
+    /// #### Returns
+    ///
+    /// the warnings
+    public List&lt;String&gt; getWarnings() {
+<span class="fc" id="L237">        return warnings;</span>
+    }
+
+    /// An id that no element or slide in this presentation has, for a new element made from
+    /// it. The presentation is immutable, so callers that make several ids in a row use
+    /// `PresentationModel.newId` or `withNextId`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `prefix`: a letter that starts the id
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    public String newId(char prefix) {
+<span class="fc" id="L252">        return String.valueOf(prefix) + nextId;</span>
+    }
+
+    /// A slide by id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// #### Returns
+    ///
+    /// the index or -1
+    public int indexOf(String id) {
+<span class="nc bnc" id="L265" title="All 2 branches missed.">        for (int i = 0; i &lt; slides.size(); i++) {</span>
+<span class="nc bnc" id="L266" title="All 2 branches missed.">            if (slides.get(i).id.equals(id)) {</span>
+<span class="nc" id="L267">                return i;</span>
+            }
+        }
+<span class="nc" id="L270">        return -1;</span>
+    }
+
+    /// This presentation with other slides.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the slides
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation withSlides(List&lt;Slide&gt; value) {
+<span class="fc" id="L283">        return new Presentation(width, height, value, theme, title, nextId, warnings);</span>
+    }
+
+    /// This presentation with one slide replaced.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the position
+    ///
+    /// - `slide`: the slide
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation withSlide(int index, Slide slide) {
+<span class="fc" id="L298">        List&lt;Slide&gt; l = new ArrayList&lt;Slide&gt;(slides);</span>
+<span class="fc" id="L299">        l.set(index, slide);</span>
+<span class="fc" id="L300">        return withSlides(l);</span>
+    }
+
+    /// This presentation with a slide inserted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the position
+    ///
+    /// - `slide`: the slide
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation insert(int index, Slide slide) {
+<span class="fc" id="L315">        List&lt;Slide&gt; l = new ArrayList&lt;Slide&gt;(slides);</span>
+<span class="fc" id="L316">        l.add(index, slide);</span>
+<span class="fc" id="L317">        return withSlides(l);</span>
+    }
+
+    /// This presentation without a slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the position
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation remove(int index) {
+<span class="fc" id="L330">        List&lt;Slide&gt; l = new ArrayList&lt;Slide&gt;(slides);</span>
+<span class="fc" id="L331">        l.remove(index);</span>
+<span class="fc" id="L332">        return withSlides(l);</span>
+    }
+
+    /// This presentation at another slide size. Elements keep their positions in points.
+    ///
+    /// #### Parameters
+    ///
+    /// - `w`: the width in points
+    ///
+    /// - `h`: the height in points
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation withSize(float w, float h) {
+<span class="nc" id="L347">        return new Presentation(w, h, slides, theme, title, nextId, warnings);</span>
+    }
+
+    /// This presentation with another theme.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the theme
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation withTheme(Theme value) {
+<span class="nc" id="L360">        return new Presentation(width, height, slides, value, title, nextId, warnings);</span>
+    }
+
+    /// This presentation with another title.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the title
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation withTitle(String value) {
+<span class="nc" id="L373">        return new Presentation(width, height, slides, theme, value, nextId, warnings);</span>
+    }
+
+    /// This presentation with another next id number.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the number
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation withNextId(long value) {
+<span class="fc" id="L386">        return new Presentation(width, height, slides, theme, title, value, warnings);</span>
+    }
+
+    /// This presentation with warnings.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the warnings
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation withWarnings(List&lt;String&gt; value) {
+<span class="nc" id="L399">        return new Presentation(width, height, slides, theme, title, nextId, value);</span>
+    }
+
+    /// The text of every slide, slide by slide.
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    public String plainText() {
+<span class="nc" id="L408">        StringBuilder sb = new StringBuilder();</span>
+<span class="nc bnc" id="L409" title="All 2 branches missed.">        for (Slide s : slides) {</span>
+<span class="nc" id="L410">            String t = s.plainText();</span>
+<span class="nc bnc" id="L411" title="All 2 branches missed.">            if (t.length() &gt; 0) {</span>
+<span class="nc bnc" id="L412" title="All 2 branches missed.">                if (sb.length() &gt; 0) {</span>
+<span class="nc" id="L413">                    sb.append(&quot;\n\n&quot;);</span>
+                }
+<span class="nc" id="L415">                sb.append(t);</span>
+            }
+<span class="nc" id="L417">        }</span>
+<span class="nc" id="L418">        return sb.toString();</span>
+    }
+
+    /// Reads a presentation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the stream; it is read to the end but not closed
+    ///
+    /// - `format`: the format, which must be readable
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream fails or the file is not in that format
+    public static Presentation read(InputStream in, Format format) throws IOException {
+<span class="pc bpc" id="L437" title="2 of 4 branches missed.">        if (in == null || format == null) {</span>
+<span class="nc" id="L438">            throw new IllegalArgumentException(&quot;A stream and a format are required&quot;);</span>
+        }
+<span class="pc bpc" id="L440" title="1 of 6 branches missed.">        switch (format) {</span>
+            case NATIVE:
+<span class="fc" id="L442">                return NativeSlidesFormat.read(in);</span>
+            case PPTX:
+<span class="fc" id="L444">                return PptxReader.read(in);</span>
+            case ODP:
+<span class="fc" id="L446">                return OdpReader.read(in);</span>
+            case KEY:
+<span class="fc" id="L448">                return KeynoteReader.read(in);</span>
+            case PPT:
+<span class="fc" id="L450">                return PptReader.read(in);</span>
+            default:
+<span class="nc" id="L452">                throw new IOException(format + &quot; cannot be read&quot;);</span>
+        }
+    }
+
+    /// Reads a presentation from bytes, telling the format from the content: a ZIP holding
+    /// `ppt/presentation.xml` is PPTX, one with an ODF presentation mimetype is ODP, one
+    /// with `Index/` archives is Keynote, one holding `presentation.xml` alone is
+    /// `.cn1slides`, and a compound file is PowerPoint 97-2003.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the file
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the bytes are none of the formats
+    public static Presentation read(byte[] data) throws IOException {
+<span class="fc" id="L473">        return read(new ByteArrayInputStream(data), detect(data));</span>
+    }
+
+    /// Tells the format of a file from its content.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the file
+    ///
+    /// #### Returns
+    ///
+    /// the format
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when it is none of the readable formats
+    public static Format detect(byte[] data) throws IOException {
+<span class="pc bpc" id="L490" title="1 of 4 branches missed.">        if (data == null || data.length &lt; 8) {</span>
+<span class="fc" id="L491">            throw new IOException(&quot;Not a presentation&quot;);</span>
+        }
+<span class="pc bpc" id="L493" title="1 of 2 branches missed.">        if (com.codename1.impl.office.CompoundFile.hasSignature(data)) {</span>
+<span class="nc" id="L494">            return Format.PPT;</span>
+        }
+<span class="pc bpc" id="L496" title="2 of 4 branches missed.">        if (data[0] != 'P' || data[1] != 'K') {</span>
+<span class="nc" id="L497">            throw new IOException(&quot;Not a presentation&quot;);</span>
+        }
+<span class="fc bfc" id="L499" title="All 2 branches covered.">        if (contains(data, &quot;ppt/presentation.xml&quot;)) {</span>
+<span class="fc" id="L500">            return Format.PPTX;</span>
+        }
+<span class="fc bfc" id="L502" title="All 2 branches covered.">        if (contains(data, &quot;application/vnd.oasis.opendocument.presentation&quot;)) {</span>
+<span class="fc" id="L503">            return Format.ODP;</span>
+        }
+<span class="pc bpc" id="L505" title="2 of 4 branches missed.">        if (contains(data, &quot;Index/Document.iwa&quot;) || contains(data, &quot;.iwa&quot;)) {</span>
+<span class="nc" id="L506">            return Format.KEY;</span>
+        }
+<span class="pc bpc" id="L508" title="1 of 2 branches missed.">        if (contains(data, &quot;presentation.xml&quot;)) {</span>
+<span class="fc" id="L509">            return Format.NATIVE;</span>
+        }
+<span class="nc" id="L511">        throw new IOException(&quot;Not a presentation&quot;);</span>
+    }
+
+    private static boolean contains(byte[] data, String s) {
+<span class="fc" id="L515">        int n = s.length();</span>
+<span class="fc bfc" id="L516" title="All 2 branches covered.">        for (int i = 0; i + n &lt;= data.length; i++) {</span>
+<span class="fc bfc" id="L517" title="All 2 branches covered.">            if (matchesAt(data, i, s)) {</span>
+<span class="fc" id="L518">                return true;</span>
+            }
+        }
+<span class="fc" id="L521">        return false;</span>
+    }
+
+    private static boolean matchesAt(byte[] data, int at, String s) {
+<span class="fc bfc" id="L525" title="All 2 branches covered.">        for (int j = 0; j &lt; s.length(); j++) {</span>
+<span class="fc bfc" id="L526" title="All 2 branches covered.">            if (data[at + j] != s.charAt(j)) {</span>
+<span class="fc" id="L527">                return false;</span>
+            }
+        }
+<span class="fc" id="L530">        return true;</span>
+    }
+
+    /// Writes the presentation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the stream; it is flushed but not closed
+    ///
+    /// - `format`: the format, which must be writable
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream fails or the format cannot be written
+    public void write(OutputStream out, Format format) throws IOException {
+<span class="pc bpc" id="L545" title="2 of 4 branches missed.">        if (out == null || format == null) {</span>
+<span class="nc" id="L546">            throw new IllegalArgumentException(&quot;A stream and a format are required&quot;);</span>
+        }
+<span class="pc bpc" id="L548" title="1 of 5 branches missed.">        switch (format) {</span>
+            case NATIVE:
+<span class="fc" id="L550">                NativeSlidesFormat.write(this, out);</span>
+<span class="fc" id="L551">                break;</span>
+            case PPTX:
+<span class="fc" id="L553">                PptxWriter.write(this, out);</span>
+<span class="fc" id="L554">                break;</span>
+            case ODP:
+<span class="fc" id="L556">                OdpWriter.write(this, out);</span>
+<span class="fc" id="L557">                break;</span>
+            case PDF:
+<span class="fc" id="L559">                SlidePdfExport.write(this, out);</span>
+<span class="fc" id="L560">                break;</span>
+            default:
+<span class="nc" id="L562">                throw new IOException(format + &quot; cannot be written&quot;);</span>
+        }
+<span class="fc" id="L564">        out.flush();</span>
+<span class="fc" id="L565">    }</span>
+
+    /// The presentation as the bytes of a file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `format`: a writable format
+    ///
+    /// #### Returns
+    ///
+    /// the bytes
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the format cannot be written
+    public byte[] toBytes(Format format) throws IOException {
+<span class="fc" id="L581">        ByteArrayOutputStream out = new ByteArrayOutputStream();</span>
+<span class="fc" id="L582">        write(out, format);</span>
+<span class="fc" id="L583">        return out.toByteArray();</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L588" title="1 of 2 branches missed.">        if (!(o instanceof Presentation)) {</span>
+<span class="nc" id="L589">            return false;</span>
+        }
+<span class="fc" id="L591">        Presentation p = (Presentation) o;</span>
+<span class="pc bpc" id="L592" title="2 of 6 branches missed.">        return Float.floatToIntBits(width) == Float.floatToIntBits(p.width) &amp;&amp; Float.floatToIntBits(height) == Float.floatToIntBits(p.height) &amp;&amp; slides.equals(p.slides)</span>
+<span class="pc bpc" id="L593" title="4 of 6 branches missed.">                &amp;&amp; theme.equals(p.theme) &amp;&amp; (title == null ? p.title == null</span>
+<span class="pc bpc" id="L594" title="1 of 2 branches missed.">                : title.equals(p.title));</span>
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc" id="L599">        return slides.hashCode() * 31 + Float.floatToIntBits(width);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

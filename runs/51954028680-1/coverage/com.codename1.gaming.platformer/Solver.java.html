@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Solver.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">Solver.java</span></div><h1>Solver.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/// Proves a level can be finished by finding a run that finishes it.
+///
+/// The simulation is deterministic, so a run is just its input, and any state a
+/// run reached can be reached again by replaying that input from the start.
+/// The solver keeps an archive of the places it has reached (a tile, whether
+/// the hero stood, the keys held and the switches thrown), each with the
+/// shortest input that got there. Every round it goes back to one of them --
+/// favouring the ones nearest the goal and the ones it has tried least -- and
+/// presses buttons at random from there for a moment, archiving whatever is
+/// new. This is the &quot;Go-Explore&quot; idea, and platformers suit it well: being
+/// somewhere new is almost always progress.
+///
+/// Run it before a level is published (an editor, or a server checking a level
+/// a language model wrote), over every shipped level in a test, or offline to
+/// record the run a menu's attract mode plays.
+///
+/// A game whose progress is something the solver cannot see -- an ability
+/// picked up, a counter its `GameRules` keep -- says so with `setProgress`, so
+/// reaching the same tile with more of it counts as a new place.
+///
+/// It drives one player. A level for several players needs its own search.
+@com.codename1.impl.SharedWithBackend
+public final class Solver {
+    /// What a game counts as progress besides where the hero stands.
+    public interface Progress {
+        /// A small number, 0 to 1023, that grows with the game's progress.
+        ///
+        /// #### Parameters
+        ///
+        /// - `world`: the world
+        ///
+        /// #### Returns
+        ///
+        /// the progress
+        int progress(PlatformWorld world);
+    }
+
+    /// Makes the world each run starts from, for a game whose levels need more
+    /// than `LevelData#createWorld(long)`: an `EntityFactory`, `GameRules`.
+    public interface Worlds {
+        /// A new world at the start of the level.
+        ///
+        /// #### Returns
+        ///
+        /// the world, built the way the game builds it
+        PlatformWorld create();
+    }
+
+    /// Button chords the solver holds, most of them heading right.
+<span class="nc" id="L81">    private static final int[] DEFAULT_CHORDS = {</span>
+        Input.RIGHT | Input.RUN,
+        Input.RIGHT | Input.RUN | Input.JUMP,
+        Input.RIGHT | Input.JUMP,
+        Input.RIGHT,
+        Input.LEFT | Input.RUN,
+        Input.LEFT | Input.RUN | Input.JUMP,
+        Input.LEFT | Input.JUMP,
+        Input.JUMP,
+        0,
+        Input.UP,
+        Input.DOWN,
+        Input.DOWN | Input.JUMP,
+        Input.RIGHT | Input.RUN | Input.DASH,
+        Input.LEFT | Input.DASH,
+        Input.UP | Input.RIGHT,
+        Input.ACTIVATE,
+        Input.RIGHT | Input.FIRE,
+        Input.LEFT | Input.FIRE,
+        Input.FIRE | Input.JUMP,
+    };
+
+<span class="nc" id="L103">    private int[] chords = DEFAULT_CHORDS;</span>
+    private final LevelData level;
+    private final long seed;
+    private final Random random;
+<span class="nc" id="L107">    private final Map&lt;Long, Cell&gt; archive = new HashMap&lt;Long, Cell&gt;();</span>
+<span class="nc" id="L108">    private final List&lt;Cell&gt; cells = new ArrayList&lt;Cell&gt;();</span>
+<span class="nc" id="L109">    private int maxTicks = 60 * 60 * 5;</span>
+    private long simulatedTicks;
+    private Progress progress;
+    private Worlds worlds;
+
+    private static final class Cell {
+        final int[] input;
+        final int distance;
+        final int col;
+        final int row;
+        final int progress;
+        int chosen;
+
+<span class="nc" id="L122">        Cell(int[] input, int distance, int col, int row, int progress) {</span>
+<span class="nc" id="L123">            this.input = input;</span>
+<span class="nc" id="L124">            this.distance = distance;</span>
+<span class="nc" id="L125">            this.col = col;</span>
+<span class="nc" id="L126">            this.row = row;</span>
+<span class="nc" id="L127">            this.progress = progress;</span>
+<span class="nc" id="L128">        }</span>
+
+        /// Lower is more promising: furthest along first, then nearest the goal.
+        int score() {
+<span class="nc" id="L132">            return distance * 4 + chosen - progress * 100000;</span>
+        }
+    }
+
+    /// A solver for one level and seed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `level`: the level
+    /// - `seed`: the world seed runs use
+    /// - `searchSeed`: seeds the solver's own choices, so a search repeats
+<span class="nc" id="L143">    public Solver(LevelData level, long seed, long searchSeed) {</span>
+<span class="nc" id="L144">        this.level = level;</span>
+<span class="nc" id="L145">        this.seed = seed;</span>
+<span class="nc" id="L146">        this.random = new Random(searchSeed);</span>
+<span class="nc" id="L147">    }</span>
+
+    /// The button chords the search may hold, for a game whose input is not
+    /// the whole pad -- an auto-runner holds right and only chooses to jump.
+    ///
+    /// #### Parameters
+    ///
+    /// - `chords`: `Input` bit combinations; null restores the default set
+    public void setChords(int[] chords) {
+<span class="nc bnc" id="L156" title="All 4 branches missed.">        if (chords == null || chords.length == 0) {</span>
+<span class="nc" id="L157">            this.chords = DEFAULT_CHORDS;</span>
+        } else {
+<span class="nc" id="L159">            this.chords = new int[chords.length];</span>
+<span class="nc" id="L160">            System.arraycopy(chords, 0, this.chords, 0, chords.length);</span>
+        }
+<span class="nc" id="L162">    }</span>
+
+    /// Builds each run's world with `worlds` instead of the level alone. The
+    /// world must be the one the game plays, or a found route will not replay.
+    ///
+    /// #### Parameters
+    ///
+    /// - `worlds`: the world maker, or null for `LevelData#createWorld(long)`
+    public void setWorlds(Worlds worlds) {
+<span class="nc" id="L171">        this.worlds = worlds;</span>
+<span class="nc" id="L172">    }</span>
+
+    private PlatformWorld newWorld() {
+<span class="nc bnc" id="L175" title="All 2 branches missed.">        return worlds != null ? worlds.create() : level.createWorld(seed);</span>
+    }
+
+    /// The longest run the solver will consider, in ticks. Five minutes by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ticks`: the cap
+    public void setMaxTicks(int ticks) {
+<span class="nc" id="L184">        maxTicks = ticks;</span>
+<span class="nc" id="L185">    }</span>
+
+    /// Adds the game's own progress to what makes a place new.
+    ///
+    /// #### Parameters
+    ///
+    /// - `progress`: the game's measure, or null
+    public void setProgress(Progress progress) {
+<span class="nc" id="L193">        this.progress = progress;</span>
+<span class="nc" id="L194">    }</span>
+
+    /// Ticks simulated so far, the solver's measure of effort.
+    ///
+    /// #### Returns
+    ///
+    /// the tick count
+    public long getSimulatedTicks() {
+<span class="nc" id="L202">        return simulatedTicks;</span>
+    }
+
+    /// Searches for a finishing run.
+    ///
+    /// #### Parameters
+    ///
+    /// - `budgetTicks`: how many ticks of simulation to spend before giving up
+    ///
+    /// #### Returns
+    ///
+    /// the input of a run that reaches the goal, or null when none was found in
+    /// the budget
+    public InputLog solve(long budgetTicks) {
+<span class="nc" id="L216">        PlatformWorld start = newWorld();</span>
+<span class="nc" id="L217">        add(new int[0], start);</span>
+<span class="nc bnc" id="L218" title="All 2 branches missed.">        while (simulatedTicks &lt; budgetTicks) {</span>
+<span class="nc" id="L219">            Cell from = pick();</span>
+<span class="nc" id="L220">            from.chosen++;</span>
+<span class="nc" id="L221">            PlatformWorld w = newWorld();</span>
+<span class="nc" id="L222">            int deaths = w.getDeaths();</span>
+<span class="nc bnc" id="L223" title="All 2 branches missed.">            for (int i = 0; i &lt; from.input.length; i++) {</span>
+<span class="nc" id="L224">                w.step(from.input[i]);</span>
+            }
+<span class="nc" id="L226">            simulatedTicks += from.input.length;</span>
+<span class="nc" id="L227">            int[] buf = new int[from.input.length + 240];</span>
+<span class="nc" id="L228">            System.arraycopy(from.input, 0, buf, 0, from.input.length);</span>
+<span class="nc" id="L229">            int n = from.input.length;</span>
+<span class="nc" id="L230">            int segments = 1 + random.nextInt(6);</span>
+<span class="nc" id="L231">            boolean dead = false;</span>
+<span class="nc bnc" id="L232" title="All 4 branches missed.">            for (int s = 0; s &lt; segments &amp;&amp; !dead; s++) {</span>
+<span class="nc" id="L233">                int chord = chords[random.nextInt(chords.length)];</span>
+<span class="nc" id="L234">                int hold = 3 + random.nextInt(26);</span>
+<span class="nc bnc" id="L235" title="All 2 branches missed.">                for (int t = 0; t &lt; hold; t++) {</span>
+<span class="nc bnc" id="L236" title="All 4 branches missed.">                    if (n &gt;= maxTicks || n &gt;= buf.length) {</span>
+<span class="nc" id="L237">                        dead = true;</span>
+<span class="nc" id="L238">                        break;</span>
+                    }
+                    // Releasing jump for a tick now and then lets a held jump
+                    // chord jump again instead of only once.
+<span class="nc bnc" id="L242" title="All 4 branches missed.">                    int in = (t == hold - 1 &amp;&amp; (chord &amp; Input.JUMP) != 0) ? chord &amp; ~Input.JUMP : chord;</span>
+<span class="nc" id="L243">                    w.step(in);</span>
+<span class="nc" id="L244">                    buf[n++] = in;</span>
+<span class="nc" id="L245">                    simulatedTicks++;</span>
+<span class="nc bnc" id="L246" title="All 2 branches missed.">                    if (w.isComplete()) {</span>
+<span class="nc" id="L247">                        int[] done = new int[n];</span>
+<span class="nc" id="L248">                        System.arraycopy(buf, 0, done, 0, n);</span>
+<span class="nc" id="L249">                        return toLog(done);</span>
+                    }
+<span class="nc bnc" id="L251" title="All 6 branches missed.">                    if (w.getDeaths() != deaths || w.isGameOver() || w.getPlayer() == null</span>
+<span class="nc bnc" id="L252" title="All 2 branches missed.">                            || !w.getPlayer().isAlive()) {</span>
+<span class="nc" id="L253">                        dead = true;</span>
+<span class="nc" id="L254">                        break;</span>
+                    }
+<span class="nc bnc" id="L256" title="All 2 branches missed.">                    if ((t &amp; 3) == 3) {</span>
+<span class="nc" id="L257">                        int[] in2 = new int[n];</span>
+<span class="nc" id="L258">                        System.arraycopy(buf, 0, in2, 0, n);</span>
+<span class="nc" id="L259">                        add(in2, w);</span>
+                    }
+                }
+            }
+<span class="nc" id="L263">        }</span>
+<span class="nc" id="L264">        return null;</span>
+    }
+
+    private void add(int[] input, PlatformWorld w) {
+<span class="nc" id="L268">        Actor p = w.getPlayer();</span>
+<span class="nc bnc" id="L269" title="All 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L270">            return;</span>
+        }
+<span class="nc" id="L272">        Body b = p.getBody();</span>
+<span class="nc" id="L273">        int ts = w.getGrid().getTileSize();</span>
+<span class="nc" id="L274">        int col = (b.x + b.w / 2) / ts;</span>
+<span class="nc" id="L275">        int row = (b.y + b.h - 1) / ts;</span>
+<span class="nc" id="L276">        long key = col;</span>
+<span class="nc" id="L277">        key = key * 1024 + row;</span>
+<span class="nc bnc" id="L278" title="All 2 branches missed.">        key = key * 2 + (b.isGrounded() ? 1 : 0);</span>
+<span class="nc" id="L279">        key = key * 16 + Math.min(15, w.getKeys().size());</span>
+<span class="nc bnc" id="L280" title="All 4 branches missed.">        key = key * 4 + (w.isChannelOn(1) ? 1 : 0) + (w.isChannelOn(2) ? 2 : 0);</span>
+<span class="nc bnc" id="L281" title="All 2 branches missed.">        key = key * 4 + (p.getAbility(JetpackAbility.class) != null ? 1 : 0)</span>
+<span class="nc bnc" id="L282" title="All 2 branches missed.">                + (p.getAbility(GlideAbility.class) != null ? 2 : 0);</span>
+        // Damage done to the enemies is progress too: a boss is beaten a hit
+        // at a time, and every hit has to be a place worth coming back to.
+<span class="nc" id="L285">        int foes = 0;</span>
+<span class="nc" id="L286">        List&lt;Actor&gt; actors = w.getActors();</span>
+<span class="nc bnc" id="L287" title="All 2 branches missed.">        for (int i = 1; i &lt; actors.size(); i++) {</span>
+<span class="nc" id="L288">            Actor a = actors.get(i);</span>
+<span class="nc bnc" id="L289" title="All 2 branches missed.">            if (a.isAlive()) {</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">                foes += a.getHealth() == null ? 1 : a.getHealth().getCurrent();</span>
+            }
+        }
+<span class="nc" id="L293">        key = key * 64 + Math.min(63, foes);</span>
+<span class="nc bnc" id="L294" title="All 2 branches missed.">        int made = progress == null ? 0 : Math.max(0, Math.min(1023, progress.progress(w)));</span>
+<span class="nc" id="L295">        key = key * 1024 + made;</span>
+<span class="nc" id="L296">        Cell old = archive.get(Long.valueOf(key));</span>
+<span class="nc bnc" id="L297" title="All 4 branches missed.">        if (old != null &amp;&amp; old.input.length &lt;= input.length) {</span>
+<span class="nc" id="L298">            return;</span>
+        }
+<span class="nc" id="L300">        int[] goal = w.getGoal();</span>
+<span class="nc" id="L301">        int gc = (goal[0] + goal[2] / 2) / ts;</span>
+<span class="nc" id="L302">        int gr = (goal[1] + goal[3] / 2) / ts;</span>
+<span class="nc" id="L303">        int dist = Math.abs(col - gc) + Math.abs(row - gr);</span>
+<span class="nc" id="L304">        Cell c = new Cell(input, dist, col, row, made);</span>
+<span class="nc bnc" id="L305" title="All 2 branches missed.">        if (old != null) {</span>
+<span class="nc" id="L306">            c.chosen = old.chosen;</span>
+<span class="nc" id="L307">            cells.remove(old);</span>
+        }
+<span class="nc" id="L309">        archive.put(Long.valueOf(key), c);</span>
+<span class="nc" id="L310">        cells.add(c);</span>
+<span class="nc" id="L311">    }</span>
+
+    /// Where the search came closest to the goal, for telling a level's author
+    /// where it got stuck.
+    ///
+    /// #### Returns
+    ///
+    /// `{column, row, distance in tiles}`, or null before a search
+    public int[] getClosest() {
+<span class="nc" id="L320">        Cell best = null;</span>
+<span class="nc bnc" id="L321" title="All 2 branches missed.">        for (int i = 0; i &lt; cells.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="nc" id="L322">            Cell c = cells.get(i);</span>
+<span class="nc bnc" id="L323" title="All 4 branches missed.">            if (best == null || c.distance &lt; best.distance) {</span>
+<span class="nc" id="L324">                best = c;</span>
+            }
+        }
+<span class="nc bnc" id="L327" title="All 2 branches missed.">        return best == null ? null : new int[] {best.col, best.row, best.distance};</span>
+    }
+
+    /// How many distinct places the search has reached.
+    ///
+    /// #### Returns
+    ///
+    /// the archive size
+    public int getExplored() {
+<span class="nc" id="L336">        return cells.size();</span>
+    }
+
+    private Cell pick() {
+<span class="nc bnc" id="L340" title="All 2 branches missed.">        if (random.nextInt(2) == 0) {</span>
+            // Among the cells furthest along and nearest the goal, the least tried.
+<span class="nc" id="L342">            Cell best = null;</span>
+<span class="nc bnc" id="L343" title="All 2 branches missed.">            for (int i = 0; i &lt; cells.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="nc" id="L344">                Cell c = cells.get(i);</span>
+<span class="nc bnc" id="L345" title="All 4 branches missed.">                if (best == null || c.score() &lt; best.score()) {</span>
+<span class="nc" id="L346">                    best = c;</span>
+                }
+            }
+<span class="nc" id="L349">            return best;</span>
+        }
+        // Otherwise anywhere, the least tried first.
+<span class="nc" id="L352">        Cell pick = cells.get(random.nextInt(cells.size()));</span>
+<span class="nc bnc" id="L353" title="All 2 branches missed.">        for (int k = 0; k &lt; 3; k++) {</span>
+<span class="nc" id="L354">            Cell c = cells.get(random.nextInt(cells.size()));</span>
+<span class="nc bnc" id="L355" title="All 2 branches missed.">            if (c.chosen &lt; pick.chosen) {</span>
+<span class="nc" id="L356">                pick = c;</span>
+            }
+        }
+<span class="nc" id="L359">        return pick;</span>
+    }
+
+    private static InputLog toLog(int[] input) {
+<span class="nc" id="L363">        InputLog log = new InputLog();</span>
+<span class="nc bnc" id="L364" title="All 2 branches missed.">        for (int i = 0; i &lt; input.length; i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="nc" id="L365">            log.add(input[i]);</span>
+        }
+<span class="nc" id="L367">        return log;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

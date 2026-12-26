@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MessagingEvent.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging</a> &gt; <span class="el_source">MessagingEvent.java</span></div><h1>MessagingEvent.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging;
+
+/// Something a [MessagingAccount] reports as it happens. Delivered on the EDT.
+public final class MessagingEvent {
+    /// What happened.
+<span class="fc" id="L28">    public enum Type {</span>
+        /// A new message: [#getMessage()] and [#getConversation()].
+<span class="fc" id="L30">        MESSAGE_RECEIVED,</span>
+
+        /// A message changed (delivered, read, edited, reacted to): [#getMessage()].
+<span class="fc" id="L33">        MESSAGE_UPDATED,</span>
+
+        /// A message was removed: [#getMessage()].
+<span class="fc" id="L36">        MESSAGE_DELETED,</span>
+
+        /// A conversation appeared or changed (title, unread count, members): [#getConversation()].
+<span class="fc" id="L39">        CONVERSATION_UPDATED,</span>
+
+        /// Someone started or stopped typing: [#getConversation()], [#getParticipant()], [#isTyping()].
+<span class="fc" id="L42">        TYPING,</span>
+
+        /// A participant's presence changed: [#getParticipant()].
+<span class="fc" id="L45">        PRESENCE,</span>
+
+        /// The account connected, disconnected or failed: [#getState()], and
+        /// [#getError()] on failure.
+<span class="fc" id="L49">        CONNECTION</span>
+    }
+
+    /// The account's connection state.
+<span class="fc" id="L53">    public enum State {</span>
+        /// Not connected.
+<span class="fc" id="L55">        DISCONNECTED,</span>
+
+        /// Connecting or signing in.
+<span class="fc" id="L58">        CONNECTING,</span>
+
+        /// Connected and receiving.
+<span class="fc" id="L61">        CONNECTED,</span>
+
+        /// The connection failed; [MessagingEvent#getError()] says why.
+<span class="fc" id="L64">        FAILED</span>
+    }
+
+    private final Type type;
+    private final MessagingAccount account;
+    private final Conversation conversation;
+    private final ConversationMessage message;
+    private final Participant participant;
+    private final boolean typing;
+    private final State state;
+    private final Throwable error;
+
+    MessagingEvent(Type type, MessagingAccount account, Conversation conversation,
+            ConversationMessage message, Participant participant, boolean typing,
+<span class="fc" id="L78">            State state, Throwable error) {</span>
+<span class="fc" id="L79">        this.type = type;</span>
+<span class="fc" id="L80">        this.account = account;</span>
+<span class="fc" id="L81">        this.conversation = conversation;</span>
+<span class="fc" id="L82">        this.message = message;</span>
+<span class="fc" id="L83">        this.participant = participant;</span>
+<span class="fc" id="L84">        this.typing = typing;</span>
+<span class="fc" id="L85">        this.state = state;</span>
+<span class="fc" id="L86">        this.error = error;</span>
+<span class="fc" id="L87">    }</span>
+
+    /// What happened.
+    ///
+    /// #### Returns
+    ///
+    /// the type
+    public Type getType() {
+<span class="fc" id="L95">        return type;</span>
+    }
+
+    /// The account that reported it.
+    ///
+    /// #### Returns
+    ///
+    /// the account
+    public MessagingAccount getAccount() {
+<span class="nc" id="L104">        return account;</span>
+    }
+
+    /// The conversation concerned.
+    ///
+    /// #### Returns
+    ///
+    /// the conversation, or null
+    public Conversation getConversation() {
+<span class="fc" id="L113">        return conversation;</span>
+    }
+
+    /// The message concerned.
+    ///
+    /// #### Returns
+    ///
+    /// the message, or null
+    public ConversationMessage getMessage() {
+<span class="fc" id="L122">        return message;</span>
+    }
+
+    /// The participant concerned.
+    ///
+    /// #### Returns
+    ///
+    /// the participant, or null
+    public Participant getParticipant() {
+<span class="nc" id="L131">        return participant;</span>
+    }
+
+    /// For [Type#TYPING]: whether the participant is typing now.
+    ///
+    /// #### Returns
+    ///
+    /// true while typing
+    public boolean isTyping() {
+<span class="nc" id="L140">        return typing;</span>
+    }
+
+    /// For [Type#CONNECTION]: the new state.
+    ///
+    /// #### Returns
+    ///
+    /// the state, or null
+    public State getState() {
+<span class="nc" id="L149">        return state;</span>
+    }
+
+    /// For a failed connection: the cause.
+    ///
+    /// #### Returns
+    ///
+    /// the error, or null
+    public Throwable getError() {
+<span class="nc" id="L158">        return error;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

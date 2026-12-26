@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CameraHelper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">CameraHelper.java</span></div><h1>CameraHelper.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Matrix4;
+
+/// The view volume of a camera as lines, as three.js `CameraHelper`: the near
+/// and far rectangles, the edges joining them and lines from the eye. It
+/// follows the camera every frame.
+public class CameraHelper extends LineSegments {
+<span class="fc" id="L31">    private static final float[][] CORNERS = {</span>
+        {-1, -1}, {1, -1}, {1, 1}, {-1, 1},
+    };
+    private final SceneCamera camera;
+<span class="fc" id="L35">    private final float[] inv = new float[16];</span>
+<span class="fc" id="L36">    private final float[] lines = new float[(4 + 4 + 4 + 4) * 6];</span>
+<span class="fc" id="L37">    private final float[] near = new float[12];</span>
+<span class="fc" id="L38">    private final float[] far = new float[12];</span>
+
+    /// Creates a helper for a camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `camera`: the camera shown
+    public CameraHelper(SceneCamera camera) {
+<span class="fc" id="L46">        super(new BufferGeometry(), new LineBasicMaterial(0xffaa00));</span>
+<span class="fc" id="L47">        this.camera = camera;</span>
+<span class="fc" id="L48">        frustumCulled = false;</span>
+<span class="fc" id="L49">        update();</span>
+<span class="fc" id="L50">    }</span>
+
+    /// Re-reads the camera.
+    public void update() {
+<span class="fc" id="L54">        camera.updateMatrixWorld();</span>
+<span class="pc bpc" id="L55" title="1 of 2 branches missed.">        float aspect = camera.getLastViewAspect() &gt; 0f ? camera.getLastViewAspect() : 1f;</span>
+<span class="fc" id="L56">        float[] vp = camera.toEngineCamera(aspect).getViewProjection();</span>
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">        if (!Matrix4.invert(vp, inv)) {</span>
+<span class="nc" id="L58">            return;</span>
+        }
+<span class="fc bfc" id="L60" title="All 2 branches covered.">        for (int i = 0; i &lt; 4; i++) {</span>
+<span class="fc" id="L61">            unproject(CORNERS[i][0], CORNERS[i][1], -1f, near, i * 3);</span>
+<span class="fc" id="L62">            unproject(CORNERS[i][0], CORNERS[i][1], 1f, far, i * 3);</span>
+        }
+<span class="fc" id="L64">        float[] eye = camera.getMatrixWorld();</span>
+<span class="fc" id="L65">        int k = 0;</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        for (int i = 0; i &lt; 4; i++) {</span>
+<span class="fc" id="L67">            int j = (i + 1) % 4;</span>
+<span class="fc" id="L68">            k = put(k, near, i, near, j);</span>
+<span class="fc" id="L69">            k = put(k, far, i, far, j);</span>
+<span class="fc" id="L70">            k = put(k, near, i, far, i);</span>
+<span class="fc" id="L71">            System.arraycopy(eye, 12, lines, k, 3);</span>
+<span class="fc" id="L72">            System.arraycopy(near, i * 3, lines, k + 3, 3);</span>
+<span class="fc" id="L73">            k += 6;</span>
+        }
+<span class="fc" id="L75">        geometry.updatePositions(lines);</span>
+<span class="fc" id="L76">    }</span>
+
+    private int put(int k, float[] a, int i, float[] b, int j) {
+<span class="fc" id="L79">        System.arraycopy(a, i * 3, lines, k, 3);</span>
+<span class="fc" id="L80">        System.arraycopy(b, j * 3, lines, k + 3, 3);</span>
+<span class="fc" id="L81">        return k + 6;</span>
+    }
+
+    private void unproject(float x, float y, float z, float[] out, int o) {
+<span class="fc" id="L85">        float w = inv[3] * x + inv[7] * y + inv[11] * z + inv[15];</span>
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">        if (w == 0f) {</span>
+<span class="nc" id="L87">            w = 1f;</span>
+        }
+<span class="fc" id="L89">        out[o] = (inv[0] * x + inv[4] * y + inv[8] * z + inv[12]) / w;</span>
+<span class="fc" id="L90">        out[o + 1] = (inv[1] * x + inv[5] * y + inv[9] * z + inv[13]) / w;</span>
+<span class="fc" id="L91">        out[o + 2] = (inv[2] * x + inv[6] * y + inv[10] * z + inv[14]) / w;</span>
+<span class="fc" id="L92">    }</span>
+
+    @Override
+    void beforeRender(SceneCamera frameCamera) {
+<span class="nc bnc" id="L96" title="All 2 branches missed.">        if (frameCamera != camera) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="nc" id="L97">            update();</span>
+        }
+<span class="nc" id="L99">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

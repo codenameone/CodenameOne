@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ShapeNode.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">ShapeNode.java</span></div><h1>ShapeNode.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.ui.geom.GeneralPath;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A vector shape: a path with any number of fills and strokes, painted in order.
+public class ShapeNode extends ArtNode {
+    private GeneralPath path;
+<span class="fc" id="L33">    private final List&lt;ArtPaint&gt; fills = new ArrayList&lt;ArtPaint&gt;();</span>
+<span class="fc" id="L34">    private final List&lt;StrokeStyle&gt; strokes = new ArrayList&lt;StrokeStyle&gt;();</span>
+
+    /// Creates a shape.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: its outline, in the shape's space
+<span class="fc" id="L41">    public ShapeNode(GeneralPath path) {</span>
+<span class="pc bpc" id="L42" title="1 of 2 branches missed.">        this.path = path == null ? new GeneralPath() : path;</span>
+<span class="fc" id="L43">    }</span>
+
+    /// A rectangle, optionally with rounded corners.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left
+    /// - `y`: top
+    /// - `w`: width
+    /// - `h`: height
+    /// - `rx`: corner radius; 0 for square corners
+    public static ShapeNode rect(double x, double y, double w, double h, double rx) {
+<span class="fc" id="L55">        return new ShapeNode(Shapes.roundRect(x, y, w, h, rx, rx));</span>
+    }
+
+    /// An ellipse.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cx`: center x
+    /// - `cy`: center y
+    /// - `rx`: horizontal radius
+    /// - `ry`: vertical radius
+    public static ShapeNode ellipse(double cx, double cy, double rx, double ry) {
+<span class="nc" id="L67">        return new ShapeNode(Shapes.ellipse(cx, cy, rx, ry));</span>
+    }
+
+    /// A straight line.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x1`: start x
+    /// - `y1`: start y
+    /// - `x2`: end x
+    /// - `y2`: end y
+    public static ShapeNode line(double x1, double y1, double x2, double y2) {
+<span class="nc" id="L79">        GeneralPath p = new GeneralPath();</span>
+<span class="nc" id="L80">        p.moveTo(x1, y1);</span>
+<span class="nc" id="L81">        p.lineTo(x2, y2);</span>
+<span class="nc" id="L82">        return new ShapeNode(p);</span>
+    }
+
+    /// The outline.
+    public GeneralPath getPath() {
+<span class="fc" id="L87">        return path;</span>
+    }
+
+    /// Replaces the outline.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the new outline
+    public void setPath(GeneralPath path) {
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">        this.path = path == null ? new GeneralPath() : path;</span>
+<span class="fc" id="L97">    }</span>
+
+    /// The fills, painted first to last. The list is live.
+    public List&lt;ArtPaint&gt; getFills() {
+<span class="fc" id="L101">        return fills;</span>
+    }
+
+    /// The strokes, painted after the fills. The list is live.
+    public List&lt;StrokeStyle&gt; getStrokes() {
+<span class="fc" id="L106">        return strokes;</span>
+    }
+
+    /// Adds a fill and returns this shape.
+    ///
+    /// #### Parameters
+    ///
+    /// - `paint`: the fill
+    public ShapeNode fill(ArtPaint paint) {
+<span class="fc" id="L115">        fills.add(paint);</span>
+<span class="fc" id="L116">        return this;</span>
+    }
+
+    /// Adds a stroke and returns this shape.
+    ///
+    /// #### Parameters
+    ///
+    /// - `stroke`: the stroke
+    public ShapeNode stroke(StrokeStyle stroke) {
+<span class="nc" id="L125">        strokes.add(stroke);</span>
+<span class="nc" id="L126">        return this;</span>
+    }
+
+    @Override
+    public double[] getLocalBounds() {
+<span class="fc" id="L131">        float[] b = path.getBounds2D();</span>
+<span class="pc bpc" id="L132" title="5 of 6 branches missed.">        if (b[2] &lt;= 0 &amp;&amp; b[3] &lt;= 0 &amp;&amp; strokes.isEmpty()) {</span>
+<span class="nc" id="L133">            return null;</span>
+        }
+<span class="fc" id="L135">        double pad = 0;</span>
+<span class="pc bpc" id="L136" title="1 of 2 branches missed.">        for (StrokeStyle s : strokes) {</span>
+<span class="nc bnc" id="L137" title="All 2 branches missed.">            if (s.isEnabled()) {</span>
+<span class="nc" id="L138">                double w = s.getWidth();</span>
+<span class="nc bnc" id="L139" title="All 2 branches missed.">                if (s.getJoin() == StrokeStyle.JOIN_MITER) {</span>
+<span class="nc" id="L140">                    w *= Math.max(1, s.getMiterLimit()) / 2 + 0.5;</span>
+                }
+<span class="nc bnc" id="L142" title="All 2 branches missed.">                if (s.getAlignment() == StrokeStyle.ALIGN_OUTSIDE) {</span>
+<span class="nc" id="L143">                    w *= 2;</span>
+                }
+<span class="nc" id="L145">                pad = Math.max(pad, w / 2);</span>
+            }
+<span class="nc" id="L147">        }</span>
+<span class="fc" id="L148">        return new double[]{b[0] - pad, b[1] - pad, b[2] + pad * 2, b[3] + pad * 2};</span>
+    }
+
+    @Override
+    public ArtNode copy() {
+<span class="fc" id="L153">        ShapeNode s = new ShapeNode(new GeneralPath(path));</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">        for (int i = 0; i &lt; fills.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="fc" id="L155">            s.fills.add(fills.get(i).copy());</span>
+        }
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">        for (int i = 0; i &lt; strokes.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L158">            s.strokes.add(strokes.get(i).copy());</span>
+        }
+<span class="fc" id="L160">        return copyBase(s);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

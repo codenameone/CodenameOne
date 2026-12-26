@@ -1,0 +1,643 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MailAccount.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging.providers.mail</a> &gt; <span class="el_source">MailAccount.java</span></div><h1>MailAccount.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging.providers.mail;
+
+import com.codename1.mail.Address;
+import com.codename1.mail.FetchedMail;
+import com.codename1.mail.MailServerSettings;
+import com.codename1.mail.MimeMessage;
+import com.codename1.mail.MimePart;
+import com.codename1.mail.MimeWriter;
+import com.codename1.mail.ReceivedMessage;
+import com.codename1.mail.smtp.SmtpConnection;
+import com.codename1.mail.store.ImapStore;
+import com.codename1.mail.store.MailFolder;
+import com.codename1.mail.store.MessageSummary;
+import com.codename1.messaging.Attachment;
+import com.codename1.messaging.Capability;
+import com.codename1.messaging.Conversation;
+import com.codename1.messaging.ConversationKind;
+import com.codename1.messaging.ConversationMessage;
+import com.codename1.messaging.DeliveryStatus;
+import com.codename1.messaging.Direction;
+import com.codename1.messaging.Draft;
+import com.codename1.messaging.Folder;
+import com.codename1.messaging.FolderRole;
+import com.codename1.messaging.MessagePage;
+import com.codename1.messaging.MessagingAccount;
+import com.codename1.messaging.Participant;
+
+import com.codename1.ui.Display;
+import com.codename1.util.AsyncResource;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Timer;
+
+/// An email account: an IMAP mailbox to read and an SMTP server to send
+/// through. Folders are the mailbox's folders, with the inbox, sent mail,
+/// drafts, trash, junk and archive recognised. Messages are grouped into
+/// conversations by their `References` and `In-Reply-To` headers, newest
+/// thread first.
+///
+/// [#listConversations(Folder)] reads the newest messages' headers only;
+/// opening a conversation fetches its messages whole. Sent mail is filed in
+/// the Sent folder when the server has one. Marking read sets `\Seen`;
+/// deleting moves a message to the trash.
+///
+/// ```java
+/// MailAccount gmail(String user, String token) {
+///     return new MailAccount(&quot;Gmail&quot;,
+///             new MailServerSettings(&quot;imap.gmail.com&quot;, new SocketConnector())
+///                     .setAccessToken(user, token),
+///             new MailServerSettings(&quot;smtp.gmail.com&quot;, new SocketConnector())
+///                     .setAccessToken(user, token),
+///             user, null);
+/// }
+/// ```
+///
+/// Raw sockets are not available on JavaScript, so neither is this account.
+public class MailAccount extends MessagingAccount {
+    private final MailServerSettings imap;
+    private final MailServerSettings smtp;
+    private final String address;
+    private final String displayName;
+<span class="fc" id="L88">    private final Random random = new Random();</span>
+<span class="fc" id="L89">    private int pageSize = 50;</span>
+    private ImapStore store;
+    /// Folder names by role, from the last folder listing.
+<span class="fc" id="L92">    private final Map&lt;FolderRole, String&gt; roles = new HashMap&lt;FolderRole, String&gt;();</span>
+    /// The uids of each conversation listed, oldest first.
+<span class="fc" id="L94">    private final Map&lt;String, List&lt;String&gt;&gt; threads = new HashMap&lt;String, List&lt;String&gt;&gt;();</span>
+    /// The uid behind each message id handed out; ids are Message-IDs, which
+    /// is what a reply names.
+<span class="fc" id="L97">    private final Map&lt;String, String&gt; uids = new HashMap&lt;String, String&gt;();</span>
+    /// The thread key of each Message-ID seen in the inbox, so new mail joins
+    /// the thread it answers.
+<span class="fc" id="L100">    private final Map&lt;String, String&gt; inboxKeys = new HashMap&lt;String, String&gt;();</span>
+    /// The inbox conversations handed out, by id, so new mail updates the
+    /// same objects a list is showing.
+<span class="fc" id="L103">    private final Map&lt;String, Conversation&gt; inbox = new HashMap&lt;String, Conversation&gt;();</span>
+    /// The highest inbox uid seen, or -1 before the first listing or check;
+    /// new mail is what lies above it.
+<span class="fc" id="L106">    private long inboxUid = -1;</span>
+<span class="fc" id="L107">    private int pollMillis = 120000;</span>
+    private Timer poll;
+
+    /// Creates the account; nothing connects until [#connect()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the account's name, also the store's key
+    ///
+    /// - `imap`: the incoming server
+    ///
+    /// - `smtp`: the outgoing server
+    ///
+    /// - `address`: the user's email address, the From of what is sent
+    ///
+    /// - `displayName`: the name shown with it, or null
+    public MailAccount(String name, MailServerSettings imap, MailServerSettings smtp,
+            String address, String displayName) {
+<span class="fc" id="L125">        super(name, Capability.FOLDERS, Capability.THREADS, Capability.ATTACHMENTS,</span>
+                Capability.HISTORY, Capability.DELETE);
+<span class="pc bpc" id="L127" title="1 of 2 branches missed.">        if (!Address.isValid(address)) {</span>
+<span class="nc" id="L128">            throw new IllegalArgumentException(&quot;Not an email address: &quot; + address);</span>
+        }
+<span class="fc" id="L130">        this.imap = imap;</span>
+<span class="fc" id="L131">        this.smtp = smtp;</span>
+<span class="fc" id="L132">        this.address = address;</span>
+<span class="fc" id="L133">        this.displayName = displayName;</span>
+<span class="fc" id="L134">    }</span>
+
+    /// How many of the newest messages a folder listing reads. 50 by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `messages`: the count, 1 or more
+    public void setPageSize(int messages) {
+<span class="nc bnc" id="L142" title="All 2 branches missed.">        if (messages &lt; 1) {</span>
+<span class="nc" id="L143">            throw new IllegalArgumentException(&quot;The page size must be 1 or more&quot;);</span>
+        }
+<span class="nc" id="L145">        pageSize = messages;</span>
+<span class="nc" id="L146">    }</span>
+
+    /// How often the inbox is checked for new mail while connected, which
+    /// arrives as message-received events. Two minutes by default; 0 turns
+    /// checking off. Takes effect at the next connect.
+    ///
+    /// #### Parameters
+    ///
+    /// - `millis`: the interval in milliseconds, or 0
+    public synchronized void setPollInterval(int millis) {
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">        if (millis &lt; 0) {</span>
+<span class="nc" id="L157">            throw new IllegalArgumentException(&quot;The interval cannot be negative&quot;);</span>
+        }
+<span class="fc" id="L159">        pollMillis = millis;</span>
+<span class="fc" id="L160">    }</span>
+
+    @Override
+    protected void doConnect() throws Exception {
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">        setSelf(new Participant(address, displayName == null ? address : displayName));</span>
+<span class="fc" id="L165">        store = ImapStore.open(imap);</span>
+<span class="fc" id="L166">        synchronized (this) {</span>
+<span class="pc bpc" id="L167" title="1 of 4 branches missed.">            if (pollMillis &gt; 0 &amp;&amp; poll == null) {</span>
+<span class="fc" id="L168">                poll = Display.getInstance().setInterval(pollMillis, new PollTick(this));</span>
+            }
+<span class="fc" id="L170">        }</span>
+<span class="fc" id="L171">    }</span>
+
+    /// Hands each tick to the worker thread, where IMAP may block.
+    private static final class PollTick implements Runnable {
+        private final MailAccount account;
+
+<span class="fc" id="L177">        PollTick(MailAccount account) {</span>
+<span class="fc" id="L178">            this.account = account;</span>
+<span class="fc" id="L179">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L183">            account.checkNow();</span>
+<span class="fc" id="L184">        }</span>
+    }
+
+    /// Checks the inbox for new mail now, rather than at the next interval.
+    /// New messages arrive as message-received events.
+    ///
+    /// #### Returns
+    ///
+    /// completes with the number of new messages
+    public AsyncResource&lt;Integer&gt; checkNow() {
+<span class="fc" id="L194">        return run(new Task&lt;Integer&gt;() {</span>
+            @Override
+            public Integer run() throws Exception {
+<span class="fc" id="L197">                return pollInbox();</span>
+            }
+        });
+    }
+
+    /// Fetches the inbox headers above the last uid seen and reports each as
+    /// received, in the thread it belongs to. Runs on the worker thread.
+    int pollInbox() throws IOException {
+<span class="pc bpc" id="L205" title="1 of 2 branches missed.">        if (store == null) {</span>
+<span class="nc" id="L206">            return 0;</span>
+        }
+<span class="fc" id="L208">        long uidNext = store.openFolder(null).getUidNext();</span>
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">        if (inboxUid &lt; 0) {</span>
+            // Neither a listing nor a check has run: what is there now is
+            // where new mail starts, not news. A server that reports no
+            // UIDNEXT leaves the inbox's whole content as the baseline.
+<span class="nc bnc" id="L213" title="All 2 branches missed.">            if (uidNext &gt; 0) {</span>
+<span class="nc" id="L214">                inboxUid = uidNext - 1;</span>
+<span class="nc" id="L215">                return 0;</span>
+            }
+<span class="nc bnc" id="L217" title="All 2 branches missed.">            for (MessageSummary m : store.listMessagesAfter(0)) {</span>
+<span class="nc" id="L218">                inboxUid = Math.max(inboxUid, Long.parseLong(m.getUid()));</span>
+<span class="nc" id="L219">            }</span>
+<span class="nc" id="L220">            inboxUid = Math.max(inboxUid, 0);</span>
+<span class="nc" id="L221">            return 0;</span>
+        }
+<span class="fc" id="L223">        List&lt;MessageSummary&gt; fresh = store.listMessagesAfter(inboxUid);</span>
+<span class="fc" id="L224">        int count = 0;</span>
+<span class="fc bfc" id="L225" title="All 2 branches covered.">        for (MessageSummary m : fresh) {</span>
+<span class="fc" id="L226">            long uid = Long.parseLong(m.getUid());</span>
+<span class="pc bpc" id="L227" title="1 of 2 branches missed.">            if (uid &lt;= inboxUid) {</span>
+<span class="nc" id="L228">                continue;</span>
+            }
+<span class="fc" id="L230">            inboxUid = uid;</span>
+<span class="fc" id="L231">            ReceivedMessage h = m.getHeaders();</span>
+<span class="fc" id="L232">            String key = threadKey(h, inboxKeys, m.getUid());</span>
+<span class="pc bpc" id="L233" title="1 of 2 branches missed.">            if (h.getMessageId() != null) {</span>
+<span class="fc" id="L234">                inboxKeys.put(h.getMessageId(), key);</span>
+            }
+<span class="fc" id="L236">            String id = &quot;INBOX\n&quot; + key;</span>
+<span class="fc" id="L237">            Conversation c = inbox.get(id);</span>
+<span class="fc bfc" id="L238" title="All 2 branches covered.">            if (c == null) {</span>
+<span class="fc" id="L239">                c = new Conversation(id, ConversationKind.MAIL_THREAD, baseSubject(h.getSubject()));</span>
+<span class="fc" id="L240">                inbox.put(id, c);</span>
+<span class="fc" id="L241">                threads.put(id, new ArrayList&lt;String&gt;());</span>
+            }
+<span class="fc" id="L243">            List&lt;String&gt; t = threads.get(id);</span>
+<span class="pc bpc" id="L244" title="1 of 2 branches missed.">            if (t == null) {</span>
+<span class="nc" id="L245">                t = new ArrayList&lt;String&gt;();</span>
+<span class="nc" id="L246">                threads.put(id, t);</span>
+            }
+<span class="fc" id="L248">            t.add(m.getUid());</span>
+<span class="fc" id="L249">            Participant from = participant(h.getFrom());</span>
+<span class="pc bpc" id="L250" title="1 of 4 branches missed.">            if (from != null &amp;&amp; c.findParticipant(from.getId()) == null) {</span>
+<span class="fc" id="L251">                c.addParticipant(from);</span>
+            }
+<span class="pc bpc" id="L253" title="1 of 2 branches missed.">            if (!m.isSeen()) {</span>
+<span class="fc" id="L254">                c.setUnreadCount(c.getUnreadCount() + 1);</span>
+            }
+<span class="fc" id="L256">            ConversationMessage msg = summary(id, m);</span>
+<span class="fc" id="L257">            c.setLastMessage(msg);</span>
+<span class="fc" id="L258">            fireMessageReceived(c, msg);</span>
+<span class="fc" id="L259">            count++;</span>
+<span class="fc" id="L260">        }</span>
+<span class="fc" id="L261">        return count;</span>
+    }
+
+    @Override
+    protected void doDisconnect() throws Exception {
+<span class="fc" id="L266">        synchronized (this) {</span>
+<span class="pc bpc" id="L267" title="1 of 2 branches missed.">            if (poll != null) {</span>
+<span class="nc" id="L268">                poll.cancel();</span>
+<span class="nc" id="L269">                poll = null;</span>
+            }
+<span class="fc" id="L271">        }</span>
+<span class="pc bpc" id="L272" title="1 of 2 branches missed.">        if (store != null) {</span>
+<span class="fc" id="L273">            store.close();</span>
+<span class="fc" id="L274">            store = null;</span>
+        }
+<span class="fc" id="L276">    }</span>
+
+    private ImapStore store() throws IOException {
+<span class="pc bpc" id="L279" title="1 of 2 branches missed.">        if (store == null) {</span>
+<span class="nc" id="L280">            throw new IOException(&quot;The mail account is not connected&quot;);</span>
+        }
+<span class="fc" id="L282">        return store;</span>
+    }
+
+    @Override
+    protected List&lt;Folder&gt; doListFolders() throws Exception {
+<span class="fc" id="L287">        List&lt;Folder&gt; out = new ArrayList&lt;Folder&gt;();</span>
+<span class="fc" id="L288">        roles.clear();</span>
+<span class="fc bfc" id="L289" title="All 2 branches covered.">        for (MailFolder f : store().listFolders()) {</span>
+<span class="pc bpc" id="L290" title="1 of 2 branches missed.">            if (!f.isSelectable()) {</span>
+<span class="nc" id="L291">                continue;</span>
+            }
+<span class="fc" id="L293">            FolderRole role = role(f.getSpecialUse());</span>
+<span class="pc bpc" id="L294" title="2 of 4 branches missed.">            if (role != null &amp;&amp; !roles.containsKey(role)) {</span>
+<span class="fc" id="L295">                roles.put(role, f.getName());</span>
+            }
+<span class="fc" id="L297">            String name = f.getName();</span>
+<span class="fc" id="L298">            String d = f.getDelimiter();</span>
+<span class="pc bpc" id="L299" title="2 of 4 branches missed.">            int cut = d == null || d.length() == 0 ? -1 : name.lastIndexOf(d);</span>
+<span class="pc bpc" id="L300" title="1 of 2 branches missed.">            out.add(new Folder(name, cut &lt; 0 ? name : name.substring(cut + d.length()), role));</span>
+<span class="fc" id="L301">        }</span>
+<span class="fc" id="L302">        return out;</span>
+    }
+
+    static FolderRole role(String specialUse) {
+<span class="fc bfc" id="L306" title="All 2 branches covered.">        if (specialUse == null) {</span>
+<span class="fc" id="L307">            return null;</span>
+        }
+<span class="fc bfc" id="L309" title="All 2 branches covered.">        if (&quot;\\Inbox&quot;.equalsIgnoreCase(specialUse)) {</span>
+<span class="fc" id="L310">            return FolderRole.INBOX;</span>
+        }
+<span class="fc bfc" id="L312" title="All 2 branches covered.">        if (&quot;\\Sent&quot;.equalsIgnoreCase(specialUse)) {</span>
+<span class="fc" id="L313">            return FolderRole.SENT;</span>
+        }
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">        if (&quot;\\Drafts&quot;.equalsIgnoreCase(specialUse)) {</span>
+<span class="nc" id="L316">            return FolderRole.DRAFTS;</span>
+        }
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        if (&quot;\\Trash&quot;.equalsIgnoreCase(specialUse)) {</span>
+<span class="fc" id="L319">            return FolderRole.TRASH;</span>
+        }
+<span class="fc bfc" id="L321" title="All 2 branches covered.">        if (&quot;\\Junk&quot;.equalsIgnoreCase(specialUse)) {</span>
+<span class="fc" id="L322">            return FolderRole.SPAM;</span>
+        }
+<span class="pc bpc" id="L324" title="2 of 4 branches missed.">        if (&quot;\\Archive&quot;.equalsIgnoreCase(specialUse) || &quot;\\All&quot;.equalsIgnoreCase(specialUse)) {</span>
+<span class="fc" id="L325">            return FolderRole.ARCHIVE;</span>
+        }
+<span class="nc" id="L327">        return null;</span>
+    }
+
+    @Override
+    protected List&lt;Conversation&gt; doListConversations(Folder folder) throws Exception {
+<span class="fc bfc" id="L332" title="All 2 branches covered.">        String name = folder == null ? null : folder.getId();</span>
+<span class="fc" id="L333">        ImapStore s = store();</span>
+<span class="fc" id="L334">        long uidNext = s.openFolder(name).getUidNext();</span>
+<span class="fc" id="L335">        List&lt;MessageSummary&gt; page = s.listMessages(0, pageSize);</span>
+        // Oldest first, so a thread's root is seen before its replies.
+<span class="fc" id="L337">        List&lt;MessageSummary&gt; oldest = new ArrayList&lt;MessageSummary&gt;(page);</span>
+<span class="fc" id="L338">        java.util.Collections.reverse(oldest);</span>
+<span class="fc bfc" id="L339" title="All 2 branches covered.">        String prefix = (name == null ? &quot;INBOX&quot; : name) + &quot;\n&quot;;</span>
+<span class="fc" id="L340">        Map&lt;String, Conversation&gt; byKey = new HashMap&lt;String, Conversation&gt;();</span>
+<span class="pc bpc" id="L341" title="1 of 4 branches missed.">        boolean isInbox = name == null || &quot;INBOX&quot;.equalsIgnoreCase(name);</span>
+<span class="pc bpc" id="L342" title="1 of 4 branches missed.">        if (isInbox &amp;&amp; uidNext &gt; 0) {</span>
+            // Everything below UIDNEXT is in this listing or older than it.
+<span class="fc" id="L344">            inboxUid = Math.max(inboxUid, uidNext - 1);</span>
+        }
+<span class="pc bpc" id="L346" title="1 of 2 branches missed.">        Map&lt;String, String&gt; keyOfMessageId = isInbox ? inboxKeys : new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L347">        List&lt;Conversation&gt; out = new ArrayList&lt;Conversation&gt;();</span>
+<span class="fc bfc" id="L348" title="All 2 branches covered.">        for (MessageSummary m : oldest) {</span>
+<span class="fc" id="L349">            ReceivedMessage h = m.getHeaders();</span>
+<span class="fc" id="L350">            String key = threadKey(h, keyOfMessageId, m.getUid());</span>
+<span class="pc bpc" id="L351" title="1 of 2 branches missed.">            if (h.getMessageId() != null) {</span>
+<span class="fc" id="L352">                keyOfMessageId.put(h.getMessageId(), key);</span>
+            }
+<span class="fc" id="L354">            String id = prefix + key;</span>
+<span class="fc" id="L355">            Conversation c = byKey.get(key);</span>
+<span class="fc bfc" id="L356" title="All 2 branches covered.">            if (c == null) {</span>
+<span class="fc" id="L357">                c = new Conversation(id, ConversationKind.MAIL_THREAD, baseSubject(h.getSubject()));</span>
+<span class="fc" id="L358">                c.setFolderId(name);</span>
+<span class="fc" id="L359">                byKey.put(key, c);</span>
+<span class="fc" id="L360">                out.add(c);</span>
+<span class="fc" id="L361">                threads.put(id, new ArrayList&lt;String&gt;());</span>
+            }
+<span class="fc" id="L363">            threads.get(id).add(m.getUid());</span>
+<span class="pc bpc" id="L364" title="1 of 2 branches missed.">            if (isInbox) {</span>
+<span class="fc" id="L365">                inbox.put(id, c);</span>
+<span class="fc" id="L366">                long uid = Long.parseLong(m.getUid());</span>
+<span class="fc bfc" id="L367" title="All 2 branches covered.">                if (uid &gt; inboxUid) {</span>
+<span class="fc" id="L368">                    inboxUid = uid;</span>
+                }
+            }
+<span class="fc" id="L371">            Participant from = participant(h.getFrom());</span>
+<span class="pc bpc" id="L372" title="2 of 4 branches missed.">            if (from != null &amp;&amp; c.findParticipant(from.getId()) == null) {</span>
+<span class="fc" id="L373">                c.addParticipant(from);</span>
+            }
+<span class="fc bfc" id="L375" title="All 2 branches covered.">            if (!m.isSeen()) {</span>
+<span class="fc" id="L376">                c.setUnreadCount(c.getUnreadCount() + 1);</span>
+            }
+<span class="fc" id="L378">            c.setLastMessage(summary(id, m));</span>
+<span class="fc" id="L379">        }</span>
+<span class="fc" id="L380">        java.util.Collections.reverse(out);</span>
+<span class="fc" id="L381">        return out;</span>
+    }
+
+    /// The thread a message belongs to: the first of its References (the
+    /// root), else what it replies to, mapped through messages already seen
+    /// so a reply that names only its parent joins the parent's thread; else
+    /// its own Message-ID, or its uid when it has none.
+    static String threadKey(ReceivedMessage h, Map&lt;String, String&gt; known, String uid) {
+<span class="fc" id="L389">        String refs = h.header(&quot;References&quot;);</span>
+<span class="fc" id="L390">        String root = null;</span>
+<span class="fc bfc" id="L391" title="All 2 branches covered.">        if (refs != null) {</span>
+<span class="fc" id="L392">            int lt = refs.indexOf('&lt;');</span>
+<span class="pc bpc" id="L393" title="1 of 2 branches missed.">            int gt = lt &lt; 0 ? -1 : refs.indexOf('&gt;', lt);</span>
+<span class="pc bpc" id="L394" title="1 of 2 branches missed.">            if (gt &gt; lt) {</span>
+<span class="fc" id="L395">                root = refs.substring(lt, gt + 1);</span>
+            }
+        }
+<span class="fc bfc" id="L398" title="All 2 branches covered.">        if (root == null) {</span>
+<span class="fc" id="L399">            String parent = h.header(&quot;In-Reply-To&quot;);</span>
+<span class="fc bfc" id="L400" title="All 2 branches covered.">            if (parent != null) {</span>
+<span class="fc" id="L401">                parent = parent.trim();</span>
+<span class="fc" id="L402">                String k = known.get(parent);</span>
+<span class="pc bpc" id="L403" title="1 of 2 branches missed.">                root = k != null ? k : parent;</span>
+            }
+        }
+<span class="fc bfc" id="L406" title="All 2 branches covered.">        if (root != null) {</span>
+<span class="fc" id="L407">            String k = known.get(root);</span>
+<span class="fc bfc" id="L408" title="All 2 branches covered.">            return k != null ? k : root;</span>
+        }
+<span class="fc" id="L410">        String own = h.getMessageId();</span>
+<span class="fc bfc" id="L411" title="All 2 branches covered.">        return own != null ? own : &quot;uid:&quot; + uid;</span>
+    }
+
+    /// The subject without its run of Re:, Fwd: and Fw: prefixes.
+    static String baseSubject(String subject) {
+<span class="fc bfc" id="L416" title="All 2 branches covered.">        String s = subject == null ? &quot;&quot; : subject.trim();</span>
+<span class="fc" id="L417">        boolean changed = true;</span>
+<span class="fc bfc" id="L418" title="All 2 branches covered.">        while (changed) {</span>
+<span class="fc" id="L419">            changed = false;</span>
+<span class="fc" id="L420">            String[] prefixes = {&quot;re:&quot;, &quot;fwd:&quot;, &quot;fw:&quot;};</span>
+<span class="fc bfc" id="L421" title="All 2 branches covered.">            for (String p : prefixes) {</span>
+<span class="fc bfc" id="L422" title="All 2 branches covered.">                if (s.regionMatches(true, 0, p, 0, p.length())) {</span>
+<span class="fc" id="L423">                    s = s.substring(p.length()).trim();</span>
+<span class="fc" id="L424">                    changed = true;</span>
+                }
+            }
+<span class="fc" id="L427">        }</span>
+<span class="fc" id="L428">        return s;</span>
+    }
+
+    private ConversationMessage summary(String conversationId, MessageSummary m) {
+<span class="fc" id="L432">        ReceivedMessage h = m.getHeaders();</span>
+<span class="fc" id="L433">        Participant from = participant(h.getFrom());</span>
+<span class="pc bpc" id="L434" title="1 of 4 branches missed.">        boolean mine = from != null &amp;&amp; address.equalsIgnoreCase(from.getId());</span>
+<span class="fc bfc" id="L435" title="All 2 branches covered.">        ConversationMessage out = new ConversationMessage(id(h, m.getUid()), conversationId,</span>
+<span class="fc bfc" id="L436" title="All 2 branches covered.">                mine ? getSelf() : from, mine ? Direction.OUTGOING : Direction.INCOMING, &quot;&quot;);</span>
+<span class="fc" id="L437">        out.setSubject(h.getSubject());</span>
+<span class="fc bfc" id="L438" title="All 2 branches covered.">        out.setUnread(!m.isSeen());</span>
+<span class="fc" id="L439">        out.setFlagged(m.hasFlag(&quot;\\Flagged&quot;));</span>
+<span class="fc" id="L440">        return out;</span>
+    }
+
+    /// A participant from a From/To header value, or null.
+    static Participant participant(String header) {
+<span class="pc bpc" id="L445" title="2 of 4 branches missed.">        if (header == null || header.trim().length() == 0) {</span>
+<span class="nc" id="L446">            return null;</span>
+        }
+        try {
+<span class="fc" id="L449">            Address a = Address.parse(header);</span>
+<span class="fc" id="L450">            return new Participant(a.getSpec(), a.getName());</span>
+<span class="nc" id="L451">        } catch (IllegalArgumentException err) {</span>
+<span class="nc" id="L452">            return new Participant(header.trim(), null);</span>
+        }
+    }
+
+    private static void addAll(ConversationMessage m, String header, boolean to) {
+<span class="fc bfc" id="L457" title="All 2 branches covered.">        if (header == null) {</span>
+<span class="fc" id="L458">            return;</span>
+        }
+        List&lt;Address&gt; list;
+        try {
+<span class="fc" id="L462">            list = Address.parseList(header);</span>
+<span class="nc" id="L463">        } catch (IllegalArgumentException err) {</span>
+<span class="nc" id="L464">            return;</span>
+<span class="fc" id="L465">        }</span>
+<span class="fc bfc" id="L466" title="All 2 branches covered.">        for (Address a : list) {</span>
+<span class="fc" id="L467">            Participant p = new Participant(a.getSpec(), a.getName());</span>
+<span class="pc bpc" id="L468" title="1 of 2 branches missed.">            if (to) {</span>
+<span class="fc" id="L469">                m.addTo(p);</span>
+            } else {
+<span class="nc" id="L471">                m.addCc(p);</span>
+            }
+<span class="fc" id="L473">        }</span>
+<span class="fc" id="L474">    }</span>
+
+    @Override
+    protected MessagePage doLoadMessages(Conversation conversation, String olderCursor, int limit)
+            throws Exception {
+<span class="fc" id="L479">        List&lt;String&gt; uids = threads.get(conversation.getId());</span>
+<span class="fc" id="L480">        List&lt;ConversationMessage&gt; out = new ArrayList&lt;ConversationMessage&gt;();</span>
+<span class="pc bpc" id="L481" title="1 of 2 branches missed.">        if (uids == null) {</span>
+<span class="nc" id="L482">            return new MessagePage(out, null);</span>
+        }
+<span class="fc" id="L484">        ImapStore s = store();</span>
+<span class="fc" id="L485">        s.openFolder(conversation.getFolderId());</span>
+<span class="fc bfc" id="L486" title="All 2 branches covered.">        for (String uid : uids) {</span>
+<span class="fc" id="L487">            FetchedMail f = s.fetchMessage(uid);</span>
+<span class="pc bpc" id="L488" title="2 of 4 branches missed.">            if (f == null || f.getMessage() == null) {</span>
+<span class="nc" id="L489">                continue;</span>
+            }
+<span class="fc" id="L491">            out.add(message(conversation.getId(), uid, f.getMessage()));</span>
+<span class="fc" id="L492">        }</span>
+<span class="fc" id="L493">        return new MessagePage(out, null);</span>
+    }
+
+    /// A message's id: its Message-ID, else its uid; remembers the uid.
+    private String id(ReceivedMessage h, String uid) {
+<span class="pc bpc" id="L498" title="1 of 2 branches missed.">        String id = h.getMessageId() != null ? h.getMessageId().trim() : &quot;uid:&quot; + uid;</span>
+<span class="fc" id="L499">        uids.put(id, uid);</span>
+<span class="fc" id="L500">        return id;</span>
+    }
+
+    private String uid(ConversationMessage m) {
+<span class="fc" id="L504">        String uid = uids.get(m.getId());</span>
+<span class="pc bpc" id="L505" title="1 of 2 branches missed.">        return uid != null ? uid : m.getId();</span>
+    }
+
+    private ConversationMessage message(String conversationId, String uid, ReceivedMessage r) {
+<span class="fc" id="L509">        Participant from = participant(r.getFrom());</span>
+<span class="pc bpc" id="L510" title="2 of 4 branches missed.">        boolean mine = from != null &amp;&amp; address.equalsIgnoreCase(from.getId());</span>
+<span class="pc bpc" id="L511" title="2 of 4 branches missed.">        ConversationMessage m = new ConversationMessage(id(r, uid), conversationId, mine ? getSelf() : from,</span>
+<span class="fc" id="L512">                mine ? Direction.OUTGOING : Direction.INCOMING, r.getText());</span>
+<span class="fc" id="L513">        m.setSubject(r.getSubject());</span>
+<span class="fc" id="L514">        m.setHtml(r.getHtml());</span>
+<span class="fc" id="L515">        String parent = r.header(&quot;In-Reply-To&quot;);</span>
+<span class="fc bfc" id="L516" title="All 2 branches covered.">        m.setReplyToId(parent == null ? null : parent.trim());</span>
+        // A reply's References are these plus this message's own id.
+<span class="fc" id="L518">        m.setThreadId(r.header(&quot;References&quot;));</span>
+<span class="fc" id="L519">        addAll(m, r.getTo(), true);</span>
+<span class="fc" id="L520">        addAll(m, r.getCc(), false);</span>
+<span class="pc bpc" id="L521" title="1 of 2 branches missed.">        for (ReceivedMessage.Attachment a : r.getAttachments()) {</span>
+<span class="nc" id="L522">            Attachment att = new Attachment(a.getFilename(), a.getContentType(), a.getData());</span>
+<span class="nc" id="L523">            att.setContentId(a.getContentId());</span>
+<span class="nc" id="L524">            m.addAttachment(att);</span>
+<span class="nc" id="L525">        }</span>
+<span class="fc" id="L526">        return m;</span>
+    }
+
+    @Override
+    protected void doMarkRead(Conversation conversation, ConversationMessage upTo)
+            throws Exception {
+<span class="fc" id="L532">        List&lt;String&gt; uids = threads.get(conversation.getId());</span>
+<span class="pc bpc" id="L533" title="1 of 2 branches missed.">        if (uids == null) {</span>
+<span class="nc" id="L534">            return;</span>
+        }
+<span class="fc" id="L536">        ImapStore s = store();</span>
+<span class="fc" id="L537">        s.openFolder(conversation.getFolderId());</span>
+<span class="fc bfc" id="L538" title="All 2 branches covered.">        for (String uid : uids) {</span>
+<span class="fc" id="L539">            s.setFlags(uid, true, new String[] {&quot;\\Seen&quot;});</span>
+<span class="pc bpc" id="L540" title="3 of 4 branches missed.">            if (upTo != null &amp;&amp; uid.equals(uid(upTo))) {</span>
+<span class="nc" id="L541">                break;</span>
+            }
+<span class="fc" id="L543">        }</span>
+<span class="fc" id="L544">        conversation.setUnreadCount(0);</span>
+<span class="fc" id="L545">    }</span>
+
+    @Override
+    protected void doDelete(ConversationMessage message) throws Exception {
+<span class="fc" id="L549">        ImapStore s = store();</span>
+        // Conversation ids are &quot;folder\nthread&quot;; the message lives in that folder.
+<span class="fc" id="L551">        String conv = message.getConversationId();</span>
+<span class="pc bpc" id="L552" title="1 of 2 branches missed.">        int nl = conv == null ? -1 : conv.indexOf('\n');</span>
+<span class="pc bpc" id="L553" title="1 of 2 branches missed.">        s.openFolder(nl &lt; 0 ? null : conv.substring(0, nl));</span>
+<span class="fc" id="L554">        String trash = roles.get(FolderRole.TRASH);</span>
+<span class="pc bpc" id="L555" title="1 of 2 branches missed.">        if (trash != null) {</span>
+<span class="fc" id="L556">            s.move(uid(message), trash);</span>
+        } else {
+<span class="nc" id="L558">            s.delete(uid(message));</span>
+        }
+<span class="fc" id="L560">    }</span>
+
+    @Override
+    protected ConversationMessage doSend(Conversation conversation, Draft draft) throws Exception {
+<span class="fc" id="L564">        String domain = address.substring(address.indexOf('@') + 1);</span>
+<span class="fc bfc" id="L565" title="All 2 branches covered.">        String local = draft.getClientId() != null ? draft.getClientId()</span>
+<span class="fc" id="L566">                : Long.toString(System.currentTimeMillis(), 36) + &quot;.&quot;</span>
+<span class="fc" id="L567">                        + Long.toString(random.nextLong() &amp; Long.MAX_VALUE, 36);</span>
+<span class="fc" id="L568">        String messageId = local + &quot;@&quot; + domain;</span>
+<span class="fc" id="L569">        long now = System.currentTimeMillis();</span>
+<span class="fc" id="L570">        List&lt;String&gt; recipients = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L571">        Address[] to = addresses(draft.getTo(), recipients);</span>
+<span class="fc" id="L572">        Address[] cc = addresses(draft.getCc(), recipients);</span>
+<span class="fc" id="L573">        addresses(draft.getBcc(), recipients);</span>
+<span class="pc bpc" id="L574" title="1 of 2 branches missed.">        if (recipients.isEmpty()) {</span>
+<span class="nc" id="L575">            throw new IllegalArgumentException(&quot;A mail needs at least one recipient&quot;);</span>
+        }
+<span class="fc" id="L577">        List&lt;String&gt; headers = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L578" title="All 2 branches covered.">        if (draft.getReplyToId() != null) {</span>
+<span class="fc" id="L579">            headers.add(&quot;In-Reply-To&quot;);</span>
+<span class="fc" id="L580">            headers.add(draft.getReplyToId());</span>
+<span class="fc" id="L581">            headers.add(&quot;References&quot;);</span>
+<span class="pc bpc" id="L582" title="1 of 2 branches missed.">            headers.add(draft.getThreadId() != null ? draft.getThreadId() + &quot; &quot;</span>
+<span class="pc" id="L583">                    + draft.getReplyToId() : draft.getReplyToId());</span>
+        }
+<span class="fc" id="L585">        List&lt;MimePart&gt; parts = new ArrayList&lt;MimePart&gt;();</span>
+<span class="fc" id="L586">        List&lt;MimePart&gt; inline = new ArrayList&lt;MimePart&gt;();</span>
+<span class="pc bpc" id="L587" title="1 of 2 branches missed.">        for (Attachment a : draft.getAttachments()) {</span>
+<span class="nc" id="L588">            byte[] data = a.getData();</span>
+<span class="nc bnc" id="L589" title="All 2 branches missed.">            if (data == null) {</span>
+<span class="nc" id="L590">                throw new IllegalArgumentException(&quot;Attachment &quot; + a.getName()</span>
+                        + &quot; has no data; mail carries attachments inline&quot;);
+            }
+<span class="nc" id="L593">            MimePart p = new MimePart(a.getName(), a.getMimeType(), data, a.getContentId());</span>
+<span class="nc bnc" id="L594" title="All 2 branches missed.">            (a.getContentId() != null ? inline : parts).add(p);</span>
+<span class="nc" id="L595">        }</span>
+<span class="pc bpc" id="L596" title="1 of 2 branches missed.">        Address from = Address.parse(displayName == null ? address</span>
+<span class="fc" id="L597">                : &quot;\&quot;&quot; + displayName.replace(&quot;\&quot;&quot;, &quot;&quot;) + &quot;\&quot; &lt;&quot; + address + &quot;&gt;&quot;);</span>
+<span class="fc" id="L598">        MimeMessage mime = new MimeMessage(from, null, to, cc, draft.getSubject(),</span>
+<span class="fc" id="L599">                draft.getText(), draft.getHtml(), parts.toArray(new MimePart[parts.size()]),</span>
+<span class="fc" id="L600">                inline.toArray(new MimePart[inline.size()]),</span>
+<span class="fc" id="L601">                headers.toArray(new String[headers.size()]));</span>
+<span class="fc" id="L602">        byte[] bytes = MimeWriter.write(mime, messageId,</span>
+<span class="fc" id="L603">                &quot;=_&quot; + Long.toString(random.nextLong() &amp; Long.MAX_VALUE, 36), now);</span>
+<span class="fc" id="L604">        SmtpConnection c = SmtpConnection.open(smtp, domain);</span>
+        try {
+<span class="fc" id="L606">            c.send(address, recipients.toArray(new String[recipients.size()]), bytes);</span>
+        } finally {
+<span class="fc" id="L608">            c.close();</span>
+        }
+<span class="fc" id="L610">        String sent = roles.get(FolderRole.SENT);</span>
+<span class="pc bpc" id="L611" title="2 of 4 branches missed.">        if (sent != null &amp;&amp; store != null) {</span>
+            try {
+<span class="fc" id="L613">                store.append(sent, new String[] {&quot;\\Seen&quot;}, bytes);</span>
+<span class="nc" id="L614">            } catch (IOException err) {</span>
+                // The mail went out; failing to file a copy must not report it unsent.
+<span class="nc" id="L616">                com.codename1.io.Log.e(err);</span>
+<span class="fc" id="L617">            }</span>
+        }
+<span class="fc bfc" id="L619" title="All 2 branches covered.">        ConversationMessage m = new ConversationMessage(&quot;&lt;&quot; + messageId + &quot;&gt;&quot;,</span>
+<span class="fc" id="L620">                conversation == null ? &quot;&quot; : conversation.getId(), getSelf(), Direction.OUTGOING,</span>
+<span class="fc" id="L621">                draft.getText());</span>
+<span class="fc" id="L622">        m.setClientId(draft.getClientId());</span>
+<span class="fc" id="L623">        m.setSubject(draft.getSubject());</span>
+<span class="fc" id="L624">        m.setHtml(draft.getHtml());</span>
+<span class="fc" id="L625">        m.setTimestamp(now);</span>
+<span class="fc" id="L626">        m.setStatus(DeliveryStatus.SENT);</span>
+<span class="fc" id="L627">        return m;</span>
+    }
+
+    private static Address[] addresses(List&lt;Participant&gt; list, List&lt;String&gt; recipients) {
+<span class="fc" id="L631">        Address[] out = new Address[list.size()];</span>
+<span class="fc bfc" id="L632" title="All 2 branches covered.">        for (int i = 0; i &lt; out.length; i++) {</span>
+<span class="fc" id="L633">            Participant p = list.get(i);</span>
+<span class="fc" id="L634">            String n = p.getDisplayName();</span>
+<span class="fc" id="L635">            String spec = p.getId();</span>
+<span class="pc bpc" id="L636" title="2 of 4 branches missed.">            out[i] = Address.parse(n == null || n.equals(spec) ? spec</span>
+<span class="fc" id="L637">                    : &quot;\&quot;&quot; + n.replace(&quot;\&quot;&quot;, &quot;&quot;) + &quot;\&quot; &lt;&quot; + spec + &quot;&gt;&quot;);</span>
+<span class="fc" id="L638">            recipients.add(out[i].getSpec());</span>
+        }
+<span class="fc" id="L640">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

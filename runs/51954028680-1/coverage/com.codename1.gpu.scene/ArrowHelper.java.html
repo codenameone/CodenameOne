@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ArrowHelper.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">ArrowHelper.java</span></div><h1>ArrowHelper.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.util.MathUtil;
+
+/// An arrow, a line with a cone head, as three.js `ArrowHelper`.
+public class ArrowHelper extends Group {
+    private final Line line;
+    private final MeshNode cone;
+    private final LineBasicMaterial lineMaterial;
+    private final MeshBasicMaterial coneMaterial;
+
+    /// Creates a yellow arrow of length 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dir`: the direction; normalized
+    ///
+    /// - `origin`: the start
+    public ArrowHelper(Vector3 dir, Vector3 origin) {
+<span class="nc" id="L42">        this(dir, origin, 1f, 0xffff00);</span>
+<span class="nc" id="L43">    }</span>
+
+    /// Creates an arrow with a head a fifth of its length.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dir`: the direction; normalized
+    ///
+    /// - `origin`: the start
+    ///
+    /// - `length`: the length
+    ///
+    /// - `color`: the colour
+    public ArrowHelper(Vector3 dir, Vector3 origin, float length, int color) {
+<span class="fc" id="L57">        this(dir, origin, length, color, 0.2f * length, 0.2f * 0.2f * length);</span>
+<span class="fc" id="L58">    }</span>
+
+    /// Creates an arrow.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dir`: the direction; normalized
+    ///
+    /// - `origin`: the start
+    ///
+    /// - `length`: the length
+    ///
+    /// - `color`: the colour
+    ///
+    /// - `headLength`: the cone's length
+    ///
+    /// - `headWidth`: the cone's width
+<span class="fc" id="L75">    public ArrowHelper(Vector3 dir, Vector3 origin, float length, int color, float headLength, float headWidth) {</span>
+<span class="fc" id="L76">        position.copyFrom(origin);</span>
+<span class="fc" id="L77">        lineMaterial = new LineBasicMaterial(color);</span>
+<span class="fc" id="L78">        coneMaterial = new MeshBasicMaterial(color);</span>
+<span class="fc" id="L79">        line = new Line(new BufferGeometry().setPositions(new float[] {0, 0, 0, 0, 1, 0}), lineMaterial);</span>
+<span class="fc" id="L80">        cone = new MeshNode(new ConeGeometry(0.5f, 1f, 8), coneMaterial);</span>
+<span class="fc" id="L81">        add(line);</span>
+<span class="fc" id="L82">        add(cone);</span>
+<span class="fc" id="L83">        setDirection(dir);</span>
+<span class="fc" id="L84">        setLength(length, headLength, headWidth);</span>
+<span class="fc" id="L85">    }</span>
+
+    /// Points the arrow.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dir`: the direction; normalized
+    public void setDirection(Vector3 dir) {
+<span class="fc" id="L93">        Vector3 d = dir.copy().normalize();</span>
+        // rotate +Y onto d
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">        if (d.y &gt; 0.99999f) {</span>
+<span class="nc" id="L96">            setQuaternion(new float[] {0, 0, 0, 1});</span>
+<span class="pc bpc" id="L97" title="1 of 2 branches missed.">        } else if (d.y &lt; -0.99999f) {</span>
+<span class="nc" id="L98">            setQuaternion(new float[] {1, 0, 0, 0});</span>
+        } else {
+<span class="fc" id="L100">            Vector3 axis = new Vector3(d.z, 0f, -d.x).normalize();</span>
+<span class="fc" id="L101">            float angle = (float) MathUtil.acos(d.y);</span>
+<span class="fc" id="L102">            float s = (float) Math.sin(angle / 2);</span>
+<span class="fc" id="L103">            setQuaternion(new float[] {axis.x * s, axis.y * s, axis.z * s, (float) Math.cos(angle / 2)});</span>
+        }
+<span class="fc" id="L105">    }</span>
+
+    /// Sets the length and head size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `length`: the length
+    ///
+    /// - `headLength`: the cone's length
+    ///
+    /// - `headWidth`: the cone's width
+    public void setLength(float length, float headLength, float headWidth) {
+<span class="fc" id="L117">        line.scale.set(1f, Math.max(0.0001f, length - headLength), 1f);</span>
+<span class="fc" id="L118">        cone.scale.set(headWidth, headLength, headWidth);</span>
+<span class="fc" id="L119">        cone.position.y = length - headLength / 2f;</span>
+<span class="fc" id="L120">    }</span>
+
+    /// Sets the colour.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: 0xRRGGBB
+    public void setColor(int color) {
+<span class="nc" id="L128">        lineMaterial.color = color;</span>
+<span class="nc" id="L129">        coneMaterial.color = color;</span>
+<span class="nc" id="L130">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

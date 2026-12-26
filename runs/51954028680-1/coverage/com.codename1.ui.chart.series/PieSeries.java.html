@@ -1,0 +1,553 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PieSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">PieSeries.java</span></div><h1>PieSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+import com.codename1.ui.chart.axis.Axis;
+import com.codename1.ui.chart.layout.LabelLayout;
+import com.codename1.ui.chart.layout.Shapes;
+
+/// A pie or doughnut chart.
+///
+/// Labels sit outside the pie on leader lines and are spread vertically so that no two overlap;
+/// when the chart is too small for them, or a slice is too thin to point at, the label is left
+/// out and the legend and tooltip carry the name instead.
+///
+/// ```java
+/// Chart chart = new Chart();
+/// PieSeries pie = new PieSeries(&quot;Share&quot;);
+/// pie.setData(new String[]{&quot;Android&quot;, &quot;iOS&quot;, &quot;Other&quot;}, new double[]{71, 28, 1});
+/// pie.setInnerRadius(0.6f).setCenterText(&quot;2.1B&quot;);
+/// chart.addSeries(pie);
+/// ```
+///
+/// ![A pie](https://www.codenameone.com/developer-guide/img/generated/chart-pie.png)
+/// ![A doughnut](https://www.codenameone.com/developer-guide/img/generated/chart-doughnut.png)
+public class PieSeries extends CategoricalSeries {
+    /// Reused by every slice of every frame, so painting allocates no path.
+<span class="fc" id="L51">    private final com.codename1.ui.geom.GeneralPath sectorPath = new com.codename1.ui.geom.GeneralPath();</span>
+
+    /// Names and percentages outside the pie on leader lines.
+    public static final int LABELS_OUTSIDE = 0;
+    /// Percentages inside slices large enough to hold them.
+    public static final int LABELS_INSIDE = 1;
+    /// No labels; the legend and tooltip name the slices.
+    public static final int LABELS_NONE = 2;
+
+    private float innerFraction;
+    private double startAngle;
+<span class="fc" id="L62">    private int labelMode = LABELS_OUTSIDE;</span>
+    private String centerText;
+<span class="fc" id="L64">    private float padAngle = 0.6f;</span>
+
+    private float lastCx;
+    private float lastCy;
+    private float lastR;
+<span class="fc" id="L69">    private double[] lastStart = new double[0];</span>
+<span class="fc" id="L70">    private double[] lastSweep = new double[0];</span>
+    private int lastCount;
+    // the outside labels' work arrays, reused by every paint
+<span class="fc" id="L73">    private int[] labelIdx = new int[0];</span>
+<span class="fc" id="L74">    private float[] labelWant = new float[0];</span>
+<span class="fc" id="L75">    private boolean[] labelDrop = new boolean[0];</span>
+<span class="fc" id="L76">    private float[] labelY = new float[0];</span>
+
+    /// Creates an empty pie.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    public PieSeries(String name) {
+<span class="fc" id="L84">        super(name);</span>
+<span class="fc" id="L85">    }</span>
+
+    /// Makes it a doughnut.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fraction`: the hole's radius as a fraction of the outer radius, 0 for a full pie
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public PieSeries setInnerRadius(float fraction) {
+<span class="fc" id="L97">        innerFraction = Math.max(0, Math.min(0.95f, fraction));</span>
+<span class="fc" id="L98">        repaintChart();</span>
+<span class="fc" id="L99">        return this;</span>
+    }
+
+    /// Where the first slice starts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deg`: degrees clockwise from twelve o'clock
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public PieSeries setStartAngle(double deg) {
+<span class="nc" id="L112">        startAngle = deg;</span>
+<span class="nc" id="L113">        repaintChart();</span>
+<span class="nc" id="L114">        return this;</span>
+    }
+
+    /// Chooses where labels go.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mode`: `LABELS_OUTSIDE`, `LABELS_INSIDE` or `LABELS_NONE`
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public PieSeries setLabelMode(int mode) {
+<span class="fc" id="L127">        labelMode = mode;</span>
+<span class="fc" id="L128">        repaintChart();</span>
+<span class="fc" id="L129">        return this;</span>
+    }
+
+    /// Text shown in the hole of a doughnut, usually the total.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text, or null
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public PieSeries setCenterText(String text) {
+<span class="nc" id="L142">        centerText = text;</span>
+<span class="nc" id="L143">        repaintChart();</span>
+<span class="nc" id="L144">        return this;</span>
+    }
+
+    /// The gap between slices.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deg`: the gap in degrees, 0 for none
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public PieSeries setPadAngle(float deg) {
+<span class="nc" id="L157">        padAngle = Math.max(0, deg);</span>
+<span class="nc" id="L158">        repaintChart();</span>
+<span class="nc" id="L159">        return this;</span>
+    }
+
+    // Percentage of slice i, taken like the sweep: of values scaled by the largest finite one, so
+    // slices near Double.MAX_VALUE neither overflow the total nor answer NaN. Negative when the
+    // slice has no share to print.
+    private double percentOf(int i) {
+<span class="fc" id="L166">        return percentOf(i, pctMaxPart, pctScaledTotal);</span>
+    }
+
+    // the base of every label's percentage, taken once per paint so each label is a division
+    // rather than two passes over every slice
+    private double pctMaxPart;
+    private double pctScaledTotal;
+    // how many times the slices were scanned for that base; read by tests to hold it to one per paint
+    int percentBaseScans;
+
+    // the smallest sweep, in degrees, that gets an outside label
+    private static final double OUTSIDE_LABEL_SWEEP = 0.5;
+    // outside labels formatted and measured for the pie's radius; read by tests
+    int labelMeasures;
+
+    private void computePercentBase() {
+<span class="fc" id="L182">        pctMaxPart = largestShown();</span>
+<span class="fc" id="L183">        pctScaledTotal = scaledShownTotal(pctMaxPart);</span>
+<span class="fc" id="L184">        percentBaseScans++;</span>
+<span class="fc" id="L185">    }</span>
+
+    // true while this paint stacks each outside label's name over its percentage: chosen when the
+    // one line labels leave the pie too small, which is every pie on a phone held upright
+    private boolean twoLineLabels;
+
+    private String pctText(int i) {
+<span class="fc" id="L192">        double p = percentOf(i);</span>
+<span class="pc bpc" id="L193" title="1 of 4 branches missed.">        return p &gt;= 0 ? Axis.formatNumber(p, p &lt; 10 ? 1 : 0) + &quot;%&quot; : &quot;&quot;;</span>
+    }
+
+    private String labelText(int i) {
+<span class="fc" id="L197">        double p = percentOf(i);</span>
+<span class="pc bpc" id="L198" title="1 of 4 branches missed.">        String pct = p &gt;= 0 ? Axis.formatNumber(p, p &lt; 10 ? 1 : 0) + &quot;%&quot; : &quot;&quot;;</span>
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">        if (labelMode == LABELS_INSIDE) {</span>
+<span class="nc" id="L200">            return pct;</span>
+        }
+<span class="fc" id="L202">        return labels[i] + &quot; &quot; + pct;</span>
+    }
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L207">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L208">        Font f = ctx.getFont();</span>
+<span class="fc" id="L209">        int fh = f.getHeight();</span>
+<span class="fc" id="L210">        int gap = ctx.mm(1.5f);</span>
+<span class="fc" id="L211">        int n = size();</span>
+<span class="fc" id="L212">        computePercentBase();</span>
+<span class="fc" id="L213">        float cx = ctx.getPlotX() + ctx.getPlotWidth() / 2f;</span>
+<span class="fc" id="L214">        float cy = ctx.getPlotY() + ctx.getPlotHeight() / 2f;</span>
+<span class="fc" id="L215">        int minDim = Math.min(ctx.getPlotWidth(), ctx.getPlotHeight());</span>
+<span class="fc" id="L216">        float r = minDim / 2f - ctx.mm(1);</span>
+        // Shares are taken of values scaled by the largest one, so two slices near
+        // Double.MAX_VALUE neither overflow the total to infinity nor give an infinite sweep.
+<span class="fc" id="L219">        double maxPart = 0;</span>
+<span class="fc bfc" id="L220" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L221">            double v = displayValue(ctx, i);</span>
+<span class="pc bpc" id="L222" title="1 of 4 branches missed.">            if (v &gt; maxPart &amp;&amp; v &lt; Double.POSITIVE_INFINITY) {</span>
+<span class="fc" id="L223">                maxPart = v;</span>
+            }
+        }
+<span class="fc" id="L226">        double total = 0;</span>
+<span class="pc bpc" id="L227" title="1 of 2 branches missed.">        if (maxPart &gt; 0) {</span>
+<span class="fc bfc" id="L228" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L229">                double v = displayValue(ctx, i);</span>
+<span class="pc bpc" id="L230" title="1 of 4 branches missed.">                if (v &gt; 0 &amp;&amp; v &lt; Double.POSITIVE_INFINITY) {</span>
+<span class="fc" id="L231">                    total += v / maxPart;</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L235" title="All 2 branches covered.">        boolean outside = labelMode == LABELS_OUTSIDE;</span>
+<span class="fc" id="L236">        int maxLabel = 0;</span>
+<span class="fc" id="L237">        twoLineLabels = false;</span>
+<span class="fc bfc" id="L238" title="All 2 branches covered.">        if (outside) {</span>
+<span class="fc" id="L239">            int maxStacked = 0;</span>
+<span class="fc bfc" id="L240" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+                // only a slice paintOutsideLabels can label is worth formatting and measuring
+<span class="fc" id="L242">                double v = displayValue(ctx, i);</span>
+<span class="pc bpc" id="L243" title="2 of 8 branches missed.">                if (total &gt; 0 &amp;&amp; v &gt; 0 &amp;&amp; v &lt; Double.POSITIVE_INFINITY &amp;&amp; 360 * (v / maxPart / total) &gt; OUTSIDE_LABEL_SWEEP) {</span>
+<span class="fc" id="L244">                    labelMeasures++;</span>
+<span class="fc" id="L245">                    maxLabel = Math.max(maxLabel, f.stringWidth(labelText(i)));</span>
+<span class="fc" id="L246">                    maxStacked = Math.max(maxStacked, Math.max(f.stringWidth(labels[i]), f.stringWidth(pctText(i))));</span>
+                }
+            }
+<span class="fc" id="L249">            int cap = (int) (ctx.getPlotWidth() * 0.3f);</span>
+<span class="fc" id="L250">            maxLabel = Math.min(maxLabel, cap);</span>
+            // a stacked name may be shortened with an ellipsis rather than lose the pie its labels
+<span class="fc" id="L252">            maxStacked = Math.min(maxStacked, (int) (ctx.getPlotWidth() * 0.22f));</span>
+<span class="fc" id="L253">            float rr = Math.min(ctx.getPlotHeight() / 2f - fh, ctx.getPlotWidth() / 2f - maxLabel - gap * 3);</span>
+<span class="fc" id="L254">            float stacked = Math.min(ctx.getPlotHeight() / 2f - 2 * fh, ctx.getPlotWidth() / 2f - maxStacked - gap * 3);</span>
+<span class="fc bfc" id="L255" title="All 2 branches covered.">            if (rr &gt;= minDim * 0.22f) {</span>
+<span class="fc" id="L256">                r = rr;</span>
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">            } else if (stacked &gt;= minDim * 0.2f) {</span>
+                // narrow plot: the name over its percentage takes half the width of one line
+<span class="fc" id="L259">                twoLineLabels = true;</span>
+<span class="fc" id="L260">                maxLabel = maxStacked;</span>
+<span class="fc" id="L261">                r = stacked;</span>
+            } else {
+                // too cramped for outside labels: give the pie the room and rely on legend/tooltip
+<span class="nc" id="L264">                outside = false;</span>
+            }
+        }
+<span class="fc" id="L267">        r = Math.max(4, r);</span>
+<span class="pc bpc" id="L268" title="1 of 2 branches missed.">        double sweepScale = isEntering(ctx) ? ctx.getProgress() : 1;</span>
+<span class="pc bpc" id="L269" title="1 of 2 branches missed.">        ChartPoint sel = getChart() == null ? null : getChart().getSelection();</span>
+<span class="pc bpc" id="L270" title="3 of 4 branches missed.">        int selIndex = sel != null &amp;&amp; sel.getSeries() == this ? sel.getIndex() : -1; //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L271">        lastCx = cx;</span>
+<span class="fc" id="L272">        lastCy = cy;</span>
+<span class="fc" id="L273">        lastR = r;</span>
+        // grown only when the slice count grows; lastCount bounds what the hit tests read
+<span class="fc bfc" id="L275" title="All 2 branches covered.">        if (lastStart.length &lt; n) {</span>
+<span class="fc" id="L276">            lastStart = new double[n];</span>
+<span class="fc" id="L277">            lastSweep = new double[n];</span>
+        }
+<span class="fc" id="L279">        lastCount = n;</span>
+<span class="fc" id="L280">        double a = startAngle;</span>
+<span class="fc" id="L281">        float inner = r * innerFraction;</span>
+<span class="fc" id="L282">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L283">        g.setAlpha((int) (alpha * getVisibilityFraction()));</span>
+<span class="fc bfc" id="L284" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L285">            double v = displayValue(ctx, i);</span>
+<span class="pc bpc" id="L286" title="2 of 6 branches missed.">            double sweep = total &gt; 0 &amp;&amp; v &gt; 0 &amp;&amp; v &lt; Double.POSITIVE_INFINITY ? 360 * (v / maxPart / total) * sweepScale : 0;</span>
+<span class="pc bpc" id="L287" title="2 of 4 branches missed.">            if (!(sweep &gt;= 0 &amp;&amp; sweep &lt;= 360)) { //NOPMD LogicInversion - NaN and infinite sweeps draw as nothing</span>
+<span class="nc" id="L288">                sweep = 0;</span>
+            }
+<span class="fc" id="L290">            lastStart[i] = a;</span>
+<span class="fc" id="L291">            lastSweep[i] = sweep;</span>
+<span class="fc bfc" id="L292" title="All 2 branches covered.">            if (sweep &gt; 0.05) {</span>
+<span class="pc bpc" id="L293" title="1 of 4 branches missed.">                double pad = n &gt; 1 &amp;&amp; sweep &gt; padAngle * 2 ? padAngle / 2 : 0;</span>
+<span class="fc" id="L294">                float ox = 0;</span>
+<span class="fc" id="L295">                float oy = 0;</span>
+<span class="pc bpc" id="L296" title="1 of 2 branches missed.">                if (i == selIndex) {</span>
+<span class="nc" id="L297">                    double mid = a + sweep / 2;</span>
+<span class="nc" id="L298">                    ox = Shapes.px(0, ctx.mm(1.5f), mid);</span>
+<span class="nc" id="L299">                    oy = Shapes.py(0, ctx.mm(1.5f), mid);</span>
+                }
+<span class="fc" id="L301">                g.setColor(getColor(i));</span>
+<span class="fc" id="L302">                g.fillShape(Shapes.sector(sectorPath, cx + ox, cy + oy, r, inner, a + pad, sweep - pad * 2));</span>
+            }
+<span class="fc" id="L304">            a += sweep;</span>
+        }
+<span class="pc bpc" id="L306" title="3 of 4 branches missed.">        if (centerText != null &amp;&amp; inner &gt; fh) {</span>
+<span class="nc" id="L307">            g.setColor(ctx.getTheme().getTextColor());</span>
+<span class="nc" id="L308">            String t = LabelLayout.ellipsize(f, centerText, (int) (inner * 1.6f));</span>
+<span class="nc" id="L309">            g.setFont(f);</span>
+<span class="nc" id="L310">            g.drawString(t, (int) (cx - f.stringWidth(t) / 2f), (int) (cy - fh / 2f));</span>
+        }
+<span class="pc bpc" id="L312" title="1 of 4 branches missed.">        if (sweepScale &gt;= 1 &amp;&amp; labelMode != LABELS_NONE) {</span>
+<span class="fc bfc" id="L313" title="All 2 branches covered.">            if (outside) {</span>
+<span class="fc" id="L314">                paintOutsideLabels(ctx, cx, cy, r, maxLabel, gap);</span>
+            } else {
+<span class="fc" id="L316">                paintInsideLabels(ctx, cx, cy, r, inner);</span>
+            }
+        }
+<span class="fc" id="L319">        g.setAlpha(alpha);</span>
+<span class="fc" id="L320">    }</span>
+
+    private void paintInsideLabels(ChartContext ctx, float cx, float cy, float r, float inner) {
+<span class="fc" id="L323">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L324">        Font f = ctx.getFont();</span>
+<span class="fc" id="L325">        int fh = f.getHeight();</span>
+<span class="fc" id="L326">        float mr = (r + inner) / 2;</span>
+<span class="pc bpc" id="L327" title="1 of 2 branches missed.">        if (inner &lt;= 0) {</span>
+<span class="fc" id="L328">            mr = r * 0.62f;</span>
+        }
+<span class="fc bfc" id="L330" title="All 2 branches covered.">        for (int i = 0; i &lt; size(); i++) {</span>
+<span class="fc" id="L331">            double sweep = lastSweep[i];</span>
+<span class="fc" id="L332">            double p = percentOf(i);</span>
+<span class="pc bpc" id="L333" title="1 of 4 branches missed.">            if (sweep &lt;= 0 || p &lt; 0) {</span>
+<span class="nc" id="L334">                continue;</span>
+            }
+<span class="fc" id="L336">            String t = Axis.formatNumber(p, 0) + &quot;%&quot;;</span>
+<span class="fc" id="L337">            int w = f.stringWidth(t);</span>
+<span class="fc" id="L338">            double mid = lastStart[i] + sweep / 2;</span>
+            // the arc length at the label radius must hold the text
+<span class="fc" id="L340">            double arc = Math.toRadians(sweep) * mr;</span>
+<span class="pc bpc" id="L341" title="4 of 6 branches missed.">            if (arc &lt; w + ctx.mm(1) || (r - inner) &lt; fh &amp;&amp; inner &gt; 0) {</span>
+<span class="nc" id="L342">                continue;</span>
+            }
+<span class="fc" id="L344">            int x = Math.round(Shapes.px(cx, mr, mid) - w / 2f);</span>
+<span class="fc" id="L345">            int y = Math.round(Shapes.py(cy, mr, mid) - fh / 2f);</span>
+<span class="pc bpc" id="L346" title="1 of 2 branches missed.">            if (ctx.getLabels().placeAt(x, y, w, fh)) {</span>
+<span class="fc" id="L347">                g.setColor(BarSeries.contrast(getColor(i)));</span>
+<span class="fc" id="L348">                g.drawString(t, x, y);</span>
+            }
+        }
+<span class="fc" id="L351">    }</span>
+
+    private void paintOutsideLabels(ChartContext ctx, float cx, float cy, float r, int maxLabel, int gap) {
+<span class="fc" id="L354">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L355">        Font f = ctx.getFont();</span>
+<span class="fc" id="L356">        int fh = f.getHeight();</span>
+<span class="fc bfc" id="L357" title="All 2 branches covered.">        int lh = twoLineLabels ? 2 * fh : fh;</span>
+<span class="fc" id="L358">        int n = size();</span>
+<span class="fc" id="L359">        int top = ctx.getPlotY();</span>
+<span class="fc" id="L360">        int bottom = ctx.getPlotY() + ctx.getPlotHeight();</span>
+<span class="fc bfc" id="L361" title="All 2 branches covered.">        for (int side = 0; side &lt; 2; side++) {</span>
+<span class="fc bfc" id="L362" title="All 2 branches covered.">            if (labelIdx.length &lt; n) {</span>
+<span class="fc" id="L363">                labelIdx = new int[n];</span>
+<span class="fc" id="L364">                labelWant = new float[n];</span>
+<span class="fc" id="L365">                labelDrop = new boolean[n];</span>
+<span class="fc" id="L366">                labelY = new float[n];</span>
+            }
+<span class="fc" id="L368">            int[] idx = labelIdx;</span>
+<span class="fc" id="L369">            float[] want = labelWant;</span>
+<span class="fc" id="L370">            int m = 0;</span>
+<span class="fc bfc" id="L371" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L372">                double sweep = lastSweep[i];</span>
+<span class="fc bfc" id="L373" title="All 2 branches covered.">                if (sweep &lt;= OUTSIDE_LABEL_SWEEP) {</span>
+<span class="fc" id="L374">                    continue;</span>
+                }
+<span class="fc" id="L376">                double mid = lastStart[i] + sweep / 2;</span>
+<span class="fc bfc" id="L377" title="All 2 branches covered.">                boolean right = Math.sin(Math.toRadians(mid)) &gt;= 0;</span>
+<span class="fc bfc" id="L378" title="All 4 branches covered.">                if (right != (side == 0)) {</span>
+<span class="fc" id="L379">                    continue;</span>
+                }
+<span class="fc" id="L381">                idx[m] = i;</span>
+<span class="fc" id="L382">                want[m] = Shapes.py(cy, r + gap, mid) - lh / 2f;</span>
+<span class="fc" id="L383">                m++;</span>
+            }
+            // one pixel more than the label layout's own gap so resolved labels are never rejected
+<span class="fc" id="L386">            float[] y = resolve(idx, want, m, lh + 3, top, bottom);</span>
+<span class="fc bfc" id="L387" title="All 2 branches covered.">            for (int k = 0; k &lt; m; k++) {</span>
+                // NaN here is resolve()'s own &quot;label rejected&quot; marker, not data: NaN-only is right
+<span class="fc bfc" id="L389" title="All 2 branches covered.">                if (y[k] != y[k]) {</span>
+<span class="fc" id="L390">                    continue;</span>
+                }
+<span class="fc" id="L392">                int i = idx[k];</span>
+<span class="fc" id="L393">                double mid = lastStart[i] + lastSweep[i] / 2;</span>
+<span class="fc" id="L394">                float ax = Shapes.px(cx, r, mid);</span>
+<span class="fc" id="L395">                float ay = Shapes.py(cy, r, mid);</span>
+<span class="fc" id="L396">                float ex = Shapes.px(cx, r + gap, mid);</span>
+<span class="fc" id="L397">                float ly = y[k] + lh / 2f;</span>
+<span class="fc bfc" id="L398" title="All 2 branches covered.">                float tx = side == 0 ? cx + r + gap * 2 : cx - r - gap * 2;</span>
+<span class="fc bfc" id="L399" title="All 2 branches covered.">                String t = LabelLayout.ellipsize(f, twoLineLabels ? labels[i] : labelText(i), maxLabel);</span>
+<span class="fc bfc" id="L400" title="All 2 branches covered.">                String t2 = twoLineLabels ? pctText(i) : null;</span>
+<span class="fc" id="L401">                int w1 = f.stringWidth(t);</span>
+<span class="fc bfc" id="L402" title="All 2 branches covered.">                int w = t2 == null ? w1 : Math.max(w1, f.stringWidth(t2));</span>
+<span class="fc bfc" id="L403" title="All 2 branches covered.">                int lx = side == 0 ? Math.round(tx + gap / 2f) : Math.round(tx - gap / 2f - w);</span>
+<span class="pc bpc" id="L404" title="1 of 2 branches missed.">                if (!ctx.getLabels().placeAt(lx, Math.round(y[k]), w, lh)) {</span>
+<span class="nc" id="L405">                    continue;</span>
+                }
+<span class="fc" id="L407">                g.setColor(ctx.getTheme().getSecondaryTextColor());</span>
+<span class="fc" id="L408">                g.drawLine(Math.round(ax), Math.round(ay), Math.round(ex), Math.round(ly));</span>
+<span class="fc" id="L409">                g.drawLine(Math.round(ex), Math.round(ly), Math.round(tx), Math.round(ly));</span>
+<span class="fc" id="L410">                g.setColor(ctx.getTheme().getTextColor());</span>
+                // each line hugs the pie: left aligned on the right side, right aligned on the left
+<span class="fc bfc" id="L412" title="All 2 branches covered.">                g.drawString(t, side == 0 ? lx : lx + w - w1, Math.round(y[k]));</span>
+<span class="fc bfc" id="L413" title="All 2 branches covered.">                if (t2 != null) {</span>
+<span class="fc" id="L414">                    int w2 = f.stringWidth(t2);</span>
+<span class="fc" id="L415">                    g.setColor(ctx.getTheme().getSecondaryTextColor());</span>
+<span class="fc bfc" id="L416" title="All 2 branches covered.">                    g.drawString(t2, side == 0 ? lx : lx + w - w2, Math.round(y[k]) + fh);</span>
+                }
+            }
+        }
+<span class="fc" id="L420">    }</span>
+
+    /// Spreads label tops so none overlap, dropping the smallest slices' labels when the column
+    /// cannot hold them all. Dropped labels are `NaN`.
+    private float[] resolve(int[] idx, float[] want, int m, int fh, int top, int bottom) {
+        // sort by wanted position
+<span class="fc bfc" id="L426" title="All 2 branches covered.">        for (int a = 1; a &lt; m; a++) {</span>
+<span class="fc bfc" id="L427" title="All 4 branches covered.">            for (int b = a; b &gt; 0 &amp;&amp; want[b] &lt; want[b - 1]; b--) {</span>
+<span class="fc" id="L428">                float tw = want[b];</span>
+<span class="fc" id="L429">                want[b] = want[b - 1];</span>
+<span class="fc" id="L430">                want[b - 1] = tw;</span>
+<span class="fc" id="L431">                int ti = idx[b];</span>
+<span class="fc" id="L432">                idx[b] = idx[b - 1];</span>
+<span class="fc" id="L433">                idx[b - 1] = ti;</span>
+            }
+        }
+<span class="fc" id="L436">        boolean[] drop = labelDrop;</span>
+<span class="fc bfc" id="L437" title="All 2 branches covered.">        for (int k = 0; k &lt; m; k++) {</span>
+<span class="fc" id="L438">            drop[k] = false;</span>
+        }
+<span class="fc" id="L440">        int capacity = Math.max(0, (bottom - top) / fh);</span>
+<span class="fc" id="L441">        int kept = m;</span>
+<span class="fc bfc" id="L442" title="All 2 branches covered.">        while (kept &gt; capacity) {</span>
+<span class="fc" id="L443">            int worst = -1;</span>
+<span class="fc bfc" id="L444" title="All 2 branches covered.">            for (int k = 0; k &lt; m; k++) {</span>
+<span class="pc bpc" id="L445" title="1 of 6 branches missed.">                if (!drop[k] &amp;&amp; (worst &lt; 0 || values[idx[k]] &lt; values[idx[worst]])) {</span>
+<span class="fc" id="L446">                    worst = k;</span>
+                }
+            }
+<span class="fc" id="L449">            drop[worst] = true;</span>
+<span class="fc" id="L450">            kept--;</span>
+<span class="fc" id="L451">        }</span>
+        // Labels that would overlap are gathered into clusters, and each cluster is centred on
+        // the slices it labels, so a run of thin slices at the top of the pie stacks its labels
+        // above and below them. Pushing labels only downward sent their leader lines back
+        // across the pie.
+<span class="fc" id="L456">        float[] y = labelY;</span>
+<span class="fc" id="L457">        float maxTop = bottom - fh + 3;</span>
+<span class="fc" id="L458">        int[] start = clusterStart(m);</span>
+<span class="fc" id="L459">        int clusters = 0;</span>
+<span class="fc bfc" id="L460" title="All 2 branches covered.">        for (int k = 0; k &lt; m; k++) {</span>
+<span class="fc bfc" id="L461" title="All 2 branches covered.">            if (drop[k]) {</span>
+<span class="fc" id="L462">                y[k] = Float.NaN;</span>
+<span class="fc" id="L463">                continue;</span>
+            }
+<span class="fc" id="L465">            start[clusters] = k;</span>
+<span class="fc" id="L466">            clusters++;</span>
+<span class="fc" id="L467">            placeCluster(want, drop, y, start[clusters - 1], k, fh, top, maxTop);</span>
+            // merge with the clusters above while they overlap
+<span class="fc bfc" id="L469" title="All 2 branches covered.">            while (clusters &gt; 1) {</span>
+<span class="fc" id="L470">                int prevStart = start[clusters - 2];</span>
+<span class="fc" id="L471">                int prevEnd = lastKept(drop, prevStart, start[clusters - 1] - 1);</span>
+<span class="fc bfc" id="L472" title="All 2 branches covered.">                if (y[prevEnd] + fh &lt;= y[start[clusters - 1]]) {</span>
+<span class="fc" id="L473">                    break;</span>
+                }
+<span class="fc" id="L475">                clusters--;</span>
+<span class="fc" id="L476">                placeCluster(want, drop, y, prevStart, k, fh, top, maxTop);</span>
+<span class="fc" id="L477">            }</span>
+        }
+<span class="fc" id="L479">        return y;</span>
+    }
+
+<span class="fc" id="L482">    private int[] clusterStarts = new int[0];</span>
+
+    private int[] clusterStart(int m) {
+<span class="fc bfc" id="L485" title="All 2 branches covered.">        if (clusterStarts.length &lt; m) {</span>
+<span class="fc" id="L486">            clusterStarts = new int[m];</span>
+        }
+<span class="fc" id="L488">        return clusterStarts;</span>
+    }
+
+    private static int lastKept(boolean[] drop, int from, int to) {
+<span class="pc bfc" id="L492" title="All 2 branches covered.">        for (int k = to; k &gt; from; k--) {</span>
+<span class="pc bpc" id="L493" title="1 of 2 branches missed.">            if (!drop[k]) {</span>
+<span class="fc" id="L494">                return k;</span>
+            }
+        }
+<span class="fc" id="L497">        return from;</span>
+    }
+
+    // lays the kept labels from..to out one under another, centred on where they want to be and
+    // kept inside [top, maxTop]
+    private static void placeCluster(float[] want, boolean[] drop, float[] y, int from, int to, int fh,
+                                     float top, float maxTop) {
+<span class="fc" id="L504">        float sum = 0;</span>
+<span class="fc" id="L505">        int n = 0;</span>
+<span class="fc bfc" id="L506" title="All 2 branches covered.">        for (int k = from; k &lt;= to; k++) {</span>
+<span class="pc bpc" id="L507" title="1 of 2 branches missed.">            if (!drop[k]) {</span>
+                // each label wants the cluster to start n rows above it
+<span class="fc" id="L509">                sum += want[k] - n * fh;</span>
+<span class="fc" id="L510">                n++;</span>
+            }
+        }
+<span class="fc" id="L513">        float first = sum / n;</span>
+<span class="fc" id="L514">        first = Math.min(first, maxTop - (n - 1) * fh);</span>
+<span class="fc" id="L515">        first = Math.max(first, top);</span>
+<span class="fc" id="L516">        int i = 0;</span>
+<span class="fc bfc" id="L517" title="All 2 branches covered.">        for (int k = from; k &lt;= to; k++) {</span>
+<span class="pc bpc" id="L518" title="1 of 2 branches missed.">            if (!drop[k]) {</span>
+<span class="fc" id="L519">                y[k] = first + i * fh;</span>
+<span class="fc" id="L520">                i++;</span>
+            }
+        }
+<span class="fc" id="L523">    }</span>
+
+    @Override
+    public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
+<span class="fc" id="L527">        float ax = x + ctx.getOriginX() - lastCx;</span>
+<span class="fc" id="L528">        float ay = y + ctx.getOriginY() - lastCy;</span>
+<span class="fc" id="L529">        double d = Math.sqrt(ax * ax + ay * ay);</span>
+<span class="pc bpc" id="L530" title="2 of 4 branches missed.">        if (d &gt; lastR + radius / 2f || d &lt; lastR * innerFraction - radius / 2f) {</span>
+<span class="nc" id="L531">            return null;</span>
+        }
+<span class="fc" id="L533">        double deg = Math.toDegrees(com.codename1.util.MathUtil.atan2(ax, -ay));</span>
+<span class="pc bpc" id="L534" title="1 of 2 branches missed.">        for (int i = 0; i &lt; lastCount; i++) {</span>
+<span class="fc" id="L535">            double rel = deg - lastStart[i];</span>
+<span class="fc" id="L536">            rel = rel - 360 * Math.floor(rel / 360);</span>
+<span class="pc bpc" id="L537" title="1 of 4 branches missed.">            if (lastSweep[i] &gt; 0 &amp;&amp; rel &lt;= lastSweep[i]) {</span>
+<span class="fc" id="L538">                return getPoint(ctx, i);</span>
+            }
+        }
+<span class="nc" id="L541">        return null;</span>
+    }
+
+    @Override
+    public ChartPoint getPoint(ChartContext ctx, int i) {
+<span class="pc bpc" id="L546" title="2 of 4 branches missed.">        if (i &lt; 0 || i &gt;= lastCount) {</span>
+<span class="nc" id="L547">            return null;</span>
+        }
+<span class="fc" id="L549">        double mid = lastStart[i] + lastSweep[i] / 2;</span>
+<span class="fc" id="L550">        return point(ctx, i, Shapes.px(lastCx, lastR * 0.8f, mid), Shapes.py(lastCy, lastR * 0.8f, mid));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

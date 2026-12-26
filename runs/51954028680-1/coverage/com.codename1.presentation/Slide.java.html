@@ -1,0 +1,380 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Slide.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">Slide.java</span></div><h1>Slide.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.wordprocessing.Block;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// One slide: a background, elements in painting order, speaker notes, a transition and the
+/// builds that animate its elements. Immutable; `with...` methods answer changed copies.
+public final class Slide {
+    /// The id, unique within the presentation.
+    public final String id;
+
+    /// The name of the layout it was made from (`Title Slide`, `Title and Content`...), or
+    /// null.
+    public final String layout;
+
+    /// The background.
+    public final Fill background;
+
+    /// The elements, back to front, never null.
+    public final List&lt;SlideElement&gt; elements;
+
+    /// The speaker notes as word processing blocks, never null.
+    public final List&lt;Block&gt; notes;
+
+    /// How the slide comes on screen.
+    public final Transition transition;
+
+    /// The animation steps, in order, never null.
+    public final List&lt;Build&gt; builds;
+
+    /// True when a slide show skips the slide.
+    public final boolean hidden;
+
+    /// An empty white slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    public Slide(String id) {
+<span class="fc" id="L64">        this(id, null, Fill.solid(0xffffff), null, null, null, null, false);</span>
+<span class="fc" id="L65">    }</span>
+
+    /// A slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id, not empty
+    ///
+    /// - `layout`: the layout name, or null
+    ///
+    /// - `background`: the background, or null for white
+    ///
+    /// - `elements`: the elements, or null
+    ///
+    /// - `notes`: the speaker notes, or null
+    ///
+    /// - `transition`: the transition, or null for none
+    ///
+    /// - `builds`: the builds, or null
+    ///
+    /// - `hidden`: whether a slide show skips it
+    public Slide(String id, String layout, Fill background, List&lt;SlideElement&gt; elements,
+<span class="fc" id="L87">            List&lt;Block&gt; notes, Transition transition, List&lt;Build&gt; builds, boolean hidden) {</span>
+<span class="pc bpc" id="L88" title="2 of 4 branches missed.">        if (id == null || id.length() == 0) {</span>
+<span class="nc" id="L89">            throw new IllegalArgumentException(&quot;A slide needs an id&quot;);</span>
+        }
+<span class="fc" id="L91">        this.id = id;</span>
+<span class="fc" id="L92">        this.layout = layout;</span>
+<span class="fc bfc" id="L93" title="All 2 branches covered.">        this.background = background == null ? Fill.solid(0xffffff) : background;</span>
+<span class="fc" id="L94">        this.elements = list(elements);</span>
+<span class="fc" id="L95">        this.notes = list(notes);</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">        this.transition = transition == null ? Transition.DEFAULT : transition;</span>
+<span class="fc" id="L97">        this.builds = list(builds);</span>
+<span class="fc" id="L98">        this.hidden = hidden;</span>
+<span class="fc" id="L99">    }</span>
+
+    private static &lt;T&gt; List&lt;T&gt; list(List&lt;T&gt; in) {
+<span class="fc" id="L102">        List&lt;T&gt; out = new ArrayList&lt;T&gt;();</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        if (in != null) {</span>
+<span class="fc bfc" id="L104" title="All 2 branches covered.">            for (T t : in) {</span>
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">                if (t != null) {</span>
+<span class="fc" id="L106">                    out.add(t);</span>
+                }
+<span class="fc" id="L108">            }</span>
+        }
+<span class="fc" id="L110">        return Collections.unmodifiableList(out);</span>
+    }
+
+    /// The index of an element by id among the top level elements.
+    ///
+    /// #### Parameters
+    ///
+    /// - `elementId`: the id
+    ///
+    /// #### Returns
+    ///
+    /// the index or -1
+    public int indexOf(String elementId) {
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        for (int i = 0; i &lt; elements.size(); i++) {</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">            if (elements.get(i).id.equals(elementId)) {</span>
+<span class="fc" id="L125">                return i;</span>
+            }
+        }
+<span class="fc" id="L128">        return -1;</span>
+    }
+
+    /// An element by id, searching inside groups.
+    ///
+    /// #### Parameters
+    ///
+    /// - `elementId`: the id
+    ///
+    /// #### Returns
+    ///
+    /// the element or null
+    public SlideElement find(String elementId) {
+<span class="fc" id="L141">        return find(elements, elementId);</span>
+    }
+
+    private static SlideElement find(List&lt;SlideElement&gt; list, String elementId) {
+<span class="fc bfc" id="L145" title="All 2 branches covered.">        for (SlideElement e : list) {</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">            if (e.id.equals(elementId)) {</span>
+<span class="fc" id="L147">                return e;</span>
+            }
+<span class="fc bfc" id="L149" title="All 2 branches covered.">            if (e instanceof GroupElement) {</span>
+<span class="fc" id="L150">                SlideElement f = find(((GroupElement) e).children, elementId);</span>
+<span class="fc bfc" id="L151" title="All 2 branches covered.">                if (f != null) {</span>
+<span class="fc" id="L152">                    return f;</span>
+                }
+            }
+<span class="fc" id="L155">        }</span>
+<span class="fc" id="L156">        return null;</span>
+    }
+
+    /// The title: the text of the title placeholder, or else of the first element with text.
+    ///
+    /// #### Returns
+    ///
+    /// the title, empty when the slide has no text
+    public String title() {
+<span class="pc bpc" id="L165" title="1 of 2 branches missed.">        for (SlideElement e : elements) {</span>
+<span class="pc bpc" id="L166" title="2 of 4 branches missed.">            if (e instanceof ShapeElement &amp;&amp; ShapeElement.TITLE.equals(((ShapeElement) e).placeholder)) {</span>
+<span class="fc" id="L167">                return e.plainText();</span>
+            }
+<span class="nc" id="L169">        }</span>
+<span class="nc bnc" id="L170" title="All 2 branches missed.">        for (SlideElement e : elements) {</span>
+<span class="nc" id="L171">            String t = e.plainText();</span>
+<span class="nc bnc" id="L172" title="All 2 branches missed.">            if (t.length() &gt; 0) {</span>
+<span class="nc" id="L173">                int nl = t.indexOf('\n');</span>
+<span class="nc bnc" id="L174" title="All 2 branches missed.">                return nl &lt; 0 ? t : t.substring(0, nl);</span>
+            }
+<span class="nc" id="L176">        }</span>
+<span class="nc" id="L177">        return &quot;&quot;;</span>
+    }
+
+    /// All the slide's text, element by element.
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    public String plainText() {
+<span class="fc" id="L186">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L187" title="All 2 branches covered.">        for (SlideElement e : elements) {</span>
+<span class="fc" id="L188">            String t = e.plainText();</span>
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">            if (t.length() &gt; 0) {</span>
+<span class="pc bpc" id="L190" title="1 of 2 branches missed.">                if (sb.length() &gt; 0) {</span>
+<span class="nc" id="L191">                    sb.append('\n');</span>
+                }
+<span class="fc" id="L193">                sb.append(t);</span>
+            }
+<span class="fc" id="L195">        }</span>
+<span class="fc" id="L196">        return sb.toString();</span>
+    }
+
+    /// This slide with other elements.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the elements
+    ///
+    /// #### Returns
+    ///
+    /// the slide
+    public Slide withElements(List&lt;SlideElement&gt; value) {
+<span class="fc" id="L209">        return new Slide(id, layout, background, value, notes, transition, builds, hidden);</span>
+    }
+
+    /// This slide with one element replaced, inserted or removed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the position
+    ///
+    /// - `element`: the new element
+    ///
+    /// #### Returns
+    ///
+    /// the slide
+    public Slide withElement(int index, SlideElement element) {
+<span class="nc" id="L224">        List&lt;SlideElement&gt; l = new ArrayList&lt;SlideElement&gt;(elements);</span>
+<span class="nc" id="L225">        l.set(index, element);</span>
+<span class="nc" id="L226">        return withElements(l);</span>
+    }
+
+    /// This slide with an element inserted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the position, 0 to the element count
+    ///
+    /// - `element`: the element
+    ///
+    /// #### Returns
+    ///
+    /// the slide
+    public Slide insert(int index, SlideElement element) {
+<span class="fc" id="L241">        List&lt;SlideElement&gt; l = new ArrayList&lt;SlideElement&gt;(elements);</span>
+<span class="fc" id="L242">        l.add(index, element);</span>
+<span class="fc" id="L243">        return withElements(l);</span>
+    }
+
+    /// This slide without an element, and without the builds that animate it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the position
+    ///
+    /// #### Returns
+    ///
+    /// the slide
+    public Slide remove(int index) {
+<span class="fc" id="L256">        List&lt;SlideElement&gt; l = new ArrayList&lt;SlideElement&gt;(elements);</span>
+<span class="fc" id="L257">        SlideElement gone = l.remove(index);</span>
+<span class="fc" id="L258">        List&lt;Build&gt; b = new ArrayList&lt;Build&gt;();</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">        for (Build x : builds) {</span>
+<span class="fc bfc" id="L260" title="All 2 branches covered.">            if (!x.elementId.equals(gone.id)) {</span>
+<span class="fc" id="L261">                b.add(x);</span>
+            }
+<span class="fc" id="L263">        }</span>
+<span class="fc" id="L264">        return new Slide(id, layout, background, l, notes, transition, b, hidden);</span>
+    }
+
+    /// This slide with another background.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the background
+    ///
+    /// #### Returns
+    ///
+    /// the slide
+    public Slide withBackground(Fill value) {
+<span class="nc" id="L277">        return new Slide(id, layout, value, elements, notes, transition, builds, hidden);</span>
+    }
+
+    /// This slide with other notes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the notes
+    ///
+    /// #### Returns
+    ///
+    /// the slide
+    public Slide withNotes(List&lt;Block&gt; value) {
+<span class="nc" id="L290">        return new Slide(id, layout, background, elements, value, transition, builds, hidden);</span>
+    }
+
+    /// This slide with another transition.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the transition
+    ///
+    /// #### Returns
+    ///
+    /// the slide
+    public Slide withTransition(Transition value) {
+<span class="fc" id="L303">        return new Slide(id, layout, background, elements, notes, value, builds, hidden);</span>
+    }
+
+    /// This slide with other builds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the builds
+    ///
+    /// #### Returns
+    ///
+    /// the slide
+    public Slide withBuilds(List&lt;Build&gt; value) {
+<span class="fc" id="L316">        return new Slide(id, layout, background, elements, notes, transition, value, hidden);</span>
+    }
+
+    /// This slide hidden or shown.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to skip it in a show
+    ///
+    /// #### Returns
+    ///
+    /// the slide
+    public Slide withHidden(boolean value) {
+<span class="nc" id="L329">        return new Slide(id, layout, background, elements, notes, transition, builds, value);</span>
+    }
+
+    /// This slide with another id, for copies.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the id
+    ///
+    /// #### Returns
+    ///
+    /// the slide
+    public Slide withId(String value) {
+<span class="fc" id="L342">        return new Slide(value, layout, background, elements, notes, transition, builds, hidden);</span>
+    }
+
+    /// This slide with another layout name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the layout name
+    ///
+    /// #### Returns
+    ///
+    /// the slide
+    public Slide withLayout(String value) {
+<span class="nc" id="L355">        return new Slide(id, value, background, elements, notes, transition, builds, hidden);</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L360" title="1 of 2 branches missed.">        if (!(o instanceof Slide)) {</span>
+<span class="nc" id="L361">            return false;</span>
+        }
+<span class="fc" id="L363">        Slide s = (Slide) o;</span>
+<span class="pc bpc" id="L364" title="2 of 8 branches missed.">        return id.equals(s.id) &amp;&amp; (layout == null ? s.layout == null : layout.equals(s.layout))</span>
+<span class="pc bpc" id="L365" title="1 of 4 branches missed.">                &amp;&amp; background.equals(s.background) &amp;&amp; elements.equals(s.elements)</span>
+<span class="pc bpc" id="L366" title="2 of 4 branches missed.">                &amp;&amp; notes.equals(s.notes) &amp;&amp; transition.equals(s.transition)</span>
+<span class="pc bpc" id="L367" title="2 of 4 branches missed.">                &amp;&amp; builds.equals(s.builds) &amp;&amp; hidden == s.hidden;</span>
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc" id="L372">        return id.hashCode() * 31 + elements.hashCode();</span>
+    }
+
+    @Override
+    public String toString() {
+<span class="nc" id="L377">        return &quot;Slide[&quot; + id + &quot; &quot; + elements.size() + &quot; elements]&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

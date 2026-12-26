@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>InstancedMesh.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">InstancedMesh.java</span></div><h1>InstancedMesh.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Matrix4;
+
+/// Many copies of one geometry and material, each with its own transform and
+/// color, drawn as one object: forests, crowds, particle meshes. As three.js
+/// `InstancedMesh`.
+///
+/// ```java
+/// import com.codename1.gpu.scene.*;
+/// import com.codename1.gpu.Matrix4;
+///
+/// Scene scene = new Scene();
+/// PerspectiveCamera camera = new PerspectiveCamera(60, 0, 0.1f, 100);
+/// camera.position.set(0, 1.5f, 4);
+/// scene.add(new HemisphereLight(0xffffff, 0x334455, 1f));
+/// InstancedMesh trees = new InstancedMesh(new ConeGeometry(0.2f, 0.6f),
+///         new MeshStandardMaterial(0x2e8b57), 500);
+/// for (int i = 0; i &lt; 500; i++) {
+///     float a = i * 2.4f;
+///     float r = 0.3f * (float) Math.sqrt(i);
+///     trees.setMatrixAt(i, Matrix4.translation(r * (float) Math.cos(a), 0, r * (float) Math.sin(a)));
+/// }
+/// scene.add(trees);
+/// SceneView view = new SceneView(scene, camera);
+/// Form form = new Form(&quot;3D&quot;, new BorderLayout());
+/// form.add(BorderLayout.CENTER, view);
+/// form.show();
+/// ```
+public class InstancedMesh extends MeshNode {
+    private final float[] matrices;
+    private final float[] world;
+    private int[] colors;
+<span class="fc" id="L56">    private final float[] a = new float[16];</span>
+<span class="fc" id="L57">    private final float[] r = new float[16];</span>
+    /// How many copies are drawn, up to the capacity.
+    public int count;
+
+    /// Creates the copies, each at the identity transform.
+    ///
+    /// #### Parameters
+    ///
+    /// - `geometry`: the shared geometry
+    ///
+    /// - `material`: the shared material
+    ///
+    /// - `count`: the capacity, and the initial number drawn
+    public InstancedMesh(BufferGeometry geometry, SceneMaterial material, int count) {
+<span class="fc" id="L71">        super(geometry, material);</span>
+<span class="fc" id="L72">        this.count = count;</span>
+<span class="fc" id="L73">        matrices = new float[count * 16];</span>
+<span class="fc" id="L74">        world = new float[count * 16];</span>
+<span class="fc" id="L75">        float[] id = Matrix4.identity();</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L77">            System.arraycopy(id, 0, matrices, i * 16, 16);</span>
+        }
+<span class="fc" id="L79">    }</span>
+
+    /// Sets one copy's transform, relative to this object.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the copy
+    ///
+    /// - `matrix`: 16 column-major floats; copied
+    public void setMatrixAt(int index, float[] matrix) {
+<span class="fc" id="L89">        System.arraycopy(matrix, 0, matrices, index * 16, 16);</span>
+<span class="fc" id="L90">    }</span>
+
+    /// Reads one copy's transform.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the copy
+    ///
+    /// - `out`: 16 floats to fill
+    public void getMatrixAt(int index, float[] out) {
+<span class="fc" id="L100">        System.arraycopy(matrices, index * 16, out, 0, 16);</span>
+<span class="fc" id="L101">    }</span>
+
+    /// Sets one copy's color, which tints the material's.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the copy
+    ///
+    /// - `rgb`: `0xRRGGBB`
+    public void setColorAt(int index, int rgb) {
+<span class="nc bnc" id="L111" title="All 2 branches missed.">        if (colors == null) {</span>
+<span class="nc" id="L112">            colors = new int[matrices.length / 16];</span>
+<span class="nc bnc" id="L113" title="All 2 branches missed.">            for (int i = 0; i &lt; colors.length; i++) {</span>
+<span class="nc" id="L114">                colors[i] = 0xffffffff;</span>
+            }
+        }
+<span class="nc" id="L117">        colors[index] = 0xff000000 | (rgb &amp; 0xffffff);</span>
+<span class="nc" id="L118">    }</span>
+
+    /// Kept so ported code that sets three.js
+    /// `instanceMatrix.needsUpdate = true` has a place to call; the copies
+    /// are read every frame anyway.
+    public void setNeedsUpdate() {
+<span class="nc" id="L124">    }</span>
+
+    /// The per copy colors, or null.
+    ///
+    /// #### Returns
+    ///
+    /// ARGB per copy
+    int[] getColors() {
+<span class="fc" id="L132">        return colors;</span>
+    }
+
+    /// Every copy's world transform, for this frame.
+    float[] worldMatrices() {
+<span class="fc" id="L137">        float[] w = getMatrixWorld();</span>
+<span class="fc" id="L138">        int n = Math.min(count, matrices.length / 16);</span>
+<span class="fc bfc" id="L139" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L140">            System.arraycopy(matrices, i * 16, a, 0, 16);</span>
+<span class="fc" id="L141">            Matrix4.multiply(w, a, r);</span>
+<span class="fc" id="L142">            System.arraycopy(r, 0, world, i * 16, 16);</span>
+        }
+<span class="fc" id="L144">        return world;</span>
+    }
+
+    // How many instances are really drawn: `count` clamped to the capacity.
+    int drawCount() {
+<span class="fc" id="L149">        return Math.max(0, Math.min(count, matrices.length / 16));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

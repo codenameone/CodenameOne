@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CatmullRomCurve3.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">CatmullRomCurve3.java</span></div><h1>CatmullRomCurve3.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A smooth curve through every point, as three.js `CatmullRomCurve3`: the
+/// usual way to lay a camera rail or a `TubeGeometry` through hand placed
+/// points.
+public class CatmullRomCurve3 extends Curve {
+    /// Uniform parameterization; may loop or overshoot at uneven spacing.
+    public static final String CENTRIPETAL = &quot;centripetal&quot;;
+    /// Parameterized by the distance between points.
+    public static final String CHORDAL = &quot;chordal&quot;;
+    /// Parameterized by index, shaped by `tension`.
+    public static final String CATMULLROM = &quot;catmullrom&quot;;
+
+    /// The points the curve passes through.
+<span class="fc" id="L40">    public final List&lt;Vector3&gt; points = new ArrayList&lt;Vector3&gt;();</span>
+    /// Whether the curve returns to its first point.
+    public boolean closed;
+    /// `CENTRIPETAL` (the default), `CHORDAL` or `CATMULLROM`.
+<span class="fc" id="L44">    public String curveType = CENTRIPETAL;</span>
+    /// Tangent scale of the `CATMULLROM` type.
+<span class="fc" id="L46">    public float tension = 0.5f;</span>
+
+    /// Creates an open curve.
+    ///
+    /// #### Parameters
+    ///
+    /// - `points`: the points to pass through; at least two
+    public CatmullRomCurve3(List&lt;Vector3&gt; points) {
+<span class="fc" id="L54">        this(points, false);</span>
+<span class="fc" id="L55">    }</span>
+
+    /// Creates a curve.
+    ///
+    /// #### Parameters
+    ///
+    /// - `points`: the points to pass through; at least two
+    ///
+    /// - `closed`: whether it loops back to the first point
+<span class="fc" id="L64">    public CatmullRomCurve3(List&lt;Vector3&gt; points, boolean closed) {</span>
+<span class="fc" id="L65">        this.points.addAll(points);</span>
+<span class="fc" id="L66">        this.closed = closed;</span>
+<span class="fc" id="L67">    }</span>
+
+    /// Creates a curve.
+    ///
+    /// #### Parameters
+    ///
+    /// - `points`: the points to pass through; at least two
+    ///
+    /// - `closed`: whether it loops back to the first point
+    ///
+    /// - `curveType`: `CENTRIPETAL`, `CHORDAL` or `CATMULLROM`
+    ///
+    /// - `tension`: the tangent scale of `CATMULLROM`
+    public CatmullRomCurve3(List&lt;Vector3&gt; points, boolean closed, String curveType, float tension) {
+<span class="fc" id="L81">        this(points, closed);</span>
+<span class="fc" id="L82">        this.curveType = curveType;</span>
+<span class="fc" id="L83">        this.tension = tension;</span>
+<span class="fc" id="L84">    }</span>
+
+    @Override
+    public Vector3 getPoint(float t, Vector3 target) {
+<span class="fc" id="L88">        int l = points.size();</span>
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">        if (l == 0) {</span>
+<span class="nc" id="L90">            return target.set(0f, 0f, 0f);</span>
+        }
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">        if (l == 1) {</span>
+<span class="nc" id="L93">            return target.copyFrom(points.get(0));</span>
+        }
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">        float p = (l - (closed ? 0 : 1)) * t;</span>
+<span class="fc" id="L96">        int i = (int) Math.floor(p);</span>
+<span class="fc" id="L97">        float weight = p - i;</span>
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">        if (closed) {</span>
+<span class="nc" id="L99">            i = ((i % l) + l) % l;</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">        } else if (i &gt;= l - 1) {</span>
+<span class="fc" id="L101">            i = l - 2;</span>
+<span class="fc" id="L102">            weight = 1f;</span>
+<span class="pc bpc" id="L103" title="1 of 2 branches missed.">        } else if (i &lt; 0) {</span>
+<span class="nc" id="L104">            i = 0;</span>
+<span class="nc" id="L105">            weight = 0f;</span>
+        }
+<span class="fc" id="L107">        Vector3 p1 = points.get(i);</span>
+<span class="fc" id="L108">        Vector3 p2 = points.get((i + 1) % l);</span>
+<span class="pc bpc" id="L109" title="1 of 4 branches missed.">        Vector3 p0 = closed || i &gt; 0 ? points.get((i - 1 + l) % l)</span>
+                : new Vector3(2 * p1.x - p2.x, 2 * p1.y - p2.y, 2 * p1.z - p2.z);
+<span class="pc bpc" id="L111" title="1 of 4 branches missed.">        Vector3 p3 = closed || i + 2 &lt; l ? points.get((i + 2) % l)</span>
+                : new Vector3(2 * p2.x - p1.x, 2 * p2.y - p1.y, 2 * p2.z - p1.z);
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        if (CATMULLROM.equals(curveType)) {</span>
+<span class="fc" id="L114">            return target.set(uniform(p0.x, p1.x, p2.x, p3.x, weight),</span>
+<span class="fc" id="L115">                    uniform(p0.y, p1.y, p2.y, p3.y, weight),</span>
+<span class="fc" id="L116">                    uniform(p0.z, p1.z, p2.z, p3.z, weight));</span>
+        }
+<span class="fc" id="L118">        boolean chordal = CHORDAL.equals(curveType);</span>
+<span class="fc" id="L119">        float dt0 = spacing(p0, p1, chordal);</span>
+<span class="fc" id="L120">        float dt1 = spacing(p1, p2, chordal);</span>
+<span class="fc" id="L121">        float dt2 = spacing(p2, p3, chordal);</span>
+        // repeated points would divide by zero
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">        if (dt1 &lt; 1e-4f) {</span>
+<span class="nc" id="L124">            dt1 = 1f;</span>
+        }
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">        if (dt0 &lt; 1e-4f) {</span>
+<span class="nc" id="L127">            dt0 = dt1;</span>
+        }
+<span class="pc bpc" id="L129" title="1 of 2 branches missed.">        if (dt2 &lt; 1e-4f) {</span>
+<span class="nc" id="L130">            dt2 = dt1;</span>
+        }
+<span class="fc" id="L132">        return target.set(nonUniform(p0.x, p1.x, p2.x, p3.x, dt0, dt1, dt2, weight),</span>
+<span class="fc" id="L133">                nonUniform(p0.y, p1.y, p2.y, p3.y, dt0, dt1, dt2, weight),</span>
+<span class="fc" id="L134">                nonUniform(p0.z, p1.z, p2.z, p3.z, dt0, dt1, dt2, weight));</span>
+    }
+
+    private static float spacing(Vector3 a, Vector3 b, boolean chordal) {
+<span class="fc" id="L138">        float dx = a.x - b.x;</span>
+<span class="fc" id="L139">        float dy = a.y - b.y;</span>
+<span class="fc" id="L140">        float dz = a.z - b.z;</span>
+<span class="fc" id="L141">        double d2 = dx * dx + dy * dy + dz * dz;</span>
+<span class="fc bfc" id="L142" title="All 2 branches covered.">        return (float) (chordal ? Math.sqrt(d2) : Math.sqrt(Math.sqrt(d2)));</span>
+    }
+
+    private float uniform(float x0, float x1, float x2, float x3, float w) {
+<span class="fc" id="L146">        return hermite(x1, x2, tension * (x2 - x0), tension * (x3 - x1), w);</span>
+    }
+
+    private static float nonUniform(float x0, float x1, float x2, float x3, float dt0, float dt1, float dt2,
+            float w) {
+<span class="fc" id="L151">        float t1 = ((x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1) * dt1;</span>
+<span class="fc" id="L152">        float t2 = ((x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2) * dt1;</span>
+<span class="fc" id="L153">        return hermite(x1, x2, t1, t2, w);</span>
+    }
+
+    private static float hermite(float x1, float x2, float t1, float t2, float w) {
+<span class="fc" id="L157">        float w2 = w * w;</span>
+<span class="fc" id="L158">        float w3 = w2 * w;</span>
+<span class="fc" id="L159">        return (2 * w3 - 3 * w2 + 1) * x1 + (w3 - 2 * w2 + w) * t1 + (-2 * w3 + 3 * w2) * x2 + (w3 - w2) * t2;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

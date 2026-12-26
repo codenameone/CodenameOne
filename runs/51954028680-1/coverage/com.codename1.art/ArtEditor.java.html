@@ -1,0 +1,1212 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ArtEditor.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">ArtEditor.java</span></div><h1>ArtEditor.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.art.effects.Effect;
+import com.codename1.art.effects.Effects;
+import com.codename1.ui.Button;
+import com.codename1.ui.CheckBox;
+import com.codename1.ui.ComboBox;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Display;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Label;
+import com.codename1.ui.Slider;
+import com.codename1.ui.TextField;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.DataChangedListener;
+import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+/// A simple vector and raster editor: an `ArtView` with a tool bar, a layers panel and an
+/// inspector.
+///
+/// The tools select, move and resize; pan; draw rectangles, ellipses and lines; draw Bezier
+/// paths with the pen and freehand strokes; paint and erase pixels; place text; pick a color;
+/// and fill a shape or a region of pixels. Every change goes through the `ArtModel`, so it
+/// can be undone. The layers panel and the inspector are ordinary components, available
+/// separately through `getLayersPanel` and `getInspector`.
+///
+/// ```java
+/// byte[] svg = &quot;&lt;svg xmlns='http://www.w3.org/2000/svg' width='200' height='120'&gt;&lt;circle cx='60' cy='60' r='40' fill='#1e88e5'/&gt;&lt;/svg&gt;&quot;.getBytes(&quot;UTF-8&quot;);
+/// ArtEditor editor = new ArtEditor(new ArtModel(ArtFormats.read(svg)));
+/// Form form = new Form(&quot;Draw&quot;, new BorderLayout());
+/// form.add(BorderLayout.CENTER, editor);
+/// form.show();
+/// ```
+public class ArtEditor extends Container implements ArtListener {
+    /// Selects, moves and resizes nodes.
+    public static final int TOOL_SELECT = 0;
+    /// Drags the view.
+    public static final int TOOL_PAN = 1;
+    /// Draws rectangles.
+    public static final int TOOL_RECTANGLE = 2;
+    /// Draws ellipses.
+    public static final int TOOL_ELLIPSE = 3;
+    /// Draws straight lines.
+    public static final int TOOL_LINE = 4;
+    /// Draws Bezier paths: tap to add a corner, drag to add a smooth point, tap the first
+    /// point to close.
+    public static final int TOOL_PEN = 5;
+    /// Draws smoothed freehand strokes.
+    public static final int TOOL_FREEHAND = 6;
+    /// Paints pixels onto the selected pixel layer, or a new one.
+    public static final int TOOL_BRUSH = 7;
+    /// Erases pixels from the selected pixel layer.
+    public static final int TOOL_ERASER = 8;
+    /// Places text.
+    public static final int TOOL_TEXT = 9;
+    /// Picks the color under the pointer as the fill color.
+    public static final int TOOL_EYEDROPPER = 10;
+    /// Fills a shape, or a region of similar pixels, with the fill color.
+    public static final int TOOL_FILL = 11;
+
+<span class="fc" id="L92">    private static final int[] PALETTE = {0xff000000, 0xffffffff, 0xff9e9e9e, 0xffe53935, 0xfffb8c00, 0xfffdd835,</span>
+        0xff43a047, 0xff00acc1, 0xff1e88e5, 0xff5e35b1, 0xffd81b60, 0xff6d4c41};
+
+    private final ArtModel model;
+    private final ArtView view;
+<span class="fc" id="L97">    private final Container toolbar = new Container(BoxLayout.x());</span>
+<span class="fc" id="L98">    private final Container layers = new Container(BoxLayout.y());</span>
+<span class="fc" id="L99">    private final Container inspector = new Container(BoxLayout.y());</span>
+<span class="fc" id="L100">    private final Container side = new Container(BoxLayout.y());</span>
+<span class="fc" id="L101">    private final List&lt;Button&gt; toolButtons = new ArrayList&lt;Button&gt;();</span>
+<span class="fc" id="L102">    private int tool = -1;</span>
+<span class="fc" id="L103">    private int fillColor = 0xff1e88e5;</span>
+<span class="fc" id="L104">    private int strokeColor = 0xff000000;</span>
+<span class="fc" id="L105">    private float strokeWidth = 2;</span>
+<span class="fc" id="L106">    private float brushSize = 12;</span>
+    private boolean rebuilding;
+    private boolean panelsPending;
+
+    /// Creates an editor of an empty document.
+    public ArtEditor() {
+<span class="nc" id="L112">        this(new ArtModel());</span>
+<span class="nc" id="L113">    }</span>
+
+    /// Creates an editor.
+    ///
+    /// #### Parameters
+    ///
+    /// - `model`: the model to edit
+    public ArtEditor(ArtModel model) {
+<span class="fc" id="L121">        super(new BorderLayout());</span>
+<span class="fc" id="L122">        setUIID(&quot;ArtEditor&quot;);</span>
+<span class="fc" id="L123">        this.model = model;</span>
+<span class="fc" id="L124">        view = new ArtView(model);</span>
+<span class="fc" id="L125">        toolbar.setScrollableX(true);</span>
+<span class="fc" id="L126">        toolbar.setUIID(&quot;ArtEditorToolbar&quot;);</span>
+<span class="fc" id="L127">        side.setScrollableY(true);</span>
+<span class="fc" id="L128">        side.setUIID(&quot;ArtEditorPanel&quot;);</span>
+<span class="fc" id="L129">        side.add(new Label(&quot;Layers&quot;, &quot;ArtEditorHeading&quot;));</span>
+<span class="fc" id="L130">        side.add(layers);</span>
+<span class="fc" id="L131">        side.add(new Label(&quot;Properties&quot;, &quot;ArtEditorHeading&quot;));</span>
+<span class="fc" id="L132">        side.add(inspector);</span>
+<span class="fc" id="L133">        buildToolbar();</span>
+<span class="fc" id="L134">        add(BorderLayout.NORTH, toolbar);</span>
+<span class="fc" id="L135">        add(BorderLayout.CENTER, view);</span>
+<span class="fc" id="L136">        add(BorderLayout.EAST, side);</span>
+<span class="fc" id="L137">        side.setPreferredW(Math.min(Display.getInstance().getDisplayWidth() / 3,</span>
+<span class="fc" id="L138">                Display.getInstance().convertToPixels(55)));</span>
+<span class="fc" id="L139">        setTool(TOOL_SELECT);</span>
+<span class="fc" id="L140">        rebuildPanels();</span>
+<span class="fc" id="L141">    }</span>
+
+    // The editor listens only while it is on screen, so a model that outlives its forms does
+    // not keep every editor it was ever shown in.
+    @Override
+    protected void initComponent() {
+<span class="fc" id="L147">        super.initComponent();</span>
+<span class="fc" id="L148">        model.addArtListener(this);</span>
+<span class="fc" id="L149">        rebuildPanels();</span>
+<span class="fc" id="L150">    }</span>
+
+    @Override
+    protected void deinitialize() {
+<span class="fc" id="L154">        model.removeArtListener(this);</span>
+<span class="fc" id="L155">        super.deinitialize();</span>
+<span class="fc" id="L156">    }</span>
+
+    /// The model.
+    public ArtModel getModel() {
+<span class="fc" id="L160">        return model;</span>
+    }
+
+    /// The view.
+    public ArtView getView() {
+<span class="fc" id="L165">        return view;</span>
+    }
+
+    /// The layers panel: the node tree, with visibility, order and selection.
+    public Container getLayersPanel() {
+<span class="nc" id="L170">        return layers;</span>
+    }
+
+    /// The inspector: the selected node's properties and effects.
+    public Container getInspector() {
+<span class="nc" id="L175">        return inspector;</span>
+    }
+
+    /// Shows or hides the side panel holding the layers and the inspector.
+    ///
+    /// #### Parameters
+    ///
+    /// - `show`: true to show it
+    public void setPanelsVisible(boolean show) {
+<span class="nc bnc" id="L184" title="All 2 branches missed.">        side.setHidden(!show);</span>
+<span class="nc" id="L185">        revalidate();</span>
+<span class="nc" id="L186">    }</span>
+
+    /// The current tool, one of the `TOOL_` constants.
+    public int getTool() {
+<span class="nc" id="L190">        return tool;</span>
+    }
+
+    /// Picks a tool.
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: one of the `TOOL_` constants
+    public void setTool(int t) {
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">        if (t == tool) {</span>
+<span class="nc" id="L200">            return;</span>
+        }
+<span class="fc" id="L202">        finishPen();</span>
+<span class="fc" id="L203">        tool = t;</span>
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">        view.setPointerHandler(t == TOOL_PAN ? null : new ToolHandler());</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">        for (int i = 0; i &lt; toolButtons.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">            toolButtons.get(i).setUIID(i == t ? &quot;ArtEditorToolSelected&quot; : &quot;ArtEditorTool&quot;);</span>
+        }
+<span class="fc" id="L208">        toolbar.repaint();</span>
+<span class="fc" id="L209">    }</span>
+
+    /// The color new shapes, text and the brush use.
+    public int getFillColor() {
+<span class="nc" id="L213">        return fillColor;</span>
+    }
+
+    /// Sets the fill color.
+    ///
+    /// #### Parameters
+    ///
+    /// - `argb`: the color
+    public void setFillColor(int argb) {
+<span class="fc" id="L222">        fillColor = argb;</span>
+<span class="fc" id="L223">    }</span>
+
+    /// The outline color for lines, paths and freehand strokes.
+    public int getStrokeColor() {
+<span class="nc" id="L227">        return strokeColor;</span>
+    }
+
+    /// Sets the outline color.
+    ///
+    /// #### Parameters
+    ///
+    /// - `argb`: the color
+    public void setStrokeColor(int argb) {
+<span class="nc" id="L236">        strokeColor = argb;</span>
+<span class="nc" id="L237">    }</span>
+
+    /// Sets the outline width in document units.
+    ///
+    /// #### Parameters
+    ///
+    /// - `w`: the width
+    public void setStrokeWidth(float w) {
+<span class="nc" id="L245">        strokeWidth = Math.max(0.1f, w);</span>
+<span class="nc" id="L246">    }</span>
+
+    /// Sets the brush and eraser diameter in document units.
+    ///
+    /// #### Parameters
+    ///
+    /// - `size`: the diameter
+    public void setBrushSize(float size) {
+<span class="fc" id="L254">        brushSize = Math.max(1, size);</span>
+<span class="fc" id="L255">    }</span>
+
+    /// Writes the document as SVG.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the destination; not closed
+    public void exportSvg(OutputStream out) throws IOException {
+<span class="nc" id="L263">        SvgWriter.write(model.getDocument(), out);</span>
+<span class="nc" id="L264">    }</span>
+
+    /// Writes the document as a layered PSD.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the destination; not closed
+    public void exportPsd(OutputStream out) throws IOException {
+<span class="nc" id="L272">        PsdWriter.write(model.getDocument(), out);</span>
+<span class="nc" id="L273">    }</span>
+
+    /// Writes the document as a PNG.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the destination; not closed
+    /// - `scale`: pixels per document unit
+    public void exportPng(OutputStream out, double scale) throws IOException {
+<span class="fc" id="L282">        out.write(ArtImages.encodePng(ArtRenderer.render(model.getDocument(), scale)));</span>
+<span class="fc" id="L283">    }</span>
+
+    /// Writes the document losslessly as `.cn1gfx`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the destination; not closed
+    public void exportNative(OutputStream out) throws IOException {
+<span class="nc" id="L291">        NativeFormat.write(model.getDocument(), out);</span>
+<span class="nc" id="L292">    }</span>
+
+    // ---- toolbar ----
+
+    private void buildToolbar() {
+<span class="fc" id="L297">        char[] icons = {FontImage.MATERIAL_NEAR_ME, FontImage.MATERIAL_PAN_TOOL, FontImage.MATERIAL_CROP_SQUARE,</span>
+            FontImage.MATERIAL_RADIO_BUTTON_UNCHECKED, FontImage.MATERIAL_REMOVE, FontImage.MATERIAL_TIMELINE,
+            FontImage.MATERIAL_GESTURE, FontImage.MATERIAL_BRUSH, FontImage.MATERIAL_AUTO_FIX_NORMAL,
+            FontImage.MATERIAL_TEXT_FIELDS, FontImage.MATERIAL_COLORIZE, FontImage.MATERIAL_FORMAT_COLOR_FILL};
+<span class="fc" id="L301">        String[] names = {&quot;Select&quot;, &quot;Pan&quot;, &quot;Rectangle&quot;, &quot;Ellipse&quot;, &quot;Line&quot;, &quot;Pen&quot;, &quot;Freehand&quot;, &quot;Brush&quot;, &quot;Eraser&quot;,</span>
+            &quot;Text&quot;, &quot;Eyedropper&quot;, &quot;Fill&quot;};
+<span class="fc bfc" id="L303" title="All 2 branches covered.">        for (int i = 0; i &lt; icons.length; i++) {</span>
+<span class="fc" id="L304">            final int t = i;</span>
+<span class="fc" id="L305">            Button b = new Button(&quot;&quot;, &quot;ArtEditorTool&quot;);</span>
+<span class="fc" id="L306">            FontImage.setMaterialIcon(b, icons[i]);</span>
+<span class="fc" id="L307">            b.setAccessibilityText(names[i]);</span>
+<span class="fc" id="L308">            b.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L311">                    setTool(t);</span>
+<span class="nc" id="L312">                }</span>
+            });
+<span class="fc" id="L314">            toolButtons.add(b);</span>
+<span class="fc" id="L315">            toolbar.add(b);</span>
+        }
+<span class="fc" id="L317">        Button undo = new Button(&quot;&quot;, &quot;ArtEditorTool&quot;);</span>
+<span class="fc" id="L318">        FontImage.setMaterialIcon(undo, FontImage.MATERIAL_UNDO);</span>
+<span class="fc" id="L319">        undo.setAccessibilityText(&quot;Undo&quot;);</span>
+<span class="fc" id="L320">        undo.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L323">                finishPen();</span>
+<span class="nc" id="L324">                model.undo();</span>
+<span class="nc" id="L325">            }</span>
+        });
+<span class="fc" id="L327">        Button redo = new Button(&quot;&quot;, &quot;ArtEditorTool&quot;);</span>
+<span class="fc" id="L328">        FontImage.setMaterialIcon(redo, FontImage.MATERIAL_REDO);</span>
+<span class="fc" id="L329">        redo.setAccessibilityText(&quot;Redo&quot;);</span>
+<span class="fc" id="L330">        redo.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L333">                model.redo();</span>
+<span class="nc" id="L334">            }</span>
+        });
+<span class="fc" id="L336">        Button fit = new Button(&quot;&quot;, &quot;ArtEditorTool&quot;);</span>
+<span class="fc" id="L337">        FontImage.setMaterialIcon(fit, FontImage.MATERIAL_ZOOM_OUT_MAP);</span>
+<span class="fc" id="L338">        fit.setAccessibilityText(&quot;Fit&quot;);</span>
+<span class="fc" id="L339">        fit.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L342">                view.fit();</span>
+<span class="nc" id="L343">            }</span>
+        });
+<span class="fc" id="L345">        Button panel = new Button(&quot;&quot;, &quot;ArtEditorTool&quot;);</span>
+<span class="fc" id="L346">        FontImage.setMaterialIcon(panel, FontImage.MATERIAL_LAYERS);</span>
+<span class="fc" id="L347">        panel.setAccessibilityText(&quot;Layers&quot;);</span>
+<span class="fc" id="L348">        panel.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L351">                setPanelsVisible(side.isHidden());</span>
+<span class="nc" id="L352">            }</span>
+        });
+<span class="fc" id="L354">        toolbar.add(undo);</span>
+<span class="fc" id="L355">        toolbar.add(redo);</span>
+<span class="fc" id="L356">        toolbar.add(fit);</span>
+<span class="fc" id="L357">        toolbar.add(panel);</span>
+<span class="fc bfc" id="L358" title="All 2 branches covered.">        for (int i = 0; i &lt; PALETTE.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="fc" id="L359">            toolbar.add(swatch(PALETTE[i]));</span>
+        }
+<span class="fc" id="L361">    }</span>
+
+    private Button swatch(final int color) {
+<span class="fc" id="L364">        Button b = new Button(&quot; &quot;, &quot;ArtEditorSwatch&quot;);</span>
+<span class="fc" id="L365">        b.getAllStyles().setBgColor(color &amp; 0xffffff);</span>
+<span class="fc" id="L366">        b.getAllStyles().setBgTransparency(255);</span>
+<span class="fc" id="L367">        b.setAccessibilityText(Colors.toHex(color));</span>
+<span class="fc" id="L368">        b.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L371">                applyColor(color);</span>
+<span class="nc" id="L372">            }</span>
+        });
+<span class="fc" id="L374">        return b;</span>
+    }
+
+    /// Makes a color the fill color and, when a shape or text is selected, gives it that fill.
+    private void applyColor(int color) {
+<span class="nc" id="L379">        fillColor = color;</span>
+<span class="nc" id="L380">        ArtNode sel = model.getSelected();</span>
+<span class="nc bnc" id="L381" title="All 2 branches missed.">        if (sel instanceof ShapeNode) {</span>
+<span class="nc" id="L382">            ShapeNode s = (ShapeNode) sel;</span>
+<span class="nc bnc" id="L383" title="All 4 branches missed.">            if (s.getFills().isEmpty() &amp;&amp; !s.getStrokes().isEmpty()) {</span>
+<span class="nc" id="L384">                StrokeStyle st = s.getStrokes().get(0).copy();</span>
+<span class="nc" id="L385">                st.setPaint(new SolidPaint(color));</span>
+<span class="nc" id="L386">                model.setStroke(s, st);</span>
+<span class="nc" id="L387">            } else {</span>
+<span class="nc" id="L388">                model.setFill(s, new SolidPaint(color));</span>
+            }
+<span class="nc bnc" id="L390" title="All 2 branches missed.">        } else if (sel instanceof TextNode) {</span>
+<span class="nc" id="L391">            final TextNode t = (TextNode) sel;</span>
+<span class="nc" id="L392">            model.edit(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="nc bnc" id="L395" title="All 2 branches missed.">                    for (int i = 0; i &lt; t.getRuns().size(); i++) {</span>
+<span class="nc" id="L396">                        t.getRuns().get(i).setFill(new SolidPaint(fillColor));</span>
+                    }
+<span class="nc" id="L398">                }</span>
+            });
+        }
+<span class="nc" id="L401">    }</span>
+
+    // ---- panels ----
+
+    @Override
+    public void artChanged(ArtModel m, boolean contentChanged) {
+        // A drag reports a change per pointer event; rebuild once per EDT cycle.
+<span class="nc bnc" id="L408" title="All 2 branches missed.">        if (panelsPending) {</span>
+<span class="nc" id="L409">            return;</span>
+        }
+<span class="nc" id="L411">        panelsPending = true;</span>
+<span class="nc" id="L412">        Display.getInstance().callSerially(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L415">                panelsPending = false;</span>
+<span class="nc" id="L416">                rebuildPanels();</span>
+<span class="nc" id="L417">            }</span>
+        });
+<span class="nc" id="L419">    }</span>
+
+    private void rebuildPanels() {
+<span class="pc bpc" id="L422" title="1 of 2 branches missed.">        if (rebuilding) {</span>
+<span class="nc" id="L423">            return;</span>
+        }
+<span class="fc" id="L425">        rebuilding = true;</span>
+        try {
+<span class="fc" id="L427">            layers.removeAll();</span>
+<span class="fc" id="L428">            addLayerRows(model.getDocument().getRoot(), 0);</span>
+<span class="fc" id="L429">            inspector.removeAll();</span>
+<span class="fc" id="L430">            buildInspector();</span>
+<span class="fc" id="L431">            side.revalidateLater();</span>
+        } finally {
+<span class="fc" id="L433">            rebuilding = false;</span>
+        }
+<span class="fc" id="L435">    }</span>
+
+    private void addLayerRows(GroupNode g, int depth) {
+<span class="fc" id="L438">        List&lt;ArtNode&gt; ch = g.getChildren();</span>
+<span class="fc bfc" id="L439" title="All 2 branches covered.">        for (int i = ch.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L440">            final ArtNode n = ch.get(i);</span>
+<span class="fc" id="L441">            layers.add(layerRow(n, depth));</span>
+<span class="pc bpc" id="L442" title="3 of 4 branches missed.">            if (n instanceof GroupNode &amp;&amp; depth &lt; 12) {</span>
+<span class="nc" id="L443">                addLayerRows((GroupNode) n, depth + 1);</span>
+            }
+        }
+<span class="fc" id="L446">    }</span>
+
+    private Component layerRow(final ArtNode n, int depth) {
+<span class="fc" id="L449">        Container row = new Container(new BorderLayout());</span>
+<span class="fc bfc" id="L450" title="All 2 branches covered.">        row.setUIID(model.isSelected(n) ? &quot;ArtEditorLayerSelected&quot; : &quot;ArtEditorLayer&quot;);</span>
+<span class="fc" id="L451">        row.getAllStyles().setPaddingLeft(depth * 3);</span>
+<span class="fc" id="L452">        Button eye = new Button(&quot;&quot;, &quot;ArtEditorLayerButton&quot;);</span>
+<span class="pc bpc" id="L453" title="1 of 2 branches missed.">        FontImage.setMaterialIcon(eye, n.isVisible() ? FontImage.MATERIAL_VISIBILITY : FontImage.MATERIAL_VISIBILITY_OFF);</span>
+<span class="pc bpc" id="L454" title="1 of 2 branches missed.">        eye.setAccessibilityText(n.isVisible() ? &quot;Hide&quot; : &quot;Show&quot;);</span>
+<span class="fc" id="L455">        eye.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc bnc" id="L458" title="All 2 branches missed.">                model.setVisible(n, !n.isVisible());</span>
+<span class="nc" id="L459">            }</span>
+        });
+<span class="fc" id="L461">        Button name = new Button(label(n), &quot;ArtEditorLayerName&quot;);</span>
+<span class="fc" id="L462">        name.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L465">                model.select(n, false);</span>
+<span class="nc" id="L466">            }</span>
+        });
+<span class="fc" id="L468">        Container moves = new Container(BoxLayout.x());</span>
+<span class="fc" id="L469">        Button up = new Button(&quot;&quot;, &quot;ArtEditorLayerButton&quot;);</span>
+<span class="fc" id="L470">        FontImage.setMaterialIcon(up, FontImage.MATERIAL_ARROW_UPWARD);</span>
+<span class="fc" id="L471">        up.setAccessibilityText(&quot;Bring forward&quot;);</span>
+<span class="fc" id="L472">        up.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L475">                model.reorder(n, true);</span>
+<span class="nc" id="L476">            }</span>
+        });
+<span class="fc" id="L478">        Button down = new Button(&quot;&quot;, &quot;ArtEditorLayerButton&quot;);</span>
+<span class="fc" id="L479">        FontImage.setMaterialIcon(down, FontImage.MATERIAL_ARROW_DOWNWARD);</span>
+<span class="fc" id="L480">        down.setAccessibilityText(&quot;Send backward&quot;);</span>
+<span class="fc" id="L481">        down.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L484">                model.reorder(n, false);</span>
+<span class="nc" id="L485">            }</span>
+        });
+<span class="fc" id="L487">        moves.add(up).add(down);</span>
+<span class="fc" id="L488">        row.add(BorderLayout.WEST, eye).add(BorderLayout.CENTER, name).add(BorderLayout.EAST, moves);</span>
+<span class="fc" id="L489">        return row;</span>
+    }
+
+    private static String label(ArtNode n) {
+<span class="pc bpc" id="L493" title="2 of 4 branches missed.">        if (n.getName() != null &amp;&amp; n.getName().length() &gt; 0) {</span>
+<span class="fc" id="L494">            return n.getName();</span>
+        }
+<span class="nc bnc" id="L496" title="All 2 branches missed.">        if (n instanceof GroupNode) {</span>
+<span class="nc" id="L497">            return &quot;Group&quot;;</span>
+        }
+<span class="nc bnc" id="L499" title="All 2 branches missed.">        if (n instanceof TextNode) {</span>
+<span class="nc" id="L500">            String t = ((TextNode) n).getText();</span>
+<span class="nc bnc" id="L501" title="All 2 branches missed.">            return t.length() &gt; 24 ? t.substring(0, 24) : t;</span>
+        }
+<span class="nc bnc" id="L503" title="All 2 branches missed.">        if (n instanceof RasterNode) {</span>
+<span class="nc" id="L504">            return &quot;Pixels&quot;;</span>
+        }
+<span class="nc bnc" id="L506" title="All 2 branches missed.">        if (n instanceof AdjustmentNode) {</span>
+<span class="nc" id="L507">            return ((AdjustmentNode) n).getAdjustment().getKind();</span>
+        }
+<span class="nc" id="L509">        return &quot;Shape&quot;;</span>
+    }
+
+    private void buildInspector() {
+<span class="fc" id="L513">        final ArtNode n = model.getSelected();</span>
+<span class="fc bfc" id="L514" title="All 2 branches covered.">        if (n == null) {</span>
+<span class="fc" id="L515">            inspector.add(new Label(&quot;Nothing selected&quot;, &quot;ArtEditorHint&quot;));</span>
+<span class="fc" id="L516">            final Slider brush = slider(1, 200, Math.round(brushSize));</span>
+<span class="fc" id="L517">            brush.addDataChangedListener(new DataChangedListener() {</span>
+                @Override
+                public void dataChanged(int type, int index) {
+<span class="nc" id="L520">                    brushSize = Math.max(1, brush.getProgress());</span>
+<span class="nc" id="L521">                }</span>
+            });
+<span class="fc" id="L523">            inspector.add(new Label(&quot;Brush size&quot;, &quot;ArtEditorField&quot;)).add(brush);</span>
+<span class="fc" id="L524">            return;</span>
+        }
+<span class="pc bpc" id="L526" title="1 of 2 branches missed.">        final TextField name = new TextField(n.getName() == null ? &quot;&quot; : n.getName(), &quot;Name&quot;);</span>
+<span class="fc" id="L527">        name.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L530">                model.setName(n, name.getText());</span>
+<span class="nc" id="L531">            }</span>
+        });
+<span class="fc" id="L533">        inspector.add(name);</span>
+<span class="fc" id="L534">        final Slider op = slider(0, 100, Math.round(n.getOpacity() * 100));</span>
+<span class="fc" id="L535">        final boolean[] saved = new boolean[1];</span>
+<span class="fc" id="L536">        op.addDataChangedListener(new DataChangedListener() {</span>
+            @Override
+            public void dataChanged(int type, int index) {
+<span class="nc bnc" id="L539" title="All 2 branches missed.">                if (rebuilding) {</span>
+<span class="nc" id="L540">                    return;</span>
+                }
+                // The slider changes the node live; one undo step is saved before the first change.
+<span class="nc bnc" id="L543" title="All 2 branches missed.">                if (!saved[0]) {</span>
+<span class="nc" id="L544">                    saved[0] = true;</span>
+<span class="nc" id="L545">                    model.checkpoint();</span>
+                }
+<span class="nc" id="L547">                n.setOpacity(op.getProgress() / 100f);</span>
+<span class="nc" id="L548">                view.invalidateCache();</span>
+<span class="nc" id="L549">            }</span>
+        });
+<span class="fc" id="L551">        inspector.add(new Label(&quot;Opacity&quot;, &quot;ArtEditorField&quot;)).add(op);</span>
+<span class="fc" id="L552">        BlendMode[] modes = BlendMode.values();</span>
+<span class="fc" id="L553">        String[] modeNames = new String[modes.length];</span>
+<span class="fc bfc" id="L554" title="All 2 branches covered.">        for (int i = 0; i &lt; modes.length; i++) {</span>
+<span class="fc" id="L555">            modeNames[i] = modes[i].name();</span>
+        }
+<span class="fc" id="L557">        final ComboBox&lt;Object&gt; blend = new ComboBox&lt;Object&gt;((Object[]) modeNames);</span>
+<span class="fc" id="L558">        blend.setSelectedIndex(n.getBlendMode().ordinal());</span>
+<span class="fc" id="L559">        blend.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L562">                int i = blend.getSelectedIndex();</span>
+<span class="nc bnc" id="L563" title="All 6 branches missed.">                if (i &gt;= 0 &amp;&amp; i &lt; BlendMode.values().length &amp;&amp; BlendMode.values()[i] != n.getBlendMode()) {</span>
+<span class="nc" id="L564">                    model.setBlendMode(n, BlendMode.values()[i]);</span>
+                }
+<span class="nc" id="L566">            }</span>
+        });
+<span class="fc" id="L568">        inspector.add(new Label(&quot;Blend mode&quot;, &quot;ArtEditorField&quot;)).add(blend);</span>
+<span class="fc" id="L569">        final CheckBox locked = new CheckBox(&quot;Locked&quot;);</span>
+<span class="fc" id="L570">        locked.setSelected(n.isLocked());</span>
+<span class="fc" id="L571">        locked.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L574">                model.setLocked(n, locked.isSelected());</span>
+<span class="nc" id="L575">            }</span>
+        });
+<span class="fc" id="L577">        inspector.add(locked);</span>
+<span class="pc bpc" id="L578" title="1 of 2 branches missed.">        if (n instanceof TextNode) {</span>
+<span class="nc" id="L579">            final TextField text = new TextField(((TextNode) n).getText(), &quot;Text&quot;);</span>
+<span class="nc" id="L580">            text.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L583">                    model.setText((TextNode) n, text.getText());</span>
+<span class="nc" id="L584">                }</span>
+            });
+<span class="nc" id="L586">            inspector.add(new Label(&quot;Text&quot;, &quot;ArtEditorField&quot;)).add(text);</span>
+        }
+<span class="pc bpc" id="L588" title="1 of 2 branches missed.">        if (n instanceof ShapeNode) {</span>
+<span class="fc" id="L589">            final ShapeNode s = (ShapeNode) n;</span>
+<span class="pc bpc" id="L590" title="1 of 2 branches missed.">            float w = s.getStrokes().isEmpty() ? 0 : s.getStrokes().get(0).getWidth();</span>
+<span class="fc" id="L591">            final Slider sw = slider(0, 50, Math.round(w));</span>
+<span class="fc" id="L592">            final boolean[] swSaved = new boolean[1];</span>
+<span class="fc" id="L593">            sw.addDataChangedListener(new DataChangedListener() {</span>
+                @Override
+                public void dataChanged(int type, int index) {
+<span class="nc bnc" id="L596" title="All 2 branches missed.">                    if (rebuilding) {</span>
+<span class="nc" id="L597">                        return;</span>
+                    }
+<span class="nc bnc" id="L599" title="All 2 branches missed.">                    if (!swSaved[0]) {</span>
+<span class="nc" id="L600">                        swSaved[0] = true;</span>
+<span class="nc" id="L601">                        model.checkpoint();</span>
+                    }
+<span class="nc" id="L603">                    int v = sw.getProgress();</span>
+<span class="nc bnc" id="L604" title="All 2 branches missed.">                    if (v &lt;= 0) {</span>
+<span class="nc" id="L605">                        s.getStrokes().clear();</span>
+<span class="nc bnc" id="L606" title="All 2 branches missed.">                    } else if (s.getStrokes().isEmpty()) {</span>
+<span class="nc" id="L607">                        s.getStrokes().add(new StrokeStyle(new SolidPaint(strokeColor), v));</span>
+                    } else {
+<span class="nc" id="L609">                        s.getStrokes().get(0).setWidth(v);</span>
+                    }
+<span class="nc" id="L611">                    view.invalidateCache();</span>
+<span class="nc" id="L612">                }</span>
+            });
+<span class="fc" id="L614">            inspector.add(new Label(&quot;Outline width&quot;, &quot;ArtEditorField&quot;)).add(sw);</span>
+        }
+<span class="pc bpc" id="L616" title="3 of 4 branches missed.">        if (n instanceof GroupNode &amp;&amp; !((GroupNode) n).getChildren().isEmpty()) {</span>
+<span class="nc" id="L617">            Button ungroup = new Button(&quot;Ungroup&quot;, &quot;ArtEditorAction&quot;);</span>
+<span class="nc" id="L618">            ungroup.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L621">                    model.ungroup((GroupNode) n);</span>
+<span class="nc" id="L622">                }</span>
+            });
+<span class="nc" id="L624">            inspector.add(ungroup);</span>
+        }
+<span class="pc bpc" id="L626" title="1 of 2 branches missed.">        if (model.getSelection().size() &gt; 1) {</span>
+<span class="nc" id="L627">            Button group = new Button(&quot;Group&quot;, &quot;ArtEditorAction&quot;);</span>
+<span class="nc" id="L628">            group.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L631">                    model.group(model.getSelection());</span>
+<span class="nc" id="L632">                }</span>
+            });
+<span class="nc" id="L634">            inspector.add(group);</span>
+        }
+<span class="fc" id="L636">        Button delete = new Button(&quot;Delete&quot;, &quot;ArtEditorAction&quot;);</span>
+<span class="fc" id="L637">        FontImage.setMaterialIcon(delete, FontImage.MATERIAL_DELETE);</span>
+<span class="fc" id="L638">        delete.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L641">                model.removeSelection();</span>
+<span class="nc" id="L642">            }</span>
+        });
+<span class="fc" id="L644">        inspector.add(delete);</span>
+<span class="fc" id="L645">        effectsSection(n);</span>
+<span class="fc" id="L646">    }</span>
+
+    private void effectsSection(final ArtNode n) {
+<span class="fc" id="L649">        inspector.add(new Label(&quot;Effects&quot;, &quot;ArtEditorHeading&quot;));</span>
+<span class="pc bpc" id="L650" title="1 of 2 branches missed.">        for (int i = 0; i &lt; n.getEffects().size(); i++) {</span>
+<span class="nc" id="L651">            final int index = i;</span>
+<span class="nc" id="L652">            Effect e = n.getEffects().get(i);</span>
+<span class="nc" id="L653">            Container row = new Container(new BorderLayout());</span>
+<span class="nc" id="L654">            final CheckBox on = new CheckBox(e.getKind());</span>
+<span class="nc" id="L655">            on.setSelected(e.isEnabled());</span>
+<span class="nc" id="L656">            on.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L659">                    final boolean v = on.isSelected();</span>
+<span class="nc" id="L660">                    model.edit(new Runnable() {</span>
+                        @Override
+                        public void run() {
+<span class="nc" id="L663">                            n.getEffects().get(index).setEnabled(v);</span>
+<span class="nc" id="L664">                        }</span>
+                    });
+<span class="nc" id="L666">                }</span>
+            });
+<span class="nc" id="L668">            Button remove = new Button(&quot;&quot;, &quot;ArtEditorLayerButton&quot;);</span>
+<span class="nc" id="L669">            FontImage.setMaterialIcon(remove, FontImage.MATERIAL_CLEAR);</span>
+<span class="nc" id="L670">            remove.setAccessibilityText(&quot;Remove effect&quot;);</span>
+<span class="nc" id="L671">            remove.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L674">                    model.removeEffect(n, index);</span>
+<span class="nc" id="L675">                }</span>
+            });
+<span class="nc" id="L677">            row.add(BorderLayout.CENTER, on).add(BorderLayout.EAST, remove);</span>
+<span class="nc" id="L678">            inspector.add(row);</span>
+        }
+<span class="fc" id="L680">        String[] kinds = {&quot;Add effect...&quot;, &quot;Drop shadow&quot;, &quot;Inner shadow&quot;, &quot;Outer glow&quot;, &quot;Inner glow&quot;, &quot;Blur&quot;,</span>
+            &quot;Outline&quot;, &quot;Color overlay&quot;, &quot;Bevel&quot;};
+<span class="fc" id="L682">        final ComboBox&lt;Object&gt; add = new ComboBox&lt;Object&gt;((Object[]) kinds);</span>
+<span class="fc" id="L683">        add.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L686">                Effect e = newEffect(add.getSelectedIndex());</span>
+<span class="nc bnc" id="L687" title="All 2 branches missed.">                if (e != null) {</span>
+<span class="nc" id="L688">                    model.addEffect(n, e);</span>
+                }
+<span class="nc" id="L690">            }</span>
+        });
+<span class="fc" id="L692">        inspector.add(add);</span>
+<span class="fc" id="L693">    }</span>
+
+    private Effect newEffect(int i) {
+<span class="nc bnc" id="L696" title="All 9 branches missed.">        switch (i) {</span>
+            case 1:
+<span class="nc" id="L698">                return Effects.dropShadow(0x80000000, 4, 4, 8, 0);</span>
+            case 2:
+<span class="nc" id="L700">                return Effects.innerShadow(0x80000000, 3, 3, 6, 0);</span>
+            case 3:
+<span class="nc" id="L702">                return Effects.outerGlow(0xc0ffeb3b, 10, 0);</span>
+            case 4:
+<span class="nc" id="L704">                return Effects.innerGlow(0xc0ffeb3b, 8, false);</span>
+            case 5:
+<span class="nc" id="L706">                return Effects.gaussianBlur(6);</span>
+            case 6:
+<span class="nc" id="L708">                return Effects.stroke(strokeColor, 3, &quot;outside&quot;);</span>
+            case 7:
+<span class="nc" id="L710">                return Effects.colorOverlay(fillColor);</span>
+            case 8:
+<span class="nc" id="L712">                return Effects.bevel(&quot;inner&quot;, 6, 1, 120, 30);</span>
+            default:
+<span class="nc" id="L714">                return null;</span>
+        }
+    }
+
+    private static Slider slider(int min, int max, int value) {
+<span class="fc" id="L719">        Slider s = new Slider();</span>
+<span class="fc" id="L720">        s.setEditable(true);</span>
+<span class="fc" id="L721">        s.setMinValue(min);</span>
+<span class="fc" id="L722">        s.setMaxValue(max);</span>
+<span class="fc" id="L723">        s.setProgress(Math.max(min, Math.min(max, value)));</span>
+<span class="fc" id="L724">        return s;</span>
+    }
+
+    // ---- tools ----
+
+    private GeneralPath freehandPath(List&lt;double[]&gt; pts) {
+<span class="nc" id="L730">        GeneralPath p = new GeneralPath();</span>
+<span class="nc bnc" id="L731" title="All 2 branches missed.">        if (pts.isEmpty()) {</span>
+<span class="nc" id="L732">            return p;</span>
+        }
+<span class="nc" id="L734">        double[] a = pts.get(0);</span>
+<span class="nc" id="L735">        p.moveTo(a[0], a[1]);</span>
+<span class="nc bnc" id="L736" title="All 2 branches missed.">        if (pts.size() == 1) {</span>
+<span class="nc" id="L737">            p.lineTo(a[0] + 0.01, a[1]);</span>
+<span class="nc" id="L738">            return p;</span>
+        }
+        // Quadratic curves through the midpoints smooth the jitter of a finger.
+<span class="nc bnc" id="L741" title="All 2 branches missed.">        for (int i = 1; i &lt; pts.size() - 1; i++) {</span>
+<span class="nc" id="L742">            double[] c = pts.get(i);</span>
+<span class="nc" id="L743">            double[] nx = pts.get(i + 1);</span>
+<span class="nc" id="L744">            p.quadTo(c[0], c[1], (c[0] + nx[0]) / 2, (c[1] + nx[1]) / 2);</span>
+        }
+<span class="nc" id="L746">        double[] last = pts.get(pts.size() - 1);</span>
+<span class="nc" id="L747">        p.lineTo(last[0], last[1]);</span>
+<span class="nc" id="L748">        return p;</span>
+    }
+
+<span class="fc" id="L751">    private final List&lt;double[]&gt; penPoints = new ArrayList&lt;double[]&gt;();</span>
+    private ShapeNode penShape;
+
+    private void finishPen() {
+<span class="fc" id="L755">        livePen();</span>
+<span class="pc bpc" id="L756" title="3 of 4 branches missed.">        if (penShape != null &amp;&amp; penPoints.size() &lt; 2) {</span>
+            // A single click is not a path.
+<span class="nc" id="L758">            model.remove(penShape);</span>
+        }
+<span class="fc" id="L760">        penShape = null;</span>
+<span class="fc" id="L761">        penPoints.clear();</span>
+<span class="fc" id="L762">    }</span>
+
+    /// The path being drawn as the current tree has it. Each pen point is its own undo step,
+    /// with no group held open between gestures, so an undo between two clicks installs a copy
+    /// of the path; it is picked up again by id, or dropped when the undo removed it.
+    private void livePen() {
+<span class="pc bpc" id="L768" title="1 of 2 branches missed.">        if (penShape == null) {</span>
+<span class="fc" id="L769">            return;</span>
+        }
+<span class="nc" id="L771">        ArtNode n = model.findById(penShape.getId());</span>
+<span class="nc bnc" id="L772" title="All 2 branches missed.">        if (n instanceof ShapeNode) {</span>
+<span class="nc" id="L773">            penShape = (ShapeNode) n;</span>
+        } else {
+<span class="nc" id="L775">            penShape = null;</span>
+<span class="nc" id="L776">            penPoints.clear();</span>
+        }
+<span class="nc" id="L778">    }</span>
+
+    private GeneralPath penPath(boolean close) {
+<span class="nc" id="L781">        GeneralPath p = new GeneralPath();</span>
+<span class="nc bnc" id="L782" title="All 2 branches missed.">        for (int i = 0; i &lt; penPoints.size(); i++) {</span>
+<span class="nc" id="L783">            double[] k = penPoints.get(i);</span>
+<span class="nc bnc" id="L784" title="All 2 branches missed.">            if (i == 0) {</span>
+<span class="nc" id="L785">                p.moveTo(k[0], k[1]);</span>
+            } else {
+<span class="nc" id="L787">                double[] prev = penPoints.get(i - 1);</span>
+<span class="nc" id="L788">                p.curveTo(prev[4], prev[5], k[2], k[3], k[0], k[1]);</span>
+            }
+        }
+<span class="nc bnc" id="L791" title="All 4 branches missed.">        if (close &amp;&amp; penPoints.size() &gt; 1) {</span>
+<span class="nc" id="L792">            double[] last = penPoints.get(penPoints.size() - 1);</span>
+<span class="nc" id="L793">            double[] first = penPoints.get(0);</span>
+<span class="nc" id="L794">            p.curveTo(last[4], last[5], first[2], first[3], first[0], first[1]);</span>
+<span class="nc" id="L795">            p.closePath();</span>
+        }
+<span class="nc" id="L797">        return p;</span>
+    }
+
+    /// Dispatches pointer events to the current tool.
+<span class="fc" id="L801">    private final class ToolHandler implements ArtView.PointerHandler {</span>
+        private double sx;
+        private double sy;
+        private double lx;
+        private double ly;
+        private ShapeNode drawing;
+<span class="fc" id="L807">        private final List&lt;double[]&gt; points = new ArrayList&lt;double[]&gt;();</span>
+        private RasterNode canvas;
+<span class="fc" id="L809">        private int resizeCorner = -1;</span>
+        private Matrix resizeStart;
+        private double[] resizeBounds;
+        private boolean moving;
+
+        @Override
+        public void pressed(ArtView v, double x, double y) {
+<span class="fc" id="L816">            sx = x;</span>
+<span class="fc" id="L817">            sy = y;</span>
+<span class="fc" id="L818">            lx = x;</span>
+<span class="fc" id="L819">            ly = y;</span>
+<span class="pc bpc" id="L820" title="5 of 9 branches missed.">            switch (tool) {</span>
+                case TOOL_SELECT:
+<span class="fc" id="L822">                    pressSelect(v, x, y);</span>
+<span class="fc" id="L823">                    break;</span>
+                case TOOL_RECTANGLE:
+                case TOOL_ELLIPSE:
+                case TOOL_LINE:
+<span class="fc" id="L827">                    model.beginGroup();</span>
+<span class="fc" id="L828">                    drawing = new ShapeNode(new GeneralPath());</span>
+<span class="pc bpc" id="L829" title="1 of 2 branches missed.">                    if (tool == TOOL_LINE) {</span>
+<span class="nc" id="L830">                        drawing.stroke(new StrokeStyle(new SolidPaint(strokeColor), strokeWidth));</span>
+<span class="nc" id="L831">                        drawing.setName(&quot;Line&quot;);</span>
+                    } else {
+<span class="fc" id="L833">                        drawing.fill(new SolidPaint(fillColor));</span>
+<span class="pc bpc" id="L834" title="1 of 2 branches missed.">                        drawing.setName(tool == TOOL_RECTANGLE ? &quot;Rectangle&quot; : &quot;Ellipse&quot;);</span>
+                    }
+<span class="fc" id="L836">                    model.add(drawing);</span>
+<span class="fc" id="L837">                    break;</span>
+                case TOOL_FREEHAND:
+<span class="nc" id="L839">                    model.beginGroup();</span>
+<span class="nc" id="L840">                    points.clear();</span>
+<span class="nc" id="L841">                    points.add(new double[]{x, y});</span>
+<span class="nc" id="L842">                    drawing = new ShapeNode(freehandPath(points));</span>
+<span class="nc" id="L843">                    StrokeStyle st = new StrokeStyle(new SolidPaint(strokeColor), strokeWidth);</span>
+<span class="nc" id="L844">                    st.setCap(StrokeStyle.CAP_ROUND);</span>
+<span class="nc" id="L845">                    st.setJoin(StrokeStyle.JOIN_ROUND);</span>
+<span class="nc" id="L846">                    drawing.stroke(st);</span>
+<span class="nc" id="L847">                    drawing.setName(&quot;Freehand&quot;);</span>
+<span class="nc" id="L848">                    model.add(drawing);</span>
+<span class="nc" id="L849">                    break;</span>
+                case TOOL_PEN:
+<span class="nc" id="L851">                    pressPen(x, y);</span>
+<span class="nc" id="L852">                    break;</span>
+                case TOOL_BRUSH:
+                case TOOL_ERASER:
+<span class="fc" id="L855">                    pressPaint(x, y);</span>
+<span class="fc" id="L856">                    break;</span>
+                case TOOL_TEXT:
+<span class="nc" id="L858">                    TextNode t = new TextNode(&quot;Text&quot;, 24, fillColor);</span>
+<span class="nc" id="L859">                    t.setPosition(x, y);</span>
+<span class="nc" id="L860">                    model.add(t);</span>
+<span class="nc" id="L861">                    break;</span>
+                case TOOL_EYEDROPPER:
+<span class="nc" id="L863">                    pick(x, y);</span>
+<span class="nc" id="L864">                    break;</span>
+                case TOOL_FILL:
+<span class="fc" id="L866">                    fill(v, x, y);</span>
+<span class="fc" id="L867">                    break;</span>
+                default:
+                    break;
+            }
+<span class="fc" id="L871">        }</span>
+
+        @Override
+        public void dragged(ArtView v, double x, double y) {
+<span class="pc bpc" id="L875" title="3 of 6 branches missed.">            switch (tool) {</span>
+                case TOOL_SELECT:
+<span class="fc" id="L877">                    dragSelect(x, y);</span>
+<span class="fc" id="L878">                    break;</span>
+                case TOOL_RECTANGLE:
+                case TOOL_ELLIPSE:
+                case TOOL_LINE:
+<span class="pc bpc" id="L882" title="1 of 2 branches missed.">                    if (drawing != null) {</span>
+<span class="fc" id="L883">                        drawing.setPath(shapePath(x, y));</span>
+<span class="fc" id="L884">                        model.changed();</span>
+                    }
+                    break;
+                case TOOL_FREEHAND:
+<span class="nc bnc" id="L888" title="All 2 branches missed.">                    if (drawing != null) {</span>
+<span class="nc" id="L889">                        points.add(new double[]{x, y});</span>
+<span class="nc" id="L890">                        drawing.setPath(freehandPath(points));</span>
+<span class="nc" id="L891">                        model.changed();</span>
+                    }
+                    break;
+                case TOOL_PEN:
+<span class="nc bnc" id="L895" title="All 4 branches missed.">                    if (!penPoints.isEmpty() &amp;&amp; penShape != null) {</span>
+<span class="nc" id="L896">                        double[] k = penPoints.get(penPoints.size() - 1);</span>
+<span class="nc" id="L897">                        k[4] = x;</span>
+<span class="nc" id="L898">                        k[5] = y;</span>
+<span class="nc" id="L899">                        k[2] = 2 * k[0] - x;</span>
+<span class="nc" id="L900">                        k[3] = 2 * k[1] - y;</span>
+<span class="nc" id="L901">                        penShape.setPath(penPath(false));</span>
+<span class="nc" id="L902">                        model.changed();</span>
+<span class="nc" id="L903">                    }</span>
+                    break;
+                case TOOL_BRUSH:
+                case TOOL_ERASER:
+<span class="fc" id="L907">                    paintTo(x, y);</span>
+<span class="fc" id="L908">                    break;</span>
+                default:
+                    break;
+            }
+<span class="fc" id="L912">            lx = x;</span>
+<span class="fc" id="L913">            ly = y;</span>
+<span class="fc" id="L914">        }</span>
+
+        @Override
+        public void released(ArtView v, double x, double y) {
+<span class="pc bpc" id="L918" title="1 of 4 branches missed.">            switch (tool) {</span>
+                case TOOL_SELECT:
+<span class="pc bpc" id="L920" title="3 of 4 branches missed.">                    if (moving || resizeCorner &gt;= 0) {</span>
+<span class="fc" id="L921">                        model.endGroup();</span>
+                    }
+<span class="fc" id="L923">                    moving = false;</span>
+<span class="fc" id="L924">                    resizeCorner = -1;</span>
+<span class="fc" id="L925">                    break;</span>
+                case TOOL_RECTANGLE:
+                case TOOL_ELLIPSE:
+                case TOOL_LINE:
+                case TOOL_FREEHAND:
+<span class="fc" id="L930">                    model.endGroup();</span>
+<span class="pc bpc" id="L931" title="6 of 8 branches missed.">                    if (drawing != null &amp;&amp; Math.abs(x - sx) &lt; 1 &amp;&amp; Math.abs(y - sy) &lt; 1 &amp;&amp; tool != TOOL_FREEHAND) {</span>
+                        // A tap is not a shape.
+<span class="nc" id="L933">                        model.undo();</span>
+                    }
+<span class="fc" id="L935">                    drawing = null;</span>
+<span class="fc" id="L936">                    break;</span>
+                case TOOL_BRUSH:
+                case TOOL_ERASER:
+<span class="pc bpc" id="L939" title="1 of 2 branches missed.">                    if (canvas != null) {</span>
+<span class="fc" id="L940">                        model.endGroup();</span>
+                    }
+<span class="fc" id="L942">                    canvas = null;</span>
+<span class="fc" id="L943">                    break;</span>
+                default:
+                    break;
+            }
+<span class="fc" id="L947">        }</span>
+
+        private GeneralPath shapePath(double x, double y) {
+<span class="fc" id="L950">            double x0 = Math.min(sx, x);</span>
+<span class="fc" id="L951">            double y0 = Math.min(sy, y);</span>
+<span class="fc" id="L952">            double w = Math.abs(x - sx);</span>
+<span class="fc" id="L953">            double h = Math.abs(y - sy);</span>
+<span class="pc bpc" id="L954" title="1 of 2 branches missed.">            if (tool == TOOL_ELLIPSE) {</span>
+<span class="nc" id="L955">                return Shapes.ellipse(x0 + w / 2, y0 + h / 2, w / 2, h / 2);</span>
+            }
+<span class="pc bpc" id="L957" title="1 of 2 branches missed.">            if (tool == TOOL_LINE) {</span>
+<span class="nc" id="L958">                GeneralPath p = new GeneralPath();</span>
+<span class="nc" id="L959">                p.moveTo(sx, sy);</span>
+<span class="nc" id="L960">                p.lineTo(x, y);</span>
+<span class="nc" id="L961">                return p;</span>
+            }
+<span class="fc" id="L963">            return Shapes.roundRect(x0, y0, w, h, 0, 0);</span>
+        }
+
+        private void pressSelect(ArtView v, double x, double y) {
+<span class="fc" id="L967">            ArtNode sel = model.getSelected();</span>
+<span class="pc bpc" id="L968" title="1 of 2 branches missed.">            if (sel != null) {</span>
+<span class="fc" id="L969">                double[] b = v.viewBounds(sel);</span>
+<span class="pc bpc" id="L970" title="1 of 2 branches missed.">                if (b != null) {</span>
+<span class="fc" id="L971">                    double px = x * v.getZoom() + v.getViewTransform().getE();</span>
+<span class="fc" id="L972">                    double py = y * v.getZoom() + v.getViewTransform().getF();</span>
+<span class="fc" id="L973">                    double r = Display.getInstance().convertToPixels(2.5f);</span>
+<span class="fc" id="L974">                    double[] cx = {b[0], b[0] + b[2], b[0] + b[2], b[0]};</span>
+<span class="fc" id="L975">                    double[] cy = {b[1], b[1], b[1] + b[3], b[1] + b[3]};</span>
+<span class="fc bfc" id="L976" title="All 2 branches covered.">                    for (int i = 0; i &lt; 4; i++) {</span>
+<span class="pc bpc" id="L977" title="3 of 4 branches missed.">                        if (Math.abs(px - cx[i]) &lt;= r &amp;&amp; Math.abs(py - cy[i]) &lt;= r) {</span>
+<span class="nc" id="L978">                            resizeCorner = i;</span>
+<span class="nc" id="L979">                            resizeStart = sel.getTransform();</span>
+<span class="nc" id="L980">                            Matrix toDoc = model.toDocument(sel);</span>
+<span class="nc" id="L981">                            double[] lb = sel.getLocalBounds();</span>
+                            // The document-space box the drag scales, anchored at the opposite corner.
+<span class="nc bnc" id="L983" title="All 6 branches missed.">                            double ax = toDoc.mapX(i == 0 || i == 3 ? lb[0] + lb[2] : lb[0], i &lt; 2 ? lb[1] + lb[3] : lb[1]);</span>
+<span class="nc bnc" id="L984" title="All 6 branches missed.">                            double ay = toDoc.mapY(i == 0 || i == 3 ? lb[0] + lb[2] : lb[0], i &lt; 2 ? lb[1] + lb[3] : lb[1]);</span>
+<span class="nc" id="L985">                            resizeBounds = new double[]{ax, ay, x, y};</span>
+<span class="nc" id="L986">                            model.beginGroup();</span>
+<span class="nc" id="L987">                            model.checkpoint();</span>
+<span class="nc" id="L988">                            return;</span>
+                        }
+                    }
+                }
+            }
+<span class="fc" id="L993">            ArtNode hit = v.nodeAt(x, y);</span>
+<span class="pc bpc" id="L994" title="1 of 2 branches missed.">            if (hit == null) {</span>
+<span class="nc" id="L995">                model.clearSelection();</span>
+<span class="nc" id="L996">                return;</span>
+            }
+<span class="pc bpc" id="L998" title="1 of 2 branches missed.">            if (!model.isSelected(hit)) {</span>
+<span class="nc" id="L999">                model.select(hit, false);</span>
+            }
+<span class="fc" id="L1001">            moving = true;</span>
+<span class="fc" id="L1002">            model.beginGroup();</span>
+<span class="fc" id="L1003">        }</span>
+
+        private void dragSelect(double x, double y) {
+<span class="pc bpc" id="L1006" title="1 of 2 branches missed.">            if (resizeCorner &gt;= 0) {</span>
+<span class="nc" id="L1007">                ArtNode sel = model.getSelected();</span>
+<span class="nc bnc" id="L1008" title="All 2 branches missed.">                if (sel == null) {</span>
+<span class="nc" id="L1009">                    return;</span>
+                }
+<span class="nc" id="L1011">                double ax = resizeBounds[0];</span>
+<span class="nc" id="L1012">                double ay = resizeBounds[1];</span>
+<span class="nc" id="L1013">                double w0 = resizeBounds[2] - ax;</span>
+<span class="nc" id="L1014">                double h0 = resizeBounds[3] - ay;</span>
+<span class="nc bnc" id="L1015" title="All 2 branches missed.">                double fx = Math.abs(w0) &lt; 1e-6 ? 1 : (x - ax) / w0;</span>
+<span class="nc bnc" id="L1016" title="All 2 branches missed.">                double fy = Math.abs(h0) &lt; 1e-6 ? 1 : (y - ay) / h0;</span>
+<span class="nc" id="L1017">                Matrix scaleDoc = Matrix.translate(ax, ay).multiply(Matrix.scale(fx, fy)).multiply(Matrix.translate(-ax, -ay));</span>
+<span class="nc" id="L1018">                GroupNode p = model.parentOf(sel);</span>
+<span class="nc bnc" id="L1019" title="All 2 branches missed.">                Matrix parentToDoc = p == null ? Matrix.IDENTITY : model.toDocument(p);</span>
+<span class="nc" id="L1020">                Matrix inv = parentToDoc.invert();</span>
+<span class="nc bnc" id="L1021" title="All 2 branches missed.">                if (inv != null) {</span>
+<span class="nc" id="L1022">                    sel.setTransform(inv.multiply(scaleDoc).multiply(parentToDoc).multiply(resizeStart));</span>
+<span class="nc" id="L1023">                    model.changed();</span>
+                }
+<span class="nc" id="L1025">                return;</span>
+            }
+<span class="pc bpc" id="L1027" title="1 of 2 branches missed.">            if (moving) {</span>
+<span class="fc" id="L1028">                model.translateSelection(x - lx, y - ly);</span>
+            }
+<span class="fc" id="L1030">        }</span>
+
+        private void pressPen(double x, double y) {
+<span class="nc" id="L1033">            double slop = Display.getInstance().convertToPixels(2) / view.getZoom();</span>
+<span class="nc" id="L1034">            livePen();</span>
+<span class="nc bnc" id="L1035" title="All 4 branches missed.">            if (penShape != null &amp;&amp; penPoints.size() &gt; 1) {</span>
+<span class="nc" id="L1036">                double[] first = penPoints.get(0);</span>
+<span class="nc bnc" id="L1037" title="All 4 branches missed.">                if (Math.abs(first[0] - x) &lt;= slop &amp;&amp; Math.abs(first[1] - y) &lt;= slop) {</span>
+<span class="nc" id="L1038">                    model.checkpoint();</span>
+<span class="nc" id="L1039">                    penShape.setPath(penPath(true));</span>
+<span class="nc" id="L1040">                    penShape.fill(new SolidPaint(fillColor));</span>
+<span class="nc" id="L1041">                    model.changed();</span>
+<span class="nc" id="L1042">                    penShape = null;</span>
+<span class="nc" id="L1043">                    penPoints.clear();</span>
+<span class="nc" id="L1044">                    return;</span>
+                }
+            }
+<span class="nc bnc" id="L1047" title="All 2 branches missed.">            if (penShape == null) {</span>
+<span class="nc" id="L1048">                penShape = new ShapeNode(new GeneralPath());</span>
+<span class="nc" id="L1049">                penShape.stroke(new StrokeStyle(new SolidPaint(strokeColor), strokeWidth));</span>
+<span class="nc" id="L1050">                penShape.setName(&quot;Path&quot;);</span>
+<span class="nc" id="L1051">                model.add(penShape);</span>
+            } else {
+<span class="nc" id="L1053">                model.checkpoint();</span>
+            }
+<span class="nc" id="L1055">            penPoints.add(new double[]{x, y, x, y, x, y});</span>
+<span class="nc" id="L1056">            penShape.setPath(penPath(false));</span>
+<span class="nc" id="L1057">            model.changed();</span>
+<span class="nc" id="L1058">        }</span>
+
+        private void pressPaint(double x, double y) {
+<span class="fc" id="L1061">            ArtNode sel = model.getSelected();</span>
+<span class="fc" id="L1062">            model.beginGroup();</span>
+<span class="fc" id="L1063">            model.checkpoint();</span>
+<span class="pc bpc" id="L1064" title="1 of 2 branches missed.">            if (sel instanceof RasterNode) {</span>
+<span class="nc" id="L1065">                canvas = (RasterNode) sel;</span>
+<span class="nc" id="L1066">                canvas.setImage(canvas.getImage().copy());</span>
+<span class="pc bpc" id="L1067" title="1 of 2 branches missed.">            } else if (tool == TOOL_BRUSH) {</span>
+<span class="fc" id="L1068">                ArtDocument d = model.getDocument();</span>
+<span class="fc" id="L1069">                canvas = new RasterNode(new Raster(0, 0, (int) Math.ceil(d.getWidth()), (int) Math.ceil(d.getHeight())));</span>
+<span class="fc" id="L1070">                canvas.setName(&quot;Paint&quot;);</span>
+<span class="fc" id="L1071">                model.add(canvas);</span>
+<span class="fc" id="L1072">            } else {</span>
+<span class="nc" id="L1073">                model.endGroup();</span>
+<span class="nc" id="L1074">                canvas = null;</span>
+<span class="nc" id="L1075">                return;</span>
+            }
+<span class="fc" id="L1077">            dab(x, y);</span>
+<span class="fc" id="L1078">            model.changed();</span>
+<span class="fc" id="L1079">        }</span>
+
+        private void paintTo(double x, double y) {
+<span class="pc bpc" id="L1082" title="1 of 2 branches missed.">            if (canvas == null) {</span>
+<span class="nc" id="L1083">                return;</span>
+            }
+<span class="fc" id="L1085">            double dx = x - lx;</span>
+<span class="fc" id="L1086">            double dy = y - ly;</span>
+<span class="fc" id="L1087">            double dist = Math.sqrt(dx * dx + dy * dy);</span>
+<span class="fc" id="L1088">            double step = Math.max(0.5, brushSize / 4);</span>
+<span class="fc" id="L1089">            int n = Math.max(1, (int) Math.ceil(dist / step));</span>
+<span class="fc bfc" id="L1090" title="All 2 branches covered.">            for (int i = 1; i &lt;= n; i++) {</span>
+<span class="fc" id="L1091">                dab(lx + dx * i / n, ly + dy * i / n);</span>
+            }
+<span class="fc" id="L1093">            model.changed();</span>
+<span class="fc" id="L1094">        }</span>
+
+        /// One round, soft-edged dab of the brush, in the canvas's pixels.
+        private void dab(double x, double y) {
+<span class="fc" id="L1098">            Matrix inv = model.toDocument(canvas).invert();</span>
+<span class="pc bpc" id="L1099" title="1 of 2 branches missed.">            if (inv == null) {</span>
+<span class="nc" id="L1100">                return;</span>
+            }
+<span class="fc" id="L1102">            Raster r = canvas.getImage();</span>
+<span class="fc" id="L1103">            double cx = inv.mapX(x, y) - r.getX();</span>
+<span class="fc" id="L1104">            double cy = inv.mapY(x, y) - r.getY();</span>
+<span class="fc" id="L1105">            double rad = brushSize / 2 * inv.meanScale();</span>
+<span class="fc" id="L1106">            int[] px = r.getPixels();</span>
+<span class="fc" id="L1107">            int w = r.getWidth();</span>
+<span class="fc" id="L1108">            int h = r.getHeight();</span>
+<span class="fc" id="L1109">            int x0 = Math.max(0, (int) Math.floor(cx - rad));</span>
+<span class="fc" id="L1110">            int x1 = Math.min(w - 1, (int) Math.ceil(cx + rad));</span>
+<span class="fc" id="L1111">            int y0 = Math.max(0, (int) Math.floor(cy - rad));</span>
+<span class="fc" id="L1112">            int y1 = Math.min(h - 1, (int) Math.ceil(cy + rad));</span>
+<span class="fc" id="L1113">            double[] scratch = new double[Compositor.SCRATCH];</span>
+<span class="fc bfc" id="L1114" title="All 2 branches covered.">            for (int yy = y0; yy &lt;= y1; yy++) {</span>
+<span class="fc bfc" id="L1115" title="All 2 branches covered.">                for (int xx = x0; xx &lt;= x1; xx++) {</span>
+<span class="fc" id="L1116">                    double ddx = xx + 0.5 - cx;</span>
+<span class="fc" id="L1117">                    double ddy = yy + 0.5 - cy;</span>
+<span class="fc" id="L1118">                    double d = Math.sqrt(ddx * ddx + ddy * ddy);</span>
+<span class="fc bfc" id="L1119" title="All 2 branches covered.">                    if (d &gt; rad) {</span>
+<span class="fc" id="L1120">                        continue;</span>
+                    }
+                    // Full strength inside 70% of the radius, fading to nothing at the edge.
+<span class="fc bfc" id="L1123" title="All 2 branches covered.">                    double a = d &lt; rad * 0.7 ? 1 : (rad - d) / (rad * 0.3);</span>
+<span class="fc" id="L1124">                    int i = yy * w + xx;</span>
+<span class="pc bpc" id="L1125" title="1 of 2 branches missed.">                    if (tool == TOOL_ERASER) {</span>
+<span class="nc" id="L1126">                        int al = (int) Math.round((px[i] &gt;&gt;&gt; 24) * (1 - a));</span>
+<span class="nc" id="L1127">                        px[i] = (al &lt;&lt; 24) | (px[i] &amp; 0xffffff);</span>
+<span class="nc" id="L1128">                    } else {</span>
+<span class="fc" id="L1129">                        px[i] = Compositor.blendPixel(fillColor, px[i], BlendMode.NORMAL, (float) a, scratch, i);</span>
+                    }
+                }
+            }
+<span class="fc" id="L1133">        }</span>
+
+        private void pick(double x, double y) {
+<span class="nc" id="L1136">            Raster r = new ArtRenderer().render(model.getDocument(), Matrix.translate(-x, -y), new int[]{0, 0, 1, 1});</span>
+<span class="nc" id="L1137">            int c = r.getPixels()[0];</span>
+<span class="nc bnc" id="L1138" title="All 2 branches missed.">            if ((c &gt;&gt;&gt; 24) != 0) {</span>
+<span class="nc" id="L1139">                fillColor = 0xff000000 | (c &amp; 0xffffff);</span>
+            }
+<span class="nc" id="L1141">        }</span>
+
+        private void fill(ArtView v, double x, double y) {
+<span class="fc" id="L1144">            ArtNode hit = v.nodeAt(x, y);</span>
+<span class="pc bpc" id="L1145" title="1 of 2 branches missed.">            if (hit instanceof ShapeNode) {</span>
+<span class="fc" id="L1146">                model.setFill((ShapeNode) hit, new SolidPaint(fillColor));</span>
+<span class="fc" id="L1147">                return;</span>
+            }
+<span class="nc bnc" id="L1149" title="All 2 branches missed.">            if (hit instanceof RasterNode) {</span>
+<span class="nc" id="L1150">                RasterNode rn = (RasterNode) hit;</span>
+<span class="nc" id="L1151">                Matrix inv = model.toDocument(rn).invert();</span>
+<span class="nc bnc" id="L1152" title="All 2 branches missed.">                if (inv == null) {</span>
+<span class="nc" id="L1153">                    return;</span>
+                }
+<span class="nc" id="L1155">                model.checkpoint();</span>
+<span class="nc" id="L1156">                rn.setImage(rn.getImage().copy());</span>
+<span class="nc" id="L1157">                Raster r = rn.getImage();</span>
+<span class="nc" id="L1158">                floodFill(r, (int) Math.floor(inv.mapX(x, y)) - r.getX(), (int) Math.floor(inv.mapY(x, y)) - r.getY(),</span>
+<span class="nc" id="L1159">                        fillColor);</span>
+<span class="nc" id="L1160">                model.changed();</span>
+            }
+<span class="nc" id="L1162">        }</span>
+    }
+
+    /// Fills the 4-connected region of pixels within 32 of the seed's color on every channel.
+    static void floodFill(Raster r, int sx, int sy, int color) {
+<span class="fc" id="L1167">        int w = r.getWidth();</span>
+<span class="fc" id="L1168">        int h = r.getHeight();</span>
+<span class="pc bpc" id="L1169" title="4 of 8 branches missed.">        if (sx &lt; 0 || sy &lt; 0 || sx &gt;= w || sy &gt;= h) {</span>
+<span class="nc" id="L1170">            return;</span>
+        }
+<span class="fc" id="L1172">        int[] px = r.getPixels();</span>
+<span class="fc" id="L1173">        int seed = px[sy * w + sx];</span>
+<span class="pc bpc" id="L1174" title="1 of 2 branches missed.">        if (seed == color) {</span>
+<span class="nc" id="L1175">            return;</span>
+        }
+<span class="fc" id="L1177">        boolean[] seen = new boolean[w * h];</span>
+<span class="fc" id="L1178">        int[] stack = new int[Math.min(w * h, 1 &lt;&lt; 20)];</span>
+<span class="fc" id="L1179">        int top = 0;</span>
+<span class="fc" id="L1180">        stack[top++] = sy * w + sx;</span>
+<span class="fc" id="L1181">        seen[sy * w + sx] = true;</span>
+<span class="fc bfc" id="L1182" title="All 2 branches covered.">        while (top &gt; 0) {</span>
+<span class="fc" id="L1183">            int i = stack[--top];</span>
+<span class="fc" id="L1184">            px[i] = color;</span>
+<span class="fc" id="L1185">            int x = i % w;</span>
+<span class="fc" id="L1186">            int y = i / w;</span>
+<span class="pc bpc" id="L1187" title="3 of 8 branches missed.">            int[] next = {x &gt; 0 ? i - 1 : -1, x &lt; w - 1 ? i + 1 : -1, y &gt; 0 ? i - w : -1, y &lt; h - 1 ? i + w : -1};</span>
+<span class="fc bfc" id="L1188" title="All 2 branches covered.">            for (int k = 0; k &lt; 4; k++) {</span>
+<span class="fc" id="L1189">                int j = next[k];</span>
+<span class="fc bfc" id="L1190" title="All 6 branches covered.">                if (j &gt;= 0 &amp;&amp; !seen[j] &amp;&amp; close(px[j], seed)) {</span>
+<span class="fc" id="L1191">                    seen[j] = true;</span>
+<span class="pc bpc" id="L1192" title="1 of 2 branches missed.">                    if (top == stack.length) {</span>
+<span class="nc" id="L1193">                        int[] grown = new int[Math.min(w * h, stack.length * 2)];</span>
+<span class="nc" id="L1194">                        System.arraycopy(stack, 0, grown, 0, top);</span>
+<span class="nc" id="L1195">                        stack = grown;</span>
+                    }
+<span class="fc" id="L1197">                    stack[top++] = j;</span>
+                }
+            }
+<span class="fc" id="L1200">        }</span>
+<span class="fc" id="L1201">    }</span>
+
+    private static boolean close(int a, int b) {
+<span class="fc bfc" id="L1204" title="All 2 branches covered.">        for (int s = 0; s &lt; 32; s += 8) {</span>
+<span class="fc bfc" id="L1205" title="All 2 branches covered.">            if (Math.abs(((a &gt;&gt;&gt; s) &amp; 0xff) - ((b &gt;&gt;&gt; s) &amp; 0xff)) &gt; 32) {</span>
+<span class="fc" id="L1206">                return false;</span>
+            }
+        }
+<span class="fc" id="L1209">        return true;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PptxTiming.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">PptxTiming.java</span></div><h1>PptxTiming.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.impl.xml.XmlOut;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/// The `p:timing` of a slide for the PPTX writer: a main sequence with one click group per
+/// on-click build, after-previous builds as timed sub-groups and with-previous builds beside
+/// the build before them. Entrance and exit builds are written; emphasis has no counterpart
+/// in the model's effects and is left out.
+final class PptxTiming {
+    private final XmlOut x;
+<span class="fc" id="L37">    private int nextId = 3;</span>
+
+<span class="fc" id="L39">    private PptxTiming(XmlOut x) {</span>
+<span class="fc" id="L40">        this.x = x;</span>
+<span class="fc" id="L41">    }</span>
+
+    static void write(XmlOut x, List&lt;Build&gt; builds, Map&lt;String, Integer&gt; ids,
+            Map&lt;String, Boolean&gt; text) throws IOException {
+<span class="pc bpc" id="L45" title="1 of 2 branches missed.">        if (builds == null) {</span>
+<span class="nc" id="L46">            return;</span>
+        }
+<span class="fc" id="L48">        List&lt;Build&gt; usable = new ArrayList&lt;Build&gt;();</span>
+<span class="fc bfc" id="L49" title="All 2 branches covered.">        for (Build b : builds) {</span>
+<span class="pc bpc" id="L50" title="3 of 4 branches missed.">            boolean kind = Build.ENTRANCE.equals(b.kind) || Build.EXIT.equals(b.kind);</span>
+<span class="pc bpc" id="L51" title="3 of 6 branches missed.">            if (kind &amp;&amp; b.elementId != null &amp;&amp; ids.containsKey(b.elementId)) {</span>
+<span class="fc" id="L52">                usable.add(b);</span>
+            }
+<span class="fc" id="L54">        }</span>
+<span class="fc bfc" id="L55" title="All 2 branches covered.">        if (usable.isEmpty()) {</span>
+<span class="fc" id="L56">            return;</span>
+        }
+<span class="fc" id="L58">        new PptxTiming(x).sequence(usable, ids);</span>
+<span class="fc" id="L59">        List&lt;String&gt; listed = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L60" title="All 2 branches covered.">        for (Build b : usable) {</span>
+<span class="pc bpc" id="L61" title="3 of 4 branches missed.">            if (text.containsKey(b.elementId) &amp;&amp; !listed.contains(b.elementId)) {</span>
+<span class="nc" id="L62">                listed.add(b.elementId);</span>
+            }
+<span class="fc" id="L64">        }</span>
+        // p:bldLst must hold at least one entry, so a slide whose builds are all on shapes
+        // without text (which PowerPoint lists nowhere) leaves it out
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">        if (!listed.isEmpty()) {</span>
+<span class="nc" id="L68">            x.raw(&quot;&lt;p:bldLst&gt;&quot;);</span>
+<span class="nc bnc" id="L69" title="All 2 branches missed.">            for (String id : listed) {</span>
+<span class="nc" id="L70">                x.raw(&quot;&lt;p:bldP&quot;).attr(&quot;spid&quot;, ids.get(id).toString())</span>
+<span class="nc" id="L71">                        .attr(&quot;grpId&quot;, &quot;0&quot;).attr(&quot;animBg&quot;, &quot;1&quot;).raw(&quot;/&gt;&quot;);</span>
+<span class="nc" id="L72">            }</span>
+<span class="nc" id="L73">            x.raw(&quot;&lt;/p:bldLst&gt;&quot;);</span>
+        }
+<span class="fc" id="L75">        x.raw(&quot;&lt;/p:timing&gt;&quot;);</span>
+<span class="fc" id="L76">    }</span>
+
+    private void sequence(List&lt;Build&gt; builds, Map&lt;String, Integer&gt; ids) throws IOException {
+<span class="fc" id="L79">        x.raw(&quot;&lt;p:timing&gt;&lt;p:tnLst&gt;&lt;p:par&gt;&lt;p:cTn id=\&quot;1\&quot; dur=\&quot;indefinite\&quot; restart=\&quot;never\&quot;&quot;</span>
+                + &quot; nodeType=\&quot;tmRoot\&quot;&gt;&lt;p:childTnLst&gt;&lt;p:seq concurrent=\&quot;1\&quot; nextAc=\&quot;seek\&quot;&gt;&quot;
+                + &quot;&lt;p:cTn id=\&quot;2\&quot; dur=\&quot;indefinite\&quot; nodeType=\&quot;mainSeq\&quot;&gt;&lt;p:childTnLst&gt;&quot;);
+<span class="fc" id="L82">        boolean clickOpen = false;</span>
+<span class="fc" id="L83">        boolean groupOpen = false;</span>
+<span class="fc" id="L84">        long groupStart = 0;</span>
+<span class="fc" id="L85">        long groupLength = 0;</span>
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        for (Build b : builds) {</span>
+<span class="pc bpc" id="L87" title="1 of 2 branches missed.">            String trigger = b.trigger == null ? Build.ON_CLICK : b.trigger;</span>
+<span class="pc bpc" id="L88" title="1 of 4 branches missed.">            boolean click = Build.ON_CLICK.equals(trigger) || !clickOpen;</span>
+<span class="fc" id="L89">            boolean after = Build.AFTER_PREVIOUS.equals(trigger);</span>
+            String node;
+<span class="fc bfc" id="L91" title="All 2 branches covered.">            if (click) {</span>
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">                if (groupOpen) {</span>
+<span class="nc" id="L93">                    x.raw(&quot;&lt;/p:childTnLst&gt;&lt;/p:cTn&gt;&lt;/p:par&gt;&quot;);</span>
+                }
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">                if (clickOpen) {</span>
+<span class="nc" id="L96">                    x.raw(&quot;&lt;/p:childTnLst&gt;&lt;/p:cTn&gt;&lt;/p:par&gt;&quot;);</span>
+                }
+<span class="fc" id="L98">                x.raw(&quot;&lt;p:par&gt;&lt;p:cTn&quot;).attr(&quot;id&quot;, nextId++).attr(&quot;fill&quot;, &quot;hold&quot;)</span>
+<span class="fc" id="L99">                        .raw(&quot;&gt;&lt;p:stCondLst&gt;&lt;p:cond delay=\&quot;indefinite\&quot;/&gt;&quot;);</span>
+<span class="pc bpc" id="L100" title="1 of 2 branches missed.">                if (!Build.ON_CLICK.equals(trigger)) {</span>
+<span class="nc" id="L101">                    x.raw(&quot;&lt;p:cond evt=\&quot;onBegin\&quot; delay=\&quot;0\&quot;&gt;&lt;p:tn val=\&quot;2\&quot;/&gt;&lt;/p:cond&gt;&quot;);</span>
+                }
+<span class="fc" id="L103">                x.raw(&quot;&lt;/p:stCondLst&gt;&lt;p:childTnLst&gt;&quot;);</span>
+<span class="fc" id="L104">                clickOpen = true;</span>
+<span class="fc" id="L105">                groupOpen = false;</span>
+<span class="fc" id="L106">                groupStart = 0;</span>
+<span class="fc" id="L107">                groupLength = 0;</span>
+<span class="pc bpc" id="L108" title="3 of 4 branches missed.">                node = Build.ON_CLICK.equals(trigger) ? &quot;clickEffect&quot;</span>
+                        : after ? &quot;afterEffect&quot; : &quot;withEffect&quot;;
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">            } else if (after) {</span>
+<span class="fc" id="L111">                groupStart += groupLength;</span>
+<span class="fc" id="L112">                groupLength = 0;</span>
+<span class="pc bpc" id="L113" title="1 of 2 branches missed.">                if (groupOpen) {</span>
+<span class="fc" id="L114">                    x.raw(&quot;&lt;/p:childTnLst&gt;&lt;/p:cTn&gt;&lt;/p:par&gt;&quot;);</span>
+<span class="fc" id="L115">                    groupOpen = false;</span>
+                }
+<span class="fc" id="L117">                node = &quot;afterEffect&quot;;</span>
+            } else {
+<span class="nc" id="L119">                node = &quot;withEffect&quot;;</span>
+            }
+<span class="pc bpc" id="L121" title="1 of 2 branches missed.">            if (!groupOpen) {</span>
+<span class="fc" id="L122">                x.raw(&quot;&lt;p:par&gt;&lt;p:cTn&quot;).attr(&quot;id&quot;, nextId++).attr(&quot;fill&quot;, &quot;hold&quot;)</span>
+<span class="fc" id="L123">                        .raw(&quot;&gt;&lt;p:stCondLst&gt;&lt;p:cond&quot;).attr(&quot;delay&quot;, String.valueOf(groupStart))</span>
+<span class="fc" id="L124">                        .raw(&quot;/&gt;&lt;/p:stCondLst&gt;&lt;p:childTnLst&gt;&quot;);</span>
+<span class="fc" id="L125">                groupOpen = true;</span>
+            }
+<span class="fc" id="L127">            int delay = Math.max(0, b.delay);</span>
+<span class="fc" id="L128">            int dur = Math.max(1, b.duration);</span>
+<span class="fc" id="L129">            groupLength = Math.max(groupLength, delay + (long) dur);</span>
+<span class="fc" id="L130">            effect(b, ids.get(b.elementId).toString(), node, delay, dur);</span>
+<span class="fc" id="L131">        }</span>
+<span class="pc bpc" id="L132" title="1 of 2 branches missed.">        if (groupOpen) {</span>
+<span class="fc" id="L133">            x.raw(&quot;&lt;/p:childTnLst&gt;&lt;/p:cTn&gt;&lt;/p:par&gt;&quot;);</span>
+        }
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">        if (clickOpen) {</span>
+<span class="fc" id="L136">            x.raw(&quot;&lt;/p:childTnLst&gt;&lt;/p:cTn&gt;&lt;/p:par&gt;&quot;);</span>
+        }
+<span class="fc" id="L138">        x.raw(&quot;&lt;/p:childTnLst&gt;&lt;/p:cTn&gt;&lt;p:prevCondLst&gt;&lt;p:cond evt=\&quot;onPrev\&quot; delay=\&quot;0\&quot;&gt;&quot;</span>
+                + &quot;&lt;p:tgtEl&gt;&lt;p:sldTgt/&gt;&lt;/p:tgtEl&gt;&lt;/p:cond&gt;&lt;/p:prevCondLst&gt;&lt;p:nextCondLst&gt;&quot;
+                + &quot;&lt;p:cond evt=\&quot;onNext\&quot; delay=\&quot;0\&quot;&gt;&lt;p:tgtEl&gt;&lt;p:sldTgt/&gt;&lt;/p:tgtEl&gt;&lt;/p:cond&gt;&quot;
+                + &quot;&lt;/p:nextCondLst&gt;&lt;/p:seq&gt;&lt;/p:childTnLst&gt;&lt;/p:cTn&gt;&lt;/p:par&gt;&lt;/p:tnLst&gt;&quot;);
+<span class="fc" id="L142">    }</span>
+
+    private static int preset(String effect) {
+<span class="fc bfc" id="L145" title="All 2 branches covered.">        if (Build.FADE.equals(effect)) {</span>
+<span class="fc" id="L146">            return 10;</span>
+        }
+<span class="pc bpc" id="L148" title="1 of 2 branches missed.">        if (Build.FLY.equals(effect)) {</span>
+<span class="nc" id="L149">            return 2;</span>
+        }
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">        if (Build.ZOOM.equals(effect)) {</span>
+<span class="nc" id="L152">            return 53;</span>
+        }
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">        return Build.WIPE.equals(effect) ? 22 : 1;</span>
+    }
+
+    private static int subtype(Build b) {
+<span class="pc bpc" id="L158" title="1 of 4 branches missed.">        if (!Build.FLY.equals(b.effect) &amp;&amp; !Build.WIPE.equals(b.effect)) {</span>
+<span class="fc" id="L159">            return 0;</span>
+        }
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">        if (Transition.FROM_LEFT.equals(b.direction)) {</span>
+<span class="nc" id="L162">            return 8;</span>
+        }
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">        if (Transition.FROM_RIGHT.equals(b.direction)) {</span>
+<span class="nc" id="L165">            return 2;</span>
+        }
+<span class="pc bpc" id="L167" title="1 of 2 branches missed.">        return Transition.FROM_TOP.equals(b.direction) ? 1 : 4;</span>
+    }
+
+    private void target(String spid) throws IOException {
+<span class="fc" id="L171">        x.raw(&quot;&lt;p:tgtEl&gt;&lt;p:spTgt&quot;).attr(&quot;spid&quot;, spid).raw(&quot;/&gt;&lt;/p:tgtEl&gt;&quot;);</span>
+<span class="fc" id="L172">    }</span>
+
+    private void effect(Build b, String spid, String node, int delay, int dur) throws IOException {
+<span class="fc" id="L175">        boolean exit = Build.EXIT.equals(b.kind);</span>
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">        x.raw(&quot;&lt;p:par&gt;&lt;p:cTn&quot;).attr(&quot;id&quot;, nextId++).attr(&quot;presetID&quot;, preset(b.effect))</span>
+<span class="fc" id="L177">                .attr(&quot;presetClass&quot;, exit ? &quot;exit&quot; : &quot;entr&quot;).attr(&quot;presetSubtype&quot;, subtype(b))</span>
+<span class="fc" id="L178">                .attr(&quot;fill&quot;, &quot;hold&quot;).attr(&quot;grpId&quot;, &quot;0&quot;).attr(&quot;nodeType&quot;, node)</span>
+<span class="fc" id="L179">                .raw(&quot;&gt;&lt;p:stCondLst&gt;&lt;p:cond&quot;).attr(&quot;delay&quot;, delay).raw(&quot;/&gt;&lt;/p:stCondLst&gt;&quot;</span>
+                        + &quot;&lt;p:childTnLst&gt;&quot;);
+<span class="pc bpc" id="L181" title="1 of 2 branches missed.">        if (!exit) {</span>
+<span class="fc" id="L182">            visibility(spid, &quot;visible&quot;, 0);</span>
+        }
+<span class="pc bpc" id="L184" title="1 of 4 branches missed.">        if (Build.FADE.equals(b.effect) || Build.ZOOM.equals(b.effect)) {</span>
+<span class="fc" id="L185">            animEffect(spid, exit, &quot;fade&quot;, dur);</span>
+<span class="pc bpc" id="L186" title="1 of 2 branches missed.">        } else if (Build.WIPE.equals(b.effect)) {</span>
+<span class="fc" id="L187">            animEffect(spid, exit, &quot;wipe(&quot; + wipe(subtype(b)) + &quot;)&quot;, dur);</span>
+<span class="nc bnc" id="L188" title="All 2 branches missed.">        } else if (Build.FLY.equals(b.effect)) {</span>
+<span class="nc" id="L189">            fly(spid, exit, subtype(b), dur);</span>
+        }
+<span class="pc bpc" id="L191" title="1 of 2 branches missed.">        if (exit) {</span>
+<span class="nc bnc" id="L192" title="All 2 branches missed.">            visibility(spid, &quot;hidden&quot;, Build.APPEAR.equals(b.effect) ? 0 : dur - 1);</span>
+        }
+<span class="fc" id="L194">        x.raw(&quot;&lt;/p:childTnLst&gt;&lt;/p:cTn&gt;&lt;/p:par&gt;&quot;);</span>
+<span class="fc" id="L195">    }</span>
+
+    private static String wipe(int subtype) {
+<span class="pc bpc" id="L198" title="1 of 2 branches missed.">        if (subtype == 8) {</span>
+<span class="nc" id="L199">            return &quot;left&quot;;</span>
+        }
+<span class="pc bpc" id="L201" title="1 of 2 branches missed.">        if (subtype == 2) {</span>
+<span class="nc" id="L202">            return &quot;right&quot;;</span>
+        }
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">        return subtype == 1 ? &quot;up&quot; : &quot;down&quot;;</span>
+    }
+
+    private void visibility(String spid, String value, int at) throws IOException {
+<span class="fc" id="L208">        x.raw(&quot;&lt;p:set&gt;&lt;p:cBhvr&gt;&lt;p:cTn&quot;).attr(&quot;id&quot;, nextId++).attr(&quot;dur&quot;, &quot;1&quot;)</span>
+<span class="fc" id="L209">                .attr(&quot;fill&quot;, &quot;hold&quot;).raw(&quot;&gt;&lt;p:stCondLst&gt;&lt;p:cond&quot;)</span>
+<span class="fc" id="L210">                .attr(&quot;delay&quot;, Math.max(0, at)).raw(&quot;/&gt;&lt;/p:stCondLst&gt;&lt;/p:cTn&gt;&quot;);</span>
+<span class="fc" id="L211">        target(spid);</span>
+<span class="fc" id="L212">        x.raw(&quot;&lt;p:attrNameLst&gt;&lt;p:attrName&gt;style.visibility&lt;/p:attrName&gt;&lt;/p:attrNameLst&gt;&quot;</span>
+<span class="fc" id="L213">                + &quot;&lt;/p:cBhvr&gt;&lt;p:to&gt;&lt;p:strVal&quot;).attr(&quot;val&quot;, value).raw(&quot;/&gt;&lt;/p:to&gt;&lt;/p:set&gt;&quot;);</span>
+<span class="fc" id="L214">    }</span>
+
+    private void animEffect(String spid, boolean exit, String filter, int dur)
+            throws IOException {
+<span class="pc bpc" id="L218" title="1 of 2 branches missed.">        x.raw(&quot;&lt;p:animEffect&quot;).attr(&quot;transition&quot;, exit ? &quot;out&quot; : &quot;in&quot;).attr(&quot;filter&quot;, filter)</span>
+<span class="fc" id="L219">                .raw(&quot;&gt;&lt;p:cBhvr&gt;&lt;p:cTn&quot;).attr(&quot;id&quot;, nextId++).attr(&quot;dur&quot;, dur).raw(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L220">        target(spid);</span>
+<span class="fc" id="L221">        x.raw(&quot;&lt;/p:cBhvr&gt;&lt;/p:animEffect&gt;&quot;);</span>
+<span class="fc" id="L222">    }</span>
+
+    private void fly(String spid, boolean exit, int subtype, int dur) throws IOException {
+<span class="nc bnc" id="L225" title="All 4 branches missed.">        boolean horizontal = subtype == 8 || subtype == 2;</span>
+<span class="nc bnc" id="L226" title="All 2 branches missed.">        String attr = horizontal ? &quot;ppt_x&quot; : &quot;ppt_y&quot;;</span>
+        String off;
+<span class="nc bnc" id="L228" title="All 2 branches missed.">        if (subtype == 8) {</span>
+<span class="nc" id="L229">            off = &quot;0-#ppt_w/2&quot;;</span>
+<span class="nc bnc" id="L230" title="All 2 branches missed.">        } else if (subtype == 2) {</span>
+<span class="nc" id="L231">            off = &quot;1+#ppt_w/2&quot;;</span>
+<span class="nc bnc" id="L232" title="All 2 branches missed.">        } else if (subtype == 1) {</span>
+<span class="nc" id="L233">            off = &quot;0-#ppt_h/2&quot;;</span>
+        } else {
+<span class="nc" id="L235">            off = &quot;1+#ppt_h/2&quot;;</span>
+        }
+<span class="nc" id="L237">        String home = &quot;#&quot; + attr;</span>
+<span class="nc" id="L238">        x.raw(&quot;&lt;p:anim calcmode=\&quot;lin\&quot; valueType=\&quot;num\&quot;&gt;&lt;p:cBhvr additive=\&quot;base\&quot;&gt;&lt;p:cTn&quot;)</span>
+<span class="nc" id="L239">                .attr(&quot;id&quot;, nextId++).attr(&quot;dur&quot;, dur).attr(&quot;fill&quot;, &quot;hold&quot;).raw(&quot;/&gt;&quot;);</span>
+<span class="nc" id="L240">        target(spid);</span>
+<span class="nc bnc" id="L241" title="All 2 branches missed.">        x.raw(&quot;&lt;p:attrNameLst&gt;&lt;p:attrName&gt;&quot;).raw(attr).raw(&quot;&lt;/p:attrName&gt;&lt;/p:attrNameLst&gt;&quot;</span>
+                + &quot;&lt;/p:cBhvr&gt;&lt;p:tavLst&gt;&lt;p:tav tm=\&quot;0\&quot;&gt;&lt;p:val&gt;&lt;p:strVal&quot;)
+<span class="nc" id="L243">                .attr(&quot;val&quot;, exit ? home : off)</span>
+<span class="nc bnc" id="L244" title="All 2 branches missed.">                .raw(&quot;/&gt;&lt;/p:val&gt;&lt;/p:tav&gt;&lt;p:tav tm=\&quot;100000\&quot;&gt;&lt;p:val&gt;&lt;p:strVal&quot;)</span>
+<span class="nc" id="L245">                .attr(&quot;val&quot;, exit ? off : home).raw(&quot;/&gt;&lt;/p:val&gt;&lt;/p:tav&gt;&lt;/p:tavLst&gt;&lt;/p:anim&gt;&quot;);</span>
+<span class="nc" id="L246">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TubeGeometry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">TubeGeometry.java</span></div><h1>TubeGeometry.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// A tube swept along a curve, as three.js `TubeGeometry`.
+///
+/// ```java
+/// import com.codename1.gpu.scene.*;
+/// import java.util.Arrays;
+///
+/// Curve path = new CatmullRomCurve3(Arrays.asList(new Vector3(-2, 0, 0), new Vector3(0, 1, 1),
+///         new Vector3(2, 0, 0)));
+/// MeshNode tube = new MeshNode(new TubeGeometry(path, 64, 0.2f, 8, false), new MeshStandardMaterial(0x44aa88));
+/// ```
+public class TubeGeometry extends BufferGeometry {
+    /// Creates a tube with 64 segments, radius 1 and 8 sides.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the curve
+    public TubeGeometry(Curve path) {
+<span class="nc" id="L42">        this(path, 64, 1f, 8, false);</span>
+<span class="nc" id="L43">    }</span>
+
+    /// Creates a tube.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the curve
+    ///
+    /// - `tubularSegments`: steps along the curve
+    ///
+    /// - `radius`: the radius
+    ///
+    /// - `radialSegments`: sides around
+    ///
+    /// - `closed`: whether the ends meet
+<span class="fc" id="L58">    public TubeGeometry(Curve path, int tubularSegments, float radius, int radialSegments, boolean closed) {</span>
+<span class="fc" id="L59">        int ts = Math.max(1, tubularSegments);</span>
+<span class="fc" id="L60">        int rs = Math.max(3, radialSegments);</span>
+<span class="fc" id="L61">        Curve.FrenetFrames f = path.computeFrenetFrames(ts, closed);</span>
+<span class="fc" id="L62">        int cols = rs + 1;</span>
+<span class="fc" id="L63">        float[] pos = new float[(ts + 1) * cols * 3];</span>
+<span class="fc" id="L64">        float[] nrm = new float[pos.length];</span>
+<span class="fc" id="L65">        float[] uv = new float[(ts + 1) * cols * 2];</span>
+<span class="fc" id="L66">        Vector3 p = new Vector3();</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">        for (int i = 0; i &lt;= ts; i++) {</span>
+<span class="pc bpc" id="L68" title="3 of 4 branches missed.">            path.getPointAt(closed &amp;&amp; i == ts ? 0f : (float) i / ts, p);</span>
+<span class="pc bpc" id="L69" title="3 of 4 branches missed.">            Vector3 n = f.normals[closed &amp;&amp; i == ts ? 0 : i];</span>
+<span class="pc bpc" id="L70" title="3 of 4 branches missed.">            Vector3 b = f.binormals[closed &amp;&amp; i == ts ? 0 : i];</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">            for (int j = 0; j &lt;= rs; j++) {</span>
+<span class="fc" id="L72">                double v = (double) j / rs * Math.PI * 2;</span>
+<span class="fc" id="L73">                float sin = (float) Math.sin(v);</span>
+<span class="fc" id="L74">                float cos = (float) -Math.cos(v);</span>
+<span class="fc" id="L75">                float nx = cos * n.x + sin * b.x;</span>
+<span class="fc" id="L76">                float ny = cos * n.y + sin * b.y;</span>
+<span class="fc" id="L77">                float nz = cos * n.z + sin * b.z;</span>
+<span class="fc" id="L78">                int k = (i * cols + j) * 3;</span>
+<span class="fc" id="L79">                nrm[k] = nx;</span>
+<span class="fc" id="L80">                nrm[k + 1] = ny;</span>
+<span class="fc" id="L81">                nrm[k + 2] = nz;</span>
+<span class="fc" id="L82">                pos[k] = p.x + radius * nx;</span>
+<span class="fc" id="L83">                pos[k + 1] = p.y + radius * ny;</span>
+<span class="fc" id="L84">                pos[k + 2] = p.z + radius * nz;</span>
+<span class="fc" id="L85">                uv[(i * cols + j) * 2] = (float) i / ts;</span>
+<span class="fc" id="L86">                uv[(i * cols + j) * 2 + 1] = (float) j / rs;</span>
+            }
+        }
+<span class="fc" id="L89">        int[] idx = new int[ts * rs * 6];</span>
+<span class="fc" id="L90">        int q = 0;</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">        for (int i = 1; i &lt;= ts; i++) {</span>
+<span class="fc bfc" id="L92" title="All 2 branches covered.">            for (int j = 1; j &lt;= rs; j++) {</span>
+<span class="fc" id="L93">                int a = cols * (i - 1) + (j - 1);</span>
+<span class="fc" id="L94">                int bb = cols * i + (j - 1);</span>
+<span class="fc" id="L95">                int c = cols * i + j;</span>
+<span class="fc" id="L96">                int d = cols * (i - 1) + j;</span>
+<span class="fc" id="L97">                idx[q++] = a;</span>
+<span class="fc" id="L98">                idx[q++] = bb;</span>
+<span class="fc" id="L99">                idx[q++] = d;</span>
+<span class="fc" id="L100">                idx[q++] = bb;</span>
+<span class="fc" id="L101">                idx[q++] = c;</span>
+<span class="fc" id="L102">                idx[q++] = d;</span>
+            }
+        }
+<span class="fc" id="L105">        setPositions(pos);</span>
+<span class="fc" id="L106">        setNormals(nrm);</span>
+<span class="fc" id="L107">        setUvs(uv);</span>
+<span class="fc" id="L108">        setIndex(idx);</span>
+<span class="fc" id="L109">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

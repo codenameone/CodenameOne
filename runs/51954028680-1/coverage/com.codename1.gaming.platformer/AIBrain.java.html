@@ -1,0 +1,488 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AIBrain.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">AIBrain.java</span></div><h1>AIBrain.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Enemy behaviour as a small state machine of actions and decisions, after Corgi
+/// Engine's AI Brain.
+///
+/// A brain does not move anything itself. Each tick it produces the `Input` bits
+/// its actor would get from a player, so an enemy runs on exactly the same
+/// abilities and collision as the hero, and is as deterministic. The current
+/// `State` runs its `Action`, then its transitions are tried in order and the first
+/// `Decision` that holds switches state.
+///
+/// ```java
+/// import com.codename1.gaming.platformer.*;
+///
+/// Actor enemy = new Actor(&quot;slime&quot;, Fx.of(64), Fx.of(16), Fx.of(12), Fx.of(10));
+/// AIBrain brain = new AIBrain();
+/// AIBrain.State patrol = brain.addState(&quot;patrol&quot;, new AIBrain.Patrol());
+/// AIBrain.State chase = brain.addState(&quot;chase&quot;, new AIBrain.Chase(true));
+/// patrol.addTransition(new AIBrain.TargetWithin(Fx.of(96), true), chase);
+/// chase.addTransition(new AIBrain.Not(new AIBrain.TargetWithin(Fx.of(160), false)), patrol);
+/// enemy.setBrain(brain);
+/// ```
+@com.codename1.impl.SharedWithBackend
+<span class="fc" id="L50">public final class AIBrain {</span>
+    /// Produces input for one tick.
+    public interface Action {
+        /// Computes this tick's buttons.
+        ///
+        /// #### Parameters
+        ///
+        /// - `brain`: the brain, for its timers and target
+        /// - `self`: the actor
+        /// - `world`: the world
+        ///
+        /// #### Returns
+        ///
+        /// `Input` bits
+        int act(AIBrain brain, Actor self, PlatformWorld world);
+    }
+
+    /// A condition that switches state.
+    public interface Decision {
+        /// Whether the transition should fire.
+        ///
+        /// #### Parameters
+        ///
+        /// - `brain`: the brain
+        /// - `self`: the actor
+        /// - `world`: the world
+        ///
+        /// #### Returns
+        ///
+        /// true to switch
+        boolean decide(AIBrain brain, Actor self, PlatformWorld world);
+    }
+
+    /// A named state: an action and its outgoing transitions.
+    public static final class State {
+        private final String name;
+        private final Action action;
+<span class="fc" id="L87">        private final List&lt;Decision&gt; decisions = new ArrayList&lt;Decision&gt;();</span>
+<span class="fc" id="L88">        private final List&lt;State&gt; targets = new ArrayList&lt;State&gt;();</span>
+
+<span class="fc" id="L90">        State(String name, Action action) {</span>
+<span class="fc" id="L91">            this.name = name;</span>
+<span class="fc" id="L92">            this.action = action;</span>
+<span class="fc" id="L93">        }</span>
+
+        /// The state's name.
+        ///
+        /// #### Returns
+        ///
+        /// the name
+        public String getName() {
+<span class="nc" id="L101">            return name;</span>
+        }
+
+        /// Adds a transition, tried after earlier ones.
+        ///
+        /// #### Parameters
+        ///
+        /// - `d`: the condition
+        /// - `target`: the state to switch to
+        ///
+        /// #### Returns
+        ///
+        /// this state, for chaining
+        public State addTransition(Decision d, State target) {
+<span class="fc" id="L115">            decisions.add(d);</span>
+<span class="fc" id="L116">            targets.add(target);</span>
+<span class="fc" id="L117">            return this;</span>
+        }
+    }
+
+<span class="fc" id="L121">    private final List&lt;State&gt; states = new ArrayList&lt;State&gt;();</span>
+    private State current;
+    private int ticksInState;
+<span class="fc" id="L124">    private int direction = -1;</span>
+
+    /// Adds a state. The first one added is where the brain starts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name
+    /// - `action`: what it does each tick
+    ///
+    /// #### Returns
+    ///
+    /// the state, to add transitions to
+    public State addState(String name, Action action) {
+<span class="fc" id="L137">        State s = new State(name, action);</span>
+<span class="fc" id="L138">        states.add(s);</span>
+<span class="fc bfc" id="L139" title="All 2 branches covered.">        if (current == null) {</span>
+<span class="fc" id="L140">            current = s;</span>
+        }
+<span class="fc" id="L142">        return s;</span>
+    }
+
+    /// Computes the actor's input for this tick. Called by `PlatformWorld`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `self`: the actor
+    /// - `world`: the world
+    ///
+    /// #### Returns
+    ///
+    /// `Input` bits
+    public int think(Actor self, PlatformWorld world) {
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">        if (current == null) {</span>
+<span class="nc" id="L157">            return 0;</span>
+        }
+<span class="fc bfc" id="L159" title="All 2 branches covered.">        for (int i = 0; i &lt; current.decisions.size(); i++) {</span>
+<span class="fc bfc" id="L160" title="All 2 branches covered.">            if (current.decisions.get(i).decide(this, self, world)) {</span>
+<span class="fc" id="L161">                current = current.targets.get(i);</span>
+<span class="fc" id="L162">                ticksInState = 0;</span>
+<span class="fc" id="L163">                break;</span>
+            }
+        }
+<span class="fc" id="L166">        ticksInState++;</span>
+<span class="fc" id="L167">        return current.action.act(this, self, world);</span>
+    }
+
+    /// The current state.
+    ///
+    /// #### Returns
+    ///
+    /// the state, or null for an empty brain
+    public State getCurrent() {
+<span class="nc" id="L176">        return current;</span>
+    }
+
+    /// Ticks spent in the current state.
+    ///
+    /// #### Returns
+    ///
+    /// the tick count
+    public int getTicksInState() {
+<span class="nc" id="L185">        return ticksInState;</span>
+    }
+
+    /// The patrol direction, -1 or 1, shared by the stock actions.
+    ///
+    /// #### Returns
+    ///
+    /// the direction
+    public int getDirection() {
+<span class="nc" id="L194">        return direction;</span>
+    }
+
+    /// Sets the patrol direction.
+    ///
+    /// #### Parameters
+    ///
+    /// - `d`: -1 or 1
+    public void setDirection(int d) {
+<span class="nc bnc" id="L203" title="All 2 branches missed.">        direction = d &lt; 0 ? -1 : 1;</span>
+<span class="nc" id="L204">    }</span>
+
+    long hash(long h) {
+<span class="pc bpc" id="L207" title="1 of 2 branches missed.">        int idx = current == null ? -1 : states.indexOf(current);</span>
+<span class="fc" id="L208">        return Ability.mix(Ability.mix(Ability.mix(h, idx), ticksInState), direction);</span>
+    }
+
+    private static int dirBits(int d) {
+<span class="pc bpc" id="L212" title="3 of 4 branches missed.">        return d &lt; 0 ? Input.LEFT : d &gt; 0 ? Input.RIGHT : 0;</span>
+    }
+
+    /// Whether the cell ahead of an actor's feet has no floor.
+    ///
+    /// #### Parameters
+    ///
+    /// - `self`: the actor
+    /// - `world`: the world
+    /// - `dir`: -1 or 1
+    ///
+    /// #### Returns
+    ///
+    /// true at a ledge
+    public static boolean ledgeAhead(Actor self, PlatformWorld world, int dir) {
+<span class="fc" id="L227">        Body b = self.getBody();</span>
+<span class="fc" id="L228">        TileGrid g = world.getGrid();</span>
+<span class="pc bpc" id="L229" title="1 of 2 branches missed.">        int probeX = dir &gt; 0 ? b.x + b.w + Fx.of(1) : b.x - Fx.of(1);</span>
+<span class="fc" id="L230">        int k = g.get(g.col(probeX), g.row(b.y + b.h + Fx.of(1)));</span>
+<span class="pc bpc" id="L231" title="3 of 6 branches missed.">        return k == Tile.EMPTY || k == Tile.HAZARD || k == Tile.WATER;</span>
+    }
+
+    /// Walks back and forth, turning at walls and, if `turnAtLedges`, at drops.
+    public static final class Patrol implements Action {
+        private final boolean turnAtLedges;
+
+        /// A patrol that turns at walls and ledges.
+        public Patrol() {
+<span class="nc" id="L240">            this(true);</span>
+<span class="nc" id="L241">        }</span>
+
+        /// A patrol.
+        ///
+        /// #### Parameters
+        ///
+        /// - `turnAtLedges`: whether to turn at a drop instead of walking off it
+<span class="fc" id="L248">        public Patrol(boolean turnAtLedges) {</span>
+<span class="fc" id="L249">            this.turnAtLedges = turnAtLedges;</span>
+<span class="fc" id="L250">        }</span>
+
+        @Override
+        public int act(AIBrain brain, Actor self, PlatformWorld world) {
+<span class="fc" id="L254">            Body b = self.getBody();</span>
+<span class="fc" id="L255">            int d = brain.direction;</span>
+<span class="pc bpc" id="L256" title="5 of 10 branches missed.">            if ((d &lt; 0 &amp;&amp; b.hitLeft()) || (d &gt; 0 &amp;&amp; b.hitRight())</span>
+<span class="pc bpc" id="L257" title="1 of 4 branches missed.">                    || (turnAtLedges &amp;&amp; b.isGrounded() &amp;&amp; ledgeAhead(self, world, d))) {</span>
+<span class="nc" id="L258">                d = -d;</span>
+<span class="nc" id="L259">                brain.direction = d;</span>
+            }
+<span class="fc" id="L261">            return dirBits(d);</span>
+        }
+    }
+
+    /// Moves toward the player, jumping at walls if `jumps`.
+    public static final class Chase implements Action {
+        private final boolean jumps;
+
+        /// A chase.
+        ///
+        /// #### Parameters
+        ///
+        /// - `jumps`: whether to jump when blocked by a wall
+<span class="fc" id="L274">        public Chase(boolean jumps) {</span>
+<span class="fc" id="L275">            this.jumps = jumps;</span>
+<span class="fc" id="L276">        }</span>
+
+        @Override
+        public int act(AIBrain brain, Actor self, PlatformWorld world) {
+<span class="fc" id="L280">            Actor t = world.nearestPlayer(self);</span>
+<span class="pc bpc" id="L281" title="2 of 4 branches missed.">            if (t == null || t == self) { // NOPMD CompareObjectsWithEquals - identity is intended</span>
+<span class="nc" id="L282">                return 0;</span>
+            }
+<span class="fc" id="L284">            Body b = self.getBody();</span>
+<span class="fc" id="L285">            Body tb = t.getBody();</span>
+<span class="fc" id="L286">            int dx = (tb.x + tb.w / 2) - (b.x + b.w / 2);</span>
+<span class="pc bpc" id="L287" title="2 of 4 branches missed.">            int d = dx &gt; Fx.of(2) ? 1 : dx &lt; -Fx.of(2) ? -1 : 0;</span>
+<span class="pc bpc" id="L288" title="1 of 2 branches missed.">            if (d != 0) {</span>
+<span class="fc" id="L289">                brain.direction = d;</span>
+            }
+<span class="fc" id="L291">            int bits = dirBits(d);</span>
+<span class="pc bpc" id="L292" title="6 of 12 branches missed.">            if (jumps &amp;&amp; b.isGrounded() &amp;&amp; ((d &lt; 0 &amp;&amp; b.hitLeft()) || (d &gt; 0 &amp;&amp; b.hitRight()))) {</span>
+<span class="nc" id="L293">                bits |= Input.JUMP;</span>
+            }
+<span class="fc" id="L295">            int dy = tb.y - b.y;</span>
+<span class="pc bpc" id="L296" title="1 of 2 branches missed.">            if (self.getGravity() == 0) {</span>
+<span class="nc bnc" id="L297" title="All 4 branches missed.">                bits |= dy &lt; -Fx.of(2) ? Input.UP : dy &gt; Fx.of(2) ? Input.DOWN : 0;</span>
+            }
+<span class="fc" id="L299">            return bits;</span>
+        }
+    }
+
+    /// Stands still, facing the player, and fires every `interval` ticks.
+    public static final class Shoot implements Action {
+        private final int interval;
+
+        /// A turret action.
+        ///
+        /// #### Parameters
+        ///
+        /// - `interval`: ticks between shots
+<span class="fc" id="L312">        public Shoot(int interval) {</span>
+<span class="fc" id="L313">            this.interval = Math.max(1, interval);</span>
+<span class="fc" id="L314">        }</span>
+
+        @Override
+        public int act(AIBrain brain, Actor self, PlatformWorld world) {
+<span class="fc" id="L318">            Actor t = world.nearestPlayer(self);</span>
+<span class="pc bpc" id="L319" title="1 of 2 branches missed.">            if (t != null) {</span>
+<span class="fc" id="L320">                int dx = t.getBody().x - self.getBody().x;</span>
+<span class="pc bpc" id="L321" title="1 of 2 branches missed.">                self.setFacing(dx &lt; 0 ? -1 : 1);</span>
+            }
+<span class="fc bfc" id="L323" title="All 2 branches covered.">            return brain.ticksInState % interval == 0 ? Input.FIRE : 0;</span>
+        }
+    }
+
+    /// Does nothing.
+<span class="fc" id="L328">    public static final class Idle implements Action {</span>
+        @Override
+        public int act(AIBrain brain, Actor self, PlatformWorld world) {
+<span class="fc" id="L331">            return 0;</span>
+        }
+    }
+
+    /// Patrols and hops every `interval` ticks.
+    public static final class Hop implements Action {
+        private final int interval;
+<span class="nc" id="L338">        private final Patrol patrol = new Patrol(false);</span>
+
+        /// A hopping patrol.
+        ///
+        /// #### Parameters
+        ///
+        /// - `interval`: ticks between hops
+<span class="nc" id="L345">        public Hop(int interval) {</span>
+<span class="nc" id="L346">            this.interval = Math.max(2, interval);</span>
+<span class="nc" id="L347">        }</span>
+
+        @Override
+        public int act(AIBrain brain, Actor self, PlatformWorld world) {
+<span class="nc" id="L351">            int bits = patrol.act(brain, self, world);</span>
+<span class="nc bnc" id="L352" title="All 2 branches missed.">            if (brain.ticksInState % interval &lt; 3) {</span>
+<span class="nc" id="L353">                bits |= Input.JUMP;</span>
+            }
+<span class="nc" id="L355">            return bits;</span>
+        }
+    }
+
+    /// Runs two actions and combines their buttons, such as a patrol that shoots.
+    public static final class Both implements Action {
+        private final Action a;
+        private final Action b;
+
+        /// A combined action.
+        ///
+        /// #### Parameters
+        ///
+        /// - `a`: the first action
+        /// - `b`: the second action
+<span class="fc" id="L370">        public Both(Action a, Action b) {</span>
+<span class="fc" id="L371">            this.a = a;</span>
+<span class="fc" id="L372">            this.b = b;</span>
+<span class="fc" id="L373">        }</span>
+
+        @Override
+        public int act(AIBrain brain, Actor self, PlatformWorld world) {
+<span class="fc" id="L377">            return a.act(brain, self, world) | b.act(brain, self, world);</span>
+        }
+    }
+
+    /// Holds when the player is within a distance, and optionally in front.
+    public static final class TargetWithin implements Decision {
+        private final int range;
+        private final boolean inFront;
+
+        /// A range check.
+        ///
+        /// #### Parameters
+        ///
+        /// - `range`: the distance, fixed point, measured on each axis
+        /// - `inFront`: whether the player must also be on the facing side
+<span class="fc" id="L392">        public TargetWithin(int range, boolean inFront) {</span>
+<span class="fc" id="L393">            this.range = range;</span>
+<span class="fc" id="L394">            this.inFront = inFront;</span>
+<span class="fc" id="L395">        }</span>
+
+        @Override
+        public boolean decide(AIBrain brain, Actor self, PlatformWorld world) {
+<span class="fc" id="L399">            Actor t = world.nearestPlayer(self);</span>
+<span class="pc bpc" id="L400" title="3 of 6 branches missed.">            if (t == null || t == self || !t.isAlive()) { // NOPMD CompareObjectsWithEquals - identity is intended</span>
+<span class="nc" id="L401">                return false;</span>
+            }
+<span class="fc" id="L403">            int dx = t.getBody().x - self.getBody().x;</span>
+<span class="fc" id="L404">            int dy = t.getBody().y - self.getBody().y;</span>
+<span class="pc bpc" id="L405" title="1 of 4 branches missed.">            if (Math.abs(dx) &gt; range || Math.abs(dy) &gt; range) {</span>
+<span class="fc" id="L406">                return false;</span>
+            }
+<span class="pc bpc" id="L408" title="7 of 8 branches missed.">            return !inFront || (dx &gt;= 0) == (brain.direction &gt;= 0);</span>
+        }
+    }
+
+    /// Holds after a number of ticks in the current state.
+    public static final class After implements Decision {
+        private final int ticks;
+
+        /// A timer.
+        ///
+        /// #### Parameters
+        ///
+        /// - `ticks`: the time in the state
+<span class="nc" id="L421">        public After(int ticks) {</span>
+<span class="nc" id="L422">            this.ticks = ticks;</span>
+<span class="nc" id="L423">        }</span>
+
+        @Override
+        public boolean decide(AIBrain brain, Actor self, PlatformWorld world) {
+<span class="nc bnc" id="L427" title="All 2 branches missed.">            return brain.ticksInState &gt;= ticks;</span>
+        }
+    }
+
+    /// Holds with a chance per tick, drawn from the world's deterministic `Rng`.
+    public static final class Chance implements Decision {
+        private final int perThousand;
+
+        /// A random check.
+        ///
+        /// #### Parameters
+        ///
+        /// - `perThousand`: the chance per tick, out of 1000
+<span class="nc" id="L440">        public Chance(int perThousand) {</span>
+<span class="nc" id="L441">            this.perThousand = perThousand;</span>
+<span class="nc" id="L442">        }</span>
+
+        @Override
+        public boolean decide(AIBrain brain, Actor self, PlatformWorld world) {
+<span class="nc bnc" id="L446" title="All 2 branches missed.">            return world.getRng().nextInt(1000) &lt; perThousand;</span>
+        }
+    }
+
+    /// Holds while the actor's health is at or below a value.
+    public static final class HealthAtMost implements Decision {
+        private final int hp;
+
+        /// A health check, for a boss changing phase.
+        ///
+        /// #### Parameters
+        ///
+        /// - `hp`: the threshold
+<span class="fc" id="L459">        public HealthAtMost(int hp) {</span>
+<span class="fc" id="L460">            this.hp = hp;</span>
+<span class="fc" id="L461">        }</span>
+
+        @Override
+        public boolean decide(AIBrain brain, Actor self, PlatformWorld world) {
+<span class="pc bpc" id="L465" title="1 of 4 branches missed.">            return self.getHealth() != null &amp;&amp; self.getHealth().getCurrent() &lt;= hp;</span>
+        }
+    }
+
+    /// Inverts a decision.
+    public static final class Not implements Decision {
+        private final Decision d;
+
+        /// An inversion.
+        ///
+        /// #### Parameters
+        ///
+        /// - `d`: the decision to invert
+<span class="fc" id="L478">        public Not(Decision d) {</span>
+<span class="fc" id="L479">            this.d = d;</span>
+<span class="fc" id="L480">        }</span>
+
+        @Override
+        public boolean decide(AIBrain brain, Actor self, PlatformWorld world) {
+<span class="pc bpc" id="L484" title="1 of 2 branches missed.">            return !d.decide(brain, self, world);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

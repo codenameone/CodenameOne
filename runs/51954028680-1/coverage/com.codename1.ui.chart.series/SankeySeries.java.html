@@ -1,0 +1,400 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SankeySeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">SankeySeries.java</span></div><h1>SankeySeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+import com.codename1.ui.chart.Series;
+import com.codename1.ui.chart.layout.LabelLayout;
+import com.codename1.ui.chart.layout.SankeyLayout;
+import com.codename1.ui.chart.layout.Shapes;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+
+/// A sankey diagram: flows between stages drawn as bands whose thickness is the flow's value.
+///
+/// Nodes are created by name as links mention them.
+///
+/// ```java
+/// SankeySeries s = new SankeySeries(&quot;Energy&quot;);
+/// s.addLink(&quot;Solar&quot;, &quot;Grid&quot;, 40).addLink(&quot;Gas&quot;, &quot;Grid&quot;, 60).addLink(&quot;Grid&quot;, &quot;Homes&quot;, 55).addLink(&quot;Grid&quot;, &quot;Industry&quot;, 45);
+/// ```
+///
+/// ![A Sankey diagram](https://www.codenameone.com/developer-guide/img/generated/chart-sankey.png)
+public class SankeySeries extends Series {
+<span class="fc" id="L48">    private final ArrayList&lt;String&gt; nodeNames = new ArrayList&lt;String&gt;();</span>
+    // name to index, so adding links is linear rather than a scan of every name per link
+<span class="fc" id="L50">    private final HashMap&lt;String, Integer&gt; nodeIndex = new HashMap&lt;String, Integer&gt;();</span>
+<span class="fc" id="L51">    private final ArrayList&lt;int[]&gt; links = new ArrayList&lt;int[]&gt;();</span>
+<span class="fc" id="L52">    private final ArrayList&lt;double[]&gt; linkValues = new ArrayList&lt;double[]&gt;();</span>
+<span class="fc" id="L53">    private float linkAlpha = 0.35f;</span>
+    private SankeyLayout last;
+    private float nodeWidth;
+    private boolean entering;
+    // the cached layout and the inputs it was built from
+<span class="fc" id="L58">    private boolean layoutDirty = true;</span>
+    private int[] cacheSrc;
+    private int[] cacheDst;
+    private int cacheX;
+    private int cacheY;
+    private int cacheW;
+    private int cacheH;
+    private int cacheNodeW;
+    private int cacheFh;
+    private int cacheMaxLabel;
+
+    /// Creates an empty diagram.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    public SankeySeries(String name) {
+<span class="fc" id="L75">        super(name);</span>
+<span class="fc" id="L76">    }</span>
+
+    @Override
+    public boolean isCartesian() {
+<span class="fc" id="L80">        return false;</span>
+    }
+
+    /// Adds a flow, creating its nodes if needed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the source node's name
+    ///
+    /// - `target`: the target node's name
+    ///
+    /// - `value`: the amount that flows
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public SankeySeries addLink(String source, String target, double value) {
+<span class="fc bfc" id="L97" title="All 2 branches covered.">        if (getChart() != null) {</span>
+<span class="fc" id="L98">            getChart().beginChange();</span>
+        }
+<span class="fc" id="L100">        links.add(new int[]{node(source), node(target)});</span>
+<span class="fc" id="L101">        linkValues.add(new double[]{value});</span>
+<span class="fc" id="L102">        dataChanged();</span>
+<span class="fc" id="L103">        return this;</span>
+    }
+
+    /// Removes all nodes and links.
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public SankeySeries clear() {
+<span class="pc bpc" id="L112" title="1 of 2 branches missed.">        if (getChart() != null) {</span>
+<span class="fc" id="L113">            getChart().beginChange();</span>
+        }
+<span class="fc" id="L115">        nodeNames.clear();</span>
+<span class="fc" id="L116">        nodeIndex.clear();</span>
+<span class="fc" id="L117">        links.clear();</span>
+<span class="fc" id="L118">        linkValues.clear();</span>
+<span class="fc" id="L119">        dataChanged();</span>
+<span class="fc" id="L120">        return this;</span>
+    }
+
+    /// The opacity of the link bands.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: 0 to 1
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public SankeySeries setLinkAlpha(float a) {
+<span class="nc" id="L133">        linkAlpha = a;</span>
+<span class="nc" id="L134">        repaintChart();</span>
+<span class="nc" id="L135">        return this;</span>
+    }
+
+    private int node(String name) {
+<span class="fc" id="L139">        Integer known = nodeIndex.get(name);</span>
+<span class="fc bfc" id="L140" title="All 2 branches covered.">        if (known != null) {</span>
+<span class="fc" id="L141">            return known.intValue();</span>
+        }
+<span class="fc" id="L143">        nodeNames.add(name);</span>
+<span class="fc" id="L144">        int i = nodeNames.size() - 1;</span>
+<span class="fc" id="L145">        nodeIndex.put(name, Integer.valueOf(i));</span>
+<span class="fc" id="L146">        return i;</span>
+    }
+
+    /// The number of nodes.
+    public int getNodeCount() {
+<span class="nc" id="L151">        return nodeNames.size();</span>
+    }
+
+    /// The number of links.
+    public int getLinkCount() {
+<span class="nc" id="L156">        return links.size();</span>
+    }
+
+    @Override
+    protected void captureEntryStart() {
+<span class="nc" id="L161">        entering = true;</span>
+<span class="nc" id="L162">    }</span>
+
+    private int colorOf(ChartContext ctx, int node) {
+<span class="fc" id="L165">        return ctx.getTheme().getSeriesColor(node);</span>
+    }
+
+    @Override
+    protected void dataChanged() {
+<span class="fc" id="L170">        layoutDirty = true;</span>
+<span class="fc" id="L171">        super.dataChanged();</span>
+<span class="fc" id="L172">    }</span>
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L176">        int n = nodeNames.size();</span>
+<span class="fc" id="L177">        int m = links.size();</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L179">            last = null;</span>
+<span class="nc" id="L180">            return;</span>
+        }
+<span class="fc" id="L182">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L183">        Font f = ctx.getFont();</span>
+<span class="fc" id="L184">        int fh = f.getHeight();</span>
+<span class="fc" id="L185">        nodeWidth = ctx.mm(2.5f);</span>
+<span class="fc" id="L186">        float x = ctx.getPlotX();</span>
+<span class="fc" id="L187">        float w = ctx.getPlotWidth();</span>
+        // The layout depends only on the data and the plot geometry, so it is built once per
+        // change of either and reused by every animation frame in between.
+<span class="pc bpc" id="L190" title="2 of 10 branches missed.">        boolean stale = layoutDirty || last == null || cacheX != ctx.getPlotX() || cacheY != ctx.getPlotY() || cacheW != ctx.getPlotWidth()</span>
+<span class="pc bpc" id="L191" title="3 of 6 branches missed.">                || cacheH != ctx.getPlotHeight() || cacheNodeW != (int) nodeWidth || cacheFh != fh;</span>
+<span class="fc bfc" id="L192" title="All 2 branches covered.">        if (stale) {</span>
+<span class="fc" id="L193">            cacheSrc = new int[m];</span>
+<span class="fc" id="L194">            cacheDst = new int[m];</span>
+<span class="fc" id="L195">            double[] val = new double[m];</span>
+<span class="fc bfc" id="L196" title="All 2 branches covered.">            for (int l = 0; l &lt; m; l++) {</span>
+<span class="fc" id="L197">                cacheSrc[l] = links.get(l)[0];</span>
+<span class="fc" id="L198">                cacheDst[l] = links.get(l)[1];</span>
+<span class="fc" id="L199">                val[l] = linkValues.get(l)[0];</span>
+            }
+            // labels of the first and last columns sit outside: leave room for them
+<span class="fc" id="L202">            int maxLabel = 0;</span>
+<span class="fc bfc" id="L203" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L204">                maxLabel = Math.max(maxLabel, f.stringWidth(nodeNames.get(i)));</span>
+            }
+<span class="fc" id="L206">            maxLabel = Math.min(maxLabel, ctx.getPlotWidth() / 5);</span>
+<span class="fc" id="L207">            cacheMaxLabel = maxLabel;</span>
+<span class="fc" id="L208">            SankeyLayout built = new SankeyLayout(n, cacheSrc, cacheDst, val, x, ctx.getPlotY(), w, ctx.getPlotHeight(), nodeWidth, Math.max(fh / 2f, ctx.mm(2)));</span>
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">            if (built.getColumns() &gt; 1) {</span>
+<span class="fc" id="L210">                float side = maxLabel + ctx.mm(1.5f);</span>
+<span class="fc" id="L211">                built = new SankeyLayout(n, cacheSrc, cacheDst, val, x, ctx.getPlotY(), w - side, ctx.getPlotHeight(), nodeWidth, Math.max(fh / 2f, ctx.mm(2)));</span>
+            }
+<span class="fc" id="L213">            last = built;</span>
+<span class="fc" id="L214">            layoutDirty = false;</span>
+<span class="fc" id="L215">            cacheX = ctx.getPlotX();</span>
+<span class="fc" id="L216">            cacheY = ctx.getPlotY();</span>
+<span class="fc" id="L217">            cacheW = ctx.getPlotWidth();</span>
+<span class="fc" id="L218">            cacheH = ctx.getPlotHeight();</span>
+<span class="fc" id="L219">            cacheNodeW = (int) nodeWidth; // ctx.mm() is whole pixels</span>
+<span class="fc" id="L220">            cacheFh = fh;</span>
+        }
+<span class="fc" id="L222">        int maxLabel = cacheMaxLabel;</span>
+<span class="fc" id="L223">        int[] src = cacheSrc;</span>
+<span class="fc" id="L224">        int[] dst = cacheDst;</span>
+<span class="fc" id="L225">        SankeyLayout lay = last;</span>
+<span class="fc" id="L226">        float t = 1;</span>
+<span class="pc bpc" id="L227" title="1 of 2 branches missed.">        if (entering) {</span>
+<span class="nc" id="L228">            t = ctx.getProgress();</span>
+<span class="nc bnc" id="L229" title="All 2 branches missed.">            if (t &gt;= 1) {</span>
+<span class="nc" id="L230">                entering = false;</span>
+            }
+        }
+<span class="fc" id="L233">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L234">        float vis = getVisibilityFraction();</span>
+<span class="fc" id="L235">        g.setAlpha((int) (alpha * vis * linkAlpha));</span>
+<span class="fc bfc" id="L236" title="All 2 branches covered.">        for (int l = 0; l &lt; m; l++) {</span>
+<span class="fc" id="L237">            float lw = lay.getLinkWidth(l);</span>
+<span class="fc bfc" id="L238" title="All 2 branches covered.">            if (lw &lt;= 0) {</span>
+<span class="fc" id="L239">                continue;</span>
+            }
+<span class="fc" id="L241">            float x0 = lay.getNodeX(src[l]) + nodeWidth;</span>
+<span class="fc" id="L242">            float x1 = lay.getNodeX(dst[l]);</span>
+            // draw the ribbon growing from left to right while entering
+<span class="fc" id="L244">            float xe = x0 + (x1 - x0) * t;</span>
+<span class="fc" id="L245">            float ye = lay.getLinkSourceY(l) + (lay.getLinkTargetY(l) - lay.getLinkSourceY(l)) * t;</span>
+<span class="fc" id="L246">            g.setColor(colorOf(ctx, src[l]));</span>
+            // a back link closes a cycle and runs right to left across the others: draw it faint
+            // so the forward flow stays readable
+<span class="fc bfc" id="L249" title="All 2 branches covered.">            g.setAlpha((int) (alpha * vis * linkAlpha * (lay.isBackLink(l) ? 0.35f : 1f)));</span>
+<span class="fc" id="L250">            g.fillShape(Shapes.ribbon(x0, lay.getLinkSourceY(l), lay.getLinkSourceY(l) + lw, xe, ye, ye + lw));</span>
+        }
+<span class="fc" id="L252">        g.setAlpha((int) (alpha * vis));</span>
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L254">            g.setColor(colorOf(ctx, i));</span>
+<span class="fc" id="L255">            g.fillRect(Math.round(lay.getNodeX(i)), Math.round(lay.getNodeY(i)), Math.round(nodeWidth), Math.max(1, Math.round(lay.getNodeHeight(i))));</span>
+        }
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">        if (t &gt;= 1) {</span>
+<span class="fc" id="L258">            g.setFont(f);</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L260">                String s = LabelLayout.ellipsize(f, nodeNames.get(i), maxLabel);</span>
+<span class="fc" id="L261">                int sw = f.stringWidth(s);</span>
+                // every label sits right of its node; the layout left room after the last column
+<span class="fc" id="L263">                int lx = Math.round(lay.getNodeX(i) + nodeWidth + ctx.mm(1));</span>
+<span class="fc" id="L264">                int ly = Math.round(lay.getNodeY(i) + lay.getNodeHeight(i) / 2 - fh / 2f);</span>
+<span class="fc bfc" id="L265" title="All 2 branches covered.">                if (ctx.getLabels().placeAt(lx, ly, sw, fh)) {</span>
+<span class="fc" id="L266">                    g.setColor(ctx.getTheme().getTextColor());</span>
+<span class="fc" id="L267">                    g.drawString(s, lx, ly);</span>
+                }
+            }
+        }
+<span class="fc" id="L271">        g.setAlpha(alpha);</span>
+<span class="fc" id="L272">    }</span>
+
+    @Override
+    public int getPointCount() {
+<span class="fc" id="L276">        return nodeNames.size() + links.size();</span>
+    }
+
+    // the cached layout, or null while it was built for other nodes or links than there are
+    // now: a node or link added since the last paint has no place until the next one
+    private SankeyLayout current() {
+<span class="fc" id="L282">        SankeyLayout lay = last;</span>
+<span class="pc bpc" id="L283" title="3 of 8 branches missed.">        if (lay == null || layoutDirty || lay.getNodeCount() != nodeNames.size() || lay.getLinkCount() != links.size()) {</span>
+<span class="fc" id="L284">            return null;</span>
+        }
+<span class="fc" id="L286">        return lay;</span>
+    }
+
+    /// Points `0..nodeCount-1` are nodes, the rest are links.
+    @Override
+    public ChartPoint getPoint(ChartContext ctx, int index) {
+<span class="fc" id="L292">        SankeyLayout lay = current();</span>
+<span class="pc bpc" id="L293" title="1 of 4 branches missed.">        if (lay == null || index &lt; 0) {</span>
+<span class="fc" id="L294">            return null;</span>
+        }
+<span class="fc" id="L296">        int n = nodeNames.size();</span>
+<span class="fc bfc" id="L297" title="All 2 branches covered.">        if (index &lt; n) {</span>
+<span class="fc" id="L298">            float cx = lay.getNodeX(index) + nodeWidth / 2;</span>
+<span class="fc" id="L299">            float cy = lay.getNodeY(index) + lay.getNodeHeight(index) / 2;</span>
+<span class="fc" id="L300">            return new ChartPoint(this, index, index, nodeValue(index), Math.round(cx) - ctx.getOriginX(), Math.round(cy) - ctx.getOriginY(), nodeNames.get(index));</span>
+        }
+<span class="fc" id="L302">        int l = index - n;</span>
+<span class="pc bpc" id="L303" title="1 of 2 branches missed.">        if (l &gt;= links.size()) {</span>
+<span class="nc" id="L304">            return null;</span>
+        }
+<span class="fc" id="L306">        int[] e = links.get(l);</span>
+<span class="fc" id="L307">        float x0 = lay.getNodeX(e[0]) + nodeWidth;</span>
+<span class="fc" id="L308">        float x1 = lay.getNodeX(e[1]);</span>
+<span class="fc" id="L309">        float cx = (x0 + x1) / 2;</span>
+<span class="fc" id="L310">        float cy = (lay.getLinkSourceY(l) + lay.getLinkTargetY(l)) / 2 + lay.getLinkWidth(l) / 2;</span>
+<span class="fc" id="L311">        return new ChartPoint(this, index, index, linkValues.get(l)[0], Math.round(cx) - ctx.getOriginX(), Math.round(cy) - ctx.getOriginY(),</span>
+<span class="fc" id="L312">                nodeNames.get(e[0]) + &quot; &gt; &quot; + nodeNames.get(e[1]));</span>
+    }
+
+    private double nodeValue(int i) {
+<span class="fc" id="L316">        double in = 0;</span>
+<span class="fc" id="L317">        double out = 0;</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        for (int l = 0; l &lt; links.size(); l++) {</span>
+<span class="fc" id="L319">            int[] e = links.get(l);</span>
+<span class="fc" id="L320">            double v = linkValues.get(l)[0];</span>
+            // the layout counts NaN, infinite and negative links as nothing, so the tooltip must too
+<span class="fc bfc" id="L322" title="All 4 branches covered.">            if (!(v &gt; 0 &amp;&amp; v &lt; Double.POSITIVE_INFINITY)) { //NOPMD LogicInversion - also true for NaN</span>
+<span class="fc" id="L323">                continue;</span>
+            }
+<span class="fc bfc" id="L325" title="All 2 branches covered.">            if (e[0] == i) {</span>
+<span class="fc" id="L326">                out += v;</span>
+            }
+<span class="fc bfc" id="L328" title="All 2 branches covered.">            if (e[1] == i) {</span>
+<span class="fc" id="L329">                in += v;</span>
+            }
+        }
+<span class="fc" id="L332">        return Math.max(in, out);</span>
+    }
+
+    @Override
+    public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
+<span class="fc" id="L337">        SankeyLayout lay = current();</span>
+<span class="pc bpc" id="L338" title="1 of 2 branches missed.">        if (lay == null) {</span>
+<span class="nc" id="L339">            return null;</span>
+        }
+<span class="fc" id="L341">        float ax = x + ctx.getOriginX();</span>
+<span class="fc" id="L342">        float ay = y + ctx.getOriginY();</span>
+<span class="fc" id="L343">        int n = nodeNames.size();</span>
+<span class="fc bfc" id="L344" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L345">            float nx = lay.getNodeX(i);</span>
+<span class="fc bfc" id="L346" title="All 8 branches covered.">            if (ax &gt;= nx - radius / 2f &amp;&amp; ax &lt;= nx + nodeWidth + radius / 2f &amp;&amp; ay &gt;= lay.getNodeY(i) &amp;&amp; ay &lt;= lay.getNodeY(i) + lay.getNodeHeight(i)) {</span>
+<span class="fc" id="L347">                return getPoint(ctx, i);</span>
+            }
+        }
+<span class="fc bfc" id="L350" title="All 2 branches covered.">        for (int l = links.size() - 1; l &gt;= 0; l--) {</span>
+<span class="fc" id="L351">            int[] e = links.get(l);</span>
+<span class="fc" id="L352">            float x0 = lay.getNodeX(e[0]) + nodeWidth;</span>
+<span class="fc" id="L353">            float x1 = lay.getNodeX(e[1]);</span>
+            // a back link runs right to left; its ribbon spans the same x range reversed
+            // paint skips an empty link, so nothing is there to hit
+<span class="pc bpc" id="L356" title="1 of 8 branches missed.">            if (!(lay.getLinkWidth(l) &gt; 0) || ax &lt; Math.min(x0, x1) || ax &gt; Math.max(x0, x1) || x1 == x0) { //NOPMD LogicInversion - also true for NaN</span>
+<span class="nc" id="L357">                continue;</span>
+            }
+<span class="fc" id="L359">            float s = ribbonEase((ax - x0) / (x1 - x0));</span>
+<span class="fc" id="L360">            float top = lay.getLinkSourceY(l) + (lay.getLinkTargetY(l) - lay.getLinkSourceY(l)) * s;</span>
+<span class="pc bpc" id="L361" title="1 of 4 branches missed.">            if (ay &gt;= top - 2 &amp;&amp; ay &lt;= top + Math.max(lay.getLinkWidth(l), 4) + 2) {</span>
+<span class="fc" id="L362">                return getPoint(ctx, n + l);</span>
+            }
+        }
+<span class="fc" id="L365">        return null;</span>
+    }
+
+    /// The fraction of the way down a ribbon edge (`Shapes.ribbon`) at the fraction `u` of the
+    /// way across it. The edge is a cubic Bezier with both inner control points at the middle x,
+    /// so across is `1.5t(1-t) + t^3` and down is `3t^2 - 2t^3` of the curve parameter t. Across
+    /// is strictly increasing (its slope is `3(t-0.5)^2 + 0.75`), so bisection finds t.
+    static float ribbonEase(float u) {
+<span class="fc" id="L373">        float lo = 0;</span>
+<span class="fc" id="L374">        float hi = 1;</span>
+<span class="fc bfc" id="L375" title="All 2 branches covered.">        for (int k = 0; k &lt; 20; k++) {</span>
+<span class="fc" id="L376">            float t = (lo + hi) / 2;</span>
+<span class="fc bfc" id="L377" title="All 2 branches covered.">            if (1.5f * t * (1 - t) + t * t * t &lt; u) {</span>
+<span class="fc" id="L378">                lo = t;</span>
+            } else {
+<span class="fc" id="L380">                hi = t;</span>
+            }
+        }
+<span class="fc" id="L383">        float t = (lo + hi) / 2;</span>
+<span class="fc" id="L384">        return t * t * (3 - 2 * t);</span>
+    }
+
+    @Override
+    public String formatTooltip(ChartContext ctx, ChartPoint p) {
+<span class="pc bpc" id="L389" title="1 of 2 branches missed.">        return (p.getLabel() == null ? &quot;&quot; : p.getLabel() + &quot;: &quot;) + formatValue(ctx, p.getY());</span>
+    }
+
+    @Override
+    public void collectTableRows(java.util.List&lt;String[]&gt; rows) {
+<span class="nc bnc" id="L394" title="All 2 branches missed.">        for (int l = 0; l &lt; links.size(); l++) {</span>
+<span class="nc" id="L395">            int[] e = links.get(l);</span>
+<span class="nc" id="L396">            rows.add(new String[]{getName(), nodeNames.get(e[0]) + &quot; &gt; &quot; + nodeNames.get(e[1]), formatValue(null, linkValues.get(l)[0])});</span>
+        }
+<span class="nc" id="L398">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

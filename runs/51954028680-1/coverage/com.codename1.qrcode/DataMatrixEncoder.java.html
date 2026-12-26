@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DataMatrixEncoder.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.qrcode</a> &gt; <span class="el_source">DataMatrixEncoder.java</span></div><h1>DataMatrixEncoder.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.qrcode;
+
+/// Data Matrix ECC 200 in square symbols, written from ISO/IEC 16022: ASCII
+/// encodation (digit pairs packed), Reed-Solomon over GF(256) with the
+/// polynomial 0x12d, and the standard module placement.
+final class DataMatrixEncoder {
+    // size, data region side, regions per side, data codewords, ECC codewords, blocks
+<span class="fc" id="L30">    private static final int[][] SIZES = {</span>
+        {10, 8, 1, 3, 5, 1}, {12, 10, 1, 5, 7, 1}, {14, 12, 1, 8, 10, 1}, {16, 14, 1, 12, 12, 1},
+        {18, 16, 1, 18, 14, 1}, {20, 18, 1, 22, 18, 1}, {22, 20, 1, 30, 20, 1}, {24, 22, 1, 36, 24, 1},
+        {26, 24, 1, 44, 28, 1}, {32, 14, 2, 62, 36, 1}, {36, 16, 2, 86, 42, 1}, {40, 18, 2, 114, 48, 1},
+        {44, 20, 2, 144, 56, 1}, {48, 22, 2, 174, 68, 1}, {52, 24, 2, 204, 84, 2}, {64, 14, 4, 280, 112, 2},
+        {72, 16, 4, 368, 144, 4}, {80, 18, 4, 456, 192, 4}, {88, 20, 4, 576, 224, 4}, {96, 22, 4, 696, 272, 4},
+        {104, 24, 4, 816, 336, 6}, {120, 18, 6, 1050, 408, 6}, {132, 20, 6, 1304, 496, 8}
+    };
+
+<span class="fc" id="L39">    private static final int[] EXP = new int[512];</span>
+<span class="fc" id="L40">    private static final int[] LOG = new int[256];</span>
+
+    static {
+<span class="fc" id="L43">        int x = 1;</span>
+<span class="fc bfc" id="L44" title="All 2 branches covered.">        for (int i = 0; i &lt; 255; i++) {</span>
+<span class="fc" id="L45">            EXP[i] = x;</span>
+<span class="fc" id="L46">            LOG[x] = i;</span>
+<span class="fc" id="L47">            x &lt;&lt;= 1;</span>
+<span class="fc bfc" id="L48" title="All 2 branches covered.">            if (x &gt; 255) {</span>
+<span class="fc" id="L49">                x ^= 0x12d;</span>
+            }
+        }
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        for (int i = 255; i &lt; 512; i++) {</span>
+<span class="fc" id="L53">            EXP[i] = EXP[i - 255];</span>
+        }
+<span class="fc" id="L55">    }</span>
+
+    private int[] grid;
+    private int nrow;
+    private int ncol;
+
+    private DataMatrixEncoder() {
+    }
+
+    static boolean[][] encode(String data) {
+<span class="fc" id="L65">        int[] cw = asciiCodewords(data);</span>
+<span class="fc" id="L66">        int[] size = null;</span>
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">        for (int[] e : SIZES) {</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">            if (e[3] &gt;= cw.length) {</span>
+<span class="fc" id="L69">                size = e;</span>
+<span class="fc" id="L70">                break;</span>
+            }
+        }
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">        if (size == null) {</span>
+<span class="nc" id="L74">            throw new IllegalArgumentException(&quot;too much data for a Data Matrix symbol&quot;);</span>
+        }
+<span class="fc" id="L76">        int[] all = withErrorCorrection(pad(cw, size[3]), size[4], size[5]);</span>
+<span class="fc" id="L77">        DataMatrixEncoder e = new DataMatrixEncoder();</span>
+<span class="fc" id="L78">        int region = size[1];</span>
+<span class="fc" id="L79">        int regions = size[2];</span>
+<span class="fc" id="L80">        e.place(all, region * regions);</span>
+<span class="fc" id="L81">        int side = size[0];</span>
+<span class="fc" id="L82">        boolean[][] m = new boolean[side][side];</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">        for (int ry = 0; ry &lt; regions; ry++) {</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">            for (int rx = 0; rx &lt; regions; rx++) {</span>
+<span class="fc" id="L85">                int oy = ry * (region + 2);</span>
+<span class="fc" id="L86">                int ox = rx * (region + 2);</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">                for (int k = 0; k &lt; region + 2; k++) {</span>
+<span class="fc" id="L88">                    m[oy + k][ox] = true;</span>
+<span class="fc" id="L89">                    m[oy + region + 1][ox + k] = true;</span>
+<span class="fc bfc" id="L90" title="All 2 branches covered.">                    m[oy][ox + k] = k % 2 == 0;</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">                    m[oy + k][ox + region + 1] = k % 2 != 0;</span>
+                }
+<span class="fc bfc" id="L93" title="All 2 branches covered.">                for (int y = 0; y &lt; region; y++) {</span>
+<span class="fc bfc" id="L94" title="All 2 branches covered.">                    for (int x = 0; x &lt; region; x++) {</span>
+<span class="fc" id="L95">                        int v = e.grid[(ry * region + y) * e.ncol + rx * region + x];</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">                        m[oy + 1 + y][ox + 1 + x] = v == 1;</span>
+                    }
+                }
+            }
+        }
+<span class="fc" id="L101">        return m;</span>
+    }
+
+    /// ASCII encodation: two digits in one codeword, other characters as
+    /// value plus one, bytes above 127 behind an upper shift.
+    static int[] asciiCodewords(String data) {
+<span class="fc" id="L107">        int[] out = new int[data.length() * 2];</span>
+<span class="fc" id="L108">        int n = 0;</span>
+<span class="fc" id="L109">        int i = 0;</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        while (i &lt; data.length()) {</span>
+<span class="fc" id="L111">            char c = data.charAt(i);</span>
+<span class="pc bpc" id="L112" title="1 of 2 branches missed.">            if (c &gt; 255) {</span>
+<span class="nc" id="L113">                throw new IllegalArgumentException(&quot;Data Matrix takes characters 0 to 255&quot;);</span>
+            }
+<span class="pc bpc" id="L115" title="2 of 6 branches missed.">            if (isDigit(c) &amp;&amp; i + 1 &lt; data.length() &amp;&amp; isDigit(data.charAt(i + 1))) {</span>
+<span class="fc" id="L116">                out[n++] = 130 + (c - '0') * 10 + (data.charAt(i + 1) - '0');</span>
+<span class="fc" id="L117">                i += 2;</span>
+<span class="fc" id="L118">                continue;</span>
+            }
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">            if (c &gt; 127) {</span>
+<span class="nc" id="L121">                out[n++] = 235;</span>
+<span class="nc" id="L122">                out[n++] = c - 127;</span>
+            } else {
+<span class="fc" id="L124">                out[n++] = c + 1;</span>
+            }
+<span class="fc" id="L126">            i++;</span>
+<span class="fc" id="L127">        }</span>
+<span class="fc" id="L128">        int[] r = new int[n];</span>
+<span class="fc" id="L129">        System.arraycopy(out, 0, r, 0, n);</span>
+<span class="fc" id="L130">        return r;</span>
+    }
+
+    private static boolean isDigit(char c) {
+<span class="pc bpc" id="L134" title="1 of 4 branches missed.">        return c &gt;= '0' &amp;&amp; c &lt;= '9';</span>
+    }
+
+    private static int[] pad(int[] cw, int capacity) {
+<span class="fc" id="L138">        int[] r = new int[capacity];</span>
+<span class="fc" id="L139">        System.arraycopy(cw, 0, r, 0, cw.length);</span>
+<span class="fc bfc" id="L140" title="All 2 branches covered.">        for (int i = cw.length; i &lt; capacity; i++) {</span>
+<span class="fc bfc" id="L141" title="All 2 branches covered.">            if (i == cw.length) {</span>
+<span class="fc" id="L142">                r[i] = 129;</span>
+            } else {
+<span class="fc" id="L144">                int v = 129 + ((149 * (i + 1)) % 253) + 1;</span>
+<span class="fc bfc" id="L145" title="All 2 branches covered.">                r[i] = v &gt; 254 ? v - 254 : v;</span>
+            }
+        }
+<span class="fc" id="L148">        return r;</span>
+    }
+
+    /// Reed-Solomon check codewords for one block: the remainder of the data
+    /// times x^n divided by the product of (x - 2^i) for i from 1 to n.
+    static int[] reedSolomon(int[] data, int n) {
+<span class="fc" id="L154">        int[] gen = new int[n + 1];</span>
+<span class="fc" id="L155">        gen[0] = 1;</span>
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        for (int i = 1; i &lt;= n; i++) {</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">            for (int j = i; j &gt; 0; j--) {</span>
+<span class="fc" id="L158">                gen[j] = gen[j - 1] ^ mul(gen[j], EXP[i]);</span>
+            }
+<span class="fc" id="L160">            gen[0] = mul(gen[0], EXP[i]);</span>
+        }
+        // gen[k] is the coefficient of x^k; gen[n] == 1
+<span class="fc" id="L163">        int[] rem = new int[n];</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">        for (int e : data) {</span>
+<span class="fc" id="L165">            int f = e ^ rem[0];</span>
+<span class="fc bfc" id="L166" title="All 2 branches covered.">            for (int j = 0; j &lt; n - 1; j++) {</span>
+<span class="fc" id="L167">                rem[j] = rem[j + 1] ^ mul(f, gen[n - 1 - j]);</span>
+            }
+<span class="fc" id="L169">            rem[n - 1] = mul(f, gen[0]);</span>
+        }
+<span class="fc" id="L171">        return rem;</span>
+    }
+
+    private static int mul(int a, int b) {
+<span class="pc bpc" id="L175" title="1 of 4 branches missed.">        if (a == 0 || b == 0) {</span>
+<span class="fc" id="L176">            return 0;</span>
+        }
+<span class="fc" id="L178">        return EXP[LOG[a] + LOG[b]];</span>
+    }
+
+    private static int[] withErrorCorrection(int[] data, int eccTotal, int blocks) {
+<span class="fc" id="L182">        int[] all = new int[data.length + eccTotal];</span>
+<span class="fc" id="L183">        System.arraycopy(data, 0, all, 0, data.length);</span>
+<span class="fc" id="L184">        int eccPerBlock = eccTotal / blocks;</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">        for (int b = 0; b &lt; blocks; b++) {</span>
+<span class="fc" id="L186">            int count = 0;</span>
+<span class="fc bfc" id="L187" title="All 2 branches covered.">            for (int i = b; i &lt; data.length; i += blocks) {</span>
+<span class="fc" id="L188">                count++;</span>
+            }
+<span class="fc" id="L190">            int[] block = new int[count];</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">            for (int i = b, k = 0; i &lt; data.length; i += blocks) {</span>
+<span class="fc" id="L192">                block[k++] = data[i];</span>
+            }
+<span class="fc" id="L194">            int[] ecc = reedSolomon(block, eccPerBlock);</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">            for (int k = 0; k &lt; eccPerBlock; k++) {</span>
+<span class="fc" id="L196">                all[data.length + b + k * blocks] = ecc[k];</span>
+            }
+        }
+<span class="fc" id="L199">        return all;</span>
+    }
+
+    private void place(int[] cw, int side) {
+<span class="fc" id="L203">        nrow = side;</span>
+<span class="fc" id="L204">        ncol = side;</span>
+<span class="fc" id="L205">        grid = new int[side * side];</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">        for (int i = 0; i &lt; grid.length; i++) {</span>
+<span class="fc" id="L207">            grid[i] = -1;</span>
+        }
+<span class="fc" id="L209">        int chr = 0;</span>
+<span class="fc" id="L210">        int row = 4;</span>
+<span class="fc" id="L211">        int col = 0;</span>
+        do {
+<span class="pc bpc" id="L213" title="3 of 4 branches missed.">            if (row == nrow &amp;&amp; col == 0) {</span>
+<span class="nc" id="L214">                corner(cw[chr++], new int[] {nrow - 1, 0, nrow - 1, 1, nrow - 1, 2, 0, ncol - 2,</span>
+                        0, ncol - 1, 1, ncol - 1, 2, ncol - 1, 3, ncol - 1});
+            }
+<span class="pc bpc" id="L217" title="5 of 6 branches missed.">            if (row == nrow - 2 &amp;&amp; col == 0 &amp;&amp; ncol % 4 != 0) {</span>
+<span class="nc" id="L218">                corner(cw[chr++], new int[] {nrow - 3, 0, nrow - 2, 0, nrow - 1, 0, 0, ncol - 4,</span>
+                        0, ncol - 3, 0, ncol - 2, 0, ncol - 1, 1, ncol - 1});
+            }
+<span class="pc bpc" id="L221" title="5 of 6 branches missed.">            if (row == nrow - 2 &amp;&amp; col == 0 &amp;&amp; ncol % 8 == 4) {</span>
+<span class="nc" id="L222">                corner(cw[chr++], new int[] {nrow - 3, 0, nrow - 2, 0, nrow - 1, 0, 0, ncol - 2,</span>
+                        0, ncol - 1, 1, ncol - 1, 2, ncol - 1, 3, ncol - 1});
+            }
+<span class="pc bpc" id="L225" title="3 of 6 branches missed.">            if (row == nrow + 4 &amp;&amp; col == 2 &amp;&amp; ncol % 8 == 0) {</span>
+<span class="nc" id="L226">                corner(cw[chr++], new int[] {nrow - 1, 0, nrow - 1, ncol - 1, 0, ncol - 3, 0, ncol - 2,</span>
+                        0, ncol - 1, 1, ncol - 3, 1, ncol - 2, 1, ncol - 1});
+            }
+            do {
+<span class="pc bpc" id="L230" title="2 of 6 branches missed.">                if (row &lt; nrow &amp;&amp; col &gt;= 0 &amp;&amp; grid[row * ncol + col] &lt; 0) {</span>
+<span class="fc" id="L231">                    utah(row, col, cw[chr++]);</span>
+                }
+<span class="fc" id="L233">                row -= 2;</span>
+<span class="fc" id="L234">                col += 2;</span>
+<span class="fc bfc" id="L235" title="All 4 branches covered.">            } while (row &gt;= 0 &amp;&amp; col &lt; ncol);</span>
+<span class="fc" id="L236">            row += 1;</span>
+<span class="fc" id="L237">            col += 3;</span>
+            do {
+<span class="pc bpc" id="L239" title="1 of 6 branches missed.">                if (row &gt;= 0 &amp;&amp; col &lt; ncol &amp;&amp; grid[row * ncol + col] &lt; 0) {</span>
+<span class="fc" id="L240">                    utah(row, col, cw[chr++]);</span>
+                }
+<span class="fc" id="L242">                row += 2;</span>
+<span class="fc" id="L243">                col -= 2;</span>
+<span class="fc bfc" id="L244" title="All 4 branches covered.">            } while (row &lt; nrow &amp;&amp; col &gt;= 0);</span>
+<span class="fc" id="L245">            row += 3;</span>
+<span class="fc" id="L246">            col += 1;</span>
+<span class="fc bfc" id="L247" title="All 4 branches covered.">        } while (row &lt; nrow || col &lt; ncol);</span>
+<span class="fc bfc" id="L248" title="All 2 branches covered.">        if (grid[nrow * ncol - 1] &lt; 0) {</span>
+<span class="fc" id="L249">            grid[nrow * ncol - 1] = 1;</span>
+<span class="fc" id="L250">            grid[nrow * ncol - 2] = 0;</span>
+<span class="fc" id="L251">            grid[(nrow - 1) * ncol - 1] = 0;</span>
+<span class="fc" id="L252">            grid[(nrow - 1) * ncol - 2] = 1;</span>
+        }
+<span class="fc" id="L254">    }</span>
+
+    private void module(int row, int col, int value, int bit) {
+<span class="fc" id="L257">        int r = row;</span>
+<span class="fc" id="L258">        int c = col;</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">        if (r &lt; 0) {</span>
+<span class="fc" id="L260">            r += nrow;</span>
+<span class="fc" id="L261">            c += 4 - ((nrow + 4) % 8);</span>
+        }
+<span class="fc bfc" id="L263" title="All 2 branches covered.">        if (c &lt; 0) {</span>
+<span class="fc" id="L264">            c += ncol;</span>
+<span class="fc" id="L265">            r += 4 - ((ncol + 4) % 8);</span>
+        }
+<span class="fc" id="L267">        grid[r * ncol + c] = (value &gt;&gt; (8 - bit)) &amp; 1;</span>
+<span class="fc" id="L268">    }</span>
+
+    private void utah(int row, int col, int value) {
+<span class="fc" id="L271">        module(row - 2, col - 2, value, 1);</span>
+<span class="fc" id="L272">        module(row - 2, col - 1, value, 2);</span>
+<span class="fc" id="L273">        module(row - 1, col - 2, value, 3);</span>
+<span class="fc" id="L274">        module(row - 1, col - 1, value, 4);</span>
+<span class="fc" id="L275">        module(row - 1, col, value, 5);</span>
+<span class="fc" id="L276">        module(row, col - 2, value, 6);</span>
+<span class="fc" id="L277">        module(row, col - 1, value, 7);</span>
+<span class="fc" id="L278">        module(row, col, value, 8);</span>
+<span class="fc" id="L279">    }</span>
+
+    private void corner(int value, int[] pos) {
+<span class="nc bnc" id="L282" title="All 2 branches missed.">        for (int i = 0; i &lt; 8; i++) {</span>
+<span class="nc" id="L283">            module(pos[i * 2], pos[i * 2 + 1], value, i + 1);</span>
+        }
+<span class="nc" id="L285">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,506 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BoxPlotSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">BoxPlotSeries.java</span></div><h1>BoxPlotSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+
+/// Box and whisker plots: the median, the interquartile box and the whiskers of each group.
+///
+/// Give it the five numbers directly or let it compute them from raw samples:
+///
+/// ```java
+/// double[] mondaySamples = {120, 135, 150, 180, 240};
+/// double[] tuesdaySamples = {110, 125, 140, 160, 300};
+/// BoxPlotSeries s = new BoxPlotSeries(&quot;Latency&quot;);
+/// s.addSamples(0, mondaySamples);
+/// s.addSamples(1, tuesdaySamples);
+/// ```
+///
+/// ![A box plot](https://www.codenameone.com/developer-guide/img/generated/chart-box-plot.png)
+public class BoxPlotSeries extends XYSeries {
+    private static final int MIN = 0;
+    private static final int Q1 = 1;
+    private static final int Q3 = 2;
+    private static final int MAX = 3;
+<span class="fc" id="L47">    private float boxFraction = 0.5f;</span>
+    // reused by paint so a frame allocates nothing per box
+<span class="fc" id="L49">    private final double[] paintBuf = new double[4];</span>
+    // outliers of boxes built from samples, as {x, outlier...} rows; keyed by x so a slide cannot
+    // pair a box with another box's outliers
+    // pair a box with another box's outliers. One row per x, so removing one is a lookup
+<span class="fc" id="L53">    private final java.util.HashMap&lt;Double, double[]&gt; outliers = new java.util.HashMap&lt;Double, double[]&gt;();</span>
+    // each x to its box index, built once after a change that moves boxes and kept up to date by
+    // appends and replacements, so adding boxes in any order is linear overall
+<span class="fc" id="L56">    private final java.util.HashMap&lt;Double, Integer&gt; boxByX = new java.util.HashMap&lt;Double, Integer&gt;();</span>
+    private boolean boxByXValid;
+    // set around an append or replacement that keeps every other box where it is
+    private boolean keepBoxIndex;
+    // boxes indexed while rebuilding boxByX; read by tests to hold building to linear work
+    int boxIndexBuilds;
+    // each box's outlier row, or null; rebuilt once after a change rather than searched per box
+    // on every paint
+    private double[][] outliersByBox;
+    // outlier rows visited to find boxes' outliers; read by tests to hold it to one pass per change
+    int outlierRowVisits;
+
+    /// Creates an empty series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    public BoxPlotSeries(String name) {
+<span class="fc" id="L74">        super(name, 4);</span>
+<span class="fc" id="L75">    }</span>
+
+    /// Appends a box from its five numbers.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the group's x value
+    ///
+    /// - `min`: the lower whisker
+    ///
+    /// - `q1`: the first quartile
+    ///
+    /// - `median`: the median
+    ///
+    /// - `q3`: the third quartile
+    ///
+    /// - `max`: the upper whisker
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public BoxPlotSeries addBox(double x, double min, double q1, double median, double q3, double max) {
+<span class="fc" id="L97">        removeOutliers(x);</span>
+<span class="fc" id="L98">        putBox(x, median, new double[]{min, q1, q3, max});</span>
+<span class="fc" id="L99">        return this;</span>
+    }
+
+    /// Appends a box computed from raw samples. The whiskers reach the furthest samples within
+    /// 1.5 times the interquartile range of the box (Tukey's rule) and every sample beyond them is
+    /// an outlier, drawn as a dot and returned by `getOutliers(int)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the group's x value
+    ///
+    /// - `samples`: the values; the array is not modified
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public BoxPlotSeries addSamples(double x, double[] samples) {
+        // NaN has no place in an order statistic, and sort does not order it on every platform
+<span class="fc" id="L117">        int n = 0;</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">        for (double v : samples) {</span>
+<span class="fc bfc" id="L119" title="All 2 branches covered.">            if (!isGap(v)) {</span>
+<span class="fc" id="L120">                n++;</span>
+            }
+        }
+<span class="fc" id="L123">        double[] s = new double[n];</span>
+<span class="fc" id="L124">        n = 0;</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">        for (double v : samples) {</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">            if (!isGap(v)) {</span>
+<span class="fc" id="L127">                s[n++] = v;</span>
+            }
+        }
+<span class="fc" id="L130">        java.util.Arrays.sort(s);</span>
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        if (s.length == 0) {</span>
+            // nothing measurable at x: whatever box and outliers an earlier call left there are stale
+<span class="fc" id="L133">            removeOutliers(x);</span>
+<span class="fc" id="L134">            int old = boxIndex(x);</span>
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">            if (old &gt;= 0) {</span>
+<span class="fc" id="L136">                removeRow(old);</span>
+            }
+<span class="fc" id="L138">            return this;</span>
+        }
+<span class="fc" id="L140">        double q1 = quantile(s, 0.25);</span>
+<span class="fc" id="L141">        double q3 = quantile(s, 0.75);</span>
+<span class="fc" id="L142">        double fence = 1.5 * (q3 - q1);</span>
+<span class="fc" id="L143">        double lo = q1 - fence;</span>
+<span class="fc" id="L144">        double hi = q3 + fence;</span>
+<span class="fc" id="L145">        double wMin = q1;</span>
+<span class="fc" id="L146">        double wMax = q3;</span>
+<span class="fc" id="L147">        int out = 0;</span>
+<span class="fc bfc" id="L148" title="All 2 branches covered.">        for (double v : s) {</span>
+<span class="pc bpc" id="L149" title="1 of 4 branches missed.">            if (v &lt; lo || v &gt; hi) {</span>
+<span class="fc" id="L150">                out++;</span>
+            } else {
+<span class="fc" id="L152">                wMin = Math.min(wMin, v);</span>
+<span class="fc" id="L153">                wMax = Math.max(wMax, v);</span>
+            }
+        }
+<span class="fc" id="L156">        removeOutliers(x);</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">        if (out &gt; 0) {</span>
+<span class="fc" id="L158">            double[] row = new double[out + 1];</span>
+<span class="fc" id="L159">            row[0] = x;</span>
+<span class="fc" id="L160">            int k = 1;</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">            for (double v : s) {</span>
+<span class="pc bpc" id="L162" title="1 of 4 branches missed.">                if (v &lt; lo || v &gt; hi) {</span>
+<span class="fc" id="L163">                    row[k++] = v;</span>
+                }
+            }
+<span class="fc" id="L166">            outliers.put(key(x), row);</span>
+<span class="fc" id="L167">            outliersByBox = null;</span>
+        }
+<span class="fc" id="L169">        putBox(x, quantile(s, 0.5), new double[]{wMin, q1, q3, wMax});</span>
+<span class="fc" id="L170">        return this;</span>
+    }
+
+    // One box per x: a second box for an x already present replaces the first instead of
+    // drawing over it.
+    private void putBox(double x, double median, double[] v) {
+<span class="fc" id="L176">        int old = boxIndex(x);</span>
+<span class="fc" id="L177">        boolean valid = boxByXValid;</span>
+<span class="fc" id="L178">        keepBoxIndex = true;</span>
+        try {
+<span class="fc bfc" id="L180" title="All 2 branches covered.">            if (old &gt;= 0) {</span>
+<span class="fc" id="L181">                replaceRow(old, median, v);</span>
+            } else {
+<span class="fc" id="L183">                int before = size();</span>
+<span class="fc" id="L184">                addRow(x, median, v);</span>
+                // a slide that dropped the oldest box moved every index: rebuild on the next lookup
+<span class="pc bpc" id="L186" title="2 of 4 branches missed.">                if (valid &amp;&amp; size() == before + 1) {</span>
+<span class="fc" id="L187">                    boxByX.put(key(x), Integer.valueOf(size() - 1));</span>
+                } else {
+<span class="nc" id="L189">                    boxByXValid = false;</span>
+                }
+            }
+        } finally {
+<span class="fc" id="L193">            keepBoxIndex = false;</span>
+        }
+<span class="fc" id="L195">    }</span>
+
+    // 0.0 and -0.0 are the same x, as == has it
+    private static Double key(double x) {
+<span class="fc bfc" id="L199" title="All 2 branches covered.">        return Double.valueOf(x == 0 ? 0.0 : x);</span>
+    }
+
+    // the box at exactly x, or -1: a hash lookup, so unsorted boxes cost no scan; NaN is never
+    // equal to an x, as == has it
+    private int boxIndex(double x) {
+<span class="pc bpc" id="L205" title="1 of 2 branches missed.">        if (Double.isNaN(x)) {</span>
+<span class="nc" id="L206">            return -1;</span>
+        }
+<span class="fc bfc" id="L208" title="All 2 branches covered.">        if (!boxByXValid) {</span>
+<span class="fc" id="L209">            boxByX.clear();</span>
+<span class="fc" id="L210">            int n = size();</span>
+<span class="pc bpc" id="L211" title="1 of 2 branches missed.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L212">                boxIndexBuilds++;</span>
+<span class="nc" id="L213">                double bx = getX(i);</span>
+<span class="nc bnc" id="L214" title="All 2 branches missed.">                if (!Double.isNaN(bx)) {</span>
+<span class="nc" id="L215">                    Double k = key(bx);</span>
+<span class="nc bnc" id="L216" title="All 2 branches missed.">                    if (!boxByX.containsKey(k)) {</span>
+<span class="nc" id="L217">                        boxByX.put(k, Integer.valueOf(i));</span>
+                    }
+                }
+            }
+<span class="fc" id="L221">            boxByXValid = true;</span>
+        }
+<span class="fc" id="L223">        Integer i = boxByX.get(key(x));</span>
+<span class="fc bfc" id="L224" title="All 2 branches covered.">        return i == null ? -1 : i.intValue();</span>
+    }
+
+    // box i's outlier row, {x, outlier...}, or null when it has none
+    private double[] outlierRow(int i) {
+<span class="fc" id="L229">        double[][] byBox = outliersByBox;</span>
+<span class="pc bpc" id="L230" title="1 of 4 branches missed.">        if (byBox == null || byBox.length != size()) {</span>
+<span class="fc" id="L231">            byBox = new double[size()][];</span>
+            // the outliers of a box no longer in the series, such as one a slide dropped, are
+            // forgotten here, once per change
+<span class="fc" id="L234">            java.util.Iterator&lt;double[]&gt; it = outliers.values().iterator();</span>
+<span class="fc bfc" id="L235" title="All 2 branches covered.">            while (it.hasNext()) {</span>
+<span class="fc" id="L236">                outlierRowVisits++;</span>
+<span class="fc" id="L237">                double[] row = it.next();</span>
+<span class="fc" id="L238">                int b = boxIndex(row[0]);</span>
+<span class="pc bpc" id="L239" title="1 of 2 branches missed.">                if (b &lt; 0) {</span>
+<span class="nc" id="L240">                    it.remove();</span>
+<span class="pc bpc" id="L241" title="1 of 2 branches missed.">                } else if (byBox[b] == null) {</span>
+<span class="fc" id="L242">                    byBox[b] = row;</span>
+                }
+<span class="fc" id="L244">            }</span>
+<span class="fc" id="L245">            outliersByBox = byBox;</span>
+        }
+<span class="pc bpc" id="L247" title="1 of 2 branches missed.">        return i &lt; byBox.length ? byBox[i] : null;</span>
+    }
+
+    // A box with any NaN or infinite statistic or x is a gap: it is neither drawn nor counted in the bounds.
+    private boolean isGap(int i) {
+<span class="fc" id="L252">        double m = getY(i);</span>
+<span class="pc bpc" id="L253" title="2 of 4 branches missed.">        if (isGap(m) || isGap(getX(i))) {</span>
+<span class="nc" id="L254">            return true;</span>
+        }
+<span class="fc bfc" id="L256" title="All 2 branches covered.">        for (int k = 0; k &lt; 4; k++) {</span>
+<span class="fc" id="L257">            double v = getAux(k, i);</span>
+<span class="fc bfc" id="L258" title="All 2 branches covered.">            if (isGap(v)) {</span>
+<span class="fc" id="L259">                return true;</span>
+            }
+        }
+<span class="fc" id="L262">        return false;</span>
+    }
+
+    /// The outliers of box `i`: the samples `addSamples` placed beyond the whiskers. A box given
+    /// by `addBox` has none.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the box index
+    ///
+    /// #### Returns
+    ///
+    /// a new array, empty when there are none
+    public double[] getOutliers(int i) {
+<span class="fc" id="L276">        double[] row = outlierRow(i);</span>
+<span class="fc bfc" id="L277" title="All 2 branches covered.">        if (row == null) {</span>
+<span class="fc" id="L278">            return new double[0];</span>
+        }
+<span class="fc" id="L280">        double[] o = new double[row.length - 1];</span>
+<span class="fc" id="L281">        System.arraycopy(row, 1, o, 0, o.length);</span>
+<span class="fc" id="L282">        return o;</span>
+    }
+
+    /// The lower whisker of box `i`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the box index
+    ///
+    /// #### Returns
+    ///
+    /// the lower whisker's value
+    public double getMin(int i) {
+<span class="fc" id="L295">        return getAux(MIN, i);</span>
+    }
+
+    /// The upper whisker of box `i`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the box index
+    ///
+    /// #### Returns
+    ///
+    /// the upper whisker's value
+    public double getMax(int i) {
+<span class="fc" id="L308">        return getAux(MAX, i);</span>
+    }
+
+    private void removeOutliers(double x) {
+<span class="fc bfc" id="L312" title="All 2 branches covered.">        if (outliers.remove(key(x)) != null) {</span>
+<span class="fc" id="L313">            outliersByBox = null;</span>
+        }
+<span class="fc" id="L315">    }</span>
+
+    /// Forgets the outliers of boxes that are no longer in the series, such as one a slide
+    /// dropped; they are dropped when the outliers are next read.
+    @Override
+    protected void dataChanged() {
+<span class="fc bfc" id="L321" title="All 2 branches covered.">        if (!keepBoxIndex) {</span>
+<span class="fc" id="L322">            boxByXValid = false;</span>
+        }
+<span class="fc" id="L324">        outliersByBox = null;</span>
+<span class="fc" id="L325">        super.dataChanged();</span>
+<span class="fc" id="L326">    }</span>
+
+    /// Linear interpolated quantile of sorted data.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sorted`: ascending values
+    ///
+    /// - `q`: the quantile, 0 to 1
+    ///
+    /// #### Returns
+    ///
+    /// the quantile
+    public static double quantile(double[] sorted, double q) {
+<span class="fc bfc" id="L340" title="All 2 branches covered.">        if (sorted.length == 0) {</span>
+<span class="fc" id="L341">            return Double.NaN;</span>
+        }
+<span class="fc bfc" id="L343" title="All 2 branches covered.">        if (sorted.length == 1) {</span>
+<span class="fc" id="L344">            return sorted[0];</span>
+        }
+<span class="fc" id="L346">        double pos = q * (sorted.length - 1);</span>
+<span class="fc" id="L347">        int i = (int) Math.floor(pos);</span>
+<span class="fc" id="L348">        double f = pos - i;</span>
+<span class="fc bfc" id="L349" title="All 2 branches covered.">        if (i + 1 &gt;= sorted.length) {</span>
+<span class="fc" id="L350">            return sorted[sorted.length - 1];</span>
+        }
+<span class="fc" id="L352">        return sorted[i] + (sorted[i + 1] - sorted[i]) * f;</span>
+    }
+
+    /// The fraction of each slot a box takes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `f`: 0.1 to 1
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public BoxPlotSeries setBoxFraction(float f) {
+<span class="nc" id="L365">        boxFraction = Math.max(0.1f, Math.min(1, f));</span>
+<span class="nc" id="L366">        repaintChart();</span>
+<span class="nc" id="L367">        return this;</span>
+    }
+
+    @Override
+    public double[] getYBounds() {
+<span class="fc" id="L372">        double min = Double.MAX_VALUE;</span>
+<span class="fc" id="L373">        double max = -Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L374" title="All 2 branches covered.">        for (int i = 0; i &lt; size(); i++) {</span>
+<span class="fc bfc" id="L375" title="All 2 branches covered.">            if (isGap(i)) {</span>
+<span class="fc" id="L376">                continue;</span>
+            }
+<span class="fc" id="L378">            double lo = getAux(MIN, i);</span>
+<span class="fc" id="L379">            double hi = getAux(MAX, i);</span>
+            // a median set outside the whiskers is still drawn, so it is kept on the axis
+<span class="fc" id="L381">            double med = getY(i);</span>
+<span class="fc" id="L382">            min = Math.min(min, med);</span>
+<span class="fc" id="L383">            max = Math.max(max, med);</span>
+<span class="pc bpc" id="L384" title="1 of 2 branches missed.">            if (!isGap(lo)) {</span>
+<span class="fc" id="L385">                min = Math.min(min, lo);</span>
+            }
+<span class="pc bpc" id="L387" title="1 of 2 branches missed.">            if (!isGap(hi)) {</span>
+<span class="fc" id="L388">                max = Math.max(max, hi);</span>
+            }
+<span class="fc" id="L390">            double[] row = outlierRow(i);</span>
+<span class="fc bfc" id="L391" title="All 4 branches covered.">            for (int k = 1; row != null &amp;&amp; k &lt; row.length; k++) {</span>
+<span class="fc" id="L392">                double o = row[k];</span>
+<span class="pc bpc" id="L393" title="1 of 2 branches missed.">                if (!isGap(o)) {</span>
+<span class="fc" id="L394">                    min = Math.min(min, o);</span>
+<span class="fc" id="L395">                    max = Math.max(max, o);</span>
+                }
+            }
+        }
+<span class="pc bpc" id="L399" title="1 of 2 branches missed.">        return min &gt; max ? null : new double[]{min, max};</span>
+    }
+
+    @Override
+    public double[] getXBounds() {
+<span class="fc" id="L404">        double[] b = super.getXBounds();</span>
+<span class="pc bpc" id="L405" title="1 of 2 branches missed.">        if (b == null) {</span>
+<span class="nc" id="L406">            return null;</span>
+        }
+<span class="fc" id="L408">        double half = getMinXSpacing() / 2;</span>
+<span class="fc" id="L409">        return new double[]{b[0] - half, b[1] + half};</span>
+    }
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L414">        int[] r = visibleRange(ctx);</span>
+<span class="fc" id="L415">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L416">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L417">        float vis = getVisibilityFraction();</span>
+<span class="fc" id="L418">        float t = ctx.getProgress();</span>
+<span class="fc" id="L419">        float slot = ctx.xLength(getMinXSpacing());</span>
+<span class="fc" id="L420">        float half = slot * boxFraction / 2;</span>
+<span class="fc" id="L421">        boolean rot = ctx.isRotated();</span>
+<span class="fc" id="L422">        int color = getColor();</span>
+<span class="fc" id="L423">        double[] v = paintBuf;</span>
+<span class="fc bfc" id="L424" title="All 2 branches covered.">        for (int i = r[0]; i &lt;= r[1]; i++) {</span>
+<span class="fc bfc" id="L425" title="All 2 branches covered.">            if (isGap(i)) {</span>
+<span class="fc" id="L426">                continue;</span>
+            }
+            // each box moves from where it was when the last transition started, so a change to
+            // one box leaves the rest still; only a first appearance grows out of the median
+<span class="fc" id="L430">            double med = animatedY(ctx, i);</span>
+<span class="fc bfc" id="L431" title="All 2 branches covered.">            for (int k = 0; k &lt; 4; k++) {</span>
+<span class="fc" id="L432">                v[k] = animatedAux(ctx, k, i);</span>
+            }
+<span class="pc bpc" id="L434" title="1 of 2 branches missed.">            float c = rot ? ctx.screenY(this, getX(i), med) : ctx.screenX(this, getX(i), med);</span>
+<span class="fc" id="L435">            float pMin = pos(ctx, i, v[MIN], rot);</span>
+<span class="fc" id="L436">            float pQ1 = pos(ctx, i, v[Q1], rot);</span>
+<span class="fc" id="L437">            float pMed = pos(ctx, i, med, rot);</span>
+<span class="fc" id="L438">            float pQ3 = pos(ctx, i, v[Q3], rot);</span>
+<span class="fc" id="L439">            float pMax = pos(ctx, i, v[MAX], rot);</span>
+<span class="fc" id="L440">            g.setColor(color);</span>
+<span class="fc" id="L441">            g.setAlpha((int) (alpha * vis * 0.3f));</span>
+<span class="fc" id="L442">            rect(g, rot, c - half, Math.min(pQ1, pQ3), half * 2, Math.abs(pQ3 - pQ1));</span>
+<span class="fc" id="L443">            g.setAlpha((int) (alpha * vis));</span>
+<span class="fc" id="L444">            outline(g, rot, c - half, Math.min(pQ1, pQ3), half * 2, Math.abs(pQ3 - pQ1));</span>
+<span class="fc" id="L445">            line(g, rot, c, pMin, c, pQ1);</span>
+<span class="fc" id="L446">            line(g, rot, c, pMax, c, pQ3);</span>
+<span class="fc" id="L447">            line(g, rot, c - half / 2, pMin, c + half / 2, pMin);</span>
+<span class="fc" id="L448">            line(g, rot, c - half / 2, pMax, c + half / 2, pMax);</span>
+<span class="fc" id="L449">            rect(g, rot, c - half, pMed - 1, half * 2, Math.max(2, ctx.mm(0.4f)));</span>
+<span class="fc bfc" id="L450" title="All 2 branches covered.">            if (t &gt;= 1) {</span>
+<span class="fc" id="L451">                int d = Math.max(3, ctx.mm(1));</span>
+<span class="fc" id="L452">                double[] row = outlierRow(i);</span>
+<span class="fc bfc" id="L453" title="All 4 branches covered.">                for (int k = 1; row != null &amp;&amp; k &lt; row.length; k++) {</span>
+<span class="fc" id="L454">                    float po = pos(ctx, i, row[k], rot);</span>
+<span class="pc bpc" id="L455" title="1 of 2 branches missed.">                    int cx = Math.round(rot ? po : c);</span>
+<span class="pc bpc" id="L456" title="1 of 2 branches missed.">                    int cy = Math.round(rot ? c : po);</span>
+<span class="fc" id="L457">                    g.drawArc(cx - d / 2, cy - d / 2, d, d, 0, 360);</span>
+                }
+            }
+        }
+<span class="fc" id="L461">        g.setAlpha(alpha);</span>
+<span class="fc" id="L462">    }</span>
+
+    private float pos(ChartContext ctx, int i, double v, boolean rot) {
+<span class="pc bpc" id="L465" title="1 of 2 branches missed.">        return rot ? ctx.screenX(this, getX(i), v) : ctx.screenY(this, getX(i), v);</span>
+    }
+
+    private static void rect(Graphics g, boolean rot, float a, float b, float w, float h) {
+<span class="pc bpc" id="L469" title="1 of 2 branches missed.">        if (rot) {</span>
+<span class="nc" id="L470">            g.fillRect(Math.round(b), Math.round(a), Math.max(1, Math.round(h)), Math.max(1, Math.round(w)));</span>
+        } else {
+<span class="fc" id="L472">            g.fillRect(Math.round(a), Math.round(b), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));</span>
+        }
+<span class="fc" id="L474">    }</span>
+
+    private static void outline(Graphics g, boolean rot, float a, float b, float w, float h) {
+<span class="pc bpc" id="L477" title="1 of 2 branches missed.">        if (rot) {</span>
+<span class="nc" id="L478">            g.drawRect(Math.round(b), Math.round(a), Math.max(1, Math.round(h)), Math.max(1, Math.round(w)));</span>
+        } else {
+<span class="fc" id="L480">            g.drawRect(Math.round(a), Math.round(b), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));</span>
+        }
+<span class="fc" id="L482">    }</span>
+
+    private static void line(Graphics g, boolean rot, float a0, float b0, float a1, float b1) {
+<span class="pc bpc" id="L485" title="1 of 2 branches missed.">        if (rot) {</span>
+<span class="nc" id="L486">            g.drawLine(Math.round(b0), Math.round(a0), Math.round(b1), Math.round(a1));</span>
+        } else {
+<span class="fc" id="L488">            g.drawLine(Math.round(a0), Math.round(b0), Math.round(a1), Math.round(b1));</span>
+        }
+<span class="fc" id="L490">    }</span>
+
+    @Override
+    public String formatTooltip(ChartContext ctx, ChartPoint p) {
+<span class="nc" id="L494">        int i = p.getIndex();</span>
+<span class="nc" id="L495">        return &quot;min &quot; + formatValue(ctx, getAux(MIN, i)) + &quot;  Q1 &quot; + formatValue(ctx, getAux(Q1, i))</span>
+<span class="nc" id="L496">                + &quot;  med &quot; + formatValue(ctx, getY(i)) + &quot;  Q3 &quot; + formatValue(ctx, getAux(Q3, i))</span>
+<span class="nc" id="L497">                + &quot;  max &quot; + formatValue(ctx, getAux(MAX, i));</span>
+    }
+
+    @Override
+    protected String tableValue(int i) {
+<span class="nc" id="L502">        return formatValue(null, getAux(MIN, i)) + &quot; / &quot; + formatValue(null, getAux(Q1, i)) + &quot; / &quot; + formatValue(null, getY(i))</span>
+<span class="nc" id="L503">                + &quot; / &quot; + formatValue(null, getAux(Q3, i)) + &quot; / &quot; + formatValue(null, getAux(MAX, i));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,306 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>OpenAiClient.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai</a> &gt; <span class="el_source">OpenAiClient.java</span></div><h1>OpenAiClient.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai;
+
+import com.codename1.io.ConnectionRequest;
+import com.codename1.io.NetworkManager;
+import com.codename1.ui.Display;
+import com.codename1.util.AsyncResource;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UnsupportedEncodingException;
+
+/// OpenAI-compatible chat / embeddings client. Drives Ollama,
+/// llama.cpp, vLLM, Together, and any other endpoint that speaks the
+/// `/v1/chat/completions` + `/v1/embeddings` shape.
+class OpenAiClient extends LlmClient {
+    private final String apiKey;
+    // gpt-4o-mini shuts down on 2027-01-14 (OpenAI deprecations page,
+    // issue #6409); gpt-6-luna is the replacement OpenAI recommends.
+    static final String OPENAI_DEFAULT_MODEL = OpenAiProtocol.OPENAI_DEFAULT_MODEL;
+<span class="fc" id="L42">    private String defaultModel = OPENAI_DEFAULT_MODEL;</span>
+
+    OpenAiClient(String apiKey, String baseUrl) {
+<span class="fc" id="L45">        super(baseUrl);</span>
+<span class="pc bpc" id="L46" title="1 of 2 branches missed.">        this.apiKey = apiKey == null ? &quot;&quot; : apiKey;</span>
+<span class="fc" id="L47">    }</span>
+
+    void setDefaultModel(String m) {
+<span class="fc" id="L50">        this.defaultModel = m;</span>
+<span class="fc" id="L51">    }</span>
+
+    @Override
+    public String getProvider() {
+<span class="fc" id="L55">        return &quot;openai&quot;;</span>
+    }
+
+    @Override
+    public AsyncResource&lt;ChatResponse&gt; chat(ChatRequest req) {
+<span class="fc" id="L60">        final AsyncResource&lt;ChatResponse&gt; result = new AsyncResource&lt;ChatResponse&gt;();</span>
+<span class="fc" id="L61">        String reject = runSafetyFilter(req);</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        if (reject != null) {</span>
+<span class="fc" id="L63">            result.error(new LlmException(&quot;Blocked by safety filter: &quot; + reject,</span>
+                    400, &quot;safety_filter&quot;, null, null, LlmException.ErrorType.INVALID_REQUEST));
+<span class="fc" id="L65">            return result;</span>
+        }
+        final byte[] body;
+        try {
+<span class="fc" id="L69">            body = OpenAiProtocol.chatBody(req, defaultModel, OpenAiProtocol.isOfficialOpenAi(getBaseUrl()), false);</span>
+<span class="nc" id="L70">        } catch (IOException ioe) {</span>
+<span class="nc" id="L71">            result.error(ioe);</span>
+<span class="nc" id="L72">            return result;</span>
+<span class="fc" id="L73">        }</span>
+<span class="fc" id="L74">        ConnectionRequest cr = new ConnectionRequest() {</span>
+            @Override
+            protected void buildRequestBody(OutputStream os) throws IOException {
+<span class="fc" id="L77">                os.write(body);</span>
+<span class="fc" id="L78">            }</span>
+
+            @Override
+            protected void handleErrorResponseCode(int code, String message) {
+                // Suppress framework's default dialog -- we'll deliver
+                // an exception through the AsyncResource instead.
+<span class="fc" id="L84">            }</span>
+
+            @Override
+            protected void postResponse() {
+                int code;
+                try {
+<span class="fc" id="L90">                    code = getResponseCode();</span>
+<span class="nc" id="L91">                } catch (Throwable t) {</span>
+<span class="nc" id="L92">                    code = 0;</span>
+<span class="fc" id="L93">                }</span>
+<span class="fc" id="L94">                final byte[] data = getResponseData();</span>
+<span class="fc" id="L95">                final LlmException httpErr = OpenAiProtocol.errorOrNull(code, data);</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">                if (httpErr != null) {</span>
+<span class="fc" id="L97">                    Display.getInstance().callSerially(new Runnable() {</span>
+                        @Override
+                        public void run() {
+<span class="fc" id="L100">                            result.error(httpErr);</span>
+<span class="fc" id="L101">                        }</span>
+                    });
+<span class="fc" id="L103">                    return;</span>
+                }
+                try {
+<span class="fc" id="L106">                    final ChatResponse cr2 = OpenAiProtocol.parseChat(data);</span>
+<span class="fc" id="L107">                    Display.getInstance().callSerially(new Runnable() {</span>
+                        @Override
+                        public void run() {
+<span class="fc" id="L110">                            result.complete(cr2);</span>
+<span class="fc" id="L111">                        }</span>
+                    });
+<span class="nc" id="L113">                } catch (IOException ex) {</span>
+<span class="nc" id="L114">                    failParse(result, ex, &quot;Failed to parse response&quot;);</span>
+<span class="nc" id="L115">                } catch (RuntimeException ex) {</span>
+<span class="nc" id="L116">                    failParse(result, ex, &quot;Failed to parse response&quot;);</span>
+<span class="pc" id="L117">                }</span>
+<span class="fc" id="L118">            }</span>
+
+            @Override
+            protected void handleException(Exception errIn) {
+<span class="nc" id="L122">                final Exception err = errIn;</span>
+                final int sc;
+                try {
+<span class="nc" id="L125">                    sc = getResponseCode();</span>
+<span class="nc" id="L126">                } catch (Throwable ignore) {</span>
+<span class="nc" id="L127">                    Display.getInstance().callSerially(new Runnable() {</span>
+                        @Override
+                        public void run() {
+<span class="nc" id="L130">                            result.error(new LlmException(err.getMessage(), -1, null, null, err, LlmException.ErrorType.NETWORK));</span>
+<span class="nc" id="L131">                        }</span>
+                    });
+<span class="nc" id="L133">                    return;</span>
+<span class="nc" id="L134">                }</span>
+                final String bodyText;
+                try {
+<span class="nc" id="L137">                    byte[] d = getResponseData();</span>
+<span class="nc bnc" id="L138" title="All 2 branches missed.">                    bodyText = d == null ? &quot;&quot; : new String(d, &quot;UTF-8&quot;);</span>
+<span class="nc" id="L139">                } catch (UnsupportedEncodingException ex) {</span>
+                    // UTF-8 is universally available; this branch is
+                    // theoretical, but it satisfies the strict-catch
+                    // static analyzer.
+<span class="nc" id="L143">                    Display.getInstance().callSerially(new Runnable() {</span>
+                        @Override
+                        public void run() {
+<span class="nc" id="L146">                            result.error(new LlmException(err.getMessage(), -1, null, null, err, LlmException.ErrorType.NETWORK));</span>
+<span class="nc" id="L147">                        }</span>
+                    });
+<span class="nc" id="L149">                    return;</span>
+<span class="nc" id="L150">                }</span>
+<span class="nc" id="L151">                final LlmException mapped = OpenAiProtocol.error(sc, bodyText);</span>
+<span class="nc" id="L152">                Display.getInstance().callSerially(new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="nc" id="L155">                        result.error(mapped);</span>
+<span class="nc" id="L156">                    }</span>
+                });
+<span class="nc" id="L158">            }</span>
+        };
+<span class="fc" id="L160">        configureRequest(cr, &quot;/chat/completions&quot;);</span>
+<span class="fc" id="L161">        NetworkManager.getInstance().addToQueue(cr);</span>
+<span class="fc" id="L162">        return result;</span>
+    }
+
+    @Override
+    public AsyncResource&lt;ChatResponse&gt; chatStream(ChatRequest req, StreamingListener listener) {
+<span class="nc" id="L167">        final AsyncResource&lt;ChatResponse&gt; result = new AsyncResource&lt;ChatResponse&gt;();</span>
+<span class="nc" id="L168">        String reject = runSafetyFilter(req);</span>
+<span class="nc bnc" id="L169" title="All 2 branches missed.">        if (reject != null) {</span>
+<span class="nc" id="L170">            result.error(new LlmException(&quot;Blocked by safety filter: &quot; + reject,</span>
+                    400, &quot;safety_filter&quot;, null, null, LlmException.ErrorType.INVALID_REQUEST));
+<span class="nc" id="L172">            return result;</span>
+        }
+        final byte[] body;
+        try {
+<span class="nc" id="L176">            body = OpenAiProtocol.chatBody(req, defaultModel, OpenAiProtocol.isOfficialOpenAi(getBaseUrl()), true);</span>
+<span class="nc" id="L177">        } catch (IOException ioe) {</span>
+<span class="nc" id="L178">            result.error(ioe);</span>
+<span class="nc" id="L179">            return result;</span>
+<span class="nc" id="L180">        }</span>
+<span class="nc" id="L181">        final StreamingChatRequest scr = new StreamingChatRequest(</span>
+<span class="nc bnc" id="L182" title="All 2 branches missed.">                OpenAiProtocol.resolve(getBaseUrl(), &quot;/chat/completions&quot;), body,</span>
+                listener == null ? new StreamingListener.Adapter() : listener,
+                result,
+<span class="nc bnc" id="L185" title="All 2 branches missed.">                new OpenAiSseDecoder(req.getModel() != null ? req.getModel() : defaultModel)) {</span>
+            // Inherit body / SSE plumbing.
+        };
+<span class="nc" id="L188">        configureRequest(scr, null);</span>
+<span class="nc" id="L189">        scr.addRequestHeader(&quot;Accept&quot;, &quot;text/event-stream&quot;);</span>
+<span class="nc" id="L190">        NetworkManager.getInstance().addToQueue(scr);</span>
+        // Bridge cancellation: when the caller cancels the AsyncResource
+        // we kill the underlying socket so no further deltas arrive.
+        // AsyncResource is Observable and fires `setChanged()` from
+        // cancel(), complete(), and error(); we only act on cancellation.
+<span class="nc" id="L195">        result.addObserver(new java.util.Observer() {</span>
+            @Override
+            public void update(java.util.Observable o, Object arg) {
+<span class="nc bnc" id="L198" title="All 2 branches missed.">                if (result.isCancelled()) {</span>
+<span class="nc" id="L199">                    scr.kill();</span>
+                }
+<span class="nc" id="L201">            }</span>
+        });
+<span class="nc" id="L203">        return result;</span>
+    }
+
+    @Override
+    public AsyncResource&lt;EmbeddingResponse&gt; embed(EmbeddingRequest req) {
+<span class="fc" id="L208">        final AsyncResource&lt;EmbeddingResponse&gt; result = new AsyncResource&lt;EmbeddingResponse&gt;();</span>
+        final byte[] body;
+        try {
+<span class="fc" id="L211">            body = OpenAiProtocol.embeddingBody(req);</span>
+<span class="nc" id="L212">        } catch (IOException ioe) {</span>
+<span class="nc" id="L213">            result.error(ioe);</span>
+<span class="nc" id="L214">            return result;</span>
+<span class="fc" id="L215">        }</span>
+<span class="fc" id="L216">        ConnectionRequest cr = new ConnectionRequest() {</span>
+            @Override
+            protected void buildRequestBody(OutputStream os) throws IOException {
+<span class="fc" id="L219">                os.write(body);</span>
+<span class="fc" id="L220">            }</span>
+
+            @Override
+            protected void handleErrorResponseCode(int code, String message) {
+<span class="fc" id="L224">            }</span>
+
+            @Override
+            protected void postResponse() {
+                int code;
+                try {
+<span class="fc" id="L230">                    code = getResponseCode();</span>
+<span class="nc" id="L231">                } catch (Throwable t) {</span>
+<span class="nc" id="L232">                    code = 0;</span>
+<span class="fc" id="L233">                }</span>
+<span class="fc" id="L234">                final byte[] data = getResponseData();</span>
+<span class="fc" id="L235">                final LlmException httpErr = OpenAiProtocol.errorOrNull(code, data);</span>
+<span class="fc bfc" id="L236" title="All 2 branches covered.">                if (httpErr != null) {</span>
+<span class="fc" id="L237">                    Display.getInstance().callSerially(new Runnable() {</span>
+                        @Override
+                        public void run() {
+<span class="fc" id="L240">                            result.error(httpErr);</span>
+<span class="fc" id="L241">                        }</span>
+                    });
+<span class="fc" id="L243">                    return;</span>
+                }
+                try {
+<span class="fc" id="L246">                    final EmbeddingResponse er = OpenAiProtocol.parseEmbeddings(data);</span>
+<span class="fc" id="L247">                    Display.getInstance().callSerially(new Runnable() {</span>
+                        @Override
+                        public void run() {
+<span class="fc" id="L250">                            result.complete(er);</span>
+<span class="fc" id="L251">                        }</span>
+                    });
+<span class="nc" id="L253">                } catch (IOException ex) {</span>
+<span class="nc" id="L254">                    failParse(result, ex, &quot;Failed to parse embedding response&quot;);</span>
+<span class="nc" id="L255">                } catch (RuntimeException ex) {</span>
+<span class="nc" id="L256">                    failParse(result, ex, &quot;Failed to parse embedding response&quot;);</span>
+<span class="pc" id="L257">                }</span>
+<span class="fc" id="L258">            }</span>
+
+            @Override
+            protected void handleException(Exception errIn) {
+<span class="nc" id="L262">                final Exception err = errIn;</span>
+<span class="nc" id="L263">                Display.getInstance().callSerially(new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="nc" id="L266">                        result.error(new LlmException(err.getMessage(), -1, null, null, err, LlmException.ErrorType.NETWORK));</span>
+<span class="nc" id="L267">                    }</span>
+                });
+<span class="nc" id="L269">            }</span>
+        };
+<span class="fc" id="L271">        configureRequest(cr, &quot;/embeddings&quot;);</span>
+<span class="fc" id="L272">        NetworkManager.getInstance().addToQueue(cr);</span>
+<span class="fc" id="L273">        return result;</span>
+    }
+
+    private void configureRequest(ConnectionRequest cr, String pathOrNull) {
+<span class="pc bpc" id="L277" title="1 of 2 branches missed.">        if (pathOrNull != null) {</span>
+<span class="fc" id="L278">            cr.setUrl(OpenAiProtocol.resolve(getBaseUrl(), pathOrNull));</span>
+        }
+<span class="fc" id="L280">        cr.setPost(true);</span>
+<span class="fc" id="L281">        cr.setReadResponseForErrors(true);</span>
+<span class="fc" id="L282">        cr.setDuplicateSupported(true);</span>
+<span class="fc" id="L283">        cr.setContentType(&quot;application/json&quot;);</span>
+<span class="fc" id="L284">        cr.setTimeout(getHttpTimeoutMs());</span>
+<span class="pc bpc" id="L285" title="1 of 2 branches missed.">        if (apiKey.length() &gt; 0) {</span>
+<span class="fc" id="L286">            cr.addRequestHeader(&quot;Authorization&quot;, &quot;Bearer &quot; + apiKey);</span>
+        }
+<span class="fc" id="L288">    }</span>
+
+    /// Shared error-fan-out for the post-response JSON parsers.
+    /// Wraps `t` in an `LlmException` with the given message and
+    /// completes the result on the EDT. Reused by the two catch
+    /// blocks (IOException + RuntimeException) we need to keep
+    /// the strict-catch static analyzer happy.
+    private static void failParse(final AsyncResource&lt;?&gt; result,
+                                  final Throwable t,
+                                  final String message) {
+<span class="nc" id="L298">        Display.getInstance().callSerially(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="nc" id="L301">                ((AsyncResource) result).error(new LlmException(message, t));</span>
+<span class="nc" id="L302">            }</span>
+        });
+<span class="nc" id="L304">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

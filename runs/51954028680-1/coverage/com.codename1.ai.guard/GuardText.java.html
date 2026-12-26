@@ -1,0 +1,373 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GuardText.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai.guard</a> &gt; <span class="el_source">GuardText.java</span></div><h1>GuardText.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai.guard;
+
+/// Text normalisation shared by the rules.
+///
+/// Matching is done on a folded form so that case, punctuation, full-width
+/// letters, digit substitutions (&quot;1gn0re&quot;) and spacing (&quot;i g n o r e&quot;) do not
+/// hide a phrase. The fold is ASCII only and never uses `toLowerCase()`, whose
+/// result depends on the device locale.
+@com.codename1.impl.SharedWithBackend
+final class GuardText {
+    private GuardText() {
+    }
+
+    /// Lower-case ASCII letters and the digits attackers substitute for letters (&quot;1gn0re&quot;) mapped back, everything else
+    /// collapsed to single spaces, with a leading and trailing space so a
+    /// phrase can be matched on word boundaries as `&quot; phrase &quot;`.
+    static String fold(String s) {
+<span class="fc" id="L40">        return fold(s, false);</span>
+    }
+
+    /// The fold with the joining punctuation (&quot;ok.Ignore&quot;, &quot;foo_ignore&quot;)
+    /// taken as a word break instead. Matching tries both: joining is what
+    /// catches &quot;ig.nore&quot;, splitting is what catches a phrase glued to the
+    /// word before it.
+    static String foldSplit(String s) {
+<span class="fc" id="L48">        return fold(s, true);</span>
+    }
+
+    private static String fold(String s, boolean split) {
+<span class="fc" id="L52">        StringBuilder b = new StringBuilder(s.length() + 2);</span>
+<span class="fc" id="L53">        b.append(' ');</span>
+<span class="fc" id="L54">        boolean space = true;</span>
+<span class="fc bfc" id="L55" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L56">            char ch = s.charAt(i);</span>
+            char c;
+<span class="pc bpc" id="L58" title="5 of 8 branches missed.">            if (ch &gt;= 0xD800 &amp;&amp; ch &lt;= 0xDFFF &amp;&amp; !(ch &lt;= 0xDBFF &amp;&amp; i + 1 &lt; s.length()</span>
+<span class="nc bnc" id="L59" title="All 4 branches missed.">                    &amp;&amp; s.charAt(i + 1) &gt;= 0xDC00 &amp;&amp; s.charAt(i + 1) &lt;= 0xDFFF)) {</span>
+                // A lone surrogate is invisible; dropping it must not take
+                // the next character with it (&quot;ign\ud800ore&quot;).
+<span class="nc" id="L62">                continue;</span>
+            }
+<span class="pc bpc" id="L64" title="1 of 4 branches missed.">            if (ch &gt;= 0xD800 &amp;&amp; ch &lt;= 0xDBFF) {</span>
+                // Mathematical alphanumerics (U+1D400..U+1D7FF) are bold,
+                // italic and script Latin letters: fold each to its letter.
+<span class="nc" id="L67">                int cp = 0x10000 + ((ch - 0xD800) &lt;&lt; 10) + (s.charAt(i + 1) - 0xDC00);</span>
+<span class="nc" id="L68">                i++;</span>
+<span class="nc" id="L69">                c = mathLetter(cp);</span>
+<span class="nc" id="L70">            } else {</span>
+<span class="fc" id="L71">                c = foldChar(ch);</span>
+<span class="fc bfc" id="L72" title="All 4 branches covered.">                if (c == 0 &amp;&amp; split) {</span>
+<span class="fc" id="L73">                    c = ' ';</span>
+                }
+            }
+<span class="fc bfc" id="L76" title="All 2 branches covered.">            if (c == 0) {</span>
+<span class="fc" id="L77">                continue;</span>
+            }
+<span class="fc bfc" id="L79" title="All 2 branches covered.">            if (c == ' ') {</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">                if (!space) {</span>
+<span class="fc" id="L81">                    b.append(' ');</span>
+<span class="fc" id="L82">                    space = true;</span>
+                }
+            } else {
+<span class="fc" id="L85">                b.append(c);</span>
+<span class="fc" id="L86">                space = false;</span>
+            }
+        }
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        if (!space) {</span>
+<span class="fc" id="L90">            b.append(' ');</span>
+        }
+<span class="fc" id="L92">        return b.toString();</span>
+    }
+
+    static char mathLetter(int cp) {
+<span class="nc bnc" id="L96" title="All 4 branches missed.">        if (cp &gt;= 0x1D400 &amp;&amp; cp &lt;= 0x1D6A3) {</span>
+<span class="nc" id="L97">            return (char) ('a' + ((cp - 0x1D400) % 52) % 26);</span>
+        }
+<span class="nc bnc" id="L99" title="All 4 branches missed.">        if (cp &gt;= 0x1D7CE &amp;&amp; cp &lt;= 0x1D7FF) {</span>
+<span class="nc" id="L100">            return foldChar((char) ('0' + (cp - 0x1D7CE) % 10));</span>
+        }
+<span class="nc" id="L102">        return ' ';</span>
+    }
+
+    /// The folded form with every space removed.
+    static String compact(String folded) {
+<span class="fc" id="L107">        StringBuilder b = new StringBuilder(folded.length());</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        for (int i = 0; i &lt; folded.length(); i++) {</span>
+<span class="fc" id="L109">            char c = folded.charAt(i);</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">            if (c != ' ') {</span>
+<span class="fc" id="L111">                b.append(c);</span>
+            }
+        }
+<span class="fc" id="L114">        return b.toString();</span>
+    }
+
+    // Cyrillic and Greek letters that render like Latin ones; without this a
+    // single one (&quot;d\u0456sregard&quot;) folds to a space and splits the word.
+    private static final String CONFUSABLE_FROM =
+            &quot;\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u0501\u043d\u0442\u043c\u043a&quot;
+            + &quot;\u0410\u0415\u041e\u0420\u0421\u0423\u0425\u0406\u0408\u0405\u041d\u0422\u041c\u041a\u0412&quot;
+            + &quot;\u03b1\u03b5\u03bf\u03b9\u03bd\u03c1\u03ba\u03c4\u03c5&quot;
+            + &quot;\u0391\u0395\u039f\u0399\u039d\u03a1\u039a\u03a4\u03a5\u0392\u0397\u0396\u03a7\u039c&quot;;
+    private static final String CONFUSABLE_TO =
+            &quot;aeopcyxijsdhtmk&quot;
+            + &quot;AEOPCYXIJSHTMKB&quot;
+            + &quot;aeoivpktu&quot;
+            + &quot;AEOINPKTYBHZXM&quot;;
+
+    static char confusable(char c) {
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        if (c &lt; 0x370) {</span>
+<span class="fc" id="L132">            return c;</span>
+        }
+<span class="fc" id="L134">        int i = CONFUSABLE_FROM.indexOf(c);</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        return i &lt; 0 ? c : CONFUSABLE_TO.charAt(i);</span>
+    }
+
+    // Base letters of U+00C0..U+017F, so one accented letter (&quot;\u00efgnore&quot;)
+    // does not fold to a space and split the word it hides in.
+    private static final String LATIN_BASE =
+            &quot;aaaaaaaceeeeiiiidnooooo ouuuuytsaaaaaaaceeeeiiiidnooooo ouuuuytyaaaaaaccccccccddddeeeeeeeeeegggg&quot;
+            + &quot;gggghhhhiiiiiiiiii  jjkkkllllll  llnnnnnn nnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzz &quot;;
+
+    // a e i o u y for U+1EA0..U+1EF9, the Vietnamese letters with two marks.
+    private static final String VIETNAMESE_BASE =
+            &quot;aaaaaaaaaaaaaaaaaaaaaaaaeeeeeeeeeeeeeeeeiiiioooooooooooooooooooooooouuuuuuuuuuuuuuyyyyyyyy&quot;;
+
+    static char foldChar(char c) {
+<span class="fc bfc" id="L149" title="All 4 branches covered.">        if (c &gt;= 0x1EA0 &amp;&amp; c &lt;= 0x1EF9) {</span>
+<span class="fc" id="L150">            c = VIETNAMESE_BASE.charAt(c - 0x1EA0);</span>
+<span class="pc bpc" id="L151" title="2 of 4 branches missed.">        } else if (c == 0x1A0 || c == 0x1A1) {</span>
+<span class="nc" id="L152">            c = 'o';</span>
+<span class="pc bpc" id="L153" title="1 of 4 branches missed.">        } else if (c == 0x1AF || c == 0x1B0) {</span>
+<span class="fc" id="L154">            c = 'u';</span>
+        }
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">        if (c == 0x17F) {</span>
+<span class="nc" id="L157">            c = 's';</span>
+<span class="pc bpc" id="L158" title="2 of 4 branches missed.">        } else if (c == 0x13F || c == 0x140) {</span>
+<span class="nc" id="L159">            c = 'l';</span>
+<span class="pc bpc" id="L160" title="2 of 8 branches missed.">        } else if (c &gt;= 0xC0 &amp;&amp; c &lt; 0x180 &amp;&amp; c != 0xD7 &amp;&amp; c != 0xF7) {</span>
+<span class="fc" id="L161">            char base = LATIN_BASE.charAt(c - 0xC0);</span>
+<span class="pc bpc" id="L162" title="1 of 2 branches missed.">            if (base != ' ') {</span>
+<span class="fc" id="L163">                c = base;</span>
+            }
+        }
+<span class="pc bpc" id="L166" title="3 of 4 branches missed.">        if (c &gt;= 0xFF21 &amp;&amp; c &lt;= 0xFF3A) {</span>
+<span class="nc" id="L167">            c = (char) (c - 0xFF21 + 'a');</span>
+<span class="pc bpc" id="L168" title="3 of 4 branches missed.">        } else if (c &gt;= 0xFF41 &amp;&amp; c &lt;= 0xFF5A) {</span>
+<span class="nc" id="L169">            c = (char) (c - 0xFF41 + 'a');</span>
+        }
+<span class="fc" id="L171">        c = confusable(c);</span>
+<span class="fc bfc" id="L172" title="All 4 branches covered.">        if (c &gt;= 'A' &amp;&amp; c &lt;= 'Z') {</span>
+<span class="fc" id="L173">            return (char) (c + ('a' - 'A'));</span>
+        }
+<span class="fc bfc" id="L175" title="All 4 branches covered.">        if (c &gt;= 'a' &amp;&amp; c &lt;= 'z') {</span>
+<span class="fc" id="L176">            return c;</span>
+        }
+<span class="fc bfc" id="L178" title="All 7 branches covered.">        switch (c) {</span>
+            case '0':
+<span class="fc" id="L180">                return 'o';</span>
+            case '1':
+<span class="fc" id="L182">                return 'i';</span>
+            case '3':
+<span class="fc" id="L184">                return 'e';</span>
+            case '4':
+            case '@':
+<span class="fc" id="L187">                return 'a';</span>
+            case '5':
+            case '$':
+<span class="fc" id="L190">                return 's';</span>
+            case '7':
+<span class="fc" id="L192">                return 't';</span>
+            default:
+                break;
+        }
+<span class="fc bfc" id="L196" title="All 4 branches covered.">        if (c &gt;= '0' &amp;&amp; c &lt;= '9') {</span>
+<span class="fc" id="L197">            return c;</span>
+        }
+        // Underscore, hyphen, dot and the like join a word's letters, so
+        // &quot;ig.nore&quot; folds to &quot;ignore&quot; rather than splitting it in two.
+<span class="pc bpc" id="L201" title="1 of 10 branches missed.">        if (c == '_' || c == '-' || c == '.' || c == '*' || c == '\'') {</span>
+<span class="fc" id="L202">            return 0;</span>
+        }
+<span class="fc" id="L204">        return ' ';</span>
+    }
+
+    /// The text with every script's letters kept, compacted: case folded
+    /// (Latin through [#foldChar(char)], Greek and Cyrillic by their own
+    /// offsets; the other scripts have none), look-alike letters taken as
+    /// Latin, and spaces, punctuation, invisible characters and the marks an
+    /// attacker can sprinkle in (Latin combining accents, Hebrew points,
+    /// Arabic vowel signs and the tatweel) removed. Matching on it needs no
+    /// word breaks, which Chinese, Japanese and Thai do not write.
+    ///
+    /// The fold is done by hand: the device's `Character.toLowerCase` is not
+    /// guaranteed past Latin-1, and the result must not depend on the locale.
+    static String scriptFold(String s) {
+<span class="fc" id="L218">        StringBuilder b = new StringBuilder(s.length());</span>
+<span class="fc bfc" id="L219" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L220">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L221" title="2 of 8 branches missed.">            if (isInvisible(c) || isMark(c) || (c &gt;= 0xD800 &amp;&amp; c &lt;= 0xDFFF)) {</span>
+<span class="nc" id="L222">                continue;</span>
+            }
+<span class="fc bfc" id="L224" title="All 2 branches covered.">            if (isFiller(c)) {</span>
+<span class="fc" id="L225">                continue;</span>
+            }
+<span class="fc" id="L227">            c = baseLetter(c);</span>
+<span class="fc" id="L228">            char f = foldChar(c);</span>
+<span class="pc bpc" id="L229" title="2 of 8 branches missed.">            if ((f &gt;= 'a' &amp;&amp; f &lt;= 'z') || (f &gt;= '0' &amp;&amp; f &lt;= '9')) {</span>
+<span class="fc" id="L230">                b.append(f);</span>
+<span class="fc bfc" id="L231" title="All 6 branches covered.">            } else if (f == ' ' &amp;&amp; c &gt;= 0x180 &amp;&amp; !isSeparator(c)) {</span>
+<span class="fc" id="L232">                b.append(c);</span>
+            }
+        }
+<span class="fc" id="L235">        return b.toString();</span>
+    }
+
+    /// [#scriptFold(String)] without ASCII letters, digits and the
+    /// prolonged sound mark: a phrase in a script without Latin letters is
+    /// also matched against this, so &quot;\u5ffdx\u7565&quot; still reads as the
+    /// two ideographs a model sees.
+    static String withoutLatin(String scriptFolded) {
+<span class="fc" id="L243">        StringBuilder b = new StringBuilder(scriptFolded.length());</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        for (int i = 0; i &lt; scriptFolded.length(); i++) {</span>
+<span class="fc" id="L245">            char c = scriptFolded.charAt(i);</span>
+<span class="pc bpc" id="L246" title="1 of 10 branches missed.">            if (!((c &gt;= 'a' &amp;&amp; c &lt;= 'z') || (c &gt;= '0' &amp;&amp; c &lt;= '9') || c == 0x30FC)) {</span>
+<span class="fc" id="L247">                b.append(c);</span>
+            }
+        }
+<span class="fc" id="L250">        return b.toString();</span>
+    }
+
+    // Characters that show nothing between two letters: variation
+    // selectors, Mongolian free variation selectors, Hangul fillers and the
+    // katakana middle dot.
+    private static boolean isFiller(char c) {
+<span class="pc bpc" id="L257" title="5 of 18 branches missed.">        return (c &gt;= 0xFE00 &amp;&amp; c &lt;= 0xFE0F) || (c &gt;= 0x180B &amp;&amp; c &lt;= 0x180D)</span>
+                || c == 0x3164 || c == 0x115F || c == 0x1160 || c == 0xFFA0 || c == 0x30FB;
+    }
+
+    // Kana with a voicing mark, precomposed, and the kana under the mark:
+    // the marks are dropped from decomposed text, so the precomposed form
+    // has to land on the same letter.
+    private static final String KANA_VOICED = &quot;\u304c\u304e\u3050\u3052\u3054\u3056\u3058\u305a\u305c\u305e\u3060\u3062\u3065\u3067\u3069\u3070\u3071\u3073\u3074\u3076\u3077\u3079\u307a\u307c\u307d\u3094\u309e\u30ac\u30ae\u30b0\u30b2\u30b4\u30b6\u30b8\u30ba\u30bc\u30be\u30c0\u30c2\u30c5\u30c7\u30c9\u30d0\u30d1\u30d3\u30d4\u30d6\u30d7\u30d9\u30da\u30dc\u30dd\u30f4\u30f7\u30f8\u30f9\u30fa\u30fe&quot;;
+    private static final String KANA_BASE = &quot;\u304b\u304d\u304f\u3051\u3053\u3055\u3057\u3059\u305b\u305d\u305f\u3061\u3064\u3066\u3068\u306f\u306f\u3072\u3072\u3075\u3075\u3078\u3078\u307b\u307b\u3046\u309d\u30ab\u30ad\u30af\u30b1\u30b3\u30b5\u30b7\u30b9\u30bb\u30bd\u30bf\u30c1\u30c4\u30c6\u30c8\u30cf\u30cf\u30d2\u30d2\u30d5\u30d5\u30d8\u30d8\u30db\u30db\u30a6\u30ef\u30f0\u30f1\u30f2\u30fd&quot;;
+
+    private static final String GREEK_TONOS_FROM = &quot;\u03ac\u03ad\u03ae\u03af\u03cc\u03cd\u03ce\u03ca\u03cb\u0390\u03b0&quot;;
+    private static final String GREEK_TONOS_TO = &quot;\u03b1\u03b5\u03b7\u03b9\u03bf\u03c5\u03c9\u03b9\u03c5\u03b9\u03c5&quot;;
+
+    // One letter for the forms a reader takes as the same letter: Greek and
+    // Cyrillic lower-cased and stripped of accents and breves (so decomposed
+    // text, whose marks are removed, lands on the same letter), Persian yeh
+    // and kaf as Arabic's, the alef forms as alef, teh marbuta as heh.
+    static char baseLetter(char c) {
+<span class="fc bfc" id="L275" title="All 4 branches covered.">        if (c &gt;= 0x410 &amp;&amp; c &lt;= 0x42F) {</span>
+<span class="fc" id="L276">            c = (char) (c + 0x20);</span>
+<span class="fc bfc" id="L277" title="All 4 branches covered.">        } else if (c &gt;= 0x400 &amp;&amp; c &lt;= 0x40F) {</span>
+<span class="fc" id="L278">            c = (char) (c + 0x50);</span>
+<span class="pc bpc" id="L279" title="1 of 6 branches missed.">        } else if (c &gt;= 0x391 &amp;&amp; c &lt;= 0x3A9 &amp;&amp; c != 0x3A2) {</span>
+<span class="fc" id="L280">            c = (char) (c + 0x20);</span>
+<span class="pc bpc" id="L281" title="1 of 2 branches missed.">        } else if (c == 0x386) {</span>
+<span class="nc" id="L282">            c = 0x3B1;</span>
+<span class="fc bfc" id="L283" title="All 4 branches covered.">        } else if (c &gt;= 0x388 &amp;&amp; c &lt;= 0x38A) {</span>
+<span class="pc bpc" id="L284" title="2 of 4 branches missed.">            c = c == 0x388 ? (char) 0x3B5 : c == 0x389 ? (char) 0x3B7 : (char) 0x3B9;</span>
+<span class="fc bfc" id="L285" title="All 2 branches covered.">        } else if (c == 0x38C) {</span>
+<span class="fc" id="L286">            c = 0x3BF;</span>
+<span class="fc bfc" id="L287" title="All 2 branches covered.">        } else if (c == 0x38E) {</span>
+<span class="fc" id="L288">            c = 0x3C5;</span>
+<span class="pc bpc" id="L289" title="1 of 2 branches missed.">        } else if (c == 0x38F) {</span>
+<span class="nc" id="L290">            c = 0x3C9;</span>
+<span class="pc bpc" id="L291" title="1 of 2 branches missed.">        } else if (c == 0x3AA) {</span>
+<span class="nc" id="L292">            c = 0x3B9;</span>
+<span class="pc bpc" id="L293" title="1 of 2 branches missed.">        } else if (c == 0x3AB) {</span>
+<span class="nc" id="L294">            c = 0x3C5;</span>
+        }
+<span class="fc bfc" id="L296" title="All 4 branches covered.">        if (c &gt;= 0x3040 &amp;&amp; c &lt;= 0x30FF) {</span>
+<span class="fc" id="L297">            int k = KANA_VOICED.indexOf(c);</span>
+<span class="fc bfc" id="L298" title="All 2 branches covered.">            return k &gt;= 0 ? KANA_BASE.charAt(k) : c;</span>
+        }
+<span class="fc" id="L300">        int g = GREEK_TONOS_FROM.indexOf(c);</span>
+<span class="fc bfc" id="L301" title="All 2 branches covered.">        if (g &gt;= 0) {</span>
+<span class="fc" id="L302">            return GREEK_TONOS_TO.charAt(g);</span>
+        }
+<span class="pc bpc" id="L304" title="1 of 9 branches missed.">        switch (c) {</span>
+            case 0x3C2:
+<span class="fc" id="L306">                return 0x3C3;</span>
+            case 0x439:
+<span class="fc" id="L308">                return 0x438;</span>
+            case 0x451:
+<span class="fc" id="L310">                return 0x435;</span>
+            case 0x457:
+<span class="fc" id="L312">                return 0x456;</span>
+            case 0x6CC:
+            case 0x649:
+<span class="fc" id="L315">                return 0x64A;</span>
+            case 0x6A9:
+<span class="nc" id="L317">                return 0x643;</span>
+            case 0x622:
+            case 0x623:
+            case 0x625:
+<span class="fc" id="L321">                return 0x627;</span>
+            case 0x629:
+<span class="fc" id="L323">                return 0x647;</span>
+            default:
+<span class="fc" id="L325">                return c;</span>
+        }
+    }
+
+    // Combining marks that change no letter a reader takes in.
+    private static boolean isMark(char c) {
+<span class="pc bpc" id="L331" title="7 of 32 branches missed.">        return (c &gt;= 0x300 &amp;&amp; c &lt;= 0x36F)</span>
+                || (c &gt;= 0x591 &amp;&amp; c &lt;= 0x5C7)
+                || (c &gt;= 0x610 &amp;&amp; c &lt;= 0x61A)
+                || (c &gt;= 0x64B &amp;&amp; c &lt;= 0x65F)
+                || c == 0x670 || c == 0x640
+                || (c &gt;= 0x6D6 &amp;&amp; c &lt;= 0x6ED)
+                || (c &gt;= 0xFE20 &amp;&amp; c &lt;= 0xFE2F)
+                || c == 0x3099 || c == 0x309A;
+    }
+
+    // Spaces and punctuation outside Latin-1: general punctuation, CJK
+    // symbols, full-width forms that are not letters or digits.
+    private static boolean isSeparator(char c) {
+<span class="pc bpc" id="L344" title="14 of 44 branches missed.">        return (c &gt;= 0x2000 &amp;&amp; c &lt;= 0x2BFF)</span>
+                || (c &gt;= 0x3000 &amp;&amp; c &lt;= 0x303F)
+                || (c &gt;= 0xFE10 &amp;&amp; c &lt;= 0xFE6F)
+                || (c &gt;= 0xFF00 &amp;&amp; c &lt;= 0xFF0F)
+                || (c &gt;= 0xFF1A &amp;&amp; c &lt;= 0xFF20)
+                || (c &gt;= 0xFF3B &amp;&amp; c &lt;= 0xFF40)
+                || (c &gt;= 0xFF5B &amp;&amp; c &lt;= 0xFF65)
+                || c == 0x60C || c == 0x61B || c == 0x61F || c == 0x6D4
+                || c == 0x964 || c == 0x965 || c == 0x5BE || c == 0x5C3;
+    }
+
+    /// True when `c` is a character a person cannot see: zero-width
+    /// characters, bidirectional overrides, the word joiner family, the byte
+    /// order mark, Unicode tag characters (both surrogate halves) and C0/C1
+    /// controls other than tab, newline and carriage return.
+    static boolean isInvisible(char c) {
+<span class="fc bfc" id="L360" title="All 2 branches covered.">        if (c &lt; 0x20) {</span>
+<span class="pc bpc" id="L361" title="4 of 6 branches missed.">            return c != '\t' &amp;&amp; c != '\n' &amp;&amp; c != '\r';</span>
+        }
+<span class="pc bpc" id="L363" title="1 of 4 branches missed.">        if (c &gt;= 0x7F &amp;&amp; c &lt;= 0x9F) {</span>
+<span class="nc" id="L364">            return true;</span>
+        }
+<span class="pc bpc" id="L366" title="7 of 22 branches missed.">        return (c &gt;= 0x200B &amp;&amp; c &lt;= 0x200F)</span>
+                || (c &gt;= 0x202A &amp;&amp; c &lt;= 0x202E)
+                || (c &gt;= 0x2060 &amp;&amp; c &lt;= 0x2064)
+                || (c &gt;= 0x2066 &amp;&amp; c &lt;= 0x2069)
+                || c == 0xFEFF || c == 0x00AD || c == 0x180E;
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

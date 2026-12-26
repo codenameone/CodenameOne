@@ -1,0 +1,485 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TransformControls.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">TransformControls.java</span></div><h1>TransformControls.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Matrix4;
+import com.codename1.gpu.Quaternion;
+import com.codename1.ui.Component;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.util.MathUtil;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A gizmo that moves, turns or scales an object along one axis at a time,
+/// as three.js `TransformControls`. Add `getHelper()` to the scene, `attach`
+/// an object and the view (`SceneView.addControls` does the view), then drag
+/// a red, green or blue handle.
+///
+/// The handles keep their size on screen and draw over the scene. Moving and
+/// scaling follow `space` (&quot;world&quot; or &quot;local&quot; axes); turning is about world
+/// axes. Listeners run on the GPU thread; a typical one turns
+/// `OrbitControls.enabled` off while `dragging` is true.
+public class TransformControls extends Group implements Controls {
+    /// Moves along an axis.
+    public static final String TRANSLATE = &quot;translate&quot;;
+    /// Turns about an axis.
+    public static final String ROTATE = &quot;rotate&quot;;
+    /// Scales along an axis.
+    public static final String SCALE = &quot;scale&quot;;
+
+    /// What a drag reports.
+    public interface Listener {
+        /// A drag began or ended.
+        ///
+        /// #### Parameters
+        ///
+        /// - `dragging`: whether a handle is held
+        void draggingChanged(boolean dragging);
+
+        /// The attached object changed.
+        ///
+        /// #### Parameters
+        ///
+        /// - `object`: the object
+        void objectChange(Object3D object);
+    }
+
+    /// Whether input is applied.
+<span class="fc" id="L70">    public boolean enabled = true;</span>
+    /// Size of the gizmo, times this.
+<span class="fc" id="L72">    public float size = 1f;</span>
+    /// &quot;world&quot; or &quot;local&quot; axes for moving and scaling.
+<span class="fc" id="L74">    public String space = &quot;world&quot;;</span>
+    /// Whether the X handle shows.
+<span class="fc" id="L76">    public boolean showX = true;</span>
+    /// Whether the Y handle shows.
+<span class="fc" id="L78">    public boolean showY = true;</span>
+    /// Whether the Z handle shows.
+<span class="fc" id="L80">    public boolean showZ = true;</span>
+    /// True while a handle is held.
+    public boolean dragging;
+    /// The axis held, &quot;X&quot;, &quot;Y&quot; or &quot;Z&quot;, or null.
+    public String axis;
+
+<span class="fc" id="L86">    private String mode = TRANSLATE;</span>
+    private Object3D object;
+    private final SceneCamera camera;
+<span class="fc" id="L89">    private final Group[] modes = new Group[3];</span>
+<span class="fc" id="L90">    private final List&lt;Listener&gt; listeners = new ArrayList&lt;Listener&gt;();</span>
+<span class="fc" id="L91">    private final Raycaster raycaster = new Raycaster();</span>
+<span class="fc" id="L92">    private final Plane plane = new Plane();</span>
+<span class="fc" id="L93">    private final Vector3 start = new Vector3();</span>
+<span class="fc" id="L94">    private final Vector3 hit = new Vector3();</span>
+<span class="fc" id="L95">    private final Vector3 axisWorld = new Vector3();</span>
+<span class="fc" id="L96">    private final Vector3 center = new Vector3();</span>
+<span class="fc" id="L97">    private final Vector3 startPosition = new Vector3();</span>
+<span class="fc" id="L98">    private final Vector3 startScale = new Vector3();</span>
+<span class="fc" id="L99">    private final float[] startQuaternion = new float[4];</span>
+<span class="fc" id="L100">    private final float[] inverse = new float[16];</span>
+    // scratch for the per frame placement
+<span class="fc" id="L102">    private final float[] placeQ = new float[4];</span>
+<span class="fc" id="L103">    private final float[] stepQ = new float[4];</span>
+<span class="fc" id="L104">    private final float[] tempQ = new float[4];</span>
+<span class="fc" id="L105">    private final Vector3 eye = new Vector3();</span>
+<span class="fc" id="L106">    private float gizmoScale = 1f;</span>
+    private float pointerX;
+    private float pointerY;
+    private int presses;
+    private int releases;
+    private int handledPresses;
+    private int handledReleases;
+
+    /// Creates the gizmo for a camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `camera`: the camera the view renders with
+<span class="fc" id="L119">    public TransformControls(SceneCamera camera) {</span>
+<span class="fc" id="L120">        this.camera = camera;</span>
+<span class="fc" id="L121">        name = &quot;TransformControls&quot;;</span>
+<span class="fc" id="L122">        frustumCulled = false;</span>
+<span class="fc" id="L123">        modes[0] = handles(TRANSLATE);</span>
+<span class="fc" id="L124">        modes[1] = handles(ROTATE);</span>
+<span class="fc" id="L125">        modes[2] = handles(SCALE);</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        for (Group g : modes) {</span>
+<span class="fc" id="L127">            add(g);</span>
+        }
+<span class="fc" id="L129">        visible = false;</span>
+<span class="fc" id="L130">    }</span>
+
+    private static Group handles(String mode) {
+<span class="fc" id="L133">        Group root = new Group();</span>
+<span class="fc" id="L134">        int[] colors = {0xff3352, 0x8adb00, 0x2c8fff};</span>
+<span class="fc" id="L135">        String[] names = {&quot;X&quot;, &quot;Y&quot;, &quot;Z&quot;};</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">        for (int a = 0; a &lt; 3; a++) {</span>
+<span class="fc" id="L137">            Group g = new Group();</span>
+<span class="fc" id="L138">            g.userData.put(&quot;axis&quot;, names[a]);</span>
+<span class="fc" id="L139">            MeshBasicMaterial m = new MeshBasicMaterial(colors[a]);</span>
+<span class="fc" id="L140">            m.depthTest = false;</span>
+<span class="fc" id="L141">            m.depthWrite = false;</span>
+<span class="fc" id="L142">            m.fog = false;</span>
+<span class="fc" id="L143">            m.side = SceneMaterial.DOUBLE_SIDE;</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">            if (ROTATE.equals(mode)) {</span>
+                // a ring whose axis is the handle's axis
+<span class="fc" id="L146">                MeshNode ring = new MeshNode(new TorusGeometry(1f, 0.03f, 6, 48), m);</span>
+<span class="fc bfc" id="L147" title="All 2 branches covered.">                if (a == 0) {</span>
+<span class="fc" id="L148">                    ring.rotation.y = (float) (Math.PI / 2);</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">                } else if (a == 1) {</span>
+<span class="fc" id="L150">                    ring.rotation.x = (float) (Math.PI / 2);</span>
+                }
+<span class="fc" id="L152">                g.add(ring);</span>
+<span class="fc" id="L153">            } else {</span>
+                // a shaft along +Y turned onto the axis, with a cone or a box
+<span class="fc" id="L155">                MeshNode shaft = new MeshNode(new CylinderGeometry(0.03f, 0.03f, 1f, 6), m);</span>
+<span class="fc" id="L156">                shaft.position.y = 0.5f;</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">                MeshNode tip = TRANSLATE.equals(mode)</span>
+                        ? new MeshNode(new ConeGeometry(0.08f, 0.25f, 12), m)
+                        : new MeshNode(new BoxGeometry(0.16f), m);
+<span class="fc" id="L160">                tip.position.y = 1.05f;</span>
+<span class="fc" id="L161">                Group arm = new Group();</span>
+<span class="fc" id="L162">                arm.add(shaft, tip);</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">                if (a == 0) {</span>
+<span class="fc" id="L164">                    arm.rotation.z = (float) (-Math.PI / 2);</span>
+<span class="fc bfc" id="L165" title="All 2 branches covered.">                } else if (a == 2) {</span>
+<span class="fc" id="L166">                    arm.rotation.x = (float) (Math.PI / 2);</span>
+                }
+<span class="fc" id="L168">                g.add(arm);</span>
+            }
+<span class="fc" id="L170">            g.traverse(o -&gt; o.renderOrder = 1000);</span>
+<span class="fc" id="L171">            root.add(g);</span>
+        }
+<span class="fc" id="L173">        return root;</span>
+    }
+
+    /// The object to add to the scene, as three.js `getHelper()`.
+    ///
+    /// #### Returns
+    ///
+    /// the gizmo
+    public Object3D getHelper() {
+<span class="fc" id="L182">        return this;</span>
+    }
+
+    /// Sets the mode.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mode`: `TRANSLATE`, `ROTATE` or `SCALE`
+    public void setMode(String mode) {
+<span class="pc bpc" id="L191" title="3 of 6 branches missed.">        if (TRANSLATE.equals(mode) || ROTATE.equals(mode) || SCALE.equals(mode)) {</span>
+<span class="fc" id="L192">            this.mode = mode;</span>
+        }
+<span class="fc" id="L194">    }</span>
+
+    /// The mode.
+    ///
+    /// #### Returns
+    ///
+    /// `TRANSLATE`, `ROTATE` or `SCALE`
+    public String getMode() {
+<span class="fc" id="L202">        return mode;</span>
+    }
+
+    /// Attaches the gizmo to an object.
+    ///
+    /// #### Parameters
+    ///
+    /// - `object`: the object to transform
+    ///
+    /// #### Returns
+    ///
+    /// this gizmo
+    public TransformControls attach(Object3D object) {
+<span class="fc" id="L215">        this.object = object;</span>
+<span class="fc bfc" id="L216" title="All 2 branches covered.">        visible = object != null;</span>
+<span class="fc" id="L217">        return this;</span>
+    }
+
+    /// Detaches the gizmo, which hides it.
+    ///
+    /// #### Returns
+    ///
+    /// this gizmo
+    public TransformControls detach() {
+<span class="fc" id="L226">        return attach((Object3D) null);</span>
+    }
+
+    /// The attached object, or null.
+    ///
+    /// #### Returns
+    ///
+    /// the object
+    public Object3D getObject() {
+<span class="nc" id="L235">        return object;</span>
+    }
+
+    /// Adds a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addListener(Listener l) {
+<span class="nc" id="L244">        listeners.add(l);</span>
+<span class="nc" id="L245">    }</span>
+
+    /// Presses at a point, in normalized device coordinates.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: horizontal NDC
+    ///
+    /// - `y`: vertical NDC
+    public void pointerDown(float x, float y) {
+<span class="fc" id="L255">        pointerX = x;</span>
+<span class="fc" id="L256">        pointerY = y;</span>
+<span class="fc" id="L257">        presses++;</span>
+<span class="fc" id="L258">    }</span>
+
+    /// Moves the pointer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: horizontal NDC
+    ///
+    /// - `y`: vertical NDC
+    public void pointerMove(float x, float y) {
+<span class="fc" id="L268">        pointerX = x;</span>
+<span class="fc" id="L269">        pointerY = y;</span>
+<span class="fc" id="L270">    }</span>
+
+    /// Releases the pointer.
+    public void pointerUp() {
+<span class="fc" id="L274">        releases++;</span>
+<span class="fc" id="L275">    }</span>
+
+    private int modeIndex() {
+<span class="pc bpc" id="L278" title="2 of 4 branches missed.">        return ROTATE.equals(mode) ? 1 : SCALE.equals(mode) ? 2 : 0;</span>
+    }
+
+    // Puts the gizmo on the object at a constant size on screen.
+    private void place() {
+<span class="pc bpc" id="L283" title="1 of 2 branches missed.">        if (object == null) {</span>
+<span class="nc" id="L284">            return;</span>
+        }
+<span class="fc" id="L286">        object.updateMatrixWorld();</span>
+<span class="fc" id="L287">        object.getWorldPosition(center);</span>
+<span class="fc" id="L288">        position.copyFrom(center);</span>
+<span class="pc bpc" id="L289" title="3 of 4 branches missed.">        if (&quot;local&quot;.equals(space) &amp;&amp; !ROTATE.equals(mode)) {</span>
+<span class="nc" id="L290">            worldQuaternion(object, placeQ);</span>
+        } else {
+<span class="fc" id="L292">            Quaternion.setIdentity(placeQ);</span>
+        }
+<span class="fc" id="L294">        setQuaternion(placeQ);</span>
+<span class="fc" id="L295">        camera.getWorldPosition(eye);</span>
+<span class="pc bpc" id="L296" title="1 of 2 branches missed.">        float d = camera instanceof PerspectiveCamera ? eye.distanceTo(center) : 10f / camera.zoomFactor();</span>
+<span class="fc" id="L297">        gizmoScale = Math.max(1e-4f, d * 0.15f * size);</span>
+<span class="fc" id="L298">        scale.set(gizmoScale, gizmoScale, gizmoScale);</span>
+<span class="fc bfc" id="L299" title="All 2 branches covered.">        for (int i = 0; i &lt; 3; i++) {</span>
+<span class="fc bfc" id="L300" title="All 2 branches covered.">            modes[i].visible = i == modeIndex();</span>
+<span class="fc" id="L301">            List&lt;Object3D&gt; axes = modes[i].getChildren();</span>
+<span class="fc" id="L302">            axes.get(0).visible = showX;</span>
+<span class="fc" id="L303">            axes.get(1).visible = showY;</span>
+<span class="fc" id="L304">            axes.get(2).visible = showZ;</span>
+        }
+<span class="fc" id="L306">        updateMatrixWorld();</span>
+<span class="fc" id="L307">    }</span>
+
+    private void worldQuaternion(Object3D o, float[] out) {
+<span class="nc" id="L310">        Quaternion.setIdentity(out);</span>
+<span class="nc bnc" id="L311" title="All 2 branches missed.">        for (Object3D p = o; p != null; p = p.getParent()) {</span>
+<span class="nc" id="L312">            p.getQuaternion(stepQ);</span>
+<span class="nc" id="L313">            Quaternion.multiply(stepQ, out, tempQ);</span>
+<span class="nc" id="L314">            Quaternion.copy(tempQ, out);</span>
+        }
+<span class="nc" id="L316">    }</span>
+
+    @Override
+    void beforeRender(SceneCamera frameCamera) {
+<span class="nc" id="L320">        place();</span>
+<span class="nc" id="L321">    }</span>
+
+    @Override
+    public boolean update(float deltaSeconds) {
+<span class="fc" id="L325">        boolean changed = false;</span>
+<span class="fc bfc" id="L326" title="All 2 branches covered.">        if (handledPresses != presses) {</span>
+<span class="fc" id="L327">            handledPresses = presses;</span>
+<span class="pc bpc" id="L328" title="3 of 6 branches missed.">            if (enabled &amp;&amp; object != null &amp;&amp; !dragging) {</span>
+<span class="fc" id="L329">                pick();</span>
+            }
+        }
+<span class="pc bpc" id="L332" title="2 of 4 branches missed.">        if (dragging &amp;&amp; object != null) {</span>
+<span class="fc" id="L333">            raycaster.setFromCamera(pointerX, pointerY, camera);</span>
+<span class="pc bpc" id="L334" title="1 of 2 branches missed.">            if (raycaster.ray.intersectPlane(plane, hit) != null) {</span>
+<span class="fc" id="L335">                changed = apply();</span>
+<span class="fc bfc" id="L336" title="All 2 branches covered.">                if (changed) {</span>
+<span class="pc bpc" id="L337" title="1 of 2 branches missed.">                    for (int i = 0; i &lt; listeners.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="nc" id="L338">                        listeners.get(i).objectChange(object);</span>
+                    }
+                }
+            }
+        }
+<span class="fc bfc" id="L343" title="All 2 branches covered.">        if (handledReleases != releases) {</span>
+<span class="fc" id="L344">            handledReleases = releases;</span>
+<span class="pc bpc" id="L345" title="1 of 2 branches missed.">            if (dragging) {</span>
+<span class="fc" id="L346">                dragging = false;</span>
+<span class="fc" id="L347">                axis = null;</span>
+<span class="pc bpc" id="L348" title="1 of 2 branches missed.">                for (int i = 0; i &lt; listeners.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="nc" id="L349">                    listeners.get(i).draggingChanged(false);</span>
+                }
+            }
+        }
+<span class="fc" id="L353">        return changed;</span>
+    }
+
+    private void pick() {
+<span class="fc" id="L357">        place();</span>
+<span class="fc" id="L358">        raycaster.setFromCamera(pointerX, pointerY, camera);</span>
+<span class="fc" id="L359">        List&lt;Raycaster.Intersection&gt; hits = raycaster.intersectObject(modes[modeIndex()], true);</span>
+<span class="fc" id="L360">        String found = null;</span>
+<span class="pc bpc" id="L361" title="1 of 4 branches missed.">        for (int i = 0; i &lt; hits.size() &amp;&amp; found == null; i++) {</span>
+<span class="pc bpc" id="L362" title="2 of 4 branches missed.">            for (Object3D o = hits.get(i).object; o != null &amp;&amp; o != this; o = o.getParent()) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="fc" id="L363">                Object a = o.userData.get(&quot;axis&quot;);</span>
+<span class="pc bpc" id="L364" title="1 of 4 branches missed.">                if (a instanceof String &amp;&amp; o.visible) {</span>
+<span class="fc" id="L365">                    found = (String) a;</span>
+<span class="fc" id="L366">                    break;</span>
+                }
+            }
+        }
+<span class="pc bpc" id="L370" title="1 of 2 branches missed.">        if (found == null) {</span>
+<span class="nc" id="L371">            return;</span>
+        }
+<span class="fc" id="L373">        axis = found;</span>
+<span class="fc" id="L374">        int k = &quot;XYZ&quot;.indexOf(found);</span>
+<span class="pc bpc" id="L375" title="3 of 6 branches missed.">        float[] dir = new float[] {k == 0 ? 1f : 0f, k == 1 ? 1f : 0f, k == 2 ? 1f : 0f};</span>
+<span class="pc bpc" id="L376" title="4 of 6 branches missed.">        if ((&quot;local&quot;.equals(space) || SCALE.equals(mode)) &amp;&amp; !ROTATE.equals(mode)) {</span>
+<span class="nc" id="L377">            float[] q = new float[4];</span>
+<span class="nc" id="L378">            worldQuaternion(object, q);</span>
+<span class="nc" id="L379">            Quaternion.rotateVector(q, dir);</span>
+        }
+<span class="fc" id="L381">        axisWorld.set(dir[0], dir[1], dir[2]).normalize();</span>
+<span class="fc" id="L382">        Vector3 view = new Vector3();</span>
+<span class="fc" id="L383">        ControlInput.worldBack(camera, view);</span>
+        Vector3 n;
+<span class="pc bpc" id="L385" title="1 of 2 branches missed.">        if (ROTATE.equals(mode)) {</span>
+<span class="nc" id="L386">            n = axisWorld.copy();</span>
+        } else {
+            // the plane holding the axis that faces the camera best
+<span class="fc" id="L389">            n = axisWorld.copy().cross(view.copy().cross(axisWorld));</span>
+<span class="pc bpc" id="L390" title="1 of 2 branches missed.">            if (n.length() &lt; 1e-5f) {</span>
+<span class="nc" id="L391">                n = view;</span>
+            }
+<span class="fc" id="L393">            n.normalize();</span>
+        }
+<span class="fc" id="L395">        plane.setFromNormalAndCoplanarPoint(n, center);</span>
+<span class="pc bpc" id="L396" title="1 of 2 branches missed.">        if (raycaster.ray.intersectPlane(plane, start) == null) {</span>
+<span class="nc" id="L397">            axis = null;</span>
+<span class="nc" id="L398">            return;</span>
+        }
+<span class="fc" id="L400">        startPosition.copyFrom(object.position);</span>
+<span class="fc" id="L401">        startScale.copyFrom(object.scale);</span>
+<span class="fc" id="L402">        object.getQuaternion(startQuaternion);</span>
+<span class="fc" id="L403">        dragging = true;</span>
+<span class="pc bpc" id="L404" title="1 of 2 branches missed.">        for (int i = 0; i &lt; listeners.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="nc" id="L405">            listeners.get(i).draggingChanged(true);</span>
+        }
+<span class="fc" id="L407">    }</span>
+
+    private boolean apply() {
+<span class="fc" id="L410">        Object3D parent = object.getParent();</span>
+<span class="pc bpc" id="L411" title="2 of 4 branches missed.">        boolean hasParent = parent != null &amp;&amp; Matrix4.invert(parent.getMatrixWorld(), inverse);</span>
+<span class="pc bpc" id="L412" title="1 of 2 branches missed.">        if (TRANSLATE.equals(mode)) {</span>
+<span class="fc" id="L413">            float along = hit.copy().sub(start).dot(axisWorld);</span>
+<span class="fc" id="L414">            Vector3 world = new Vector3();</span>
+<span class="pc bpc" id="L415" title="1 of 2 branches missed.">            if (parent != null) {</span>
+<span class="fc" id="L416">                world.copyFrom(startPosition).applyMatrix4(parent.getMatrixWorld());</span>
+            } else {
+<span class="nc" id="L418">                world.copyFrom(startPosition);</span>
+            }
+<span class="fc" id="L420">            world.add(axisWorld.copy().multiplyScalar(along));</span>
+<span class="pc bpc" id="L421" title="1 of 2 branches missed.">            if (hasParent) {</span>
+<span class="fc" id="L422">                world.applyMatrix4(inverse);</span>
+            }
+<span class="fc" id="L424">            return setIfChanged(object.position, world);</span>
+        }
+<span class="nc bnc" id="L426" title="All 2 branches missed.">        if (SCALE.equals(mode)) {</span>
+<span class="nc" id="L427">            float along = hit.copy().sub(start).dot(axisWorld);</span>
+<span class="nc" id="L428">            float factor = Math.max(0.01f, 1f + along / gizmoScale);</span>
+<span class="nc" id="L429">            Vector3 s = startScale.copy();</span>
+<span class="nc" id="L430">            int k = &quot;XYZ&quot;.indexOf(axis);</span>
+<span class="nc bnc" id="L431" title="All 2 branches missed.">            if (k == 0) {</span>
+<span class="nc" id="L432">                s.x *= factor;</span>
+<span class="nc bnc" id="L433" title="All 2 branches missed.">            } else if (k == 1) {</span>
+<span class="nc" id="L434">                s.y *= factor;</span>
+            } else {
+<span class="nc" id="L436">                s.z *= factor;</span>
+            }
+<span class="nc" id="L438">            return setIfChanged(object.scale, s);</span>
+        }
+<span class="nc" id="L440">        Vector3 a = start.copy().sub(center);</span>
+<span class="nc" id="L441">        Vector3 b = hit.copy().sub(center);</span>
+<span class="nc bnc" id="L442" title="All 4 branches missed.">        if (a.length() &lt; 1e-6f || b.length() &lt; 1e-6f) {</span>
+<span class="nc" id="L443">            return false;</span>
+        }
+<span class="nc" id="L445">        float angle = (float) MathUtil.atan2(a.copy().cross(b).dot(axisWorld), a.dot(b));</span>
+<span class="nc" id="L446">        Vector3 ax = axisWorld.copy();</span>
+<span class="nc bnc" id="L447" title="All 2 branches missed.">        if (hasParent) {</span>
+<span class="nc" id="L448">            ax.transformDirection(inverse);</span>
+        }
+<span class="nc" id="L450">        float[] spin = Quaternion.fromAxisAngle(angle, ax.x, ax.y, ax.z);</span>
+<span class="nc" id="L451">        float[] q = new float[4];</span>
+<span class="nc" id="L452">        Quaternion.multiply(spin, startQuaternion, q);</span>
+<span class="nc" id="L453">        Quaternion.normalize(q);</span>
+<span class="nc" id="L454">        object.setQuaternion(q);</span>
+<span class="nc bnc" id="L455" title="All 2 branches missed.">        return angle != 0f;</span>
+    }
+
+    private static boolean setIfChanged(Vector3 target, Vector3 v) {
+        // exact change detection: any new value counts
+<span class="pc bpc" id="L460" title="1 of 4 branches missed.">        if (Float.floatToIntBits(target.x) == Float.floatToIntBits(v.x) &amp;&amp; Float.floatToIntBits(target.y) == Float.floatToIntBits(v.y)</span>
+<span class="pc bpc" id="L461" title="1 of 2 branches missed.">                &amp;&amp; Float.floatToIntBits(target.z) == Float.floatToIntBits(v.z)) {</span>
+<span class="fc" id="L462">            return false;</span>
+        }
+<span class="fc" id="L464">        target.copyFrom(v);</span>
+<span class="fc" id="L465">        return true;</span>
+    }
+
+    @Override
+    public void attach(final Component view) {
+<span class="nc" id="L470">        view.addPointerPressedListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent e) {
+<span class="nc" id="L473">                pointerDown(ControlInput.ndcX(view, e), ControlInput.ndcY(view, e));</span>
+<span class="nc" id="L474">            }</span>
+        });
+<span class="nc" id="L476">        view.addPointerDraggedListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent e) {
+<span class="nc" id="L479">                pointerMove(ControlInput.ndcX(view, e), ControlInput.ndcY(view, e));</span>
+<span class="nc" id="L480">            }</span>
+        });
+<span class="nc" id="L482">        view.addPointerReleasedListener(e -&gt; pointerUp());</span>
+<span class="nc" id="L483">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TimeAxis.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.axis</a> &gt; <span class="el_source">TimeAxis.java</span></div><h1>TimeAxis.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.axis;
+
+import com.codename1.l10n.SimpleDateFormat;
+
+import java.util.Calendar;
+import java.util.Date;
+
+/// A time axis whose values are milliseconds since the epoch. Ticks land on calendar
+/// boundaries (whole minutes, midnights, first of the month, new year) and the label
+/// format follows the tick unit, so zooming from years down to milliseconds stays readable.
+public class TimeAxis extends Axis {
+    private static final long SEC = 1000L;
+    private static final long MIN = 60 * SEC;
+    private static final long HOUR = 60 * MIN;
+    private static final long DAY = 24 * HOUR;
+    private static final long MONTH = 30 * DAY;
+    private static final long YEAR = 365 * DAY;
+
+    /// Candidate tick steps, smallest first, as `{approximate millis, calendar field, amount}`.
+<span class="fc" id="L42">    private static final long[][] STEPS = {</span>
+        {1, Calendar.MILLISECOND, 1}, {2, Calendar.MILLISECOND, 2}, {5, Calendar.MILLISECOND, 5},
+        {10, Calendar.MILLISECOND, 10}, {20, Calendar.MILLISECOND, 20}, {50, Calendar.MILLISECOND, 50},
+        {100, Calendar.MILLISECOND, 100}, {200, Calendar.MILLISECOND, 200},
+        {500, Calendar.MILLISECOND, 500},
+        {SEC, Calendar.SECOND, 1}, {5 * SEC, Calendar.SECOND, 5}, {15 * SEC, Calendar.SECOND, 15},
+        {30 * SEC, Calendar.SECOND, 30}, {MIN, Calendar.MINUTE, 1}, {5 * MIN, Calendar.MINUTE, 5},
+        {15 * MIN, Calendar.MINUTE, 15}, {30 * MIN, Calendar.MINUTE, 30}, {HOUR, Calendar.HOUR_OF_DAY, 1},
+        {3 * HOUR, Calendar.HOUR_OF_DAY, 3}, {6 * HOUR, Calendar.HOUR_OF_DAY, 6},
+        {12 * HOUR, Calendar.HOUR_OF_DAY, 12}, {DAY, Calendar.DAY_OF_MONTH, 1},
+        {2 * DAY, Calendar.DAY_OF_MONTH, 2}, {7 * DAY, Calendar.DAY_OF_MONTH, 7},
+        {MONTH, Calendar.MONTH, 1}, {3 * MONTH, Calendar.MONTH, 3}, {6 * MONTH, Calendar.MONTH, 6},
+        {YEAR, Calendar.YEAR, 1}, {2 * YEAR, Calendar.YEAR, 2}, {5 * YEAR, Calendar.YEAR, 5},
+        {10 * YEAR, Calendar.YEAR, 10}, {25 * YEAR, Calendar.YEAR, 25}, {50 * YEAR, Calendar.YEAR, 50},
+        {100 * YEAR, Calendar.YEAR, 100}
+    };
+
+<span class="fc" id="L59">    private int lastField = Calendar.DAY_OF_MONTH;</span>
+
+    /// Creates a time axis.
+    ///
+    /// #### Parameters
+    ///
+    /// - `position`: one of `Axis.BOTTOM`, `Axis.LEFT`, `Axis.RIGHT` or `Axis.TOP`
+    public TimeAxis(int position) {
+<span class="fc" id="L67">        super(position);</span>
+<span class="fc" id="L68">        setGridVisible(true);</span>
+<span class="fc" id="L69">    }</span>
+
+    /// One hour each side of a single timestamp, rather than 10% of its epoch milliseconds.
+    @Override
+    protected double flatPad(double anchor) {
+        // an hour, or a relative step at a magnitude where an hour is below one ulp and would
+        // leave the range flat
+<span class="fc" id="L76">        return Math.max(3600000, Math.abs(anchor) * 1e-12);</span>
+    }
+
+    @Override
+    protected double[] adjustBounds(double min, double max) {
+<span class="fc" id="L81">        return new double[]{min, max};</span>
+    }
+
+    @Override
+    public double[] ticks(int maxCount) {
+<span class="fc" id="L86">        int[] field = new int[1];</span>
+<span class="fc" id="L87">        double[] out = timeTicks(getVisibleMin(), getVisibleMax(), maxCount, field);</span>
+<span class="fc" id="L88">        lastField = field[0];</span>
+<span class="fc" id="L89">        return out;</span>
+    }
+
+    /// Calendar aligned ticks between two instants.
+    static double[] timeTicks(double min, double max, int maxCount, int[] fieldOut) {
+<span class="fc" id="L94">        double span = max - min;</span>
+<span class="fc" id="L95">        fieldOut[0] = Calendar.DAY_OF_MONTH;</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">        if (!(span &gt; 0)) { //NOPMD LogicInversion - the negated comparison is also true for NaN</span>
+<span class="nc" id="L97">            return new double[]{min};</span>
+        }
+<span class="fc" id="L99">        int index = STEPS.length - 1;</span>
+<span class="pc bpc" id="L100" title="1 of 2 branches missed.">        for (int i = 0; i &lt; STEPS.length; i++) {</span>
+<span class="fc bfc" id="L101" title="All 2 branches covered.">            if (span / STEPS[i][0] &lt;= Math.max(1, maxCount - 1)) {</span>
+<span class="fc" id="L102">                index = i;</span>
+<span class="fc" id="L103">                break;</span>
+            }
+        }
+        // a step as wide as the span can leave one calendar boundary inside it, or none;
+        // step down until two land inside, as Ticks.linear does, so an axis never has a
+        // single label. The buffer is sized for the step being tried, so a finer step
+        // reached by stepping down is never cut short and the ticks span the whole range
+        // (months and years vary in length, hence the slack)
+        while (true) {
+<span class="fc" id="L112">            long[] step = STEPS[index];</span>
+<span class="fc" id="L113">            double fit = span / step[0] * 1.1 + 4;</span>
+<span class="fc" id="L114">            double[] tmp = new double[(int) Math.min(10000, Math.max(Math.max(2, maxCount) + 3, fit))];</span>
+<span class="fc" id="L115">            int field = (int) step[1];</span>
+<span class="fc" id="L116">            int n = fill(min, max, field, (int) step[2], tmp);</span>
+<span class="pc bpc" id="L117" title="1 of 4 branches missed.">            if (n &gt;= 2 || index == 0) {</span>
+<span class="fc" id="L118">                fieldOut[0] = field;</span>
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">                if (n &lt; 2) {</span>
+<span class="nc" id="L120">                    return new double[]{min, max};</span>
+                }
+<span class="fc" id="L122">                double[] out = new double[n];</span>
+<span class="fc" id="L123">                System.arraycopy(tmp, 0, out, 0, n);</span>
+<span class="fc" id="L124">                return out;</span>
+            }
+<span class="fc" id="L126">            index--;</span>
+<span class="fc" id="L127">        }</span>
+    }
+
+    private static int fill(double min, double max, int field, int amount, double[] tmp) {
+<span class="fc" id="L131">        int n = 0;</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">        if (field == Calendar.MILLISECOND) {</span>
+            // sub-second steps divide a second evenly, so epoch multiples are on boundaries
+<span class="fc" id="L134">            long t = (long) Math.ceil(min / amount) * amount;</span>
+<span class="pc bpc" id="L135" title="1 of 4 branches missed.">            while (n &lt; tmp.length &amp;&amp; t &lt;= max) {</span>
+<span class="fc" id="L136">                tmp[n++] = t;</span>
+<span class="fc" id="L137">                t += amount;</span>
+            }
+<span class="fc" id="L139">            return n;</span>
+        }
+<span class="fc" id="L141">        Calendar c = Calendar.getInstance();</span>
+<span class="fc" id="L142">        c.setTime(new Date((long) min));</span>
+<span class="fc" id="L143">        truncate(c, field, amount);</span>
+<span class="fc" id="L144">        int guard = 0;</span>
+<span class="pc bpc" id="L145" title="2 of 4 branches missed.">        while (n &lt; tmp.length &amp;&amp; guard++ &lt; 1000) {</span>
+<span class="fc" id="L146">            long t = c.getTime().getTime();</span>
+<span class="fc bfc" id="L147" title="All 2 branches covered.">            if (t &gt; max) {</span>
+<span class="fc" id="L148">                break;</span>
+            }
+<span class="fc bfc" id="L150" title="All 2 branches covered.">            if (t &gt;= min) {</span>
+<span class="fc" id="L151">                tmp[n++] = t;</span>
+            }
+<span class="fc" id="L153">            c.add(field, amount);</span>
+<span class="fc" id="L154">        }</span>
+<span class="fc" id="L155">        return n;</span>
+    }
+
+    /// The date pattern for ticks spaced by `field`.
+    static String patternFor(int field) {
+<span class="fc bfc" id="L160" title="All 2 branches covered.">        if (field == Calendar.MILLISECOND) {</span>
+<span class="fc" id="L161">            return &quot;HH:mm:ss.SSS&quot;;</span>
+        }
+<span class="pc bpc" id="L163" title="1 of 2 branches missed.">        if (field == Calendar.SECOND) {</span>
+<span class="nc" id="L164">            return &quot;HH:mm:ss&quot;;</span>
+        }
+<span class="pc bpc" id="L166" title="2 of 4 branches missed.">        if (field == Calendar.MINUTE || field == Calendar.HOUR_OF_DAY) {</span>
+<span class="nc" id="L167">            return &quot;HH:mm&quot;;</span>
+        }
+<span class="pc bpc" id="L169" title="1 of 2 branches missed.">        if (field == Calendar.DAY_OF_MONTH) {</span>
+<span class="nc" id="L170">            return &quot;MMM d&quot;;</span>
+        }
+<span class="pc bpc" id="L172" title="1 of 2 branches missed.">        if (field == Calendar.MONTH) {</span>
+<span class="fc" id="L173">            return &quot;MMM yyyy&quot;;</span>
+        }
+<span class="nc" id="L175">        return &quot;yyyy&quot;;</span>
+    }
+
+    private static void truncate(Calendar c, int field, int amount) {
+<span class="fc" id="L179">        c.set(Calendar.MILLISECOND, 0);</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">        if (field == Calendar.SECOND) {</span>
+<span class="fc" id="L181">            c.set(Calendar.SECOND, c.get(Calendar.SECOND) / amount * amount);</span>
+<span class="fc" id="L182">            return;</span>
+        }
+<span class="fc" id="L184">        c.set(Calendar.SECOND, 0);</span>
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">        if (field == Calendar.MINUTE) {</span>
+<span class="nc" id="L186">            c.set(Calendar.MINUTE, c.get(Calendar.MINUTE) / amount * amount);</span>
+<span class="nc" id="L187">            return;</span>
+        }
+<span class="fc" id="L189">        c.set(Calendar.MINUTE, 0);</span>
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        if (field == Calendar.HOUR_OF_DAY) {</span>
+<span class="fc" id="L191">            c.set(Calendar.HOUR_OF_DAY, c.get(Calendar.HOUR_OF_DAY) / amount * amount);</span>
+<span class="fc" id="L192">            return;</span>
+        }
+<span class="fc" id="L194">        c.set(Calendar.HOUR_OF_DAY, 0);</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">        if (field == Calendar.DAY_OF_MONTH) {</span>
+<span class="fc bfc" id="L196" title="All 4 branches covered.">            if (amount &gt; 1 &amp;&amp; amount &lt; 7) {</span>
+<span class="fc" id="L197">                c.set(Calendar.DAY_OF_MONTH, (c.get(Calendar.DAY_OF_MONTH) - 1) / amount * amount + 1);</span>
+            }
+<span class="fc" id="L199">            return;</span>
+        }
+<span class="fc" id="L201">        c.set(Calendar.DAY_OF_MONTH, 1);</span>
+<span class="fc bfc" id="L202" title="All 2 branches covered.">        if (field == Calendar.MONTH) {</span>
+<span class="fc" id="L203">            c.set(Calendar.MONTH, c.get(Calendar.MONTH) / amount * amount);</span>
+<span class="fc" id="L204">            return;</span>
+        }
+<span class="fc" id="L206">        c.set(Calendar.MONTH, 0);</span>
+<span class="fc" id="L207">        c.set(Calendar.YEAR, c.get(Calendar.YEAR) / amount * amount);</span>
+<span class="fc" id="L208">    }</span>
+
+    private SimpleDateFormat formatter;
+    private String formatterPattern;
+
+    @Override
+    protected String defaultFormat(double value, double step) {
+<span class="pc bpc" id="L215" title="1 of 2 branches missed.">        String pattern = step &lt;= 0 ? &quot;MMM d, yyyy HH:mm&quot; : patternFor(lastField);</span>
+<span class="pc bpc" id="L216" title="1 of 4 branches missed.">        if (formatter == null || !pattern.equals(formatterPattern)) {</span>
+            // one formatter per pattern, not one per label per frame
+<span class="fc" id="L218">            formatter = new SimpleDateFormat(pattern);</span>
+<span class="fc" id="L219">            formatterPattern = pattern;</span>
+        }
+<span class="fc" id="L221">        return formatter.format(new Date((long) value));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

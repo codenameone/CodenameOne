@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SupportBot.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.messaging.support</a> &gt; <span class="el_source">SupportBot.java</span></div><h1>SupportBot.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.messaging.support;
+
+import com.codename1.ai.ChatMessage;
+import com.codename1.ai.ChatRequest;
+import com.codename1.ai.ChatResponse;
+import com.codename1.ai.LlmClient;
+import com.codename1.ai.LocalLlmClient;
+import com.codename1.ai.Role;
+import com.codename1.ai.SystemLlmClient;
+import com.codename1.ai.Tool;
+import com.codename1.ai.ToolCall;
+import com.codename1.ai.ToolLoop;
+import com.codename1.ai.guard.GuardResult;
+import com.codename1.ai.guard.PromptGuard;
+import com.codename1.ai.rag.KnowledgeBase;
+import com.codename1.ai.rag.ScoredChunk;
+import com.codename1.ui.Dialog;
+import com.codename1.ui.Display;
+import com.codename1.util.AsyncResource;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// The on-device support assistant: a model answering from a
+/// [KnowledgeBase], able to call the app's [SupportTool]s, that says when a
+/// person should take over. With no support server there is nobody to take
+/// the conversation: the chat then shows a notice asking the user to email the
+/// team, or says no team member can be reached.
+///
+/// The model is the configured one, else the operating system's own when the
+/// device has one ([SystemLlmClient#isSupported()]). With neither the bot is
+/// not [#isAvailable()] and the chat goes straight to people.
+///
+/// The question, the history and every help article go through a
+/// [PromptGuard] and are framed by [SupportPrompt], the same as on the
+/// backend; the reply is checked before it is shown. The operating
+/// system's and local models take no tools; a provider model gets them, and a
+/// mutating tool runs only after the user confirms it through [Confirmer].
+public class SupportBot {
+    /// What the model writes, alone on a line, to hand over to a person.
+    public static final String HANDOFF_TOKEN = SupportPrompt.HANDOFF_TOKEN;
+
+    /// Asks the user before a mutating tool runs.
+    public interface Confirmer {
+        /// True to run `tool` with `argumentsJson`. Called off the EDT.
+        boolean confirm(SupportTool tool, String argumentsJson);
+    }
+
+    private final SupportConfig config;
+<span class="fc" id="L72">    private PromptGuard guard = PromptGuard.defaults();</span>
+    private final LlmClient client;
+<span class="fc" id="L74">    private Confirmer confirmer = new DialogConfirmer();</span>
+
+    /// Asks with a dialog on the EDT.
+    private static final class DialogConfirmer implements Confirmer {
+        @Override
+        public boolean confirm(SupportTool tool, String argumentsJson) {
+            // The arguments are shown with the question: the model chose them,
+            // and an injected passage can steer the model, so the user has to
+            // see what exactly is being allowed.
+<span class="nc bnc" id="L83" title="All 2 branches missed.">            String args = argumentsJson == null ? &quot;&quot; : argumentsJson.trim();</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">            if (args.length() &gt; 300) {</span>
+<span class="nc" id="L85">                args = args.substring(0, 300) + &quot;...&quot;;</span>
+            }
+<span class="nc bnc" id="L87" title="All 4 branches missed.">            Ask ask = new Ask(args.length() == 0 || &quot;{}&quot;.equals(args) ? tool.getConfirmText()</span>
+<span class="nc" id="L88">                    : tool.getConfirmText() + &quot;\n\n&quot; + args);</span>
+<span class="nc bnc" id="L89" title="All 2 branches missed.">            if (Display.getInstance().isEdt()) {</span>
+<span class="nc" id="L90">                ask.run();</span>
+            } else {
+<span class="nc" id="L92">                Display.getInstance().callSeriallyAndWait(ask);</span>
+            }
+<span class="nc" id="L94">            return ask.ok;</span>
+        }
+    }
+
+    private static final class Ask implements Runnable {
+        private final String text;
+        private boolean ok;
+
+<span class="nc" id="L102">        Ask(String text) {</span>
+<span class="nc" id="L103">            this.text = text;</span>
+<span class="nc" id="L104">        }</span>
+
+        @Override
+        public void run() {
+<span class="nc" id="L108">            ok = Dialog.show(&quot;Confirm&quot;, text, &quot;Allow&quot;, &quot;Cancel&quot;);</span>
+<span class="nc" id="L109">        }</span>
+    }
+
+    /// A bot for a configuration.
+<span class="fc" id="L113">    public SupportBot(SupportConfig config) {</span>
+<span class="fc" id="L114">        this.config = config;</span>
+<span class="fc" id="L115">        LlmClient c = config.getAssistant();</span>
+<span class="pc bpc" id="L116" title="2 of 6 branches missed.">        if (c == null &amp;&amp; config.isUseSystemModel() &amp;&amp; SystemLlmClient.isSupported()) {</span>
+<span class="nc" id="L117">            c = LlmClient.system();</span>
+        }
+<span class="fc" id="L119">        this.client = c;</span>
+<span class="fc" id="L120">    }</span>
+
+    /// Replaces how mutating tools are confirmed.
+    public void setConfirmer(Confirmer c) {
+<span class="pc bpc" id="L124" title="1 of 2 branches missed.">        if (c != null) {</span>
+<span class="fc" id="L125">            confirmer = c;</span>
+        }
+<span class="fc" id="L127">    }</span>
+
+    /// True when there is a model to answer with.
+    public boolean isAvailable() {
+<span class="fc bfc" id="L131" title="All 2 branches covered.">        return client != null;</span>
+    }
+
+    /// True when the text asks for a person.
+    public static boolean asksForHuman(String text) {
+<span class="fc" id="L136">        return SupportPrompt.asksForHuman(text);</span>
+    }
+
+    /// Replaces the prompt-injection guard; [PromptGuard#defaults()] otherwise.
+    public void setGuard(PromptGuard guard) {
+<span class="nc bnc" id="L141" title="All 2 branches missed.">        if (guard != null) {</span>
+<span class="nc" id="L142">            this.guard = guard;</span>
+        }
+<span class="nc" id="L144">    }</span>
+
+    /// Answers the newest message. Blocks; call it off the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `history`: earlier turns, oldest first, user and assistant only
+    ///
+    /// - `text`: the new message
+    public Reply answer(List&lt;ChatMessage&gt; history, String text) {
+<span class="fc bfc" id="L154" title="All 2 branches covered.">        if (asksForHuman(text)) {</span>
+<span class="fc" id="L155">            return new Reply(&quot;I'll bring in a member of the team.&quot;, true);</span>
+        }
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">        if (client == null) {</span>
+<span class="nc" id="L158">            return new Reply(&quot;&quot;, true);</span>
+        }
+<span class="fc" id="L160">        String op = config.getOperatorPrompt();</span>
+<span class="pc bpc" id="L161" title="1 of 2 branches missed.">        SupportPrompt prompt = new SupportPrompt(guard,</span>
+<span class="pc" id="L162">                op == null ? &quot;You are the support assistant for &quot; + config.getAppName() + &quot;.&quot; : op);</span>
+<span class="fc" id="L163">        GuardResult in = prompt.checkQuestion(text);</span>
+<span class="pc bpc" id="L164" title="1 of 2 branches missed.">        if (!in.isAllowed()) {</span>
+            // a person cannot be prompt-injected: refused text goes to the team
+<span class="nc" id="L166">            return new Reply(&quot;I'll pass this to a member of the team.&quot;, true);</span>
+        }
+<span class="fc" id="L168">        int from = Math.max(0, history.size() - 12);</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">        for (int i = from; i &lt; history.size(); i++) {</span>
+<span class="fc" id="L170">            ChatMessage m = history.get(i);</span>
+<span class="fc bfc" id="L171" title="All 2 branches covered.">            if (m.getRole() == Role.USER) {</span>
+<span class="fc" id="L172">                prompt.user(m.getText());</span>
+<span class="pc bpc" id="L173" title="1 of 2 branches missed.">            } else if (m.getRole() == Role.ASSISTANT) {</span>
+<span class="fc" id="L174">                prompt.assistant(m.getText());</span>
+            }
+        }
+<span class="fc" id="L177">        KnowledgeBase kb = config.getKnowledge();</span>
+<span class="fc bfc" id="L178" title="All 2 branches covered.">        if (kb != null) {</span>
+<span class="fc bfc" id="L179" title="All 2 branches covered.">            for (ScoredChunk hit : kb.search(in.getText(), 3)) {</span>
+<span class="fc" id="L180">                prompt.passage(hit.getChunk().getId(), hit.getChunk().getTitle(), hit.getChunk().getUrl(),</span>
+<span class="fc" id="L181">                        hit.getChunk().getText());</span>
+<span class="fc" id="L182">            }</span>
+        }
+<span class="fc" id="L184">        List&lt;ChatMessage&gt; turns = prompt.build();</span>
+<span class="pc bpc" id="L185" title="2 of 6 branches missed.">        boolean tools = !config.getTools().isEmpty() &amp;&amp; !(client instanceof SystemLlmClient)</span>
+                &amp;&amp; !(client instanceof LocalLlmClient);
+<span class="fc" id="L187">        ChatRequest.Builder b = ChatRequest.builder().messages(turns).maxTokens(Integer.valueOf(500));</span>
+        // Built outside the try below: a cast from the generic list must never
+        // sit under a handler (ParparVM does not throw ClassCastException).
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        if (tools) {</span>
+<span class="fc" id="L191">            List&lt;Tool&gt; list = new ArrayList&lt;Tool&gt;();</span>
+<span class="fc bfc" id="L192" title="All 2 branches covered.">            for (SupportTool t : config.getTools()) {</span>
+<span class="fc" id="L193">                list.add(t.getTool());</span>
+<span class="fc" id="L194">            }</span>
+<span class="fc" id="L195">            b.tools(list);</span>
+        }
+        Object result;
+        try {
+<span class="fc bfc" id="L199" title="All 2 branches covered.">            if (tools) {</span>
+<span class="fc" id="L200">                result = ToolLoop.run(client, b.build(), 4, new ToolLoop.Executor() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; execute(ToolCall call) {
+<span class="fc" id="L203">                        AsyncResource&lt;String&gt; out = new AsyncResource&lt;String&gt;();</span>
+<span class="fc" id="L204">                        out.complete(runTool(call));</span>
+<span class="fc" id="L205">                        return out;</span>
+                    }
+<span class="fc" id="L207">                }).get();</span>
+            } else {
+<span class="fc" id="L209">                result = client.chat(b.build()).get();</span>
+            }
+<span class="nc" id="L211">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L212">            result = null;</span>
+<span class="fc" id="L213">        }</span>
+<span class="pc bpc" id="L214" title="1 of 2 branches missed.">        if (!(result instanceof ChatResponse)) {</span>
+<span class="nc" id="L215">            return new Reply(&quot;I can't answer right now.&quot;, true);</span>
+        }
+<span class="fc" id="L217">        SupportPrompt.Answer out = prompt.read(((ChatResponse) result).getText(), null);</span>
+<span class="pc bpc" id="L218" title="1 of 2 branches missed.">        if (out.isBlocked()) {</span>
+<span class="nc" id="L219">            return new Reply(&quot;I'm not able to help with that here.&quot;, true);</span>
+        }
+<span class="fc" id="L221">        return new Reply(out.getText(), out.isHandoff());</span>
+    }
+
+    String runTool(ToolCall call) {
+<span class="fc" id="L225">        SupportTool tool = null;</span>
+<span class="fc bfc" id="L226" title="All 2 branches covered.">        for (SupportTool t : config.getTools()) {</span>
+<span class="fc bfc" id="L227" title="All 2 branches covered.">            if (t.getName().equals(call.getName())) {</span>
+<span class="fc" id="L228">                tool = t;</span>
+            }
+<span class="fc" id="L230">        }</span>
+<span class="fc bfc" id="L231" title="All 2 branches covered.">        if (tool == null) {</span>
+<span class="fc" id="L232">            return &quot;{\&quot;error\&quot;:\&quot;no such tool\&quot;}&quot;;</span>
+        }
+<span class="fc bfc" id="L234" title="All 4 branches covered.">        if (tool.isMutating() &amp;&amp; !confirmer.confirm(tool, call.getArgumentsJson())) {</span>
+<span class="fc" id="L235">            return &quot;{\&quot;error\&quot;:\&quot;the user declined\&quot;}&quot;;</span>
+        }
+        try {
+<span class="fc" id="L238">            return tool.getTool().invoke(call.getArgumentsJson());</span>
+<span class="nc" id="L239">        } catch (Exception e) {</span>
+<span class="nc" id="L240">            return ToolLoop.errorJson(e);</span>
+        }
+    }
+
+    /// One answer.
+    public static final class Reply {
+        private final String text;
+        private final boolean handoff;
+
+<span class="fc" id="L249">        Reply(String text, boolean handoff) {</span>
+<span class="fc" id="L250">            this.text = text;</span>
+<span class="fc" id="L251">            this.handoff = handoff;</span>
+<span class="fc" id="L252">        }</span>
+
+        /// What to show; empty when the bot has nothing to say.
+        public String getText() {
+<span class="fc" id="L256">            return text;</span>
+        }
+
+        /// True when a person should take over.
+        public boolean isHandoff() {
+<span class="fc" id="L261">            return handoff;</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

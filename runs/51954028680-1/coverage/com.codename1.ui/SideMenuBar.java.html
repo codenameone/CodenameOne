@@ -1,0 +1,1910 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SideMenuBar.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui</a> &gt; <span class="el_source">SideMenuBar.java</span></div><h1>SideMenuBar.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui;
+
+import com.codename1.compat.java.util.Objects;
+import com.codename1.io.Log;
+import com.codename1.ui.animations.Animation;
+import com.codename1.ui.animations.CommonTransitions;
+import com.codename1.ui.animations.Motion;
+import com.codename1.ui.animations.Transition;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.geom.Rectangle;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.LayeredLayout;
+import com.codename1.ui.layouts.Layout;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.plaf.UIManager;
+import com.codename1.ui.util.Resources;
+
+import java.util.Vector;
+
+/// This is Menu Bar that displays it's commands on a side bar navigation similar
+/// to Google+/Facbook apps navigation
+///
+/// #### Deprecated
+///
+/// @deprecated this class is still used internally but code should be migrated to use the
+/// `com.codename1.ui.Toolbar`
+<span class="fc" id="L51">public class SideMenuBar extends MenuBar {</span>
+
+    /// This string can be used in putClientProperty within command to hint about
+    /// the placement of the command
+    public static final String COMMAND_PLACEMENT_KEY = &quot;placement&quot;;
+    /// This string can be used in putClientProperty within command to hint about
+    /// the placement of the command e.g.
+    /// putClientProperty(SideMenuBar.COMMAND_PLACEMENT_KEY, SideMenuBar.COMMAND_PLACEMENT_VALUE_RIGHT);
+    public static final String COMMAND_PLACEMENT_VALUE_RIGHT = &quot;right&quot;;
+    /// This string can be used in putClientProperty within command to hint about
+    /// the placement of the command e.g.
+    /// putClientProperty(SideMenuBar.COMMAND_PLACEMENT_KEY, SideMenuBar.COMMAND_PLACEMENT_VALUE_TOP);
+    public static final String COMMAND_PLACEMENT_VALUE_TOP = &quot;top&quot;;
+    /// Allows placing a component instance into the client properties of the command so
+    /// it is shown instead of the command e.g.:
+    /// putClientProperty(SideMenuBar.COMMAND_SIDE_COMPONENT, myCustomComponentInstance);
+    public static final String COMMAND_SIDE_COMPONENT = &quot;SideComponent&quot;;
+    /// When using a side component we might want to only have it behave as a visual tool
+    /// and still execute the command when it is clicked. The default behavior is to
+    /// delegate events to the component, however if this flag is used the command
+    /// will act as normal while using the COMMAND_SIDE_COMPONENT only for visual effect e.g.:
+    /// putClientProperty(SideMenuBar.COMMAND_ACTIONABLE, Boolean.TRUE);
+    public static final String COMMAND_ACTIONABLE = &quot;Actionable&quot;;
+    int initialDragX;
+    int initialDragY;
+    boolean transitionRunning;
+    boolean sideSwipePotential;
+    private Button openButton;
+    private Button rightSideButton;
+    private Form parent;
+    private Form menu;
+    private Container rightPanel;
+    private boolean dragActivated;
+    private Transition in;
+    private Transition out;
+    private Container sidePanel;
+    private int draggedX;
+    private java.util.ArrayList rightCommands;
+    private java.util.ArrayList leftCommands;
+    private ActionListener pointerDragged;
+    private ActionListener pointerPressed;
+    private boolean rightSideSwipePotential;
+    private boolean topSwipePotential;
+
+    /// Returns true if a side menu is currently controlling the screen
+    ///
+    /// #### Returns
+    ///
+    /// true if a side menu is currently controlling the screen
+    public static boolean isShowing() {
+<span class="fc" id="L101">        Form f = Display.getInstance().getCurrent();</span>
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">        return f.getClientProperty(&quot;cn1$sideMenuParent&quot;) != null;</span>
+    }
+
+    /// Folds the current side menu if it is open, notice that the menu will
+    /// close asynchronously
+    public static void closeCurrentMenu() {
+<span class="nc" id="L108">        Form f = Display.getInstance().getCurrent();</span>
+<span class="nc" id="L109">        SideMenuBar b = (SideMenuBar) f.getClientProperty(&quot;cn1$sideMenuParent&quot;);</span>
+<span class="nc bnc" id="L110" title="All 4 branches missed.">        if (b != null &amp;&amp; !b.transitionRunning) {</span>
+<span class="nc" id="L111">            b.closeMenu();</span>
+        }
+<span class="nc" id="L113">    }</span>
+
+    /// Folds the current side menu if it is open, when the menu is closed it
+    /// will invoke the runnable callback method
+    ///
+    /// #### Parameters
+    ///
+    /// - `callback`: will be invoked when the menu is actually closed
+    public static void closeCurrentMenu(final Runnable callback) {
+<span class="pc bpc" id="L122" title="3 of 6 branches missed.">        if (Toolbar.isOnTopSideMenu() &amp;&amp; (Toolbar.isGlobalToolbar() || Display.getInstance().getCommandBehavior() != Display.COMMAND_BEHAVIOR_SIDE_NAVIGATION)) {</span>
+<span class="nc" id="L123">            Display.getInstance().getCurrent().getToolbar().closeSideMenu();</span>
+<span class="nc" id="L124">            callback.run();</span>
+<span class="nc" id="L125">            return;</span>
+        }
+<span class="fc" id="L127">        Form f = Display.getInstance().getCurrent();</span>
+<span class="fc" id="L128">        final SideMenuBar b = (SideMenuBar) f.getClientProperty(&quot;cn1$sideMenuParent&quot;);</span>
+<span class="pc bpc" id="L129" title="3 of 4 branches missed.">        if (b != null &amp;&amp; !b.transitionRunning) {</span>
+<span class="nc" id="L130">            b.parent.addShowListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L133">                    b.parent.removeShowListener(this);</span>
+<span class="nc" id="L134">                    callback.run();</span>
+<span class="nc" id="L135">                }</span>
+            });
+<span class="nc" id="L137">            b.closeMenu();</span>
+        } else {
+<span class="fc" id="L139">            callback.run();</span>
+        }
+<span class="fc" id="L141">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    protected void initMenuBar(Form parent) {
+<span class="fc bfc" id="L146" title="All 2 branches covered.">        if (parent.getClientProperty(&quot;Menu&quot;) != null) {</span>
+<span class="fc" id="L147">            return;</span>
+        }
+<span class="fc" id="L149">        super.initMenuBar(parent);</span>
+<span class="fc" id="L150">        this.parent = parent;</span>
+<span class="fc" id="L151">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    protected void removeAllCommands() {
+<span class="nc" id="L156">        Container t = getTitleAreaContainer();</span>
+<span class="nc" id="L157">        int count = t.getComponentCount();</span>
+<span class="nc" id="L158">        Component[] cmps = new Component[count];</span>
+<span class="nc bnc" id="L159" title="All 2 branches missed.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="nc" id="L160">            cmps[i] = t.getComponentAt(i);</span>
+        }
+<span class="nc bnc" id="L162" title="All 2 branches missed.">        for (int iter = 0; iter &lt; count; iter++) {</span>
+<span class="nc" id="L163">            Component current = cmps[iter];</span>
+<span class="nc bnc" id="L164" title="All 2 branches missed.">            if (current.getClientProperty(&quot;TitleCommand&quot;) != null) {</span>
+<span class="nc" id="L165">                Button b = (Button) current;</span>
+<span class="nc" id="L166">                t.removeComponent(current);</span>
+<span class="nc" id="L167">                t.revalidate();</span>
+<span class="nc bnc" id="L168" title="All 2 branches missed.">                if (rightCommands != null) {</span>
+<span class="nc" id="L169">                    rightCommands.remove(b.getCommand());</span>
+                }
+<span class="nc bnc" id="L171" title="All 2 branches missed.">                if (leftCommands != null) {</span>
+<span class="nc" id="L172">                    leftCommands.remove(b.getCommand());</span>
+                }
+            }
+        }
+<span class="nc" id="L176">        super.removeAllCommands();</span>
+<span class="nc" id="L177">        initTitleBarStatus();</span>
+<span class="nc" id="L178">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    protected void unInstallMenuBar() {
+<span class="nc" id="L183">        super.unInstallMenuBar();</span>
+<span class="nc bnc" id="L184" title="All 2 branches missed.">        if (pointerDragged != null) {</span>
+<span class="nc" id="L185">            parent.removePointerDraggedListener(pointerDragged);</span>
+        }
+<span class="nc bnc" id="L187" title="All 2 branches missed.">        if (pointerPressed != null) {</span>
+<span class="nc" id="L188">            parent.removePointerPressedListener(pointerPressed);</span>
+        }
+<span class="nc" id="L190">    }</span>
+
+    /// Creates the Side Menu open button.
+    ///
+    /// #### Returns
+    ///
+    /// a Button instance to place on the TitleArea
+    protected Button createOpenButton() {
+<span class="fc" id="L198">        Button ob = new Button();</span>
+<span class="fc" id="L199">        ob.setUIID(&quot;MenuButton&quot;);</span>
+        // Icon-only: without a label a screen reader announces nothing.
+<span class="fc" id="L201">        ob.setAccessibilityText(UIManager.getInstance().localize(&quot;Menu&quot;, &quot;Menu&quot;));</span>
+<span class="fc" id="L202">        UIManager uim = parent.getUIManager();</span>
+<span class="fc" id="L203">        Image i = uim.getThemeImageConstant(&quot;sideMenuImage&quot;);</span>
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">        if (i != null) {</span>
+<span class="nc" id="L205">            ob.setIcon(i);</span>
+        } else {
+<span class="fc" id="L207">            float size = 4.5f;</span>
+            try {
+<span class="fc" id="L209">                size = Float.parseFloat(uim.getThemeConstant(&quot;menuImageSize&quot;, &quot;4.5&quot;));</span>
+<span class="nc" id="L210">            } catch (Throwable t) {</span>
+<span class="nc" id="L211">                Log.e(t);</span>
+<span class="fc" id="L212">            }</span>
+<span class="fc" id="L213">            FontImage.setMaterialIcon(ob, FontImage.MATERIAL_MENU, size);</span>
+        }
+<span class="fc" id="L215">        Image p = uim.getThemeImageConstant(&quot;sideMenuPressImage&quot;);</span>
+<span class="pc bpc" id="L216" title="1 of 2 branches missed.">        if (p != null) {</span>
+<span class="nc" id="L217">            ob.setPressedIcon(p);</span>
+        }
+<span class="fc" id="L219">        return ob;</span>
+    }
+
+    /// {@inheritDoc}
+    @Override
+    protected void installMenuBar() {
+<span class="fc bfc" id="L225" title="All 2 branches covered.">        if (parent == null) {</span>
+<span class="fc" id="L226">            return;</span>
+        }
+<span class="pc bpc" id="L228" title="1 of 2 branches missed.">        if (parent.getClientProperty(&quot;Menu&quot;) != null) {</span>
+<span class="nc" id="L229">            return;</span>
+        }
+<span class="fc" id="L231">        super.installMenuBar();</span>
+<span class="pc bpc" id="L232" title="1 of 2 branches missed.">        if (parent instanceof Dialog) {</span>
+<span class="nc" id="L233">            return;</span>
+        }
+<span class="fc" id="L235">        openButton = createOpenButton();</span>
+<span class="fc" id="L236">        openButton.addActionListener(new ActionListener() {</span>
+
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L240">                openMenu(null);</span>
+<span class="nc" id="L241">            }</span>
+        });
+<span class="fc" id="L243">        addOpenButton(null, true);</span>
+<span class="fc" id="L244">        UIManager uim = parent.getUIManager();</span>
+<span class="fc" id="L245">        final boolean[] hasSideMenus = new boolean[2];</span>
+
+
+<span class="pc bpc" id="L248" title="1 of 4 branches missed.">        if (uim.isThemeConstant(&quot;sideMenuFoldedSwipeBool&quot;, true) &amp;&amp; parent.getClientProperty(&quot;sideMenuFoldedSwipeListeners&quot;) == null) {</span>
+<span class="fc" id="L249">            pointerDragged = new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="pc bpc" id="L252" title="3 of 4 branches missed.">                    if (sideSwipePotential &amp;&amp; hasSideMenus[0]) {</span>
+<span class="nc" id="L253">                        final int x = evt.getX();</span>
+<span class="nc" id="L254">                        final int y = evt.getY();</span>
+<span class="nc bnc" id="L255" title="All 2 branches missed.">                        if (Math.abs(y - initialDragY) &gt; x - initialDragX) {</span>
+<span class="nc" id="L256">                            sideSwipePotential = false;</span>
+<span class="nc" id="L257">                            return;</span>
+                        }
+<span class="nc" id="L259">                        evt.consume();</span>
+<span class="nc bnc" id="L260" title="All 2 branches missed.">                        if (x - initialDragX &gt; Display.getInstance().getDisplayWidth() / getUIManager().getThemeConstant(&quot;sideSwipeActivationInt&quot;, 15)) {</span>
+<span class="nc" id="L261">                            draggedX = x;</span>
+<span class="nc" id="L262">                            dragActivated = true;</span>
+<span class="nc" id="L263">                            parent.pointerReleased(-1, -1);</span>
+<span class="nc" id="L264">                            openMenu(null, 0, draggedX, false);</span>
+<span class="nc" id="L265">                            initialDragX = 0;</span>
+<span class="nc" id="L266">                            initialDragY = 0;</span>
+                        }
+<span class="nc" id="L268">                        return;</span>
+                    }
+<span class="pc bpc" id="L270" title="7 of 8 branches missed.">                    if (rightSideSwipePotential &amp;&amp; (hasSideMenus[1] || (hasSideMenus[0] &amp;&amp; isRTL()))) {</span>
+<span class="nc" id="L271">                        final int x = evt.getX();</span>
+<span class="nc" id="L272">                        final int y = evt.getY();</span>
+<span class="nc bnc" id="L273" title="All 4 branches missed.">                        if (x &lt; 0 || Math.abs(y - initialDragY) &gt; initialDragX - x) {</span>
+<span class="nc" id="L274">                            rightSideSwipePotential = false;</span>
+<span class="nc" id="L275">                            return;</span>
+                        }
+<span class="nc" id="L277">                        evt.consume();</span>
+<span class="nc bnc" id="L278" title="All 2 branches missed.">                        if (initialDragX - x &gt; Display.getInstance().getDisplayWidth() / getUIManager().getThemeConstant(&quot;sideSwipeActivationInt&quot;, 15)) {</span>
+<span class="nc" id="L279">                            draggedX = x;</span>
+<span class="nc" id="L280">                            dragActivated = true;</span>
+<span class="nc" id="L281">                            parent.pointerReleased(-1, -1);</span>
+<span class="nc bnc" id="L282" title="All 2 branches missed.">                            if (isRTL()) {</span>
+<span class="nc" id="L283">                                openMenu(null, 0, draggedX, false);</span>
+                            } else {
+<span class="nc" id="L285">                                openMenu(COMMAND_PLACEMENT_VALUE_RIGHT, 0, draggedX, false);</span>
+                            }
+<span class="nc" id="L287">                            initialDragX = 0;</span>
+<span class="nc" id="L288">                            initialDragY = 0;</span>
+                        }
+                    }
+<span class="pc bpc" id="L291" title="1 of 2 branches missed.">                    if (topSwipePotential) {</span>
+<span class="nc" id="L292">                        final int x = evt.getX();</span>
+<span class="nc" id="L293">                        final int y = evt.getY();</span>
+<span class="nc bnc" id="L294" title="All 2 branches missed.">                        if (Math.abs(y - initialDragY) &lt; x - initialDragX) {</span>
+<span class="nc" id="L295">                            topSwipePotential = false;</span>
+<span class="nc" id="L296">                            return;</span>
+                        }
+<span class="nc" id="L298">                        evt.consume();</span>
+<span class="nc bnc" id="L299" title="All 2 branches missed.">                        if (initialDragY - y &gt; Display.getInstance().getDisplayHeight() / getUIManager().getThemeConstant(&quot;sideSwipeActivationInt&quot;, 15)) {</span>
+<span class="nc" id="L300">                            draggedX = y;</span>
+<span class="nc" id="L301">                            dragActivated = true;</span>
+<span class="nc" id="L302">                            parent.pointerReleased(-1, -1);</span>
+<span class="nc" id="L303">                            openMenu(COMMAND_PLACEMENT_VALUE_TOP, 0, draggedX, false);</span>
+<span class="nc" id="L304">                            initialDragX = 0;</span>
+<span class="nc" id="L305">                            initialDragY = 0;</span>
+                        }
+                    }
+<span class="fc" id="L308">                }</span>
+            };
+<span class="fc" id="L310">            parent.addPointerDraggedListener(pointerDragged);</span>
+<span class="fc" id="L311">            pointerPressed = new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L314">                    rightSideSwipePotential = false;</span>
+<span class="nc" id="L315">                    topSwipePotential = false;</span>
+<span class="nc" id="L316">                    sideSwipePotential = false;</span>
+<span class="nc bnc" id="L317" title="All 2 branches missed.">                    if (getCommandCount() == 0) {</span>
+<span class="nc" id="L318">                        return;</span>
+                    }
+<span class="nc bnc" id="L320" title="All 2 branches missed.">                    if (parent.getCommandCount() == 1) {</span>
+<span class="nc bnc" id="L321" title="All 2 branches missed.">                        if (parent.getCommand(0) == parent.getBackCommand()) { //NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L322">                            return;</span>
+                        }
+                    }
+<span class="nc bnc" id="L325" title="All 2 branches missed.">                    for (int iter = 0; iter &lt; getCommandCount(); iter++) {</span>
+<span class="nc" id="L326">                        Command c = getCommand(iter);</span>
+<span class="nc" id="L327">                        String p = (String) c.getClientProperty(COMMAND_PLACEMENT_KEY);</span>
+<span class="nc bnc" id="L328" title="All 2 branches missed.">                        if (p == null) {</span>
+                            //has left menu
+<span class="nc" id="L330">                            hasSideMenus[0] = true;</span>
+<span class="nc bnc" id="L331" title="All 2 branches missed.">                        } else if (COMMAND_PLACEMENT_VALUE_RIGHT.equals(p)) {</span>
+                            //has right menu
+<span class="nc" id="L333">                            hasSideMenus[1] = true;</span>
+                        }
+                    }
+<span class="nc" id="L336">                    int displayWidth = Display.getInstance().getDisplayWidth();</span>
+<span class="nc bnc" id="L337" title="All 4 branches missed.">                    if (rightSideButton != null || isRTL()) {</span>
+<span class="nc bnc" id="L338" title="All 4 branches missed.">                        rightSideSwipePotential = !transitionRunning &amp;&amp; evt.getX() &gt; displayWidth - displayWidth / getUIManager().getThemeConstant(&quot;sideSwipeSensitiveInt&quot;, 10);</span>
+                    }
+<span class="nc bnc" id="L340" title="All 2 branches missed.">                    if (getTitleComponent() instanceof Button) {</span>
+<span class="nc bnc" id="L341" title="All 4 branches missed.">                        topSwipePotential = !transitionRunning &amp;&amp; evt.getY() &lt; Display.getInstance().getDisplayHeight() / getUIManager().getThemeConstant(&quot;sideSwipeSensitiveInt&quot;, 10);</span>
+                    }
+<span class="nc bnc" id="L343" title="All 4 branches missed.">                    sideSwipePotential = !transitionRunning &amp;&amp; evt.getX() &lt; displayWidth / getUIManager().getThemeConstant(&quot;sideSwipeSensitiveInt&quot;, 10);</span>
+<span class="nc" id="L344">                    initialDragX = evt.getX();</span>
+<span class="nc" id="L345">                    initialDragY = evt.getY();</span>
+<span class="nc bnc" id="L346" title="All 6 branches missed.">                    if (sideSwipePotential || rightSideSwipePotential || topSwipePotential) {</span>
+<span class="nc" id="L347">                        Component c = Display.getInstance().getCurrent().getComponentAt(initialDragX, initialDragY);</span>
+<span class="nc bnc" id="L348" title="All 2 branches missed.">                        if (c.shouldBlockSideSwipe()) {</span>
+<span class="nc" id="L349">                            sideSwipePotential = false;</span>
+                        }
+                    }
+<span class="nc" id="L352">                }</span>
+            };
+<span class="fc" id="L354">            parent.addPointerPressedListener(pointerPressed);</span>
+<span class="fc" id="L355">            parent.putClientProperty(&quot;sideMenuFoldedSwipeListeners&quot;, &quot;true&quot;);</span>
+        }
+<span class="fc" id="L357">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    protected int getDragRegionStatus(int x, int y) {
+<span class="nc bnc" id="L362" title="All 2 branches missed.">        if (getUIManager().isThemeConstant(&quot;sideMenuFoldedSwipeBool&quot;, true)) {</span>
+<span class="nc bnc" id="L363" title="All 4 branches missed.">            if (parent instanceof Dialog || getCommandCount() == 0) {</span>
+<span class="nc" id="L364">                return DRAG_REGION_NOT_DRAGGABLE;</span>
+            }
+<span class="nc bnc" id="L366" title="All 2 branches missed.">            if (parent.getCommandCount() == 1) {</span>
+<span class="nc bnc" id="L367" title="All 2 branches missed.">                if (parent.getCommand(0) == parent.getBackCommand()) { //NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L368">                    return DRAG_REGION_NOT_DRAGGABLE;</span>
+                }
+            }
+<span class="nc bnc" id="L371" title="All 2 branches missed.">            if (x - initialDragX &lt; Display.getInstance().getDisplayWidth() / getUIManager().getThemeConstant(&quot;sideSwipeActivationInt&quot;, 15)) {</span>
+<span class="nc" id="L372">                return DRAG_REGION_LIKELY_DRAG_X;</span>
+            }
+        }
+<span class="nc" id="L375">        return DRAG_REGION_NOT_DRAGGABLE;</span>
+    }
+
+    void installRightCommands() {
+<span class="fc bfc" id="L379" title="All 2 branches covered.">        if (rightCommands != null) {</span>
+
+<span class="fc bfc" id="L381" title="All 2 branches covered.">            for (int i = 0; i &lt; rightCommands.size(); i++) {</span>
+<span class="fc" id="L382">                Command rightCommand = (Command) rightCommands.get(rightCommands.size() - 1 - i);</span>
+<span class="fc" id="L383">                String uiid = (String) rightCommand.getClientProperty(&quot;uiid&quot;);</span>
+<span class="fc" id="L384">                String landscapeUiid = (String) rightCommand.getClientProperty(&quot;luiid&quot;);</span>
+<span class="pc bpc" id="L385" title="1 of 2 branches missed.">                if (uiid == null) {</span>
+<span class="fc" id="L386">                    uiid = &quot;TitleCommand&quot;;</span>
+<span class="pc bpc" id="L387" title="2 of 4 branches missed.">                    if (landscapeUiid == null &amp;&amp; UIManager.getInstance().isThemeConstant(&quot;landscapeTitleUiidBool&quot;, false)) {</span>
+<span class="nc" id="L388">                        landscapeUiid = uiid + &quot;Landscape&quot;;</span>
+                    }
+                }
+<span class="fc" id="L391">                int txtPosition = Component.RIGHT;</span>
+<span class="fc" id="L392">                Integer pos = (Integer) rightCommand.getClientProperty(&quot;textPosition&quot;);</span>
+<span class="pc bpc" id="L393" title="1 of 2 branches missed.">                if (pos != null) {</span>
+<span class="nc" id="L394">                    txtPosition = pos.intValue();</span>
+                }
+
+<span class="fc" id="L397">                Layout l = getTitleAreaContainer().getLayout();</span>
+<span class="pc bpc" id="L398" title="1 of 2 branches missed.">                if (l instanceof BorderLayout) {</span>
+<span class="fc" id="L399">                    final Button b = new Button(rightCommand);</span>
+<span class="fc" id="L400">                    titleCommandButtonCreated(rightCommand, b);</span>
+<span class="fc" id="L401">                    b.setUIID(uiid, landscapeUiid);</span>
+<span class="fc" id="L402">                    b.putClientProperty(&quot;TitleCommand&quot;, Boolean.TRUE);</span>
+<span class="fc" id="L403">                    b.setTextPosition(txtPosition);</span>
+
+<span class="fc" id="L405">                    BorderLayout bl = (BorderLayout) l;</span>
+<span class="fc" id="L406">                    final Component east = bl.getEast();</span>
+<span class="fc bfc" id="L407" title="All 2 branches covered.">                    if (east == null) {</span>
+<span class="fc" id="L408">                        getTitleAreaContainer().addComponent(BorderLayout.EAST, b);</span>
+                    } else {
+<span class="fc bfc" id="L410" title="All 2 branches covered.">                        if (east instanceof Container) {</span>
+<span class="fc" id="L411">                            Container cnt = (Container) east;</span>
+                            //check if this command is already added
+<span class="fc" id="L413">                            boolean shouldAdd = true;</span>
+<span class="pc bpc" id="L414" title="1 of 2 branches missed.">                            for (int j = 0; j &lt; cnt.getComponentCount(); j++) {</span>
+<span class="fc" id="L415">                                Component c = cnt.getComponentAt(j);</span>
+<span class="pc bpc" id="L416" title="1 of 2 branches missed.">                                if (c instanceof Button) {</span>
+<span class="fc" id="L417">                                    Command cc = ((Button) c).getCommand();</span>
+<span class="pc bpc" id="L418" title="1 of 4 branches missed.">                                    if (cc != null &amp;&amp; cc.equals(b.getCommand())) {</span>
+<span class="fc" id="L419">                                        shouldAdd = false;</span>
+<span class="fc" id="L420">                                        break;</span>
+                                    }
+                                }
+                            }
+<span class="pc bpc" id="L424" title="1 of 2 branches missed.">                            if (shouldAdd) {</span>
+<span class="nc" id="L425">                                cnt.addComponent(b);</span>
+                            }
+<span class="fc" id="L427">                        } else {</span>
+<span class="pc bpc" id="L428" title="1 of 2 branches missed.">                            if (east instanceof Button) {</span>
+<span class="fc" id="L429">                                Command cc = ((Button) east).getCommand();</span>
+<span class="pc bpc" id="L430" title="1 of 4 branches missed.">                                if (cc != null &amp;&amp; cc.equals(b.getCommand())) {</span>
+<span class="fc" id="L431">                                    continue;</span>
+                                }
+                            }
+
+<span class="fc" id="L435">                            east.getParent().removeComponent(east);</span>
+<span class="fc" id="L436">                            Container buttons = new Container(new BoxLayout(BoxLayout.X_AXIS));</span>
+<span class="fc" id="L437">                            buttons.addComponent(east);</span>
+<span class="fc" id="L438">                            buttons.addComponent(b);</span>
+<span class="fc" id="L439">                            getTitleAreaContainer().addComponent(BorderLayout.EAST, buttons);</span>
+                        }
+                    }
+                }
+
+            }
+
+        }
+<span class="fc" id="L447">        initTitleBarStatus();</span>
+<span class="fc" id="L448">    }</span>
+
+    void installLeftCommands() {
+<span class="fc bfc" id="L451" title="All 2 branches covered.">        if (leftCommands != null) {</span>
+<span class="fc bfc" id="L452" title="All 2 branches covered.">            for (int i = 0; i &lt; leftCommands.size(); i++) {</span>
+<span class="fc" id="L453">                Command leftCommand = (Command) leftCommands.get(leftCommands.size() - 1 - i);</span>
+<span class="fc" id="L454">                String uiid = (String) leftCommand.getClientProperty(&quot;uiid&quot;);</span>
+<span class="fc" id="L455">                String landscapeUiid = (String) leftCommand.getClientProperty(&quot;luiid&quot;);</span>
+<span class="fc bfc" id="L456" title="All 2 branches covered.">                if (uiid == null) {</span>
+<span class="fc" id="L457">                    uiid = &quot;TitleCommand&quot;;</span>
+<span class="pc bpc" id="L458" title="2 of 4 branches missed.">                    if (landscapeUiid == null &amp;&amp; UIManager.getInstance().isThemeConstant(&quot;landscapeTitleUiidBool&quot;, false)) {</span>
+<span class="nc" id="L459">                        landscapeUiid = uiid + &quot;Landscape&quot;;</span>
+                    }
+                }
+<span class="fc" id="L462">                int txtPosition = Component.RIGHT;</span>
+<span class="fc" id="L463">                Integer pos = (Integer) leftCommand.getClientProperty(&quot;textPosition&quot;);</span>
+<span class="pc bpc" id="L464" title="1 of 2 branches missed.">                if (pos != null) {</span>
+<span class="nc" id="L465">                    txtPosition = pos.intValue();</span>
+                }
+
+<span class="fc" id="L468">                Layout l = getTitleAreaContainer().getLayout();</span>
+<span class="pc bpc" id="L469" title="1 of 2 branches missed.">                if (l instanceof BorderLayout) {</span>
+<span class="fc" id="L470">                    Button b = new Button(leftCommand);</span>
+<span class="fc" id="L471">                    titleCommandButtonCreated(leftCommand, b);</span>
+<span class="fc" id="L472">                    b.setUIID(uiid, landscapeUiid);</span>
+<span class="fc" id="L473">                    b.putClientProperty(&quot;TitleCommand&quot;, Boolean.TRUE);</span>
+<span class="fc" id="L474">                    b.setTextPosition(txtPosition);</span>
+
+<span class="fc" id="L476">                    BorderLayout bl = (BorderLayout) l;</span>
+<span class="fc" id="L477">                    Component west = bl.getWest();</span>
+<span class="fc bfc" id="L478" title="All 2 branches covered.">                    if (west == null) {</span>
+<span class="fc" id="L479">                        getTitleAreaContainer().addComponent(BorderLayout.WEST, b);</span>
+                    } else {
+<span class="pc bpc" id="L481" title="1 of 2 branches missed.">                        if (west instanceof Container) {</span>
+<span class="nc" id="L482">                            Container cnt = (Container) west;</span>
+                            //check if this command is already added
+<span class="nc" id="L484">                            boolean shouldAdd = true;</span>
+<span class="nc bnc" id="L485" title="All 2 branches missed.">                            for (int j = 0; j &lt; cnt.getComponentCount(); j++) {</span>
+<span class="nc" id="L486">                                Component c = cnt.getComponentAt(j);</span>
+<span class="nc bnc" id="L487" title="All 2 branches missed.">                                if (c instanceof Button) {</span>
+<span class="nc" id="L488">                                    Command cc = ((Button) c).getCommand();</span>
+<span class="nc bnc" id="L489" title="All 4 branches missed.">                                    if (cc != null &amp;&amp; cc.equals(b.getCommand())) {</span>
+<span class="nc" id="L490">                                        shouldAdd = false;</span>
+<span class="nc" id="L491">                                        break;</span>
+                                    }
+                                }
+                            }
+<span class="nc bnc" id="L495" title="All 2 branches missed.">                            if (shouldAdd) {</span>
+<span class="nc" id="L496">                                cnt.addComponent(b);</span>
+                            }
+<span class="nc" id="L498">                        } else {</span>
+<span class="pc bpc" id="L499" title="1 of 2 branches missed.">                            if (west instanceof Button) {</span>
+<span class="fc" id="L500">                                Command cc = ((Button) west).getCommand();</span>
+<span class="pc bpc" id="L501" title="2 of 4 branches missed.">                                if (cc != null &amp;&amp; cc.equals(b.getCommand())) {</span>
+<span class="fc" id="L502">                                    continue;</span>
+                                }
+                            }
+
+<span class="nc" id="L506">                            west.getParent().removeComponent(west);</span>
+<span class="nc" id="L507">                            Container buttons = new Container(new BoxLayout(BoxLayout.X_AXIS));</span>
+<span class="nc" id="L508">                            buttons.addComponent(west);</span>
+<span class="nc" id="L509">                            buttons.addComponent(b);</span>
+<span class="nc" id="L510">                            getTitleAreaContainer().addComponent(BorderLayout.WEST, buttons);</span>
+                        }
+                    }
+                }
+
+            }
+
+        }
+<span class="fc" id="L518">        initTitleBarStatus();</span>
+<span class="fc" id="L519">    }</span>
+
+
+    /// {@inheritDoc}
+    @Override
+    public void addCommand(Command cmd) {
+<span class="pc bpc" id="L525" title="1 of 2 branches missed.">        if (cmd.getClientProperty(&quot;TitleCommand&quot;) != null) {</span>
+<span class="nc bnc" id="L526" title="All 2 branches missed.">            if (cmd.getClientProperty(&quot;Left&quot;) != null) {</span>
+<span class="nc bnc" id="L527" title="All 2 branches missed.">                if (leftCommands == null) {</span>
+<span class="nc" id="L528">                    leftCommands = new java.util.ArrayList();</span>
+                }
+<span class="nc" id="L530">                leftCommands.add(0, cmd);</span>
+            } else {
+<span class="nc bnc" id="L532" title="All 2 branches missed.">                if (rightCommands == null) {</span>
+<span class="nc" id="L533">                    rightCommands = new java.util.ArrayList();</span>
+                }
+<span class="nc" id="L535">                rightCommands.add(0, cmd);</span>
+            }
+<span class="nc" id="L537">            addOpenButton(cmd, false);</span>
+<span class="nc" id="L538">            installRightCommands();</span>
+<span class="nc" id="L539">            installLeftCommands();</span>
+<span class="nc" id="L540">            return;</span>
+        }
+<span class="fc" id="L542">        super.addCommand(cmd);</span>
+<span class="pc bpc" id="L543" title="1 of 2 branches missed.">        if (parent instanceof Dialog) {</span>
+<span class="nc" id="L544">            return;</span>
+        }
+<span class="fc" id="L546">        addOpenButton(cmd, false);</span>
+<span class="fc" id="L547">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    public void setBackCommand(Command backCommand) {
+<span class="fc" id="L552">        super.setBackCommand(backCommand);</span>
+<span class="pc bpc" id="L553" title="1 of 2 branches missed.">        if (parent instanceof Dialog) {</span>
+<span class="nc" id="L554">            return;</span>
+        }
+<span class="fc" id="L556">        addOpenButton(null, false);</span>
+<span class="fc" id="L557">        installRightCommands();</span>
+<span class="fc" id="L558">        installLeftCommands();</span>
+<span class="pc bpc" id="L559" title="1 of 2 branches missed.">        if (getBackCommand() != null</span>
+<span class="pc bpc" id="L560" title="1 of 2 branches missed.">                &amp;&amp; getCommandCount() &gt; 0</span>
+<span class="nc bnc" id="L561" title="All 2 branches missed.">                &amp;&amp; !UIManager.getInstance().isThemeConstant(&quot;hideBackCommandBool&quot;, false)</span>
+<span class="nc bnc" id="L562" title="All 2 branches missed.">                &amp;&amp; !getCommands().contains(getBackCommand())) {</span>
+<span class="nc" id="L563">            getCommands().insertElementAt(getBackCommand(), 0);</span>
+        }
+<span class="fc" id="L565">    }</span>
+
+    @Override
+    public int getCommandBehavior() {
+<span class="fc" id="L569">        return Display.COMMAND_BEHAVIOR_SIDE_NAVIGATION;</span>
+    }
+
+    /// {@inheritDoc}
+    @Override
+    protected void addCommand(Command cmd, int index) {
+<span class="fc bfc" id="L575" title="All 2 branches covered.">        if (cmd.getClientProperty(&quot;TitleCommand&quot;) != null) {</span>
+<span class="fc bfc" id="L576" title="All 2 branches covered.">            if (cmd.getClientProperty(&quot;Left&quot;) != null) {</span>
+<span class="pc bpc" id="L577" title="1 of 2 branches missed.">                if (leftCommands == null) {</span>
+<span class="fc" id="L578">                    leftCommands = new java.util.ArrayList();</span>
+                }
+<span class="fc" id="L580">                leftCommands.add(0, cmd);</span>
+            } else {
+<span class="fc bfc" id="L582" title="All 2 branches covered.">                if (rightCommands == null) {</span>
+<span class="fc" id="L583">                    rightCommands = new java.util.ArrayList();</span>
+                }
+<span class="fc" id="L585">                rightCommands.add(0, cmd);</span>
+            }
+<span class="fc" id="L587">            addOpenButton(cmd, false);</span>
+<span class="fc" id="L588">            installRightCommands();</span>
+<span class="fc" id="L589">            installLeftCommands();</span>
+<span class="fc" id="L590">            return;</span>
+        }
+<span class="fc" id="L592">        super.addCommand(cmd, index);</span>
+<span class="pc bpc" id="L593" title="1 of 2 branches missed.">        if (parent instanceof Dialog) {</span>
+<span class="nc" id="L594">            return;</span>
+        }
+<span class="fc" id="L596">        addOpenButton(cmd, false);</span>
+<span class="pc bpc" id="L597" title="1 of 2 branches missed.">        if (getBackCommand() != null</span>
+<span class="nc bnc" id="L598" title="All 2 branches missed.">                &amp;&amp; getCommandCount() &gt; 0</span>
+<span class="nc bnc" id="L599" title="All 2 branches missed.">                &amp;&amp; !UIManager.getInstance().isThemeConstant(&quot;hideBackCommandBool&quot;, false)) {</span>
+<span class="nc" id="L600">            getCommands().remove(getBackCommand());</span>
+<span class="nc" id="L601">            getCommands().insertElementAt(getBackCommand(), getCommandCount());</span>
+        }
+<span class="fc" id="L603">    }</span>
+
+    private void removeCommandComponent(Container cnt, Command cmd) {
+<span class="fc" id="L606">        int count = cnt.getComponentCount();</span>
+<span class="fc bfc" id="L607" title="All 2 branches covered.">        for (int iter = 0; iter &lt; count; iter++) {</span>
+<span class="fc" id="L608">            Component c = cnt.getComponentAt(iter);</span>
+<span class="fc bfc" id="L609" title="All 2 branches covered.">            if (c instanceof Container) {</span>
+<span class="fc" id="L610">                removeCommandComponent((Container) c, cmd);</span>
+<span class="fc" id="L611">                continue;</span>
+            }
+<span class="fc bfc" id="L613" title="All 4 branches covered.">            if (c instanceof Button &amp;&amp; ((Button) c).getCommand() == cmd) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L614">                Container cc = c.getParent();</span>
+<span class="pc bpc" id="L615" title="1 of 2 branches missed.">                if (cc != null) {</span>
+<span class="fc" id="L616">                    cc.removeComponent(c);</span>
+                }
+<span class="fc" id="L618">                return;</span>
+            }
+        }
+<span class="fc" id="L621">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    protected void removeCommand(Command cmd) {
+<span class="fc" id="L626">        super.removeCommand(cmd);</span>
+<span class="pc bpc" id="L627" title="1 of 2 branches missed.">        if (parent instanceof Dialog) {</span>
+<span class="nc" id="L628">            return;</span>
+        }
+<span class="pc bpc" id="L630" title="1 of 4 branches missed.">        if (cmd.getClientProperty(&quot;TitleCommand&quot;) != null &amp;&amp; parent != null) {</span>
+<span class="fc" id="L631">            removeCommandComponent(getTitleAreaContainer(), cmd);</span>
+        }
+<span class="fc bfc" id="L633" title="All 2 branches covered.">        if (rightCommands != null) {</span>
+<span class="fc" id="L634">            rightCommands.remove(cmd);</span>
+        }
+<span class="fc bfc" id="L636" title="All 2 branches covered.">        if (leftCommands != null) {</span>
+<span class="fc" id="L637">            leftCommands.remove(cmd);</span>
+        }
+<span class="pc bpc" id="L639" title="1 of 2 branches missed.">        if (getCommandCount() == 0) {</span>
+<span class="pc bpc" id="L640" title="2 of 4 branches missed.">            if (getTitleComponent() != null &amp;&amp; getTitleComponent().getParent() != null) {</span>
+<span class="fc" id="L641">                getTitleComponent().getParent().removeAll();</span>
+            }
+<span class="pc bpc" id="L643" title="1 of 2 branches missed.">            if (getTitleAreaContainer() != null) {</span>
+<span class="fc" id="L644">                getTitleAreaContainer().removeAll();</span>
+<span class="fc" id="L645">                getTitleAreaContainer().addComponent(BorderLayout.CENTER, getTitleComponent());</span>
+            }
+        }
+<span class="fc" id="L648">        installRightCommands();</span>
+<span class="fc" id="L649">        installLeftCommands();</span>
+<span class="fc" id="L650">    }</span>
+
+    @Override
+    public void keyReleased(int keyCode) {
+<span class="pc bpc" id="L654" title="1 of 2 branches missed.">        if (keyCode == leftSK) {</span>
+<span class="nc bnc" id="L655" title="All 2 branches missed.">            if (getCommandCount() == 0) {</span>
+<span class="nc" id="L656">                return;</span>
+            }
+<span class="nc bnc" id="L658" title="All 2 branches missed.">            if (parent.getCommandCount() == 1) {</span>
+<span class="nc bnc" id="L659" title="All 2 branches missed.">                if (parent.getCommand(0) == parent.getBackCommand()) { //NOPMD CompareObjectsWithEquals</span>
+<span class="nc" id="L660">                    return;</span>
+                }
+            }
+
+<span class="nc" id="L664">            boolean[] hasSideMenus = new boolean[2];</span>
+
+<span class="nc bnc" id="L666" title="All 2 branches missed.">            for (int iter = 0; iter &lt; getCommandCount(); iter++) {</span>
+<span class="nc" id="L667">                Command c = getCommand(iter);</span>
+<span class="nc" id="L668">                String p = (String) c.getClientProperty(COMMAND_PLACEMENT_KEY);</span>
+<span class="nc bnc" id="L669" title="All 2 branches missed.">                if (p == null) {</span>
+                    //has left menu
+<span class="nc" id="L671">                    hasSideMenus[0] = true;</span>
+<span class="nc bnc" id="L672" title="All 2 branches missed.">                } else if (COMMAND_PLACEMENT_VALUE_RIGHT.equals(p)) {</span>
+                    //has right menu
+<span class="nc" id="L674">                    hasSideMenus[1] = true;</span>
+                }
+            }
+
+<span class="nc bnc" id="L678" title="All 2 branches missed.">            if (hasSideMenus[0]) {</span>
+<span class="nc" id="L679">                openMenu(null);</span>
+<span class="nc bnc" id="L680" title="All 2 branches missed.">            } else if (hasSideMenus[1]) {</span>
+<span class="nc" id="L681">                openMenu(COMMAND_PLACEMENT_VALUE_RIGHT);</span>
+            }
+        }
+<span class="fc" id="L684">        super.keyReleased(keyCode);</span>
+<span class="fc" id="L685">    }</span>
+
+    /// Closes the menu if it is currently open
+    public void closeMenu() {
+<span class="pc bpc" id="L689" title="5 of 6 branches missed.">        if (Toolbar.isOnTopSideMenu() &amp;&amp; Display.getInstance().getCurrent().getToolbar() != null &amp;&amp; Display.getInstance().getCommandBehavior() != Display.COMMAND_BEHAVIOR_SIDE_NAVIGATION) {</span>
+<span class="nc" id="L690">            Display.getInstance().getCurrent().getToolbar().closeSideMenu();</span>
+<span class="nc" id="L691">            return;</span>
+        }
+<span class="pc bpc" id="L693" title="1 of 2 branches missed.">        if (transitionRunning) {</span>
+<span class="nc" id="L694">            return;</span>
+        }
+<span class="pc bpc" id="L696" title="1 of 2 branches missed.">        if (Display.getInstance().getCurrent() == menu) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L697">            parent.showBack();</span>
+        }
+<span class="fc" id="L699">    }</span>
+
+    /// Opens the menu if it is currently closed
+    public void openMenu(String direction) {
+<span class="fc" id="L703">        openMenu(direction, -1, getUIManager().getThemeConstant(&quot;sideMenuAnimSpeedInt&quot;, 300), true);</span>
+<span class="fc" id="L704">    }</span>
+
+    /// Opens the menu if it is currently closed
+    void openMenu(String direction, int time, int dest, boolean transition) {
+<span class="fc bfc" id="L708" title="All 2 branches covered.">        if (Display.getInstance().getCurrent() == parent) { //NOPMD CompareObjectsWithEquals</span>
+<span class="fc" id="L709">            menu = createMenu(direction);</span>
+            //replace transtions to perform the Form shift
+<span class="fc" id="L711">            out = parent.getTransitionOutAnimator();</span>
+<span class="fc" id="L712">            in = parent.getTransitionInAnimator();</span>
+<span class="fc" id="L713">            parent.setTransitionInAnimator(new SideMenuBar.MenuTransition(getUIManager().getThemeConstant(&quot;sideMenuAnimSpeedInt&quot;, 300), false, -1, direction));</span>
+<span class="pc bpc" id="L714" title="1 of 2 branches missed.">            if (transition) {</span>
+<span class="fc" id="L715">                parent.setTransitionOutAnimator(new SideMenuBar.MenuTransition(dest, true, time, direction));</span>
+<span class="fc" id="L716">                menu.show();</span>
+            } else {
+<span class="nc" id="L718">                parent.setTransitionOutAnimator(new SideMenuBar.MenuTransition(0, true, dest, direction));</span>
+<span class="nc" id="L719">                menu.show();</span>
+<span class="nc" id="L720">                parent.setTransitionOutAnimator(new SideMenuBar.MenuTransition(dest, true, time, direction));</span>
+            }
+        }
+<span class="fc" id="L723">    }</span>
+
+    /// Returns true if the Menu is currently open
+    ///
+    /// #### Returns
+    ///
+    /// true if menu open
+    ///
+    /// #### Deprecated
+    ///
+    /// this code references functionality that is no longer supported and currently always returns false
+    public boolean isMenuOpen() {
+<span class="nc bnc" id="L735" title="All 2 branches missed.">        return Display.getInstance().getCurrent() == menu; //NOPMD CompareObjectsWithEquals</span>
+    }
+
+    private void addOpenButton(Command cmd, boolean checkCommands) {
+        // might be reached for a dialog
+<span class="fc bfc" id="L740" title="All 2 branches covered.">        if (openButton == null) {</span>
+<span class="fc" id="L741">            return;</span>
+        }
+<span class="pc bpc" id="L743" title="1 of 6 branches missed.">        if (parent != null &amp;&amp; getCommandCount() &gt; 0 &amp;&amp; openButton.getParent() == null) {</span>
+<span class="fc" id="L744">            Container titleArea = getTitleAreaContainer();</span>
+<span class="fc" id="L745">            titleArea.removeAll();</span>
+<span class="fc" id="L746">            String placement = null;</span>
+<span class="fc bfc" id="L747" title="All 2 branches covered.">            if (cmd != null) {</span>
+<span class="fc" id="L748">                placement = (String) cmd.getClientProperty(COMMAND_PLACEMENT_KEY);</span>
+            }
+<span class="fc bfc" id="L750" title="All 2 branches covered.">            if (checkCommands) {</span>
+<span class="fc bfc" id="L751" title="All 2 branches covered.">                for (int iter = 0; iter &lt; getCommandCount(); iter++) {</span>
+<span class="fc" id="L752">                    Command c = getCommand(iter);</span>
+<span class="fc" id="L753">                    String p = (String) c.getClientProperty(COMMAND_PLACEMENT_KEY);</span>
+<span class="fc bfc" id="L754" title="All 2 branches covered.">                    if (p != null) {</span>
+<span class="fc" id="L755">                        placement = p;</span>
+<span class="fc" id="L756">                        break;</span>
+                    }
+                }
+            }
+
+<span class="pc bpc" id="L761" title="1 of 4 branches missed.">            if (placement == null &amp;&amp; !parent.getUIManager().isThemeConstant(&quot;hideLeftSideMenuBool&quot;, false)) {</span>
+<span class="pc bpc" id="L762" title="1 of 2 branches missed.">                if (parent.getUIManager().isThemeConstant(&quot;menuButtonTopBool&quot;, false)) {</span>
+<span class="nc" id="L763">                    titleArea.addComponent(BorderLayout.WEST, BorderLayout.north(openButton));</span>
+                } else {
+<span class="pc bpc" id="L765" title="1 of 2 branches missed.">                    if (parent.getUIManager().isThemeConstant(&quot;menuButtonBottomBool&quot;, false)) {</span>
+<span class="nc" id="L766">                        titleArea.addComponent(BorderLayout.WEST, BorderLayout.south(openButton));</span>
+                    } else {
+<span class="fc" id="L768">                        titleArea.addComponent(BorderLayout.WEST, openButton);</span>
+                    }
+                }
+            }
+<span class="fc" id="L772">            Component l = getTitleComponent();</span>
+<span class="fc bfc" id="L773" title="All 2 branches covered.">            if (l.getParent() != null) {</span>
+<span class="fc" id="L774">                l.getParent().removeComponent(l);</span>
+            }
+<span class="fc" id="L776">            titleArea.addComponent(BorderLayout.CENTER, l);</span>
+<span class="fc" id="L777">            installRightCommands();</span>
+<span class="fc" id="L778">            installLeftCommands();</span>
+<span class="fc bfc" id="L779" title="All 2 branches covered.">            if (parent.getToolbar() != null) {</span>
+<span class="pc bpc" id="L780" title="1 of 2 branches missed.">                if (parent.getToolbar().isTitleCentered()) {</span>
+<span class="fc" id="L781">                    ((BorderLayout) titleArea.getLayout()).setCenterBehavior(BorderLayout.CENTER_BEHAVIOR_CENTER_ABSOLUTE);</span>
+                } else {
+<span class="nc" id="L783">                    ((BorderLayout) titleArea.getLayout()).setCenterBehavior(BorderLayout.CENTER_BEHAVIOR_SCALE);</span>
+                }
+            } else {
+<span class="pc bpc" id="L786" title="1 of 2 branches missed.">                if (parent.getUIManager().isThemeConstant(&quot;leftAlignSideMenuBool&quot;, false)) {</span>
+<span class="nc" id="L787">                    ((BorderLayout) titleArea.getLayout()).setCenterBehavior(BorderLayout.CENTER_BEHAVIOR_SCALE);</span>
+                } else {
+<span class="fc" id="L789">                    ((BorderLayout) titleArea.getLayout()).setCenterBehavior(BorderLayout.CENTER_BEHAVIOR_CENTER_ABSOLUTE);</span>
+                }
+            }
+            // Defensive: when this form is shown immediately after a side-menu
+            // close (issue #4895), the title area can have been laid out
+            // before the openButton was attached. Mark the openButton for a
+            // fresh preferred-size calc and queue a relayout for the next
+            // paint so the hamburger isn't rendered at width 0.
+<span class="fc" id="L797">            openButton.setShouldCalcPreferredSize(true);</span>
+<span class="fc" id="L798">            titleArea.revalidateLater();</span>
+        }
+<span class="fc bfc" id="L800" title="All 2 branches covered.">        if (cmd != null) {</span>
+<span class="fc" id="L801">            String placement = (String) cmd.getClientProperty(COMMAND_PLACEMENT_KEY);</span>
+<span class="fc bfc" id="L802" title="All 2 branches covered.">            if (placement != null) {</span>
+<span class="fc" id="L803">                validateCommandPlacement(placement);</span>
+            }
+<span class="fc" id="L805">        } else {</span>
+<span class="pc bpc" id="L806" title="1 of 2 branches missed.">            if (checkCommands) {</span>
+<span class="fc bfc" id="L807" title="All 2 branches covered.">                for (int iter = 0; iter &lt; getCommandCount(); iter++) {</span>
+<span class="fc" id="L808">                    Command c = getCommand(iter);</span>
+<span class="fc" id="L809">                    String placement = (String) c.getClientProperty(COMMAND_PLACEMENT_KEY);</span>
+<span class="fc bfc" id="L810" title="All 2 branches covered.">                    if (placement != null) {</span>
+<span class="fc" id="L811">                        validateCommandPlacement(placement);</span>
+                    }
+                }
+            }
+        }
+<span class="fc" id="L816">        initTitleBarStatus();</span>
+<span class="fc" id="L817">    }</span>
+
+    private void validateCommandPlacement(String placement) {
+<span class="pc bpc" id="L820" title="1 of 2 branches missed.">        if (COMMAND_PLACEMENT_VALUE_TOP.equals(placement)) {</span>
+<span class="fc" id="L821">            ((BorderLayout) getTitleAreaContainer().getLayout()).setCenterBehavior(BorderLayout.CENTER_BEHAVIOR_SCALE);</span>
+<span class="fc bfc" id="L822" title="All 2 branches covered.">            if (!(getTitleComponent() instanceof Button)) {</span>
+<span class="fc" id="L823">                Button b = new Button(parent.getTitle());</span>
+<span class="fc" id="L824">                b.setUIID(&quot;Title&quot;);</span>
+<span class="fc" id="L825">                parent.setTitleComponent(b);</span>
+<span class="fc" id="L826">                b.addActionListener(new ActionListener() {</span>
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L829">                        openMenu(COMMAND_PLACEMENT_VALUE_TOP);</span>
+<span class="nc" id="L830">                    }</span>
+                });
+            }
+<span class="fc" id="L833">            return;</span>
+        }
+<span class="nc bnc" id="L835" title="All 2 branches missed.">        if (COMMAND_PLACEMENT_VALUE_RIGHT.equals(placement)) {</span>
+<span class="nc bnc" id="L836" title="All 4 branches missed.">            if (rightSideButton != null &amp;&amp; rightSideButton.getParent() != null) {</span>
+<span class="nc" id="L837">                return;</span>
+            }
+<span class="nc" id="L839">            rightSideButton = new Button();</span>
+<span class="nc" id="L840">            rightSideButton.setUIID(&quot;MenuButtonRight&quot;);</span>
+<span class="nc" id="L841">            rightSideButton.setAccessibilityText(UIManager.getInstance().localize(&quot;Menu&quot;, &quot;Menu&quot;));</span>
+<span class="nc" id="L842">            UIManager uim = parent.getUIManager();</span>
+<span class="nc" id="L843">            Image i = uim.getThemeImageConstant(&quot;rightSideMenuImage&quot;);</span>
+<span class="nc bnc" id="L844" title="All 2 branches missed.">            if (i != null) {</span>
+<span class="nc" id="L845">                rightSideButton.setIcon(i);</span>
+            } else {
+<span class="nc" id="L847">                FontImage.setMaterialIcon(rightSideButton, FontImage.MATERIAL_MENU);</span>
+            }
+<span class="nc" id="L849">            Image p = uim.getThemeImageConstant(&quot;rightSideMenuPressImage&quot;);</span>
+<span class="nc bnc" id="L850" title="All 2 branches missed.">            if (p != null) {</span>
+<span class="nc" id="L851">                rightSideButton.setPressedIcon(p);</span>
+            }
+<span class="nc" id="L853">            rightSideButton.addActionListener(new ActionListener() {</span>
+
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L857">                    openMenu(COMMAND_PLACEMENT_VALUE_RIGHT);</span>
+<span class="nc" id="L858">                }</span>
+            });
+<span class="nc" id="L860">            Container ta = getTitleAreaContainer();</span>
+<span class="nc" id="L861">            ta.addComponent(BorderLayout.EAST, rightSideButton);</span>
+<span class="nc" id="L862">            ta.revalidate();</span>
+        }
+<span class="nc" id="L864">    }</span>
+
+    private void clean() {
+<span class="pc bpc" id="L867" title="1 of 2 branches missed.">        if (out != null) {</span>
+<span class="nc" id="L868">            parent.setTransitionOutAnimator(out);</span>
+        }
+<span class="pc bpc" id="L870" title="1 of 2 branches missed.">        if (in != null) {</span>
+<span class="nc" id="L871">            parent.setTransitionInAnimator(in);</span>
+        }
+<span class="fc" id="L873">        out = null;</span>
+<span class="fc" id="L874">        in = null;</span>
+<span class="fc" id="L875">    }</span>
+
+    private void setMenuGlassPane(Form m, final String placement) {
+<span class="nc" id="L878">        boolean isRTLValue = m.isRTL();</span>
+<span class="nc bnc" id="L879" title="All 2 branches missed.">        if (COMMAND_PLACEMENT_VALUE_RIGHT.equals(placement)) {</span>
+<span class="nc bnc" id="L880" title="All 2 branches missed.">            isRTLValue = !isRTLValue;</span>
+        }
+<span class="nc" id="L882">        final boolean isRTL = isRTLValue;</span>
+<span class="nc" id="L883">        final Image image = rightPanel.getStyle().getBgImage();</span>
+<span class="nc" id="L884">        UIManager uim = rightPanel.getUIManager();</span>
+<span class="nc" id="L885">        Image sh = uim.getThemeImageConstant(&quot;sideMenuShadowImage&quot;);</span>
+<span class="nc bnc" id="L886" title="All 2 branches missed.">        if (sh == null) {</span>
+<span class="nc" id="L887">            sh = Resources.getSystemResource().getImage(&quot;sidemenu-shadow.png&quot;);</span>
+        }
+<span class="nc bnc" id="L889" title="All 2 branches missed.">        if (isRTL) {</span>
+<span class="nc" id="L890">            sh = sh.flipHorizontally(true);</span>
+        }
+<span class="nc" id="L892">        final Image shadow = sh;</span>
+
+<span class="nc bnc" id="L894" title="All 2 branches missed.">        if (m.getGlassPane() == null) {</span>
+<span class="nc" id="L895">            m.setGlassPane(new Painter() {</span>
+<span class="nc" id="L896">                Image img = image;</span>
+
+                @Override
+                public void paint(Graphics g, Rectangle rect) {
+<span class="nc bnc" id="L900" title="All 2 branches missed.">                    if (img == null) {</span>
+                        // will happen for areMutableImagesFast returning false on iOS and Windows Phone
+<span class="nc" id="L902">                        Component c = (Component) rightPanel.getClientProperty(&quot;$parent&quot;);</span>
+
+                        // not sure what is happening here
+<span class="nc bnc" id="L905" title="All 2 branches missed.">                        if (c == null) {</span>
+<span class="nc" id="L906">                            return;</span>
+                        }
+<span class="nc" id="L908">                        boolean b = c.isVisible();</span>
+<span class="nc" id="L909">                        c.setVisible(true);</span>
+<span class="nc bnc" id="L910" title="All 2 branches missed.">                        if (isRTL) {</span>
+<span class="nc" id="L911">                            int x = Math.max(draggedX, rightPanel.getWidth()) - c.getWidth();</span>
+<span class="nc" id="L912">                            g.translate(x, 0);</span>
+<span class="nc" id="L913">                            Container.sidemenuBarTranslation = x;</span>
+<span class="nc bnc" id="L914" title="All 2 branches missed.">                            if (shadow != null) {</span>
+<span class="nc" id="L915">                                g.tileImage(shadow, x + c.getWidth() - shadow.getWidth(), 0, shadow.getWidth(), rightPanel.getHeight());</span>
+                            }
+<span class="nc" id="L917">                            c.paintComponent(g, true);</span>
+<span class="nc" id="L918">                            Container.sidemenuBarTranslation = 0;</span>
+<span class="nc" id="L919">                            g.translate(-x, 0);</span>
+<span class="nc" id="L920">                        } else {</span>
+<span class="nc" id="L921">                            int x = Math.min(draggedX, rightPanel.getX());</span>
+<span class="nc" id="L922">                            g.translate(x, 0);</span>
+<span class="nc" id="L923">                            Container.sidemenuBarTranslation = x;</span>
+<span class="nc bnc" id="L924" title="All 2 branches missed.">                            if (shadow != null) {</span>
+<span class="nc" id="L925">                                g.tileImage(shadow, x - shadow.getWidth(), 0, shadow.getWidth(), rightPanel.getHeight());</span>
+                            }
+<span class="nc" id="L927">                            c.paintComponent(g, true);</span>
+<span class="nc" id="L928">                            Container.sidemenuBarTranslation = 0;</span>
+<span class="nc" id="L929">                            g.translate(-x, 0);</span>
+                        }
+<span class="nc" id="L931">                        c.setVisible(b);</span>
+<span class="nc" id="L932">                    } else {</span>
+<span class="nc bnc" id="L933" title="All 2 branches missed.">                        if (Display.getInstance().areMutableImagesFast()) {</span>
+<span class="nc bnc" id="L934" title="All 2 branches missed.">                            if (img.getHeight() != Display.getInstance().getDisplayHeight()) {</span>
+<span class="nc" id="L935">                                img = updateRightPanelBgImage(placement, parent);</span>
+                            }
+                        }
+<span class="nc bnc" id="L938" title="All 2 branches missed.">                        if (isRTL) {</span>
+<span class="nc" id="L939">                            int x = Math.max(draggedX, rightPanel.getWidth()) - img.getWidth();</span>
+<span class="nc bnc" id="L940" title="All 2 branches missed.">                            if (shadow != null) {</span>
+<span class="nc" id="L941">                                g.tileImage(shadow, x + img.getWidth() - shadow.getWidth(), 0, shadow.getWidth(), rightPanel.getHeight());</span>
+                            }
+<span class="nc" id="L943">                            g.drawImage(img, x, 0);</span>
+<span class="nc" id="L944">                        } else {</span>
+<span class="nc" id="L945">                            int x = Math.min(draggedX, rightPanel.getX());</span>
+<span class="nc bnc" id="L946" title="All 2 branches missed.">                            if (shadow != null) {</span>
+<span class="nc" id="L947">                                g.tileImage(shadow, x - shadow.getWidth(), 0, shadow.getWidth(), rightPanel.getHeight());</span>
+                            }
+<span class="nc" id="L949">                            g.drawImage(img, x, 0);</span>
+                        }
+                    }
+<span class="nc" id="L952">                }</span>
+            });
+        }
+
+<span class="nc" id="L956">    }</span>
+
+    /// Creates the side navigation component with the Commands
+    ///
+    /// #### Parameters
+    ///
+    /// - `commands`: the Command objects
+    ///
+    /// #### Returns
+    ///
+    /// the Component to display on the navigation
+    protected Container createSideNavigationComponent(Vector commands) {
+<span class="nc" id="L968">        return createSideNavigationComponent(commands, null);</span>
+    }
+
+    /// Creates the side navigation component with the Commands
+    ///
+    /// #### Parameters
+    ///
+    /// - `commands`: the Command objects
+    ///
+    /// #### Returns
+    ///
+    /// the Component to display on the navigation
+    protected Container createSideNavigationComponent(Vector commands, String placement) {
+<span class="fc" id="L981">        return createSideNavigationPanel(commands, placement);</span>
+    }
+
+    /// Creates an empty side navigation panel.
+    protected Container constructSideNavigationComponent() {
+<span class="fc" id="L986">        return constructSideNavigationPanel();</span>
+    }
+
+    Container constructSideNavigationPanel() {
+<span class="fc" id="L990">        Container menu = new Container(new BoxLayout(BoxLayout.Y_AXIS));</span>
+<span class="fc" id="L991">        menu.setUIID(&quot;SideNavigationPanel&quot;);</span>
+<span class="fc" id="L992">        Rectangle safeRect = new Rectangle();</span>
+<span class="fc" id="L993">        Display.getInstance().getDisplaySafeArea(safeRect);</span>
+<span class="fc" id="L994">        int paddingTop = menu.getStyle().getPaddingTop();</span>
+<span class="pc bpc" id="L995" title="1 of 2 branches missed.">        if (paddingTop &lt; safeRect.getY()) {</span>
+<span class="nc" id="L996">            menu.getStyle().setPaddingUnitTop(Style.UNIT_TYPE_PIXELS);</span>
+<span class="nc" id="L997">            menu.getStyle().setPaddingTop(safeRect.getY() + paddingTop);</span>
+        }
+<span class="fc" id="L999">        menu.setScrollableY(true);</span>
+<span class="fc" id="L1000">        menu.setScrollVisible(getUIManager().isThemeConstant(&quot;sideMenuScrollVisibleBool&quot;, false));</span>
+<span class="fc" id="L1001">        return menu;</span>
+    }
+
+    Container constructRightSideNavigationPanel() {
+<span class="fc" id="L1005">        Container menu = new Container(new BoxLayout(BoxLayout.Y_AXIS));</span>
+<span class="fc" id="L1006">        menu.setUIID(&quot;RightSideNavigationPanel&quot;);</span>
+<span class="fc" id="L1007">        menu.setScrollableY(true);</span>
+<span class="fc" id="L1008">        menu.setScrollVisible(getUIManager().isThemeConstant(&quot;rightSideMenuScrollVisibleBool&quot;, false));</span>
+<span class="fc" id="L1009">        return menu;</span>
+    }
+
+    Container createSideNavigationPanel(Vector commands, String placement) {
+<span class="fc" id="L1013">        Container menu = constructSideNavigationComponent();</span>
+<span class="pc bpc" id="L1014" title="1 of 2 branches missed.">        if (getUIManager().isThemeConstant(&quot;paintsTitleBarBool&quot;, false)) {</span>
+<span class="nc" id="L1015">            Container bar = new Container();</span>
+<span class="nc" id="L1016">            bar.setUIID(&quot;StatusBarSideMenu&quot;);</span>
+<span class="nc" id="L1017">            addComponentToSideMenu(menu, bar);</span>
+        }
+<span class="pc bpc" id="L1019" title="1 of 2 branches missed.">        if (!getUIManager().isThemeConstant(&quot;sideMenuTensileDragBool&quot;, true)) {</span>
+<span class="nc" id="L1020">            menu.setTensileDragEnabled(false);</span>
+        }
+
+<span class="fc bfc" id="L1023" title="All 2 branches covered.">        for (int iter = commands.size() - 1; iter &gt; -1; iter--) {</span>
+<span class="fc" id="L1024">            Command c = (Command) commands.elementAt(iter);</span>
+<span class="fc bfc" id="L1025" title="All 2 branches covered.">            if (!Objects.equals(c.getClientProperty(COMMAND_PLACEMENT_KEY), placement)) {</span>
+<span class="fc" id="L1026">                continue;</span>
+            }
+<span class="fc" id="L1028">            Component cmp = (Component) c.getClientProperty(COMMAND_SIDE_COMPONENT);</span>
+<span class="pc bpc" id="L1029" title="1 of 2 branches missed.">            if (cmp != null) {</span>
+<span class="nc bnc" id="L1030" title="All 2 branches missed.">                if (cmp.getParent() != null) {</span>
+<span class="nc" id="L1031">                    cmp.getParent().removeAll();</span>
+                }
+<span class="nc bnc" id="L1033" title="All 4 branches missed.">                if (c.getClientProperty(COMMAND_ACTIONABLE) != null &amp;&amp; c.getClientProperty(COMMAND_ACTIONABLE).equals(Boolean.TRUE)) {</span>
+<span class="nc" id="L1034">                    Container cnt = new Container(new BorderLayout());</span>
+<span class="nc" id="L1035">                    cnt.addComponent(BorderLayout.CENTER, cmp);</span>
+<span class="nc" id="L1036">                    Button btn = createTouchCommandButton(c);</span>
+<span class="nc" id="L1037">                    btn.setParent(cnt);</span>
+<span class="nc" id="L1038">                    cnt.setLeadComponent(btn);</span>
+<span class="nc" id="L1039">                    addComponentToSideMenu(menu, cnt);</span>
+<span class="nc" id="L1040">                } else {</span>
+<span class="nc" id="L1041">                    addComponentToSideMenu(menu, cmp);</span>
+                }
+<span class="nc" id="L1043">                initTitleBarStatus();</span>
+            } else {
+                // special case: hide back button that doesn't have text, icon or a side component entry
+<span class="pc bpc" id="L1046" title="5 of 6 branches missed.">                if (parent.getBackCommand() == c &amp;&amp; (c.getCommandName() == null || c.getCommandName().length() == 0) &amp;&amp; //NOPMD CompareObjectsWithEquals</span>
+<span class="nc bnc" id="L1047" title="All 2 branches missed.">                        c.getIcon() == null) {</span>
+<span class="nc" id="L1048">                    continue;</span>
+                }
+<span class="fc" id="L1050">                addComponentToSideMenu(menu, createTouchCommandButton(c));</span>
+            }
+        }
+<span class="fc" id="L1053">        boolean isRTLValue = isRTL();</span>
+<span class="pc bpc" id="L1054" title="1 of 2 branches missed.">        if (COMMAND_PLACEMENT_VALUE_RIGHT.equals(placement)) {</span>
+<span class="nc bnc" id="L1055" title="All 2 branches missed.">            isRTLValue = !isRTLValue;</span>
+        }
+<span class="fc" id="L1057">        UIManager uim = menu.getUIManager();</span>
+<span class="fc" id="L1058">        boolean shadowEnabled = uim.isThemeConstant(&quot;sideMenuShadowBool&quot;, true);</span>
+<span class="fc" id="L1059">        Image sh = uim.getThemeImageConstant(&quot;sideMenuShadowImage&quot;);</span>
+<span class="pc bpc" id="L1060" title="2 of 4 branches missed.">        if (sh == null &amp;&amp; shadowEnabled) {</span>
+<span class="nc" id="L1061">            sh = Resources.getSystemResource().getImage(&quot;sidemenu-shadow.png&quot;);</span>
+        }
+<span class="pc bpc" id="L1063" title="3 of 4 branches missed.">        if (isRTLValue &amp;&amp; sh != null) {</span>
+<span class="nc" id="L1064">            sh = sh.flipHorizontally(true);</span>
+        }
+<span class="fc" id="L1066">        final Image shadow = sh;</span>
+
+<span class="pc bpc" id="L1068" title="1 of 2 branches missed.">        if (shadow == null) {</span>
+<span class="fc" id="L1069">            return menu;</span>
+        } else {
+<span class="nc" id="L1071">            Container main = new Container(new LayeredLayout());</span>
+<span class="nc" id="L1072">            Label shadowLabel = new Label();</span>
+<span class="nc" id="L1073">            shadowLabel.getStyle().setBackgroundType(Style.BACKGROUND_IMAGE_TILE_VERTICAL_ALIGN_CENTER);</span>
+<span class="nc" id="L1074">            shadowLabel.getStyle().setBgImage(shadow);</span>
+<span class="nc" id="L1075">            shadowLabel.getStyle().setPadding(0, 0, 0, 0);</span>
+<span class="nc" id="L1076">            shadowLabel.getStyle().setMargin(0, 0, 0, 0);</span>
+<span class="nc" id="L1077">            shadowLabel.getStyle().setBgTransparency(0);</span>
+<span class="nc" id="L1078">            Container c = new Container(new BorderLayout());</span>
+<span class="nc bnc" id="L1079" title="All 2 branches missed.">            if (COMMAND_PLACEMENT_VALUE_RIGHT.equals(placement)) {</span>
+<span class="nc" id="L1080">                shadowLabel.setPreferredW(shadow.getWidth());</span>
+<span class="nc" id="L1081">                c.addComponent(BorderLayout.WEST, shadowLabel);</span>
+<span class="nc" id="L1082">                shadowLabel.getStyle().setBgImage(shadow.rotate180Degrees(true));</span>
+<span class="nc bnc" id="L1083" title="All 2 branches missed.">            } else if (!COMMAND_PLACEMENT_VALUE_TOP.equals(placement)) {</span>
+<span class="nc" id="L1084">                shadowLabel.setPreferredW(shadow.getWidth());</span>
+<span class="nc" id="L1085">                c.addComponent(BorderLayout.EAST, shadowLabel);</span>
+            }
+
+<span class="nc" id="L1088">            main.addComponent(menu);</span>
+<span class="nc" id="L1089">            main.addComponent(c);</span>
+<span class="nc" id="L1090">            return main;</span>
+        }
+    }
+
+    /// This method responsible to add a Component to the side navigation panel.
+    ///
+    /// #### Parameters
+    ///
+    /// - `menu`: @param menu the Menu Container that was created in the
+    /// constructSideNavigationComponent() method
+    ///
+    /// - `cmp`: the Component to add to the side menu
+    protected void addComponentToSideMenu(Container menu, Component cmp) {
+<span class="fc" id="L1103">        addComponentToSideMenuImpl(menu, cmp);</span>
+<span class="fc" id="L1104">    }</span>
+
+    void addComponentToSideMenuImpl(Container menu, Component cmp) {
+<span class="fc" id="L1107">        menu.addComponent(cmp);</span>
+<span class="fc" id="L1108">    }</span>
+
+    /// Called for each title bar button this side menu creates, whenever the title
+    /// area is rebuilt; the Toolbar applies its accessibility fallbacks here.
+    void titleCommandButtonCreated(Command c, Button b) {
+<span class="nc" id="L1113">    }</span>
+
+    /// {@inheritDoc}
+    @Override
+    protected Button createTouchCommandButton(final Command c) {
+
+<span class="fc" id="L1119">        SideMenuBar.CommandWrapper wrapper = new SideMenuBar.CommandWrapper(c);</span>
+<span class="fc" id="L1120">        Button b = super.createTouchCommandButton(wrapper);</span>
+<span class="pc bpc" id="L1121" title="1 of 2 branches missed.">        if (c.getIcon() == null) {</span>
+<span class="fc" id="L1122">            b.setIcon(null);</span>
+        }
+<span class="fc" id="L1124">        b.setText(c.getCommandName());</span>
+<span class="fc" id="L1125">        b.setTextPosition(Label.RIGHT);</span>
+<span class="fc" id="L1126">        String uiid = (String) c.getClientProperty(&quot;uiid&quot;);</span>
+<span class="fc" id="L1127">        String landscapeUiid = (String) c.getClientProperty(&quot;luiid&quot;);</span>
+<span class="pc bpc" id="L1128" title="1 of 2 branches missed.">        if (uiid != null) {</span>
+<span class="nc" id="L1129">            b.setUIID(uiid, landscapeUiid);</span>
+        } else {
+<span class="fc" id="L1131">            b.setUIID(&quot;SideCommand&quot;, landscapeUiid);</span>
+        }
+<span class="fc" id="L1133">        return b;</span>
+    }
+
+    private Form createMenu(final String placement) {
+<span class="fc" id="L1137">        final Form m = new Form() {</span>
+            private boolean pressedInRightPanel;
+            private boolean manualMotionLock;
+
+            @Override
+            protected boolean shouldSendPointerReleaseToOtherForm() {
+<span class="nc" id="L1143">                return true;</span>
+            }
+
+            @Override
+            void actionCommandImpl(Command cmd, ActionEvent ev) {
+<span class="nc bnc" id="L1148" title="All 2 branches missed.">                if (cmd instanceof SideMenuBar.CommandWrapper) {</span>
+<span class="nc" id="L1149">                    cmd = ((SideMenuBar.CommandWrapper) cmd).cmd;</span>
+<span class="nc" id="L1150">                    ev = new ActionEvent(cmd, ActionEvent.Type.Command);</span>
+                }
+<span class="nc" id="L1152">                final Command c = cmd;</span>
+<span class="nc" id="L1153">                final ActionEvent e = ev;</span>
+
+<span class="nc" id="L1155">                Display.getInstance().scheduleBackgroundTask(new Runnable() {</span>
+
+                    @Override
+                    public void run() {
+<span class="nc" id="L1159">                        Display.getInstance().invokeAndBlock(new Runnable() {</span>
+
+                            @Override
+                            public void run() {
+<span class="nc bnc" id="L1163" title="All 2 branches missed.">                                while (Display.getInstance().getCurrent() != parent) { //NOPMD CompareObjectsWithEquals</span>
+                                    try {
+<span class="nc" id="L1165">                                        Thread.sleep(40);</span>
+<span class="nc" id="L1166">                                    } catch (InterruptedException ex) {</span>
+<span class="nc" id="L1167">                                        Thread.currentThread().interrupt();</span>
+<span class="nc" id="L1168">                                        return;</span>
+<span class="nc" id="L1169">                                    }</span>
+                                }
+<span class="nc" id="L1171">                            }</span>
+                        });
+
+<span class="nc" id="L1174">                        Display.getInstance().callSerially(new Runnable() {</span>
+
+                            @Override
+                            public void run() {
+<span class="nc" id="L1178">                                parent.actionCommandImpl(c, e);</span>
+<span class="nc" id="L1179">                            }</span>
+                        });
+<span class="nc" id="L1181">                    }</span>
+                });
+
+<span class="nc" id="L1184">            }</span>
+
+            @Override
+            protected void sizeChanged(int w, int h) {
+<span class="nc" id="L1188">                Style formStyle = getStyle();</span>
+<span class="nc" id="L1189">                int width = w - (formStyle.getHorizontalMargins());</span>
+
+<span class="nc" id="L1191">                parent.sizeChangedInternal(w, h);</span>
+                //if the size changed event came from a keyboard open/close don't
+                //close the menu
+<span class="nc bnc" id="L1194" title="All 2 branches missed.">                if (getWidth() != width) {</span>
+<span class="nc" id="L1195">                    closeMenu();</span>
+                }
+<span class="nc" id="L1197">                super.sizeChanged(w, h);</span>
+<span class="nc" id="L1198">            }</span>
+
+            @Override
+            public void pointerPressed(int x, int y) {
+<span class="nc bnc" id="L1202" title="All 2 branches missed.">                if (manualMotionLock) {</span>
+<span class="nc" id="L1203">                    return;</span>
+                }
+<span class="nc" id="L1205">                super.pointerPressed(x, y);</span>
+<span class="nc bnc" id="L1206" title="All 2 branches missed.">                if (rightPanel.contains(x, y)) {</span>
+<span class="nc" id="L1207">                    pressedInRightPanel = true;</span>
+                }
+<span class="nc" id="L1209">            }</span>
+
+            @Override
+            public void pointerDragged(int[] x, int[] y) {
+<span class="nc bnc" id="L1213" title="All 2 branches missed.">                if (manualMotionLock) {</span>
+<span class="nc" id="L1214">                    return;</span>
+                }
+<span class="nc bnc" id="L1216" title="All 4 branches missed.">                if (!transitionRunning &amp;&amp; pressedInRightPanel) {</span>
+<span class="nc" id="L1217">                    dragActivated = true;</span>
+<span class="nc" id="L1218">                    pressedInRightPanel = false;</span>
+                }
+<span class="nc bnc" id="L1220" title="All 2 branches missed.">                if (dragActivated) {</span>
+<span class="nc" id="L1221">                    setMenuGlassPane(menu, placement);</span>
+<span class="nc" id="L1222">                    draggedX = x[0];</span>
+<span class="nc" id="L1223">                    repaint();</span>
+<span class="nc" id="L1224">                    return;</span>
+                }
+<span class="nc" id="L1226">                super.pointerDragged(x, y);</span>
+<span class="nc" id="L1227">            }</span>
+
+            @Override
+            public void pointerReleased(int x, int y) {
+<span class="nc bnc" id="L1231" title="All 2 branches missed.">                if (manualMotionLock) {</span>
+<span class="nc" id="L1232">                    return;</span>
+                }
+<span class="nc" id="L1234">                super.pointerReleased(x, y);</span>
+<span class="nc" id="L1235">                boolean isRTLValue = isRTL();</span>
+<span class="nc bnc" id="L1236" title="All 2 branches missed.">                if (COMMAND_PLACEMENT_VALUE_RIGHT.equals(placement)) {</span>
+<span class="nc bnc" id="L1237" title="All 2 branches missed.">                    isRTLValue = !isRTLValue;</span>
+                }
+<span class="nc" id="L1239">                int displayWidth = Display.getInstance().getDisplayWidth();</span>
+<span class="nc bnc" id="L1240" title="All 2 branches missed.">                if (isRTLValue) {</span>
+<span class="nc bnc" id="L1241" title="All 6 branches missed.">                    if (!transitionRunning &amp;&amp; dragActivated &amp;&amp; x &lt; (displayWidth - rightPanel.getWidth()) / 2) {</span>
+<span class="nc" id="L1242">                        final Motion motion = Motion.createEaseInOutMotion(draggedX, rightPanel.getWidth(), 200);</span>
+<span class="nc" id="L1243">                        motion.start();</span>
+<span class="nc" id="L1244">                        registerAnimated(new Animation() {</span>
+                            @Override
+                            public boolean animate() {
+<span class="nc" id="L1247">                                draggedX = motion.getValue();</span>
+<span class="nc bnc" id="L1248" title="All 2 branches missed.">                                if (motion.isFinished()) {</span>
+<span class="nc" id="L1249">                                    dragActivated = false;</span>
+<span class="nc" id="L1250">                                    Display.getInstance().getCurrent().setGlassPane(null);</span>
+<span class="nc" id="L1251">                                    deregisterAnimated(this);</span>
+                                }
+<span class="nc" id="L1253">                                return true;</span>
+                            }
+
+                            @Override
+                            public void paint(Graphics g) {
+<span class="nc" id="L1258">                                repaint();</span>
+<span class="nc" id="L1259">                            }</span>
+                        });
+<span class="nc" id="L1261">                        return;</span>
+                    }
+                } else {
+<span class="nc bnc" id="L1264" title="All 6 branches missed.">                    if (!transitionRunning &amp;&amp; dragActivated &amp;&amp; x &gt; (displayWidth - rightPanel.getWidth()) / 2) {</span>
+<span class="nc" id="L1265">                        final Motion motion = Motion.createEaseInOutMotion(draggedX, Display.getInstance().getDisplayWidth() - rightPanel.getWidth(), 200);</span>
+<span class="nc" id="L1266">                        motion.start();</span>
+<span class="nc" id="L1267">                        registerAnimated(new Animation() {</span>
+                            @Override
+                            public boolean animate() {
+<span class="nc" id="L1270">                                draggedX = motion.getValue();</span>
+<span class="nc bnc" id="L1271" title="All 2 branches missed.">                                if (motion.isFinished()) {</span>
+<span class="nc" id="L1272">                                    dragActivated = false;</span>
+<span class="nc" id="L1273">                                    Display.getInstance().getCurrent().setGlassPane(null);</span>
+<span class="nc" id="L1274">                                    deregisterAnimated(this);</span>
+                                }
+<span class="nc" id="L1276">                                return true;</span>
+                            }
+
+                            @Override
+                            public void paint(Graphics g) {
+<span class="nc" id="L1281">                                repaint();</span>
+<span class="nc" id="L1282">                            }</span>
+                        });
+<span class="nc" id="L1284">                        return;</span>
+                    }
+                }
+<span class="nc bnc" id="L1287" title="All 4 branches missed.">                if (dragActivated || rightPanel.contains(x, y)) {</span>
+<span class="nc" id="L1288">                    setMenuGlassPane(menu, placement);</span>
+<span class="nc" id="L1289">                    draggedX = x;</span>
+<span class="nc" id="L1290">                    int start = x;</span>
+<span class="nc" id="L1291">                    int end = 0;</span>
+<span class="nc bnc" id="L1292" title="All 2 branches missed.">                    if (isRTLValue) {</span>
+<span class="nc" id="L1293">                        end = getWidth();</span>
+                    }
+<span class="nc" id="L1295">                    final Motion motion = Motion.createEaseInOutMotion(start, end, getUIManager().getThemeConstant(&quot;sideMenuAnimSpeedInt&quot;, 300));</span>
+<span class="nc" id="L1296">                    motion.start();</span>
+<span class="nc" id="L1297">                    manualMotionLock = true;</span>
+<span class="nc" id="L1298">                    sideSwipePotential = false;</span>
+<span class="nc" id="L1299">                    rightSideSwipePotential = false;</span>
+<span class="nc" id="L1300">                    topSwipePotential = false;</span>
+<span class="nc" id="L1301">                    registerAnimated(new Animation() {</span>
+
+                        @Override
+                        public boolean animate() {
+<span class="nc" id="L1305">                            draggedX = motion.getValue();</span>
+<span class="nc bnc" id="L1306" title="All 2 branches missed.">                            if (motion.isFinished()) {</span>
+<span class="nc" id="L1307">                                dragActivated = false;</span>
+                            }
+<span class="nc" id="L1309">                            return true;</span>
+                        }
+
+                        @Override
+                        public void paint(Graphics g) {
+<span class="nc" id="L1314">                            repaint();</span>
+<span class="nc bnc" id="L1315" title="All 4 branches missed.">                            if (draggedX == motion.getDestinationValue() &amp;&amp; motion.isFinished()) {</span>
+<span class="nc" id="L1316">                                parent.setTransitionInAnimator(CommonTransitions.createEmpty());</span>
+<span class="nc" id="L1317">                                parent.show();</span>
+<span class="nc" id="L1318">                                deregisterAnimated(this);</span>
+<span class="nc" id="L1319">                                Display.getInstance().callSerially(new Runnable() {</span>
+
+                                    @Override
+                                    public void run() {
+<span class="nc" id="L1323">                                        clean();</span>
+<span class="nc" id="L1324">                                    }</span>
+                                });
+                            }
+
+<span class="nc" id="L1328">                        }</span>
+                    });
+                }
+<span class="nc" id="L1331">            }</span>
+
+            @Override
+            public void keyReleased(int keyCode) {
+<span class="nc bnc" id="L1335" title="All 2 branches missed.">                if (keyCode == leftSK) {</span>
+<span class="nc bnc" id="L1336" title="All 2 branches missed.">                    if (transitionRunning) {</span>
+<span class="nc" id="L1337">                        return;</span>
+                    }
+<span class="nc" id="L1339">                    closeMenu();</span>
+<span class="nc" id="L1340">                    return;</span>
+                }
+<span class="nc" id="L1342">                super.keyReleased(keyCode);</span>
+<span class="nc" id="L1343">            }</span>
+
+        };
+
+<span class="fc" id="L1347">        m.setScrollable(false);</span>
+<span class="fc" id="L1348">        m.removeComponentFromForm(m.getTitleArea());</span>
+<span class="fc" id="L1349">        m.putClientProperty(&quot;Menu&quot;, &quot;true&quot;);</span>
+<span class="fc" id="L1350">        m.setTransitionInAnimator(CommonTransitions.createEmpty());</span>
+<span class="fc" id="L1351">        m.setTransitionOutAnimator(CommonTransitions.createEmpty());</span>
+<span class="fc" id="L1352">        m.setBackCommand(new Command(&quot;&quot;) {</span>
+
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc bnc" id="L1356" title="All 2 branches missed.">                if (transitionRunning) {</span>
+<span class="nc" id="L1357">                    return;</span>
+                }
+<span class="nc" id="L1359">                closeMenu();</span>
+<span class="nc" id="L1360">            }</span>
+        });
+<span class="fc" id="L1362">        m.setLayout(new BorderLayout());</span>
+<span class="pc bpc" id="L1363" title="1 of 2 branches missed.">        if (Display.getInstance().areMutableImagesFast()) {</span>
+<span class="fc" id="L1364">            rightPanel = new Container(new BorderLayout());</span>
+        } else {
+<span class="nc" id="L1366">            rightPanel = new Container(new BorderLayout()) {</span>
+                @Override
+                public void paintBackground(Graphics g) {
+<span class="nc" id="L1369">                }</span>
+
+                @Override
+                public void paintBackgrounds(Graphics g) {
+<span class="nc" id="L1373">                }</span>
+
+                @Override
+                public void paint(Graphics g) {
+<span class="nc" id="L1377">                    Component c = (Component) rightPanel.getClientProperty(&quot;$parent&quot;);</span>
+
+                    // not sure why its happening: https://code.google.com/p/codenameone/issues/detail?id=1072
+<span class="nc bnc" id="L1380" title="All 2 branches missed.">                    if (c != null) {</span>
+<span class="nc" id="L1381">                        boolean b = c.isVisible();</span>
+<span class="nc" id="L1382">                        c.setVisible(true);</span>
+<span class="nc" id="L1383">                        int x = getAbsoluteX();</span>
+<span class="nc" id="L1384">                        g.translate(x, 0);</span>
+<span class="nc" id="L1385">                        Container.sidemenuBarTranslation = x;</span>
+<span class="nc" id="L1386">                        c.paintComponent(g, true);</span>
+<span class="nc" id="L1387">                        Container.sidemenuBarTranslation = 0;</span>
+<span class="nc" id="L1388">                        g.translate(-x, 0);</span>
+<span class="nc" id="L1389">                        c.setVisible(b);</span>
+                    }
+<span class="nc" id="L1391">                }</span>
+            };
+        }
+
+<span class="pc bpc" id="L1395" title="1 of 2 branches missed.">        if (COMMAND_PLACEMENT_VALUE_TOP.equals(placement)) {</span>
+<span class="nc" id="L1396">            int v = 0;</span>
+<span class="nc bnc" id="L1397" title="All 2 branches missed.">            if (Display.getInstance().isPortrait()) {</span>
+<span class="nc bnc" id="L1398" title="All 2 branches missed.">                if (Display.getInstance().isTablet()) {</span>
+<span class="nc" id="L1399">                    v = getUIManager().getThemeConstant(&quot;topMenuSizeTabPortraitInt&quot;, -1);</span>
+<span class="nc bnc" id="L1400" title="All 2 branches missed.">                    if (v &lt; 0) {</span>
+<span class="nc" id="L1401">                        v = m.getHeight() * 2 / 3;</span>
+                    } else {
+<span class="nc" id="L1403">                        v = m.getHeight() / 100 * v;</span>
+                    }
+                } else {
+<span class="nc" id="L1406">                    v = getUIManager().getThemeConstant(&quot;topMenuSizePortraitInt&quot;, -1);</span>
+<span class="nc bnc" id="L1407" title="All 2 branches missed.">                    if (v &lt; 0) {</span>
+<span class="nc" id="L1408">                        v = openButton.getHeight();</span>
+                    } else {
+<span class="nc" id="L1410">                        v = m.getHeight() / 100 * v;</span>
+                    }
+                }
+            } else {
+<span class="nc bnc" id="L1414" title="All 2 branches missed.">                if (Display.getInstance().isTablet()) {</span>
+<span class="nc" id="L1415">                    v = getUIManager().getThemeConstant(&quot;topMenuSizeTabLandscapeInt&quot;, -1);</span>
+<span class="nc bnc" id="L1416" title="All 2 branches missed.">                    if (v &lt; 0) {</span>
+<span class="nc" id="L1417">                        v = m.getHeight() * 3 / 4;</span>
+                    } else {
+<span class="nc" id="L1419">                        v = m.getWidth() / 100 * v;</span>
+                    }
+                } else {
+<span class="nc" id="L1422">                    v = getUIManager().getThemeConstant(&quot;topMenuSizeLandscapeInt&quot;, -1);</span>
+<span class="nc bnc" id="L1423" title="All 2 branches missed.">                    if (v &lt; 0) {</span>
+<span class="nc" id="L1424">                        v = m.getHeight() * 4 / 10;</span>
+                    } else {
+<span class="nc" id="L1426">                        v = m.getHeight() / 100 * v;</span>
+                    }
+                }
+            }
+
+<span class="nc" id="L1431">            rightPanel.setPreferredH(v);</span>
+<span class="nc" id="L1432">        } else {</span>
+<span class="pc bpc" id="L1433" title="1 of 2 branches missed.">            if (Display.getInstance().isPortrait()) {</span>
+<span class="fc" id="L1434">                int v = 0;</span>
+<span class="pc bpc" id="L1435" title="1 of 2 branches missed.">                if (Display.getInstance().isTablet()) {</span>
+<span class="nc" id="L1436">                    v = getUIManager().getThemeConstant(&quot;sideMenuSizeTabPortraitInt&quot;, -1);</span>
+<span class="nc bnc" id="L1437" title="All 2 branches missed.">                    if (v &lt; 0) {</span>
+<span class="nc" id="L1438">                        v = m.getWidth() * 2 / 3;</span>
+                    } else {
+<span class="nc" id="L1440">                        v = m.getWidth() / 100 * v;</span>
+                    }
+                } else {
+<span class="fc" id="L1443">                    v = getUIManager().getThemeConstant(&quot;sideMenuSizePortraitInt&quot;, -1);</span>
+<span class="pc bpc" id="L1444" title="1 of 2 branches missed.">                    if (v &lt; 0) {</span>
+<span class="pc bpc" id="L1445" title="1 of 2 branches missed.">                        if (COMMAND_PLACEMENT_VALUE_RIGHT.equals(placement)) {</span>
+<span class="nc bnc" id="L1446" title="All 2 branches missed.">                            if (isRTL()) {</span>
+<span class="nc" id="L1447">                                v = openButton.getWidth();</span>
+                            } else {
+<span class="nc" id="L1449">                                v = rightSideButton.getWidth();</span>
+                            }
+                        } else {
+<span class="fc" id="L1452">                            v = openButton.getWidth();</span>
+                        }
+                    } else {
+<span class="nc" id="L1455">                        v = m.getWidth() / 100 * v;</span>
+                    }
+                }
+<span class="fc" id="L1458">                rightPanel.setPreferredW(v);</span>
+<span class="fc" id="L1459">            } else {</span>
+<span class="nc" id="L1460">                int v = 0;</span>
+<span class="nc bnc" id="L1461" title="All 2 branches missed.">                if (Display.getInstance().isTablet()) {</span>
+<span class="nc" id="L1462">                    v = getUIManager().getThemeConstant(&quot;sideMenuSizeTabLandscapeInt&quot;, -1);</span>
+<span class="nc bnc" id="L1463" title="All 2 branches missed.">                    if (v &lt; 0) {</span>
+<span class="nc" id="L1464">                        v = m.getWidth() * 3 / 4;</span>
+                    } else {
+<span class="nc" id="L1466">                        v = m.getWidth() / 100 * v;</span>
+                    }
+                } else {
+<span class="nc" id="L1469">                    v = getUIManager().getThemeConstant(&quot;sideMenuSizeLandscapeInt&quot;, -1);</span>
+<span class="nc bnc" id="L1470" title="All 2 branches missed.">                    if (v &lt; 0) {</span>
+<span class="nc" id="L1471">                        v = m.getWidth() * 4 / 10;</span>
+                    } else {
+<span class="nc" id="L1473">                        v = m.getWidth() / 100 * v;</span>
+                    }
+                }
+<span class="nc" id="L1476">                rightPanel.setPreferredW(v);</span>
+            }
+        }
+<span class="pc bpc" id="L1479" title="1 of 2 branches missed.">        if (sidePanel != null) {</span>
+<span class="nc" id="L1480">            sidePanel.removeAll();</span>
+<span class="nc" id="L1481">            sidePanel = null;</span>
+        }
+<span class="fc" id="L1483">        sidePanel = createSideNavigationComponent(getCommands(), placement);</span>
+<span class="pc bpc" id="L1484" title="1 of 2 branches missed.">        if (COMMAND_PLACEMENT_VALUE_RIGHT.equals(placement)) {</span>
+<span class="nc" id="L1485">            m.addComponent(BorderLayout.WEST, rightPanel);</span>
+<span class="nc" id="L1486">            m.addComponent(BorderLayout.CENTER, sidePanel);</span>
+        } else {
+<span class="pc bpc" id="L1488" title="1 of 2 branches missed.">            if (COMMAND_PLACEMENT_VALUE_TOP.equals(placement)) {</span>
+<span class="nc" id="L1489">                m.addComponent(BorderLayout.NORTH, rightPanel);</span>
+<span class="nc" id="L1490">                m.addComponent(BorderLayout.CENTER, sidePanel);</span>
+<span class="nc" id="L1491">                Button button = new Button(&quot; &quot;);</span>
+<span class="nc" id="L1492">                button.setUIID(&quot;Container&quot;);</span>
+<span class="nc" id="L1493">                button.setPreferredH(Display.getInstance().getDisplayHeight() / 10);</span>
+<span class="nc" id="L1494">                m.addComponent(BorderLayout.SOUTH, button);</span>
+<span class="nc" id="L1495">                button.addActionListener(new ActionListener() {</span>
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L1498">                        closeMenu();</span>
+<span class="nc" id="L1499">                    }</span>
+                });
+<span class="nc" id="L1501">            } else {</span>
+<span class="fc" id="L1502">                m.addComponent(BorderLayout.EAST, rightPanel);</span>
+<span class="fc" id="L1503">                m.addComponent(BorderLayout.CENTER, sidePanel);</span>
+            }
+        }
+<span class="fc" id="L1506">        m.putClientProperty(&quot;cn1$sideMenuParent&quot;, this);</span>
+<span class="fc" id="L1507">        return m;</span>
+    }
+
+    Image updateRightPanelBgImage(String placement, Component c) {
+<span class="fc" id="L1511">        Image img = rightPanel.getStyle().getBgImage();</span>
+<span class="pc bpc" id="L1512" title="1 of 4 branches missed.">        if (img != null &amp;&amp; img.getHeight() == Display.getInstance().getDisplayHeight()) {</span>
+<span class="fc" id="L1513">            return img;</span>
+        }
+<span class="fc" id="L1515">        boolean v = c.isVisible();</span>
+<span class="fc" id="L1516">        c.setVisible(true);</span>
+<span class="fc" id="L1517">        Image buffer = ImageFactory.createImage(this, Display.getInstance().getDisplayWidth(), Display.getInstance().getDisplayHeight(), 0);</span>
+<span class="fc" id="L1518">        Graphics g = buffer.getGraphics();</span>
+<span class="fc" id="L1519">        c.paintComponent(g);</span>
+<span class="fc" id="L1520">        rightPanel.getStyle().setBgImage(buffer);</span>
+<span class="fc" id="L1521">        c.setVisible(v);</span>
+<span class="fc" id="L1522">        return buffer;</span>
+    }
+
+    Command unwrapCommand(Command cmd) {
+<span class="fc bfc" id="L1526" title="All 2 branches covered.">        if (cmd instanceof CommandWrapper) {</span>
+<span class="fc" id="L1527">            return ((CommandWrapper) cmd).cmd;</span>
+        }
+<span class="fc" id="L1529">        return cmd;</span>
+    }
+
+    Command wrapCommand(Command cmd) {
+<span class="fc" id="L1533">        return new CommandWrapper(cmd);</span>
+    }
+
+    /// Returns the Parent Form of this menu
+    ///
+    /// #### Returns
+    ///
+    /// Form Object
+    @Override
+    public Form getParentForm() {
+<span class="nc" id="L1543">        return parent;</span>
+    }
+
+    class MenuTransition extends Transition {
+
+        private final int speed;
+        private final boolean fwd;
+        private final int dest;
+        private final String placement;
+        private Motion motion;
+        private int position;
+        private Image buffer;
+        private Image shadow;
+        private boolean isRTL;
+
+<span class="fc" id="L1558">        public MenuTransition(int speed, boolean fwd, int dest, String placement) {</span>
+<span class="fc" id="L1559">            this.speed = speed;</span>
+<span class="fc" id="L1560">            this.fwd = fwd;</span>
+<span class="fc" id="L1561">            this.dest = dest;</span>
+<span class="fc" id="L1562">            this.placement = placement;</span>
+<span class="fc" id="L1563">        }</span>
+
+        @Override
+        public void initTransition() {
+<span class="fc" id="L1567">            super.initTransition();</span>
+<span class="pc bpc" id="L1568" title="1 of 2 branches missed.">            if (COMMAND_PLACEMENT_VALUE_TOP.equals(placement)) {</span>
+<span class="nc bnc" id="L1569" title="All 2 branches missed.">                if (Display.getInstance().areMutableImagesFast()) {</span>
+<span class="nc bnc" id="L1570" title="All 2 branches missed.">                    if (fwd) {</span>
+<span class="nc" id="L1571">                        buffer = updateRightPanelBgImage(placement, getSource());</span>
+<span class="nc bnc" id="L1572" title="All 2 branches missed.">                        if (dest &gt; -1) {</span>
+<span class="nc" id="L1573">                            motion = Motion.createEaseInOutMotion(0, dest, speed);</span>
+                        } else {
+<span class="nc" id="L1575">                            motion = Motion.createEaseInOutMotion(0, buffer.getHeight() - rightPanel.getHeight(), speed);</span>
+                        }
+                    } else {
+<span class="nc" id="L1578">                        buffer = updateRightPanelBgImage(placement, getDestination());</span>
+<span class="nc bnc" id="L1579" title="All 2 branches missed.">                        if (dest &gt; -1) {</span>
+<span class="nc" id="L1580">                            motion = Motion.createEaseInOutMotion(dest, 0, speed);</span>
+                        } else {
+<span class="nc" id="L1582">                            motion = Motion.createEaseInOutMotion(buffer.getHeight() - rightPanel.getHeight(), 0, speed);</span>
+                        }
+                    }
+<span class="nc" id="L1585">                    rightPanel.getStyle().setBackgroundType(Style.BACKGROUND_IMAGE_ALIGNED_TOP);</span>
+                } else {
+<span class="nc bnc" id="L1587" title="All 2 branches missed.">                    if (fwd) {</span>
+<span class="nc" id="L1588">                        motion = Motion.createEaseInOutMotion(0, Display.getInstance().getDisplayHeight() - rightPanel.getHeight(), speed);</span>
+<span class="nc" id="L1589">                        rightPanel.putClientProperty(&quot;$parent&quot;, getSource());</span>
+                    } else {
+<span class="nc" id="L1591">                        motion = Motion.createEaseInOutMotion(Display.getInstance().getDisplayHeight() - rightPanel.getHeight(), 0, speed);</span>
+<span class="nc" id="L1592">                        rightPanel.putClientProperty(&quot;$parent&quot;, getDestination());</span>
+                    }
+                }
+            } else {
+<span class="fc" id="L1596">                isRTL = (getSource().getUIManager().getLookAndFeel().isRTL());</span>
+<span class="pc bpc" id="L1597" title="1 of 2 branches missed.">                if (COMMAND_PLACEMENT_VALUE_RIGHT.equals(placement)) {</span>
+<span class="nc bnc" id="L1598" title="All 2 branches missed.">                    isRTL = !isRTL;</span>
+                }
+<span class="pc bpc" id="L1600" title="1 of 2 branches missed.">                if (Display.getInstance().areMutableImagesFast()) {</span>
+<span class="fc bfc" id="L1601" title="All 2 branches covered.">                    if (fwd) {</span>
+<span class="fc" id="L1602">                        buffer = updateRightPanelBgImage(placement, getSource());</span>
+<span class="pc bpc" id="L1603" title="1 of 2 branches missed.">                        if (dest &gt; -1) {</span>
+<span class="nc" id="L1604">                            motion = Motion.createEaseInOutMotion(0, dest, speed);</span>
+                        } else {
+<span class="fc" id="L1606">                            motion = Motion.createEaseInOutMotion(0, buffer.getWidth() - rightPanel.getWidth(), speed);</span>
+                        }
+                    } else {
+<span class="fc" id="L1609">                        buffer = updateRightPanelBgImage(placement, getDestination());</span>
+<span class="pc bpc" id="L1610" title="1 of 2 branches missed.">                        if (dest &gt; -1) {</span>
+<span class="nc" id="L1611">                            motion = Motion.createEaseInOutMotion(dest, 0, speed);</span>
+                        } else {
+<span class="fc" id="L1613">                            motion = Motion.createEaseInOutMotion(buffer.getWidth() - rightPanel.getWidth(), 0, speed);</span>
+                        }
+                    }
+<span class="pc bpc" id="L1616" title="1 of 2 branches missed.">                    if (isRTL) {</span>
+<span class="nc" id="L1617">                        rightPanel.getStyle().setBackgroundType(Style.BACKGROUND_IMAGE_ALIGNED_TOP_RIGHT);</span>
+                    } else {
+<span class="fc" id="L1619">                        rightPanel.getStyle().setBackgroundType(Style.BACKGROUND_IMAGE_ALIGNED_TOP_LEFT);</span>
+                    }
+<span class="fc" id="L1621">                    rightPanel.getStyle().setBgImage(buffer);</span>
+                } else {
+<span class="nc bnc" id="L1623" title="All 2 branches missed.">                    if (fwd) {</span>
+<span class="nc" id="L1624">                        motion = Motion.createEaseInOutMotion(0, Display.getInstance().getDisplayWidth() - rightPanel.getWidth(), speed);</span>
+<span class="nc" id="L1625">                        rightPanel.putClientProperty(&quot;$parent&quot;, getSource());</span>
+                    } else {
+<span class="nc" id="L1627">                        motion = Motion.createEaseInOutMotion(Display.getInstance().getDisplayWidth() - rightPanel.getWidth(), 0, speed);</span>
+<span class="nc" id="L1628">                        rightPanel.putClientProperty(&quot;$parent&quot;, getDestination());</span>
+                    }
+                }
+            }
+<span class="fc" id="L1632">            boolean shadowEnabled = getUIManager().isThemeConstant(&quot;sideMenuShadowBool&quot;, true);</span>
+
+<span class="fc" id="L1634">            shadow = getUIManager().getThemeImageConstant(&quot;sideMenuShadowImage&quot;);</span>
+<span class="pc bpc" id="L1635" title="1 of 4 branches missed.">            if (shadow == null &amp;&amp; shadowEnabled) {</span>
+<span class="fc" id="L1636">                shadow = Resources.getSystemResource().getImage(&quot;sidemenu-shadow.png&quot;);</span>
+            }
+<span class="fc" id="L1638">            boolean isRTLValue = isRTL();</span>
+<span class="pc bpc" id="L1639" title="1 of 2 branches missed.">            if (COMMAND_PLACEMENT_VALUE_RIGHT.equals(placement)) {</span>
+<span class="nc bnc" id="L1640" title="All 2 branches missed.">                isRTLValue = !isRTLValue;</span>
+            }
+<span class="pc bpc" id="L1642" title="1 of 2 branches missed.">            if (isRTLValue) {</span>
+<span class="nc bnc" id="L1643" title="All 2 branches missed.">                if (shadow != null) {</span>
+<span class="nc" id="L1644">                    shadow = shadow.flipHorizontally(true);</span>
+                }
+            }
+
+<span class="fc" id="L1648">            motion.start();</span>
+<span class="fc" id="L1649">        }</span>
+
+        @Override
+        public boolean animate() {
+<span class="pc bpc" id="L1653" title="1 of 2 branches missed.">            if (motion != null) {</span>
+<span class="fc" id="L1654">                position = motion.getValue();</span>
+<span class="fc bfc" id="L1655" title="All 2 branches covered.">                transitionRunning = !motion.isFinished();</span>
+<span class="fc" id="L1656">                return transitionRunning;</span>
+            }
+<span class="nc" id="L1658">            transitionRunning = false;</span>
+<span class="nc" id="L1659">            return false;</span>
+        }
+
+        @Override
+        public void cleanup() {
+<span class="fc" id="L1664">            transitionRunning = false;</span>
+<span class="fc" id="L1665">            clean();</span>
+<span class="fc" id="L1666">        }</span>
+
+        @Override
+        public void paint(Graphics g) {
+<span class="pc bpc" id="L1670" title="1 of 2 branches missed.">            if (Display.getInstance().areMutableImagesFast()) {</span>
+                // workaround for Android issue where the VKB breaks on screen size change
+<span class="pc bpc" id="L1672" title="2 of 4 branches missed.">                if (buffer == null || buffer.getHeight() != Display.getInstance().getDisplayHeight()) {</span>
+<span class="nc bnc" id="L1673" title="All 2 branches missed.">                    if (fwd) {</span>
+<span class="nc" id="L1674">                        buffer = updateRightPanelBgImage(placement, getSource());</span>
+                    } else {
+<span class="nc" id="L1676">                        buffer = updateRightPanelBgImage(placement, getDestination());</span>
+                    }
+                }
+            }
+<span class="fc" id="L1680">            Component src = getSource();</span>
+<span class="fc" id="L1681">            Component dest = getDestination();</span>
+<span class="pc bpc" id="L1682" title="1 of 2 branches missed.">            if (COMMAND_PLACEMENT_VALUE_TOP.equals(placement)) {</span>
+<span class="nc bnc" id="L1683" title="All 2 branches missed.">                if (Display.getInstance().areMutableImagesFast()) {</span>
+<span class="nc bnc" id="L1684" title="All 2 branches missed.">                    if (fwd) {</span>
+<span class="nc" id="L1685">                        dest.paintComponent(g, true);</span>
+<span class="nc" id="L1686">                        g.drawImage(buffer, 0, position);</span>
+                    } else {
+<span class="nc" id="L1688">                        src.paintComponent(g, true);</span>
+<span class="nc" id="L1689">                        g.drawImage(buffer, 0, position);</span>
+                    }
+                } else {
+<span class="nc bnc" id="L1692" title="All 2 branches missed.">                    if (fwd) {</span>
+<span class="nc" id="L1693">                        dest.paintComponent(g, true);</span>
+<span class="nc" id="L1694">                        g.translate(0, position);</span>
+<span class="nc" id="L1695">                        src.paintComponent(g, true);</span>
+<span class="nc" id="L1696">                        g.translate(0, -position);</span>
+                    } else {
+<span class="nc" id="L1698">                        src.paintComponent(g, true);</span>
+<span class="nc" id="L1699">                        g.translate(0, position);</span>
+<span class="nc" id="L1700">                        dest.paintComponent(g, true);</span>
+<span class="nc" id="L1701">                        g.translate(-position, 0);</span>
+                    }
+                }
+<span class="nc" id="L1704">                return;</span>
+            }
+<span class="pc bpc" id="L1706" title="1 of 2 branches missed.">            if (isRTL) {</span>
+<span class="nc" id="L1707">                position = position * -1;</span>
+            }
+<span class="pc bpc" id="L1709" title="1 of 2 branches missed.">            if (Display.getInstance().areMutableImagesFast()) {</span>
+<span class="fc bfc" id="L1710" title="All 2 branches covered.">                if (fwd) {</span>
+<span class="fc" id="L1711">                    dest.paintComponent(g, true);</span>
+<span class="fc bfc" id="L1712" title="All 2 branches covered.">                    if (shadow != null) {</span>
+<span class="fc" id="L1713">                        g.tileImage(shadow, position - shadow.getWidth(), 0, shadow.getWidth(), src.getHeight());</span>
+                    }
+<span class="fc" id="L1715">                    g.drawImage(buffer, position, 0);</span>
+                } else {
+<span class="fc" id="L1717">                    src.paintComponent(g, true);</span>
+<span class="pc bpc" id="L1718" title="1 of 2 branches missed.">                    if (shadow != null) {</span>
+<span class="nc" id="L1719">                        g.tileImage(shadow, position - shadow.getWidth(), 0, shadow.getWidth(), src.getHeight());</span>
+                    }
+<span class="fc" id="L1721">                    g.drawImage(buffer, position, 0);</span>
+                }
+            } else {
+<span class="nc bnc" id="L1724" title="All 2 branches missed.">                if (fwd) {</span>
+<span class="nc" id="L1725">                    dest.paintComponent(g, true);</span>
+<span class="nc" id="L1726">                    g.translate(position, 0);</span>
+<span class="nc" id="L1727">                    Container.sidemenuBarTranslation = position;</span>
+<span class="nc bnc" id="L1728" title="All 2 branches missed.">                    if (shadow != null) {</span>
+<span class="nc" id="L1729">                        g.tileImage(shadow, position - shadow.getWidth(), 0, shadow.getWidth(), src.getHeight());</span>
+                    }
+<span class="nc" id="L1731">                    src.paintComponent(g, true);</span>
+<span class="nc" id="L1732">                    Container.sidemenuBarTranslation = 0;</span>
+<span class="nc" id="L1733">                    g.translate(-position, 0);</span>
+                } else {
+<span class="nc" id="L1735">                    src.paintComponent(g, true);</span>
+<span class="nc" id="L1736">                    g.translate(position, 0);</span>
+<span class="nc" id="L1737">                    Container.sidemenuBarTranslation = position;</span>
+<span class="nc bnc" id="L1738" title="All 2 branches missed.">                    if (shadow != null) {</span>
+<span class="nc" id="L1739">                        g.tileImage(shadow, position - shadow.getWidth(), 0, shadow.getWidth(), src.getHeight());</span>
+                    }
+<span class="nc" id="L1741">                    dest.paintComponent(g, true);</span>
+<span class="nc" id="L1742">                    Container.sidemenuBarTranslation = 0;</span>
+<span class="nc" id="L1743">                    g.translate(-position, 0);</span>
+                }
+            }
+<span class="fc" id="L1746">        }</span>
+    }
+
+    class CommandWrapper extends Command {
+
+        Command cmd;
+
+<span class="fc" id="L1753">        public CommandWrapper(Command cmd) {</span>
+<span class="fc" id="L1754">            super(cmd.getCommandName(), cmd.getIcon(), cmd.getId());</span>
+<span class="fc" id="L1755">            super.setIconFont(cmd.getIconFont()); //if defined, use cmd's IconFont</span>
+<span class="fc" id="L1756">            super.setMaterialIcon(cmd.getMaterialIcon());</span>
+<span class="fc" id="L1757">            super.setPressedIcon(cmd.getPressedIcon());</span>
+<span class="fc" id="L1758">            super.setRolloverIcon(cmd.getRolloverIcon());</span>
+<span class="fc" id="L1759">            super.setDisabledIcon(cmd.getDisabledIcon());</span>
+<span class="fc" id="L1760">            super.setIconGapMM(cmd.getIconGapMM());</span>
+<span class="fc" id="L1761">            this.cmd = cmd;</span>
+<span class="fc" id="L1762">        }</span>
+
+        @Override
+        public Object getClientProperty(String key) {
+<span class="fc" id="L1766">            return this.cmd.getClientProperty(key);</span>
+        }
+
+        @Override
+        public void putClientProperty(String key, Object value) {
+<span class="nc" id="L1771">            this.cmd.putClientProperty(key, value);</span>
+<span class="nc" id="L1772">        }</span>
+
+        @Override
+        public boolean isEnabled() {
+<span class="fc" id="L1776">            return cmd.isEnabled();</span>
+        }
+
+        @Override
+        public void setEnabled(boolean b) {
+<span class="nc" id="L1781">            cmd.setEnabled(b);</span>
+<span class="nc" id="L1782">        }</span>
+
+        @Override
+        public char getMaterialIcon() {
+<span class="fc" id="L1786">            return cmd.getMaterialIcon();</span>
+        }
+
+        @Override
+        public void setMaterialIcon(char materialIcon) {
+<span class="nc" id="L1791">            cmd.setMaterialIcon(materialIcon);</span>
+<span class="nc" id="L1792">        }</span>
+
+        @Override
+        public final boolean equals(Object o) {
+<span class="fc bfc" id="L1796" title="All 2 branches covered.">            if (!(o instanceof CommandWrapper)) {</span>
+<span class="fc" id="L1797">                return false;</span>
+            }
+
+<span class="fc" id="L1800">            CommandWrapper that = (CommandWrapper) o;</span>
+<span class="pc bpc" id="L1801" title="4 of 6 branches missed.">            return super.equals(o) &amp;&amp;</span>
+<span class="pc bpc" id="L1802" title="1 of 2 branches missed.">                    (cmd == null ? that.cmd == null : cmd.equals(that.cmd));</span>
+        }
+
+        /// {@inheritDoc}
+        @Override
+        public int hashCode() {
+<span class="nc" id="L1808">            int result = super.hashCode();</span>
+<span class="nc bnc" id="L1809" title="All 2 branches missed.">            result = 31 * result + (cmd != null ? cmd.hashCode() : 0);</span>
+<span class="nc" id="L1810">            return result;</span>
+        }
+
+        @Override
+        public void actionPerformed(final ActionEvent evt) {
+<span class="pc bpc" id="L1815" title="2 of 6 branches missed.">            if (Toolbar.isOnTopSideMenu() &amp;&amp; (Toolbar.isGlobalToolbar() || Display.getInstance().getCommandBehavior() != Display.COMMAND_BEHAVIOR_SIDE_NAVIGATION)) {</span>
+                // Issue #4979: fire the command *after* the side-menu
+                // dispose animation has finished and the Toolbar's
+                // layered-pane dim backdrop has been detached. The
+                // previous code ran cmd.actionPerformed synchronously
+                // right after starting the async dispose, so if the
+                // command invoked a modal Dialog.show() the Dialog's
+                // event pump took over the EDT before
+                // detachToolbarLayeredPane could fire -- leaving the
+                // dim backdrop visible after the Dialog was dismissed.
+<span class="fc" id="L1825">                Display.getInstance().getCurrent().getToolbar().closeSideMenu(new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="fc" id="L1828">                        cmd.actionPerformed(evt);</span>
+<span class="fc" id="L1829">                    }</span>
+                });
+<span class="fc" id="L1831">                return;</span>
+            }
+<span class="pc bpc" id="L1833" title="1 of 2 branches missed.">            if (transitionRunning) {</span>
+<span class="nc" id="L1834">                return;</span>
+            }
+            //if this is a navigation command clear the current Form to make the
+            //transition more pleasent
+<span class="pc bpc" id="L1838" title="1 of 2 branches missed.">            if (cmd instanceof NavigationCommand) {</span>
+<span class="nc" id="L1839">                rightPanel.getStyle().setBgImage(null);</span>
+<span class="nc" id="L1840">                parent.getContentPane().setVisible(false);</span>
+<span class="nc" id="L1841">                Image img = updateRightPanelBgImage(null, parent);</span>
+<span class="nc" id="L1842">                rightPanel.getStyle().setBgImage(img);</span>
+            }
+
+<span class="fc" id="L1845">            closeMenu();</span>
+<span class="fc" id="L1846">            clean();</span>
+<span class="fc" id="L1847">            parent.addShowListener(pointerDragged);</span>
+<span class="fc" id="L1848">            Display.getInstance().startThread(new ShowWaiter(), &quot;Show Waiter&quot;).start();</span>
+<span class="fc" id="L1849">        }</span>
+
+        class ShowWaiter implements Runnable, ActionListener {
+<span class="fc" id="L1852">            private final Object LOCK = new Object();</span>
+
+<span class="fc" id="L1854">            ShowWaiter() {</span>
+<span class="fc" id="L1855">                parent.addShowListener(this);</span>
+<span class="fc" id="L1856">            }</span>
+
+            @Override
+            public void run() {
+<span class="fc bfc" id="L1860" title="All 2 branches covered.">                if (Display.getInstance().isEdt()) {</span>
+<span class="fc" id="L1861">                    ActionEvent e = new ActionEvent(cmd, ActionEvent.Type.Command);</span>
+<span class="pc bpc" id="L1862" title="1 of 2 branches missed.">                    if (cmd instanceof NavigationCommand) {</span>
+<span class="nc" id="L1863">                        parent.getContentPane().setVisible(true);</span>
+<span class="nc" id="L1864">                        final Form nextForm = ((NavigationCommand) cmd).getNextForm();</span>
+<span class="nc bnc" id="L1865" title="All 2 branches missed.">                        if (nextForm != null) {</span>
+<span class="nc" id="L1866">                            final Transition out = parent.getTransitionOutAnimator();</span>
+<span class="nc" id="L1867">                            final Transition in = nextForm.getTransitionInAnimator();</span>
+<span class="nc" id="L1868">                            parent.setTransitionOutAnimator(CommonTransitions.createEmpty());</span>
+<span class="nc" id="L1869">                            nextForm.setTransitionInAnimator(CommonTransitions.createEmpty());</span>
+<span class="nc" id="L1870">                            nextForm.addShowListener(new ActionListener() {</span>
+
+                                @Override
+                                public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L1874">                                    parent.setTransitionOutAnimator(out);</span>
+<span class="nc" id="L1875">                                    nextForm.setTransitionInAnimator(in);</span>
+<span class="nc" id="L1876">                                    nextForm.removeShowListener(this);</span>
+<span class="nc" id="L1877">                                }</span>
+                            });
+                        }
+                    }
+<span class="fc" id="L1881">                    parent.dispatchCommand(cmd, e);</span>
+
+<span class="fc" id="L1883">                    return;</span>
+                }
+
+<span class="fc" id="L1886">                synchronized (LOCK) {</span>
+<span class="fc bfc" id="L1887" title="All 2 branches covered.">                    while (Display.getInstance().getCurrent() != parent) { //NOPMD CompareObjectsWithEquals</span>
+                        try {
+<span class="fc" id="L1889">                            LOCK.wait(40);</span>
+<span class="nc" id="L1890">                        } catch (InterruptedException ex) {</span>
+<span class="nc" id="L1891">                            Thread.currentThread().interrupt();</span>
+<span class="nc" id="L1892">                            return;</span>
+<span class="fc" id="L1893">                        }</span>
+                    }
+<span class="fc" id="L1895">                }</span>
+<span class="fc" id="L1896">                Display.getInstance().callSerially(this);</span>
+<span class="fc" id="L1897">            }</span>
+
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L1901">                synchronized (LOCK) {</span>
+<span class="fc" id="L1902">                    LOCK.notifyAll();</span>
+<span class="fc" id="L1903">                }</span>
+<span class="fc" id="L1904">            }</span>
+
+        }
+    }
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Lifecycle.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.system</a> &gt; <span class="el_source">Lifecycle.java</span></div><h1>Lifecycle.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.system;
+
+import com.codename1.io.Log;
+import com.codename1.io.NetworkEvent;
+import com.codename1.ui.CN;
+import com.codename1.ui.Dialog;
+import com.codename1.ui.Form;
+import com.codename1.ui.Label;
+import com.codename1.ui.Toolbar;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.plaf.UIManager;
+import com.codename1.ui.util.Resources;
+
+import static com.codename1.ui.CN.addNetworkErrorListener;
+
+/// Optional helper class that implements the Codename One lifecycle methods with reasonable default
+/// implementations to help keep sample code smaller.
+<span class="fc" id="L41">public class Lifecycle {</span>
+    private Form current;
+    private boolean started;
+    private Resources theme;
+
+    /// Invoked when the app is &quot;cold launched&quot;, this acts like a constructor
+    ///
+    /// #### Parameters
+    ///
+    /// - `context`: some OSs might pass a native object representing platform internal information
+    public void init(Object context) {
+        // use two network threads instead of one
+<span class="nc" id="L53">        CN.updateNetworkThreadCount(getNetworkThreadCount());</span>
+
+<span class="nc" id="L55">        theme = UIManager.initFirstTheme(getThemeName());</span>
+
+        // Enable Toolbar on all Forms by default
+<span class="nc" id="L58">        Toolbar.setGlobalToolbar(true);</span>
+
+<span class="nc" id="L60">        bindCrashProtection();</span>
+
+<span class="nc" id="L62">        addNetworkErrorListener(new ActionListener&lt;NetworkEvent&gt;() {</span>
+            @Override
+            public void actionPerformed(NetworkEvent err) {
+<span class="nc" id="L65">                handleNetworkError(err);</span>
+<span class="nc" id="L66">            }</span>
+        });
+<span class="nc" id="L68">    }</span>
+
+    /// Callback that can be overriden to disable or modify crash protection
+    protected void bindCrashProtection() {
+        // Pro only feature
+<span class="nc" id="L73">        Log.bindCrashProtection(true);</span>
+<span class="nc" id="L74">    }</span>
+
+    /// Returns the default number of network thread count
+    ///
+    /// #### Returns
+    ///
+    /// currently two threads
+    protected int getNetworkThreadCount() {
+<span class="nc" id="L82">        return 2;</span>
+    }
+
+    /// Returns the name of the global theme file, by default it's &quot;/theme&quot;. Can be overriden by subclasses to
+    /// load a different file name
+    ///
+    /// #### Returns
+    ///
+    /// &quot;/theme&quot;
+    protected String getThemeName() {
+<span class="nc" id="L92">        return &quot;/theme&quot;;</span>
+    }
+
+    /// The theme instance
+    ///
+    /// #### Returns
+    ///
+    /// the theme
+    public Resources getTheme() {
+<span class="nc" id="L101">        return theme;</span>
+    }
+
+    /// Invoked on a network error callback
+    ///
+    /// #### Parameters
+    ///
+    /// - `err`: the network error event
+    protected void handleNetworkError(NetworkEvent err) {
+        // prevent the event from propagating
+<span class="nc" id="L111">        err.consume();</span>
+<span class="nc bnc" id="L112" title="All 2 branches missed.">        if (err.getError() != null) {</span>
+<span class="nc" id="L113">            Log.e(err.getError());</span>
+        }
+<span class="nc" id="L115">        Log.sendLogAsync();</span>
+<span class="nc" id="L116">        Dialog.show(&quot;Connection Error&quot;, &quot;There was a networking error in the connection to &quot; + err.getConnectionRequest().getUrl(), &quot;OK&quot;, null);</span>
+<span class="nc" id="L117">    }</span>
+
+    /// Called by the OS on the first launch and every time the application comes back to the
+    /// foreground: after `stop()`, when the user taps a notification, or when another application
+    /// (a provisioning flow, a share sheet, a payment app) brings this one forward.
+    ///
+    /// Shows the form the application was on through `#onResume(Form)` when there is one, and calls
+    /// `#runApp()` otherwise. Either way it then schedules `#onReady(boolean)`, which runs after
+    /// this method has returned.
+    ///
+    /// Do not block here, or in `runApp()` or `onResume(Form)`, which run inside it: no modal
+    /// `Dialog.show()`, `invokeAndBlock()` or `NetworkManager.addToQueueAndWait()`. The OS expects
+    /// this method to return, and a push can arrive while it is blocked. The simulator throws a
+    /// `com.codename1.ui.BlockingDisallowedException` for a blocking call made here so the mistake
+    /// is found at the line that makes it. Put such code in `onReady(boolean)`.
+    public void start() {
+<span class="fc bfc" id="L133" title="All 2 branches covered.">        final boolean firstLaunch = !started;</span>
+<span class="fc" id="L134">        started = true;</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        if (current != null) {</span>
+<span class="fc" id="L136">            onResume(current);</span>
+        } else {
+<span class="fc" id="L138">            runApp();</span>
+        }
+<span class="fc" id="L140">        CN.callSerially(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L143">                onReady(firstLaunch);</span>
+<span class="fc" id="L144">            }</span>
+        });
+<span class="fc" id="L146">    }</span>
+
+    /// Shows the first form of the application. Called by `#start()` when there is no form to
+    /// return to: on the first launch, and on a later start when `stop()` found none.
+    ///
+    /// It runs inside `start()`, so it must not block; see `#start()`. Build and show the form
+    /// here, and do anything that waits -- a login check against the server, an SDK that shows its
+    /// own dialog, a permission prompt -- in `#onReady(boolean)`.
+    public void runApp() {
+<span class="nc" id="L155">        Form hello = new Form(&quot;Hello&quot;, BoxLayout.y());</span>
+<span class="nc" id="L156">        hello.add(new Label(&quot;You should override runApp() with your code&quot;));</span>
+<span class="nc" id="L157">        hello.show();</span>
+<span class="nc" id="L158">    }</span>
+
+    /// Called by `#start()` when the application returns to the foreground with a form to
+    /// return to. The default shows `current` again. Override it to refresh what that form shows,
+    /// or to route somewhere else, for example back to a login form after a timeout.
+    ///
+    /// It runs inside `start()`, so it must not block; see `#start()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `current`: the form that was showing when the application was stopped
+    protected void onResume(Form current) {
+<span class="fc" id="L170">        current.show();</span>
+<span class="fc" id="L171">    }</span>
+
+    /// Called once the application is on screen and `#start()` has returned: after the first
+    /// launch and after every resume, as its own task on the EDT.
+    ///
+    /// This is the place for startup work that waits or shows something on top of the form:
+    /// validation dialogs, a backend or SDK call, re-authentication when the application
+    /// returns. Blocking calls are allowed here. Pushes that arrive while such a call is in
+    /// progress are held until it returns (see `com.codename1.push.Push#setDeliveryDeferred(boolean)`),
+    /// so a `push()` callback does not run in the middle of it.
+    ///
+    /// The default does nothing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `firstLaunch`: true the first time after the application process started, false on a resume
+    protected void onReady(boolean firstLaunch) {
+<span class="fc" id="L188">    }</span>
+
+    /// Callback when the app is suspended
+    public void stop() {
+<span class="fc" id="L192">        current = CN.getCurrentForm();</span>
+<span class="pc bpc" id="L193" title="1 of 2 branches missed.">        if (current instanceof Dialog) {</span>
+<span class="nc" id="L194">            ((Dialog) current).dispose();</span>
+<span class="nc" id="L195">            current = CN.getCurrentForm();</span>
+        }
+<span class="fc" id="L197">    }</span>
+
+    /// Callback when the app is destroyed
+    public void destroy() {
+<span class="fc" id="L201">    }</span>
+
+    /// Invoked when the app is launched or resumed because the user shared content
+    /// (text, a URL, a file or an image) into it from another application. The default
+    /// implementation does nothing; override it to handle the shared payload.
+    ///
+    /// This is delivered on the EDT. File and image items are exposed as
+    /// `com.codename1.io.FileSystemStorage` paths.
+    ///
+    /// #### Parameters
+    ///
+    /// - `content`: the shared content
+    public void onReceivedSharedContent(com.codename1.share.SharedContent content) {
+<span class="nc" id="L214">    }</span>
+    
+    /// Returns the form currently stored by this `Lifecycle` instance for
+    /// application resume handling.
+    ///
+    /// In most application code, use `CN.getCurrentForm()` instead, as it returns
+    /// the form that is actually displayed on the screen. This method is only useful
+    /// when subclassing `Lifecycle` and you need to inspect or customize the form
+    /// remembered by `stop()` and restored by `start()`, which may differ from the
+    /// form currently displayed by the Codename One implementation.
+    ///
+    /// #### Returns
+    ///
+    /// the form stored in this lifecycle, or `null` if no form has been stored
+    protected Form getCurrentForm() {
+<span class="nc" id="L229">        return current;</span>
+    }
+
+    /// The current form within the application lifecycle which possibly differs from the one in the implementation
+    ///
+    /// #### Parameters
+    ///
+    /// - `current`: the new current Form
+    protected void setCurrentForm(Form current) {
+<span class="nc" id="L238">        this.current = current;</span>
+<span class="nc" id="L239">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

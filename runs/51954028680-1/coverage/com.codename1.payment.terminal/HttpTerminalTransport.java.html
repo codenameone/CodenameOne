@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HttpTerminalTransport.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.payment.terminal</a> &gt; <span class="el_source">HttpTerminalTransport.java</span></div><h1>HttpTerminalTransport.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment.terminal;
+
+import com.codename1.io.ConnectionRequest;
+import com.codename1.io.NetworkManager;
+import com.codename1.io.Util;
+import com.codename1.ui.CN;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Map;
+
+/// The default [TerminalTransport], over [ConnectionRequest].
+///
+/// Error statuses are answered like any other: a provider's error body is
+/// what says why a request failed, so it is read and handed on rather than
+/// turned into a dialog.
+<span class="fc" id="L38">public class HttpTerminalTransport implements TerminalTransport {</span>
+<span class="fc" id="L39">    private int timeout = 180000;</span>
+    private boolean insecure;
+
+    /// The read timeout in milliseconds. Defaults to three minutes, because
+    /// a synchronous terminal request is answered only once the customer has
+    /// tapped (Adyen's `/sync` waits up to 150 seconds).
+    ///
+    /// #### Parameters
+    ///
+    /// - `timeout`: the timeout in milliseconds
+    public void setTimeout(int timeout) {
+<span class="nc" id="L50">        this.timeout = timeout;</span>
+<span class="nc" id="L51">    }</span>
+
+    /// Makes sure a request can run while a long one holds a network thread.
+    /// Adyen's `/sync` payment stays open until the customer taps; with the
+    /// default single network thread, the abort that cancels it would wait
+    /// behind it and arrive only after the payment had ended, and every other
+    /// request of the app would wait too. Raises the thread count to two,
+    /// only while the queue is idle, because restarting the threads drops
+    /// whatever they are running. The count stays at two afterwards.
+    ///
+    /// #### Returns
+    ///
+    /// true when two or more network threads are running
+    /// Skips the platform's certificate check, for a terminal on the shop's
+    /// network whose certificate names no host a device can verify. Only for
+    /// a protocol that authenticates its messages itself, as Adyen's local
+    /// Terminal API does with its shared key: without that, anyone on the
+    /// network could answer in the terminal's place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `insecure`: true to skip the check
+    public void setInsecure(boolean insecure) {
+<span class="fc" id="L74">        this.insecure = insecure;</span>
+<span class="fc" id="L75">    }</span>
+
+    public boolean prepareForLongRequest() {
+<span class="nc" id="L78">        NetworkManager nm = NetworkManager.getInstance();</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">        if (nm.getThreadCount() &gt;= 2) {</span>
+<span class="nc" id="L80">            return true;</span>
+        }
+<span class="nc bnc" id="L82" title="All 2 branches missed.">        if (!nm.isQueueIdle()) {</span>
+<span class="nc" id="L83">            return false;</span>
+        }
+<span class="nc" id="L85">        nm.updateThreadCount(2);</span>
+<span class="nc" id="L86">        return true;</span>
+    }
+
+    @Override
+    public void send(String method, String url, Map&lt;String, String&gt; headers,
+            String contentType, String body, final Callback callback) {
+<span class="nc" id="L92">        Request req = new Request(callback);</span>
+<span class="nc" id="L93">        req.setUrl(url);</span>
+<span class="nc" id="L94">        req.setPost(&quot;POST&quot;.equals(method));</span>
+<span class="nc" id="L95">        req.setHttpMethod(method);</span>
+<span class="nc" id="L96">        req.setReadResponseForErrors(true);</span>
+<span class="nc" id="L97">        req.setFailSilently(true);</span>
+<span class="nc" id="L98">        req.setDuplicateSupported(true);</span>
+<span class="nc" id="L99">        req.setTimeout(timeout);</span>
+<span class="nc" id="L100">        req.setInsecure(insecure);</span>
+<span class="nc" id="L101">        req.setReadTimeout(timeout);</span>
+<span class="nc bnc" id="L102" title="All 2 branches missed.">        for (Map.Entry&lt;String, String&gt; h : headers.entrySet()) {</span>
+<span class="nc" id="L103">            req.addRequestHeader(h.getKey(), h.getValue());</span>
+<span class="nc" id="L104">        }</span>
+<span class="nc bnc" id="L105" title="All 2 branches missed.">        if (body != null) {</span>
+<span class="nc bnc" id="L106" title="All 2 branches missed.">            if (contentType != null) {</span>
+<span class="nc" id="L107">                req.setContentType(contentType);</span>
+            }
+<span class="nc" id="L109">            req.setRequestBody(body);</span>
+        }
+<span class="nc" id="L111">        NetworkManager.getInstance().addToQueue(req);</span>
+<span class="nc" id="L112">    }</span>
+
+    /// One terminal request. Equal only to itself: two requests to the same
+    /// URL are two payments, never a duplicate to merge.
+    private static final class Request extends ConnectionRequest {
+        private final Callback callback;
+<span class="nc" id="L118">        private String responseBody = &quot;&quot;;</span>
+        private boolean answered;
+
+<span class="nc" id="L121">        Request(Callback callback) {</span>
+<span class="nc" id="L122">            this.callback = callback;</span>
+<span class="nc" id="L123">        }</span>
+
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+<span class="nc" id="L127">            responseBody = Util.readToString(input, &quot;UTF-8&quot;);</span>
+<span class="nc" id="L128">        }</span>
+
+        @Override
+        protected void handleErrorResponseCode(int code, String message) {
+            // Answered in postResponse with the body; no dialog.
+<span class="nc" id="L133">        }</span>
+
+        @Override
+        protected void handleException(final Exception err) {
+<span class="nc bnc" id="L137" title="All 2 branches missed.">            if (answered) {</span>
+<span class="nc" id="L138">                return;</span>
+            }
+<span class="nc" id="L140">            answered = true;</span>
+<span class="nc" id="L141">            CN.callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="nc" id="L144">                    callback.onError(err);</span>
+<span class="nc" id="L145">                }</span>
+            });
+<span class="nc" id="L147">        }</span>
+
+        @Override
+        protected void postResponse() {
+<span class="nc bnc" id="L151" title="All 2 branches missed.">            if (answered) {</span>
+<span class="nc" id="L152">                return;</span>
+            }
+<span class="nc" id="L154">            answered = true;</span>
+<span class="nc" id="L155">            callback.onResponse(getResponseCode(), responseBody);</span>
+<span class="nc" id="L156">        }</span>
+
+        @Override
+        public boolean equals(Object o) {
+<span class="nc bnc" id="L160" title="All 2 branches missed.">            return o == this;</span>
+        }
+
+        @Override
+        public int hashCode() {
+<span class="nc" id="L165">            return System.identityHashCode(this);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

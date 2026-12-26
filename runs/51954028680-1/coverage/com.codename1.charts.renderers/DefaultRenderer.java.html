@@ -1,0 +1,910 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DefaultRenderer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.charts.renderers</a> &gt; <span class="el_source">DefaultRenderer.java</span></div><h1>DefaultRenderer.java</h1><pre class="source lang-java linenums">/// Copyright (C) 2009 - 2013 SC 4ViewSoft SRL
+///
+/// Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
+/// you may not use this file except in compliance with the License.
+/// You may obtain a copy of the License at
+///
+/// http://www.apache.org/licenses/LICENSE-2.0
+///
+/// Unless required by applicable law or agreed to in writing, software
+/// distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+/// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+/// See the License for the specific language governing permissions and
+/// limitations under the License.
+package com.codename1.charts.renderers;
+
+import com.codename1.ui.Font;
+
+import java.util.ArrayList;
+import java.util.List;
+
+
+/// An abstract renderer to be extended by the multiple series classes.
+///
+/// @deprecated Use the `com.codename1.ui.chart` package instead.
+@Deprecated
+<span class="fc" id="L26">public class DefaultRenderer { // PMD Fix: UnusedPrivateField removed unused text font constant</span>
+    /// A no color constant.
+    public static final int NO_COLOR = 0;
+    /// The default background color.
+    public static final int BACKGROUND_COLOR = 0x0;
+    /// The default color for text.
+    public static final int TEXT_COLOR = 0xEAEAEA;
+    /// The simple renderers that are included in this multiple series renderer.
+<span class="fc" id="L34">    private final List&lt;SimpleSeriesRenderer&gt; mRenderers = new ArrayList&lt;SimpleSeriesRenderer&gt;();</span>
+    /// The chart title.
+<span class="fc" id="L36">    private String mChartTitle = &quot;&quot;;</span>
+    /// The chart title text size.
+<span class="fc" id="L38">    private float mChartTitleTextSize = 15;</span>
+    /// The typeface name for the texts.
+<span class="fc" id="L40">    private int mTextTypefaceName = Font.FACE_SYSTEM;</span>
+    /// The typeface style for the texts.
+<span class="fc" id="L42">    private int mTextTypefaceStyle = Font.STYLE_PLAIN;</span>
+    /// The typeface for the texts
+    private Font mTextTypeface;
+    /// The chart background color.
+    private int mBackgroundColor;
+    /// If the background color is applied.
+    private boolean mApplyBackgroundColor;
+    /// If the axes are visible.
+<span class="fc" id="L50">    private boolean mShowAxes = true;</span>
+    /// The Y axis color.
+<span class="fc" id="L52">    private int mYAxisColor = TEXT_COLOR;</span>
+    /// The X axis color.
+<span class="fc" id="L54">    private int mXAxisColor = TEXT_COLOR;</span>
+    /// If the labels are visible.
+<span class="fc" id="L56">    private boolean mShowLabels = true;</span>
+    /// If the tick marks are visible.
+<span class="fc" id="L58">    private boolean mShowTickMarks = true;</span>
+    /// The labels color.
+<span class="fc" id="L60">    private int mLabelsColor = TEXT_COLOR;</span>
+    /// The labels text size.
+<span class="fc" id="L62">    private float mLabelsTextSize = 10;</span>
+    /// If the legend is visible.
+<span class="fc" id="L64">    private boolean mShowLegend = true;</span>
+    /// The legend text size.
+<span class="fc" id="L66">    private float mLegendTextSize = 12;</span>
+    /// If the legend should size to fit.
+<span class="fc" id="L68">    private boolean mFitLegend = false;</span>
+    /// If the X axis grid should be displayed.
+<span class="fc" id="L70">    private boolean mShowGridX = false;</span>
+    /// If the Y axis grid should be displayed.
+<span class="fc" id="L72">    private boolean mShowGridY = false;</span>
+    /// If the custom text grid should be displayed on the X axis.
+<span class="fc" id="L74">    private boolean mShowCustomTextGridX = false;</span>
+    /// If the custom text grid should be displayed on the Y axis.
+<span class="fc" id="L76">    private boolean mShowCustomTextGridY = false;</span>
+    /// The antialiasing flag.
+<span class="fc" id="L78">    private boolean mAntialiasing = true;</span>
+    /// The legend height.
+<span class="fc" id="L80">    private int mLegendHeight = 0;</span>
+    /// The margins size.
+<span class="fc" id="L82">    private int[] mMargins = new int[]{20, 30, 10, 20};</span>
+    /// A value to be used for scaling the chart.
+<span class="fc" id="L84">    private float mScale = 1;</span>
+    /// The original chart scale.
+<span class="fc" id="L86">    private final float mOriginalScale = mScale;</span>
+    /// A flag for enabling the pan.
+<span class="fc" id="L88">    private boolean mPanEnabled = true;</span>
+    /// A flag for enabling the zoom.
+<span class="fc" id="L90">    private boolean mZoomEnabled = true;</span>
+    /// A flag for enabling the visibility of the zoom buttons.
+<span class="fc" id="L92">    private boolean mZoomButtonsVisible = false;</span>
+    /// The zoom rate.
+<span class="fc" id="L94">    private float mZoomRate = 1.5f;</span>
+    /// A flag for enabling the external zoom.
+<span class="fc" id="L96">    private boolean mExternalZoomEnabled = false;</span>
+    /// A flag for enabling the click on elements.
+<span class="fc" id="L98">    private boolean mClickEnabled = false;</span>
+    /// The selectable radius around a clickable point.
+<span class="fc" id="L100">    private int selectableBuffer = 15;</span>
+    /// If the chart should display the values (available for pie chart).
+    private boolean mDisplayValues;
+
+    /// A flag to be set if the chart is inside a scroll and doesn't need to shrink
+    /// when not enough space.
+    private boolean mInScroll;
+    /// The start angle for circular charts such as pie, doughnut, etc.
+<span class="fc" id="L108">    private float mStartAngle = 0;</span>
+
+    /// Returns the chart title.
+    ///
+    /// #### Returns
+    ///
+    /// the chart title
+    public String getChartTitle() {
+<span class="fc" id="L116">        return mChartTitle;</span>
+    }
+
+    /// Sets the chart title.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the chart title
+    public void setChartTitle(String title) {
+<span class="fc" id="L125">        mChartTitle = title;</span>
+<span class="fc" id="L126">    }</span>
+
+    /// Returns the chart title text size.
+    ///
+    /// #### Returns
+    ///
+    /// the chart title text size
+    public float getChartTitleTextSize() {
+<span class="fc" id="L134">        return mChartTitleTextSize;</span>
+    }
+
+
+    /// Sets the chart title text size in pixels.  Consider using `#setChartTitleTextFont(com.codename1.ui.Font)`
+    /// instead of this method to allow the text to be sized appropriately for the
+    /// device resolution.
+    ///
+    /// #### Parameters
+    ///
+    /// - `textSize`: the chart title text size
+    public void setChartTitleTextSize(float textSize) {
+<span class="nc" id="L146">        mChartTitleTextSize = textSize;</span>
+<span class="nc" id="L147">    }</span>
+
+    /// Sets the chart title font size using a Font object instead of a point size.
+    /// This method is the preferred way to set font size because it allows you to
+    /// more easily have fonts appear in an appropriate size for the target device.
+    ///
+    /// Alternatively check out `#setChartTitleTextSize(float)` to set the text
+    /// size in pixels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `font`
+    public void setChartTitleTextFont(Font font) {
+<span class="nc" id="L160">        setChartTitleTextSize(font.getHeight());</span>
+
+<span class="nc" id="L162">    }</span>
+
+    /// Adds a simple renderer to the multiple renderer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `renderer`: the renderer to be added
+    public void addSeriesRenderer(SimpleSeriesRenderer renderer) {
+<span class="fc" id="L170">        mRenderers.add(renderer);</span>
+<span class="fc" id="L171">    }</span>
+
+    /// Adds a simple renderer to the multiple renderer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the index in the renderers list
+    ///
+    /// - `renderer`: the renderer to be added
+    public void addSeriesRenderer(int index, SimpleSeriesRenderer renderer) {
+<span class="nc" id="L181">        mRenderers.add(index, renderer);</span>
+<span class="nc" id="L182">    }</span>
+
+    /// Removes a simple renderer from the multiple renderer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `renderer`: the renderer to be removed
+    public void removeSeriesRenderer(SimpleSeriesRenderer renderer) {
+<span class="nc" id="L190">        mRenderers.remove(renderer);</span>
+<span class="nc" id="L191">    }</span>
+
+    /// Removes all renderers from the multiple renderer.
+    public void removeAllRenderers() {
+<span class="nc" id="L195">        mRenderers.clear();</span>
+<span class="nc" id="L196">    }</span>
+
+    /// Returns the simple renderer from the multiple renderer list.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the index in the simple renderers list
+    ///
+    /// #### Returns
+    ///
+    /// the simple renderer at the specified index
+    public SimpleSeriesRenderer getSeriesRendererAt(int index) {
+<span class="fc" id="L208">        return mRenderers.get(index);</span>
+    }
+
+    /// Returns the simple renderers count in the multiple renderer list.
+    ///
+    /// #### Returns
+    ///
+    /// the simple renderers count
+    public int getSeriesRendererCount() {
+<span class="fc" id="L217">        return mRenderers.size();</span>
+    }
+
+    /// Returns an array of the simple renderers in the multiple renderer list.
+    ///
+    /// #### Returns
+    ///
+    /// the simple renderers array
+    public SimpleSeriesRenderer[] getSeriesRenderers() {
+<span class="nc" id="L226">        SimpleSeriesRenderer[] out = new SimpleSeriesRenderer[mRenderers.size()];</span>
+<span class="nc" id="L227">        return mRenderers.toArray(out);</span>
+    }
+
+    /// Returns the background color.
+    ///
+    /// #### Returns
+    ///
+    /// the background color
+    public int getBackgroundColor() {
+<span class="fc" id="L236">        return mBackgroundColor;</span>
+    }
+
+    /// Sets the background color.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: the background color
+    public void setBackgroundColor(int color) {
+<span class="fc" id="L245">        mBackgroundColor = color;</span>
+<span class="fc" id="L246">    }</span>
+
+    /// Returns if the background color should be applied.
+    ///
+    /// #### Returns
+    ///
+    /// the apply flag for the background color.
+    public boolean isApplyBackgroundColor() {
+<span class="fc" id="L254">        return mApplyBackgroundColor;</span>
+    }
+
+    /// Sets if the background color should be applied.
+    ///
+    /// #### Parameters
+    ///
+    /// - `apply`: the apply flag for the background color
+    public void setApplyBackgroundColor(boolean apply) {
+<span class="fc" id="L263">        mApplyBackgroundColor = apply;</span>
+<span class="fc" id="L264">    }</span>
+
+    /// Returns the axes color.
+    ///
+    /// #### Returns
+    ///
+    /// the axes color
+    public int getAxesColor() {
+<span class="nc bnc" id="L272" title="All 2 branches missed.">        if (mXAxisColor != TEXT_COLOR) {</span>
+<span class="nc" id="L273">            return mXAxisColor;</span>
+        } else {
+<span class="nc" id="L275">            return mYAxisColor;</span>
+        }
+    }
+
+    /// Sets the axes color.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: the axes color
+    public void setAxesColor(int color) {
+<span class="nc" id="L285">        this.setXAxisColor(color);</span>
+<span class="nc" id="L286">        this.setYAxisColor(color);</span>
+<span class="nc" id="L287">    }</span>
+
+    /// Returns the color of the Y axis
+    ///
+    /// #### Returns
+    ///
+    /// the Y axis color
+    public int getYAxisColor() {
+<span class="fc" id="L295">        return mYAxisColor;</span>
+    }
+
+    /// Sets the Y axis color.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: the Y axis color
+    public void setYAxisColor(int color) {
+<span class="nc" id="L304">        mYAxisColor = color;</span>
+<span class="nc" id="L305">    }</span>
+
+    /// Returns the color of the X axis
+    ///
+    /// #### Returns
+    ///
+    /// the X axis color
+    public int getXAxisColor() {
+<span class="fc" id="L313">        return mXAxisColor;</span>
+    }
+
+    /// Sets the X axis color.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: the X axis color
+    public void setXAxisColor(int color) {
+<span class="nc" id="L322">        mXAxisColor = color;</span>
+<span class="nc" id="L323">    }</span>
+
+    /// Returns the labels color.
+    ///
+    /// #### Returns
+    ///
+    /// the labels color
+    public int getLabelsColor() {
+<span class="fc" id="L331">        return mLabelsColor;</span>
+    }
+
+    /// Sets the labels color.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: the labels color
+    public void setLabelsColor(int color) {
+<span class="fc" id="L340">        mLabelsColor = color;</span>
+<span class="fc" id="L341">    }</span>
+
+    /// Returns the labels text size.
+    ///
+    /// #### Returns
+    ///
+    /// the labels text size
+    public float getLabelsTextSize() {
+<span class="fc" id="L349">        return mLabelsTextSize;</span>
+    }
+
+    /// Sets the labels text size.  Consider using  `#setLabelsTextFont(com.codename1.ui.Font)`
+    /// instead to allow the font size to to be adjusted appropriately for the display
+    /// resolution.
+    ///
+    /// #### Parameters
+    ///
+    /// - `textSize`: the labels text size
+    public void setLabelsTextSize(float textSize) {
+<span class="fc" id="L360">        mLabelsTextSize = textSize;</span>
+<span class="fc" id="L361">    }</span>
+
+    /// Sets the label title font size using a Font object instead of a point size.
+    /// This method is the preferred way to set font size because it allows you to
+    /// more easily have fonts appear in an appropriate size for the target device.
+    ///
+    /// Alternatively check out `#setLabelsTextSize(float)` to set the text
+    /// size in pixels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `font`
+    public void setLabelsTextFont(Font font) {
+<span class="nc" id="L374">        setLabelsTextSize(font.getHeight());</span>
+<span class="nc" id="L375">    }</span>
+
+    /// Returns if the axes should be visible.
+    ///
+    /// #### Returns
+    ///
+    /// the visibility flag for the axes
+    public boolean isShowAxes() {
+<span class="fc" id="L383">        return mShowAxes;</span>
+    }
+
+    /// Sets if the axes should be visible.
+    ///
+    /// #### Parameters
+    ///
+    /// - `showAxes`: the visibility flag for the axes
+    public void setShowAxes(boolean showAxes) {
+<span class="nc" id="L392">        mShowAxes = showAxes;</span>
+<span class="nc" id="L393">    }</span>
+
+    /// Returns if the labels should be visible.
+    ///
+    /// #### Returns
+    ///
+    /// the visibility flag for the labels
+    public boolean isShowLabels() {
+<span class="fc" id="L401">        return mShowLabels;</span>
+    }
+
+    /// Sets if the labels should be visible.
+    ///
+    /// #### Parameters
+    ///
+    /// - `showLabels`: the visibility flag for the labels
+    public void setShowLabels(boolean showLabels) {
+<span class="fc" id="L410">        mShowLabels = showLabels;</span>
+<span class="fc" id="L411">    }</span>
+
+    /// Returns if the tick marks should be visible.
+    public boolean isShowTickMarks() {
+<span class="fc" id="L415">        return mShowTickMarks;</span>
+    }
+
+    /// Sets if the tick marks should be visible.
+    ///
+    /// #### Parameters
+    ///
+    /// - `showTickMarks`: the visibility flag for the tick marks
+    public void setShowTickMarks(boolean mShowTickMarks) {
+<span class="nc" id="L424">        this.mShowTickMarks = mShowTickMarks;</span>
+<span class="nc" id="L425">    }</span>
+
+    /// Returns if the X axis grid should be visible.
+    ///
+    /// #### Returns
+    ///
+    /// the visibility flag for the X axis grid
+    public boolean isShowGridX() {
+<span class="fc" id="L433">        return mShowGridX;</span>
+    }
+
+    /// Sets if the X axis grid should be visible.
+    ///
+    /// #### Parameters
+    ///
+    /// - `showGrid`: the visibility flag for the X axis grid
+    public void setShowGridX(boolean showGrid) {
+<span class="nc" id="L442">        mShowGridX = showGrid;</span>
+<span class="nc" id="L443">    }</span>
+
+    /// Returns if the Y axis grid should be visible.
+    ///
+    /// #### Returns
+    ///
+    /// the visibility flag for the Y axis grid
+    public boolean isShowGridY() {
+<span class="fc" id="L451">        return mShowGridY;</span>
+    }
+
+    /// Sets if the Y axis grid should be visible.
+    ///
+    /// #### Parameters
+    ///
+    /// - `showGrid`: the visibility flag for the Y axis grid
+    public void setShowGridY(boolean showGrid) {
+<span class="nc" id="L460">        mShowGridY = showGrid;</span>
+<span class="nc" id="L461">    }</span>
+
+    /// Sets if the grid should be visible.
+    ///
+    /// #### Parameters
+    ///
+    /// - `showGrid`: the visibility flag for the grid
+    public void setShowGrid(boolean showGrid) {
+<span class="nc" id="L469">        setShowGridX(showGrid);</span>
+<span class="nc" id="L470">        setShowGridY(showGrid);</span>
+<span class="nc" id="L471">    }</span>
+
+    /// Returns if the X axis custom text grid should be visible.
+    ///
+    /// #### Returns
+    ///
+    /// the visibility flag for the X axis custom text grid
+    public boolean isShowCustomTextGridX() {
+<span class="fc" id="L479">        return mShowCustomTextGridX;</span>
+    }
+
+    /// Sets if the X axis custom text grid should be visible.
+    ///
+    /// #### Parameters
+    ///
+    /// - `showGrid`: the visibility flag for the X axis custom text grid
+    public void setShowCustomTextGridX(boolean showGrid) {
+<span class="nc" id="L488">        mShowCustomTextGridX = showGrid;</span>
+<span class="nc" id="L489">    }</span>
+
+    /// Returns if the Y axis custom text grid should be visible.
+    ///
+    /// #### Returns
+    ///
+    /// the visibility flag for the custom text Y axis grid
+    public boolean isShowCustomTextGridY() {
+<span class="fc" id="L497">        return mShowCustomTextGridY;</span>
+    }
+
+    /// Sets if the Y axis custom text grid should be visible.
+    ///
+    /// #### Parameters
+    ///
+    /// - `showGrid`: the visibility flag for the Y axis custom text grid
+    public void setShowCustomTextGridY(boolean showGrid) {
+<span class="nc" id="L506">        mShowCustomTextGridY = showGrid;</span>
+<span class="nc" id="L507">    }</span>
+
+    /// Sets if the grid for custom X or Y labels should be visible.
+    ///
+    /// #### Parameters
+    ///
+    /// - `showGrid`: the visibility flag for the custom text grid
+    public void setShowCustomTextGrid(boolean showGrid) {
+<span class="nc" id="L515">        setShowCustomTextGridX(showGrid);</span>
+<span class="nc" id="L516">        setShowCustomTextGridY(showGrid);</span>
+<span class="nc" id="L517">    }</span>
+
+    /// Returns if the legend should be visible.
+    ///
+    /// #### Returns
+    ///
+    /// the visibility flag for the legend
+    public boolean isShowLegend() {
+<span class="fc" id="L525">        return mShowLegend;</span>
+    }
+
+    /// Sets if the legend should be visible.
+    ///
+    /// #### Parameters
+    ///
+    /// - `showLegend`: the visibility flag for the legend
+    public void setShowLegend(boolean showLegend) {
+<span class="nc" id="L534">        mShowLegend = showLegend;</span>
+<span class="nc" id="L535">    }</span>
+
+    /// Returns if the legend should size to fit.
+    ///
+    /// #### Returns
+    ///
+    /// the fit behavior
+    public boolean isFitLegend() {
+<span class="fc" id="L543">        return mFitLegend;</span>
+    }
+
+    /// Sets if the legend should size to fit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fit`: the fit behavior
+    public void setFitLegend(boolean fit) {
+<span class="fc" id="L552">        mFitLegend = fit;</span>
+<span class="fc" id="L553">    }</span>
+
+    /// Returns the text typeface name.
+    ///
+    /// #### Returns
+    ///
+    /// the text typeface name
+    public int getTextTypefaceName() {
+<span class="fc" id="L561">        return mTextTypefaceName;</span>
+    }
+
+    /// Returns the text typeface style.
+    ///
+    /// #### Returns
+    ///
+    /// the text typeface style
+    public int getTextTypefaceStyle() {
+<span class="fc" id="L570">        return mTextTypefaceStyle;</span>
+    }
+
+    /// Returns the text typeface.
+    ///
+    /// #### Returns
+    ///
+    /// the text typeface
+    public Font getTextTypeface() {
+<span class="fc" id="L579">        return mTextTypeface;</span>
+    }
+
+    /// Sets the text typeface.
+    ///
+    /// #### Parameters
+    ///
+    /// - `typeface`: the typeface
+    public void setTextTypeface(Font typeface) {
+<span class="nc" id="L588">        mTextTypeface = typeface;</span>
+<span class="nc" id="L589">    }</span>
+
+    /// Returns the legend text size.
+    ///
+    /// #### Returns
+    ///
+    /// the legend text size
+    public float getLegendTextSize() {
+<span class="fc" id="L597">        return mLegendTextSize;</span>
+    }
+
+    /// Sets the legend text size. Consider using  `#setLegendTextFont(com.codename1.ui.Font)`
+    /// instead to allow the font size to to be adjusted appropriately for the display
+    /// resolution.
+    ///
+    /// #### Parameters
+    ///
+    /// - `textSize`: the legend text size
+    public void setLegendTextSize(float textSize) {
+<span class="fc" id="L608">        mLegendTextSize = textSize;</span>
+<span class="fc" id="L609">    }</span>
+
+    /// Sets the legend text font size using a Font object instead of a point size.
+    /// This method is the preferred way to set font size because it allows you to
+    /// more easily have fonts appear in an appropriate size for the target device.
+    ///
+    /// Alternatively check out `#setLegendTextSize(float)` to set the text
+    /// size in pixels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `font`
+    public void setLegendTextFont(Font font) {
+<span class="nc" id="L622">        setLegendTextSize(font.getHeight());</span>
+<span class="nc" id="L623">    }</span>
+
+    /// Sets the text typeface name and style.
+    ///
+    /// #### Parameters
+    ///
+    /// - `typefaceName`: the text typeface name
+    ///
+    /// - `style`: the text typeface style
+    public void setTextTypeface(int typefaceName, int style) {
+<span class="nc" id="L633">        mTextTypefaceName = typefaceName;</span>
+<span class="nc" id="L634">        mTextTypefaceStyle = style;</span>
+<span class="nc" id="L635">    }</span>
+
+    /// Returns the antialiasing flag value.
+    ///
+    /// #### Returns
+    ///
+    /// the antialiasing value
+    public boolean isAntialiasing() {
+<span class="fc" id="L643">        return mAntialiasing;</span>
+    }
+
+    /// Sets the antialiasing value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `antialiasing`: the antialiasing
+    public void setAntialiasing(boolean antialiasing) {
+<span class="nc" id="L652">        mAntialiasing = antialiasing;</span>
+<span class="nc" id="L653">    }</span>
+
+    /// Returns the value to be used for scaling the chart.
+    ///
+    /// #### Returns
+    ///
+    /// the scale value
+    public float getScale() {
+<span class="fc" id="L661">        return mScale;</span>
+    }
+
+    /// Sets the value to be used for scaling the chart. It works on some charts
+    /// like pie, doughnut, dial.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scale`: the scale value
+    public void setScale(float scale) {
+<span class="fc" id="L671">        mScale = scale;</span>
+<span class="fc" id="L672">    }</span>
+
+    /// Returns the original value to be used for scaling the chart.
+    ///
+    /// #### Returns
+    ///
+    /// the original scale value
+    public float getOriginalScale() {
+<span class="nc" id="L680">        return mOriginalScale;</span>
+    }
+
+    /// Returns the enabled state of the zoom.
+    ///
+    /// #### Returns
+    ///
+    /// if zoom is enabled
+    public boolean isZoomEnabled() {
+<span class="nc" id="L689">        return mZoomEnabled;</span>
+    }
+
+    /// Sets the enabled state of the zoom.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: zoom enabled
+    public void setZoomEnabled(boolean enabled) {
+<span class="nc" id="L698">        mZoomEnabled = enabled;</span>
+<span class="nc" id="L699">    }</span>
+
+    /// Returns the visible state of the zoom buttons.
+    ///
+    /// #### Returns
+    ///
+    /// if zoom buttons are visible
+    public boolean isZoomButtonsVisible() {
+<span class="nc" id="L707">        return mZoomButtonsVisible;</span>
+    }
+
+    /// Sets the visible state of the zoom buttons.
+    ///
+    /// #### Parameters
+    ///
+    /// - `visible`: if the zoom buttons are visible
+    public void setZoomButtonsVisible(boolean visible) {
+<span class="nc" id="L716">        mZoomButtonsVisible = visible;</span>
+<span class="nc" id="L717">    }</span>
+
+    /// Returns the enabled state of the external (application implemented) zoom.
+    ///
+    /// #### Returns
+    ///
+    /// if external zoom is enabled
+    public boolean isExternalZoomEnabled() {
+<span class="nc" id="L725">        return mExternalZoomEnabled;</span>
+    }
+
+    /// Sets the enabled state of the external (application implemented) zoom.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: external zoom enabled
+    public void setExternalZoomEnabled(boolean enabled) {
+<span class="nc" id="L734">        mExternalZoomEnabled = enabled;</span>
+<span class="nc" id="L735">    }</span>
+
+    /// Returns the zoom rate.
+    ///
+    /// #### Returns
+    ///
+    /// the zoom rate
+    public float getZoomRate() {
+<span class="nc" id="L743">        return mZoomRate;</span>
+    }
+
+    /// Sets the zoom rate.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rate`: the zoom rate
+    public void setZoomRate(float rate) {
+<span class="nc" id="L752">        mZoomRate = rate;</span>
+<span class="nc" id="L753">    }</span>
+
+    /// Returns the enabled state of the pan.
+    ///
+    /// #### Returns
+    ///
+    /// if pan is enabled
+    public boolean isPanEnabled() {
+<span class="nc" id="L761">        return mPanEnabled;</span>
+    }
+
+    /// Sets the enabled state of the pan.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: pan enabled
+    public void setPanEnabled(boolean enabled) {
+<span class="nc" id="L770">        mPanEnabled = enabled;</span>
+<span class="nc" id="L771">    }</span>
+
+    /// Returns the enabled state of the click.
+    ///
+    /// #### Returns
+    ///
+    /// if click is enabled
+    public boolean isClickEnabled() {
+<span class="nc" id="L779">        return mClickEnabled;</span>
+    }
+
+    /// Sets the enabled state of the click.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: click enabled
+    public void setClickEnabled(boolean enabled) {
+<span class="nc" id="L788">        mClickEnabled = enabled;</span>
+<span class="nc" id="L789">    }</span>
+
+    /// Returns the selectable radius value around clickable points.
+    ///
+    /// #### Returns
+    ///
+    /// the selectable radius
+    public int getSelectableBuffer() {
+<span class="fc" id="L797">        return selectableBuffer;</span>
+    }
+
+    /// Sets the selectable radius value around clickable points.
+    ///
+    /// #### Parameters
+    ///
+    /// - `buffer`: the selectable radius
+    public void setSelectableBuffer(int buffer) {
+<span class="nc" id="L806">        selectableBuffer = buffer;</span>
+<span class="nc" id="L807">    }</span>
+
+    /// Returns the legend height.
+    ///
+    /// #### Returns
+    ///
+    /// the legend height
+    public int getLegendHeight() {
+<span class="fc" id="L815">        return mLegendHeight;</span>
+    }
+
+    /// Sets the legend height, in pixels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `height`: the legend height
+    public void setLegendHeight(int height) {
+<span class="nc" id="L824">        mLegendHeight = height;</span>
+<span class="nc" id="L825">    }</span>
+
+    /// Returns the margin sizes. An array containing the margins in this order:
+    /// top, left, bottom, right
+    ///
+    /// #### Returns
+    ///
+    /// the margin sizes
+    public int[] getMargins() {
+<span class="fc" id="L834">        return mMargins;</span>
+    }
+
+    /// Sets the margins, in pixels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `margins`: @param margins an array containing the margin size values, in this order:
+    /// top, left, bottom, right
+    public void setMargins(int[] margins) {
+<span class="fc" id="L844">        mMargins = margins;</span>
+<span class="fc" id="L845">    }</span>
+
+    /// Returns if the chart is inside a scroll view and doesn't need to shrink.
+    ///
+    /// #### Returns
+    ///
+    /// if it is inside a scroll view
+    public boolean isInScroll() {
+<span class="nc" id="L853">        return mInScroll;</span>
+    }
+
+    /// To be set if the chart is inside a scroll view and doesn't need to shrink
+    /// when not enough space.
+    ///
+    /// #### Parameters
+    ///
+    /// - `inScroll`: if it is inside a scroll view
+    public void setInScroll(boolean inScroll) {
+<span class="nc" id="L863">        mInScroll = inScroll;</span>
+<span class="nc" id="L864">    }</span>
+
+    /// Returns the start angle for circular charts such as pie, doughnut. An angle
+    /// of 0 degrees correspond to the geometric angle of 0 degrees (3 o'clock on a
+    /// watch.)
+    ///
+    /// #### Returns
+    ///
+    /// the start angle in degrees
+    public float getStartAngle() {
+<span class="fc" id="L874">        return mStartAngle;</span>
+    }
+
+    /// Sets the start angle for circular charts such as pie, doughnut, etc. An
+    /// angle of 0 degrees correspond to the geometric angle of 0 degrees (3
+    /// o'clock on a watch.)
+    ///
+    /// #### Parameters
+    ///
+    /// - `startAngle`: the start angle in degrees
+    public void setStartAngle(float startAngle) {
+<span class="pc bpc" id="L885" title="1 of 2 branches missed.">        while (startAngle &lt; 0) {</span>
+<span class="nc" id="L886">            startAngle += 360;</span>
+        }
+<span class="fc" id="L888">        mStartAngle = startAngle;</span>
+<span class="fc" id="L889">    }</span>
+
+    /// Returns if the values should be displayed as text.
+    ///
+    /// #### Returns
+    ///
+    /// if the values should be displayed as text
+    public boolean isDisplayValues() {
+<span class="nc" id="L897">        return mDisplayValues;</span>
+    }
+
+    /// Sets if the values should be displayed as text (supported by pie chart).
+    ///
+    /// #### Parameters
+    ///
+    /// - `display`: if the values should be displayed as text
+    public void setDisplayValues(boolean display) {
+<span class="nc" id="L906">        mDisplayValues = display;</span>
+<span class="nc" id="L907">    }</span>
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

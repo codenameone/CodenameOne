@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Pop3Store.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mail.store</a> &gt; <span class="el_source">Pop3Store.java</span></div><h1>Pop3Store.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mail.store;
+
+import com.codename1.io.ByteSink;
+import com.codename1.io.StreamConnection;
+import com.codename1.mail.MailServerSettings;
+import com.codename1.mail.FetchedMail;
+import com.codename1.mail.MailAuthenticationException;
+import com.codename1.mail.MailException;
+import com.codename1.mail.MailReceiver;
+import com.codename1.mail.MimeParser;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// A POP3 mailbox (RFC 1939), with STLS (RFC 2595) and UIDL.
+///
+/// POP3 has one folder, `INBOX`, and no read mark: `unseenOnly` is ignored
+/// and [#markSeen] does nothing, so a reader that must not see a message
+/// twice deletes it or remembers its uid. A [#delete] takes effect when the
+/// session ends with QUIT in [#close]; a dropped connection deletes nothing.
+///
+/// A message larger than [com.codename1.mail.MailServerSettings#getMaxMessageSize()] is read through
+/// without being kept and listed as skipped ([FetchedMail#getSkipped]).
+@com.codename1.impl.SharedWithBackend
+public final class Pop3Store extends StoreConnection implements MailReceiver {
+<span class="nc" id="L50">    private final Map&lt;String, Integer&gt; numbers = new HashMap&lt;String, Integer&gt;();</span>
+<span class="nc" id="L51">    private final ByteSink line = new ByteSink(256);</span>
+    static final String TOO_LARGE = &quot;larger than the maximum message size&quot;;
+
+    private Pop3Store(StreamConnection tcp, String host, boolean allowInsecureAuth,
+            int maxMessageSize) {
+<span class="nc" id="L56">        super(tcp, host, allowInsecureAuth, maxMessageSize);</span>
+<span class="nc" id="L57">    }</span>
+
+    /// Connects and signs in as the settings describe.
+    ///
+    /// #### Parameters
+    ///
+    /// - `settings`: the server and credentials
+    ///
+    /// #### Returns
+    ///
+    /// the signed-in store
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if it cannot connect or sign in
+    ///
+    /// On the server, `com.codename1.backend.mail.MailReceivers` builds the
+    /// settings from the `cn1.mail.store.*` configuration.
+    public static Pop3Store open(MailServerSettings settings) throws IOException {
+<span class="nc" id="L76">        StreamConnection tcp = connect(settings, settings.getPort(995, 110));</span>
+<span class="nc" id="L77">        Pop3Store s = new Pop3Store(tcp, settings.getHost(), settings.isAllowInsecureAuth(),</span>
+<span class="nc" id="L78">                settings.getMaxMessageSize());</span>
+        try {
+<span class="nc" id="L80">            s.ok(s.readLine(), &quot;the connection&quot;);</span>
+<span class="nc bnc" id="L81" title="All 2 branches missed.">            if (settings.getSecurity() == MailServerSettings.Security.STARTTLS) {</span>
+<span class="nc" id="L82">                s.ok(s.call(&quot;STLS&quot;), &quot;STLS&quot;);</span>
+<span class="nc" id="L83">                s.upgrade();</span>
+            }
+<span class="nc" id="L85">            String user = settings.getUsername();</span>
+<span class="nc bnc" id="L86" title="All 2 branches missed.">            if (user != null) {</span>
+<span class="nc" id="L87">                s.checkAuthAllowed();</span>
+<span class="nc bnc" id="L88" title="All 2 branches missed.">                String pass = settings.getPassword() == null ? &quot;&quot; : settings.getPassword();</span>
+<span class="nc" id="L89">                String r = s.call(&quot;USER &quot; + user);</span>
+<span class="nc bnc" id="L90" title="All 2 branches missed.">                if (isOk(r)) {</span>
+<span class="nc" id="L91">                    r = s.call(&quot;PASS &quot; + pass);</span>
+                }
+<span class="nc bnc" id="L93" title="All 2 branches missed.">                if (!isOk(r)) {</span>
+<span class="nc" id="L94">                    throw new MailAuthenticationException(&quot;The mail server refused the &quot;</span>
+<span class="nc" id="L95">                            + &quot;sign-in: &quot; + quote(r), 0);</span>
+                }
+            }
+<span class="nc" id="L98">            return s;</span>
+<span class="nc" id="L99">        } catch (IOException err) {</span>
+<span class="nc" id="L100">            s.closeSocket();</span>
+<span class="nc" id="L101">            throw err;</span>
+        }
+    }
+
+    private String call(String command) throws IOException {
+<span class="nc bnc" id="L106" title="All 4 branches missed.">        if (command.indexOf('\r') &gt;= 0 || command.indexOf('\n') &gt;= 0) {</span>
+<span class="nc" id="L107">            throw new MailException(&quot;A POP3 argument may not contain a line break&quot;);</span>
+        }
+<span class="nc" id="L109">        command(command);</span>
+<span class="nc" id="L110">        return readLine();</span>
+    }
+
+    private static boolean isOk(String reply) {
+<span class="nc" id="L114">        return reply.startsWith(&quot;+OK&quot;);</span>
+    }
+
+    private void ok(String reply, String what) throws IOException {
+<span class="nc bnc" id="L118" title="All 2 branches missed.">        if (!isOk(reply)) {</span>
+<span class="nc" id="L119">            throw new MailException(&quot;The mail server refused &quot; + what + &quot;: &quot; + quote(reply));</span>
+        }
+<span class="nc" id="L121">    }</span>
+
+    @Override
+    public List&lt;FetchedMail&gt; fetch(String folder, boolean unseenOnly) throws IOException {
+<span class="nc bnc" id="L125" title="All 4 branches missed.">        if (folder != null &amp;&amp; !&quot;INBOX&quot;.equalsIgnoreCase(folder)) {</span>
+<span class="nc" id="L126">            throw new MailException(&quot;POP3 has only the folder INBOX, not &quot; + folder);</span>
+        }
+<span class="nc" id="L128">        ok(call(&quot;STAT&quot;), &quot;STAT&quot;);</span>
+<span class="nc" id="L129">        ok(call(&quot;UIDL&quot;), &quot;UIDL&quot;);</span>
+<span class="nc" id="L130">        numbers.clear();</span>
+<span class="nc" id="L131">        List&lt;String&gt; order = new ArrayList&lt;String&gt;();</span>
+        while (true) {
+<span class="nc" id="L133">            String l = readLine();</span>
+<span class="nc bnc" id="L134" title="All 2 branches missed.">            if (&quot;.&quot;.equals(l)) {</span>
+<span class="nc" id="L135">                break;</span>
+            }
+<span class="nc" id="L137">            int sp = l.indexOf(' ');</span>
+<span class="nc bnc" id="L138" title="All 2 branches missed.">            if (sp &lt;= 0) {</span>
+<span class="nc" id="L139">                throw new MailException(&quot;Malformed UIDL line: &quot; + quote(l));</span>
+            }
+<span class="nc" id="L141">            String uid = l.substring(sp + 1).trim();</span>
+<span class="nc" id="L142">            numbers.put(uid, Integer.valueOf(parseNumber(l.substring(0, sp))));</span>
+<span class="nc" id="L143">            order.add(uid);</span>
+<span class="nc" id="L144">        }</span>
+<span class="nc" id="L145">        List&lt;FetchedMail&gt; out = new ArrayList&lt;FetchedMail&gt;(order.size());</span>
+<span class="nc bnc" id="L146" title="All 2 branches missed.">        for (String uid : order) {</span>
+<span class="nc" id="L147">            ok(call(&quot;RETR &quot; + numbers.get(uid)), &quot;RETR&quot;);</span>
+<span class="nc" id="L148">            byte[] raw = readMultiline();</span>
+<span class="nc bnc" id="L149" title="All 2 branches missed.">            if (raw == null) {</span>
+<span class="nc" id="L150">                out.add(new FetchedMail(uid, null, TOO_LARGE));</span>
+            } else {
+<span class="nc" id="L152">                out.add(new FetchedMail(uid, MimeParser.parse(raw)));</span>
+            }
+<span class="nc" id="L154">        }</span>
+<span class="nc" id="L155">        return out;</span>
+    }
+
+    private static int parseNumber(String s) throws MailException {
+<span class="nc" id="L159">        int n = 0;</span>
+<span class="nc bnc" id="L160" title="All 4 branches missed.">        if (s.length() == 0 || s.length() &gt; 9) {</span>
+<span class="nc" id="L161">            throw new MailException(&quot;Malformed message number: &quot; + quote(s));</span>
+        }
+<span class="nc bnc" id="L163" title="All 2 branches missed.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="nc" id="L164">            char c = s.charAt(i);</span>
+<span class="nc bnc" id="L165" title="All 4 branches missed.">            if (c &lt; '0' || c &gt; '9') {</span>
+<span class="nc" id="L166">                throw new MailException(&quot;Malformed message number: &quot; + quote(s));</span>
+            }
+<span class="nc" id="L168">            n = n * 10 + (c - '0');</span>
+        }
+<span class="nc" id="L170">        return n;</span>
+    }
+
+    /// The body of a multi-line reply, up to the lone dot, dot-unstuffed and
+    /// with CR LF line ends; null when it is larger than `maxMessageSize`. An
+    /// oversized body is still read through to its dot, without keeping it, so
+    /// the session stays in step for the next command.
+    private byte[] readMultiline() throws IOException {
+<span class="nc" id="L178">        ByteSink msg = new ByteSink(4096);</span>
+<span class="nc" id="L179">        boolean tooLarge = false;</span>
+        while (true) {
+<span class="nc" id="L181">            readRawLine(line);</span>
+<span class="nc" id="L182">            byte[] b = line.bytes();</span>
+<span class="nc" id="L183">            int n = line.length();</span>
+<span class="nc bnc" id="L184" title="All 4 branches missed.">            if (n == 1 &amp;&amp; b[0] == '.') {</span>
+<span class="nc" id="L185">                break;</span>
+            }
+<span class="nc bnc" id="L187" title="All 4 branches missed.">            int from = n &gt; 0 &amp;&amp; b[0] == '.' ? 1 : 0;</span>
+<span class="nc bnc" id="L188" title="All 4 branches missed.">            if (tooLarge || msg.length() + n &gt; maxMessageSize) {</span>
+<span class="nc" id="L189">                tooLarge = true;</span>
+<span class="nc" id="L190">                msg.reset();</span>
+<span class="nc" id="L191">                continue;</span>
+            }
+<span class="nc" id="L193">            msg.put(b, from, n - from);</span>
+<span class="nc" id="L194">            msg.put('\r');</span>
+<span class="nc" id="L195">            msg.put('\n');</span>
+<span class="nc" id="L196">        }</span>
+<span class="nc bnc" id="L197" title="All 2 branches missed.">        if (tooLarge) {</span>
+<span class="nc" id="L198">            return null;</span>
+        }
+<span class="nc" id="L200">        byte[] result = new byte[msg.length()];</span>
+<span class="nc" id="L201">        System.arraycopy(msg.bytes(), 0, result, 0, result.length);</span>
+<span class="nc" id="L202">        return result;</span>
+    }
+
+    /// Does nothing: POP3 keeps no read mark.
+    @Override
+    public void markSeen(String uid) {
+        // POP3 has no seen flag; see the class documentation.
+<span class="nc" id="L209">    }</span>
+
+    @Override
+    public void delete(String uid) throws IOException {
+<span class="nc" id="L213">        Integer n = numbers.get(uid);</span>
+<span class="nc bnc" id="L214" title="All 2 branches missed.">        if (n == null) {</span>
+<span class="nc" id="L215">            throw new MailException(&quot;No message with uid &quot; + uid + &quot; was fetched in this &quot;</span>
+                    + &quot;session&quot;);
+        }
+<span class="nc" id="L218">        ok(call(&quot;DELE &quot; + n), &quot;DELE&quot;);</span>
+<span class="nc" id="L219">    }</span>
+
+    @Override
+    public void close() throws IOException {
+<span class="nc bnc" id="L223" title="All 2 branches missed.">        if (closed) {</span>
+<span class="nc" id="L224">            return;</span>
+        }
+        try {
+<span class="nc" id="L227">            ok(call(&quot;QUIT&quot;), &quot;QUIT&quot;);</span>
+        } finally {
+<span class="nc" id="L229">            closeSocket();</span>
+        }
+<span class="nc" id="L231">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

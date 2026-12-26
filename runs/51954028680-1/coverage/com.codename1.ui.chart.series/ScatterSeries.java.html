@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ScatterSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">ScatterSeries.java</span></div><h1>ScatterSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+import java.util.Arrays;
+
+/// Unconnected points. Giving the points sizes turns it into a bubble chart: the bubble's
+/// *area*, not its radius, is proportional to the size value, so big values do not look
+/// quadratically bigger than they are.
+///
+/// ![A scatter chart](https://www.codenameone.com/developer-guide/img/generated/chart-scatter.png)
+/// ![A bubble chart](https://www.codenameone.com/developer-guide/img/generated/chart-bubble.png)
+public class ScatterSeries extends XYSeries {
+    // the bubble size is aux channel 0, so slide(), removeRow(), setMaxPoints() and the
+    // transitions keep it aligned with its point; NaN is &quot;no size&quot;, drawn as a plain dot
+    private boolean bubbles;
+<span class="fc" id="L40">    private float pointMm = 1.6f;</span>
+<span class="fc" id="L41">    private float maxBubbleMm = 9f;</span>
+<span class="fc" id="L42">    private int fillAlpha = 200;</span>
+
+    /// Creates an empty scatter series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the legend name
+    public ScatterSeries(String name) {
+<span class="fc" id="L50">        super(name, 1);</span>
+<span class="fc" id="L51">    }</span>
+
+    /// Sets a size per point of the points the series holds now, making this a bubble series;
+    /// null for plain points. A point past the end of `sizes`, or with a NaN size, is drawn as a
+    /// plain dot. Sizes move with their points as points are added, removed or slide out of a
+    /// `setMaxPoints` window; use `setData(double[], double[], double[])` or
+    /// `add(double, double, double)` to give new points theirs.
+    public ScatterSeries setSizes(double... sizes) {
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="pc bpc" id="L60" title="1 of 4 branches missed.">            aux[0][i] = sizes != null &amp;&amp; i &lt; sizes.length ? sizes[i] : Double.NaN;</span>
+<span class="fc" id="L61">            markExplicit(i);</span>
+        }
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">        setBubbles(sizes != null);</span>
+<span class="fc" id="L64">        repaintChart();</span>
+<span class="fc" id="L65">        return this;</span>
+    }
+
+    /// Replaces all points with bubbles of the given sizes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: x values, or null for 0, 1, 2...
+    ///
+    /// - `y`: the values
+    ///
+    /// - `sizes`: one size per point, NaN for a plain dot; null for plain points, as
+    ///   `setSizes(null)` does
+    public ScatterSeries setData(double[] x, double[] y, double[] sizes) {
+<span class="fc" id="L79">        double[] channel = sizes;</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        if (channel == null) {</span>
+<span class="fc" id="L81">            channel = new double[y.length];</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">            for (int i = 0; i &lt; channel.length; i++) {</span>
+<span class="fc" id="L83">                channel[i] = Double.NaN;</span>
+            }
+        }
+<span class="fc" id="L86">        setRows(x, y, new double[][]{channel});</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">        setBubbles(sizes != null);</span>
+<span class="fc" id="L88">        return this;</span>
+    }
+
+    /// Appends a bubble, sliding the window when a maximum is set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the x value
+    ///
+    /// - `y`: the value
+    ///
+    /// - `size`: the bubble size, NaN for a plain dot
+    public ScatterSeries add(double x, double y, double size) {
+<span class="fc" id="L101">        addRow(x, y, new double[]{size});</span>
+<span class="fc" id="L102">        setBubbles(true);</span>
+<span class="fc" id="L103">        return this;</span>
+    }
+
+    /// The size of point `i`, NaN when it has none.
+    public double getSize(int i) {
+<span class="fc" id="L108">        return aux[0][i];</span>
+    }
+
+    private void setBubbles(boolean b) {
+<span class="fc" id="L112">        bubbles = b;</span>
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        fillAlpha = b ? 150 : 200;</span>
+<span class="fc" id="L114">    }</span>
+
+    @Override
+    protected boolean isAuxRelative(int channel) {
+<span class="fc" id="L118">        return false;</span>
+    }
+
+    @Override
+    protected double auxDefault(int channel, double y) {
+<span class="fc" id="L123">        return Double.NaN;</span>
+    }
+
+    /// Diameter of plain points in millimetres.
+    public ScatterSeries setPointSize(float mm) {
+<span class="nc" id="L128">        pointMm = mm;</span>
+<span class="nc" id="L129">        repaintChart();</span>
+<span class="nc" id="L130">        return this;</span>
+    }
+
+    /// Diameter of the largest bubble in millimetres.
+    public ScatterSeries setMaxBubbleSize(float mm) {
+<span class="nc" id="L135">        maxBubbleMm = mm;</span>
+<span class="nc" id="L136">        repaintChart();</span>
+<span class="nc" id="L137">        return this;</span>
+    }
+
+    private int diameterOf(ChartContext ctx, double s, double maxSize) {
+<span class="pc bpc" id="L141" title="1 of 6 branches missed.">        if (!bubbles || !(maxSize &gt; 0) || isGap(s)) { //NOPMD LogicInversion - also true for a NaN max</span>
+<span class="fc" id="L142">            return Math.max(3, ctx.mm(pointMm));</span>
+        }
+        // clamped: a size mid-transition can exceed the settled maximum
+<span class="fc" id="L145">        double f = Math.min(1, Math.sqrt(Math.max(0, s) / maxSize));</span>
+<span class="fc" id="L146">        return Math.max(3, (int) (ctx.mm(maxBubbleMm) * f));</span>
+    }
+
+    private double maxSize() {
+<span class="fc" id="L150">        double m = 0;</span>
+<span class="fc bfc" id="L151" title="All 2 branches covered.">        if (bubbles) {</span>
+<span class="fc" id="L152">            double[] sz = aux[0];</span>
+<span class="fc bfc" id="L153" title="All 2 branches covered.">            for (int i = 0; i &lt; count; i++) {</span>
+                // a NaN or infinite size is a plain dot; Math.max would carry a NaN into every
+                // bubble, and an infinite maximum would shrink every other bubble to a dot
+<span class="fc bfc" id="L156" title="All 4 branches covered.">                if (!isGap(sz[i]) &amp;&amp; sz[i] &gt; m) {</span>
+<span class="fc" id="L157">                    m = sz[i];</span>
+                }
+            }
+        }
+<span class="fc" id="L161">        return m;</span>
+    }
+
+    // one bit per plot pixel, reused across frames, for the dense-scatter dedupe in paint
+    private int[] drawnCells;
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L169">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L170">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L171">        g.setAlpha((int) (alpha * getVisibilityFraction() * fillAlpha / 255));</span>
+<span class="fc" id="L172">        g.setColor(getColor());</span>
+<span class="fc" id="L173">        double ms = maxSize();</span>
+<span class="fc" id="L174">        double xmin = ctx.getXAxis().getVisibleMin();</span>
+<span class="fc" id="L175">        double xmax = ctx.getXAxis().getVisibleMax();</span>
+        // a dense plain scatter draws many markers onto the same pixel; past twice the plot
+        // width, a marker whose center pixel already holds one of the same size is skipped.
+        // Bubbles differ in size per point, so they are always drawn.
+<span class="fc" id="L179">        int pw = ctx.getPlotWidth();</span>
+<span class="fc" id="L180">        int ph = ctx.getPlotHeight();</span>
+<span class="pc bpc" id="L181" title="2 of 8 branches missed.">        boolean dedupe = !bubbles &amp;&amp; count &gt; 2 * pw &amp;&amp; pw &gt; 0 &amp;&amp; ph &gt; 0;</span>
+<span class="fc bfc" id="L182" title="All 2 branches covered.">        if (dedupe) {</span>
+<span class="fc" id="L183">            int words = (pw * ph + 31) / 32;</span>
+<span class="pc bpc" id="L184" title="1 of 4 branches missed.">            if (drawnCells == null || drawnCells.length &lt; words) {</span>
+<span class="fc" id="L185">                drawnCells = new int[words];</span>
+            } else {
+<span class="fc" id="L187">                Arrays.fill(drawnCells, 0, words, 0);</span>
+            }
+        }
+<span class="fc" id="L190">        int px0 = ctx.getPlotX();</span>
+<span class="fc" id="L191">        int py0 = ctx.getPlotY();</span>
+<span class="fc bfc" id="L192" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="pc bpc" id="L193" title="2 of 6 branches missed.">            if (isGap(xs[i]) || xs[i] &lt; xmin || xs[i] &gt; xmax) {</span>
+<span class="fc" id="L194">                continue;</span>
+            }
+<span class="fc" id="L196">            double v = animatedY(ctx, i);</span>
+<span class="pc bpc" id="L197" title="1 of 2 branches missed.">            if (isGap(v)) {</span>
+<span class="nc" id="L198">                continue;</span>
+            }
+            // the size channel animates per point like the value: a bubble grows from nothing only
+            // on the series' entry, and a change elsewhere leaves every other bubble's size alone
+<span class="fc bfc" id="L202" title="All 2 branches covered.">            int d = diameterOf(ctx, bubbles ? animatedAux(ctx, 0, i) : aux[0][i], ms);</span>
+<span class="fc" id="L203">            int sx = (int) ctx.screenX(this, xs[i], v);</span>
+<span class="fc" id="L204">            int sy = (int) ctx.screenY(this, xs[i], v);</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">            if (dedupe) {</span>
+<span class="fc" id="L206">                int cx = sx - px0;</span>
+<span class="fc" id="L207">                int cy = sy - py0;</span>
+                // a point on the plot's far edge lands one past it; it shares the edge cell
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">                if (cx == pw) {</span>
+<span class="nc" id="L210">                    cx--;</span>
+                }
+<span class="fc bfc" id="L212" title="All 2 branches covered.">                if (cy == ph) {</span>
+<span class="fc" id="L213">                    cy--;</span>
+                }
+<span class="pc bpc" id="L215" title="4 of 8 branches missed.">                if (cx &gt;= 0 &amp;&amp; cx &lt; pw &amp;&amp; cy &gt;= 0 &amp;&amp; cy &lt; ph) {</span>
+<span class="fc" id="L216">                    int cell = cy * pw + cx;</span>
+<span class="fc" id="L217">                    int bit = 1 &lt;&lt; (cell &amp; 31);</span>
+<span class="fc bfc" id="L218" title="All 2 branches covered.">                    if ((drawnCells[cell &gt;&gt; 5] &amp; bit) != 0) {</span>
+<span class="fc" id="L219">                        continue;</span>
+                    }
+<span class="fc" id="L221">                    drawnCells[cell &gt;&gt; 5] |= bit;</span>
+                }
+            }
+<span class="fc" id="L224">            g.fillArc(sx - d / 2, sy - d / 2, d, d, 0, 360);</span>
+        }
+<span class="fc" id="L226">        g.setAlpha(alpha);</span>
+<span class="fc" id="L227">    }</span>
+
+    @Override
+    public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
+<span class="fc" id="L231">        double ms = maxSize();</span>
+<span class="fc" id="L232">        int best = -1;</span>
+<span class="fc" id="L233">        double bestD = Double.MAX_VALUE;</span>
+        // hit what paint drew: the animated position and size, and only points in the visible x range
+<span class="fc" id="L235">        double xmin = ctx.getXAxis().getVisibleMin();</span>
+<span class="fc" id="L236">        double xmax = ctx.getXAxis().getVisibleMax();</span>
+<span class="fc bfc" id="L237" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="pc bpc" id="L238" title="2 of 6 branches missed.">            if (isGap(xs[i]) || xs[i] &lt; xmin || xs[i] &gt; xmax) {</span>
+<span class="fc" id="L239">                continue;</span>
+            }
+<span class="fc" id="L241">            double v = animatedY(ctx, i);</span>
+<span class="pc bpc" id="L242" title="1 of 2 branches missed.">            if (isGap(v)) {</span>
+<span class="nc" id="L243">                continue;</span>
+            }
+<span class="pc bpc" id="L245" title="1 of 2 branches missed.">            int r = Math.max(radius, diameterOf(ctx, bubbles ? animatedAux(ctx, 0, i) : aux[0][i], ms) / 2);</span>
+<span class="fc" id="L246">            double dx = ctx.screenX(this, xs[i], v) - ctx.getOriginX() - x;</span>
+<span class="fc" id="L247">            double dy = ctx.screenY(this, xs[i], v) - ctx.getOriginY() - y;</span>
+<span class="fc" id="L248">            double d = dx * dx + dy * dy;</span>
+<span class="pc bpc" id="L249" title="1 of 4 branches missed.">            if (d &lt;= (double) r * r &amp;&amp; d &lt; bestD) {</span>
+<span class="fc" id="L250">                bestD = d;</span>
+<span class="fc" id="L251">                best = i;</span>
+            }
+        }
+<span class="fc bfc" id="L254" title="All 2 branches covered.">        return best &lt; 0 ? null : getPoint(ctx, best);</span>
+    }
+
+    @Override
+    public int getPointCount() {
+        // points are not index aligned with other series; the shared tooltip gives them rows
+        // only on a chart of nothing but scatter
+<span class="nc" id="L261">        return -1;</span>
+    }
+
+    @Override
+    public int getSelectablePointCount() {
+        // not aligned for the shared tooltip, but every point can still be selected
+<span class="fc" id="L267">        return size();</span>
+    }
+
+    // A point at the edge of the data would sit on the plot's border with half of it clipped
+    // away, and a bubble there could lose most of itself. The bounds are pixels-free, so the
+    // margin is a share of the range: wide enough for a dot, and for the largest bubble on a
+    // plot of phone width.
+    private double[] padded(double[] b) {
+<span class="pc bpc" id="L275" title="1 of 2 branches missed.">        if (b == null) {</span>
+<span class="nc" id="L276">            return null;</span>
+        }
+<span class="fc" id="L278">        double span = b[1] - b[0];</span>
+<span class="pc bpc" id="L279" title="1 of 4 branches missed.">        if (!(span &gt; 0) || Double.isInfinite(span)) { //NOPMD LogicInversion - also true for a NaN span</span>
+<span class="fc" id="L280">            return b;</span>
+        }
+<span class="fc bfc" id="L282" title="All 2 branches covered.">        double m = span * (bubbles ? 0.08 : 0.04);</span>
+<span class="fc" id="L283">        return new double[]{b[0] - m, b[1] + m};</span>
+    }
+
+    @Override
+    public double[] getXBounds() {
+<span class="fc" id="L288">        return padded(super.getXBounds());</span>
+    }
+
+    @Override
+    public double[] getYBounds() {
+<span class="fc" id="L293">        return padded(super.getYBounds());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

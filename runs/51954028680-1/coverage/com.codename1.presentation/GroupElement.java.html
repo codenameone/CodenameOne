@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GroupElement.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">GroupElement.java</span></div><h1>GroupElement.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// Elements moved, resized and rotated as one. The children's boxes are in slide points as
+/// though the group were not rotated; moving or resizing the group maps them with it.
+public final class GroupElement extends SlideElement {
+    /// The children in painting order, never null.
+    public final List&lt;SlideElement&gt; children;
+
+    /// A group whose box is the union of its children's boxes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `children`: the elements, at least one
+    ///
+    /// #### Returns
+    ///
+    /// the group
+    public static GroupElement of(String id, List&lt;SlideElement&gt; children) {
+<span class="pc bpc" id="L47" title="2 of 4 branches missed.">        if (children == null || children.isEmpty()) {</span>
+<span class="nc" id="L48">            throw new IllegalArgumentException(&quot;A group needs children&quot;);</span>
+        }
+<span class="fc" id="L50">        float l = Float.MAX_VALUE;</span>
+<span class="fc" id="L51">        float t = Float.MAX_VALUE;</span>
+<span class="fc" id="L52">        float r = -Float.MAX_VALUE;</span>
+<span class="fc" id="L53">        float b = -Float.MAX_VALUE;</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        for (SlideElement e : children) {</span>
+<span class="fc" id="L55">            l = Math.min(l, e.x);</span>
+<span class="fc" id="L56">            t = Math.min(t, e.y);</span>
+<span class="fc" id="L57">            r = Math.max(r, e.x + e.width);</span>
+<span class="fc" id="L58">            b = Math.max(b, e.y + e.height);</span>
+<span class="fc" id="L59">        }</span>
+<span class="fc" id="L60">        return new GroupElement(id, null, children, l, t, r - l, b - t, 0, false, false);</span>
+    }
+
+    /// A group.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `name`: a name, or null
+    ///
+    /// - `children`: the elements
+    ///
+    /// - `x`: left edge in points
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// - `rotation`: degrees clockwise
+    ///
+    /// - `flipH`: mirrored horizontally
+    ///
+    /// - `flipV`: mirrored vertically
+    public GroupElement(String id, String name, List&lt;SlideElement&gt; children, float x, float y,
+            float width, float height, float rotation, boolean flipH, boolean flipV) {
+<span class="fc" id="L88">        super(id, name, x, y, width, height, rotation, flipH, flipV);</span>
+<span class="fc" id="L89">        List&lt;SlideElement&gt; c = new ArrayList&lt;SlideElement&gt;();</span>
+<span class="pc bpc" id="L90" title="1 of 2 branches missed.">        if (children != null) {</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">            for (SlideElement e : children) {</span>
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">                if (e != null) {</span>
+<span class="fc" id="L93">                    c.add(e);</span>
+                }
+<span class="fc" id="L95">            }</span>
+        }
+<span class="fc" id="L97">        this.children = Collections.unmodifiableList(c);</span>
+<span class="fc" id="L98">    }</span>
+
+    @Override
+    public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
+            boolean fh, boolean fv) {
+<span class="nc bnc" id="L103" title="All 2 branches missed.">        float sx = width &lt;= 0 ? 1 : nw / width;</span>
+<span class="nc bnc" id="L104" title="All 2 branches missed.">        float sy = height &lt;= 0 ? 1 : nh / height;</span>
+<span class="nc" id="L105">        List&lt;SlideElement&gt; moved = new ArrayList&lt;SlideElement&gt;();</span>
+<span class="nc bnc" id="L106" title="All 2 branches missed.">        for (SlideElement e : children) {</span>
+<span class="nc" id="L107">            moved.add(e.withBounds(nx + (e.x - x) * sx, ny + (e.y - y) * sy, e.width * sx,</span>
+                    e.height * sy));
+<span class="nc" id="L109">        }</span>
+<span class="nc" id="L110">        return new GroupElement(id, name, moved, nx, ny, nw, nh, rot, fh, fv);</span>
+    }
+
+    @Override
+    public SlideElement withId(String value) {
+<span class="nc" id="L115">        return new GroupElement(value, name, children, x, y, width, height, rotation, flipH,</span>
+                flipV);
+    }
+
+    /// This group with other children, keeping its box.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the children
+    ///
+    /// #### Returns
+    ///
+    /// the group
+    public GroupElement withChildren(List&lt;SlideElement&gt; value) {
+<span class="fc" id="L129">        return new GroupElement(id, name, value, x, y, width, height, rotation, flipH, flipV);</span>
+    }
+
+    @Override
+    public String plainText() {
+<span class="fc" id="L134">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        for (SlideElement e : children) {</span>
+<span class="fc" id="L136">            String t = e.plainText();</span>
+<span class="fc bfc" id="L137" title="All 2 branches covered.">            if (t.length() &gt; 0) {</span>
+<span class="fc bfc" id="L138" title="All 2 branches covered.">                if (sb.length() &gt; 0) {</span>
+<span class="fc" id="L139">                    sb.append('\n');</span>
+                }
+<span class="fc" id="L141">                sb.append(t);</span>
+            }
+<span class="fc" id="L143">        }</span>
+<span class="fc" id="L144">        return sb.toString();</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L149" title="1 of 4 branches missed.">        return o instanceof GroupElement &amp;&amp; sameFrame((GroupElement) o)</span>
+<span class="fc bfc" id="L150" title="All 2 branches covered.">                &amp;&amp; children.equals(((GroupElement) o).children);</span>
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc" id="L155">        return frameHash() * 31 + children.hashCode();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

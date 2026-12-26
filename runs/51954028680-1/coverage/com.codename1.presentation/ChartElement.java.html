@@ -1,0 +1,530 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ChartElement.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">ChartElement.java</span></div><h1>ChartElement.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.ui.chart.Chart;
+import com.codename1.ui.chart.axis.Axis;
+import com.codename1.ui.chart.axis.CategoryAxis;
+import com.codename1.ui.chart.axis.NumberAxis;
+import com.codename1.ui.chart.series.BarSeries;
+import com.codename1.ui.chart.series.LineSeries;
+import com.codename1.ui.chart.series.PieSeries;
+import com.codename1.ui.chart.series.RadarSeries;
+import com.codename1.ui.chart.series.ScatterSeries;
+
+/// A chart on a slide: its data -- categories, named series of values, colors -- and its
+/// kind. It is drawn by `com.codename1.ui.chart.Chart`, so a slide's chart looks like and
+/// animates like any other chart in the application, and `toChart` gives the live,
+/// interactive component for a slide show that wants one.
+///
+/// PPTX charts (`c:chartSpace`) and ODF charts are read into this model; a kind or option the
+/// model lacks falls back to the nearest kind.
+public final class ChartElement extends SlideElement {
+    /// Vertical bars (OOXML's column chart).
+    public static final String COLUMN = &quot;column&quot;;
+
+    /// Horizontal bars.
+    public static final String BAR = &quot;bar&quot;;
+
+    /// Lines.
+    public static final String LINE = &quot;line&quot;;
+
+    /// Filled areas under lines.
+    public static final String AREA = &quot;area&quot;;
+
+    /// A pie of the first series.
+    public static final String PIE = &quot;pie&quot;;
+
+    /// A pie with a hole.
+    public static final String DOUGHNUT = &quot;doughnut&quot;;
+
+    /// Points: the categories, read as numbers, are x and every series is y; see
+    /// [#xValues()].
+    public static final String SCATTER = &quot;scatter&quot;;
+
+    /// A radar (spider) chart.
+    public static final String RADAR = &quot;radar&quot;;
+
+    /// The kind, one of the constants.
+    public final String kind;
+
+    /// The title, or null.
+    public final String title;
+
+    /// True when bars or areas of different series stack.
+    public final boolean stacked;
+
+    /// True when a legend is shown.
+    public final boolean legend;
+
+    private final String[] categories;
+    private final String[] seriesNames;
+    private final double[][] values;
+    private final int[] colors;
+
+    /// A chart.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `kind`: one of the kind constants
+    ///
+    /// - `x`: left edge in points
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// - `categories`: the category labels
+    ///
+    /// - `seriesNames`: one name per series
+    ///
+    /// - `values`: one row of values per series, one value per category
+    public ChartElement(String id, String kind, float x, float y, float width, float height,
+            String[] categories, String[] seriesNames, double[][] values) {
+<span class="fc" id="L108">        this(id, null, kind, x, y, width, height, 0, null, false, true, categories,</span>
+                seriesNames, values, null);
+<span class="fc" id="L110">    }</span>
+
+    /// A chart with every property.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `name`: a name, or null
+    ///
+    /// - `kind`: one of the kind constants
+    ///
+    /// - `x`: left edge
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `width`: width
+    ///
+    /// - `height`: height
+    ///
+    /// - `rotation`: degrees clockwise
+    ///
+    /// - `title`: the title, or null
+    ///
+    /// - `stacked`: whether series stack
+    ///
+    /// - `legend`: whether a legend shows
+    ///
+    /// - `categories`: the category labels
+    ///
+    /// - `seriesNames`: the series names
+    ///
+    /// - `values`: one row per series
+    ///
+    /// - `colors`: one 0xRRGGBB per series, or null for the chart theme's
+    public ChartElement(String id, String name, String kind, float x, float y, float width,
+            float height, float rotation, String title, boolean stacked, boolean legend,
+            String[] categories, String[] seriesNames, double[][] values, int[] colors) {
+<span class="fc" id="L148">        super(id, name, x, y, width, height, rotation, false, false);</span>
+<span class="fc" id="L149">        this.kind = kind(kind);</span>
+<span class="fc" id="L150">        this.title = title;</span>
+<span class="fc" id="L151">        this.stacked = stacked;</span>
+<span class="fc" id="L152">        this.legend = legend;</span>
+<span class="pc bpc" id="L153" title="1 of 2 branches missed.">        this.categories = categories == null ? new String[0] : copy(categories);</span>
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">        int n = values == null ? 0 : values.length;</span>
+<span class="fc" id="L155">        this.values = new double[n][];</span>
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">            double[] row = values[i] == null ? new double[0] : values[i];</span>
+<span class="fc" id="L158">            this.values[i] = new double[row.length];</span>
+<span class="fc" id="L159">            System.arraycopy(row, 0, this.values[i], 0, row.length);</span>
+        }
+<span class="fc" id="L161">        this.seriesNames = new String[n];</span>
+<span class="fc bfc" id="L162" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L163" title="3 of 6 branches missed.">            this.seriesNames[i] = seriesNames != null &amp;&amp; i &lt; seriesNames.length</span>
+                    &amp;&amp; seriesNames[i] != null ? seriesNames[i] : &quot;Series &quot; + (i + 1);
+        }
+<span class="fc bfc" id="L166" title="All 2 branches covered.">        if (colors == null) {</span>
+<span class="fc" id="L167">            this.colors = null;</span>
+        } else {
+<span class="fc" id="L169">            this.colors = new int[colors.length];</span>
+<span class="fc" id="L170">            System.arraycopy(colors, 0, this.colors, 0, colors.length);</span>
+        }
+<span class="fc" id="L172">    }</span>
+
+    private static String[] copy(String[] a) {
+<span class="fc" id="L175">        String[] c = new String[a.length];</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">        for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="pc bpc" id="L177" title="1 of 2 branches missed.">            c[i] = a[i] == null ? &quot;&quot; : a[i];</span>
+        }
+<span class="fc" id="L179">        return c;</span>
+    }
+
+    private static String kind(String k) {
+<span class="fc" id="L183">        String[] all = {COLUMN, BAR, LINE, AREA, PIE, DOUGHNUT, SCATTER, RADAR};</span>
+<span class="pc bpc" id="L184" title="1 of 2 branches missed.">        for (String s : all) {</span>
+<span class="fc bfc" id="L185" title="All 2 branches covered.">            if (s.equals(k)) {</span>
+<span class="fc" id="L186">                return s;</span>
+            }
+        }
+<span class="nc" id="L189">        return COLUMN;</span>
+    }
+
+    /// The x values of a scatter chart: its categories read as numbers, as PPTX's xVal and
+    /// ODF's x range hold them, or 1, 2, 3... where a category is not a number.
+    ///
+    /// #### Returns
+    ///
+    /// one x value per category
+    public double[] xValues() {
+<span class="fc" id="L199">        int n = maxLength();</span>
+<span class="fc" id="L200">        double[] xs = new double[n];</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">        for (int j = 0; j &lt; n; j++) {</span>
+<span class="pc bpc" id="L202" title="1 of 2 branches missed.">            String s = j &lt; categories.length ? categories[j] : null;</span>
+<span class="fc" id="L203">            double v = j + 1;</span>
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">            if (s != null) {</span>
+                try {
+<span class="fc" id="L206">                    v = Double.parseDouble(s.trim());</span>
+<span class="fc" id="L207">                } catch (NumberFormatException e) {</span>
+<span class="fc" id="L208">                    v = j + 1;</span>
+<span class="fc" id="L209">                }</span>
+            }
+<span class="pc bpc" id="L211" title="2 of 4 branches missed.">            xs[j] = Double.isNaN(v) || Double.isInfinite(v) ? j + 1 : v;</span>
+        }
+<span class="fc" id="L213">        return xs;</span>
+    }
+
+    /// The number of categories.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int categoryCount() {
+<span class="fc" id="L222">        return categories.length;</span>
+    }
+
+    /// A category label.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the index
+    ///
+    /// #### Returns
+    ///
+    /// the label
+    public String category(int i) {
+<span class="fc" id="L235">        return categories[i];</span>
+    }
+
+    /// The number of series.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int seriesCount() {
+<span class="fc" id="L244">        return values.length;</span>
+    }
+
+    /// A series name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the series
+    ///
+    /// #### Returns
+    ///
+    /// the name
+    public String seriesName(int i) {
+<span class="fc" id="L257">        return seriesNames[i];</span>
+    }
+
+    /// A copy of one series' values.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the series
+    ///
+    /// #### Returns
+    ///
+    /// the values
+    public double[] values(int i) {
+<span class="fc" id="L270">        double[] c = new double[values[i].length];</span>
+<span class="fc" id="L271">        System.arraycopy(values[i], 0, c, 0, c.length);</span>
+<span class="fc" id="L272">        return c;</span>
+    }
+
+    /// The color of a series, or -1 when the chart theme picks it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the series
+    ///
+    /// #### Returns
+    ///
+    /// 0xRRGGBB or -1
+    public int seriesColor(int i) {
+<span class="pc bpc" id="L285" title="1 of 6 branches missed.">        return colors != null &amp;&amp; i &lt; colors.length &amp;&amp; colors[i] &gt;= 0 ? colors[i] &amp; 0xffffff : -1;</span>
+    }
+
+    /// This chart with other data.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cats`: categories
+    ///
+    /// - `names`: series names
+    ///
+    /// - `data`: one row per series
+    ///
+    /// #### Returns
+    ///
+    /// the chart
+    public ChartElement withData(String[] cats, String[] names, double[][] data) {
+<span class="nc" id="L302">        return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,</span>
+                legend, cats, names, data, colors);
+    }
+
+    /// This chart as another kind.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: one of the kind constants
+    ///
+    /// #### Returns
+    ///
+    /// the chart
+    public ChartElement withKind(String value) {
+<span class="nc" id="L316">        return new ChartElement(id, name, value, x, y, width, height, rotation, title, stacked,</span>
+                legend, categories, seriesNames, values, colors);
+    }
+
+    /// This chart with a title.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the title, or null
+    ///
+    /// #### Returns
+    ///
+    /// the chart
+    public ChartElement withTitle(String value) {
+<span class="fc" id="L330">        return new ChartElement(id, name, kind, x, y, width, height, rotation, value, stacked,</span>
+                legend, categories, seriesNames, values, colors);
+    }
+
+    /// This chart stacked or side by side.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to stack
+    ///
+    /// #### Returns
+    ///
+    /// the chart
+    public ChartElement withStacked(boolean value) {
+<span class="fc" id="L344">        return new ChartElement(id, name, kind, x, y, width, height, rotation, title, value,</span>
+                legend, categories, seriesNames, values, colors);
+    }
+
+    /// This chart with series colors.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: 0xRRGGBB per series, or null
+    ///
+    /// #### Returns
+    ///
+    /// the chart
+    public ChartElement withColors(int[] value) {
+<span class="nc" id="L358">        return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,</span>
+                legend, categories, seriesNames, values, value);
+    }
+
+    /// A live `Chart` component showing this data. Each call makes a new one; a slide show
+    /// places it over the slide so the audience gets tooltips and the entrance animation.
+    ///
+    /// #### Returns
+    ///
+    /// the chart
+    public Chart toChart() {
+<span class="fc" id="L369">        Chart c = new Chart();</span>
+<span class="pc bpc" id="L370" title="1 of 4 branches missed.">        if (title != null &amp;&amp; title.length() &gt; 0) {</span>
+<span class="fc" id="L371">            c.setTitle(title);</span>
+        }
+<span class="fc bfc" id="L373" title="All 2 branches covered.">        c.setLegendPosition(legend ? Chart.LEGEND_BOTTOM : Chart.LEGEND_NONE);</span>
+<span class="pc bpc" id="L374" title="2 of 4 branches missed.">        if (PIE.equals(kind) || DOUGHNUT.equals(kind)) {</span>
+<span class="nc bnc" id="L375" title="All 2 branches missed.">            if (values.length &gt; 0) {</span>
+<span class="nc" id="L376">                PieSeries p = new PieSeries(seriesNames[0]);</span>
+<span class="nc" id="L377">                p.setData(labels(values[0].length), values[0]);</span>
+<span class="nc bnc" id="L378" title="All 2 branches missed.">                if (DOUGHNUT.equals(kind)) {</span>
+<span class="nc" id="L379">                    p.setInnerRadius(0.5f);</span>
+                }
+<span class="nc bnc" id="L381" title="All 4 branches missed.">                if (colors != null &amp;&amp; colors.length &gt; 0) {</span>
+<span class="nc" id="L382">                    p.setColors(colors);</span>
+                }
+<span class="nc" id="L384">                c.addSeries(p);</span>
+            }
+<span class="nc" id="L386">            return c;</span>
+        }
+<span class="pc bpc" id="L388" title="1 of 2 branches missed.">        if (RADAR.equals(kind)) {</span>
+<span class="nc bnc" id="L389" title="All 2 branches missed.">            for (int i = 0; i &lt; values.length; i++) {</span>
+<span class="nc" id="L390">                RadarSeries r = new RadarSeries(seriesNames[i], labels(values[i].length));</span>
+<span class="nc" id="L391">                r.setValues(values[i]);</span>
+<span class="nc" id="L392">                color(r, i);</span>
+<span class="nc" id="L393">                c.addSeries(r);</span>
+            }
+<span class="nc" id="L395">            return c;</span>
+        }
+<span class="fc bfc" id="L397" title="All 2 branches covered.">        if (SCATTER.equals(kind)) {</span>
+<span class="fc" id="L398">            c.setXAxis(new NumberAxis(Axis.BOTTOM));</span>
+<span class="fc" id="L399">            c.setYAxis(new NumberAxis(Axis.LEFT));</span>
+<span class="fc" id="L400">            double[] xs = xValues();</span>
+<span class="fc bfc" id="L401" title="All 2 branches covered.">            for (int i = 0; i &lt; values.length; i++) {</span>
+<span class="fc" id="L402">                int n = Math.min(xs.length, values[i].length);</span>
+<span class="fc" id="L403">                double[] px = new double[n];</span>
+<span class="fc" id="L404">                double[] py = new double[n];</span>
+<span class="fc" id="L405">                System.arraycopy(xs, 0, px, 0, n);</span>
+<span class="fc" id="L406">                System.arraycopy(values[i], 0, py, 0, n);</span>
+<span class="fc" id="L407">                ScatterSeries s = new ScatterSeries(seriesNames[i]);</span>
+<span class="fc" id="L408">                s.setData(px, py, null);</span>
+<span class="fc" id="L409">                color(s, i);</span>
+<span class="fc" id="L410">                c.addSeries(s);</span>
+            }
+<span class="fc" id="L412">            return c;</span>
+        }
+<span class="fc" id="L414">        c.setXAxis(new CategoryAxis(Axis.BOTTOM, labels(maxLength())));</span>
+<span class="fc" id="L415">        c.setYAxis(new NumberAxis(Axis.LEFT));</span>
+<span class="pc bpc" id="L416" title="1 of 2 branches missed.">        if (BAR.equals(kind)) {</span>
+<span class="nc" id="L417">            c.setRotated(true);</span>
+        }
+<span class="fc bfc" id="L419" title="All 2 branches covered.">        for (int i = 0; i &lt; values.length; i++) {</span>
+<span class="pc bpc" id="L420" title="2 of 4 branches missed.">            if (LINE.equals(kind) || AREA.equals(kind)) {</span>
+<span class="nc" id="L421">                LineSeries l = new LineSeries(seriesNames[i]);</span>
+<span class="nc" id="L422">                l.setData(null, values[i]);</span>
+<span class="nc" id="L423">                l.setMarkers(LINE.equals(kind));</span>
+<span class="nc bnc" id="L424" title="All 2 branches missed.">                if (AREA.equals(kind)) {</span>
+<span class="nc" id="L425">                    l.setFilled(true);</span>
+<span class="nc bnc" id="L426" title="All 2 branches missed.">                    if (stacked) {</span>
+<span class="nc" id="L427">                        l.setStackGroup(&quot;stack&quot;);</span>
+                    }
+                }
+<span class="nc" id="L430">                color(l, i);</span>
+<span class="nc" id="L431">                c.addSeries(l);</span>
+<span class="nc" id="L432">            } else {</span>
+<span class="fc" id="L433">                BarSeries b = new BarSeries(seriesNames[i]);</span>
+<span class="fc" id="L434">                b.setData(null, values[i]);</span>
+<span class="pc bpc" id="L435" title="1 of 2 branches missed.">                if (stacked) {</span>
+<span class="nc" id="L436">                    b.setStackGroup(&quot;stack&quot;);</span>
+                }
+<span class="fc" id="L438">                color(b, i);</span>
+<span class="fc" id="L439">                c.addSeries(b);</span>
+            }
+        }
+<span class="fc" id="L442">        return c;</span>
+    }
+
+    private void color(com.codename1.ui.chart.Series s, int i) {
+<span class="fc" id="L446">        int col = seriesColor(i);</span>
+<span class="pc bpc" id="L447" title="1 of 2 branches missed.">        if (col &gt;= 0) {</span>
+<span class="nc" id="L448">            s.setColor(col);</span>
+        }
+<span class="fc" id="L450">    }</span>
+
+    private int maxLength() {
+<span class="fc" id="L453">        int n = categories.length;</span>
+<span class="fc bfc" id="L454" title="All 2 branches covered.">        for (double[] v : values) {</span>
+<span class="fc" id="L455">            n = Math.max(n, v.length);</span>
+        }
+<span class="fc" id="L457">        return n;</span>
+    }
+
+    /// The category labels, padded with numbers to `n`.
+    private String[] labels(int n) {
+<span class="fc" id="L462">        String[] l = new String[Math.max(n, categories.length)];</span>
+<span class="fc bfc" id="L463" title="All 2 branches covered.">        for (int i = 0; i &lt; l.length; i++) {</span>
+<span class="pc bpc" id="L464" title="1 of 2 branches missed.">            l[i] = i &lt; categories.length ? categories[i] : String.valueOf(i + 1);</span>
+        }
+<span class="fc" id="L466">        return l;</span>
+    }
+
+    @Override
+    public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
+            boolean fh, boolean fv) {
+<span class="nc" id="L472">        return new ChartElement(id, name, kind, nx, ny, nw, nh, rot, title, stacked, legend,</span>
+                categories, seriesNames, values, colors);
+    }
+
+    @Override
+    public SlideElement withId(String value) {
+<span class="nc" id="L478">        return new ChartElement(value, name, kind, x, y, width, height, rotation, title,</span>
+                stacked, legend, categories, seriesNames, values, colors);
+    }
+
+    @Override
+    public String plainText() {
+<span class="pc bpc" id="L484" title="1 of 2 branches missed.">        StringBuilder sb = new StringBuilder(title == null ? &quot;&quot; : title);</span>
+<span class="fc bfc" id="L485" title="All 2 branches covered.">        for (String name : seriesNames) {</span>
+<span class="pc bpc" id="L486" title="1 of 2 branches missed.">            if (sb.length() &gt; 0) {</span>
+<span class="fc" id="L487">                sb.append('\n');</span>
+            }
+<span class="fc" id="L489">            sb.append(name);</span>
+        }
+<span class="fc" id="L491">        return sb.toString();</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L496" title="1 of 2 branches missed.">        if (!(o instanceof ChartElement)) {</span>
+<span class="nc" id="L497">            return false;</span>
+        }
+<span class="fc" id="L499">        ChartElement c = (ChartElement) o;</span>
+<span class="pc bpc" id="L500" title="7 of 12 branches missed.">        if (!sameFrame(c) || !kind.equals(c.kind) || stacked != c.stacked || legend != c.legend</span>
+<span class="pc bpc" id="L501" title="3 of 6 branches missed.">                || (title == null ? c.title != null : !title.equals(c.title))</span>
+                || categories.length != c.categories.length || values.length != c.values.length) {
+<span class="nc" id="L503">            return false;</span>
+        }
+<span class="fc bfc" id="L505" title="All 2 branches covered.">        for (int i = 0; i &lt; categories.length; i++) {</span>
+<span class="pc bpc" id="L506" title="1 of 2 branches missed.">            if (!categories[i].equals(c.categories[i])) {</span>
+<span class="nc" id="L507">                return false;</span>
+            }
+        }
+<span class="fc bfc" id="L510" title="All 2 branches covered.">        for (int i = 0; i &lt; values.length; i++) {</span>
+<span class="pc bpc" id="L511" title="2 of 4 branches missed.">            if (!seriesNames[i].equals(c.seriesNames[i]) || values[i].length != c.values[i].length</span>
+<span class="pc bpc" id="L512" title="1 of 2 branches missed.">                    || seriesColor(i) != c.seriesColor(i)) {</span>
+<span class="nc" id="L513">                return false;</span>
+            }
+<span class="fc bfc" id="L515" title="All 2 branches covered.">            for (int j = 0; j &lt; values[i].length; j++) {</span>
+<span class="fc" id="L516">                if (Double.doubleToLongBits(values[i][j])</span>
+<span class="pc bpc" id="L517" title="1 of 2 branches missed.">                        != Double.doubleToLongBits(c.values[i][j])) {</span>
+<span class="nc" id="L518">                    return false;</span>
+                }
+            }
+        }
+<span class="fc" id="L522">        return true;</span>
+    }
+
+    @Override
+    public int hashCode() {
+<span class="fc" id="L527">        return frameHash() * 31 + kind.hashCode() + values.length;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

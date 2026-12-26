@@ -1,0 +1,1068 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EditOperations.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai.edit</a> &gt; <span class="el_source">EditOperations.java</span></div><h1>EditOperations.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai.edit;
+
+import com.codename1.ai.GenerateImageRequest;
+import com.codename1.ai.ImageGenerator;
+import com.codename1.ai.vision.SegmentationMask;
+import com.codename1.ai.vision.SelfieSegmenter;
+import com.codename1.ai.vision.VisionImage;
+import com.codename1.art.AdjustmentNode;
+import com.codename1.art.ArtDocument;
+import com.codename1.art.ArtModel;
+import com.codename1.art.ArtNode;
+import com.codename1.art.GroupNode;
+import com.codename1.art.Matrix;
+import com.codename1.art.Raster;
+import com.codename1.art.RasterNode;
+import com.codename1.art.ShapeNode;
+import com.codename1.art.SolidPaint;
+import com.codename1.art.TextNode;
+import com.codename1.art.TextRun;
+import com.codename1.art.effects.Effect;
+import com.codename1.art.effects.Effects;
+import com.codename1.camera.FrameFormat;
+import com.codename1.ui.Image;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.SuccessCallback;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/// The standard operations of an `EditSession`: the canvas (crop, rotate, resize), layers
+/// (move, scale, rotate, flip, opacity, order, delete, duplicate), color (adjust, filter,
+/// any `art.effects` effect), text and shapes, AI (background removal, image generation)
+/// and the video timeline (trim, split, move, volume).
+///
+/// Coordinates are document units, angles are degrees clockwise, times are milliseconds.
+/// An operation without a layer `id` applies to the whole canvas where that makes sense:
+/// `adjust` and `filter` then add adjustment layers on top, so everything below changes
+/// and the edit stays reversible.
+public final class EditOperations {
+    /// The filter names `filter` accepts.
+<span class="fc" id="L64">    static final String[] FILTERS = {&quot;none&quot;, &quot;mono&quot;, &quot;sepia&quot;, &quot;noir&quot;, &quot;warm&quot;, &quot;cool&quot;, &quot;vivid&quot;,</span>
+        &quot;fade&quot;, &quot;vintage&quot;, &quot;dramatic&quot;, &quot;invert&quot;};
+
+    /// The settings `adjust` accepts. Each is kept separately, so setting one leaves the
+    /// others as they were.
+<span class="fc" id="L69">    static final String[] ADJUSTMENTS = {&quot;brightness&quot;, &quot;contrast&quot;, &quot;saturation&quot;, &quot;vibrance&quot;, &quot;lightness&quot;,</span>
+        &quot;hue&quot;, &quot;exposure&quot;, &quot;gamma&quot;, &quot;temperature&quot;};
+
+    private static final String ADJUST_PREFIX = &quot;adjust:&quot;;
+    private static final String KEY = &quot;cn1.key&quot;;
+    private static final String FILTER_PREFIX = &quot;filter:&quot;;
+    private static final String SOURCE = &quot;cn1.source&quot;;
+
+    private EditOperations() {
+    }
+
+    /// A new list holding every standard operation.
+    public static List&lt;EditOperation&gt; standard() {
+<span class="fc" id="L82">        List&lt;EditOperation&gt; l = new ArrayList&lt;EditOperation&gt;();</span>
+<span class="fc" id="L83">        l.add(listLayers());</span>
+<span class="fc" id="L84">        l.add(crop());</span>
+<span class="fc" id="L85">        l.add(rotateCanvas());</span>
+<span class="fc" id="L86">        l.add(resizeCanvas());</span>
+<span class="fc" id="L87">        l.add(transform());</span>
+<span class="fc" id="L88">        l.add(flip());</span>
+<span class="fc" id="L89">        l.add(setOpacity());</span>
+<span class="fc" id="L90">        l.add(setVisible());</span>
+<span class="fc" id="L91">        l.add(reorder());</span>
+<span class="fc" id="L92">        l.add(delete());</span>
+<span class="fc" id="L93">        l.add(duplicate());</span>
+<span class="fc" id="L94">        l.add(adjust());</span>
+<span class="fc" id="L95">        l.add(filter());</span>
+<span class="fc" id="L96">        l.add(addEffect());</span>
+<span class="fc" id="L97">        l.add(clearEffects());</span>
+<span class="fc" id="L98">        l.add(addText());</span>
+<span class="fc" id="L99">        l.add(setText());</span>
+<span class="fc" id="L100">        l.add(addShape());</span>
+<span class="fc" id="L101">        l.add(removeBackground());</span>
+<span class="fc" id="L102">        l.add(generateImage());</span>
+<span class="fc" id="L103">        l.add(trimClip());</span>
+<span class="fc" id="L104">        l.add(splitClip());</span>
+<span class="fc" id="L105">        l.add(moveClip());</span>
+<span class="fc" id="L106">        l.add(clipVolume());</span>
+<span class="fc" id="L107">        l.add(undo());</span>
+<span class="fc" id="L108">        return l;</span>
+    }
+
+    // ---- inspection ----
+
+    private static EditOperation listLayers() {
+<span class="fc" id="L114">        return new EditOperation(&quot;list_layers&quot;, &quot;Lists the canvas and every layer with its id, kind and bounds&quot;,</span>
+<span class="fc" id="L115">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(EditSession s, EditArguments a) {
+<span class="nc" id="L118">                        return EditSession.done(s.describe());</span>
+                    }
+                });
+    }
+
+    /// Applies a canvas-wide change to every top-level layer rather than to the root, so the
+    /// root keeps the identity transform and every coordinate an operation reports or accepts
+    /// stays in document units with the origin at the canvas's top left.
+    static void transformLayers(ArtDocument doc, Matrix m) {
+<span class="fc bfc" id="L127" title="All 2 branches covered.">        for (ArtNode n : doc.getRoot().getChildren()) {</span>
+<span class="fc" id="L128">            n.setTransform(m.multiply(n.getTransform()));</span>
+<span class="fc" id="L129">        }</span>
+<span class="fc" id="L130">    }</span>
+
+    private static EditOperation undo() {
+<span class="fc" id="L133">        return new EditOperation(&quot;undo&quot;, &quot;Undoes the last change&quot;, new EditOperation.Handler() {</span>
+            @Override
+            public AsyncResource&lt;String&gt; apply(EditSession s, EditArguments a) {
+<span class="pc bpc" id="L136" title="1 of 2 branches missed.">                if (s.getModel().isGroupOpen()) {</span>
+                    // A request is one undo step; undoing inside it would pop the whole group
+                    // (and the changes made before this call) and leave the rest ungrouped.
+<span class="fc" id="L139">                    throw new IllegalStateException(&quot;undo is not available while a request runs; &quot;</span>
+                            + &quot;delete or change the layer instead&quot;);
+                }
+<span class="nc bnc" id="L142" title="All 2 branches missed.">                return EditSession.done(s.getModel().undo() ? &quot;undone&quot; : &quot;nothing to undo&quot;);</span>
+            }
+        });
+    }
+
+    // ---- canvas ----
+
+    private static EditOperation crop() {
+<span class="fc" id="L150">        return new EditOperation(&quot;crop&quot;, &quot;Crops the canvas to a rectangle&quot;, new EditOperation.Handler() {</span>
+            @Override
+            public AsyncResource&lt;String&gt; apply(final EditSession s, EditArguments a) {
+<span class="fc" id="L153">                final double x = a.getNumber(&quot;x&quot;, 0);</span>
+<span class="fc" id="L154">                final double y = a.getNumber(&quot;y&quot;, 0);</span>
+<span class="fc" id="L155">                final double w = a.requireNumber(&quot;width&quot;);</span>
+<span class="fc" id="L156">                final double h = a.requireNumber(&quot;height&quot;);</span>
+<span class="pc bpc" id="L157" title="1 of 4 branches missed.">                if (w &lt;= 0 || h &lt;= 0) {</span>
+<span class="fc" id="L158">                    throw new IllegalArgumentException(&quot;width and height must be positive&quot;);</span>
+                }
+<span class="fc" id="L160">                edit(s, new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="fc" id="L163">                        ArtDocument doc = s.getDocument();</span>
+<span class="fc" id="L164">                        transformLayers(doc, Matrix.translate(-x, -y));</span>
+<span class="fc" id="L165">                        doc.setSize(w, h);</span>
+<span class="fc" id="L166">                    }</span>
+                });
+<span class="fc" id="L168">                return EditSession.done(&quot;canvas &quot; + EditSession.num(w) + &quot;x&quot; + EditSession.num(h));</span>
+            }
+<span class="fc" id="L170">        }).param(&quot;x&quot;, EditOperation.NUMBER, &quot;left edge&quot;, false)</span>
+<span class="fc" id="L171">                .param(&quot;y&quot;, EditOperation.NUMBER, &quot;top edge&quot;, false)</span>
+<span class="fc" id="L172">                .param(&quot;width&quot;, EditOperation.NUMBER, &quot;new width&quot;, true)</span>
+<span class="fc" id="L173">                .param(&quot;height&quot;, EditOperation.NUMBER, &quot;new height&quot;, true);</span>
+    }
+
+    private static EditOperation rotateCanvas() {
+<span class="fc" id="L177">        return new EditOperation(&quot;rotate_canvas&quot;, &quot;Rotates the whole canvas by 90, 180 or 270 degrees&quot;,</span>
+<span class="fc" id="L178">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(final EditSession s, EditArguments a) {
+<span class="nc" id="L181">                        int deg = (int) Math.round(a.requireNumber(&quot;degrees&quot;));</span>
+<span class="nc" id="L182">                        final int turns = ((deg / 90) % 4 + 4) % 4;</span>
+<span class="nc bnc" id="L183" title="All 2 branches missed.">                        if (deg % 90 != 0) {</span>
+<span class="nc" id="L184">                            throw new IllegalArgumentException(&quot;degrees must be a multiple of 90&quot;);</span>
+                        }
+<span class="nc" id="L186">                        edit(s, new Runnable() {</span>
+                            @Override
+                            public void run() {
+<span class="nc" id="L189">                                ArtDocument doc = s.getDocument();</span>
+<span class="nc" id="L190">                                double w = doc.getWidth();</span>
+<span class="nc" id="L191">                                double h = doc.getHeight();</span>
+                                Matrix m;
+<span class="nc bnc" id="L193" title="All 2 branches missed.">                                if (turns == 1) {</span>
+<span class="nc" id="L194">                                    m = new Matrix(0, 1, -1, 0, h, 0);</span>
+<span class="nc bnc" id="L195" title="All 2 branches missed.">                                } else if (turns == 2) {</span>
+<span class="nc" id="L196">                                    m = new Matrix(-1, 0, 0, -1, w, h);</span>
+<span class="nc bnc" id="L197" title="All 2 branches missed.">                                } else if (turns == 3) {</span>
+<span class="nc" id="L198">                                    m = new Matrix(0, -1, 1, 0, 0, w);</span>
+                                } else {
+<span class="nc" id="L200">                                    return;</span>
+                                }
+<span class="nc" id="L202">                                transformLayers(doc, m);</span>
+<span class="nc bnc" id="L203" title="All 2 branches missed.">                                if (turns != 2) {</span>
+<span class="nc" id="L204">                                    doc.setSize(h, w);</span>
+                                }
+<span class="nc" id="L206">                            }</span>
+                        });
+<span class="nc" id="L208">                        return EditSession.done(&quot;rotated&quot;);</span>
+                    }
+<span class="fc" id="L210">                }).param(&quot;degrees&quot;, EditOperation.NUMBER, &quot;90, 180 or 270&quot;, true);</span>
+    }
+
+    private static EditOperation resizeCanvas() {
+<span class="fc" id="L214">        return new EditOperation(&quot;resize_canvas&quot;, &quot;Scales the whole canvas and its content to a new size&quot;,</span>
+<span class="fc" id="L215">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(final EditSession s, EditArguments a) {
+<span class="nc" id="L218">                        final ArtDocument doc = s.getDocument();</span>
+<span class="nc" id="L219">                        double w = a.getNumber(&quot;width&quot;, 0);</span>
+<span class="nc" id="L220">                        double h = a.getNumber(&quot;height&quot;, 0);</span>
+<span class="nc bnc" id="L221" title="All 4 branches missed.">                        if (w &lt;= 0 &amp;&amp; h &lt;= 0) {</span>
+<span class="nc" id="L222">                            throw new IllegalArgumentException(&quot;give width, height or both&quot;);</span>
+                        }
+<span class="nc bnc" id="L224" title="All 2 branches missed.">                        if (w &lt;= 0) {</span>
+<span class="nc" id="L225">                            w = doc.getWidth() * h / doc.getHeight();</span>
+<span class="nc bnc" id="L226" title="All 2 branches missed.">                        } else if (h &lt;= 0) {</span>
+<span class="nc" id="L227">                            h = doc.getHeight() * w / doc.getWidth();</span>
+                        }
+<span class="nc" id="L229">                        final double nw = w;</span>
+<span class="nc" id="L230">                        final double nh = h;</span>
+<span class="nc" id="L231">                        edit(s, new Runnable() {</span>
+                            @Override
+                            public void run() {
+<span class="nc" id="L234">                                transformLayers(doc, Matrix.scale(nw / doc.getWidth(), nh / doc.getHeight()));</span>
+<span class="nc" id="L235">                                doc.setSize(nw, nh);</span>
+<span class="nc" id="L236">                            }</span>
+                        });
+<span class="nc" id="L238">                        return EditSession.done(&quot;canvas &quot; + EditSession.num(nw) + &quot;x&quot; + EditSession.num(nh));</span>
+                    }
+<span class="fc" id="L240">                }).param(&quot;width&quot;, EditOperation.NUMBER, &quot;new width; omit to keep the aspect ratio&quot;, false)</span>
+<span class="fc" id="L241">                .param(&quot;height&quot;, EditOperation.NUMBER, &quot;new height; omit to keep the aspect ratio&quot;, false);</span>
+    }
+
+    // ---- layers ----
+
+    private static EditOperation transform() {
+<span class="fc" id="L247">        return new EditOperation(&quot;transform&quot;,</span>
+                &quot;Moves, scales or rotates a layer around its center. x and y place its top left corner&quot;,
+<span class="fc" id="L249">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(final EditSession s, final EditArguments a) {
+<span class="nc" id="L252">                        final ArtNode n = s.requireNode(a.requireString(&quot;id&quot;));</span>
+<span class="nc" id="L253">                        edit(s, new Runnable() {</span>
+                            @Override
+                            public void run() {
+<span class="nc" id="L256">                                double scale = a.getNumber(&quot;scale&quot;, 1);</span>
+<span class="nc" id="L257">                                double rot = a.getNumber(&quot;rotate&quot;, 0);</span>
+<span class="nc bnc" id="L258" title="All 4 branches missed.">                                if (scale != 1 || rot != 0) {</span>
+<span class="nc" id="L259">                                    double[] c = center(n);</span>
+<span class="nc" id="L260">                                    Matrix m = Matrix.translate(c[0], c[1])</span>
+<span class="nc" id="L261">                                            .multiply(Matrix.rotate(Math.toRadians(rot)))</span>
+<span class="nc" id="L262">                                            .multiply(Matrix.scale(scale, scale))</span>
+<span class="nc" id="L263">                                            .multiply(Matrix.translate(-c[0], -c[1]));</span>
+<span class="nc" id="L264">                                    n.setTransform(m.multiply(n.getTransform()));</span>
+                                }
+<span class="nc" id="L266">                                double dx = a.getNumber(&quot;dx&quot;, 0);</span>
+<span class="nc" id="L267">                                double dy = a.getNumber(&quot;dy&quot;, 0);</span>
+<span class="nc" id="L268">                                double[] b = n.getBounds();</span>
+<span class="nc bnc" id="L269" title="All 2 branches missed.">                                if (b != null) {</span>
+<span class="nc bnc" id="L270" title="All 2 branches missed.">                                    if (a.has(&quot;x&quot;)) {</span>
+<span class="nc" id="L271">                                        dx += a.getNumber(&quot;x&quot;, 0) - b[0];</span>
+                                    }
+<span class="nc bnc" id="L273" title="All 2 branches missed.">                                    if (a.has(&quot;y&quot;)) {</span>
+<span class="nc" id="L274">                                        dy += a.getNumber(&quot;y&quot;, 0) - b[1];</span>
+                                    }
+                                }
+<span class="nc bnc" id="L277" title="All 4 branches missed.">                                if (dx != 0 || dy != 0) {</span>
+<span class="nc" id="L278">                                    n.setTransform(Matrix.translate(dx, dy).multiply(n.getTransform()));</span>
+                                }
+<span class="nc" id="L280">                            }</span>
+                        });
+<span class="nc" id="L282">                        return EditSession.done(&quot;ok&quot;);</span>
+                    }
+<span class="fc" id="L284">                }).param(&quot;id&quot;, EditOperation.STRING, &quot;layer id&quot;, true)</span>
+<span class="fc" id="L285">                .param(&quot;x&quot;, EditOperation.NUMBER, &quot;new left edge&quot;, false)</span>
+<span class="fc" id="L286">                .param(&quot;y&quot;, EditOperation.NUMBER, &quot;new top edge&quot;, false)</span>
+<span class="fc" id="L287">                .param(&quot;dx&quot;, EditOperation.NUMBER, &quot;move right by&quot;, false)</span>
+<span class="fc" id="L288">                .param(&quot;dy&quot;, EditOperation.NUMBER, &quot;move down by&quot;, false)</span>
+<span class="fc" id="L289">                .param(&quot;scale&quot;, EditOperation.NUMBER, &quot;scale factor, 1 for none&quot;, false)</span>
+<span class="fc" id="L290">                .param(&quot;rotate&quot;, EditOperation.NUMBER, &quot;degrees clockwise&quot;, false);</span>
+    }
+
+    private static EditOperation flip() {
+<span class="fc" id="L294">        return new EditOperation(&quot;flip&quot;, &quot;Mirrors a layer, or the whole canvas when id is omitted&quot;,</span>
+<span class="fc" id="L295">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(final EditSession s, EditArguments a) {
+<span class="nc" id="L298">                        final boolean vertical = &quot;vertical&quot;.equals(a.getString(&quot;direction&quot;, &quot;horizontal&quot;));</span>
+<span class="nc" id="L299">                        String id = a.getString(&quot;id&quot;, null);</span>
+<span class="nc bnc" id="L300" title="All 2 branches missed.">                        final ArtNode n = id == null ? s.getDocument().getRoot() : s.requireNode(id);</span>
+<span class="nc" id="L301">                        edit(s, new Runnable() {</span>
+                            @Override
+                            public void run() {
+                                double cx;
+                                double cy;
+<span class="nc bnc" id="L306" title="All 2 branches missed.">                                if (n == s.getDocument().getRoot()) { // NOPMD CompareObjectsWithEquals - node identity</span>
+<span class="nc" id="L307">                                    cx = s.getDocument().getWidth() / 2;</span>
+<span class="nc" id="L308">                                    cy = s.getDocument().getHeight() / 2;</span>
+                                } else {
+<span class="nc" id="L310">                                    double[] c = center(n);</span>
+<span class="nc" id="L311">                                    cx = c[0];</span>
+<span class="nc" id="L312">                                    cy = c[1];</span>
+                                }
+<span class="nc bnc" id="L314" title="All 4 branches missed.">                                Matrix m = Matrix.translate(cx, cy)</span>
+<span class="nc" id="L315">                                        .multiply(Matrix.scale(vertical ? 1 : -1, vertical ? -1 : 1))</span>
+<span class="nc" id="L316">                                        .multiply(Matrix.translate(-cx, -cy));</span>
+<span class="nc bnc" id="L317" title="All 2 branches missed.">                                if (n == s.getDocument().getRoot()) { // NOPMD CompareObjectsWithEquals - node identity</span>
+<span class="nc" id="L318">                                    transformLayers(s.getDocument(), m);</span>
+                                } else {
+<span class="nc" id="L320">                                    n.setTransform(m.multiply(n.getTransform()));</span>
+                                }
+<span class="nc" id="L322">                            }</span>
+                        });
+<span class="nc" id="L324">                        return EditSession.done(&quot;flipped&quot;);</span>
+                    }
+<span class="fc" id="L326">                }).param(&quot;id&quot;, EditOperation.STRING, &quot;layer id; omit for the canvas&quot;, false)</span>
+<span class="fc" id="L327">                .param(&quot;direction&quot;, EditOperation.STRING, &quot;horizontal or vertical&quot;, false);</span>
+    }
+
+    private static EditOperation setOpacity() {
+<span class="fc" id="L331">        return new EditOperation(&quot;set_opacity&quot;, &quot;Sets a layer's opacity&quot;, new EditOperation.Handler() {</span>
+            @Override
+            public AsyncResource&lt;String&gt; apply(final EditSession s, EditArguments a) {
+<span class="fc" id="L334">                final ArtNode n = s.requireNode(a.requireString(&quot;id&quot;));</span>
+<span class="fc" id="L335">                final float o = (float) Math.max(0, Math.min(1, a.requireNumber(&quot;opacity&quot;)));</span>
+<span class="fc" id="L336">                edit(s, new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="fc" id="L339">                        n.setOpacity(o);</span>
+<span class="fc" id="L340">                    }</span>
+                });
+<span class="fc" id="L342">                return EditSession.done(&quot;ok&quot;);</span>
+            }
+<span class="fc" id="L344">        }).param(&quot;id&quot;, EditOperation.STRING, &quot;layer id&quot;, true)</span>
+<span class="fc" id="L345">                .param(&quot;opacity&quot;, EditOperation.NUMBER, &quot;0 (invisible) to 1&quot;, true);</span>
+    }
+
+    private static EditOperation setVisible() {
+<span class="fc" id="L349">        return new EditOperation(&quot;set_visible&quot;, &quot;Shows or hides a layer&quot;, new EditOperation.Handler() {</span>
+            @Override
+            public AsyncResource&lt;String&gt; apply(final EditSession s, EditArguments a) {
+<span class="fc" id="L352">                final ArtNode n = s.requireNode(a.requireString(&quot;id&quot;));</span>
+<span class="fc" id="L353">                final boolean v = a.getBoolean(&quot;visible&quot;, true);</span>
+<span class="fc" id="L354">                edit(s, new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="fc" id="L357">                        n.setVisible(v);</span>
+<span class="pc bpc" id="L358" title="1 of 2 branches missed.">                        if (VideoClips.isClip(n)) {</span>
+<span class="pc bpc" id="L359" title="1 of 2 branches missed.">                            VideoClips.setHidden(n, !v);</span>
+                        }
+<span class="fc" id="L361">                    }</span>
+                });
+<span class="fc" id="L363">                return EditSession.done(&quot;ok&quot;);</span>
+            }
+<span class="fc" id="L365">        }).param(&quot;id&quot;, EditOperation.STRING, &quot;layer id&quot;, true)</span>
+<span class="fc" id="L366">                .param(&quot;visible&quot;, EditOperation.BOOLEAN, &quot;true to show&quot;, true);</span>
+    }
+
+    private static EditOperation reorder() {
+<span class="fc" id="L370">        return new EditOperation(&quot;reorder&quot;, &quot;Moves a layer up, down, to the top or to the bottom of the stack&quot;,</span>
+<span class="fc" id="L371">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(EditSession s, EditArguments a) {
+<span class="nc" id="L374">                        ArtNode n = s.requireNode(a.requireString(&quot;id&quot;));</span>
+<span class="nc" id="L375">                        String to = a.getString(&quot;to&quot;, &quot;up&quot;);</span>
+<span class="nc" id="L376">                        ArtModel m = s.getModel();</span>
+<span class="nc" id="L377">                        GroupNode parent = m.parentOf(n);</span>
+<span class="nc bnc" id="L378" title="All 2 branches missed.">                        if (parent == null) {</span>
+<span class="nc" id="L379">                            throw new IllegalArgumentException(&quot;The canvas cannot be reordered&quot;);</span>
+                        }
+<span class="nc bnc" id="L381" title="All 2 branches missed.">                        if (&quot;top&quot;.equals(to)) {</span>
+<span class="nc" id="L382">                            m.move(n, parent, parent.getChildren().size() - 1);</span>
+<span class="nc bnc" id="L383" title="All 2 branches missed.">                        } else if (&quot;bottom&quot;.equals(to)) {</span>
+<span class="nc" id="L384">                            m.move(n, parent, 0);</span>
+                        } else {
+<span class="nc bnc" id="L386" title="All 2 branches missed.">                            m.reorder(n, !&quot;down&quot;.equals(to));</span>
+                        }
+<span class="nc" id="L388">                        return EditSession.done(&quot;ok&quot;);</span>
+                    }
+<span class="fc" id="L390">                }).param(&quot;id&quot;, EditOperation.STRING, &quot;layer id&quot;, true)</span>
+<span class="fc" id="L391">                .param(&quot;to&quot;, EditOperation.STRING, &quot;up, down, top or bottom&quot;, false);</span>
+    }
+
+    private static EditOperation delete() {
+<span class="fc" id="L395">        return new EditOperation(&quot;delete&quot;, &quot;Deletes a layer&quot;, new EditOperation.Handler() {</span>
+            @Override
+            public AsyncResource&lt;String&gt; apply(EditSession s, EditArguments a) {
+<span class="nc" id="L398">                s.getModel().remove(s.requireNode(a.requireString(&quot;id&quot;)));</span>
+<span class="nc" id="L399">                return EditSession.done(&quot;deleted&quot;);</span>
+            }
+<span class="fc" id="L401">        }).param(&quot;id&quot;, EditOperation.STRING, &quot;layer id&quot;, true);</span>
+    }
+
+    private static EditOperation duplicate() {
+<span class="fc" id="L405">        return new EditOperation(&quot;duplicate&quot;, &quot;Copies a layer above itself and answers the copy's id&quot;,</span>
+<span class="fc" id="L406">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(EditSession s, EditArguments a) {
+<span class="nc" id="L409">                        ArtNode n = s.requireNode(a.requireString(&quot;id&quot;));</span>
+<span class="nc" id="L410">                        ArtModel m = s.getModel();</span>
+<span class="nc" id="L411">                        GroupNode parent = m.parentOf(n);</span>
+<span class="nc bnc" id="L412" title="All 2 branches missed.">                        if (parent == null) {</span>
+<span class="nc" id="L413">                            throw new IllegalArgumentException(&quot;The canvas cannot be duplicated&quot;);</span>
+                        }
+<span class="nc" id="L415">                        ArtNode copy = n.copy();</span>
+<span class="nc" id="L416">                        copy.setId(null);</span>
+<span class="nc" id="L417">                        m.insert(parent, parent.getChildren().indexOf(n) + 1, copy);</span>
+<span class="nc" id="L418">                        return EditSession.done(&quot;id=&quot; + copy.getId());</span>
+                    }
+<span class="fc" id="L420">                }).param(&quot;id&quot;, EditOperation.STRING, &quot;layer id&quot;, true);</span>
+    }
+
+    // ---- color ----
+
+    private static EditOperation adjust() {
+<span class="fc" id="L426">        return new EditOperation(&quot;adjust&quot;,</span>
+                &quot;Sets color adjustments, replacing earlier values. Every amount is -1 to 1 with 0 for no change, except exposure (stops) &quot;
+                        + &quot;and hue (degrees). Omit id to adjust the whole canvas&quot;,
+<span class="fc" id="L429">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(final EditSession s, final EditArguments a) {
+<span class="fc" id="L432">                        final List&lt;Effect&gt; fx = new ArrayList&lt;Effect&gt;();</span>
+<span class="fc bfc" id="L433" title="All 2 branches covered.">                        for (String key : ADJUSTMENTS) {</span>
+<span class="fc bfc" id="L434" title="All 2 branches covered.">                            if (a.has(key)) {</span>
+<span class="fc" id="L435">                                fx.add(adjustment(key, a.getNumber(key, 0)));</span>
+                            }
+                        }
+<span class="pc bpc" id="L438" title="1 of 2 branches missed.">                        if (fx.isEmpty()) {</span>
+<span class="nc" id="L439">                            throw new IllegalArgumentException(&quot;Give at least one of brightness, contrast, saturation, &quot;</span>
+                                    + &quot;hue, lightness, exposure, gamma, vibrance, temperature&quot;);
+                        }
+<span class="fc" id="L442">                        applyColor(s, a.getString(&quot;id&quot;, null), ADJUST_PREFIX, fx, false);</span>
+<span class="fc" id="L443">                        return EditSession.done(&quot;adjusted&quot;);</span>
+                    }
+<span class="fc" id="L445">                }).param(&quot;id&quot;, EditOperation.STRING, &quot;layer id; omit for the whole canvas&quot;, false)</span>
+<span class="fc" id="L446">                .param(&quot;brightness&quot;, EditOperation.NUMBER, &quot;-1 to 1&quot;, false)</span>
+<span class="fc" id="L447">                .param(&quot;contrast&quot;, EditOperation.NUMBER, &quot;-1 to 1&quot;, false)</span>
+<span class="fc" id="L448">                .param(&quot;saturation&quot;, EditOperation.NUMBER, &quot;-1 (gray) to 1&quot;, false)</span>
+<span class="fc" id="L449">                .param(&quot;vibrance&quot;, EditOperation.NUMBER, &quot;-1 to 1&quot;, false)</span>
+<span class="fc" id="L450">                .param(&quot;lightness&quot;, EditOperation.NUMBER, &quot;-1 to 1&quot;, false)</span>
+<span class="fc" id="L451">                .param(&quot;hue&quot;, EditOperation.NUMBER, &quot;hue rotation in degrees&quot;, false)</span>
+<span class="fc" id="L452">                .param(&quot;exposure&quot;, EditOperation.NUMBER, &quot;stops, 0 for none&quot;, false)</span>
+<span class="fc" id="L453">                .param(&quot;gamma&quot;, EditOperation.NUMBER, &quot;1 for none&quot;, false)</span>
+<span class="fc" id="L454">                .param(&quot;temperature&quot;, EditOperation.NUMBER, &quot;-1 (cool) to 1 (warm)&quot;, false);</span>
+    }
+
+    private static EditOperation filter() {
+<span class="fc" id="L458">        StringBuilder names = new StringBuilder();</span>
+<span class="fc bfc" id="L459" title="All 2 branches covered.">        for (int i = 0; i &lt; FILTERS.length; i++) {</span>
+<span class="fc bfc" id="L460" title="All 2 branches covered.">            if (i &gt; 0) {</span>
+<span class="fc" id="L461">                names.append(&quot;, &quot;);</span>
+            }
+<span class="fc" id="L463">            names.append(FILTERS[i]);</span>
+        }
+<span class="fc" id="L465">        return new EditOperation(&quot;filter&quot;, &quot;Applies a look, replacing an earlier filter. Omit id for the whole canvas&quot;,</span>
+<span class="fc" id="L466">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(EditSession s, EditArguments a) {
+<span class="fc" id="L469">                        String name = a.requireString(&quot;name&quot;);</span>
+<span class="fc" id="L470">                        List&lt;Effect&gt; fx = filterEffects(name);</span>
+<span class="fc bfc" id="L471" title="All 2 branches covered.">                        for (Effect e : fx) {</span>
+<span class="fc" id="L472">                            e.set(KEY, &quot;filter&quot;);</span>
+<span class="fc" id="L473">                        }</span>
+<span class="fc" id="L474">                        applyColor(s, a.getString(&quot;id&quot;, null), FILTER_PREFIX, fx, true);</span>
+<span class="fc" id="L475">                        return EditSession.done(&quot;filter &quot; + name);</span>
+                    }
+<span class="fc" id="L477">                }).param(&quot;name&quot;, EditOperation.STRING, names.toString(), true)</span>
+<span class="fc" id="L478">                .param(&quot;id&quot;, EditOperation.STRING, &quot;layer id; omit for the whole canvas&quot;, false);</span>
+    }
+
+    /// The filter names `filter` accepts.
+    public static String[] getFilterNames() {
+<span class="nc" id="L483">        String[] out = new String[FILTERS.length];</span>
+<span class="nc" id="L484">        System.arraycopy(FILTERS, 0, out, 0, out.length);</span>
+<span class="nc" id="L485">        return out;</span>
+    }
+
+    /// The settings `adjust` accepts.
+    public static String[] getAdjustmentNames() {
+<span class="nc" id="L490">        String[] out = new String[ADJUSTMENTS.length];</span>
+<span class="nc" id="L491">        System.arraycopy(ADJUSTMENTS, 0, out, 0, out.length);</span>
+<span class="nc" id="L492">        return out;</span>
+    }
+
+    /// The effect for one `adjust` setting.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: one of `getAdjustmentNames()`
+    /// - `v`: the amount
+    public static Effect adjustment(String key, double v) {
+<span class="fc" id="L502">        float f = (float) v;</span>
+        Effect e;
+<span class="fc bfc" id="L504" title="All 2 branches covered.">        if (&quot;brightness&quot;.equals(key)) {</span>
+<span class="fc" id="L505">            e = Effects.brightnessContrast(f, 0);</span>
+<span class="fc bfc" id="L506" title="All 2 branches covered.">        } else if (&quot;contrast&quot;.equals(key)) {</span>
+<span class="fc" id="L507">            e = Effects.brightnessContrast(0, f);</span>
+<span class="pc bpc" id="L508" title="1 of 2 branches missed.">        } else if (&quot;saturation&quot;.equals(key)) {</span>
+<span class="fc" id="L509">            e = Effects.hueSaturation(0, f, 0);</span>
+<span class="nc bnc" id="L510" title="All 2 branches missed.">        } else if (&quot;lightness&quot;.equals(key)) {</span>
+<span class="nc" id="L511">            e = Effects.hueSaturation(0, 0, f);</span>
+<span class="nc bnc" id="L512" title="All 2 branches missed.">        } else if (&quot;hue&quot;.equals(key)) {</span>
+<span class="nc" id="L513">            e = Effects.hueSaturation(f, 0, 0);</span>
+<span class="nc bnc" id="L514" title="All 2 branches missed.">        } else if (&quot;vibrance&quot;.equals(key)) {</span>
+<span class="nc" id="L515">            e = Effects.vibrance(f);</span>
+<span class="nc bnc" id="L516" title="All 2 branches missed.">        } else if (&quot;exposure&quot;.equals(key)) {</span>
+<span class="nc" id="L517">            e = Effects.exposure(f, 0, 1);</span>
+<span class="nc bnc" id="L518" title="All 2 branches missed.">        } else if (&quot;gamma&quot;.equals(key)) {</span>
+<span class="nc bnc" id="L519" title="All 2 branches missed.">            e = Effects.exposure(0, 0, f &lt;= 0 ? 1 : f);</span>
+<span class="nc bnc" id="L520" title="All 2 branches missed.">        } else if (&quot;temperature&quot;.equals(key)) {</span>
+<span class="nc bnc" id="L521" title="All 2 branches missed.">            e = Effects.photoFilter(f &gt;= 0 ? 0xffec8a00 : 0xff006dff, Math.abs(f) * 0.5f);</span>
+        } else {
+<span class="nc" id="L523">            throw new IllegalArgumentException(&quot;Unknown adjustment &quot; + key);</span>
+        }
+<span class="fc" id="L525">        return e.set(KEY, key);</span>
+    }
+
+    /// The effects a named filter stands for.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: one of `FILTERS`
+    public static List&lt;Effect&gt; filterEffects(String name) {
+<span class="fc" id="L534">        List&lt;Effect&gt; fx = new ArrayList&lt;Effect&gt;();</span>
+<span class="fc bfc" id="L535" title="All 2 branches covered.">        if (&quot;none&quot;.equals(name)) {</span>
+<span class="fc" id="L536">            return fx;</span>
+<span class="fc bfc" id="L537" title="All 2 branches covered.">        } else if (&quot;mono&quot;.equals(name)) {</span>
+<span class="fc" id="L538">            fx.add(Effects.blackAndWhite());</span>
+<span class="fc bfc" id="L539" title="All 2 branches covered.">        } else if (&quot;sepia&quot;.equals(name)) {</span>
+<span class="fc" id="L540">            fx.add(Effects.blackAndWhite());</span>
+<span class="fc" id="L541">            fx.add(Effects.photoFilter(0xff704214, 0.6f));</span>
+<span class="fc bfc" id="L542" title="All 2 branches covered.">        } else if (&quot;noir&quot;.equals(name)) {</span>
+<span class="fc" id="L543">            fx.add(Effects.blackAndWhite());</span>
+<span class="fc" id="L544">            fx.add(Effects.brightnessContrast(-0.05f, 0.4f));</span>
+<span class="fc bfc" id="L545" title="All 2 branches covered.">        } else if (&quot;warm&quot;.equals(name)) {</span>
+<span class="fc" id="L546">            fx.add(Effects.photoFilter(0xffec8a00, 0.25f));</span>
+<span class="fc bfc" id="L547" title="All 2 branches covered.">        } else if (&quot;cool&quot;.equals(name)) {</span>
+<span class="fc" id="L548">            fx.add(Effects.photoFilter(0xff006dff, 0.25f));</span>
+<span class="fc bfc" id="L549" title="All 2 branches covered.">        } else if (&quot;vivid&quot;.equals(name)) {</span>
+<span class="fc" id="L550">            fx.add(Effects.vibrance(0.5f));</span>
+<span class="fc" id="L551">            fx.add(Effects.brightnessContrast(0, 0.15f));</span>
+<span class="fc bfc" id="L552" title="All 2 branches covered.">        } else if (&quot;fade&quot;.equals(name)) {</span>
+<span class="fc" id="L553">            fx.add(Effects.levels(0, 1, 1, 0.1f, 0.92f));</span>
+<span class="fc" id="L554">            fx.add(Effects.hueSaturation(0, -0.2f, 0));</span>
+<span class="fc bfc" id="L555" title="All 2 branches covered.">        } else if (&quot;vintage&quot;.equals(name)) {</span>
+<span class="fc" id="L556">            fx.add(Effects.hueSaturation(0, -0.25f, 0));</span>
+<span class="fc" id="L557">            fx.add(Effects.photoFilter(0xffe0a050, 0.3f));</span>
+<span class="fc" id="L558">            fx.add(Effects.levels(0, 1, 1, 0.06f, 0.95f));</span>
+<span class="fc bfc" id="L559" title="All 2 branches covered.">        } else if (&quot;dramatic&quot;.equals(name)) {</span>
+<span class="fc" id="L560">            fx.add(Effects.brightnessContrast(0, 0.35f));</span>
+<span class="fc" id="L561">            fx.add(Effects.vibrance(-0.2f));</span>
+<span class="pc bpc" id="L562" title="1 of 2 branches missed.">        } else if (&quot;invert&quot;.equals(name)) {</span>
+<span class="fc" id="L563">            fx.add(Effects.invert());</span>
+        } else {
+<span class="nc" id="L565">            throw new IllegalArgumentException(&quot;Unknown filter &quot; + name);</span>
+        }
+<span class="fc" id="L567">        return fx;</span>
+    }
+
+    /// Adds color effects to a layer, or as adjustment layers over the whole canvas. Earlier
+    /// effects of the same kinds that the same operation added are replaced, so `adjust
+    /// brightness=0.2` sets the brightness rather than adding to it; with `replace` every
+    /// effect the operation added goes, so a filter replaces the previous filter.
+    static void applyColor(final EditSession s, String id, final String prefix, final List&lt;Effect&gt; fx,
+                           final boolean replace) {
+<span class="fc bfc" id="L576" title="All 2 branches covered.">        final ArtNode target = id == null ? null : s.requireNode(id);</span>
+<span class="fc" id="L577">        final List&lt;String&gt; keys = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L578" title="All 2 branches covered.">        for (Effect e : fx) {</span>
+<span class="fc" id="L579">            keys.add(e.getString(KEY, e.getKind()));</span>
+<span class="fc" id="L580">        }</span>
+<span class="fc" id="L581">        edit(s, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc bfc" id="L584" title="All 2 branches covered.">                if (target != null) {</span>
+<span class="fc" id="L585">                    List&lt;Effect&gt; list = target.getEffects();</span>
+<span class="pc bpc" id="L586" title="1 of 2 branches missed.">                    for (int i = list.size() - 1; i &gt;= 0; i--) {</span>
+<span class="nc" id="L587">                        Effect old = list.get(i);</span>
+<span class="nc bnc" id="L588" title="All 4 branches missed.">                        if (prefix.equals(old.getString(SOURCE, null))</span>
+<span class="nc bnc" id="L589" title="All 2 branches missed.">                                &amp;&amp; (replace || keys.contains(old.getString(KEY, old.getKind())))) {</span>
+<span class="nc" id="L590">                            list.remove(i);</span>
+                        }
+                    }
+<span class="fc bfc" id="L593" title="All 2 branches covered.">                    for (Effect e : fx) {</span>
+<span class="fc" id="L594">                        e.set(SOURCE, prefix);</span>
+<span class="fc" id="L595">                        list.add(e);</span>
+<span class="fc" id="L596">                    }</span>
+<span class="fc" id="L597">                    return;</span>
+                }
+<span class="fc" id="L599">                GroupNode root = s.getDocument().getRoot();</span>
+<span class="fc" id="L600">                List&lt;ArtNode&gt; kids = root.getChildren();</span>
+<span class="fc bfc" id="L601" title="All 2 branches covered.">                for (int i = kids.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc" id="L602">                    String name = kids.get(i).getName();</span>
+<span class="pc bpc" id="L603" title="2 of 8 branches missed.">                    if (kids.get(i) instanceof AdjustmentNode &amp;&amp; name != null &amp;&amp; name.startsWith(prefix)</span>
+<span class="fc bfc" id="L604" title="All 2 branches covered.">                            &amp;&amp; (replace || keys.contains(name.substring(prefix.length())))) {</span>
+<span class="fc" id="L605">                        kids.remove(i);</span>
+                    }
+                }
+<span class="fc bfc" id="L608" title="All 2 branches covered.">                for (Effect e : fx) {</span>
+<span class="fc" id="L609">                    AdjustmentNode adj = new AdjustmentNode(e);</span>
+<span class="fc" id="L610">                    adj.setName(prefix + e.getString(KEY, e.getKind()));</span>
+<span class="fc" id="L611">                    kids.add(adj);</span>
+<span class="fc" id="L612">                }</span>
+<span class="fc" id="L613">            }</span>
+        });
+<span class="fc" id="L615">    }</span>
+
+    private static EditOperation addEffect() {
+<span class="fc" id="L618">        return new EditOperation(&quot;add_effect&quot;,</span>
+                &quot;Adds any effect to a layer: dropShadow, innerShadow, outerGlow, innerGlow, gaussianBlur, &quot;
+                        + &quot;backgroundBlur, motionBlur, zoomBlur, stroke, colorOverlay, gradientOverlay, bevel, &quot;
+                        + &quot;satin, levels, curves, colorBalance, channelMixer, posterize, threshold, gradientMap, &quot;
+                        + &quot;selectiveColor. params is a JSON object; colors are \&quot;#RRGGBB\&quot; or \&quot;#AARRGGBB\&quot;&quot;,
+<span class="fc" id="L623">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(final EditSession s, EditArguments a) {
+<span class="nc" id="L626">                        final ArtNode n = s.requireNode(a.requireString(&quot;id&quot;));</span>
+<span class="nc" id="L627">                        final Effect e = new Effect(a.requireString(&quot;kind&quot;));</span>
+<span class="nc" id="L628">                        Map&lt;String, Object&gt; params = a.getMap(&quot;params&quot;);</span>
+<span class="nc bnc" id="L629" title="All 4 branches missed.">                        if (params == null &amp;&amp; a.has(&quot;params&quot;)) {</span>
+<span class="nc" id="L630">                            params = EditJson.parseObject(a.getString(&quot;params&quot;, &quot;{}&quot;));</span>
+                        }
+<span class="nc bnc" id="L632" title="All 2 branches missed.">                        if (params != null) {</span>
+<span class="nc bnc" id="L633" title="All 2 branches missed.">                            for (Map.Entry&lt;String, Object&gt; p : params.entrySet()) {</span>
+<span class="nc" id="L634">                                setParam(e, p.getKey(), p.getValue());</span>
+<span class="nc" id="L635">                            }</span>
+                        }
+<span class="nc" id="L637">                        edit(s, new Runnable() {</span>
+                            @Override
+                            public void run() {
+<span class="nc" id="L640">                                n.getEffects().add(e);</span>
+<span class="nc" id="L641">                            }</span>
+                        });
+<span class="nc" id="L643">                        return EditSession.done(&quot;ok&quot;);</span>
+                    }
+<span class="fc" id="L645">                }).param(&quot;id&quot;, EditOperation.STRING, &quot;layer id&quot;, true)</span>
+<span class="fc" id="L646">                .param(&quot;kind&quot;, EditOperation.STRING, &quot;effect kind&quot;, true)</span>
+<span class="fc" id="L647">                .param(&quot;params&quot;, EditOperation.OBJECT, &quot;effect parameters, e.g. {\&quot;radius\&quot;:8,\&quot;color\&quot;:\&quot;#80000000\&quot;}&quot;,</span>
+                        false);
+    }
+
+    static void setParam(Effect e, String name, Object v) {
+<span class="nc bnc" id="L652" title="All 2 branches missed.">        if (v instanceof Number) {</span>
+<span class="nc" id="L653">            e.set(name, ((Number) v).floatValue());</span>
+<span class="nc bnc" id="L654" title="All 2 branches missed.">        } else if (v instanceof Boolean) {</span>
+<span class="nc bnc" id="L655" title="All 2 branches missed.">            e.set(name, ((Boolean) v).booleanValue() ? 1f : 0f);</span>
+<span class="nc bnc" id="L656" title="All 2 branches missed.">        } else if (v instanceof List) {</span>
+<span class="nc" id="L657">            List&lt;?&gt; l = (List&lt;?&gt;) v;</span>
+<span class="nc bnc" id="L658" title="All 4 branches missed.">            boolean colors = !l.isEmpty() &amp;&amp; l.get(0) instanceof String;</span>
+<span class="nc bnc" id="L659" title="All 2 branches missed.">            if (colors) {</span>
+<span class="nc" id="L660">                int[] c = new int[l.size()];</span>
+<span class="nc bnc" id="L661" title="All 2 branches missed.">                for (int i = 0; i &lt; c.length; i++) {</span>
+<span class="nc" id="L662">                    c[i] = EditArguments.parseColor(String.valueOf(l.get(i)));</span>
+                }
+<span class="nc" id="L664">                e.set(name, c);</span>
+<span class="nc" id="L665">            } else {</span>
+<span class="nc" id="L666">                float[] f = new float[l.size()];</span>
+<span class="nc bnc" id="L667" title="All 2 branches missed.">                for (int i = 0; i &lt; f.length; i++) {</span>
+<span class="nc" id="L668">                    Object o = l.get(i);</span>
+<span class="nc bnc" id="L669" title="All 2 branches missed.">                    f[i] = o instanceof Number ? ((Number) o).floatValue() : Float.parseFloat(String.valueOf(o));</span>
+                }
+<span class="nc" id="L671">                e.set(name, f);</span>
+            }
+<span class="nc bnc" id="L673" title="All 2 branches missed.">        } else if (v instanceof String) {</span>
+<span class="nc" id="L674">            String str = (String) v;</span>
+<span class="nc bnc" id="L675" title="All 2 branches missed.">            if (str.startsWith(&quot;#&quot;)) {</span>
+<span class="nc" id="L676">                e.setColor(name, EditArguments.parseColor(str));</span>
+            } else {
+<span class="nc" id="L678">                e.set(name, str);</span>
+            }
+        }
+<span class="nc" id="L681">    }</span>
+
+    private static EditOperation clearEffects() {
+<span class="fc" id="L684">        return new EditOperation(&quot;clear_effects&quot;, &quot;Removes every effect of a layer, or every canvas adjustment and &quot;</span>
+<span class="fc" id="L685">                + &quot;filter when id is omitted&quot;, new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(final EditSession s, EditArguments a) {
+<span class="nc" id="L688">                        String id = a.getString(&quot;id&quot;, null);</span>
+<span class="nc bnc" id="L689" title="All 2 branches missed.">                        final ArtNode n = id == null ? null : s.requireNode(id);</span>
+<span class="nc" id="L690">                        edit(s, new Runnable() {</span>
+                            @Override
+                            public void run() {
+<span class="nc bnc" id="L693" title="All 2 branches missed.">                                if (n != null) {</span>
+<span class="nc" id="L694">                                    n.getEffects().clear();</span>
+<span class="nc" id="L695">                                    return;</span>
+                                }
+<span class="nc" id="L697">                                List&lt;ArtNode&gt; kids = s.getDocument().getRoot().getChildren();</span>
+<span class="nc bnc" id="L698" title="All 2 branches missed.">                                for (int i = kids.size() - 1; i &gt;= 0; i--) {</span>
+<span class="nc" id="L699">                                    String name = kids.get(i).getName();</span>
+<span class="nc bnc" id="L700" title="All 4 branches missed.">                                    if (kids.get(i) instanceof AdjustmentNode &amp;&amp; name != null</span>
+<span class="nc bnc" id="L701" title="All 4 branches missed.">                                            &amp;&amp; (name.startsWith(ADJUST_PREFIX) || name.startsWith(FILTER_PREFIX))) {</span>
+<span class="nc" id="L702">                                        kids.remove(i);</span>
+                                    }
+                                }
+<span class="nc" id="L705">                            }</span>
+                        });
+<span class="nc" id="L707">                        return EditSession.done(&quot;cleared&quot;);</span>
+                    }
+<span class="fc" id="L709">                }).param(&quot;id&quot;, EditOperation.STRING, &quot;layer id; omit for the canvas&quot;, false);</span>
+    }
+
+    // ---- text and shapes ----
+
+    private static EditOperation addText() {
+<span class="fc" id="L715">        return new EditOperation(&quot;add_text&quot;, &quot;Adds a text layer and answers its id&quot;, new EditOperation.Handler() {</span>
+            @Override
+            public AsyncResource&lt;String&gt; apply(EditSession s, EditArguments a) {
+<span class="fc" id="L718">                TextNode t = new TextNode(a.requireString(&quot;text&quot;), (float) a.getNumber(&quot;size&quot;, 48),</span>
+<span class="fc" id="L719">                        a.getColor(&quot;color&quot;, 0xffffffff));</span>
+<span class="fc" id="L720">                t.setPosition(a.getNumber(&quot;x&quot;, 0), a.getNumber(&quot;y&quot;, 0));</span>
+<span class="fc" id="L721">                TextRun run = t.getRuns().get(0);</span>
+<span class="fc" id="L722">                run.setBold(a.getBoolean(&quot;bold&quot;, false));</span>
+<span class="fc" id="L723">                run.setItalic(a.getBoolean(&quot;italic&quot;, false));</span>
+<span class="pc bpc" id="L724" title="1 of 2 branches missed.">                if (a.has(&quot;font&quot;)) {</span>
+<span class="nc" id="L725">                    run.setFontFamily(a.getString(&quot;font&quot;, null));</span>
+                }
+<span class="pc bpc" id="L727" title="1 of 2 branches missed.">                if (a.has(&quot;width&quot;)) {</span>
+<span class="nc" id="L728">                    t.setBoxWidth(a.getNumber(&quot;width&quot;, 0));</span>
+                }
+<span class="fc" id="L730">                String align = a.getString(&quot;align&quot;, &quot;left&quot;);</span>
+<span class="pc bpc" id="L731" title="1 of 2 branches missed.">                t.setAlign(&quot;center&quot;.equals(align) ? TextNode.ALIGN_CENTER</span>
+<span class="pc bpc" id="L732" title="1 of 2 branches missed.">                        : &quot;right&quot;.equals(align) ? TextNode.ALIGN_RIGHT : TextNode.ALIGN_LEFT);</span>
+<span class="fc" id="L733">                t.setName(&quot;text&quot;);</span>
+<span class="fc" id="L734">                s.addLayer(t);</span>
+<span class="pc bpc" id="L735" title="3 of 4 branches missed.">                if (a.has(&quot;shadow&quot;) &amp;&amp; a.getBoolean(&quot;shadow&quot;, false)) {</span>
+<span class="nc" id="L736">                    t.getEffects().add(Effects.dropShadow(0x99000000, 0, 2, 6, 0));</span>
+                }
+<span class="fc" id="L738">                return EditSession.done(&quot;id=&quot; + t.getId());</span>
+            }
+<span class="fc" id="L740">        }).param(&quot;text&quot;, EditOperation.STRING, &quot;the text&quot;, true)</span>
+<span class="fc" id="L741">                .param(&quot;x&quot;, EditOperation.NUMBER, &quot;left edge&quot;, false)</span>
+<span class="fc" id="L742">                .param(&quot;y&quot;, EditOperation.NUMBER, &quot;top edge&quot;, false)</span>
+<span class="fc" id="L743">                .param(&quot;size&quot;, EditOperation.NUMBER, &quot;font size&quot;, false)</span>
+<span class="fc" id="L744">                .param(&quot;color&quot;, EditOperation.STRING, &quot;#RRGGBB&quot;, false)</span>
+<span class="fc" id="L745">                .param(&quot;font&quot;, EditOperation.STRING, &quot;font family&quot;, false)</span>
+<span class="fc" id="L746">                .param(&quot;bold&quot;, EditOperation.BOOLEAN, &quot;bold&quot;, false)</span>
+<span class="fc" id="L747">                .param(&quot;italic&quot;, EditOperation.BOOLEAN, &quot;italic&quot;, false)</span>
+<span class="fc" id="L748">                .param(&quot;width&quot;, EditOperation.NUMBER, &quot;wrap width&quot;, false)</span>
+<span class="fc" id="L749">                .param(&quot;align&quot;, EditOperation.STRING, &quot;left, center or right&quot;, false)</span>
+<span class="fc" id="L750">                .param(&quot;shadow&quot;, EditOperation.BOOLEAN, &quot;adds a soft shadow&quot;, false);</span>
+    }
+
+    private static EditOperation setText() {
+<span class="fc" id="L754">        return new EditOperation(&quot;set_text&quot;, &quot;Changes a text layer's text, size or color&quot;, new EditOperation.Handler() {</span>
+            @Override
+            public AsyncResource&lt;String&gt; apply(final EditSession s, final EditArguments a) {
+<span class="nc" id="L757">                ArtNode n = s.requireNode(a.requireString(&quot;id&quot;));</span>
+<span class="nc bnc" id="L758" title="All 2 branches missed.">                if (!(n instanceof TextNode)) {</span>
+<span class="nc" id="L759">                    throw new IllegalArgumentException(&quot;Layer &quot; + n.getId() + &quot; is not text&quot;);</span>
+                }
+<span class="nc" id="L761">                final TextNode t = (TextNode) n;</span>
+<span class="nc" id="L762">                edit(s, new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="nc" id="L765">                        List&lt;TextRun&gt; runs = t.getRuns();</span>
+<span class="nc bnc" id="L766" title="All 4 branches missed.">                        if (a.has(&quot;text&quot;) &amp;&amp; !runs.isEmpty()) {</span>
+<span class="nc" id="L767">                            runs.get(0).setText(a.getString(&quot;text&quot;, &quot;&quot;));</span>
+<span class="nc bnc" id="L768" title="All 2 branches missed.">                            while (runs.size() &gt; 1) {</span>
+<span class="nc" id="L769">                                runs.remove(runs.size() - 1);</span>
+                            }
+                        }
+<span class="nc bnc" id="L772" title="All 2 branches missed.">                        for (TextRun r : runs) {</span>
+<span class="nc bnc" id="L773" title="All 2 branches missed.">                            if (a.has(&quot;size&quot;)) {</span>
+<span class="nc" id="L774">                                r.setSize((float) a.getNumber(&quot;size&quot;, r.getSize()));</span>
+                            }
+<span class="nc bnc" id="L776" title="All 2 branches missed.">                            if (a.has(&quot;color&quot;)) {</span>
+<span class="nc" id="L777">                                r.setFill(new SolidPaint(a.getColor(&quot;color&quot;, 0xff000000)));</span>
+                            }
+<span class="nc" id="L779">                        }</span>
+<span class="nc" id="L780">                    }</span>
+                });
+<span class="nc" id="L782">                return EditSession.done(&quot;ok&quot;);</span>
+            }
+<span class="fc" id="L784">        }).param(&quot;id&quot;, EditOperation.STRING, &quot;text layer id&quot;, true)</span>
+<span class="fc" id="L785">                .param(&quot;text&quot;, EditOperation.STRING, &quot;new text&quot;, false)</span>
+<span class="fc" id="L786">                .param(&quot;size&quot;, EditOperation.NUMBER, &quot;font size&quot;, false)</span>
+<span class="fc" id="L787">                .param(&quot;color&quot;, EditOperation.STRING, &quot;#RRGGBB&quot;, false);</span>
+    }
+
+    private static EditOperation addShape() {
+<span class="fc" id="L791">        return new EditOperation(&quot;add_shape&quot;, &quot;Adds a rectangle or ellipse and answers its id&quot;,</span>
+<span class="fc" id="L792">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(EditSession s, EditArguments a) {
+<span class="fc" id="L795">                        double x = a.getNumber(&quot;x&quot;, 0);</span>
+<span class="fc" id="L796">                        double y = a.getNumber(&quot;y&quot;, 0);</span>
+<span class="fc" id="L797">                        double w = a.requireNumber(&quot;width&quot;);</span>
+<span class="fc" id="L798">                        double h = a.requireNumber(&quot;height&quot;);</span>
+<span class="pc bpc" id="L799" title="1 of 2 branches missed.">                        ShapeNode n = &quot;ellipse&quot;.equals(a.getString(&quot;shape&quot;, &quot;rectangle&quot;))</span>
+<span class="pc" id="L800">                                ? ShapeNode.ellipse(x + w / 2, y + h / 2, w / 2, h / 2)</span>
+<span class="fc" id="L801">                                : ShapeNode.rect(x, y, w, h, a.getNumber(&quot;radius&quot;, 0));</span>
+<span class="fc" id="L802">                        n.fill(new SolidPaint(a.getColor(&quot;color&quot;, 0xff000000)));</span>
+<span class="fc" id="L803">                        n.setName(a.getString(&quot;shape&quot;, &quot;rectangle&quot;));</span>
+<span class="fc" id="L804">                        s.addLayer(n);</span>
+<span class="fc" id="L805">                        return EditSession.done(&quot;id=&quot; + n.getId());</span>
+                    }
+<span class="fc" id="L807">                }).param(&quot;shape&quot;, EditOperation.STRING, &quot;rectangle or ellipse&quot;, false)</span>
+<span class="fc" id="L808">                .param(&quot;x&quot;, EditOperation.NUMBER, &quot;left edge&quot;, false)</span>
+<span class="fc" id="L809">                .param(&quot;y&quot;, EditOperation.NUMBER, &quot;top edge&quot;, false)</span>
+<span class="fc" id="L810">                .param(&quot;width&quot;, EditOperation.NUMBER, &quot;width&quot;, true)</span>
+<span class="fc" id="L811">                .param(&quot;height&quot;, EditOperation.NUMBER, &quot;height&quot;, true)</span>
+<span class="fc" id="L812">                .param(&quot;radius&quot;, EditOperation.NUMBER, &quot;corner radius&quot;, false)</span>
+<span class="fc" id="L813">                .param(&quot;color&quot;, EditOperation.STRING, &quot;#RRGGBB or #AARRGGBB&quot;, false);</span>
+    }
+
+    // ---- AI ----
+
+    private static EditOperation removeBackground() {
+<span class="fc" id="L819">        return new EditOperation(&quot;remove_background&quot;,</span>
+                &quot;Removes the background of an image layer, keeping the people in it&quot;,
+<span class="fc" id="L821">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(final EditSession s, EditArguments a) {
+<span class="nc" id="L824">                        ArtNode n = s.requireNode(a.requireString(&quot;id&quot;));</span>
+<span class="nc bnc" id="L825" title="All 2 branches missed.">                        if (!(n instanceof RasterNode)) {</span>
+<span class="nc" id="L826">                            throw new IllegalArgumentException(&quot;Layer &quot; + n.getId() + &quot; is not an image&quot;);</span>
+                        }
+<span class="nc" id="L828">                        final RasterNode layer = (RasterNode) n;</span>
+<span class="nc" id="L829">                        final float threshold = (float) a.getNumber(&quot;threshold&quot;, 0.5);</span>
+<span class="nc" id="L830">                        final Raster src = layer.getImage();</span>
+<span class="nc" id="L831">                        final SelfieSegmenter seg = new SelfieSegmenter(); //NOPMD CloseResource - closed in the async callbacks below</span>
+<span class="nc bnc" id="L832" title="All 2 branches missed.">                        if (!seg.isSupported()) {</span>
+<span class="nc" id="L833">                            seg.close();</span>
+<span class="nc" id="L834">                            throw new IllegalStateException(&quot;Background removal is not supported on this platform&quot;);</span>
+                        }
+<span class="nc" id="L836">                        final AsyncResource&lt;String&gt; out = new AsyncResource&lt;String&gt;();</span>
+                        AsyncResource&lt;SegmentationMask&gt; pending;
+                        try {
+<span class="nc" id="L839">                            pending = seg.process(VisionImage.pixels(toRgba(src.getPixels()), src.getWidth(),</span>
+<span class="nc" id="L840">                                    src.getHeight(), FrameFormat.RGBA8888, 0));</span>
+<span class="nc" id="L841">                        } catch (RuntimeException err) {</span>
+<span class="nc" id="L842">                            seg.close();</span>
+<span class="nc" id="L843">                            throw err;</span>
+<span class="nc" id="L844">                        }</span>
+<span class="nc" id="L845">                        pending.ready(new SuccessCallback&lt;SegmentationMask&gt;() {</span>
+                                    @Override
+                                    public void onSucess(SegmentationMask mask) {
+                                        try {
+<span class="nc" id="L849">                                            Image img = Image.createImage(src.getPixels(), src.getWidth(),</span>
+<span class="nc" id="L850">                                                    src.getHeight());</span>
+<span class="nc" id="L851">                                            Image cut = mask.cutOut(img, threshold);</span>
+<span class="nc" id="L852">                                            final Raster r = new Raster(src.getX(), src.getY(), cut.getWidth(),</span>
+<span class="nc" id="L853">                                                    cut.getHeight(), cut.getRGB());</span>
+<span class="nc" id="L854">                                            edit(s, new Runnable() {</span>
+                                                @Override
+                                                public void run() {
+<span class="nc" id="L857">                                                    layer.setImage(r);</span>
+<span class="nc" id="L858">                                                }</span>
+                                            });
+<span class="nc" id="L860">                                        } catch (RuntimeException err) {</span>
+<span class="nc" id="L861">                                            out.error(err);</span>
+<span class="nc" id="L862">                                            return;</span>
+                                        } finally {
+                                            // after cutOut: a mask may be backed by the segmenter
+<span class="nc" id="L865">                                            seg.close();</span>
+                                        }
+<span class="nc" id="L867">                                        out.complete(&quot;background removed&quot;);</span>
+<span class="nc" id="L868">                                    }</span>
+<span class="nc" id="L869">                                }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+                                    @Override
+                                    public void onSucess(Throwable t) {
+<span class="nc" id="L872">                                        seg.close();</span>
+<span class="nc" id="L873">                                        out.error(t);</span>
+<span class="nc" id="L874">                                    }</span>
+                                });
+<span class="nc" id="L876">                        return out;</span>
+                    }
+<span class="fc" id="L878">                }).param(&quot;id&quot;, EditOperation.STRING, &quot;image layer id&quot;, true)</span>
+<span class="fc" id="L879">                .param(&quot;threshold&quot;, EditOperation.NUMBER, &quot;0 to 1, how sure a pixel must be to stay&quot;, false);</span>
+    }
+
+    static byte[] toRgba(int[] argb) {
+<span class="nc" id="L883">        byte[] b = new byte[argb.length * 4];</span>
+<span class="nc bnc" id="L884" title="All 2 branches missed.">        for (int i = 0; i &lt; argb.length; i++) {</span>
+<span class="nc" id="L885">            int p = argb[i];</span>
+<span class="nc" id="L886">            int o = i * 4;</span>
+<span class="nc" id="L887">            b[o] = (byte) (p &gt;&gt; 16);</span>
+<span class="nc" id="L888">            b[o + 1] = (byte) (p &gt;&gt; 8);</span>
+<span class="nc" id="L889">            b[o + 2] = (byte) p;</span>
+<span class="nc" id="L890">            b[o + 3] = (byte) (p &gt;&gt;&gt; 24);</span>
+        }
+<span class="nc" id="L892">        return b;</span>
+    }
+
+    private static EditOperation generateImage() {
+<span class="fc" id="L896">        return new EditOperation(&quot;generate_image&quot;, &quot;Generates an image from a description and adds it as a layer&quot;,</span>
+<span class="fc" id="L897">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(final EditSession s, final EditArguments a) {
+<span class="nc" id="L900">                        ImageGenerator gen = s.getImageGenerator();</span>
+<span class="nc bnc" id="L901" title="All 2 branches missed.">                        if (gen == null) {</span>
+<span class="nc" id="L902">                            throw new IllegalStateException(&quot;No image generator is configured&quot;);</span>
+                        }
+<span class="nc" id="L904">                        final AsyncResource&lt;String&gt; out = new AsyncResource&lt;String&gt;();</span>
+<span class="nc" id="L905">                        gen.generate(new GenerateImageRequest(a.requireString(&quot;prompt&quot;)))</span>
+<span class="nc" id="L906">                                .ready(new SuccessCallback&lt;Image&gt;() {</span>
+                                    @Override
+                                    public void onSucess(Image img) {
+                                        String id;
+                                        try {
+<span class="nc" id="L911">                                            id = addGenerated(s, a, img);</span>
+<span class="nc" id="L912">                                        } catch (RuntimeException err) {</span>
+<span class="nc" id="L913">                                            out.error(err);</span>
+<span class="nc" id="L914">                                            return;</span>
+<span class="nc" id="L915">                                        }</span>
+                                        // Outside the try: complete() runs the caller's chain
+                                        // synchronously, and its failures must not re-settle out.
+<span class="nc" id="L918">                                        out.complete(&quot;id=&quot; + id);</span>
+<span class="nc" id="L919">                                    }</span>
+<span class="nc" id="L920">                                }).except(new SuccessCallback&lt;Throwable&gt;() {</span>
+                                    @Override
+                                    public void onSucess(Throwable t) {
+<span class="nc" id="L923">                                        out.error(t);</span>
+<span class="nc" id="L924">                                    }</span>
+                                });
+<span class="nc" id="L926">                        return out;</span>
+                    }
+<span class="fc" id="L928">                }).param(&quot;prompt&quot;, EditOperation.STRING, &quot;what to draw&quot;, true)</span>
+<span class="fc" id="L929">                .param(&quot;x&quot;, EditOperation.NUMBER, &quot;left edge&quot;, false)</span>
+<span class="fc" id="L930">                .param(&quot;y&quot;, EditOperation.NUMBER, &quot;top edge&quot;, false)</span>
+<span class="fc" id="L931">                .param(&quot;width&quot;, EditOperation.NUMBER, &quot;width, the canvas width by default&quot;, false)</span>
+<span class="fc" id="L932">                .param(&quot;height&quot;, EditOperation.NUMBER, &quot;height, keeps the aspect ratio by default&quot;, false);</span>
+    }
+
+    private static String addGenerated(EditSession s, EditArguments a, Image img) {
+<span class="nc bnc" id="L936" title="All 6 branches missed.">        if (img == null || img.getWidth() &lt;= 0 || img.getHeight() &lt;= 0) {</span>
+<span class="nc" id="L937">            throw new IllegalStateException(&quot;The image generator returned an empty image&quot;);</span>
+        }
+<span class="nc" id="L939">        RasterNode n = new RasterNode(new Raster(0, 0, img.getWidth(),</span>
+<span class="nc" id="L940">                img.getHeight(), img.getRGB()));</span>
+<span class="nc" id="L941">        n.setName(&quot;generated&quot;);</span>
+<span class="nc" id="L942">        ArtDocument doc = s.getDocument();</span>
+<span class="nc" id="L943">        double w = a.getNumber(&quot;width&quot;, doc.getWidth());</span>
+<span class="nc" id="L944">        double h = a.getNumber(&quot;height&quot;, w * img.getHeight() / img.getWidth());</span>
+<span class="nc" id="L945">        n.setTransform(Matrix.translate(a.getNumber(&quot;x&quot;, 0), a.getNumber(&quot;y&quot;, 0))</span>
+<span class="nc" id="L946">                .multiply(Matrix.scale(w / img.getWidth(), h / img.getHeight())));</span>
+<span class="nc" id="L947">        s.addLayer(n);</span>
+<span class="nc" id="L948">        return n.getId();</span>
+    }
+
+    // ---- video ----
+
+    private static ArtNode requireClip(EditSession s, EditArguments a) {
+<span class="fc" id="L954">        ArtNode n = s.requireNode(a.requireString(&quot;id&quot;));</span>
+<span class="pc bpc" id="L955" title="1 of 2 branches missed.">        if (!VideoClips.isClip(n)) {</span>
+<span class="nc" id="L956">            throw new IllegalArgumentException(&quot;Layer &quot; + n.getId() + &quot; is not a video clip&quot;);</span>
+        }
+<span class="fc" id="L958">        return n;</span>
+    }
+
+    private static EditOperation trimClip() {
+<span class="fc" id="L962">        return new EditOperation(&quot;trim_clip&quot;, &quot;Sets which part of a video clip plays, as positions in its file&quot;,</span>
+<span class="fc" id="L963">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(final EditSession s, final EditArguments a) {
+<span class="fc" id="L966">                        final ArtNode n = requireClip(s, a);</span>
+<span class="fc" id="L967">                        final long in = (long) a.getNumber(&quot;in_ms&quot;, VideoClips.getIn(n));</span>
+<span class="fc" id="L968">                        final long out = (long) a.getNumber(&quot;out_ms&quot;, VideoClips.getOut(n));</span>
+<span class="fc" id="L969">                        edit(s, new Runnable() {</span>
+                            @Override
+                            public void run() {
+<span class="fc" id="L972">                                VideoClips.setRange(n, in, out);</span>
+<span class="fc" id="L973">                            }</span>
+                        });
+<span class="fc" id="L975">                        return EditSession.done(&quot;ok&quot;);</span>
+                    }
+<span class="fc" id="L977">                }).param(&quot;id&quot;, EditOperation.STRING, &quot;clip id&quot;, true)</span>
+<span class="fc" id="L978">                .param(&quot;in_ms&quot;, EditOperation.NUMBER, &quot;first played position&quot;, false)</span>
+<span class="fc" id="L979">                .param(&quot;out_ms&quot;, EditOperation.NUMBER, &quot;where playing stops&quot;, false);</span>
+    }
+
+    private static EditOperation splitClip() {
+<span class="fc" id="L983">        return new EditOperation(&quot;split_clip&quot;, &quot;Splits a clip in two at a timeline position and answers the new id&quot;,</span>
+<span class="fc" id="L984">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(EditSession s, EditArguments a) {
+<span class="fc" id="L987">                        final ArtNode n = requireClip(s, a);</span>
+<span class="fc" id="L988">                        final long at = (long) a.requireNumber(&quot;at_ms&quot;);</span>
+<span class="pc bpc" id="L989" title="2 of 4 branches missed.">                        if (at &lt;= VideoClips.getStart(n) || at &gt;= VideoClips.getEnd(n)) {</span>
+<span class="nc" id="L990">                            throw new IllegalArgumentException(&quot;at_ms must fall inside the clip&quot;);</span>
+                        }
+<span class="fc" id="L992">                        ArtModel m = s.getModel();</span>
+<span class="fc" id="L993">                        GroupNode parent = m.parentOf(n);</span>
+<span class="fc" id="L994">                        final long cut = VideoClips.getIn(n) + at - VideoClips.getStart(n);</span>
+<span class="fc" id="L995">                        final ArtNode second = n.copy();</span>
+<span class="fc" id="L996">                        second.setId(null);</span>
+<span class="fc" id="L997">                        m.beginGroup();</span>
+                        try {
+<span class="fc" id="L999">                            edit(s, new Runnable() {</span>
+                                @Override
+                                public void run() {
+<span class="fc" id="L1002">                                    VideoClips.setRange(second, cut, VideoClips.getOut(n));</span>
+<span class="fc" id="L1003">                                    VideoClips.setStart(second, at);</span>
+<span class="fc" id="L1004">                                    VideoClips.setRange(n, VideoClips.getIn(n), cut);</span>
+<span class="fc" id="L1005">                                }</span>
+                            });
+<span class="fc" id="L1007">                            m.insert(parent, parent.getChildren().indexOf(n) + 1, second);</span>
+                        } finally {
+<span class="fc" id="L1009">                            m.endGroup();</span>
+                        }
+<span class="fc" id="L1011">                        return EditSession.done(&quot;id=&quot; + second.getId());</span>
+                    }
+<span class="fc" id="L1013">                }).param(&quot;id&quot;, EditOperation.STRING, &quot;clip id&quot;, true)</span>
+<span class="fc" id="L1014">                .param(&quot;at_ms&quot;, EditOperation.NUMBER, &quot;timeline position&quot;, true);</span>
+    }
+
+    private static EditOperation moveClip() {
+<span class="fc" id="L1018">        return new EditOperation(&quot;move_clip&quot;, &quot;Moves a clip to start at another timeline position&quot;,</span>
+<span class="fc" id="L1019">                new EditOperation.Handler() {</span>
+                    @Override
+                    public AsyncResource&lt;String&gt; apply(EditSession s, EditArguments a) {
+<span class="nc" id="L1022">                        final ArtNode n = requireClip(s, a);</span>
+<span class="nc" id="L1023">                        final long start = (long) a.requireNumber(&quot;start_ms&quot;);</span>
+<span class="nc" id="L1024">                        edit(s, new Runnable() {</span>
+                            @Override
+                            public void run() {
+<span class="nc" id="L1027">                                VideoClips.setStart(n, start);</span>
+<span class="nc" id="L1028">                            }</span>
+                        });
+<span class="nc" id="L1030">                        return EditSession.done(&quot;ok&quot;);</span>
+                    }
+<span class="fc" id="L1032">                }).param(&quot;id&quot;, EditOperation.STRING, &quot;clip id&quot;, true)</span>
+<span class="fc" id="L1033">                .param(&quot;start_ms&quot;, EditOperation.NUMBER, &quot;new start&quot;, true);</span>
+    }
+
+    private static EditOperation clipVolume() {
+<span class="fc" id="L1037">        return new EditOperation(&quot;clip_volume&quot;, &quot;Sets a clip's audio volume&quot;, new EditOperation.Handler() {</span>
+            @Override
+            public AsyncResource&lt;String&gt; apply(EditSession s, EditArguments a) {
+<span class="nc" id="L1040">                final ArtNode n = requireClip(s, a);</span>
+<span class="nc" id="L1041">                final float v = (float) a.requireNumber(&quot;volume&quot;);</span>
+<span class="nc" id="L1042">                edit(s, new Runnable() {</span>
+                    @Override
+                    public void run() {
+<span class="nc" id="L1045">                        VideoClips.setVolume(n, v);</span>
+<span class="nc" id="L1046">                    }</span>
+                });
+<span class="nc" id="L1048">                return EditSession.done(&quot;ok&quot;);</span>
+            }
+<span class="fc" id="L1050">        }).param(&quot;id&quot;, EditOperation.STRING, &quot;clip id&quot;, true)</span>
+<span class="fc" id="L1051">                .param(&quot;volume&quot;, EditOperation.NUMBER, &quot;0 (mute) to 1&quot;, true);</span>
+    }
+
+    // ---- helpers ----
+
+    static void edit(EditSession s, Runnable change) {
+<span class="fc" id="L1057">        s.getModel().edit(change);</span>
+<span class="fc" id="L1058">    }</span>
+
+    static double[] center(ArtNode n) {
+<span class="nc" id="L1061">        double[] b = n.getBounds();</span>
+<span class="nc bnc" id="L1062" title="All 2 branches missed.">        if (b == null) {</span>
+<span class="nc" id="L1063">            return new double[] {0, 0};</span>
+        }
+<span class="nc" id="L1065">        return new double[] {b[0] + b[2] / 2, b[1] + b[3] / 2};</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

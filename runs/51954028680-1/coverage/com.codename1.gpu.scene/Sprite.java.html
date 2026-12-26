@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Sprite.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">Sprite.java</span></div><h1>Sprite.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// A flat image that always faces the camera, as three.js `Sprite`: labels,
+/// particles drawn one by one, glows. It is a unit square; `scale` sets its
+/// size in world units and `center` the point that sits at `position`.
+public class Sprite extends MeshNode {
+<span class="fc" id="L29">    private static final BufferGeometry QUAD = new PlaneGeometry(1f, 1f);</span>
+    /// The anchor in the square, (0.5, 0.5) being its middle and (0, 0) its
+    /// lower left corner.
+<span class="fc" id="L32">    public final Vector2 center = new Vector2(0.5f, 0.5f);</span>
+<span class="fc" id="L33">    private final float[] billboard = new float[16]; // NOPMD SingularField - reused scratch; a local would allocate every frame</span>
+
+    /// Creates a white sprite.
+    public Sprite() {
+<span class="fc" id="L37">        this(new SpriteMaterial());</span>
+<span class="fc" id="L38">    }</span>
+
+    /// Creates a sprite.
+    ///
+    /// #### Parameters
+    ///
+    /// - `material`: usually a `SpriteMaterial`
+    public Sprite(SceneMaterial material) {
+<span class="fc" id="L46">        super(QUAD, material);</span>
+<span class="fc" id="L47">    }</span>
+
+    // Camera axes, refilled per draw rather than allocated.
+<span class="fc" id="L50">    private final float[] axisRight = new float[3];</span>
+<span class="fc" id="L51">    private final float[] axisUp = new float[3];</span>
+<span class="fc" id="L52">    private final float[] axisBack = new float[3];</span>
+
+    @Override
+    protected float[] renderMatrix(SceneCamera camera) {
+<span class="fc" id="L56">        float[] w = getMatrixWorld();</span>
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">        if (camera == null) {</span>
+<span class="nc" id="L58">            return w;</span>
+        }
+<span class="fc" id="L60">        float[] c = camera.getMatrixWorld();</span>
+<span class="fc" id="L61">        float sx = (float) Math.sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);</span>
+<span class="fc" id="L62">        float sy = (float) Math.sqrt(w[4] * w[4] + w[5] * w[5] + w[6] * w[6]);</span>
+<span class="fc" id="L63">        float[] right = axis(c, 0, axisRight);</span>
+<span class="fc" id="L64">        float[] up = axis(c, 4, axisUp);</span>
+<span class="fc" id="L65">        float[] back = axis(c, 8, axisBack);</span>
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">        float rot = material instanceof SpriteMaterial ? ((SpriteMaterial) material).rotation : 0f;</span>
+<span class="fc" id="L67">        float cos = (float) Math.cos(rot);</span>
+<span class="fc" id="L68">        float sin = (float) Math.sin(rot);</span>
+<span class="fc" id="L69">        float ox = 0.5f - center.x;</span>
+<span class="fc" id="L70">        float oy = 0.5f - center.y;</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        for (int i = 0; i &lt; 3; i++) {</span>
+<span class="fc" id="L72">            float r = right[i] * cos + up[i] * sin;</span>
+<span class="fc" id="L73">            float u = up[i] * cos - right[i] * sin;</span>
+<span class="fc" id="L74">            billboard[i] = r * sx;</span>
+<span class="fc" id="L75">            billboard[4 + i] = u * sy;</span>
+<span class="fc" id="L76">            billboard[8 + i] = back[i];</span>
+<span class="fc" id="L77">            billboard[12 + i] = w[12 + i] + r * sx * ox + u * sy * oy;</span>
+        }
+<span class="fc" id="L79">        billboard[3] = 0f;</span>
+<span class="fc" id="L80">        billboard[7] = 0f;</span>
+<span class="fc" id="L81">        billboard[11] = 0f;</span>
+<span class="fc" id="L82">        billboard[15] = 1f;</span>
+<span class="fc" id="L83">        return billboard;</span>
+    }
+
+    private static float[] axis(float[] m, int col, float[] out) {
+<span class="fc" id="L87">        float x = m[col];</span>
+<span class="fc" id="L88">        float y = m[col + 1];</span>
+<span class="fc" id="L89">        float z = m[col + 2];</span>
+<span class="fc" id="L90">        float l = (float) Math.sqrt(x * x + y * y + z * z);</span>
+<span class="pc bpc" id="L91" title="1 of 2 branches missed.">        if (l == 0f) {</span>
+<span class="nc bnc" id="L92" title="All 2 branches missed.">            out[0] = col == 0 ? 1f : 0f;</span>
+<span class="nc bnc" id="L93" title="All 2 branches missed.">            out[1] = col == 4 ? 1f : 0f;</span>
+<span class="nc bnc" id="L94" title="All 2 branches missed.">            out[2] = col == 8 ? 1f : 0f;</span>
+        } else {
+<span class="fc" id="L96">            out[0] = x / l;</span>
+<span class="fc" id="L97">            out[1] = y / l;</span>
+<span class="fc" id="L98">            out[2] = z / l;</span>
+        }
+<span class="fc" id="L100">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

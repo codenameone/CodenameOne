@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>IndexSort.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.layout</a> &gt; <span class="el_source">IndexSort.java</span></div><h1>IndexSort.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.layout;
+
+/// A stable merge sort of indices by a key per index, shared by the layouts. Stable so equal
+/// keys keep their input order, exactly as the insertion sorts it replaced did, in O(n log n).
+final class IndexSort {
+    private IndexSort() {
+    }
+
+    /// Sorts the first `n` entries of `idx` by `key[idx[k]]`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `idx`: the indices to sort, in place
+    ///
+    /// - `n`: how many leading entries of `idx` to sort
+    ///
+    /// - `key`: the key of each index
+    ///
+    /// - `descending`: true for the largest key first
+    static void sort(int[] idx, int n, double[] key, boolean descending) {
+<span class="fc bfc" id="L43" title="All 2 branches covered.">        if (n &lt; 2) {</span>
+<span class="fc" id="L44">            return;</span>
+        }
+<span class="fc" id="L46">        int[] src = idx;</span>
+<span class="fc" id="L47">        int[] dst = new int[n];</span>
+<span class="fc bfc" id="L48" title="All 2 branches covered.">        for (int width = 1; width &lt; n; width *= 2) {</span>
+<span class="fc bfc" id="L49" title="All 2 branches covered.">            for (int lo = 0; lo &lt; n; lo += 2 * width) {</span>
+<span class="fc" id="L50">                int mid = Math.min(lo + width, n);</span>
+<span class="fc" id="L51">                int hi = Math.min(lo + 2 * width, n);</span>
+<span class="fc" id="L52">                int a = lo;</span>
+<span class="fc" id="L53">                int b = mid;</span>
+<span class="fc" id="L54">                int o = lo;</span>
+<span class="fc bfc" id="L55" title="All 4 branches covered.">                while (a &lt; mid &amp;&amp; b &lt; hi) {</span>
+<span class="fc" id="L56">                    double ka = key[src[a]];</span>
+<span class="fc" id="L57">                    double kb = key[src[b]];</span>
+                    // the right run wins only when strictly ahead, so equal keys keep their order
+<span class="fc bfc" id="L59" title="All 6 branches covered.">                    boolean takeRight = descending ? kb &gt; ka : kb &lt; ka;</span>
+<span class="fc bfc" id="L60" title="All 2 branches covered.">                    dst[o++] = takeRight ? src[b++] : src[a++];</span>
+<span class="fc" id="L61">                }</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">                while (a &lt; mid) {</span>
+<span class="fc" id="L63">                    dst[o++] = src[a++];</span>
+                }
+<span class="fc bfc" id="L65" title="All 2 branches covered.">                while (b &lt; hi) {</span>
+<span class="fc" id="L66">                    dst[o++] = src[b++];</span>
+                }
+            }
+<span class="fc" id="L69">            int[] t = src;</span>
+<span class="fc" id="L70">            src = dst;</span>
+<span class="fc" id="L71">            dst = t;</span>
+        }
+<span class="fc bfc" id="L73" title="All 2 branches covered.">        if (src != idx) { //NOPMD CompareObjectsWithEquals - which buffer holds the result is an identity question</span>
+<span class="fc" id="L74">            System.arraycopy(src, 0, idx, 0, n);</span>
+        }
+<span class="fc" id="L76">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

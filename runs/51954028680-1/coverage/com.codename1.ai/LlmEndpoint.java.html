@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LlmEndpoint.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai</a> &gt; <span class="el_source">LlmEndpoint.java</span></div><h1>LlmEndpoint.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai;
+
+import com.codename1.crypto.rpc.RpcException;
+import com.codename1.crypto.rpc.RpcTransport;
+import com.codename1.io.JSONParser;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/// A blocking call to an OpenAI-compatible model endpoint, the same on a
+/// device and on the backend. OpenAI, Anthropic, Gemini, Ollama and any local
+/// model server all speak that format, so one class covers every provider;
+/// only the base URL, the key and the model name differ.
+///
+/// It sends through an [RpcTransport]: `NetworkTransport` in an application,
+/// `com.codename1.backend.WebRpcTransport` on the server. The API key is a
+/// header on that transport:
+///
+/// ```java
+/// import com.codename1.crypto.rpc.NetworkTransport;
+/// import com.codename1.crypto.rpc.RpcTransport;
+///
+/// String key = &quot;sk-...&quot;;
+/// RpcTransport t = new NetworkTransport().header(&quot;Authorization&quot;, &quot;Bearer &quot; + key);
+/// LlmEndpoint model = new LlmEndpoint(t, LlmEndpoint.ANTHROPIC_URL, &quot;claude-sonnet-5-5&quot;);
+/// ChatResponse r = model.chat(ChatRequest.builder()
+///         .addMessage(ChatMessage.user(&quot;Hello&quot;))
+///         .build());
+/// ```
+///
+/// An application usually wants `LlmClient` instead, which does not block and
+/// streams. Use this where blocking is right: on the server, or in a
+/// background thread. Every call blocks until the reply arrives.
+@com.codename1.impl.SharedWithBackend
+public class LlmEndpoint {
+    /// OpenAI's endpoint.
+    public static final String OPENAI_URL = &quot;https://api.openai.com/v1&quot;;
+    /// Anthropic's OpenAI-compatible endpoint.
+    public static final String ANTHROPIC_URL = &quot;https://api.anthropic.com/v1&quot;;
+    /// Gemini's OpenAI-compatible endpoint.
+    public static final String GEMINI_URL = &quot;https://generativelanguage.googleapis.com/v1beta/openai&quot;;
+    /// A local Ollama server's endpoint.
+    public static final String OLLAMA_URL = &quot;http://localhost:11434/v1&quot;;
+
+    private final RpcTransport transport;
+    private final String baseUrl;
+    private final String model;
+
+    /// Creates an endpoint.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transport`: sends the requests, carrying any API key header
+    /// - `baseUrl`: the API root, for instance [#OPENAI_URL]. Use `https`
+    ///   for a remote provider: the key travels with every request. Plain
+    ///   `http` is accepted for a model server on the same machine or network
+    ///   (Ollama, llama.cpp), which is the operator's choice to make.
+    /// - `model`: the model a request names when it does not name one
+<span class="fc" id="L82">    public LlmEndpoint(RpcTransport transport, String baseUrl, String model) {</span>
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">        if (transport == null) {</span>
+<span class="nc" id="L84">            throw new IllegalArgumentException(&quot;transport&quot;);</span>
+        }
+<span class="fc" id="L86">        this.transport = transport;</span>
+<span class="fc" id="L87">        this.baseUrl = baseUrl;</span>
+<span class="fc" id="L88">        this.model = model;</span>
+<span class="fc" id="L89">    }</span>
+
+    /// The model a request without one asks for.
+    public String getModel() {
+<span class="nc" id="L93">        return model;</span>
+    }
+
+    /// The API root.
+    public String getBaseUrl() {
+<span class="nc" id="L98">        return baseUrl;</span>
+    }
+
+    /// Sends a chat request and answers the reply.
+    ///
+    /// #### Throws
+    ///
+    /// - `LlmException`: for an error the provider answered
+    /// - `IOException`: when the request could not be made
+    public ChatResponse chat(ChatRequest req) throws IOException {
+<span class="fc" id="L108">        SafetyFilter filter = req.getSafetyFilter();</span>
+<span class="pc bpc" id="L109" title="1 of 2 branches missed.">        if (filter != null) {</span>
+<span class="nc" id="L110">            String reason = filter.check(req.getMessages());</span>
+<span class="nc bnc" id="L111" title="All 2 branches missed.">            if (reason != null) {</span>
+<span class="nc" id="L112">                throw new LlmException(reason);</span>
+            }
+        }
+<span class="fc" id="L115">        byte[] body = OpenAiProtocol.chatBody(req, model, OpenAiProtocol.isOfficialOpenAi(baseUrl), false);</span>
+<span class="fc" id="L116">        byte[] reply = send(&quot;/chat/completions&quot;, body);</span>
+        try {
+<span class="fc" id="L118">            Map root = JSONParser.parseJSON(new String(reply, &quot;UTF-8&quot;));</span>
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">            List&lt;Object&gt; choices = root == null ? null : JSONParser.asList(root.get(&quot;choices&quot;));</span>
+<span class="pc bpc" id="L120" title="2 of 4 branches missed.">            if (choices == null || choices.isEmpty()) {</span>
+                // A 200 with no completion is a failed call, not an empty
+                // answer; a choice with only tool calls is still a completion.
+<span class="nc" id="L123">                throw new LlmException(&quot;the reply has no completion&quot;);</span>
+            }
+<span class="fc" id="L125">            return OpenAiProtocol.parseChat(root);</span>
+<span class="nc" id="L126">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L127">            throw new LlmException(&quot;unreadable reply: &quot; + e, e);</span>
+        }
+    }
+
+    /// The reply's text to a conversation, or &quot;&quot; when it has none.
+    ///
+    /// #### Parameters
+    ///
+    /// - `messages`: the turns, system first
+    /// - `maxTokens`: the cap on the reply's length
+    public String complete(List&lt;ChatMessage&gt; messages, int maxTokens) throws IOException {
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">        ChatResponse r = chat(ChatRequest.builder().messages(messages).maxTokens(maxTokens &gt; 0 ? Integer.valueOf(maxTokens) : null).build());</span>
+<span class="fc" id="L139">        return r.getText();</span>
+    }
+
+    /// Embeds texts.
+    ///
+    /// #### Throws
+    ///
+    /// - `LlmException`: for an error the provider answered
+    /// - `IOException`: when the request could not be made
+    public EmbeddingResponse embed(EmbeddingRequest req) throws IOException {
+<span class="nc" id="L149">        byte[] reply = send(&quot;/embeddings&quot;, OpenAiProtocol.embeddingBody(req));</span>
+        try {
+<span class="nc" id="L151">            return OpenAiProtocol.parseEmbeddings(reply);</span>
+<span class="nc" id="L152">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L153">            throw new LlmException(&quot;unreadable reply: &quot; + e, e);</span>
+        }
+    }
+
+    /// The vectors of `texts`, in their order; an entry the provider did not
+    /// answer is null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `texts`: what to embed
+    /// - `embeddingModel`: the embedding model, or null for this endpoint's model
+    public List&lt;float[]&gt; embed(List&lt;String&gt; texts, String embeddingModel) throws IOException {
+<span class="nc bnc" id="L165" title="All 2 branches missed.">        EmbeddingRequest req = EmbeddingRequest.builder()</span>
+<span class="nc" id="L166">                .model(embeddingModel != null ? embeddingModel : model).inputs(texts).build();</span>
+<span class="nc" id="L167">        EmbeddingResponse r = embed(req);</span>
+        // Sized from what was sent, not from the caller's list.
+<span class="nc" id="L169">        int n = req.getInputs().size();</span>
+<span class="nc" id="L170">        List&lt;float[]&gt; out = new ArrayList&lt;float[]&gt;(n);</span>
+<span class="nc bnc" id="L171" title="All 2 branches missed.">        for (int i = 0; i &lt; n; i++) { // NOPMD ForLoopCanBeForeach - fills one slot per text</span>
+<span class="nc" id="L172">            out.add(null);</span>
+        }
+<span class="nc bnc" id="L174" title="All 2 branches missed.">        for (Embedding e : r.getData()) {</span>
+            // An entry without coordinates is no answer: it stays null.
+<span class="nc" id="L176">            float[] v = e.getVector();</span>
+<span class="nc bnc" id="L177" title="All 6 branches missed.">            if (v.length &gt; 0 &amp;&amp; e.getIndex() &gt;= 0 &amp;&amp; e.getIndex() &lt; n) {</span>
+<span class="nc" id="L178">                out.set(e.getIndex(), e.getVector());</span>
+            }
+<span class="nc" id="L180">        }</span>
+<span class="nc" id="L181">        return out;</span>
+    }
+
+    private byte[] send(String path, byte[] body) throws IOException {
+        String reply;
+        try {
+<span class="fc" id="L187">            reply = transport.send(&quot;POST&quot;, OpenAiProtocol.resolve(baseUrl, path), &quot;application/json&quot;,</span>
+                    new String(body, &quot;UTF-8&quot;));
+<span class="nc" id="L189">        } catch (RpcException e) {</span>
+<span class="nc bnc" id="L190" title="All 2 branches missed.">            if (!e.isHttp()) {</span>
+<span class="nc" id="L191">                throw e;</span>
+            }
+<span class="nc" id="L193">            Object data = e.getData();</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">            LlmException mapped = OpenAiProtocol.errorOrNull(e.getCode(),</span>
+<span class="nc" id="L195">                    data == null ? null : data.toString().getBytes(&quot;UTF-8&quot;));</span>
+<span class="nc bnc" id="L196" title="All 2 branches missed.">            throw mapped != null ? mapped : e; // NOPMD PreserveStackTrace - mapped is the same reply, typed</span>
+<span class="fc" id="L197">        }</span>
+<span class="fc" id="L198">        byte[] data = reply.getBytes(&quot;UTF-8&quot;);</span>
+<span class="fc" id="L199">        LlmException envelope = OpenAiProtocol.errorOrNull(200, data);</span>
+<span class="pc bpc" id="L200" title="1 of 2 branches missed.">        if (envelope != null) {</span>
+<span class="nc" id="L201">            throw envelope;</span>
+        }
+<span class="fc" id="L203">        return data;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

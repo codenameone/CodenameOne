@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SunburstSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">SunburstSeries.java</span></div><h1>SunburstSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+import com.codename1.ui.chart.TreeNode;
+import com.codename1.ui.chart.layout.LabelLayout;
+import com.codename1.ui.chart.layout.Shapes;
+
+/// A sunburst: the hierarchy as concentric rings, the root in the centre and each level one
+/// ring further out, every node's angle proportional to its value. Tap a branch to make it the
+/// centre; tap the centre to go back up.
+///
+/// ```java
+/// Chart chart = new Chart();
+/// TreeNode root = new TreeNode(&quot;All&quot;);
+/// root.add(new TreeNode(&quot;Photos&quot;, 40));
+/// TreeNode apps = root.add(new TreeNode(&quot;Apps&quot;));
+/// apps.add(new TreeNode(&quot;Games&quot;, 15));
+/// apps.add(new TreeNode(&quot;Tools&quot;, 10));
+/// root.add(new TreeNode(&quot;Music&quot;, 20));
+/// chart.addSeries(new SunburstSeries(&quot;Disk usage&quot;, root).setMaxDepth(3));
+/// ```
+///
+/// ![A sunburst](https://www.codenameone.com/developer-guide/img/generated/chart-sunburst.png)
+public class SunburstSeries extends HierarchySeries {
+<span class="fc" id="L50">    private final com.codename1.ui.geom.GeneralPath sectorPath = new com.codename1.ui.geom.GeneralPath();</span>
+    private float cx;
+    private float cy;
+    private float hole;
+    private float outer;
+
+    /// Creates a sunburst.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    ///
+    /// - `root`: the tree's root
+    public SunburstSeries(String name, TreeNode root) {
+<span class="fc" id="L64">        super(name, root);</span>
+<span class="fc" id="L65">        setMaxDepth(3);</span>
+<span class="fc" id="L66">    }</span>
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L70">        nodes.clear();</span>
+<span class="fc" id="L71">        cells.clear();</span>
+<span class="fc" id="L72">        getCurrent();</span>
+<span class="fc" id="L73">        crumb = null;</span>
+<span class="pc bpc" id="L74" title="1 of 2 branches missed.">        if (current == null) {</span>
+<span class="nc" id="L75">            return;</span>
+        }
+<span class="fc" id="L77">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L78">        Font f = ctx.getFont();</span>
+<span class="fc" id="L79">        float t = growth(ctx);</span>
+<span class="fc" id="L80">        cx = ctx.getPlotX() + ctx.getPlotWidth() / 2f;</span>
+<span class="fc" id="L81">        cy = ctx.getPlotY() + ctx.getPlotHeight() / 2f;</span>
+<span class="fc" id="L82">        float r = Math.min(ctx.getPlotWidth(), ctx.getPlotHeight()) / 2f - ctx.mm(1);</span>
+<span class="fc" id="L83">        int levels = Math.max(1, Math.min(getMaxDepth(), depthBelow(current)));</span>
+<span class="fc" id="L84">        float ring = r / (levels + 0.6f);</span>
+<span class="fc" id="L85">        hole = ring * 0.6f;</span>
+<span class="fc" id="L86">        outer = r;</span>
+<span class="fc" id="L87">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L88">        g.setAlpha((int) (alpha * getVisibilityFraction()));</span>
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">        paintRing(ctx, current, 0, 360 * t, 1, levels, ring, t &gt;= 1);</span>
+<span class="fc" id="L90">        String label = current.getLabel();</span>
+<span class="fc" id="L91">        int fh = f.getHeight();</span>
+<span class="pc bpc" id="L92" title="1 of 4 branches missed.">        if (label != null &amp;&amp; hole &gt; fh) {</span>
+<span class="fc" id="L93">            g.setColor(ctx.getTheme().getTextColor());</span>
+<span class="fc" id="L94">            g.setFont(f);</span>
+<span class="fc" id="L95">            String a = LabelLayout.ellipsize(f, label, (int) (hole * 1.8f));</span>
+<span class="fc" id="L96">            g.drawString(a, Math.round(cx - f.stringWidth(a) / 2f), Math.round(cy - fh));</span>
+<span class="fc" id="L97">            String b = LabelLayout.ellipsize(f, formatValue(ctx, current.getValue()), (int) (hole * 1.8f));</span>
+<span class="fc" id="L98">            g.setColor(ctx.getTheme().getSecondaryTextColor());</span>
+<span class="fc" id="L99">            g.drawString(b, Math.round(cx - f.stringWidth(b) / 2f), Math.round(cy));</span>
+        }
+        // the hole goes back up even when it is too small for the label; hitTest also takes a
+        // tap in a narrow band just outside the rings, so a sunburst too small to have a usable hole can still drill out
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        if (current != root) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L104">            crumb = crumbBuf;</span>
+<span class="fc" id="L105">            crumb[0] = Math.round(cx - hole);</span>
+<span class="fc" id="L106">            crumb[1] = Math.round(cy - hole);</span>
+<span class="fc" id="L107">            crumb[2] = Math.round(hole * 2);</span>
+<span class="fc" id="L108">            crumb[3] = Math.round(hole * 2);</span>
+        }
+<span class="fc" id="L110">        g.setAlpha(alpha);</span>
+<span class="fc" id="L111">    }</span>
+
+    @Override
+    protected boolean crumbContains(float ax, float ay) {
+        // the hole is a circle: the corners of its bounding square are on the first ring
+<span class="fc bfc" id="L116" title="All 2 branches covered.">        if (!super.crumbContains(ax, ay)) {</span>
+<span class="fc" id="L117">            return false;</span>
+        }
+<span class="fc" id="L119">        float r = crumb[2] / 2f;</span>
+<span class="fc" id="L120">        float dx = ax - (crumb[0] + r);</span>
+<span class="fc" id="L121">        float dy = ay - (crumb[1] + r);</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">        return dx * dx + dy * dy &lt;= r * r;</span>
+    }
+
+    @Override
+    public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
+<span class="fc" id="L127">        ChartPoint p = super.hitTest(ctx, x, y, radius);</span>
+<span class="pc bpc" id="L128" title="1 of 4 branches missed.">        if (p != null || crumb == null) {</span>
+<span class="fc" id="L129">            return p;</span>
+        }
+<span class="fc" id="L131">        float dx = x + ctx.getOriginX() - cx;</span>
+<span class="fc" id="L132">        float dy = y + ctx.getOriginY() - cy;</span>
+        // only a narrow band just past the outer ring goes up: farther out is the title, the
+        // legend or another row, and a tap or hover there must not drill out or show a tooltip
+<span class="fc" id="L135">        float d2 = dx * dx + dy * dy;</span>
+<span class="fc" id="L136">        float band = outer + Math.max(radius, ctx.mm(4));</span>
+<span class="pc bpc" id="L137" title="1 of 4 branches missed.">        if (d2 &gt; outer * outer &amp;&amp; d2 &lt;= band * band) {</span>
+<span class="fc" id="L138">            TreeNode up = current.getParent();</span>
+<span class="pc bpc" id="L139" title="1 of 2 branches missed.">            return new ChartPoint(this, -1, 0, current.getValue(), x, y, up == null ? null : up.getLabel());</span>
+        }
+<span class="fc" id="L141">        return null;</span>
+    }
+
+    private static int depthBelow(TreeNode n) {
+<span class="fc" id="L145">        int d = 0;</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">        for (int i = 0; i &lt; n.getChildCount(); i++) {</span>
+<span class="fc" id="L147">            d = Math.max(d, depthBelow(n.getChild(i)));</span>
+        }
+<span class="fc bfc" id="L149" title="All 2 branches covered.">        return n.getChildCount() == 0 ? 0 : d + 1;</span>
+    }
+
+    // a branch whose children overflowed the sum counts as the largest finite value
+    private static double finiteShare(double v) {
+<span class="fc bfc" id="L154" title="All 2 branches covered.">        if (!(v &gt; 0)) { //NOPMD LogicInversion - also true for NaN</span>
+<span class="fc" id="L155">            return 0;</span>
+        }
+<span class="fc bfc" id="L157" title="All 2 branches covered.">        return Double.isInfinite(v) ? Double.MAX_VALUE : v;</span>
+    }
+
+    private void paintRing(ChartContext ctx, TreeNode parent, double start, double sweep, int level, int levels, float ring, boolean labels) {
+<span class="fc bfc" id="L161" title="All 2 branches covered.">        if (level &gt; levels) {</span>
+<span class="fc" id="L162">            return;</span>
+        }
+        // the children's shares are scaled by the largest, as a pie scales its sweeps: values
+        // near Double.MAX_VALUE sum to infinity, which would leave every share 0
+<span class="fc" id="L166">        int count = parent.getChildCount();</span>
+<span class="fc" id="L167">        double max = 0;</span>
+<span class="fc bfc" id="L168" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L169">            max = Math.max(max, finiteShare(parent.getChild(i).getValue()));</span>
+        }
+<span class="fc bfc" id="L171" title="All 2 branches covered.">        if (!(max &gt; 0)) { //NOPMD LogicInversion - also true for NaN</span>
+<span class="fc" id="L172">            return;</span>
+        }
+<span class="fc" id="L174">        double total = 0;</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L176">            total += finiteShare(parent.getChild(i).getValue()) / max;</span>
+        }
+<span class="fc" id="L178">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L179">        Font f = ctx.getFont();</span>
+<span class="fc" id="L180">        int fh = f.getHeight();</span>
+<span class="fc" id="L181">        float inner = hole + ring * (level - 1);</span>
+<span class="fc" id="L182">        float outer = inner + ring - Math.max(1, ctx.mm(0.3f));</span>
+<span class="fc" id="L183">        double a = start;</span>
+<span class="fc bfc" id="L184" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L185">            TreeNode c = parent.getChild(i);</span>
+            // divide first: sweep * value overflows for values near Double.MAX_VALUE, and an
+            // infinite or NaN sweep would hand the sector shape a NaN angle
+<span class="fc" id="L188">            double s = sweep * (finiteShare(c.getValue()) / max / total);</span>
+<span class="pc bpc" id="L189" title="1 of 4 branches missed.">            if (!(s &gt; 0) || Double.isInfinite(s)) { //NOPMD LogicInversion - also rejects NaN</span>
+<span class="nc" id="L190">                continue;</span>
+            }
+<span class="fc" id="L192">            int color = colorOf(ctx, c);</span>
+<span class="fc" id="L193">            g.setColor(color);</span>
+<span class="fc" id="L194">            float[] cell = nextCell(4);</span>
+<span class="fc" id="L195">            cell[0] = inner;</span>
+<span class="fc" id="L196">            cell[1] = outer;</span>
+<span class="fc" id="L197">            cell[2] = (float) a;</span>
+<span class="fc" id="L198">            cell[3] = (float) s;</span>
+            // a data change turns every sector from the angles it had to its new ones
+<span class="fc" id="L200">            tween(ctx, c, cell);</span>
+<span class="fc" id="L201">            double da = cell[2];</span>
+<span class="fc" id="L202">            double ds = cell[3];</span>
+<span class="fc bfc" id="L203" title="All 2 branches covered.">            double pad = ds &gt; 1 ? 0.4 : 0;</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">            if (ds &gt; 0) {</span>
+<span class="fc" id="L205">                g.fillShape(Shapes.sector(sectorPath, cx, cy, outer, inner, da + pad, ds - pad * 2));</span>
+            }
+<span class="fc" id="L207">            record(c, cell);</span>
+<span class="pc bpc" id="L208" title="1 of 2 branches missed.">            if (labels) {</span>
+<span class="fc" id="L209">                double mid = da + ds / 2;</span>
+<span class="fc" id="L210">                float mr = (inner + outer) / 2;</span>
+<span class="fc" id="L211">                double arc = Math.toRadians(ds) * mr;</span>
+<span class="fc" id="L212">                String txt = LabelLayout.ellipsize(f, c.getLabel(), (int) Math.min(arc - ctx.mm(1), ring * 1.6f));</span>
+<span class="fc" id="L213">                int w = f.stringWidth(txt);</span>
+<span class="pc bpc" id="L214" title="2 of 8 branches missed.">                if (txt.length() &gt; 0 &amp;&amp; !&quot;...&quot;.equals(txt) &amp;&amp; arc &gt; w + ctx.mm(1) &amp;&amp; ring &gt; fh) {</span>
+<span class="fc" id="L215">                    int x = Math.round(Shapes.px(cx, mr, mid) - w / 2f);</span>
+<span class="fc" id="L216">                    int y = Math.round(Shapes.py(cy, mr, mid) - fh / 2f);</span>
+<span class="fc bfc" id="L217" title="All 2 branches covered.">                    if (ctx.getLabels().placeAt(x, y, w, fh)) {</span>
+<span class="fc" id="L218">                        g.setColor(BarSeries.contrast(color));</span>
+<span class="fc" id="L219">                        g.drawString(txt, x, y);</span>
+                    }
+                }
+            }
+<span class="fc" id="L223">            paintRing(ctx, c, a, s, level + 1, levels, ring, labels);</span>
+<span class="fc" id="L224">            a += s;</span>
+        }
+<span class="fc" id="L226">    }</span>
+
+    @Override
+    protected float[] collapsed(float[] r) {
+<span class="nc" id="L230">        return new float[]{r[0], r[1], r[2] + r[3] / 2, 0};</span>
+    }
+
+    @Override
+    protected boolean contains(float[] geo, float x, float y) {
+<span class="fc" id="L235">        float dx = x - cx;</span>
+<span class="fc" id="L236">        float dy = y - cy;</span>
+<span class="fc" id="L237">        double d = Math.sqrt(dx * dx + dy * dy);</span>
+<span class="pc bpc" id="L238" title="1 of 4 branches missed.">        if (d &lt; geo[0] || d &gt; geo[1]) {</span>
+<span class="fc" id="L239">            return false;</span>
+        }
+<span class="fc" id="L241">        double deg = Math.toDegrees(com.codename1.util.MathUtil.atan2(dx, -dy));</span>
+<span class="fc" id="L242">        double rel = deg - geo[2];</span>
+<span class="fc" id="L243">        rel = rel - 360 * Math.floor(rel / 360);</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        return rel &lt;= geo[3];</span>
+    }
+
+    @Override
+    protected float[] anchor(float[] geo) {
+<span class="fc" id="L249">        double mid = geo[2] + geo[3] / 2;</span>
+<span class="fc" id="L250">        float mr = (geo[0] + geo[1]) / 2;</span>
+<span class="fc" id="L251">        return new float[]{Shapes.px(cx, mr, mid), Shapes.py(cy, mr, mid)};</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

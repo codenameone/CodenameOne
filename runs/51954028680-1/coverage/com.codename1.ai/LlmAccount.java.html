@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LlmAccount.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai</a> &gt; <span class="el_source">LlmAccount.java</span></div><h1>LlmAccount.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai;
+
+import com.codename1.messaging.Capability;
+import com.codename1.messaging.Conversation;
+import com.codename1.messaging.ConversationKind;
+import com.codename1.messaging.ConversationMessage;
+import com.codename1.messaging.DeliveryStatus;
+import com.codename1.messaging.Direction;
+import com.codename1.messaging.Draft;
+import com.codename1.messaging.Folder;
+import com.codename1.messaging.MessagePage;
+import com.codename1.messaging.MessagingAccount;
+import com.codename1.messaging.Participant;
+import com.codename1.util.AsyncResource;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// An AI model as a `com.codename1.messaging.MessagingAccount`, so a chat with
+/// a model is one more conversation next to mail and chat accounts.
+///
+/// The account holds a single conversation. Sending a draft streams the
+/// model's reply: it arrives as a `MESSAGE_RECEIVED` event and then grows
+/// through `MESSAGE_UPDATED` events as text streams in. Images attached to
+/// the draft go to the model as image parts.
+///
+/// For a single `com.codename1.components.ChatView` wired to a model,
+/// [LlmChatBinding] is simpler; use this class when the AI conversation lives
+/// in a list with other accounts.
+public class LlmAccount extends MessagingAccount {
+    private final LlmClient client;
+    private final ChatRequest baseRequest;
+    private final Conversation conversation;
+    private final Participant model;
+<span class="fc" id="L58">    private final List&lt;ChatMessage&gt; history = new ArrayList&lt;ChatMessage&gt;();</span>
+<span class="fc" id="L59">    private final List&lt;ConversationMessage&gt; transcript = new ArrayList&lt;ConversationMessage&gt;();</span>
+    private int nextId;
+
+    /// Creates the account.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the conversation title (&quot;Assistant&quot;)
+    ///
+    /// - `client`: the model client
+    ///
+    /// - `baseRequest`: model, system prompt and settings for each request;
+    /// its messages are sent before the conversation
+    public LlmAccount(String name, LlmClient client, ChatRequest baseRequest) {
+<span class="fc" id="L73">        super(name, Capability.HISTORY, Capability.ATTACHMENTS);</span>
+<span class="fc" id="L74">        this.client = client;</span>
+<span class="fc" id="L75">        this.baseRequest = baseRequest;</span>
+<span class="fc" id="L76">        this.conversation = new Conversation(&quot;llm&quot;, ConversationKind.AI, name);</span>
+<span class="fc" id="L77">        this.model = new Participant(&quot;assistant&quot;, name);</span>
+<span class="fc" id="L78">        conversation.addParticipant(model);</span>
+<span class="fc" id="L79">    }</span>
+
+    /// The one conversation this account holds.
+    ///
+    /// #### Returns
+    ///
+    /// the conversation
+    public Conversation getConversation() {
+<span class="fc" id="L87">        return conversation;</span>
+    }
+
+    @Override
+    protected void doConnect() {
+<span class="fc" id="L92">        Participant me = new Participant(&quot;user&quot;, &quot;You&quot;);</span>
+<span class="fc" id="L93">        setSelf(me);</span>
+<span class="fc" id="L94">        conversation.addParticipant(me);</span>
+<span class="fc" id="L95">    }</span>
+
+    @Override
+    protected void doDisconnect() {
+<span class="nc" id="L99">    }</span>
+
+    @Override
+    protected List&lt;Conversation&gt; doListConversations(Folder folder) {
+<span class="nc" id="L103">        return Collections.singletonList(conversation);</span>
+    }
+
+    @Override
+    protected synchronized MessagePage doLoadMessages(Conversation c, String olderCursor, int limit) {
+<span class="pc bpc" id="L108" title="1 of 2 branches missed.">        int end = olderCursor == null ? transcript.size() : Integer.parseInt(olderCursor);</span>
+<span class="fc" id="L109">        int start = Math.max(0, end - Math.max(1, limit));</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">        return new MessagePage(new ArrayList&lt;ConversationMessage&gt;(transcript.subList(start, end)),</span>
+<span class="pc" id="L111">                start &gt; 0 ? String.valueOf(start) : null);</span>
+    }
+
+    @Override
+    protected ConversationMessage doSend(Conversation c, Draft draft) throws Exception {
+<span class="fc" id="L116">        List&lt;MessagePart&gt; parts = new ArrayList&lt;MessagePart&gt;();</span>
+<span class="pc bpc" id="L117" title="1 of 2 branches missed.">        if (draft.getText().length() &gt; 0) {</span>
+<span class="fc" id="L118">            parts.add(new TextPart(draft.getText()));</span>
+        }
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">        for (com.codename1.messaging.Attachment a : draft.getAttachments()) {</span>
+<span class="nc bnc" id="L121" title="All 4 branches missed.">            if (a.isImage() &amp;&amp; a.getData() != null) {</span>
+<span class="nc" id="L122">                parts.add(new ImagePart(a.getData(), a.getMimeType()));</span>
+            }
+<span class="nc" id="L124">        }</span>
+        final ConversationMessage sent;
+        final ConversationMessage reply;
+        List&lt;ChatMessage&gt; request;
+<span class="fc" id="L128">        synchronized (this) {</span>
+<span class="fc" id="L129">            history.add(new ChatMessage(Role.USER, parts));</span>
+<span class="fc" id="L130">            sent = record(getSelf(), Direction.OUTGOING, draft.getText());</span>
+<span class="fc" id="L131">            reply = record(model, Direction.INCOMING, &quot;&quot;);</span>
+<span class="fc" id="L132">            reply.setStatus(DeliveryStatus.PENDING);</span>
+<span class="fc" id="L133">            request = LlmChatBinding.mergeOutgoing(new ArrayList&lt;ChatMessage&gt;(history), baseRequest);</span>
+<span class="fc" id="L134">        }</span>
+        // The question first: a view adds entries in the order they arrive, and
+        // send() itself resolves only after the whole reply has streamed.
+<span class="fc" id="L137">        fireMessageReceived(conversation, sent);</span>
+<span class="fc" id="L138">        fireMessageReceived(conversation, snapshot(reply));</span>
+        final ChatMessage userTurn;
+<span class="fc" id="L140">        synchronized (this) {</span>
+<span class="fc" id="L141">            userTurn = history.get(history.size() - 1);</span>
+<span class="fc" id="L142">        }</span>
+<span class="fc" id="L143">        final boolean[] failed = new boolean[1];</span>
+<span class="fc" id="L144">        final StringBuilder text = new StringBuilder();</span>
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">        ChatRequest req = (baseRequest == null ? ChatRequest.builder() : baseRequest.toBuilder())</span>
+<span class="fc" id="L146">                .messages(request).build();</span>
+        // Read as Object inside the try, cast after it: on iOS a failed cast
+        // never throws, so a handler around one would not run.
+<span class="fc" id="L149">        StreamingListener listener = new StreamingListener() {</span>
+            @Override
+            public void onContentDelta(String textDelta) {
+<span class="fc" id="L152">                synchronized (text) {</span>
+<span class="fc" id="L153">                    text.append(textDelta);</span>
+<span class="fc" id="L154">                    reply.setText(text.toString());</span>
+<span class="fc" id="L155">                }</span>
+                // A copy per event: the view reads it on the EDT while this
+                // thread keeps writing the reply.
+<span class="fc" id="L158">                fireMessageUpdated(conversation, snapshot(reply));</span>
+<span class="fc" id="L159">            }</span>
+
+            @Override
+            public void onToolCallDelta(int index, String id, String name, String argumentsFragment) {
+<span class="nc" id="L163">            }</span>
+
+            @Override
+            public void onUsage(Usage usage) {
+<span class="nc" id="L167">            }</span>
+
+            @Override
+            public void onError(Throwable t) {
+<span class="nc" id="L171">                synchronized (failed) {</span>
+<span class="nc" id="L172">                    failed[0] = true;</span>
+<span class="nc" id="L173">                }</span>
+<span class="nc" id="L174">            }</span>
+        };
+        Object result;
+        try {
+<span class="fc" id="L178">            AsyncResource&lt;?&gt; stream = client.chatStream(req, listener);</span>
+<span class="fc" id="L179">            result = stream.get();</span>
+<span class="nc" id="L180">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L181">            result = null;</span>
+<span class="nc" id="L182">            synchronized (failed) {</span>
+<span class="nc" id="L183">                failed[0] = true;</span>
+<span class="nc" id="L184">            }</span>
+<span class="fc" id="L185">        }</span>
+<span class="pc bpc" id="L186" title="1 of 2 branches missed.">        ChatResponse response = result instanceof ChatResponse ? (ChatResponse) result : null;</span>
+        boolean err;
+<span class="fc" id="L188">        synchronized (failed) {</span>
+<span class="fc" id="L189">            err = failed[0];</span>
+<span class="fc" id="L190">        }</span>
+<span class="fc" id="L191">        synchronized (this) {</span>
+<span class="pc bpc" id="L192" title="1 of 2 branches missed.">            if (err) {</span>
+                // No answer to pair the question with: drop it from what the
+                // next request sends, so the model never sees a dangling turn.
+<span class="nc" id="L195">                history.remove(userTurn);</span>
+<span class="nc" id="L196">                reply.setStatus(DeliveryStatus.FAILED);</span>
+            } else {
+<span class="pc bpc" id="L198" title="1 of 2 branches missed.">                if (response != null) {</span>
+<span class="nc" id="L199">                    reply.setText(response.getText());</span>
+                }
+<span class="fc" id="L201">                history.add(ChatMessage.assistant(reply.getText()));</span>
+<span class="fc" id="L202">                reply.setStatus(DeliveryStatus.SENT);</span>
+            }
+<span class="fc" id="L204">        }</span>
+<span class="fc" id="L205">        fireMessageUpdated(conversation, snapshot(reply));</span>
+<span class="fc" id="L206">        return sent;</span>
+    }
+
+    private static ConversationMessage snapshot(ConversationMessage m) {
+<span class="fc" id="L210">        ConversationMessage c = new ConversationMessage(m.getId(), m.getConversationId(),</span>
+<span class="fc" id="L211">                m.getSender(), m.getDirection(), m.getText());</span>
+<span class="fc" id="L212">        c.setTimestamp(m.getTimestamp());</span>
+<span class="fc" id="L213">        c.setStatus(m.getStatus());</span>
+<span class="fc" id="L214">        return c;</span>
+    }
+
+    private ConversationMessage record(Participant who, Direction d, String text) {
+<span class="fc" id="L218">        ConversationMessage m = new ConversationMessage(&quot;m&quot; + (nextId++), conversation.getId(),</span>
+                who, d, text);
+<span class="fc" id="L220">        m.setTimestamp(System.currentTimeMillis());</span>
+<span class="fc" id="L221">        transcript.add(m);</span>
+<span class="fc" id="L222">        return m;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

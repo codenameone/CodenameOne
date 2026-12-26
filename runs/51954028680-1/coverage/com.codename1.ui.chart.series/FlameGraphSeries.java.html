@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FlameGraphSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">FlameGraphSeries.java</span></div><h1>FlameGraphSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.TreeNode;
+import com.codename1.ui.chart.layout.LabelLayout;
+
+/// A flame graph: each node is a bar as wide as its share of its parent, and its children sit
+/// on top of it, so the widest stacks are where the time (or memory, or any other total) goes.
+/// The root is the bottom row. With `setInverted(true)` the root is the top row and the
+/// children hang below it, which is usually called an icicle chart.
+///
+/// Tapping a bar zooms into it: that node becomes the bottom row and spans the full width.
+/// Tapping the breadcrumb goes back up. A branch is as wide as the sum of its children, so
+/// time a function spends in its own code goes in a leaf child of its own, conventionally
+/// named &quot;self&quot;. Bars too narrow for their text show none, and the tooltip always shows the
+/// name and value.
+///
+/// Bars take the node's own color when it has one. Otherwise they get warm colors, picked from
+/// the node's name so the same function keeps its color between captures; `setWarmColors(false)`
+/// uses the theme's palette by top level branch instead, as a treemap does.
+///
+/// ```java
+/// TreeNode main = new TreeNode(&quot;main&quot;);
+/// TreeNode load = main.add(new TreeNode(&quot;load&quot;));
+/// load.add(new TreeNode(&quot;parse&quot;, 30));
+/// load.add(new TreeNode(&quot;decode&quot;, 20));
+/// TreeNode render = main.add(new TreeNode(&quot;render&quot;));
+/// render.add(new TreeNode(&quot;layout&quot;, 25));
+/// render.add(new TreeNode(&quot;paint&quot;, 15));
+/// Chart chart = new Chart();
+/// chart.addSeries(new FlameGraphSeries(&quot;CPU&quot;, main));
+/// ```
+///
+/// ![A flame graph](https://www.codenameone.com/developer-guide/img/generated/chart-flame-graph.png)
+/// ![Inverted, as an icicle chart](https://www.codenameone.com/developer-guide/img/generated/chart-icicle.png)
+public class FlameGraphSeries extends HierarchySeries {
+    private boolean inverted;
+<span class="fc" id="L62">    private boolean warmColors = true;</span>
+
+    /// Creates a flame graph.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    ///
+    /// - `root`: the tree's root, drawn as the bottom row
+    public FlameGraphSeries(String name, TreeNode root) {
+<span class="fc" id="L72">        super(name, root);</span>
+<span class="fc" id="L73">        setMaxDepth(64);</span>
+<span class="fc" id="L74">    }</span>
+
+    /// Draws the root at the top and the children below it (an icicle chart) instead of the
+    /// root at the bottom.
+    ///
+    /// #### Parameters
+    ///
+    /// - `inverted`: true for the root at the top
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public FlameGraphSeries setInverted(boolean inverted) {
+<span class="fc" id="L87">        this.inverted = inverted;</span>
+<span class="fc" id="L88">        return this;</span>
+    }
+
+    /// True when the root is drawn at the top.
+    ///
+    /// #### Returns
+    ///
+    /// true for an icicle chart
+    public boolean isInverted() {
+<span class="nc" id="L97">        return inverted;</span>
+    }
+
+    /// Chooses between warm colors picked from each node's name, the default, and the theme's
+    /// palette by top level branch.
+    ///
+    /// #### Parameters
+    ///
+    /// - `warm`: false for the theme's palette
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public FlameGraphSeries setWarmColors(boolean warm) {
+<span class="nc" id="L111">        this.warmColors = warm;</span>
+<span class="nc" id="L112">        return this;</span>
+    }
+
+    /// True when bars get warm colors picked from their names.
+    ///
+    /// #### Returns
+    ///
+    /// true by default
+    public boolean isWarmColors() {
+<span class="nc" id="L121">        return warmColors;</span>
+    }
+
+    @Override
+    public void paint(ChartContext ctx) {
+<span class="fc" id="L126">        nodes.clear();</span>
+<span class="fc" id="L127">        cells.clear();</span>
+<span class="fc" id="L128">        getCurrent();</span>
+<span class="pc bpc" id="L129" title="1 of 2 branches missed.">        if (current == null) {</span>
+<span class="nc" id="L130">            return;</span>
+        }
+<span class="fc" id="L132">        int top = paintBreadcrumb(ctx);</span>
+<span class="fc" id="L133">        float t = growth(ctx);</span>
+<span class="fc" id="L134">        Font f = ctx.getFont();</span>
+<span class="fc" id="L135">        int fh = f.getHeight();</span>
+<span class="fc" id="L136">        int pad = ctx.mm(0.6f);</span>
+<span class="fc" id="L137">        float rowH = fh + pad * 2;</span>
+<span class="fc" id="L138">        float x = ctx.getPlotX();</span>
+<span class="fc" id="L139">        float w = ctx.getPlotWidth();</span>
+<span class="fc" id="L140">        float areaTop = ctx.getPlotY() + top;</span>
+<span class="fc" id="L141">        float areaH = ctx.getPlotHeight() - top;</span>
+<span class="fc" id="L142">        int rows = Math.max(1, (int) (areaH / rowH));</span>
+<span class="pc bpc" id="L143" title="1 of 2 branches missed.">        if (rows * rowH &gt; areaH) {</span>
+<span class="nc" id="L144">            rowH = areaH / rows;</span>
+        }
+        // a shallow tree would leave most of a tall plot empty above it: its rows grow to fill
+        // the area, up to twice the height their text needs, so the bars stay bars
+<span class="fc" id="L148">        int depth = 1 + maxDepthUnder(current, Math.min(rows, getMaxDepth()) - 1);</span>
+<span class="pc bpc" id="L149" title="1 of 2 branches missed.">        if (depth &lt; rows) {</span>
+<span class="fc" id="L150">            rowH = Math.min(areaH / depth, rowH * 2);</span>
+<span class="fc" id="L151">            rows = Math.max(1, (int) (areaH / rowH));</span>
+        }
+<span class="fc" id="L153">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L154">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L155">        g.setAlpha((int) (alpha * getVisibilityFraction()));</span>
+<span class="fc" id="L156">        int[] clip = g.getClip();</span>
+<span class="fc" id="L157">        g.clipRect(Math.round(x), Math.round(areaTop), Math.round(w), Math.round(areaH));</span>
+        // entering, the stacks rise row by row from the root: each row's bars grow in height
+        // once the rows under it are up
+<span class="fc bfc" id="L160" title="All 2 branches covered.">        int stack = t &gt;= 1 ? rows : Math.min(rows, 1 + maxDepthUnder(current, Math.min(rows, getMaxDepth()) - 1));</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">        paintNode(ctx, current, x, w, 0, rows, stack, rowH, areaTop, areaH, t, t &gt;= 1);</span>
+<span class="fc" id="L162">        g.setClip(clip);</span>
+<span class="fc" id="L163">        g.setAlpha(alpha);</span>
+<span class="fc" id="L164">    }</span>
+
+    private void paintNode(ChartContext ctx, TreeNode n, float x, float w, int depth, int rows, int stack, float rowH,
+                           float areaTop, float areaH, float t, boolean labels) {
+<span class="pc bpc" id="L168" title="3 of 6 branches missed.">        if (depth &gt;= rows || depth &gt;= getMaxDepth() || w &lt; 1) {</span>
+<span class="nc" id="L169">            return;</span>
+        }
+<span class="fc" id="L171">        float grown = rowGrowth(t, depth, stack);</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">        if (grown &lt;= 0) {</span>
+<span class="fc" id="L173">            return;</span>
+        }
+<span class="fc" id="L175">        float h = (rowH - 1) * grown;</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">        float y = inverted ? areaTop + depth * rowH : areaTop + areaH - (depth + 1) * rowH + (rowH - 1 - h);</span>
+<span class="fc" id="L177">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L178">        int color = flameColor(ctx, n);</span>
+<span class="fc" id="L179">        float[] cell = nextCell(4);</span>
+<span class="fc" id="L180">        cell[0] = x;</span>
+<span class="fc" id="L181">        cell[1] = y;</span>
+<span class="fc" id="L182">        cell[2] = w;</span>
+<span class="fc" id="L183">        cell[3] = h;</span>
+        // a data change slides and stretches every bar from where it was
+<span class="fc" id="L185">        tween(ctx, n, cell);</span>
+<span class="fc" id="L186">        int ix = Math.round(cell[0]);</span>
+<span class="fc" id="L187">        int iw = Math.max(1, Math.round(cell[0] + cell[2]) - ix - 1);</span>
+<span class="fc" id="L188">        y = cell[1];</span>
+<span class="fc" id="L189">        h = cell[3];</span>
+<span class="fc" id="L190">        cell[0] = ix;</span>
+<span class="fc" id="L191">        cell[2] = iw;</span>
+<span class="fc" id="L192">        g.setColor(color);</span>
+<span class="fc" id="L193">        g.fillRect(ix, Math.round(y), iw, Math.max(1, Math.round(h)));</span>
+<span class="fc" id="L194">        record(n, cell);</span>
+<span class="fc" id="L195">        Font f = ctx.getFont();</span>
+<span class="fc" id="L196">        int pad = ctx.mm(0.6f);</span>
+<span class="pc bpc" id="L197" title="1 of 4 branches missed.">        if (labels &amp;&amp; iw &gt; pad * 2 + f.getHeight()) {</span>
+<span class="fc" id="L198">            String name = LabelLayout.ellipsize(f, n.getLabel(), iw - pad * 2);</span>
+<span class="pc bpc" id="L199" title="2 of 4 branches missed.">            if (name.length() &gt; 0 &amp;&amp; !&quot;...&quot;.equals(name)) {</span>
+<span class="fc" id="L200">                g.setColor(BarSeries.contrast(color));</span>
+<span class="fc" id="L201">                g.setFont(f);</span>
+<span class="fc" id="L202">                g.drawString(name, ix + pad, Math.round(y + (h - f.getHeight()) / 2));</span>
+            }
+        }
+<span class="fc" id="L205">        int count = n.getChildCount();</span>
+<span class="fc" id="L206">        double total = n.getValue();</span>
+<span class="pc bpc" id="L207" title="2 of 6 branches missed.">        if (count == 0 || !(total &gt; 0) || Double.isInfinite(total)) { //NOPMD LogicInversion - also true for a NaN total</span>
+<span class="fc" id="L208">            return;</span>
+        }
+<span class="fc" id="L210">        float cx = x;</span>
+<span class="fc bfc" id="L211" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L212">            TreeNode c = n.getChild(i);</span>
+<span class="fc" id="L213">            float cw = (float) (w * usable(c.getValue()) / total);</span>
+<span class="fc" id="L214">            paintNode(ctx, c, cx, cw, depth + 1, rows, stack, rowH, areaTop, areaH, t, labels);</span>
+<span class="fc" id="L215">            cx += cw;</span>
+        }
+<span class="fc" id="L217">    }</span>
+
+    private static double usable(double v) {
+<span class="pc bpc" id="L220" title="2 of 4 branches missed.">        return v &gt; 0 &amp;&amp; !Double.isInfinite(v) ? v : 0;</span>
+    }
+
+    // how many rows the tallest stack above n reaches, capped at limit
+    private static int maxDepthUnder(TreeNode n, int limit) {
+<span class="pc bpc" id="L225" title="1 of 4 branches missed.">        if (limit &lt;= 0 || n.getChildCount() == 0) {</span>
+<span class="fc" id="L226">            return 0;</span>
+        }
+<span class="fc" id="L228">        int best = 0;</span>
+<span class="pc bpc" id="L229" title="1 of 4 branches missed.">        for (int i = 0; i &lt; n.getChildCount() &amp;&amp; best &lt; limit; i++) {</span>
+<span class="fc" id="L230">            best = Math.max(best, 1 + maxDepthUnder(n.getChild(i), limit - 1));</span>
+        }
+<span class="fc" id="L232">        return best;</span>
+    }
+
+    // the share of row `depth` drawn at progress t when `stack` rows rise one after another
+    private static float rowGrowth(float t, int depth, int stack) {
+<span class="fc bfc" id="L237" title="All 2 branches covered.">        if (t &gt;= 1) {</span>
+<span class="fc" id="L238">            return 1;</span>
+        }
+<span class="fc" id="L240">        float per = 1f / Math.max(1, stack);</span>
+<span class="fc" id="L241">        float r = (t - depth * per) / per;</span>
+<span class="pc bpc" id="L242" title="1 of 4 branches missed.">        return r &lt;= 0 ? 0 : r &gt;= 1 ? 1 : r;</span>
+    }
+
+    private int flameColor(ChartContext ctx, TreeNode n) {
+<span class="pc bpc" id="L246" title="2 of 4 branches missed.">        if (!warmColors || n.getColor() != null) {</span>
+<span class="nc" id="L247">            return colorOf(ctx, n);</span>
+        }
+        // a stable hash of the name, so a node keeps its color from one capture to the next
+<span class="fc" id="L250">        String s = n.getLabel();</span>
+<span class="fc" id="L251">        int h = 0;</span>
+<span class="pc bpc" id="L252" title="1 of 2 branches missed.">        if (s != null) {</span>
+<span class="fc bfc" id="L253" title="All 2 branches covered.">            for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L254">                h = h * 31 + s.charAt(i);</span>
+            }
+        }
+<span class="fc" id="L257">        h = h &amp; 0x7fffffff;</span>
+        // red 205..255, green 70..200, blue 30..80: the classic oranges, reds and yellows
+<span class="fc" id="L259">        int r = 205 + h % 51;</span>
+<span class="fc" id="L260">        int gr = 70 + (h / 51) % 131;</span>
+<span class="fc" id="L261">        int b = 30 + (h / 6681) % 51;</span>
+<span class="fc" id="L262">        return (r &lt;&lt; 16) | (gr &lt;&lt; 8) | b;</span>
+    }
+
+    @Override
+    protected float[] collapsed(float[] r) {
+<span class="nc" id="L267">        return new float[]{r[0] + r[2] / 2, r[1], 0, r[3]};</span>
+    }
+
+    @Override
+    protected boolean contains(float[] r, float x, float y) {
+<span class="pc bpc" id="L272" title="1 of 8 branches missed.">        return x &gt;= r[0] &amp;&amp; x &lt;= r[0] + r[2] &amp;&amp; y &gt;= r[1] &amp;&amp; y &lt;= r[1] + r[3];</span>
+    }
+
+    @Override
+    protected float[] anchor(float[] r) {
+<span class="fc" id="L277">        return new float[]{r[0] + r[2] / 2, r[1] + r[3] / 2};</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

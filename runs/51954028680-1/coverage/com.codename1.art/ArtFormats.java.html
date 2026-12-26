@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ArtFormats.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">ArtFormats.java</span></div><h1>ArtFormats.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+
+/// Opens a graphics document in whichever format it is: PSD or PSB, SVG, Sketch, `.cn1gfx`,
+/// or Figma REST API JSON. The format is found from the bytes, not the name.
+public final class ArtFormats {
+    // A Sketch or .cn1gfx package carries its bitmaps whole, so it gets four times the
+    // budget of an office package; ZipParts still caps the entry count the same way.
+    static final long MAX_PACKAGE_BYTES = 256L * 1024 * 1024;
+
+    /// The largest file read.
+    public static final int MAX_BYTES = 512 * 1024 * 1024;
+
+    private ArtFormats() {
+    }
+
+    /// Reads a document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the file; read to its end, not closed
+    public static ArtDocument read(InputStream in) throws IOException {
+<span class="nc" id="L49">        ByteArrayOutputStream bo = new ByteArrayOutputStream();</span>
+<span class="nc" id="L50">        byte[] buf = new byte[65536];</span>
+<span class="nc" id="L51">        long total = 0;</span>
+        int n;
+<span class="nc bnc" id="L53" title="All 2 branches missed.">        while ((n = in.read(buf)) &gt; 0) {</span>
+<span class="nc" id="L54">            total += n;</span>
+<span class="nc bnc" id="L55" title="All 2 branches missed.">            if (total &gt; MAX_BYTES) {</span>
+<span class="nc" id="L56">                throw new IOException(&quot;File is larger than &quot; + MAX_BYTES + &quot; bytes&quot;);</span>
+            }
+<span class="nc" id="L58">            bo.write(buf, 0, n);</span>
+        }
+<span class="nc" id="L60">        return read(bo.toByteArray());</span>
+    }
+
+    /// Reads a document from bytes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the file
+    public static ArtDocument read(byte[] data) throws IOException {
+        try {
+<span class="fc" id="L70">            return dispatch(data);</span>
+<span class="nc" id="L71">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L72">            throw damaged(e);</span>
+        }
+    }
+
+    /// A damaged file must fail as an IOException, whatever a reader trips over.
+    static IOException damaged(RuntimeException e) {
+<span class="nc" id="L78">        IOException x = new IOException(&quot;Damaged or unsupported file: &quot; + e);</span>
+<span class="nc" id="L79">        x.initCause(e);</span>
+<span class="nc" id="L80">        return x;</span>
+    }
+
+    private static ArtDocument dispatch(byte[] data) throws IOException {
+<span class="pc bpc" id="L84" title="4 of 10 branches missed.">        if (data.length &gt;= 4 &amp;&amp; data[0] == '8' &amp;&amp; data[1] == 'B' &amp;&amp; data[2] == 'P' &amp;&amp; data[3] == 'S') {</span>
+<span class="fc" id="L85">            return PsdReader.read(data);</span>
+        }
+<span class="pc bpc" id="L87" title="4 of 10 branches missed.">        if (data.length &gt;= 4 &amp;&amp; data[0] == 'P' &amp;&amp; data[1] == 'K' &amp;&amp; data[2] == 3 &amp;&amp; data[3] == 4) {</span>
+            // Both are ZIPs with a document.json; only Sketch has pages.
+<span class="fc bfc" id="L89" title="All 2 branches covered.">            if (contains(data, &quot;pages/&quot;)) {</span>
+<span class="fc" id="L90">                return SketchReader.read(new ByteArrayInputStream(data));</span>
+            }
+<span class="fc" id="L92">            return NativeFormat.read(new ByteArrayInputStream(data));</span>
+        }
+<span class="pc bpc" id="L94" title="1 of 4 branches missed.">        if (data.length &gt;= 16 &amp;&amp; startsWith(data, &quot;SQLite format 3&quot;)) {</span>
+<span class="fc" id="L95">            throw new IOException(&quot;Sketch files older than Sketch 43 are not supported&quot;);</span>
+        }
+<span class="fc" id="L97">        int i = skipSpace(data);</span>
+<span class="pc bpc" id="L98" title="2 of 4 branches missed.">        if (i &lt; data.length &amp;&amp; data[i] == '{') {</span>
+<span class="nc" id="L99">            return FigmaReader.read(data, null);</span>
+        }
+<span class="pc bpc" id="L101" title="2 of 4 branches missed.">        if (i &lt; data.length &amp;&amp; data[i] == '&lt;') {</span>
+<span class="nc" id="L102">            return SvgReader.read(data);</span>
+        }
+<span class="fc" id="L104">        throw new IOException(&quot;Unknown graphics format&quot;);</span>
+    }
+
+    /// The format of a file: &quot;psd&quot;, &quot;svg&quot;, &quot;sketch&quot;, &quot;cn1gfx&quot;, &quot;figma&quot; or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the start of the file; a few kilobytes are enough
+    public static String detect(byte[] data) {
+<span class="pc bpc" id="L113" title="4 of 10 branches missed.">        if (data.length &gt;= 4 &amp;&amp; data[0] == '8' &amp;&amp; data[1] == 'B' &amp;&amp; data[2] == 'P' &amp;&amp; data[3] == 'S') {</span>
+<span class="fc" id="L114">            return &quot;psd&quot;;</span>
+        }
+<span class="pc bpc" id="L116" title="4 of 10 branches missed.">        if (data.length &gt;= 4 &amp;&amp; data[0] == 'P' &amp;&amp; data[1] == 'K' &amp;&amp; data[2] == 3 &amp;&amp; data[3] == 4) {</span>
+<span class="pc bpc" id="L117" title="1 of 2 branches missed.">            return contains(data, &quot;pages/&quot;) ? &quot;sketch&quot; : &quot;cn1gfx&quot;;</span>
+        }
+<span class="fc" id="L119">        int i = skipSpace(data);</span>
+<span class="pc bpc" id="L120" title="1 of 4 branches missed.">        if (i &lt; data.length &amp;&amp; data[i] == '{') {</span>
+<span class="fc" id="L121">            return &quot;figma&quot;;</span>
+        }
+<span class="pc bpc" id="L123" title="2 of 4 branches missed.">        if (i &lt; data.length &amp;&amp; data[i] == '&lt;') {</span>
+<span class="fc" id="L124">            return &quot;svg&quot;;</span>
+        }
+<span class="nc" id="L126">        return null;</span>
+    }
+
+    private static int skipSpace(byte[] d) {
+<span class="fc" id="L130">        int i = 0;</span>
+<span class="pc bpc" id="L131" title="6 of 8 branches missed.">        if (d.length &gt;= 3 &amp;&amp; (d[0] &amp; 0xff) == 0xef &amp;&amp; (d[1] &amp; 0xff) == 0xbb &amp;&amp; (d[2] &amp; 0xff) == 0xbf) {</span>
+<span class="nc" id="L132">            i = 3;</span>
+        }
+<span class="pc bpc" id="L134" title="5 of 10 branches missed.">        while (i &lt; d.length &amp;&amp; (d[i] == ' ' || d[i] == '\n' || d[i] == '\r' || d[i] == '\t')) {</span>
+<span class="nc" id="L135">            i++;</span>
+        }
+<span class="fc" id="L137">        return i;</span>
+    }
+
+    private static boolean startsWith(byte[] d, String s) {
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">        if (d.length &lt; s.length()) {</span>
+<span class="nc" id="L142">            return false;</span>
+        }
+<span class="fc bfc" id="L144" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">            if (d[i] != s.charAt(i)) {</span>
+<span class="nc" id="L146">                return false;</span>
+            }
+        }
+<span class="fc" id="L149">        return true;</span>
+    }
+
+    /// True when the ASCII text appears anywhere: ZIP entry names are stored uncompressed.
+    private static boolean contains(byte[] d, String s) {
+<span class="fc" id="L154">        int n = s.length();</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">        for (int i = 0; i + n &lt;= d.length; i++) {</span>
+<span class="fc" id="L156">            int k = 0;</span>
+<span class="fc bfc" id="L157" title="All 4 branches covered.">            while (k &lt; n &amp;&amp; d[i + k] == s.charAt(k)) {</span>
+<span class="fc" id="L158">                k++;</span>
+            }
+<span class="fc bfc" id="L160" title="All 2 branches covered.">            if (k == n) {</span>
+<span class="fc" id="L161">                return true;</span>
+            }
+        }
+<span class="fc" id="L164">        return false;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

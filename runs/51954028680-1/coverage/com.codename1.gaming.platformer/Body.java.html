@@ -1,0 +1,402 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Body.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">Body.java</span></div><h1>Body.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+import java.util.List;
+
+/// A kinematic box that moves through a `TileGrid`: the platformer's collision
+/// controller.
+///
+/// It is not a physics body. Each tick it is given a velocity and moves the X axis
+/// and then the Y axis, scanning exactly the cells its edges cross, so it never
+/// tunnels and never jitters. It understands what a platformer needs and a rigid
+/// body simulation does not:
+///
+/// - **Slopes** of 45 and 22.5 degrees, walked up and down at full speed without
+///   bouncing: while grounded the box is snapped down to the floor by up to
+///   `getStepHeight()`, and steps of that height are climbed.
+/// - **One-way platforms** (`Tile#ONE_WAY`, the top rung of a ladder, a
+///   `MovingPlatform`) that only stop a box falling onto them from above, and
+///   that `dropThrough` lets it fall through.
+/// - **Riding**: a box standing on a moving platform is carried by it.
+/// - **Contacts** on each side, read back by the abilities: grounded, a ceiling, a
+///   wall on the left or right.
+///
+/// Coordinates are fixed point (`Fx`), y grows downward, and `x`, `y` are the
+/// top-left corner.
+@com.codename1.impl.SharedWithBackend
+public final class Body {
+    /// Left edge, fixed point.
+    public int x;
+    /// Top edge, fixed point.
+    public int y;
+    /// Width, fixed point.
+    public int w;
+    /// Height, fixed point.
+    public int h;
+    /// Horizontal velocity, fixed point per tick.
+    public int vx;
+    /// Vertical velocity, fixed point per tick; positive is down.
+    public int vy;
+
+    private int stepHeight;
+    private int previousY;
+    private boolean below;
+    private boolean above;
+    private boolean left;
+    private boolean right;
+    private boolean onOneWay;
+    private int slope;
+    private int dropTicks;
+    private boolean ignoreOneWay;
+    private MovingPlatform riding;
+
+    /// Creates a box.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left, fixed point
+    /// - `y`: top, fixed point
+    /// - `w`: width, fixed point
+    /// - `h`: height, fixed point
+<span class="fc" id="L83">    public Body(int x, int y, int w, int h) {</span>
+<span class="fc" id="L84">        this.x = x;</span>
+<span class="fc" id="L85">        this.y = y;</span>
+<span class="fc" id="L86">        this.w = w;</span>
+<span class="fc" id="L87">        this.h = h;</span>
+<span class="fc" id="L88">        this.stepHeight = Fx.of(6);</span>
+<span class="fc" id="L89">    }</span>
+
+    /// The tallest step the box climbs, and the furthest it is pulled down to keep
+    /// its footing on a falling slope, while grounded.
+    ///
+    /// #### Returns
+    ///
+    /// the step height, fixed point
+    public int getStepHeight() {
+<span class="nc" id="L98">        return stepHeight;</span>
+    }
+
+    /// Sets the step height. Keep it below half a tile; it must exceed the largest
+    /// horizontal speed for a 45 degree slope to be climbed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `stepHeight`: the step height, fixed point
+    public void setStepHeight(int stepHeight) {
+<span class="fc" id="L108">        this.stepHeight = stepHeight;</span>
+<span class="fc" id="L109">    }</span>
+
+    /// Lets the box fall through one-way platforms for a few ticks.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ticks`: how long one-way floors are ignored
+    public void dropThrough(int ticks) {
+<span class="fc" id="L117">        dropTicks = ticks;</span>
+<span class="fc" id="L118">        riding = null;</span>
+<span class="fc" id="L119">    }</span>
+
+    /// Makes one-way floors, including the top of a ladder, ignored until cleared,
+    /// as climbing down a ladder needs.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ignore`: true to ignore one-way floors
+    public void setIgnoreOneWay(boolean ignore) {
+<span class="fc" id="L128">        ignoreOneWay = ignore;</span>
+<span class="fc" id="L129">    }</span>
+
+    /// Whether the box stood on something after its last move.
+    ///
+    /// #### Returns
+    ///
+    /// true when grounded
+    public boolean isGrounded() {
+<span class="fc" id="L137">        return below;</span>
+    }
+
+    /// Whether the box hit a ceiling in its last move.
+    ///
+    /// #### Returns
+    ///
+    /// true on a ceiling hit
+    public boolean hitCeiling() {
+<span class="fc" id="L146">        return above;</span>
+    }
+
+    /// Whether the box was stopped by a wall on its left in its last move.
+    ///
+    /// #### Returns
+    ///
+    /// true on a left wall
+    public boolean hitLeft() {
+<span class="fc" id="L155">        return left;</span>
+    }
+
+    /// Whether the box was stopped by a wall on its right in its last move.
+    ///
+    /// #### Returns
+    ///
+    /// true on a right wall
+    public boolean hitRight() {
+<span class="fc" id="L164">        return right;</span>
+    }
+
+    /// Whether the floor under the box is one-way (a drop-through platform).
+    ///
+    /// #### Returns
+    ///
+    /// true on a one-way floor
+    public boolean isOnOneWay() {
+<span class="pc bpc" id="L173" title="2 of 4 branches missed.">        return below &amp;&amp; onOneWay;</span>
+    }
+
+    /// The slope the box stands on.
+    ///
+    /// #### Returns
+    ///
+    /// a slope `Tile` kind, or `Tile#EMPTY` on flat ground or in the air
+    public int getSlope() {
+<span class="nc" id="L182">        return slope;</span>
+    }
+
+    /// The top edge before the last move, which tells a stomp from a side hit.
+    ///
+    /// #### Returns
+    ///
+    /// the previous y, fixed point
+    public int getPreviousY() {
+<span class="fc" id="L191">        return previousY;</span>
+    }
+
+    /// Whether the box overlaps a rectangle.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ox`: left, fixed point
+    /// - `oy`: top, fixed point
+    /// - `ow`: width, fixed point
+    /// - `oh`: height, fixed point
+    ///
+    /// #### Returns
+    ///
+    /// true on overlap
+    public boolean overlaps(int ox, int oy, int ow, int oh) {
+<span class="fc bfc" id="L207" title="All 8 branches covered.">        return x &lt; ox + ow &amp;&amp; x + w &gt; ox &amp;&amp; y &lt; oy + oh &amp;&amp; y + h &gt; oy;</span>
+    }
+
+    /// The moving platform the box stands on.
+    ///
+    /// #### Returns
+    ///
+    /// the platform, or null
+    public MovingPlatform getRiding() {
+<span class="fc" id="L216">        return riding;</span>
+    }
+
+    /// Moves the box by its velocity through the grid and the platforms, updating
+    /// the contact flags. Velocity into a contact is zeroed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `grid`: the level
+    /// - `platforms`: the moving platforms, already stepped this tick; may be null
+    public void move(TileGrid grid, List&lt;MovingPlatform&gt; platforms) {
+<span class="fc" id="L227">        boolean wasGrounded = below;</span>
+<span class="fc" id="L228">        previousY = y;</span>
+<span class="fc bfc" id="L229" title="All 2 branches covered.">        if (riding != null) {</span>
+<span class="fc" id="L230">            x += riding.getDx();</span>
+<span class="fc" id="L231">            y += riding.getDy();</span>
+        }
+<span class="fc" id="L233">        riding = null;</span>
+<span class="fc" id="L234">        below = false;</span>
+<span class="fc" id="L235">        above = false;</span>
+<span class="fc" id="L236">        left = false;</span>
+<span class="fc" id="L237">        right = false;</span>
+<span class="fc" id="L238">        onOneWay = false;</span>
+<span class="fc" id="L239">        slope = Tile.EMPTY;</span>
+<span class="fc bfc" id="L240" title="All 2 branches covered.">        if (dropTicks &gt; 0) {</span>
+<span class="fc" id="L241">            dropTicks--;</span>
+        }
+<span class="fc" id="L243">        moveX(grid, wasGrounded);</span>
+<span class="fc" id="L244">        moveY(grid, platforms, wasGrounded);</span>
+<span class="fc" id="L245">    }</span>
+
+    private void moveX(TileGrid grid, boolean wasGrounded) {
+<span class="fc bfc" id="L248" title="All 2 branches covered.">        if (vx == 0) {</span>
+<span class="fc" id="L249">            return;</span>
+        }
+<span class="fc" id="L251">        int ts = grid.getTileSize();</span>
+<span class="fc" id="L252">        int r0 = grid.row(y);</span>
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        int r1 = grid.row(y + h - 1 - (wasGrounded ? stepHeight : 0));</span>
+<span class="pc bpc" id="L254" title="1 of 2 branches missed.">        if (r1 &lt; r0) {</span>
+<span class="nc" id="L255">            r1 = r0;</span>
+        }
+<span class="fc" id="L257">        int nx = x + vx;</span>
+<span class="fc bfc" id="L258" title="All 2 branches covered.">        if (vx &gt; 0) {</span>
+<span class="fc" id="L259">            int cStart = grid.col(x + w);</span>
+<span class="fc" id="L260">            int cEnd = grid.col(nx + w - 1);</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">            for (int c = cStart; c &lt;= cEnd; c++) {</span>
+<span class="fc bfc" id="L262" title="All 2 branches covered.">                if (columnBlocks(grid, c, r0, r1)) {</span>
+<span class="fc" id="L263">                    nx = c * ts - w;</span>
+<span class="fc" id="L264">                    right = true;</span>
+<span class="fc" id="L265">                    vx = 0;</span>
+<span class="fc" id="L266">                    break;</span>
+                }
+            }
+<span class="fc" id="L269">        } else {</span>
+<span class="fc" id="L270">            int cStart = grid.col(x - 1);</span>
+<span class="fc" id="L271">            int cEnd = grid.col(nx);</span>
+<span class="fc bfc" id="L272" title="All 2 branches covered.">            for (int c = cStart; c &gt;= cEnd; c--) {</span>
+<span class="fc bfc" id="L273" title="All 2 branches covered.">                if (columnBlocks(grid, c, r0, r1)) {</span>
+<span class="fc" id="L274">                    nx = (c + 1) * ts;</span>
+<span class="fc" id="L275">                    left = true;</span>
+<span class="fc" id="L276">                    vx = 0;</span>
+<span class="fc" id="L277">                    break;</span>
+                }
+            }
+        }
+<span class="fc" id="L281">        x = nx;</span>
+<span class="fc" id="L282">    }</span>
+
+    private static boolean columnBlocks(TileGrid grid, int c, int r0, int r1) {
+<span class="fc bfc" id="L285" title="All 2 branches covered.">        for (int r = r0; r &lt;= r1; r++) {</span>
+<span class="fc bfc" id="L286" title="All 2 branches covered.">            if (grid.get(c, r) == Tile.SOLID) {</span>
+<span class="fc" id="L287">                return true;</span>
+            }
+        }
+<span class="fc" id="L290">        return false;</span>
+    }
+
+    private void moveY(TileGrid grid, List&lt;MovingPlatform&gt; platforms, boolean wasGrounded) {
+<span class="fc" id="L294">        int ts = grid.getTileSize();</span>
+<span class="fc" id="L295">        int ny = y + vy;</span>
+<span class="fc bfc" id="L296" title="All 2 branches covered.">        if (vy &lt; 0) {</span>
+<span class="fc" id="L297">            int c0 = grid.col(x);</span>
+<span class="fc" id="L298">            int c1 = grid.col(x + w - 1);</span>
+<span class="fc" id="L299">            int rStart = grid.row(y - 1);</span>
+<span class="fc" id="L300">            int rEnd = grid.row(ny);</span>
+<span class="fc bfc" id="L301" title="All 2 branches covered.">            for (int r = rStart; r &gt;= rEnd; r--) {</span>
+<span class="fc bfc" id="L302" title="All 2 branches covered.">                for (int c = c0; c &lt;= c1; c++) {</span>
+<span class="pc bpc" id="L303" title="1 of 2 branches missed.">                    if (grid.get(c, r) == Tile.SOLID) {</span>
+<span class="nc" id="L304">                        y = (r + 1) * ts;</span>
+<span class="nc" id="L305">                        above = true;</span>
+<span class="nc" id="L306">                        vy = 0;</span>
+<span class="nc" id="L307">                        return;</span>
+                    }
+                }
+            }
+<span class="fc" id="L311">            y = ny;</span>
+<span class="fc" id="L312">            return;</span>
+        }
+<span class="fc" id="L314">        int oldB = y + h;</span>
+<span class="fc" id="L315">        int newB = ny + h;</span>
+<span class="fc" id="L316">        boolean snapping = wasGrounded;</span>
+<span class="fc bfc" id="L317" title="All 2 branches covered.">        int probeB = snapping ? newB + stepHeight : newB;</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        int tol = wasGrounded ? stepHeight : 0;</span>
+<span class="fc bfc" id="L319" title="All 4 branches covered.">        boolean oneWayOk = dropTicks == 0 &amp;&amp; !ignoreOneWay;</span>
+
+<span class="fc" id="L321">        int best = Integer.MAX_VALUE;</span>
+<span class="fc" id="L322">        boolean bestOneWay = false;</span>
+<span class="fc" id="L323">        int bestSlope = Tile.EMPTY;</span>
+<span class="fc" id="L324">        MovingPlatform bestPlatform = null;</span>
+
+<span class="fc" id="L326">        int c0 = grid.col(x);</span>
+<span class="fc" id="L327">        int c1 = grid.col(x + w - 1);</span>
+<span class="fc" id="L328">        int rStart = grid.row(oldB - tol);</span>
+<span class="fc" id="L329">        int rEnd = grid.row(probeB - 1);</span>
+<span class="fc bfc" id="L330" title="All 2 branches covered.">        for (int r = rStart; r &lt;= rEnd; r++) {</span>
+<span class="fc" id="L331">            int top = r * ts;</span>
+<span class="pc bpc" id="L332" title="2 of 6 branches missed.">            if (top &lt; oldB - tol || top &gt; probeB || top &gt;= best) {</span>
+<span class="nc" id="L333">                continue;</span>
+            }
+<span class="fc bfc" id="L335" title="All 2 branches covered.">            for (int c = c0; c &lt;= c1; c++) {</span>
+<span class="fc" id="L336">                int k = grid.get(c, r);</span>
+<span class="fc bfc" id="L337" title="All 4 branches covered.">                boolean oneWay = k == Tile.ONE_WAY</span>
+<span class="fc bfc" id="L338" title="All 2 branches covered.">                        || (k == Tile.LADDER &amp;&amp; grid.get(c, r - 1) != Tile.LADDER);</span>
+<span class="pc bpc" id="L339" title="1 of 8 branches missed.">                if (k == Tile.SOLID || (oneWay &amp;&amp; oneWayOk &amp;&amp; top &gt;= oldB)) {</span>
+<span class="pc bpc" id="L340" title="2 of 6 branches missed.">                    if (top &lt; best || (top == best &amp;&amp; !oneWay)) {</span>
+<span class="fc" id="L341">                        best = top;</span>
+<span class="fc" id="L342">                        bestOneWay = oneWay;</span>
+<span class="fc" id="L343">                        bestSlope = Tile.EMPTY;</span>
+<span class="fc" id="L344">                        bestPlatform = null;</span>
+                    }
+                }
+            }
+        }
+
+        // Slopes are sampled under the middle of the feet.
+<span class="fc" id="L351">        int footX = x + w / 2;</span>
+<span class="fc" id="L352">        int fc = grid.col(footX);</span>
+<span class="fc" id="L353">        int lx = footX - fc * ts;</span>
+<span class="fc" id="L354">        int sStart = grid.row(oldB - tol - 1);</span>
+<span class="fc bfc" id="L355" title="All 2 branches covered.">        for (int r = sStart; r &lt;= rEnd + 1; r++) {</span>
+<span class="fc" id="L356">            int k = grid.get(fc, r);</span>
+<span class="fc bfc" id="L357" title="All 2 branches covered.">            if (!Tile.isSlope(k)) {</span>
+<span class="fc" id="L358">                continue;</span>
+            }
+<span class="fc" id="L360">            int surface = r * ts + Tile.slopeDepth(k, lx, ts);</span>
+<span class="pc bpc" id="L361" title="2 of 6 branches missed.">            if (surface &gt;= oldB - tol &amp;&amp; surface &lt;= probeB &amp;&amp; surface &lt; best) {</span>
+<span class="fc" id="L362">                best = surface;</span>
+<span class="fc" id="L363">                bestOneWay = false;</span>
+<span class="fc" id="L364">                bestSlope = k;</span>
+<span class="fc" id="L365">                bestPlatform = null;</span>
+            }
+        }
+
+<span class="pc bpc" id="L369" title="1 of 4 branches missed.">        if (platforms != null &amp;&amp; oneWayOk) {</span>
+<span class="fc bfc" id="L370" title="All 2 branches covered.">            for (int i = 0; i &lt; platforms.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow</span>
+<span class="fc" id="L371">                MovingPlatform p = platforms.get(i);</span>
+<span class="fc" id="L372">                int top = p.getY();</span>
+<span class="fc bfc" id="L373" title="All 4 branches covered.">                if (x + w &lt;= p.getX() || x &gt;= p.getX() + p.getWidth()) {</span>
+<span class="fc" id="L374">                    continue;</span>
+                }
+                // The platform already moved this tick. A rider follows it either
+                // way; a body in the air is compared with where the top was, so a
+                // lift rising past falling feet still catches them.
+<span class="fc bfc" id="L379" title="All 2 branches covered.">                int ptol = wasGrounded ? Math.abs(p.getDy()) : Math.max(0, -p.getDy());</span>
+<span class="pc bpc" id="L380" title="1 of 6 branches missed.">                if (top &gt;= oldB - ptol</span>
+                        &amp;&amp; top &lt;= probeB &amp;&amp; top &lt; best) {
+<span class="fc" id="L382">                    best = top;</span>
+<span class="fc" id="L383">                    bestOneWay = true;</span>
+<span class="fc" id="L384">                    bestSlope = Tile.EMPTY;</span>
+<span class="fc" id="L385">                    bestPlatform = p;</span>
+                }
+            }
+        }
+
+<span class="fc bfc" id="L390" title="All 2 branches covered.">        if (best != Integer.MAX_VALUE) {</span>
+<span class="fc" id="L391">            y = best - h;</span>
+<span class="fc" id="L392">            vy = 0;</span>
+<span class="fc" id="L393">            below = true;</span>
+<span class="fc" id="L394">            onOneWay = bestOneWay;</span>
+<span class="fc" id="L395">            slope = bestSlope;</span>
+<span class="fc" id="L396">            riding = bestPlatform;</span>
+        } else {
+<span class="fc" id="L398">            y = ny;</span>
+        }
+<span class="fc" id="L400">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,413 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GradientPaint.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">GradientPaint.java</span></div><h1>GradientPaint.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.util.MathUtil;
+/// A linear, radial or conic gradient.
+///
+/// Coordinates are in the painted shape's space, or relative to its bounding box (0 to 1)
+/// when `isObjectBoundingBox` is true, as SVG's `gradientUnits` allows. `getTransform` is
+/// applied to the gradient before it is painted.
+public final class GradientPaint extends ArtPaint {
+    /// Colors change along the line from start to end.
+    public static final int LINEAR = 0;
+    /// Colors change from the focal point out to the circle.
+    public static final int RADIAL = 1;
+    /// Colors change with the angle around the center.
+    public static final int CONIC = 2;
+    /// Colors change with the distance from the center measured along both axes together,
+    /// so the bands are squares turned 45 degrees: Photoshop's and Figma's diamond.
+    public static final int DIAMOND = 3;
+    /// Past the ends the end colors continue.
+    public static final int SPREAD_PAD = 0;
+    /// Past the ends the gradient repeats mirrored.
+    public static final int SPREAD_REFLECT = 1;
+    /// Past the ends the gradient repeats.
+    public static final int SPREAD_REPEAT = 2;
+
+    private int type;
+    private float[] positions;
+    private int[] colors;
+    private double x1;
+    private double y1;
+    private double x2;
+    private double y2;
+    private double radius;
+    private double fx;
+    private double fy;
+<span class="fc" id="L58">    private int spread = SPREAD_PAD;</span>
+    private boolean objectBoundingBox;
+<span class="fc" id="L60">    private Matrix transform = Matrix.IDENTITY;</span>
+
+    /// Creates a gradient.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: `LINEAR`, `RADIAL`, `CONIC` or `DIAMOND`
+    /// - `positions`: stop offsets from 0 to 1, ascending
+    /// - `colors`: one `0xAARRGGBB` color per stop
+<span class="fc" id="L69">    public GradientPaint(int type, float[] positions, int[] colors) {</span>
+<span class="pc bpc" id="L70" title="2 of 4 branches missed.">        if (positions.length != colors.length || positions.length == 0) {</span>
+<span class="nc" id="L71">            throw new IllegalArgumentException(&quot;one color per stop, at least one stop&quot;);</span>
+        }
+<span class="fc" id="L73">        this.type = type;</span>
+<span class="fc" id="L74">        this.positions = copyOf(positions);</span>
+<span class="fc" id="L75">        this.colors = copyOf(colors);</span>
+<span class="fc" id="L76">    }</span>
+
+    // Stops are copied in and out: an undo snapshot shares nothing with what a caller holds.
+    private static float[] copyOf(float[] a) {
+<span class="fc" id="L80">        float[] c = new float[a.length];</span>
+<span class="fc" id="L81">        System.arraycopy(a, 0, c, 0, a.length);</span>
+<span class="fc" id="L82">        return c;</span>
+    }
+
+    private static int[] copyOf(int[] a) {
+<span class="fc" id="L86">        int[] c = new int[a.length];</span>
+<span class="fc" id="L87">        System.arraycopy(a, 0, c, 0, a.length);</span>
+<span class="fc" id="L88">        return c;</span>
+    }
+
+    /// A linear gradient.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x1`: start x
+    /// - `y1`: start y
+    /// - `x2`: end x
+    /// - `y2`: end y
+    /// - `positions`: stop offsets
+    /// - `colors`: stop colors
+    public static GradientPaint linear(double x1, double y1, double x2, double y2,
+            float[] positions, int[] colors) {
+<span class="fc" id="L103">        GradientPaint g = new GradientPaint(LINEAR, positions, colors);</span>
+<span class="fc" id="L104">        g.setPoints(x1, y1, x2, y2);</span>
+<span class="fc" id="L105">        return g;</span>
+    }
+
+    /// A radial gradient with its focus at the center.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cx`: center x
+    /// - `cy`: center y
+    /// - `r`: radius
+    /// - `positions`: stop offsets
+    /// - `colors`: stop colors
+    public static GradientPaint radial(double cx, double cy, double r, float[] positions, int[] colors) {
+<span class="nc" id="L118">        GradientPaint g = new GradientPaint(RADIAL, positions, colors);</span>
+<span class="nc" id="L119">        g.setPoints(cx, cy, cx, cy);</span>
+<span class="nc" id="L120">        g.radius = r;</span>
+<span class="nc" id="L121">        g.fx = cx;</span>
+<span class="nc" id="L122">        g.fy = cy;</span>
+<span class="nc" id="L123">        return g;</span>
+    }
+
+    /// A diamond gradient.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cx`: center x
+    /// - `cy`: center y
+    /// - `r`: the distance from the center to each corner of the outermost band
+    /// - `positions`: stop offsets
+    /// - `colors`: stop colors
+    public static GradientPaint diamond(double cx, double cy, double r, float[] positions, int[] colors) {
+<span class="nc" id="L136">        GradientPaint g = new GradientPaint(DIAMOND, positions, colors);</span>
+<span class="nc" id="L137">        g.setPoints(cx, cy, cx, cy);</span>
+<span class="nc" id="L138">        g.radius = r;</span>
+<span class="nc" id="L139">        g.fx = cx;</span>
+<span class="nc" id="L140">        g.fy = cy;</span>
+<span class="nc" id="L141">        return g;</span>
+    }
+
+    /// A conic gradient.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cx`: center x
+    /// - `cy`: center y
+    /// - `startAngle`: angle of the first stop in radians, clockwise from 3 o'clock
+    /// - `positions`: stop offsets
+    /// - `colors`: stop colors
+    public static GradientPaint conic(double cx, double cy, double startAngle, float[] positions, int[] colors) {
+<span class="nc" id="L154">        GradientPaint g = new GradientPaint(CONIC, positions, colors);</span>
+<span class="nc" id="L155">        g.setPoints(cx, cy, cx + Math.cos(startAngle), cy + Math.sin(startAngle));</span>
+<span class="nc" id="L156">        return g;</span>
+    }
+
+    @Override
+    public ArtPaint copy() {
+<span class="nc" id="L161">        float[] p = new float[positions.length];</span>
+<span class="nc" id="L162">        System.arraycopy(positions, 0, p, 0, p.length);</span>
+<span class="nc" id="L163">        int[] c = new int[colors.length];</span>
+<span class="nc" id="L164">        System.arraycopy(colors, 0, c, 0, c.length);</span>
+<span class="nc" id="L165">        GradientPaint g = new GradientPaint(type, p, c);</span>
+<span class="nc" id="L166">        g.x1 = x1;</span>
+<span class="nc" id="L167">        g.y1 = y1;</span>
+<span class="nc" id="L168">        g.x2 = x2;</span>
+<span class="nc" id="L169">        g.y2 = y2;</span>
+<span class="nc" id="L170">        g.radius = radius;</span>
+<span class="nc" id="L171">        g.fx = fx;</span>
+<span class="nc" id="L172">        g.fy = fy;</span>
+<span class="nc" id="L173">        g.spread = spread;</span>
+<span class="nc" id="L174">        g.objectBoundingBox = objectBoundingBox;</span>
+<span class="nc" id="L175">        g.transform = transform;</span>
+<span class="nc" id="L176">        return copyBase(g);</span>
+    }
+
+    /// Sets the defining points: start and end for linear, center (twice) for radial, center
+    /// and a point on the start ray for conic.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x1`: first x
+    /// - `y1`: first y
+    /// - `x2`: second x
+    /// - `y2`: second y
+    public void setPoints(double x1, double y1, double x2, double y2) {
+<span class="fc" id="L189">        this.x1 = x1;</span>
+<span class="fc" id="L190">        this.y1 = y1;</span>
+<span class="fc" id="L191">        this.x2 = x2;</span>
+<span class="fc" id="L192">        this.y2 = y2;</span>
+<span class="fc" id="L193">    }</span>
+
+    /// Sets the radius and focal point of a radial gradient.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: radius
+    /// - `fx`: focal x
+    /// - `fy`: focal y
+    public void setRadial(double r, double fx, double fy) {
+<span class="nc" id="L203">        this.radius = r;</span>
+<span class="nc" id="L204">        this.fx = fx;</span>
+<span class="nc" id="L205">        this.fy = fy;</span>
+<span class="nc" id="L206">    }</span>
+
+    /// The gradient type.
+    public int getType() {
+<span class="nc" id="L210">        return type;</span>
+    }
+
+    /// Stop offsets, as a copy.
+    public float[] getPositions() {
+<span class="nc" id="L215">        return copyOf(positions);</span>
+    }
+
+    /// Stop colors, as a copy.
+    public int[] getColors() {
+<span class="fc" id="L220">        return copyOf(colors);</span>
+    }
+
+    /// Replaces the stops.
+    ///
+    /// #### Parameters
+    ///
+    /// - `positions`: offsets
+    /// - `colors`: colors, one per offset
+    public void setStops(float[] positions, int[] colors) {
+<span class="nc bnc" id="L230" title="All 4 branches missed.">        if (positions.length != colors.length || positions.length == 0) {</span>
+<span class="nc" id="L231">            throw new IllegalArgumentException(&quot;one color per stop, at least one stop&quot;);</span>
+        }
+<span class="nc" id="L233">        this.positions = copyOf(positions);</span>
+<span class="nc" id="L234">        this.colors = copyOf(colors);</span>
+<span class="nc" id="L235">    }</span>
+
+    /// First x.
+    public double getX1() {
+<span class="nc" id="L239">        return x1;</span>
+    }
+
+    /// First y.
+    public double getY1() {
+<span class="nc" id="L244">        return y1;</span>
+    }
+
+    /// Second x.
+    public double getX2() {
+<span class="nc" id="L249">        return x2;</span>
+    }
+
+    /// Second y.
+    public double getY2() {
+<span class="nc" id="L254">        return y2;</span>
+    }
+
+    /// Radius of a radial gradient.
+    public double getRadius() {
+<span class="nc" id="L259">        return radius;</span>
+    }
+
+    /// Focal x of a radial gradient.
+    public double getFx() {
+<span class="nc" id="L264">        return fx;</span>
+    }
+
+    /// Focal y of a radial gradient.
+    public double getFy() {
+<span class="nc" id="L269">        return fy;</span>
+    }
+
+    /// One of the `SPREAD_` constants.
+    public int getSpread() {
+<span class="nc" id="L274">        return spread;</span>
+    }
+
+    /// Sets the spread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `spread`: one of the `SPREAD_` constants
+    public void setSpread(int spread) {
+<span class="nc" id="L283">        this.spread = spread;</span>
+<span class="nc" id="L284">    }</span>
+
+    /// True when coordinates are fractions of the shape's bounding box.
+    public boolean isObjectBoundingBox() {
+<span class="nc" id="L288">        return objectBoundingBox;</span>
+    }
+
+    /// Sets whether coordinates are relative to the bounding box.
+    ///
+    /// #### Parameters
+    ///
+    /// - `objectBoundingBox`: true for fractions of the bounding box
+    public void setObjectBoundingBox(boolean objectBoundingBox) {
+<span class="nc" id="L297">        this.objectBoundingBox = objectBoundingBox;</span>
+<span class="nc" id="L298">    }</span>
+
+    /// The gradient transform.
+    public Matrix getTransform() {
+<span class="nc" id="L302">        return transform;</span>
+    }
+
+    /// Sets the gradient transform.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transform`: applied to the gradient's coordinates
+    public void setTransform(Matrix transform) {
+<span class="nc bnc" id="L311" title="All 2 branches missed.">        this.transform = transform == null ? Matrix.IDENTITY : transform;</span>
+<span class="nc" id="L312">    }</span>
+
+    @Override
+    public int colorAt(double x, double y, double[] bbox) {
+<span class="nc" id="L316">        Matrix m = transform;</span>
+<span class="nc bnc" id="L317" title="All 4 branches missed.">        if (objectBoundingBox &amp;&amp; bbox != null) {</span>
+<span class="nc" id="L318">            m = new Matrix(bbox[2], 0, 0, bbox[3], bbox[0], bbox[1]).multiply(transform);</span>
+        }
+<span class="nc" id="L320">        double px = x;</span>
+<span class="nc" id="L321">        double py = y;</span>
+<span class="nc bnc" id="L322" title="All 2 branches missed.">        if (!m.isIdentity()) {</span>
+<span class="nc" id="L323">            Matrix inv = m.invert();</span>
+<span class="nc bnc" id="L324" title="All 2 branches missed.">            if (inv == null) {</span>
+<span class="nc" id="L325">                return colors[colors.length - 1];</span>
+            }
+<span class="nc" id="L327">            px = inv.mapX(x, y);</span>
+<span class="nc" id="L328">            py = inv.mapY(x, y);</span>
+        }
+        double t;
+<span class="nc bnc" id="L331" title="All 2 branches missed.">        if (type == LINEAR) {</span>
+<span class="nc" id="L332">            double dx = x2 - x1;</span>
+<span class="nc" id="L333">            double dy = y2 - y1;</span>
+<span class="nc" id="L334">            double len2 = dx * dx + dy * dy;</span>
+<span class="nc bnc" id="L335" title="All 2 branches missed.">            t = len2 == 0 ? 1 : ((px - x1) * dx + (py - y1) * dy) / len2;</span>
+<span class="nc bnc" id="L336" title="All 2 branches missed.">        } else if (type == RADIAL) {</span>
+<span class="nc" id="L337">            t = radialT(px, py);</span>
+<span class="nc bnc" id="L338" title="All 2 branches missed.">        } else if (type == DIAMOND) {</span>
+<span class="nc bnc" id="L339" title="All 2 branches missed.">            t = radius &lt;= 0 ? 1 : (Math.abs(px - x1) + Math.abs(py - y1)) / radius;</span>
+        } else {
+<span class="nc" id="L341">            double a0 = MathUtil.atan2(y2 - y1, x2 - x1);</span>
+<span class="nc" id="L342">            double a = MathUtil.atan2(py - y1, px - x1) - a0;</span>
+<span class="nc" id="L343">            t = a / (Math.PI * 2);</span>
+<span class="nc" id="L344">            t -= Math.floor(t);</span>
+        }
+<span class="nc" id="L346">        return colorFor(t);</span>
+    }
+
+    private double radialT(double px, double py) {
+<span class="nc bnc" id="L350" title="All 2 branches missed.">        if (radius &lt;= 0) {</span>
+<span class="nc" id="L351">            return 1;</span>
+        }
+<span class="nc" id="L353">        double cx = x1;</span>
+<span class="nc" id="L354">        double cy = y1;</span>
+<span class="nc" id="L355">        double ffx = fx;</span>
+<span class="nc" id="L356">        double ffy = fy;</span>
+<span class="nc" id="L357">        double ddx = px - ffx;</span>
+<span class="nc" id="L358">        double ddy = py - ffy;</span>
+<span class="nc bnc" id="L359" title="All 4 branches missed.">        if (Math.abs(ffx - cx) &lt; 1e-12 &amp;&amp; Math.abs(ffy - cy) &lt; 1e-12) {</span>
+<span class="nc" id="L360">            return Math.sqrt(ddx * ddx + ddy * ddy) / radius;</span>
+        }
+<span class="nc" id="L362">        double fcx = ffx - cx;</span>
+<span class="nc" id="L363">        double fcy = ffy - cy;</span>
+<span class="nc" id="L364">        double a = ddx * ddx + ddy * ddy;</span>
+<span class="nc" id="L365">        double b = 2 * (ddx * fcx + ddy * fcy);</span>
+<span class="nc" id="L366">        double c = fcx * fcx + fcy * fcy - radius * radius;</span>
+<span class="nc" id="L367">        double disc = b * b - 4 * a * c;</span>
+<span class="nc bnc" id="L368" title="All 4 branches missed.">        if (a == 0 || disc &lt; 0) {</span>
+<span class="nc" id="L369">            return 0;</span>
+        }
+<span class="nc" id="L371">        double s = (-b + Math.sqrt(disc)) / (2 * a);</span>
+<span class="nc bnc" id="L372" title="All 2 branches missed.">        return s &lt;= 0 ? 1 : 1 / s;</span>
+    }
+
+    /// The color at offset `t` after spreading.
+    public int colorFor(double t) {
+<span class="nc bnc" id="L377" title="All 2 branches missed.">        if (spread == SPREAD_REPEAT) {</span>
+<span class="nc" id="L378">            t = t - Math.floor(t);</span>
+<span class="nc bnc" id="L379" title="All 2 branches missed.">        } else if (spread == SPREAD_REFLECT) {</span>
+<span class="nc" id="L380">            t = Math.abs(t) % 2;</span>
+<span class="nc bnc" id="L381" title="All 2 branches missed.">            if (t &gt; 1) {</span>
+<span class="nc" id="L382">                t = 2 - t;</span>
+            }
+        }
+<span class="nc bnc" id="L385" title="All 2 branches missed.">        if (t &lt;= positions[0]) {</span>
+<span class="nc" id="L386">            return colors[0];</span>
+        }
+<span class="nc" id="L388">        int last = positions.length - 1;</span>
+<span class="nc bnc" id="L389" title="All 2 branches missed.">        if (t &gt;= positions[last]) {</span>
+<span class="nc" id="L390">            return colors[last];</span>
+        }
+<span class="nc bnc" id="L392" title="All 2 branches missed.">        for (int i = 1; i &lt;= last; i++) {</span>
+<span class="nc bnc" id="L393" title="All 2 branches missed.">            if (t &lt;= positions[i]) {</span>
+<span class="nc" id="L394">                double span = positions[i] - positions[i - 1];</span>
+<span class="nc bnc" id="L395" title="All 2 branches missed.">                double f = span &lt;= 0 ? 1 : (t - positions[i - 1]) / span;</span>
+<span class="nc" id="L396">                return lerp(colors[i - 1], colors[i], f);</span>
+            }
+        }
+<span class="nc" id="L399">        return colors[last];</span>
+    }
+
+    /// Mixes two colors.
+    static int lerp(int c0, int c1, double f) {
+<span class="nc" id="L404">        int out = 0;</span>
+<span class="nc bnc" id="L405" title="All 2 branches missed.">        for (int sh = 24; sh &gt;= 0; sh -= 8) {</span>
+<span class="nc" id="L406">            int a = (c0 &gt;&gt;&gt; sh) &amp; 0xff;</span>
+<span class="nc" id="L407">            int b = (c1 &gt;&gt;&gt; sh) &amp; 0xff;</span>
+<span class="nc" id="L408">            out |= ((int) (a + (b - a) * f + 0.5)) &lt;&lt; sh;</span>
+        }
+<span class="nc" id="L410">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

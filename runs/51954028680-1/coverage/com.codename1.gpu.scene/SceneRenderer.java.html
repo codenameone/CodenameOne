@@ -1,0 +1,537 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SceneRenderer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gpu.scene</a> &gt; <span class="el_source">SceneRenderer.java</span></div><h1>SceneRenderer.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Camera;
+import com.codename1.gpu.Environment;
+import com.codename1.gpu.EnvironmentMaps;
+import com.codename1.gpu.GraphicsDevice;
+import com.codename1.gpu.Light;
+import com.codename1.gpu.Material;
+import com.codename1.gpu.PrimitiveType;
+import com.codename1.gpu.Texture;
+import com.codename1.ui.Image;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Draws a `Scene` through a camera onto a `GraphicsDevice`, as three.js
+/// `WebGLRenderer.render(scene, camera)`. `SceneView` owns one; use it
+/// directly only from your own `com.codename1.gpu.Renderer`.
+///
+/// Each frame it updates world matrices, gathers lights into the engine's
+/// light and environment, renders the shadow map when a shadow casting
+/// `DirectionalLight` exists, then draws opaque objects followed by blended
+/// ones sorted back to front, inside the scene's post-processing.
+<span class="fc" id="L46">public class SceneRenderer {</span>
+<span class="fc" id="L47">    private final Light light = new Light();</span>
+<span class="fc" id="L48">    private final Environment defaultEnvironment = new Environment();</span>
+<span class="fc" id="L49">    private final List&lt;MeshNode&gt; opaque = new ArrayList&lt;MeshNode&gt;();</span>
+<span class="fc" id="L50">    private final List&lt;MeshNode&gt; blended = new ArrayList&lt;MeshNode&gt;();</span>
+<span class="fc" id="L51">    private final List&lt;SceneLight&gt; lights = new ArrayList&lt;SceneLight&gt;();</span>
+<span class="fc" id="L52">    private final Vector3 tmp = new Vector3();</span>
+<span class="fc" id="L53">    private float[] depths = new float[16];</span>
+    // the six planes of the camera's view, a, b, c, d each, inside positive
+<span class="fc" id="L55">    private final float[] planes = new float[24];</span>
+    private SceneCamera frameCamera;
+    private MeshNode sky;
+    private Image skyImage;
+    private Image bakedImage;
+    private float bakedIntensity;
+    private Texture bakedMap;
+    private Environment bakedInto;
+    // the map the user had on bakedInto before the bake replaced it
+    private Texture userMap;
+    private Camera frameEngineCamera;
+<span class="fc" id="L66">    private int width = 1;</span>
+<span class="fc" id="L67">    private int height = 1;</span>
+
+    /// Records the drawing surface's size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the device
+    ///
+    /// - `w`: width in pixels
+    ///
+    /// - `h`: height in pixels
+    public void setSize(GraphicsDevice device, int w, int h) {
+<span class="fc" id="L79">        width = Math.max(1, w);</span>
+<span class="fc" id="L80">        height = Math.max(1, h);</span>
+<span class="fc" id="L81">        device.setViewport(0, 0, width, height);</span>
+<span class="fc" id="L82">    }</span>
+
+    /// Draws one frame.
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the device, on the GPU thread
+    ///
+    /// - `scene`: what to draw
+    ///
+    /// - `camera`: the point of view
+    ///
+    /// - `timeSeconds`: animation time for shaders and post-processing
+    public void render(GraphicsDevice device, Scene scene, SceneCamera camera, float timeSeconds) {
+<span class="fc" id="L96">        BufferGeometry.releaseRetired(device);</span>
+<span class="fc" id="L97">        scene.updateMatrixWorld();</span>
+<span class="pc bpc" id="L98" title="1 of 2 branches missed.">        if (camera.getParent() == null) {</span>
+<span class="fc" id="L99">            camera.updateMatrixWorld();</span>
+        }
+<span class="fc" id="L101">        Camera engineCamera = camera.toEngineCamera((float) width / height);</span>
+<span class="fc" id="L102">        frustum(engineCamera.getViewProjection());</span>
+<span class="fc" id="L103">        frameEngineCamera = engineCamera;</span>
+<span class="fc" id="L104">        collect(scene, camera);</span>
+<span class="fc" id="L105">        sortByRenderOrder(opaque);</span>
+<span class="fc" id="L106">        boolean shadows = configureLights(device, scene);</span>
+<span class="fc" id="L107">        device.setTime(timeSeconds);</span>
+        // the camera first: setCamera marks the shadow map stale, so setting it
+        // after the pass would hide this frame's shadows
+<span class="fc" id="L110">        device.setCamera(engineCamera);</span>
+<span class="pc bpc" id="L111" title="3 of 4 branches missed.">        if (shadows &amp;&amp; device.beginShadowPass(light)) {</span>
+<span class="nc bnc" id="L112" title="All 2 branches missed.">            for (int i = 0; i &lt; opaque.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="nc" id="L113">                MeshNode m = opaque.get(i);</span>
+<span class="nc bnc" id="L114" title="All 2 branches missed.">                if (m.castShadow) {</span>
+<span class="nc" id="L115">                    draw(device, m);</span>
+                }
+            }
+            // a blended material at full opacity still casts; a partly
+            // transparent one does not (no fractional shadows)
+<span class="nc bnc" id="L120" title="All 2 branches missed.">            for (int i = 0; i &lt; blended.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="nc" id="L121">                MeshNode m = blended.get(i);</span>
+<span class="nc bnc" id="L122" title="All 6 branches missed.">                if (m.castShadow &amp;&amp; m.material.opacity &gt;= 1f &amp;&amp; !m.material.additive) {</span>
+<span class="nc" id="L123">                    draw(device, m);</span>
+                }
+            }
+<span class="nc" id="L126">            device.endShadowPass();</span>
+        }
+<span class="pc bpc" id="L128" title="1 of 2 branches missed.">        boolean post = scene.postProcessing != null</span>
+<span class="pc bnc" id="L129" title="All 2 branches missed.">                &amp;&amp; device.beginPostProcess(scene.postProcessing, width, height);</span>
+<span class="fc" id="L130">        device.clear(0xff000000 | (scene.background &amp; 0xffffff), true, true);</span>
+<span class="fc" id="L131">        drawBackground(device, scene, camera, engineCamera);</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">        for (int i = 0; i &lt; opaque.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="fc" id="L133">            draw(device, opaque.get(i));</span>
+        }
+<span class="fc" id="L135">        sortBackToFront(engineCamera);</span>
+<span class="fc" id="L136">        sortByRenderOrder(blended);</span>
+<span class="fc bfc" id="L137" title="All 2 branches covered.">        for (int i = 0; i &lt; blended.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="fc" id="L138">            draw(device, blended.get(i));</span>
+        }
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">        if (post) {</span>
+<span class="nc" id="L141">            device.endPostProcess(timeSeconds);</span>
+        }
+<span class="fc" id="L143">    }</span>
+
+    private void draw(GraphicsDevice device, MeshNode m) {
+<span class="fc" id="L146">        BufferGeometry g = m.renderGeometry();</span>
+<span class="fc" id="L147">        PrimitiveType type = m.primitiveType();</span>
+<span class="pc bpc" id="L148" title="1 of 4 branches missed.">        if (m.material.wireframe &amp;&amp; type == PrimitiveType.TRIANGLES) {</span>
+<span class="fc" id="L149">            g = g.wireframe();</span>
+<span class="fc" id="L150">            type = PrimitiveType.LINES;</span>
+        }
+<span class="fc" id="L152">        g.setPrimitiveType(type);</span>
+<span class="fc" id="L153">        m.material.prepare(device);</span>
+<span class="fc" id="L154">        m.material.beforeDraw(frameCamera, frameEngineCamera, light);</span>
+<span class="fc" id="L155">        Material em = m.material.toEngineMaterial();</span>
+<span class="fc" id="L156">        em.setCastShadows(m.castShadow);</span>
+<span class="fc" id="L157">        em.setReceiveShadows(m.receiveShadow);</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">        if (m instanceof InstancedMesh) {</span>
+<span class="fc" id="L159">            InstancedMesh im = (InstancedMesh) m;</span>
+<span class="fc" id="L160">            float[] world = im.worldMatrices();</span>
+<span class="fc" id="L161">            device.drawInstanced(g.toMesh(device), em, world, im.getColors(),</span>
+<span class="fc" id="L162">                    Math.min(im.count, world.length / 16));</span>
+<span class="fc" id="L163">        } else {</span>
+<span class="fc" id="L164">            device.draw(g.toMesh(device), em, m.renderMatrix(frameCamera));</span>
+        }
+<span class="fc" id="L166">    }</span>
+
+    // One visitor for every frame; it reads the frame's camera from
+    // frameCamera, so collecting allocates nothing.
+<span class="fc" id="L170">    private final Object3D.Visitor collector = new Object3D.Visitor() {</span>
+        @Override
+        public void visit(Object3D o) {
+<span class="fc" id="L173">            SceneCamera camera = frameCamera;</span>
+<span class="fc" id="L174">            o.beforeRender(camera);</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">            if (o instanceof MeshNode) {</span>
+<span class="fc" id="L176">                MeshNode m = (MeshNode) o;</span>
+<span class="pc bpc" id="L177" title="3 of 6 branches missed.">                if (m.geometry != null &amp;&amp; m.material != null &amp;&amp; m.material.visible</span>
+<span class="pc bpc" id="L178" title="2 of 4 branches missed.">                        &amp;&amp; m.geometry.getVertexCount() &gt; 0 &amp;&amp; m.geometry.hasFaces()</span>
+<span class="fc bfc" id="L179" title="All 6 branches covered.">                        &amp;&amp; camera.layers.test(m.layers)</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">                        &amp;&amp; (!m.frustumCulled || m instanceof InstancedMesh || inFrustum(m, camera))) {</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">                    if (m.material.isBlended()) {</span>
+<span class="fc" id="L182">                        blended.add(m);</span>
+                    } else {
+<span class="fc" id="L184">                        opaque.add(m);</span>
+                    }
+                }
+<span class="fc bfc" id="L187" title="All 2 branches covered.">            } else if (o instanceof SceneLight) {</span>
+<span class="fc" id="L188">                lights.add((SceneLight) o);</span>
+            }
+<span class="fc" id="L190">        }</span>
+    };
+
+    private void collect(Scene scene, final SceneCamera camera) {
+<span class="fc" id="L194">        opaque.clear();</span>
+<span class="fc" id="L195">        blended.clear();</span>
+<span class="fc" id="L196">        lights.clear();</span>
+<span class="fc" id="L197">        frameCamera = camera;</span>
+<span class="fc" id="L198">        scene.traverseVisible(collector);</span>
+<span class="fc" id="L199">    }</span>
+
+    /// Maps the scene's lights onto the engine: the brightest directional
+    /// light is the main light (the one that casts shadows), ambient lights
+    /// sum into its ambient term, a hemisphere light becomes the environment
+    /// hemisphere, and point, spot and further directional lights become the
+    /// environment's local lights, up to `Environment.MAX_LOCAL_LIGHTS`,
+    /// brightest first.
+    private boolean configureLights(GraphicsDevice device, Scene scene) {
+<span class="fc" id="L208">        int ar = 0;</span>
+<span class="fc" id="L209">        int ag = 0;</span>
+<span class="fc" id="L210">        int ab = 0;</span>
+<span class="fc" id="L211">        SceneLight key = null;</span>
+<span class="fc" id="L212">        HemisphereLight hemi = null;</span>
+<span class="fc bfc" id="L213" title="All 2 branches covered.">        for (int i = 0; i &lt; lights.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="fc" id="L214">            SceneLight l = lights.get(i);</span>
+<span class="fc bfc" id="L215" title="All 2 branches covered.">            if (l instanceof AmbientLight) {</span>
+<span class="fc" id="L216">                int c = l.scaledColor();</span>
+<span class="fc" id="L217">                ar += (c &gt;&gt; 16) &amp; 0xff;</span>
+<span class="fc" id="L218">                ag += (c &gt;&gt; 8) &amp; 0xff;</span>
+<span class="fc" id="L219">                ab += c &amp; 0xff;</span>
+<span class="pc bpc" id="L220" title="1 of 2 branches missed.">            } else if (l instanceof HemisphereLight) {</span>
+<span class="nc" id="L221">                hemi = (HemisphereLight) l;</span>
+<span class="pc bpc" id="L222" title="4 of 6 branches missed.">            } else if (l instanceof DirectionalLight &amp;&amp; (key == null || l.intensity &gt; key.intensity)) {</span>
+<span class="fc" id="L223">                key = l;</span>
+            }
+        }
+<span class="fc" id="L226">        light.setAmbientColor(0xff000000 | (Math.min(255, ar) &lt;&lt; 16) | (Math.min(255, ag) &lt;&lt; 8)</span>
+<span class="fc" id="L227">                | Math.min(255, ab));</span>
+<span class="fc" id="L228">        boolean shadows = false;</span>
+<span class="fc bfc" id="L229" title="All 2 branches covered.">        if (key != null) {</span>
+<span class="fc" id="L230">            key.getWorldPosition(tmp);</span>
+<span class="fc" id="L231">            float tx = 0f;</span>
+<span class="fc" id="L232">            float ty = 0f;</span>
+<span class="fc" id="L233">            float tz = 0f;</span>
+<span class="fc" id="L234">            Vector3 target = ((DirectionalLight) key).target;</span>
+<span class="fc" id="L235">            tx = target.x;</span>
+<span class="fc" id="L236">            ty = target.y;</span>
+<span class="fc" id="L237">            tz = target.z;</span>
+<span class="fc" id="L238">            light.setDirection(tx - tmp.x, ty - tmp.y, tz - tmp.z);</span>
+<span class="fc" id="L239">            light.setColor(key.scaledColor());</span>
+<span class="pc bpc" id="L240" title="1 of 2 branches missed.">            if (key.castShadow) {</span>
+<span class="nc" id="L241">                DirectionalLight d = (DirectionalLight) key;</span>
+<span class="nc" id="L242">                light.setShadows(true);</span>
+<span class="nc" id="L243">                light.setShadowMap(d.shadowMapSize, d.shadowExtent);</span>
+<span class="nc" id="L244">                light.setShadowCenter(tx, ty, tz);</span>
+<span class="nc" id="L245">                shadows = true;</span>
+<span class="nc" id="L246">            } else {</span>
+<span class="fc" id="L247">                light.setShadows(false);</span>
+            }
+<span class="fc" id="L249">        } else {</span>
+<span class="fc" id="L250">            light.setColor(0xff000000);</span>
+<span class="fc" id="L251">            light.setShadows(false);</span>
+        }
+<span class="fc" id="L253">        device.setLight(light);</span>
+<span class="pc bpc" id="L254" title="1 of 2 branches missed.">        Environment env = scene.environment != null ? scene.environment : defaultEnvironment;</span>
+<span class="pc bpc" id="L255" title="1 of 2 branches missed.">        if (hemi != null) {</span>
+<span class="nc" id="L256">            env.setHemisphere(hemi.scaledColor(), SceneLight.scale(hemi.groundColor, hemi.intensity));</span>
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">        } else if (scene.environment == null) {</span>
+<span class="fc" id="L258">            env.clearHemisphere();</span>
+        }
+<span class="pc bpc" id="L260" title="1 of 2 branches missed.">        if (scene.fog != null) {</span>
+<span class="nc" id="L261">            env.setFog(0xff000000 | scene.fog.color, scene.fog.density, 0f);</span>
+<span class="pc bpc" id="L262" title="1 of 2 branches missed.">        } else if (scene.environment == null) {</span>
+<span class="fc" id="L263">            env.setFog(0xff808080, 0f, 0f);</span>
+        }
+<span class="fc" id="L265">        applyEnvironmentImage(device, scene, env);</span>
+<span class="fc" id="L266">        addLocalLights(env, key);</span>
+<span class="fc" id="L267">        device.setEnvironment(env);</span>
+<span class="fc" id="L268">        return shadows;</span>
+    }
+
+    // scene.environmentImage is baked once per image and set on whichever
+    // environment the frame uses; a bake costs tens of milliseconds
+    private void applyEnvironmentImage(GraphicsDevice device, Scene scene, Environment env) {
+<span class="fc" id="L274">        Image img = scene.environmentImage;</span>
+<span class="fc bfc" id="L275" title="All 2 branches covered.">        if (img == null) {</span>
+<span class="pc bpc" id="L276" title="1 of 2 branches missed.">            if (bakedMap != null) {</span>
+<span class="nc" id="L277">                restoreUserMap();</span>
+<span class="nc" id="L278">                device.dispose(bakedMap);</span>
+<span class="nc" id="L279">                bakedMap = null;</span>
+<span class="nc" id="L280">                bakedImage = null;</span>
+            }
+<span class="fc" id="L282">            return;</span>
+        }
+<span class="pc bpc" id="L284" title="1 of 4 branches missed.">        if (img != bakedImage || Float.floatToIntBits(bakedIntensity) != Float.floatToIntBits(scene.environmentIntensity)) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="fc" id="L285">            Texture old = bakedMap;</span>
+<span class="fc" id="L286">            bakedMap = EnvironmentMaps.fromImage(device, img, scene.environmentIntensity);</span>
+<span class="fc" id="L287">            bakedImage = img;</span>
+<span class="fc" id="L288">            bakedIntensity = scene.environmentIntensity;</span>
+<span class="pc bpc" id="L289" title="1 of 2 branches missed.">            if (old != null) {</span>
+                // nothing may keep pointing at the freed map
+<span class="nc bnc" id="L291" title="All 4 branches missed.">                if (bakedInto != null &amp;&amp; bakedInto.getEnvironmentMap() == old) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="nc" id="L292">                    bakedInto.setEnvironmentMap(bakedMap);</span>
+                }
+<span class="nc" id="L294">                device.dispose(old);</span>
+            }
+        }
+<span class="fc bfc" id="L297" title="All 2 branches covered.">        if (env != bakedInto) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="fc" id="L298">            restoreUserMap();</span>
+<span class="fc" id="L299">            userMap = env.getEnvironmentMap();</span>
+<span class="fc" id="L300">            bakedInto = env;</span>
+        }
+<span class="fc bfc" id="L302" title="All 2 branches covered.">        if (env.getEnvironmentMap() != bakedMap) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="fc" id="L303">            env.setEnvironmentMap(bakedMap);</span>
+        }
+<span class="fc" id="L305">    }</span>
+
+    /// Frees what the renderer holds on a device and gives a baked environment
+    /// its own map back; called when the view's device goes away.
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the device going away
+    public void dispose(GraphicsDevice device) {
+<span class="nc" id="L314">        restoreUserMap();</span>
+<span class="nc bnc" id="L315" title="All 2 branches missed.">        if (bakedMap != null) {</span>
+            // null when the context was already lost; the cache is dropped
+            // either way so the next device bakes its own
+<span class="nc bnc" id="L318" title="All 2 branches missed.">            if (device != null) {</span>
+<span class="nc" id="L319">                device.dispose(bakedMap);</span>
+            }
+<span class="nc" id="L321">            bakedMap = null;</span>
+<span class="nc" id="L322">            bakedImage = null;</span>
+        }
+<span class="nc" id="L324">    }</span>
+
+    // gives the environment the bake took over its own map back
+    private void restoreUserMap() {
+<span class="pc bpc" id="L328" title="3 of 4 branches missed.">        if (bakedInto != null &amp;&amp; bakedInto.getEnvironmentMap() == bakedMap) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="nc" id="L329">            bakedInto.setEnvironmentMap(userMap);</span>
+        }
+<span class="fc" id="L331">        bakedInto = null;</span>
+<span class="fc" id="L332">        userMap = null;</span>
+<span class="fc" id="L333">    }</span>
+
+    // An inward facing sphere around the camera, textured by the panorama in
+    // the layout EnvironmentMaps reads, drawn first without depth.
+    private void drawBackground(GraphicsDevice device, Scene scene, SceneCamera camera, Camera engineCamera) {
+<span class="fc" id="L338">        Image img = scene.backgroundImage;</span>
+<span class="fc bfc" id="L339" title="All 2 branches covered.">        if (img == null) {</span>
+<span class="fc" id="L340">            return;</span>
+        }
+<span class="fc bfc" id="L342" title="All 2 branches covered.">        if (sky == null) {</span>
+<span class="fc" id="L343">            BufferGeometry g = new BufferGeometry().fromSurface(48, 24, (u, v, out) -&gt; {</span>
+<span class="fc" id="L344">                double phi = 2 * Math.PI * (u - 0.5);</span>
+<span class="fc" id="L345">                double theta = Math.PI * v;</span>
+<span class="fc" id="L346">                double st = Math.sin(theta);</span>
+<span class="fc" id="L347">                out[0] = (float) (Math.cos(phi) * st);</span>
+<span class="fc" id="L348">                out[1] = (float) Math.cos(theta);</span>
+<span class="fc" id="L349">                out[2] = (float) (Math.sin(phi) * st);</span>
+<span class="fc" id="L350">                out[3] = -out[0];</span>
+<span class="fc" id="L351">                out[4] = -out[1];</span>
+<span class="fc" id="L352">                out[5] = -out[2];</span>
+<span class="fc" id="L353">            });</span>
+<span class="fc" id="L354">            MeshBasicMaterial m = new MeshBasicMaterial();</span>
+<span class="fc" id="L355">            m.side = SceneMaterial.DOUBLE_SIDE;</span>
+<span class="fc" id="L356">            m.depthTest = false;</span>
+<span class="fc" id="L357">            m.depthWrite = false;</span>
+<span class="fc" id="L358">            m.fog = false;</span>
+<span class="fc" id="L359">            sky = new MeshNode(g, m);</span>
+<span class="fc" id="L360">            sky.frustumCulled = false;</span>
+        }
+<span class="fc" id="L362">        SceneMaterial m = sky.material;</span>
+<span class="fc bfc" id="L363" title="All 2 branches covered.">        if (img != skyImage) { // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="fc" id="L364">            m.mapImage = img;</span>
+<span class="fc" id="L365">            skyImage = img;</span>
+        }
+<span class="fc" id="L367">        int c = Math.max(0, Math.min(255, (int) (scene.backgroundIntensity * 255f + 0.5f)));</span>
+<span class="fc" id="L368">        m.color = (c &lt;&lt; 16) | (c &lt;&lt; 8) | c;</span>
+<span class="fc" id="L369">        float[] eye = camera.getMatrixWorld();</span>
+<span class="fc" id="L370">        sky.position.set(eye[12], eye[13], eye[14]);</span>
+        // halfway to the far plane: inside the frustum for any camera whose
+        // near plane is below half its far plane, which covers real scenes; a
+        // near/far pair closer than that is not supported for the panorama
+<span class="fc" id="L374">        float r = engineCamera.getFar() * 0.5f;</span>
+<span class="fc" id="L375">        sky.scale.set(r, r, r);</span>
+<span class="fc" id="L376">        sky.updateMatrixWorld();</span>
+<span class="fc" id="L377">        draw(device, sky);</span>
+<span class="fc" id="L378">    }</span>
+
+    private void addLocalLights(Environment env, SceneLight key) {
+<span class="fc" id="L381">        env.clearLocalLights();</span>
+        // brightest first: a selection, since there are only a few
+        // counted by what the environment accepted: a rejected candidate (a
+        // spotlight at its own target) is marked tried but takes no slot
+<span class="pc bpc" id="L385" title="1 of 2 branches missed.">        while (env.getLocalLightCount() &lt; Environment.MAX_LOCAL_LIGHTS) {</span>
+<span class="fc" id="L386">            SceneLight best = null;</span>
+<span class="fc bfc" id="L387" title="All 2 branches covered.">            for (int i = 0; i &lt; lights.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="fc" id="L388">                SceneLight l = lights.get(i);</span>
+<span class="pc bpc" id="L389" title="1 of 4 branches missed.">                boolean local = l instanceof PointLight || l instanceof DirectionalLight;</span>
+<span class="pc bpc" id="L390" title="5 of 8 branches missed.">                if (local &amp;&amp; l != key &amp;&amp; !l.localLightAdded &amp;&amp; l.intensity &gt; 0f // NOPMD CompareObjectsWithEquals - identity is the intent</span>
+<span class="nc bnc" id="L391" title="All 6 branches missed.">                        &amp;&amp; acceptable(l)</span>
+                        &amp;&amp; (best == null || l.intensity &gt; best.intensity)) {
+<span class="nc" id="L393">                    best = l;</span>
+                }
+            }
+<span class="pc bpc" id="L396" title="1 of 2 branches missed.">            if (best == null) {</span>
+<span class="fc" id="L397">                break;</span>
+            }
+<span class="nc" id="L399">            best.localLightAdded = true;</span>
+<span class="nc" id="L400">            addLocalLight(env, best);</span>
+<span class="nc" id="L401">        }</span>
+<span class="fc bfc" id="L402" title="All 2 branches covered.">        for (int i = 0; i &lt; lights.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate</span>
+<span class="fc" id="L403">            lights.get(i).localLightAdded = false;</span>
+        }
+<span class="fc" id="L405">    }</span>
+
+    // what the environment would reject, ruled out before ranking: a
+    // spotlight at its own target, a directional light at its target
+    private boolean acceptable(SceneLight l) {
+        Vector3 t;
+<span class="nc bnc" id="L411" title="All 2 branches missed.">        if (l instanceof SpotLight) {</span>
+<span class="nc" id="L412">            t = ((SpotLight) l).target;</span>
+<span class="nc bnc" id="L413" title="All 2 branches missed.">        } else if (l instanceof DirectionalLight) {</span>
+<span class="nc" id="L414">            t = ((DirectionalLight) l).target;</span>
+        } else {
+<span class="nc" id="L416">            return true;</span>
+        }
+<span class="nc" id="L418">        l.getWorldPosition(tmp);</span>
+<span class="nc" id="L419">        float dx = tmp.x - t.x;</span>
+<span class="nc" id="L420">        float dy = tmp.y - t.y;</span>
+<span class="nc" id="L421">        float dz = tmp.z - t.z;</span>
+<span class="nc bnc" id="L422" title="All 2 branches missed.">        return dx * dx + dy * dy + dz * dz &gt; 0f;</span>
+    }
+
+    private void addLocalLight(Environment env, SceneLight l) {
+<span class="nc" id="L426">        l.getWorldPosition(tmp);</span>
+<span class="nc bnc" id="L427" title="All 2 branches missed.">        if (l instanceof DirectionalLight) {</span>
+            // a light far away along its direction, with no falloff
+<span class="nc" id="L429">            Vector3 t = ((DirectionalLight) l).target;</span>
+<span class="nc" id="L430">            float dx = tmp.x - t.x;</span>
+<span class="nc" id="L431">            float dy = tmp.y - t.y;</span>
+<span class="nc" id="L432">            float dz = tmp.z - t.z;</span>
+<span class="nc" id="L433">            float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);</span>
+<span class="nc bnc" id="L434" title="All 2 branches missed.">            if (len == 0f) {</span>
+<span class="nc" id="L435">                return;</span>
+            }
+<span class="nc" id="L437">            float k = 10000f / len;</span>
+<span class="nc" id="L438">            env.addPointLight(t.x + dx * k, t.y + dy * k, t.z + dz * k, l.color, l.intensity, 0f, 0f);</span>
+<span class="nc bnc" id="L439" title="All 2 branches missed.">        } else if (l instanceof SpotLight) {</span>
+<span class="nc" id="L440">            SpotLight s = (SpotLight) l;</span>
+<span class="nc" id="L441">            float outer = Math.min(s.angle, (float) (Math.PI / 2));</span>
+<span class="nc" id="L442">            env.addSpotLight(tmp.x, tmp.y, tmp.z, s.target.x - tmp.x, s.target.y - tmp.y, s.target.z - tmp.z,</span>
+                    s.color, s.intensity, s.distance, s.decay, outer, outer * (1f - s.penumbra));
+<span class="nc" id="L444">        } else {</span>
+<span class="nc" id="L445">            PointLight p = (PointLight) l;</span>
+<span class="nc" id="L446">            env.addPointLight(tmp.x, tmp.y, tmp.z, p.color, p.intensity, p.distance, p.decay);</span>
+        }
+<span class="nc" id="L448">    }</span>
+
+    // Gribb and Hartmann: each plane is a sum or difference of the matrix rows.
+    private void frustum(float[] m) {
+<span class="fc bfc" id="L452" title="All 2 branches covered.">        for (int p = 0; p &lt; 6; p++) {</span>
+<span class="fc" id="L453">            int row = p / 2;</span>
+<span class="fc bfc" id="L454" title="All 2 branches covered.">            float sign = p % 2 == 0 ? 1f : -1f;</span>
+<span class="fc" id="L455">            float a = m[3] + sign * m[row];</span>
+<span class="fc" id="L456">            float b = m[7] + sign * m[4 + row];</span>
+<span class="fc" id="L457">            float c = m[11] + sign * m[8 + row];</span>
+<span class="fc" id="L458">            float d = m[15] + sign * m[12 + row];</span>
+<span class="fc" id="L459">            float l = (float) Math.sqrt(a * a + b * b + c * c);</span>
+<span class="pc bpc" id="L460" title="1 of 2 branches missed.">            if (l == 0f) {</span>
+<span class="nc" id="L461">                l = 1f;</span>
+            }
+<span class="fc" id="L463">            planes[p * 4] = a / l;</span>
+<span class="fc" id="L464">            planes[p * 4 + 1] = b / l;</span>
+<span class="fc" id="L465">            planes[p * 4 + 2] = c / l;</span>
+<span class="fc" id="L466">            planes[p * 4 + 3] = d / l;</span>
+        }
+<span class="fc" id="L468">    }</span>
+
+    private boolean inFrustum(MeshNode node, SceneCamera camera) {
+        // the posed geometry of a skinned mesh, not its bind pose
+<span class="fc" id="L472">        BufferGeometry g = node.renderGeometry();</span>
+<span class="fc" id="L473">        Vector3 c = g.getBoundingSphereCenter();</span>
+<span class="fc" id="L474">        float[] m = node.renderMatrix(camera);</span>
+<span class="fc" id="L475">        float x = m[0] * c.x + m[4] * c.y + m[8] * c.z + m[12];</span>
+<span class="fc" id="L476">        float y = m[1] * c.x + m[5] * c.y + m[9] * c.z + m[13];</span>
+<span class="fc" id="L477">        float z = m[2] * c.x + m[6] * c.y + m[10] * c.z + m[14];</span>
+<span class="fc" id="L478">        float sx = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];</span>
+<span class="fc" id="L479">        float sy = m[4] * m[4] + m[5] * m[5] + m[6] * m[6];</span>
+<span class="fc" id="L480">        float sz = m[8] * m[8] + m[9] * m[9] + m[10] * m[10];</span>
+        // sqrt of the summed column lengths bounds the largest stretch of any
+        // direction, so a sheared transform (non-uniform parent scale under a
+        // rotated child) is never culled while partly visible
+<span class="fc" id="L484">        float r = g.getBoundingSphereRadius() * (float) Math.sqrt(sx + sy + sz);</span>
+<span class="fc bfc" id="L485" title="All 2 branches covered.">        for (int p = 0; p &lt; 24; p += 4) {</span>
+<span class="fc bfc" id="L486" title="All 2 branches covered.">            if (planes[p] * x + planes[p + 1] * y + planes[p + 2] * z + planes[p + 3] &lt; -r) {</span>
+<span class="fc" id="L487">                return false;</span>
+            }
+        }
+<span class="fc" id="L490">        return true;</span>
+    }
+
+    // stable, so the back to front order of equal render orders survives
+    private static void sortByRenderOrder(List&lt;MeshNode&gt; list) {
+<span class="fc" id="L495">        int n = list.size();</span>
+<span class="fc bfc" id="L496" title="All 2 branches covered.">        for (int i = 1; i &lt; n; i++) {</span>
+<span class="fc" id="L497">            MeshNode v = list.get(i);</span>
+<span class="fc" id="L498">            int j = i;</span>
+<span class="fc bfc" id="L499" title="All 4 branches covered.">            while (j &gt; 0 &amp;&amp; list.get(j - 1).renderOrder &gt; v.renderOrder) {</span>
+<span class="fc" id="L500">                list.set(j, list.get(j - 1));</span>
+<span class="fc" id="L501">                j--;</span>
+            }
+<span class="fc" id="L503">            list.set(j, v);</span>
+        }
+<span class="fc" id="L505">    }</span>
+
+    private void sortBackToFront(Camera cam) {
+<span class="fc" id="L508">        int n = blended.size();</span>
+<span class="fc bfc" id="L509" title="All 2 branches covered.">        if (n &lt; 2) {</span>
+<span class="fc" id="L510">            return;</span>
+        }
+<span class="pc bpc" id="L512" title="1 of 2 branches missed.">        if (depths.length &lt; n) {</span>
+<span class="nc" id="L513">            depths = new float[n * 2];</span>
+        }
+<span class="fc" id="L515">        float ex = cam.getEyeX();</span>
+<span class="fc" id="L516">        float ey = cam.getEyeY();</span>
+<span class="fc" id="L517">        float ez = cam.getEyeZ();</span>
+<span class="fc bfc" id="L518" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L519">            float[] m = blended.get(i).renderMatrix(frameCamera);</span>
+<span class="fc" id="L520">            float dx = m[12] - ex;</span>
+<span class="fc" id="L521">            float dy = m[13] - ey;</span>
+<span class="fc" id="L522">            float dz = m[14] - ez;</span>
+<span class="fc" id="L523">            depths[i] = dx * dx + dy * dy + dz * dz;</span>
+        }
+<span class="fc bfc" id="L525" title="All 2 branches covered.">        for (int i = 1; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L526" title="1 of 4 branches missed.">            for (int j = i; j &gt; 0 &amp;&amp; depths[j] &gt; depths[j - 1]; j--) {</span>
+<span class="fc" id="L527">                float t = depths[j];</span>
+<span class="fc" id="L528">                depths[j] = depths[j - 1];</span>
+<span class="fc" id="L529">                depths[j - 1] = t;</span>
+<span class="fc" id="L530">                MeshNode tm = blended.get(j);</span>
+<span class="fc" id="L531">                blended.set(j, blended.get(j - 1));</span>
+<span class="fc" id="L532">                blended.set(j - 1, tm);</span>
+            }
+        }
+<span class="fc" id="L535">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

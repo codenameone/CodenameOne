@@ -1,0 +1,564 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Axis.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.axis</a> &gt; <span class="el_source">Axis.java</span></div><h1>Axis.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.axis;
+
+import com.codename1.l10n.L10NManager;
+import com.codename1.ui.chart.ValueFormatter;
+
+/// Base of every chart axis. An axis owns two ranges: the **data range** the chart computes
+/// from its series, and the **visible range** the user pans and zooms inside it.
+///
+/// Labels are never laid out by hand: the chart asks the axis for as many ticks as the
+/// measured label size allows, so labels on a small screen thin out instead of overlapping.
+public abstract class Axis {
+    /// Axis drawn below the plot.
+    public static final int BOTTOM = 0;
+    /// Axis drawn left of the plot.
+    public static final int LEFT = 1;
+    /// Axis drawn right of the plot.
+    public static final int RIGHT = 2;
+    /// Axis drawn above the plot.
+    public static final int TOP = 3;
+
+    private int position;
+    private String title;
+<span class="fc" id="L45">    private boolean visible = true;</span>
+<span class="fc" id="L46">    private boolean gridVisible = true;</span>
+    private ValueFormatter formatter;
+    private Double fixedMin;
+    private Double fixedMax;
+    private boolean includeZero;
+<span class="fc" id="L51">    private double maxZoom = 1000;</span>
+<span class="fc" id="L52">    private boolean zoomEnabled = true;</span>
+
+    double dataMin;
+<span class="fc" id="L55">    double dataMax = 1;</span>
+    double visibleMin;
+<span class="fc" id="L57">    double visibleMax = 1;</span>
+    private boolean viewportSet;
+
+    /// Creates an axis at the given position.
+    ///
+    /// #### Parameters
+    ///
+    /// - `position`: one of `BOTTOM`, `LEFT`, `RIGHT` or `TOP`
+<span class="fc" id="L65">    protected Axis(int position) {</span>
+<span class="fc" id="L66">        this.position = position;</span>
+<span class="fc" id="L67">    }</span>
+
+    /// The side of the plot this axis is drawn on.
+    public int getPosition() {
+<span class="nc" id="L71">        return position;</span>
+    }
+
+    /// Moves the axis to another side.
+    public Axis setPosition(int position) {
+<span class="fc" id="L76">        this.position = position;</span>
+<span class="fc" id="L77">        return this;</span>
+    }
+
+    /// True for an axis drawn left or right of the plot, which maps values vertically.
+    public boolean isVertical() {
+<span class="nc bnc" id="L82" title="All 4 branches missed.">        return position == LEFT || position == RIGHT;</span>
+    }
+
+    /// The axis title, or null.
+    public String getTitle() {
+<span class="fc" id="L87">        return title;</span>
+    }
+
+    /// Sets the title drawn alongside the axis.
+    public Axis setTitle(String title) {
+<span class="nc" id="L92">        this.title = title;</span>
+<span class="nc" id="L93">        return this;</span>
+    }
+
+    /// Whether the axis line and labels are drawn.
+    public boolean isVisible() {
+<span class="fc" id="L98">        return visible;</span>
+    }
+
+    /// Hides or shows the axis; a hidden axis still maps values.
+    public Axis setVisible(boolean visible) {
+<span class="nc" id="L103">        this.visible = visible;</span>
+<span class="nc" id="L104">        return this;</span>
+    }
+
+    /// Whether grid lines are drawn at the ticks.
+    public boolean isGridVisible() {
+<span class="fc" id="L109">        return gridVisible;</span>
+    }
+
+    /// Enables or disables grid lines at the ticks.
+    public Axis setGridVisible(boolean gridVisible) {
+<span class="fc" id="L114">        this.gridVisible = gridVisible;</span>
+<span class="fc" id="L115">        return this;</span>
+    }
+
+    /// The formatter, or null for the axis' default.
+    public ValueFormatter getFormatter() {
+<span class="nc" id="L120">        return formatter;</span>
+    }
+
+    /// Replaces how labels are formatted.
+    public Axis setFormatter(ValueFormatter formatter) {
+<span class="nc" id="L125">        this.formatter = formatter;</span>
+<span class="nc" id="L126">        return this;</span>
+    }
+
+    /// Pins the bounds instead of deriving them from the data; pass null to restore automatic.
+    /// Bounds given in the wrong order are taken as a range, and two equal bounds are widened
+    /// by a pad on each side so the axis is never empty. A single bound pinned at the very end
+    /// of the double range gives way by that pad when the free side has no room left.
+    ///
+    /// #### Parameters
+    ///
+    /// - `min`: the low end, or null to derive it from the data
+    /// - `max`: the high end, or null to derive it from the data
+    ///
+    /// #### Returns
+    ///
+    /// this axis
+    public Axis setRange(Double min, Double max) {
+<span class="fc" id="L143">        this.fixedMin = min;</span>
+<span class="fc" id="L144">        this.fixedMax = max;</span>
+<span class="fc" id="L145">        return this;</span>
+    }
+
+    /// True when `setRange` pinned the low end, so `adjustBounds` must keep it as given.
+    protected boolean isMinFixed() {
+<span class="fc bfc" id="L150" title="All 2 branches covered.">        return fixedMin != null;</span>
+    }
+
+    /// True when `setRange` pinned the high end, so `adjustBounds` must keep it as given.
+    protected boolean isMaxFixed() {
+<span class="fc bfc" id="L155" title="All 2 branches covered.">        return fixedMax != null;</span>
+    }
+
+    /// Forces zero into the automatic range, as a bar chart's value axis needs.
+    public Axis setIncludeZero(boolean includeZero) {
+<span class="nc" id="L160">        this.includeZero = includeZero;</span>
+<span class="nc" id="L161">        return this;</span>
+    }
+
+    /// True when zero is forced into the range.
+    public boolean isIncludeZero() {
+<span class="nc" id="L166">        return includeZero;</span>
+    }
+
+    /// The largest magnification pan and zoom may reach, relative to the full data range.
+    public Axis setMaxZoom(double maxZoom) {
+<span class="nc" id="L171">        this.maxZoom = Math.max(1, maxZoom);</span>
+<span class="nc" id="L172">        return this;</span>
+    }
+
+    /// Whether gestures may zoom and pan this axis.
+    public boolean isZoomEnabled() {
+<span class="nc" id="L177">        return zoomEnabled;</span>
+    }
+
+    /// Allows or blocks zooming and panning along this axis.
+    public Axis setZoomEnabled(boolean zoomEnabled) {
+<span class="nc" id="L182">        this.zoomEnabled = zoomEnabled;</span>
+<span class="nc" id="L183">        return this;</span>
+    }
+
+    /// Called by the chart with the extent of the data on this axis.
+    ///
+    /// #### Parameters
+    ///
+    /// - `min`: smallest value of any visible series
+    ///
+    /// - `max`: largest value of any visible series
+    public void setDataBounds(double min, double max) {
+        // the last guard against a series or caller that hands over NaN or infinity: such an
+        // end carries no extent, so it collapses onto the other end (or 0..1 when neither is
+        // usable) and the empty-range padding below takes over
+<span class="pc bpc" id="L197" title="2 of 4 branches missed.">        boolean minOk = min == min &amp;&amp; !Double.isInfinite(min);</span>
+<span class="pc bpc" id="L198" title="2 of 4 branches missed.">        boolean maxOk = max == max &amp;&amp; !Double.isInfinite(max);</span>
+<span class="pc bpc" id="L199" title="2 of 4 branches missed.">        if (!minOk || !maxOk) {</span>
+<span class="nc bnc" id="L200" title="All 2 branches missed.">            if (minOk) {</span>
+<span class="nc" id="L201">                max = min;</span>
+<span class="nc bnc" id="L202" title="All 2 branches missed.">            } else if (maxOk) {</span>
+<span class="nc" id="L203">                min = max;</span>
+            } else {
+<span class="nc" id="L205">                min = 0;</span>
+<span class="nc" id="L206">                max = 1;</span>
+            }
+        }
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">        if (includeZero) {</span>
+<span class="nc" id="L210">            min = Math.min(min, 0);</span>
+<span class="nc" id="L211">            max = Math.max(max, 0);</span>
+        }
+<span class="fc bfc" id="L213" title="All 2 branches covered.">        if (fixedMin != null) {</span>
+<span class="fc" id="L214">            min = fixedMin.doubleValue();</span>
+        }
+<span class="fc bfc" id="L216" title="All 2 branches covered.">        if (fixedMax != null) {</span>
+<span class="fc" id="L217">            max = fixedMax.doubleValue();</span>
+        }
+<span class="fc bfc" id="L219" title="All 6 branches covered.">        if (fixedMin != null &amp;&amp; fixedMax != null &amp;&amp; min &gt; max) {</span>
+            // both ends given in the wrong order: take them as a range
+<span class="fc" id="L221">            double t = min;</span>
+<span class="fc" id="L222">            min = max;</span>
+<span class="fc" id="L223">            max = t;</span>
+        }
+<span class="fc bfc" id="L225" title="All 2 branches covered.">        if (!(max &gt; min)) { //NOPMD LogicInversion - the negated comparison is also true for NaN</span>
+            // a fixed bound beyond the data keeps its side; only the free side moves
+<span class="fc bfc" id="L227" title="All 2 branches covered.">            double anchor = fixedMin != null ? min : max;</span>
+<span class="fc" id="L228">            double pad = flatPad(anchor);</span>
+<span class="pc bpc" id="L229" title="1 of 4 branches missed.">            if (fixedMin != null &amp;&amp; fixedMax == null) {</span>
+<span class="fc" id="L230">                max = min + pad;</span>
+<span class="pc bpc" id="L231" title="1 of 4 branches missed.">            } else if (fixedMax != null &amp;&amp; fixedMin == null) {</span>
+<span class="fc" id="L232">                min = max - pad;</span>
+            } else {
+<span class="fc" id="L234">                min -= pad;</span>
+<span class="fc" id="L235">                max += pad;</span>
+            }
+            // near Double.MAX_VALUE the pad overflows a side to infinity: that side stays on
+            // the value and the other side takes the pad, so the range stays finite and non-empty.
+            // A fixed bound keeps its value while the free side can make room: the overflowed
+            // side comes back to the largest finite value, and only when that leaves nothing
+            // does the fixed bound give way. Two equal fixed bounds are widened by the pad too.
+<span class="fc bfc" id="L242" title="All 2 branches covered.">            if (Double.isInfinite(max)) {</span>
+<span class="fc bfc" id="L243" title="All 2 branches covered.">                if (fixedMin == null) {</span>
+<span class="fc" id="L244">                    max = anchor;</span>
+<span class="fc" id="L245">                    min = anchor - pad;</span>
+                } else {
+<span class="fc" id="L247">                    max = Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L248" title="All 2 branches covered.">                    if (!(max &gt; min)) { //NOPMD LogicInversion - also true for NaN</span>
+                        // the fixed minimum is Double.MAX_VALUE itself: the free side has no room
+                        // above it, so the fixed bound gives way by the pad -- the only way left
+                        // to keep the range non-empty
+<span class="fc" id="L252">                        min = max - flatPad(max);</span>
+                    }
+                }
+<span class="fc bfc" id="L255" title="All 2 branches covered.">            } else if (Double.isInfinite(min)) {</span>
+<span class="pc bpc" id="L256" title="1 of 2 branches missed.">                if (fixedMax == null) {</span>
+<span class="nc" id="L257">                    min = anchor;</span>
+<span class="nc" id="L258">                    max = anchor + pad;</span>
+                } else {
+<span class="fc" id="L260">                    min = -Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">                    if (!(max &gt; min)) { //NOPMD LogicInversion - also true for NaN</span>
+                        // mirror of the case above: the fixed maximum is -Double.MAX_VALUE
+<span class="fc" id="L263">                        max = min + flatPad(min);</span>
+                    }
+                }
+            }
+        }
+<span class="fc" id="L268">        double[] adj = adjustBounds(min, max);</span>
+<span class="fc" id="L269">        dataMin = adj[0];</span>
+<span class="fc" id="L270">        dataMax = adj[1];</span>
+<span class="fc bfc" id="L271" title="All 2 branches covered.">        if (!viewportSet) {</span>
+<span class="fc" id="L272">            visibleMin = dataMin;</span>
+<span class="fc" id="L273">            visibleMax = dataMax;</span>
+        } else {
+            // new data bounds (a setMaxPoints window sliding) re-clamp a zoomed viewport here,
+            // so it cannot be left hanging past the data
+<span class="fc" id="L277">            clampViewport();</span>
+        }
+<span class="fc" id="L279">    }</span>
+
+    /// How far a range with a single value is padded on each side; 10% of the value, or 1 at
+    /// zero. A time axis overrides it, since 10% of an epoch timestamp is years.
+    ///
+    /// #### Parameters
+    ///
+    /// - `anchor`: the single value
+    ///
+    /// #### Returns
+    ///
+    /// the pad, positive
+    protected double flatPad(double anchor) {
+<span class="fc bfc" id="L292" title="All 2 branches covered.">        return anchor == 0 ? 1 : Math.abs(anchor) * 0.1;</span>
+    }
+
+    /// Lets a subclass pad or round the automatic bounds; the default rounds a numeric range
+    /// outward to the nearest nice step so the outermost grid lines sit on the plot edge.
+    ///
+    /// #### Parameters
+    ///
+    /// - `min`: the raw minimum
+    ///
+    /// - `max`: the raw maximum
+    ///
+    /// #### Returns
+    ///
+    /// `{min, max}` to use
+    protected double[] adjustBounds(double min, double max) {
+<span class="fc bfc" id="L308" title="All 4 branches covered.">        if (fixedMin != null &amp;&amp; fixedMax != null) {</span>
+<span class="fc" id="L309">            return new double[]{min, max};</span>
+        }
+<span class="fc" id="L311">        double step = Ticks.niceStep((max - min) / 5);</span>
+<span class="fc bfc" id="L312" title="All 2 branches covered.">        double lo = fixedMin != null ? min : Math.floor(min / step) * step;</span>
+<span class="fc bfc" id="L313" title="All 2 branches covered.">        double hi = fixedMax != null ? max : Math.ceil(max / step) * step;</span>
+        // rounding out near the end of the double range can overflow; the data bound is then kept
+<span class="pc bpc" id="L315" title="1 of 4 branches missed.">        if (Double.isInfinite(lo) || Double.isNaN(lo)) {</span>
+<span class="fc" id="L316">            lo = min;</span>
+        }
+<span class="pc bpc" id="L318" title="1 of 4 branches missed.">        if (Double.isInfinite(hi) || Double.isNaN(hi)) {</span>
+<span class="fc" id="L319">            hi = max;</span>
+        }
+<span class="fc" id="L321">        return new double[]{lo, hi};</span>
+    }
+
+    /// The low end of the data range.
+    public double getDataMin() {
+<span class="fc" id="L326">        return dataMin;</span>
+    }
+
+    /// The high end of the data range.
+    public double getDataMax() {
+<span class="fc" id="L331">        return dataMax;</span>
+    }
+
+    /// The low end of what is on screen.
+    public double getVisibleMin() {
+<span class="fc" id="L336">        return visibleMin;</span>
+    }
+
+    /// The high end of what is on screen.
+    public double getVisibleMax() {
+<span class="fc" id="L341">        return visibleMax;</span>
+    }
+
+    /// Shows exactly `[min, max]`, clamped to the data range and the zoom limit. Showing the
+    /// whole data range clears the zoom, so later data changes rescale the axis again.
+    public void setVisibleRange(double min, double max) {
+<span class="fc" id="L347">        visibleMin = min;</span>
+<span class="fc" id="L348">        visibleMax = max;</span>
+<span class="fc" id="L349">        viewportSet = true;</span>
+<span class="fc" id="L350">        clampViewport();</span>
+<span class="fc" id="L351">    }</span>
+
+    /// Sets what is drawn for one frame of an animated transition, without clamping and
+    /// without marking the axis as zoomed; the next data update replaces it.
+    public void setDisplayRange(double min, double max) {
+<span class="fc" id="L356">        visibleMin = min;</span>
+<span class="fc" id="L357">        visibleMax = max;</span>
+<span class="fc" id="L358">    }</span>
+
+    /// Puts back a viewport exactly as `getVisibleMin()`, `getVisibleMax()` and `isZoomed()`
+    /// read it, without clamping or snapping; for undoing a temporary change such as an
+    /// export, so the screen is left bit for bit as it was even mid-animation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `min`: the visible minimum to restore
+    ///
+    /// - `max`: the visible maximum to restore
+    ///
+    /// - `zoomed`: the zoom flag to restore
+    ///
+    /// This is an internal hook for `Chart` (which lives in another package, so it has to be
+    /// public); applications zoom with `setViewport` and `resetViewport`. A range that is not
+    /// finite, or whose minimum exceeds its maximum, is ignored, so it can never put an axis
+    /// into a state no other method allows.
+    public void restoreViewport(double min, double max, boolean zoomed) {
+<span class="pc bpc" id="L377" title="2 of 10 branches missed.">        if (min != min || max != max || Double.isInfinite(min) || Double.isInfinite(max) || min &gt; max) {</span>
+<span class="fc" id="L378">            return;</span>
+        }
+<span class="fc" id="L380">        visibleMin = min;</span>
+<span class="fc" id="L381">        visibleMax = max;</span>
+<span class="fc" id="L382">        viewportSet = zoomed;</span>
+<span class="fc" id="L383">    }</span>
+
+    /// Returns to the full data range.
+    public void resetViewport() {
+<span class="fc" id="L387">        viewportSet = false;</span>
+<span class="fc" id="L388">        visibleMin = dataMin;</span>
+<span class="fc" id="L389">        visibleMax = dataMax;</span>
+<span class="fc" id="L390">    }</span>
+
+    /// True when the user has zoomed in, so the visible range is narrower than the data.
+    public boolean isZoomed() {
+<span class="fc" id="L394">        return viewportSet;</span>
+    }
+
+    /// Zooms around a point.
+    ///
+    /// #### Parameters
+    ///
+    /// - `factor`: above 1 magnifies, below 1 shrinks
+    ///
+    /// - `anchor`: the normalized position (0..1 along the axis) that stays put
+    public void zoom(double factor, double anchor) {
+<span class="pc bpc" id="L405" title="2 of 4 branches missed.">        if (!zoomEnabled || !(factor &gt; 0)) { //NOPMD LogicInversion - the negated comparison is also true for NaN</span>
+<span class="nc" id="L406">            return;</span>
+        }
+<span class="fc" id="L408">        double a = forward(visibleMin);</span>
+<span class="fc" id="L409">        double b = forward(visibleMax);</span>
+<span class="fc" id="L410">        double at = a + anchor * (b - a);</span>
+<span class="fc" id="L411">        double na = at - (at - a) / factor;</span>
+<span class="fc" id="L412">        double nb = na + (b - a) / factor;</span>
+<span class="fc" id="L413">        setVisibleRange(inverse(na), inverse(nb));</span>
+<span class="fc" id="L414">    }</span>
+
+    /// Pans by a fraction of the visible span; positive moves toward larger values.
+    public void pan(double normalizedDelta) {
+<span class="pc bpc" id="L418" title="1 of 2 branches missed.">        if (!zoomEnabled) {</span>
+<span class="nc" id="L419">            return;</span>
+        }
+<span class="fc" id="L421">        double a = forward(visibleMin);</span>
+<span class="fc" id="L422">        double b = forward(visibleMax);</span>
+<span class="fc" id="L423">        double d = normalizedDelta * (b - a);</span>
+<span class="fc" id="L424">        setVisibleRange(inverse(a + d), inverse(b + d));</span>
+<span class="fc" id="L425">    }</span>
+
+    private void clampViewport() {
+<span class="fc" id="L428">        double lo0 = forward(dataMin);</span>
+<span class="fc" id="L429">        double hi0 = forward(dataMax);</span>
+<span class="fc" id="L430">        double full = hi0 - lo0;</span>
+<span class="fc" id="L431">        double minSpan = full / maxZoom;</span>
+<span class="fc" id="L432">        double span = Math.min(full, Math.max(minSpan, forward(visibleMax) - forward(visibleMin)));</span>
+<span class="fc" id="L433">        double lo = forward(visibleMin);</span>
+<span class="fc bfc" id="L434" title="All 2 branches covered.">        if (lo &lt; lo0) {</span>
+<span class="fc" id="L435">            lo = lo0;</span>
+        }
+<span class="fc bfc" id="L437" title="All 2 branches covered.">        if (lo + span &gt; hi0) {</span>
+<span class="fc" id="L438">            lo = hi0 - span;</span>
+        }
+<span class="fc bfc" id="L440" title="All 2 branches covered.">        if (span &gt;= full * 0.9999) {</span>
+<span class="fc" id="L441">            viewportSet = false;</span>
+<span class="fc" id="L442">            visibleMin = dataMin;</span>
+<span class="fc" id="L443">            visibleMax = dataMax;</span>
+<span class="fc" id="L444">            return;</span>
+        }
+<span class="fc" id="L446">        visibleMin = inverse(lo);</span>
+<span class="fc" id="L447">        visibleMax = inverse(lo + span);</span>
+<span class="fc" id="L448">    }</span>
+
+    /// Maps a value into the space the axis is linear in; the identity here, `log10` for a
+    /// logarithmic axis. Zoom, pan and normalization all work in this space.
+    protected double forward(double value) {
+<span class="fc" id="L453">        return value;</span>
+    }
+
+    /// The inverse of `forward`.
+    protected double inverse(double t) {
+<span class="fc" id="L458">        return t;</span>
+    }
+
+    /// Maps a value to 0..1 across the visible range (outside 0..1 when off screen).
+    public double toNormalized(double value) {
+<span class="fc" id="L463">        double a = forward(visibleMin);</span>
+<span class="fc" id="L464">        double b = forward(visibleMax);</span>
+<span class="pc bpc" id="L465" title="1 of 2 branches missed.">        return b == a ? 0 : (forward(value) - a) / (b - a);</span>
+    }
+
+    /// The inverse of `toNormalized`.
+    public double fromNormalized(double n) {
+<span class="fc" id="L470">        double a = forward(visibleMin);</span>
+<span class="fc" id="L471">        double b = forward(visibleMax);</span>
+<span class="fc" id="L472">        return inverse(a + n * (b - a));</span>
+    }
+
+    /// Ticks for the visible range.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxCount`: the most ticks the measured label size allows
+    ///
+    /// #### Returns
+    ///
+    /// ascending tick values
+    public double[] ticks(int maxCount) {
+<span class="fc" id="L485">        return Ticks.linear(visibleMin, visibleMax, maxCount);</span>
+    }
+
+    /// Formats a tick or value with the custom formatter if set, else the default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the value
+    ///
+    /// - `step`: neighbouring tick spacing, or 0
+    ///
+    /// #### Returns
+    ///
+    /// the label
+    public String format(double value, double step) {
+<span class="pc bpc" id="L500" title="1 of 2 branches missed.">        if (formatter != null) {</span>
+<span class="nc" id="L501">            return formatter.format(value, step);</span>
+        }
+<span class="fc" id="L503">        return defaultFormat(value, step);</span>
+    }
+
+    /// The axis' built in formatting; numbers are grouped and localized.
+    protected String defaultFormat(double value, double step) {
+<span class="pc bpc" id="L508" title="1 of 4 branches missed.">        int decimals = step &gt; 0 ? Ticks.decimalsFor(step) : (value == Math.rint(value) ? 0 : 2);</span>
+<span class="fc" id="L509">        double abs = Math.abs(value);</span>
+<span class="pc bpc" id="L510" title="1 of 6 branches missed.">        if (step &gt; 0 &amp;&amp; abs &gt;= 1e6 &amp;&amp; step &gt;= 1e5) {</span>
+<span class="nc" id="L511">            return compact(value, step);</span>
+        }
+<span class="fc" id="L513">        return formatNumber(value, decimals);</span>
+    }
+
+    /// Formats `value` with exactly `decimals` decimal places through the localization manager.
+    /// Whole numbers print without a decimal point, which the double overload of
+    /// `L10NManager.format` does not guarantee.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the number
+    ///
+    /// - `decimals`: decimal places, 0 or more
+    ///
+    /// #### Returns
+    ///
+    /// the localized text
+    public static String formatNumber(double value, int decimals) {
+<span class="pc bpc" id="L530" title="1 of 4 branches missed.">        if (value != value || Double.isInfinite(value)) {</span>
+<span class="fc" id="L531">            return &quot;&quot;;</span>
+        }
+<span class="fc bfc" id="L533" title="All 2 branches covered.">        if (decimals &lt;= 0) {</span>
+<span class="fc" id="L534">            double r = Math.rint(value);</span>
+<span class="fc bfc" id="L535" title="All 2 branches covered.">            if (r == 0) {</span>
+<span class="fc" id="L536">                r = 0;</span>
+            }
+<span class="fc bfc" id="L538" title="All 2 branches covered.">            if (Math.abs(r) &lt; Integer.MAX_VALUE) {</span>
+<span class="fc" id="L539">                return L10NManager.getInstance().format((int) r);</span>
+            }
+<span class="fc" id="L541">            return Long.toString((long) r);</span>
+        }
+<span class="fc" id="L543">        return L10NManager.getInstance().format(value, decimals);</span>
+    }
+
+    static String compact(double value, double step) {
+<span class="nc" id="L547">        double abs = Math.abs(value);</span>
+        String suffix;
+        double div;
+<span class="nc bnc" id="L550" title="All 2 branches missed.">        if (abs &gt;= 1e12) {</span>
+<span class="nc" id="L551">            suffix = &quot;T&quot;;</span>
+<span class="nc" id="L552">            div = 1e12;</span>
+<span class="nc bnc" id="L553" title="All 2 branches missed.">        } else if (abs &gt;= 1e9) {</span>
+<span class="nc" id="L554">            suffix = &quot;B&quot;;</span>
+<span class="nc" id="L555">            div = 1e9;</span>
+        } else {
+<span class="nc" id="L557">            suffix = &quot;M&quot;;</span>
+<span class="nc" id="L558">            div = 1e6;</span>
+        }
+<span class="nc" id="L560">        int dec = Ticks.decimalsFor(step / div);</span>
+<span class="nc" id="L561">        return formatNumber(value / div, Math.min(dec, 2)) + suffix;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>
