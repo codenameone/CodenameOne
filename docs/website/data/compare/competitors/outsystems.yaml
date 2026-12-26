@@ -160,7 +160,7 @@ cells:
     src: https://success.outsystems.com/documentation/outsystems_developer_cloud/building_apps/mobile_apps/create_mobile_app_package/
     at: 2026-12-16
 edge:
-- claim: 'Your code from the first day. A [Vibe](/vibe/) project can be downloaded whole on every plan, the free one included. The OutSystems license has you ask for source code and content when the subscription ends, with 30 days to finish'
+- claim: 'Your code from the first day. A [Vibe](/vibe/) project can be downloaded whole on every plan, the free one included. With OutSystems you ask in writing for source code and content when the subscription ends, and have 30 days to finish'
   src: https://www.outsystems.com/legal/end-user-licensing-agreement
   at: 2026-12-26
 - claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle

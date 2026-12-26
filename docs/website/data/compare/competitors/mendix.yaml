@@ -160,7 +160,7 @@ cells:
     src: https://docs.mendix.com/releasenotes/mobile/mendix-native-mobile-builder/
     at: 2026-12-16
 edge:
-- claim: 'An app that runs without its builder. A [Vibe](/vibe/) project can be downloaded whole on every plan, server and database code included. A Mendix app on other hosting stops after 2 to 4 hours without a Mendix license'
+- claim: 'An app that runs without its builder. A [Vibe](/vibe/) project can be downloaded whole on every plan, server and database code included. A Mendix app on other hosting stops after 2 to 4 hours unless you pay Mendix for it'
   src: https://docs.mendix.com/developerportal/deploy/licensing-apps-outside-mxcloud/
   at: 2026-12-26
 - claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
