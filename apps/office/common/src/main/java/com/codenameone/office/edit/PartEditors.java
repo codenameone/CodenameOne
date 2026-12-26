@@ -689,6 +689,12 @@ public final class PartEditors {
             grid.setRowNumbersVisible(true);
             // long text reads on over the empty cells beside it, as in any spreadsheet
             grid.setTextOverflow(true);
+            // it opens on A1, as a spreadsheet does: with no cell selected the first keys typed
+            // went nowhere until a click (DataGrid refused a cell selected before its first
+            // layout)
+            if (grid.getRowCount() > 0) {
+                grid.setSelectedCell(0, 0);
+            }
             root.add(BorderLayout.NORTH, new FormulaBar(sheet, grid));
             root.add(BorderLayout.CENTER, grid);
             tabs.setUIID("Segmented");

@@ -141,6 +141,15 @@ public class SheetEditTest {
         });
     }
 
+    // A new spreadsheet opened with no cell selected, and what was typed went nowhere until a
+    // click. It opens on A1, as every spreadsheet does.
+    @Test
+    public void aNewSheetOpensWithA1Selected() throws Exception {
+        PartEditors.SheetEditor ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        assertEquals(0, SheetData.selectedRow(ed.getGrid()), "row 1 is selected");
+        assertEquals(0, ed.getGrid().getSelectedColumn(), "in column A");
+    }
+
     @Test
     public void decimalsKeepWhatFollowsTheDigits() {
         assertEquals("0.0", SheetEdit.decimals("General", 1));
@@ -239,6 +248,8 @@ public class SheetEditTest {
             com.codename1.spreadsheet.Workbook w = ed.getWorkbook();
             w.getSheet(0).setCellValue(0, 0, Double.valueOf(3));
             w.getSheet(0).setCellFormula(0, 1, "=A1*2");
+            // the function is started in an empty cell, so clearing the bar leaves A1's 3 alone
+            ed.getGrid().setSelectedCell(4, 4);
             // one EDT task, as a command runs: nothing the EDT does can reload the bar in between
             assertNotNull(set.run("cell.insertFunction", "NOSUCHFN"));
             assertNull(set.run("cell.insertFunction", "sum"));

@@ -1306,4 +1306,15 @@ class DataGridTest extends UITestBase {
             implementation.resetPointerEventMetadata();
         }
     }
+
+    // A cell selected before the grid's first layout was refused: the visible columns are
+    // counted when it is laid out, so every column was out of range and a new spreadsheet
+    // opened with nothing selected.
+    @FormTest
+    void aCellSelectedBeforeTheFirstLayoutIsSelected() {
+        DataGrid g = new DataGrid(people());
+        g.setSelectedCell(1, 1);
+        assertEquals(1, g.getSelectedRow());
+        assertEquals(1, g.getSelectedColumn());
+    }
 }

@@ -51,6 +51,8 @@ public class SheetFormatTest {
         CommandSet set = s.getCommands();
         Sheet sheet = ed.getWorkbook().getSheet(0);
         DataGrid grid = ed.getGrid();
+        // a new sheet opens on A1; with the selection cleared the command has no cell
+        grid.setSelectedRow(-1);
         assertNotNull(set.run("cell.bold", null), "with no cell selected the command says why");
 
         Form f = new Form("sheet", new BorderLayout());

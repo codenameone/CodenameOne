@@ -55,6 +55,8 @@ public class SheetDeckCommandsTest {
         Sheet sheet = ed.getWorkbook().getSheet(0);
         DataGrid grid = ed.getGrid();
         sheet.setValueAt(1, 0, "keep");
+        // a new sheet opens on A1; with the selection cleared the command has no cell
+        grid.setSelectedRow(-1);
 
         assertTrue(set.run("row.insertAbove", null) != null, "with no cell selected the command says why");
 

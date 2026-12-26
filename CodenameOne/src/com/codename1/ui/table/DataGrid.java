@@ -1194,6 +1194,9 @@ public class DataGrid extends ScrollSurface {
     /// - `row`: the view row
     /// - `column`: the visible column index
     public void setSelectedCell(int row, int column) {
+        // the visible columns are counted when the grid is laid out; before its first layout
+        // every column read as out of range and the cell was silently not selected
+        refreshLayout();
         if (row < 0 || row >= rows.size() || column < 0 || column >= vis.length) {
             return;
         }
