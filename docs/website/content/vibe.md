@@ -3,7 +3,7 @@ title: "Say it. Shape it. Ship it."
 seoTitle: "Codename One Vibe: describe an app and get a real one"
 url: /vibe/
 layout: product
-description: "Describe an app and Vibe builds it with the AI you already use: website, app and server. Shape it by hand, publish it, and take it all as a full Codename One project."
+description: "Describe a business app, a website or a game, and Vibe builds it with the AI you already use. Shape it by hand, publish it, and take it all as a full Codename One project."
 keywords:
   - "vibe coding"
   - "AI app builder"
@@ -11,7 +11,7 @@ keywords:
   - "Lovable alternative"
 product:
   eyebrow: "Codename One Vibe, in beta by invitation"
-  sub: "Describe an app and watch it appear. Vibe works with the AI you already have, lets you change anything by hand, and gives you a complete Codename One project underneath. Yours from the first minute, on the free plan too."
+  sub: "An app for your business with its website, a game, or something for your friends. Describe it and watch it appear, built with the AI you already have. Underneath is a real Codename One app, free to take as far as you like."
   ctas:
   - label: Get an invitation
     href: https://cloud.codenameone.com/launch/vibe
@@ -21,8 +21,8 @@ product:
     event: vibe-hero-compare
     variant: secondary
   visual:
-    img: /img/vibe/describe.webp
-    alt: "The first screen of Vibe, with an app described in a sentence"
+    img: /img/vibe/range.webp
+    alt: "Five things made in Vibe: a yoga studio website and its desk and a wedding app and a space game and the project behind them"
   tldr:
   - big: Your AI
     text: "Claude, Claude Code, Codex, Cursor, Gemini CLI, ChatGPT for business, a local model, or a free one in your browser."
@@ -73,20 +73,20 @@ product:
   - kind: cards
     id: kinds
     eyebrow: What people build
-    title: Start with a sentence, or with a finished app
-    sub: "Each of these opens complete, with its pages, rules and messages in place."
+    title: Start with a sentence, or with something finished
+    sub: "Each of these opens complete, and works or plays right away."
     cards:
-    - title: For you
-      text: "Habits, a reading log, the family's recipes and shopping list."
-    - title: For your people
-      text: "A wedding, a sports club, the neighbors: who is coming, what's new, who lends what."
-    - title: For your team
-      text: "Projects and tasks, who does what and until when."
-    - title: For your business
+    - title: A business
       text: "Classes, appointments, tables, rentals, orders and memberships, with a desk to run them from."
-    - title: For the web
-      text: "A website alone: pages, photos and a form people write to you with."
-    - title: For anything else
+    - title: A website
+      text: "It comes with the app and shares everything in it. Or make one alone: pages, photos and a form people write to you with."
+    - title: A game
+      text: "A platform game, a space shooter or a match-three puzzle that already plays. Change the hero, the levels and the rules until it is yours."
+    - title: Your people
+      text: "A wedding, a sports club, the neighbors: who is coming, what's new, who lends what."
+    - title: Yourself and your team
+      text: "Habits, a reading log, the family's recipes, or who does what and until when."
+    - title: Anything else
       text: "Describe it. And when it needs its own code, it already is a Codename One project."
   - kind: wide
     eyebrow: The whole product
@@ -131,10 +131,10 @@ product:
       text: "One live app with its website, 100 people, 50 MB, an address from us and the whole project to download. It carries a small \"Made with Vibe\" line."
     - big: "$12 a month"
       title: Your name
-      text: "Your own web address, 1,000 people, 5,000 emails a month and 1 GB, without the \"Made with Vibe\" line. $144 billed yearly, or $15 month by month."
+      text: "Your own web address, 1,000 people, 300 emails a month (5,000 by your own mail server) and 1 GB, without the \"Made with Vibe\" line. $144 billed yearly, or $15 month by month."
     - big: "$25 a month"
       title: In the stores
-      text: "Your apps in the App Store, Google Play and 25 more, under your name. Three live apps, 5,000 people, 25,000 emails a month and 5 GB in each. $300 billed yearly, or $29 month by month."
+      text: "Your apps in the App Store, Google Play and 25 more, under your name. Three live apps, 5,000 people, 1,000 emails a month (25,000 by your own mail server) and 5 GB in each. $300 billed yearly, or $29 month by month."
     detail_title: What is the same on every plan, and the small print
     detail: |-
       - **No cut of what you sell.** Card payments go to your own Stripe account. Stripe takes its usual fee.
@@ -160,7 +160,7 @@ product:
     - title: "Can I use Vibe without AI?"
       text: "Yes. Everything the AI does has a button too."
     - title: "Can it make games?"
-      text: "Games are made in the framework: Codename One has 2D and 3D gaming, and [complete games](/demos/) to start from with their source. A coding assistant works in those as it does in any project."
+      text: "Yes. You start from a platform game, a space shooter or a match-three puzzle that already plays, and change it in the browser, with your AI or by hand. For more there are [complete 2D and 3D games](/demos/) with their source."
     - title: "Can I change it once people use it?"
       text: "Yes, as often as you like. Accounts and data stay as they are."
     - title: "What if I stop paying?"
