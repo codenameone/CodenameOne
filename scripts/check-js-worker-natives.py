@@ -38,7 +38,9 @@ For every @JSBody that port.js does not replace with bindNative, this reports
   member   a member of a parameter whose Java type is not known to be a value
            that lives in the worker.
 
-It fails closed: an unknown global or type is a finding. The fix is a member of
+It fails closed on names: an unknown global or type is a finding, and so is giving
+such a parameter another name. It does not follow one into a function or through a
+computed property; the browser tests are for that. The fix is a member of
 the Java JSO interface, which the bridge forwards, or a bindNative in port.js
 that calls a hostBridge handler in browser_bridge.js. A script that is right as
 it stands says why on the line above the annotation: `// worker-safe: <reason>`.
@@ -121,8 +123,13 @@ def tokens(js):
             while js[j] != c:
                 j += 2 if js[j] == '\\' else 1
             out.append(('lit', js[i:j + 1]))
+            if c == '`':
+                for inner in re.findall(r'\$\{([^}]*)\}', js[i:j]):
+                    out += [('op', '(')] + tokens(inner) + [('op', ')')]
             i = j + 1
-        elif c == '/' and (not out or (out[-1][0] == 'op' and out[-1][1] not in (')', ']', '}'))
+        elif c == '/' and (not out or (out[-1][0] == 'op' and out[-1][1] not in (')', ']', '}')
+                                          and not (len(out) > 1 and out[-1] == out[-2]
+                                                   and out[-1][1] in '+-'))
                            or out[-1][1] in ('return', 'typeof')):
             j, group = i + 1, False
             while js[j] != '/' or group:
@@ -214,8 +221,16 @@ def findings(script, params, worker_defined, event_fields):
             m = member(i)
             if java in WORKER_TYPES or java.startswith('JSArray<'):
                 continue
-            if m is None and text(i + 1) == '[':
+            if text(i + 1) == '[':
                 m = '[]'
+            elif text(i + 1) == '?' and text(i + 2) == '.':
+                m = '?.' + text(i + 3)
+            elif m is None and text(i + 1) not in ('?', '=', '!', '<', '>') and (
+                    text(i - 1) == '[' or (text(i - 1) == '=' and text(i - 2) not in ('=', '!', '<', '>'))
+                    or (text(i - 1) == '(' and text(i + 1) == ')' and
+                        (i == 1 or (toks[i - 2][0] == 'op' and text(i - 2) not in (')', ']'))))):
+                # Under another name its members would go unseen.
+                m = 'alias'
             if m is None or (java in EVENT_TYPES and m in event_fields):
                 continue
             out.append(('member', '%s.%s (%s)' % (name, m, java)))
@@ -223,6 +238,8 @@ def findings(script, params, worker_defined, event_fields):
             continue
         elif name in GLOBAL_NAMES:
             m = member(i)
+            if text(i + 1) == '[' and toks[i + 2][0] == 'lit':
+                m = text(i + 2)[1:-1]
             if m is None or m in GLOBAL_NAMES:
                 continue
             if m == 'navigator':
@@ -280,34 +297,34 @@ def split_params(text):
     return [p.strip() for p in out + [cur] if p.strip()]
 
 
+def masked(src):
+    """The source with the inside of strings, chars and comments blanked, offsets unchanged."""
+    return re.sub(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'|//[^\n]*|/\*.*?\*/',
+                  lambda m: re.sub(r'[^\n]', ' ', m.group()), src, flags=re.S)
+
+
 def natives(src, where):
     """Every @JSBody in a Java source: (line, method, [(java type, js name)], script, reason)."""
-    constants = string_constants(src)
-    for m in re.finditer(r'^[ \t]*@JSBody\s*\(', src, re.M):
-        i, depth, quoted = m.end(), 1, False
+    constants, code = string_constants(src), masked(src)
+    for m in re.finditer(r'@(?:[\w.]+\.)?JSBody\s*\(', code):
+        i, depth = m.end(), 1
         while depth:
-            c = src[i]
-            if quoted:
-                if c == '\\':
-                    i += 1
-                elif c == '"':
-                    quoted = False
-            elif c == '"':
-                quoted = True
-            else:
-                depth += (c == '(') - (c == ')')
+            depth += (code[i] in '({') - (code[i] in ')}')
             i += 1
-        body = src[m.end():i - 1]
+        end = i - 1
         line = src.count('\n', 0, m.start()) + 1
-        sig = re.match(r'\s*(?:@\w+(?:\([^)]*\))?\s*)*[^;{(]*?(\w+)\s*\(([^)]*)\)', src[i:])
-        split = re.search(r'(?:^|,)\s*script\s*=', body)
+        sig = re.match(r'\s*(?:@\w+(?:\([^)]*\))?\s*)*[^;{(]*?(\w+)\s*\(([^)]*)\)', code[i:])
+        split = re.search(r'\bscript\s*=', code[m.end():end])
         if not sig or not split:
             sys.exit('%s:%d: cannot parse this @JSBody' % (where, line))
+        start = m.end() + split.end()
+        stop = code.find(',', start, end)
+        stop = end if stop < 0 else stop
         try:
-            script = java_string(body[split.end():], constants)
+            script = java_string(src[start:stop], constants)
         except ValueError as e:
             sys.exit('%s:%d: cannot read this script: %s' % (where, line, e))
-        rest = body[:split.start()]
+        rest = src[m.end():m.end() + split.start()] + src[stop:end]
         js_names = re.findall(r'"([^"]*)"', rest)
         types = [re.sub(r'^(?:final\s+)?(.*?)\s+\w+$', r'\1', p, flags=re.S)
                  for p in split_params(sig.group(2))]
@@ -315,7 +332,7 @@ def natives(src, where):
         if len(types) != len(js_names):
             sys.exit('%s:%d: %s declares %d parameters and names %d'
                      % (where, line, sig.group(1), len(types), len(js_names)))
-        above = src[:m.start()].rstrip().rsplit('\n', 1)[-1]
+        above = src[:src.rfind('\n', 0, m.start()) + 1].rstrip().rsplit('\n', 1)[-1]
         reason = SAFE.search(above)
         yield line, sig.group(1), list(zip(types, js_names)), script, reason and reason.group(1)
 
@@ -335,7 +352,10 @@ def is_bound(bound, owner, method, params):
     for java, _ in params:
         t = re.sub(r'<.*>', '', java)
         dims = t.count('[]')
-        sig += r'_+(?:\w+_)?' + re.escape(t.replace('[]', '')) + ('_%dARRAY' % dims if dims else '')
+        t = t.replace('[]', '')
+        # One package only, or a longer overload would pass for this one.
+        package = '' if t[0].islower() else r'(?:(?:com|org|java)_(?:(?!com_|org_|java_)[A-Za-z0-9$]+_)*)?'
+        sig += '_+' + package + re.escape(t) + ('_%dARRAY' % dims if dims else '')
     pattern = re.compile(r'cn1_%s_(?:\w+_)?%s%s_*(?:R_\w+)?$' % (re.escape(owner), re.escape(method), sig))
     return any(pattern.match(b) for b in bound)
 
@@ -421,6 +441,15 @@ def self_test():
         ('return evt.detail', {'evt': 'Event'}, []),
         ('return evt.target', {'evt': 'Event'}, ['member evt.target (Event)']),
         ('return o[k]', {'o': 'JSObject', 'k': 'String'}, ['member o.[] (JSObject)']),
+        ('var e = el; e.play();', {'el': 'Media'}, ['member el.alias (Media)']),
+        ('(el).play()', {'el': 'Media'}, ['member el.alias (Media)']),
+        ('var x = 1; (el).play()', {'el': 'Media'}, ['member el.alias (Media)']),
+        ('el?.play()', {'el': 'Media'}, ['member el.?.play (Media)']),
+        ('var v = [el];', {'el': 'Media'}, ['member el.alias (Media)']),
+        ('var on = el === null; f(el); return el ? 1 : 0', {'el': 'Media', 'f': 'String'}, []),
+        ("return window['document'].title", {}, ['global document']),
+        ('return `a${document.title}`', {}, ['global document']),
+        ('var a = {b: 1}; return a.b++ / 2', {}, []),
         ('return a.length', {'a': 'Uint8Array'}, []),
         ("return {video: true, el: 1, 'document': 2}", {}, []),
         ('var a = 1, b = a; for (var i = 0; i < b; i++) {} return /document/.test("window.jQuery")', {}, []),
@@ -435,15 +464,18 @@ def self_test():
     src = ('class A {\n    @JSBody(params = {"el"}, script = "el"\n        + ".play(\\"a)\\")")\n'
            '    static native void p(Outer.Media el);\n'
            '    static final String X = "x" // not "y"\n + "=1;";\n'
-           '    // worker-safe: a reason long enough\n    @JSBody(params={}, script=X + "x")\n    static native int q();\n}\n')
+           '    // worker-safe: a reason long enough\n    @a.b.JSBody(script=X /* " */ + "x", params={})\n    static native int q();\n}\n')
     got = list(natives(src, 'A.java'))
     want = [(2, 'p', [('Media', 'el')], 'el.play("a)")', None), (8, 'q', [], 'x=1;x', 'a reason long enough')]
     if got != want:
         failed += 1
         print('FAIL natives\n  want %s\n  got  %s' % (want, got))
-    bound = binding_names('bindNative([\n "cn1_a_A_p_b_Media",\n "cn1_a_A_q_R_int"], f);')
+    bound = binding_names('bindNative([\n "cn1_a_A_p_com_b_Media",\n "cn1_a_A_q_R_int",\n'
+                          '"cn1_a_A_o_java_lang_String_int", "cn1_a_A_o_com_x_Foo_com_x_Bar"], f);')
     for method, params, expect in [('p', [('Media', 'el')], True), ('p', [('String', 'el')], False),
-                                   ('p', [], False), ('q', [], True), ('r', [], False)]:
+                                   ('p', [], False), ('q', [], True), ('r', [], False),
+                                   ('o', [('int', 'x')], False), ('o', [('Bar', 'x')], False),
+                                   ('o', [('Foo', 'x'), ('Bar', 'y')], True)]:
         if is_bound(bound, 'a_A', method, params) != expect:
             failed += 1
             print('FAIL is_bound %s %s' % (method, params))

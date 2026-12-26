@@ -58,7 +58,7 @@ public class CompositedApp extends Lifecycle {
             return;
         }
         if (query.indexOf("screen=media") >= 0) {
-            showMedia(query.indexOf("autoplay") >= 0);
+            showMedia(query.indexOf("autoplay") >= 0, query.indexOf("pauseprompt") >= 0);
             return;
         }
         Form hi = new Form("Hi World", BoxLayout.y());
@@ -135,7 +135,7 @@ public class CompositedApp extends Lifecycle {
     /// Sound through the plain Media API, which was silent in every browser (issue #6509): the
     /// port called play() and load() on the worker's stand-in for the audio element. Each label
     /// changes only on what the API reports back, so none of them can pass on a swallowed error.
-    private void showMedia(boolean autoplay) {
+    private void showMedia(boolean autoplay, boolean pausePrompt) {
         Form form = new Form("Media", BoxLayout.y());
         Label clip = new Label("Clip idle");
         Label tone = new Label("Tone idle");
@@ -157,6 +157,16 @@ public class CompositedApp extends Lifecycle {
         release.addActionListener(e -> ((AsyncMedia) held[0]).pauseAsync()
                 .ready(m -> say(tone, "Tone paused " + !held[0].isPlaying()))
                 .except(err -> say(tone, "Tone failed " + err)));
+        Button resume = new Button("Resume tone");
+        resume.addActionListener(e -> ((AsyncMedia) held[0]).playAsync()
+                .ready(m -> say(tone, "Tone resumed " + held[0].isPlaying()))
+                .except(err -> say(tone, "Tone failed " + err)));
+        if (pausePrompt) {
+            // The port announces its prompt with message 426; pausing then once left the play
+            // and the pause waiting for each other.
+            Display.getInstance().addMessageListener(e -> Display.getInstance().callSerially(() ->
+                    ((AsyncMedia) held[0]).pauseAsync().ready(m -> say(tone, "Prompt paused"))));
+        }
         Button bad = new Button("Bad clip");
         bad.addActionListener(e -> {
             try {
@@ -166,10 +176,14 @@ public class CompositedApp extends Lifecycle {
                 say(broken, "Broken refused");
             }
         });
-        form.addAll(playClip, clip, hold, release, tone, bad, broken);
+        form.addAll(playClip, clip, hold, release, resume, tone, bad, broken);
         form.show();
         if (autoplay) {
             playClip(clip);
+        }
+        if (pausePrompt) {
+            hold.pressed();
+            hold.released();
         }
     }
 

@@ -55,7 +55,7 @@ com.codename1.impl.html5.HTML5Push.getBoolean(JSObject,String) | member o.[] (JS
 com.codename1.impl.html5.HTML5Push.getInt(JSObject,String) | member o.[] (JSObject)
 com.codename1.impl.html5.HTML5Push.getString(JSObject,String) | member o.[] (JSObject)
 com.codename1.impl.html5.HTML5Push.registerPushNative(PushRegisterSuccessCallback,PushRegisterFailCallback,OnPushCallback,JSArray,boolean) | global cn1_registerPush
-com.codename1.impl.html5.HTML5WebRtc.install(Sink) | global MediaStream; global RTCPeerConnection; global document; global navigator.mediaDevices
+com.codename1.impl.html5.HTML5WebRtc.install(Sink) | global MediaStream; global RTCPeerConnection; global document; global navigator.mediaDevices; member sink.alias (Sink)
 com.codename1.impl.html5.HTML5WebRtc.nativeRtcAvailable() | global RTCPeerConnection; global navigator.mediaDevices
 com.codename1.impl.html5.HTML5WebSocketImpl.eventCode(JSObject) | member e.code (JSObject)
 com.codename1.impl.html5.HTML5WebSocketImpl.eventDataAsBuffer(JSObject) | member e.data (JSObject)
@@ -72,15 +72,15 @@ com.codename1.impl.html5.WebAudioSoundPool.resumeContext(JSObject) | member ctx.
 com.codename1.impl.html5.WebAudioSoundPool.setVoicePan(JSObject,double) | member v.pan (JSObject)
 com.codename1.impl.html5.WebAudioSoundPool.setVoiceRate(JSObject,double) | member v.src (JSObject)
 com.codename1.impl.html5.WebAudioSoundPool.setVoiceVolume(JSObject,double) | member v.gain (JSObject)
-com.codename1.impl.html5.WebAudioSoundPool.startVoice(JSObject,JSObject,double,double,double,boolean,EndedHandler) | member ctx.createBufferSource (JSObject); member ctx.createGain (JSObject); member ctx.createStereoPanner (JSObject); member ctx.destination (JSObject)
+com.codename1.impl.html5.WebAudioSoundPool.startVoice(JSObject,JSObject,double,double,double,boolean,EndedHandler) | member buffer.alias (JSObject); member ctx.createBufferSource (JSObject); member ctx.createGain (JSObject); member ctx.createStereoPanner (JSObject); member ctx.destination (JSObject)
 com.codename1.impl.html5.WebAudioSoundPool.stopVoiceNative(JSObject) | member v.src (JSObject)
 com.codename1.impl.html5.WebAudioSoundPool.suspendContext(JSObject) | member ctx.suspend (JSObject)
 com.codename1.impl.html5.graphics.SetTransform.printCurrentTransform(CanvasRenderingContext2D) | member context.currentTransform (CanvasRenderingContext2D)
 com.codename1.impl.html5.tools.GAPILoader.load(String,NoArgCallback) | global gapi
 com.codename1.impl.html5.tools.ImageTool.getOrientation_(Blob,ImageOrientationCallback) | global cn1GetImageOrientation
 com.codename1.impl.html5.tools.ImageTool.resetImageOrientation_(Blob,int,ResetImageOrientationCallback) | global cn1ResetImageOrientation
-com.codename1.impl.html5.tools.ScriptTool.onError(HTMLScriptElement,EventListener) | member script.onerror (HTMLScriptElement)
-com.codename1.impl.html5.tools.ScriptTool.onLoad(HTMLScriptElement,EventListener) | member script.onload (HTMLScriptElement)
+com.codename1.impl.html5.tools.ScriptTool.onError(HTMLScriptElement,EventListener) | member l.alias (EventListener); member script.onerror (HTMLScriptElement)
+com.codename1.impl.html5.tools.ScriptTool.onLoad(HTMLScriptElement,EventListener) | member l.alias (EventListener); member script.onload (HTMLScriptElement)
 com.codename1.impl.html5.videojs.MediaTool.query_(int,int,MediaQueryCallback) | global navigator.mediaDevices
 com.codename1.impl.html5.videojs.VideoJS.destroy_(Player) | member player.record (Player)
 com.codename1.impl.html5.videojs.VideoJS.fitVideo(HTMLVideoElement) | global innerHeight; global innerWidth; member video.height (HTMLVideoElement); member video.width (HTMLVideoElement)
@@ -93,11 +93,11 @@ com.codename1.teavm.ext.bootstrap.Popover.popover(HTMLElement,String) | global j
 com.codename1.teavm.ext.jquery.JQuery.__(JSObject) | global jQuery
 com.codename1.teavm.ext.jquery.JQuery.__(String) | global jQuery
 com.codename1.teavm.ext.jquery.JQuery.__(String,JSObject) | global jQuery
-com.codename1.teavm.ext.jquery.JQuery.setValue(JSObject,String,JSObject) | member o.[] (JSObject)
+com.codename1.teavm.ext.jquery.JQuery.setValue(JSObject,String,JSObject) | member o.[] (JSObject); member value.alias (JSObject)
 com.codename1.teavm.ext.jquery.JQuery.setValue(JSObject,String,String) | member o.[] (JSObject)
 com.codename1.teavm.ext.jquery.JQuery.setValue(JSObject,String,double) | member o.[] (JSObject)
 com.codename1.teavm.ext.jquery.JQuery.setValue(JSObject,String,int) | member o.[] (JSObject)
-com.codename1.teavm.ext.localforage.LocalForage.bytesAsBase64(JSObject) | member o.[] (JSObject); member o.buffer (JSObject); member o.byteLength (JSObject); member o.byteOffset (JSObject); member o.length (JSObject)
+com.codename1.teavm.ext.localforage.LocalForage.bytesAsBase64(JSObject) | member o.[] (JSObject); member o.alias (JSObject); member o.buffer (JSObject); member o.byteLength (JSObject); member o.byteOffset (JSObject); member o.length (JSObject)
 com.codename1.teavm.ext.usermedia.PhotoCapture.errorMessage(JSObject) | member err.name (JSObject)
 com.codename1.teavm.ext.usermedia.PhotoCapture.getUserMedia_(UserMediaCallback,ErrorCallback) | global navigator.getUserMedia
 com.codename1.teavm.ext.usermedia.PhotoCapture.stopStream(MediaStream) | member stream.getTracks (MediaStream); member stream.stop (MediaStream)

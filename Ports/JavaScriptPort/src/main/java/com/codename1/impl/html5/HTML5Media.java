@@ -84,31 +84,15 @@ public class HTML5Media extends AbstractMedia {
         final EventListener onPlay = new EventListener() {
             @Override
             public void handleEvent(Event evt) {
-                final StateInternal newState = new StateInternal(currentState);
-                newState.playing = true;
-                newState.paused = false;
-                new Thread(new Runnable(){
-                    public void run() {
-                        setState(newState);
-                    }
-                }).start();
-                
+                markPlaying(true);
             }
               
         };
         final EventListener onPause = new EventListener() {
             @Override
             public void handleEvent(Event evt) {
-                final StateInternal newState = new StateInternal(currentState);
-                newState.playing = false;
-                newState.paused = true;
                 pausePending = false;
-                new Thread(new Runnable(){
-                    public void run() {
-                        setState(newState);
-                    }
-                }).start();
-                
+                markPlaying(false);
             }
             
         };
@@ -120,13 +104,13 @@ public class HTML5Media extends AbstractMedia {
                     HTML5Media.this.el.setCurrentTime(pendingTime/1000.0);
                     pendingTime = 0;
                 }
-                final StateInternal newState = new StateInternal(currentState);
-                newState.canPlay = true;
                 new Thread(new Runnable(){
                     public void run() {
                         if (seeking) {
                             waitWhileSeeking(5000);
                         }
+                        StateInternal newState = new StateInternal(currentState);
+                        newState.canPlay = true;
                         setState(newState);
                     }
                 }).start();
@@ -145,6 +129,8 @@ public class HTML5Media extends AbstractMedia {
                 final int code = error == null ? 0 : error.getCode();
                 new Thread(new Runnable(){
                     public void run() {
+                        // The element stops without a pause event when its media fails.
+                        updatePlaying(false);
                         fireMediaError(createMediaException(errorMessage, code));
                     }
                 }).start();
@@ -156,14 +142,7 @@ public class HTML5Media extends AbstractMedia {
             @Override
             public void handleEvent(Event evt) {
                 if (!currentState.paused) {
-                    final StateInternal newState = new StateInternal(currentState);
-                    newState.playing = false;
-                    newState.paused = true;
-                    new Thread(new Runnable(){
-                        public void run() {
-                            setState(newState);
-                        }
-                    }).start();
+                    markPlaying(false);
                 }
                 
             }
@@ -254,6 +233,28 @@ public class HTML5Media extends AbstractMedia {
         
     }
     
+    /** Applies a play or pause event, off the event handler. */
+    private void markPlaying(final boolean playing) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                updatePlaying(playing);
+            }
+        }).start();
+    }
+
+    // Copies the state here and not when the event arrived: a copy held across a wait would put
+    // back what another event changed in between.
+    private void updatePlaying(boolean playing) {
+        if (currentState.playing == playing && currentState.paused != playing) {
+            return;
+        }
+        StateInternal newState = new StateInternal(currentState);
+        newState.playing = playing;
+        newState.paused = !playing;
+        setState(newState);
+    }
+
     private void setState(StateInternal state) {
         StateInternal oldState = new StateInternal(currentState);
         currentState = state;
@@ -295,14 +296,7 @@ public class HTML5Media extends AbstractMedia {
                 @Override
                 public void handleEvent(Event evt) {
                     if (!currentState.paused) {
-                        final StateInternal newState = new StateInternal(currentState);
-                        newState.playing = false;
-                        newState.paused = true;
-                        new Thread(new Runnable(){
-                            public void run() {
-                                setState(newState);
-                            }
-                        }).start();
+                        markPlaying(false);
                     }
                     new Thread(){
                         public void run(){
@@ -402,45 +396,6 @@ public class HTML5Media extends AbstractMedia {
             return out;
         }
 
-        class StateChangeListener implements ActionListener {
-            ActionListener<MediaErrorEvent> onError;
-            @Override
-            public void actionPerformed(ActionEvent t) {
-                if (out.isDone()) {
-                    stateListeners.removeListener(this);
-                    if (onError != null) {
-                        removeMediaErrorListener(onError);
-                    }
-                    return;
-                }
-                StateChangeEventInternal evt = (StateChangeEventInternal)t;
-                if (evt.newState.playing) {
-                    stateListeners.removeListener(this);
-                    if (onError != null) {
-                        removeMediaErrorListener(onError);
-                    }
-                    out.complete(HTML5Media.this);
-                    return;
-                }
-            }
-
-        };
-        final StateChangeListener onStateChange = new StateChangeListener();
-        final ActionListener<MediaErrorEvent> onError = new ActionListener<MediaErrorEvent>() {
-            @Override
-            public void actionPerformed(MediaErrorEvent t) {
-                stateListeners.removeListener(onStateChange);
-                removeMediaErrorListener(this);
-                if (out.isDone()) {
-                    return;
-                }
-                out.error(t.getMediaException());
-            }
-            
-        };
-        onStateChange.onError = onError;
-        stateListeners.addListener(onStateChange);
-        addMediaErrorListener(onError);
         if (!out.disallowed) {
             // This play request hasn't been disallowed yet
             // So we'll just go ahead and try to play the media.
@@ -450,7 +405,7 @@ public class HTML5Media extends AbstractMedia {
             // In that case we'll respond by prompting the user to play 
             // the media.
             _log("HTML5Media#startPlaying: Attempt to play media id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=false");
-            attemptToPlay(out, onStateChange, onError, true);
+            attemptToPlay(out, true);
         } else {
             HTML5Implementation impl = HTML5Implementation.getInstance();
             if (impl.isBacksideHookAvailable()) {
@@ -458,7 +413,7 @@ public class HTML5Media extends AbstractMedia {
                 impl.addBacksideHook(new HTML5Implementation.JSRunnable() {
                     @Override
                     public void run() {
-                        attemptToPlay(out, onStateChange, onError, false);
+                        attemptToPlay(out, false);
                     }
                 });
             } else {
@@ -470,8 +425,6 @@ public class HTML5Media extends AbstractMedia {
                     @Override
                     public void actionPerformed(ActionEvent t) {
                         _log("HTML5Media#startPlaying:User confirmed playing media in prompt. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
-                        stateListeners.removeListener(onStateChange);
-                        removeMediaErrorListener(onError);
                         if (out.isDone()) {
 
                             return;
@@ -484,8 +437,6 @@ public class HTML5Media extends AbstractMedia {
                     @Override
                     public void actionPerformed(ActionEvent t) {
                         _log("HTML5Media#startPlaying:Cancelled playing media at prompt. id="+getMediaID(el)+", unlocked="+isUnlocked(el)+", disallowed=true");
-                        stateListeners.removeListener(onStateChange);
-                        removeMediaErrorListener(onError);
                         if (out.isDone()) {
                             return;
                         }
@@ -503,12 +454,9 @@ public class HTML5Media extends AbstractMedia {
      * Makes one attempt to play and settles the request with the page's answer.
      * @param mayPrompt whether a refusal by the browser may go on to ask the user
      */
-    private void attemptToPlay(final PlayRequestInternal out, final ActionListener onStateChange,
-            final ActionListener<MediaErrorEvent> onError, final boolean mayPrompt) {
+    private void attemptToPlay(final PlayRequestInternal out, final boolean mayPrompt) {
         final HTMLMediaElement playing = el;
         if (playing == null) {
-            stateListeners.removeListener(onStateChange);
-            removeMediaErrorListener(onError);
             out.error(new IllegalStateException("Attempt to play media that has already been cleaned up"));
             return;
         }
@@ -516,22 +464,19 @@ public class HTML5Media extends AbstractMedia {
             @Override
             public void run() {
                 String error = playAndWait(playing);
-                if (error == null && !currentState.playing && !playing.isPaused()) {
+                if (error == null && !playing.isPaused()) {
                     // The answer can overtake the element's own play event.
-                    StateInternal newState = new StateInternal(currentState);
-                    newState.playing = true;
-                    newState.paused = false;
-                    setState(newState);
+                    updatePlaying(true);
                 }
-                stateListeners.removeListener(onStateChange);
-                removeMediaErrorListener(onError);
                 if (out.isDone()) {
                     return;
                 }
                 if (error == null) {
                     out.complete(HTML5Media.this);
                 } else if (!error.startsWith("NotAllowedError")) {
-                    out.error(new MediaException(MediaErrorType.Unknown, error));
+                    JSOImplementations.MediaError cause = playing.getError();
+                    out.error(cause == null ? new MediaException(MediaErrorType.Unknown, error)
+                            : createMediaException(cause.getMessage(), cause.getCode()));
                 } else if (mayPrompt && !out.initiatedByUserPrompt) {
                     out.disallowed = true;
                     playAsync(out);
@@ -558,6 +503,12 @@ public class HTML5Media extends AbstractMedia {
         }
         if (el == null) {
             out.error(new IllegalStateException("Attempt to playAsync() media that has already been cleaned up"));
+            return out;
+        }
+        if (pendingPauseRequest != null && pendingPauseRequest.after == out) {
+            // Paused while the browser or the user was still being asked. The pause waits for
+            // this request, so queueing the request behind it would leave both waiting.
+            out.error(new MediaException(MediaErrorType.Aborted, "Paused before it could play"));
             return out;
         }
         if (pendingPauseRequest != null) {
@@ -718,6 +669,8 @@ public class HTML5Media extends AbstractMedia {
     static native Event createPromptResponseEvent(boolean response);
 
     private class PauseRequestInternal extends AsyncResource<Media> {
+        /** The play request this one waits for, if any. */
+        private PlayRequestInternal after;
 
         @Override
         public void complete(Media value) {
@@ -775,6 +728,7 @@ public class HTML5Media extends AbstractMedia {
                     }
                 }
             });
+            out.after = pendingPlayRequest;
             pendingPlayRequest = null;
             pendingPauseRequest = out;
             return out;
@@ -1090,10 +1044,11 @@ public class HTML5Media extends AbstractMedia {
     
     
     private static boolean isUnlocked(HTMLMediaElement el) {
-        return HTML5MediaPool.isUnlocked(el);
+        return el != null && HTML5MediaPool.isUnlocked(el);
     }
     
     private static String getMediaID(HTMLMediaElement el) {
-        return HTML5MediaPool.getMediaID(el);
+        // Cleaned up while a prompt was open.
+        return el == null ? "" : HTML5MediaPool.getMediaID(el);
     }
 }

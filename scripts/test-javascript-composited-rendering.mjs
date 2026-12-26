@@ -506,7 +506,8 @@ async function within(ms, test) {
 
 // Sound through com.codename1.media (#6509). The page's own media elements are watched as well:
 // the app's word that a clip completed has to match an element that really played and ended.
-// `blocked` starts a clip before any gesture and has play() refuse it, so the port has to hear
+// `blocked` starts one before any gesture and has play() refuse it: 'autoplay' then plays from the
+// prompt, 'pauseprompt' pauses while the prompt is up. Either way the port has to hear
 // the refusal and offer its prompt. The refusal is made here: a browser's own policy cannot be
 // relied on, because every page.evaluate() counts as a gesture to it.
 async function media(name, browserType, blocked) {
@@ -530,20 +531,47 @@ async function media(name, browserType, blocked) {
         }
         return play.call(this);
       };
-    }, blocked);
-    const label = `${name}${blocked ? ' (blocked autoplay)' : ''}`;
+    }, !!blocked);
+    const label = `${name}${blocked ? ` (blocked ${blocked})` : ''}`;
+    // Text over a form a sheet has covered is painted on the canvas; the accessibility tree
+    // still has the control and where it is.
+    const find = async (text) => await span(page, text) || page.evaluate((t) => {
+      const e = Array.from(document.querySelectorAll('#cn1-accessibility-tree *'))
+        .find((n) => (n.getAttribute('aria-label') || n.textContent).trim() === t && n.offsetWidth);
+      if (!e) return null;
+      const r = e.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    }, text);
     const press = async (text) => {
-      const at = await span(page, text);
+      await within(10000, () => find(text));
+      let at = await find(text);
       check(!!at, `${label}: "${text}" is on the screen`);
+      // A sheet slides in: wait for the text to stop before pressing it.
+      for (let i = 0, last = at; last && i < 50; i++) {
+        await page.waitForTimeout(150);
+        at = await find(text);
+        if (!at || (at.x === last.x && at.y === last.y)) break;
+        last = at;
+      }
       if (at) await page.mouse.click(Math.round(at.x), Math.round(at.y));
     };
     const says = (text) => within(15000, () => logs.some((l) => l.endsWith(`MEDIA: ${text}`)));
-    await boot(page, logs, blocked ? '?screen=media&autoplay' : '?screen=media', 'play clip');
+    await boot(page, logs, blocked ? `?screen=media&${blocked}` : '?screen=media',
+      blocked ? 'play now' : 'play clip');
     if (blocked) {
       check(await within(15000, () => span(page, 'Play Now')), `${label}: a refused clip brings up the prompt`);
       check((await page.evaluate(() => window.__cn1Media.refused)) === 1, `${label}: the clip was refused once`);
       await press('Play Now');
-      check(await says('Clip completed'), `${label}: the clip plays from the prompt`);
+      if (blocked === 'autoplay') {
+        check(await says('Clip completed'), `${label}: the clip plays from the prompt`);
+      } else {
+        check(await says('Prompt paused'), `${label}: a pause made while the prompt is up finishes`);
+        // The form under the sheet takes no press until the sheet has gone.
+        check(await within(10000, async () => !await find('Play Now')), `${label}: the prompt closes`);
+        await page.waitForTimeout(500);
+        await press('Resume tone');
+        check(await says('Tone resumed true'), `${label}: the media still plays afterwards`);
+      }
     } else {
       await press('Play clip');
       check(await says('Clip completed'), `${label}: a clip plays and completes`);
@@ -555,11 +583,12 @@ async function media(name, browserType, blocked) {
       await press('Bad clip');
       check(await says('Broken refused'), `${label}: a broken clip is an IOException`);
     }
-    const errors = logs.filter((l) => /is not a function|is not defined|Exception/.test(l));
+    // A MEDIA line is the app reporting an answer, such as a play the pause called off.
+    const errors = logs.filter((l) => !l.includes('MEDIA: ') && /is not a function|is not defined|Exception/.test(l));
     check(errors.length === 0, `${label}: no script error while playing`, errors.length ? errors[0].slice(0, 200) : '');
-    await page.screenshot({ path: path.join(outDir, `${name}-media${blocked ? '-blocked' : ''}.png`) });
+    await page.screenshot({ path: path.join(outDir, `${name}-media${blocked ? `-${blocked}` : ''}.png`) });
   } finally {
-    fs.writeFileSync(path.join(outDir, `${name}-media${blocked ? '-blocked' : ''}.log`), logs.join('\n'));
+    fs.writeFileSync(path.join(outDir, `${name}-media${blocked ? `-${blocked}` : ''}.log`), logs.join('\n'));
     await browser.close();
   }
 }
@@ -828,7 +857,8 @@ try {
     if (!types[name]) { check(false, `unknown browser ${name}`); continue; }
     if (wanted('desktop')) await desktop(name, types[name]);
     if (wanted('media')) {
-      await Promise.all([media(name, types[name], false), media(name, types[name], true)]);
+      await Promise.all([media(name, types[name], ''), media(name, types[name], 'autoplay'),
+        media(name, types[name], 'pauseprompt')]);
     }
   }
   if (wanted('phone')) await phone();
