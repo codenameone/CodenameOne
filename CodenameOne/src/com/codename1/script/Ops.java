@@ -474,8 +474,8 @@ final class Ops {
     /// `open` holds the containers being written, outermost first; a deeper one than
     /// [#MAX_NEST] ends the script.
     static boolean enter(List<Object> open, Object v) {
-        for (int i = 0; i < open.size(); i++) {
-            if (open.get(i) == v) { //NOPMD CompareObjectsWithEquals - a cycle is the same object
+        for (Object o : open) {
+            if (o == v) { //NOPMD CompareObjectsWithEquals - a cycle is the same object
                 return false;
             }
         }
