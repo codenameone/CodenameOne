@@ -878,9 +878,13 @@ public final class JavaScriptSemanticOverlay {
         if (!AccessibilityAction.SET_TEXT.equals(action.getId())) {
             return action.getId();
         }
+        // An obscured field's label is never its contents -- the core withholds those -- so it
+        // is the field's name and is kept. Taking the hint instead named a password control
+        // "Set text" once anything was typed, because the hint is published only while the
+        // field is empty.
         boolean obscured = node.getObscured() != null && node.getObscured().booleanValue();
         String name = node.getLabel();
-        if (obscured || isDerivedFromContent(node, name)) {
+        if (name == null || name.length() == 0 || !obscured && isDerivedFromContent(node, name)) {
             name = node.getHint();
         }
         return name == null || name.length() == 0 ? "Set text" : name;

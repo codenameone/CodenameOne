@@ -822,6 +822,18 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(grid.contains("KEY_CODE_F2 = -0xF2;"), "the adapter's grid F2 is DataGrid's");
     }
 
+    // A password control in the accessibility overlay was named "Set text" once anything was
+    // typed: it took the field's hint over its label, and the hint goes once the field has text.
+    @Test
+    void aFilledPasswordControlKeepsItsName() throws Exception {
+        String overlay = new String(Files.readAllBytes(HTML5_SOURCE.resolveSibling("JavaScriptSemanticOverlay.java")),
+                StandardCharsets.UTF_8);
+        assertTrue(overlay.contains("if (name == null || name.length() == 0 || !obscured && isDerivedFromContent(node, name)) {"),
+                "an obscured field keeps the label the core gave it");
+        assertFalse(overlay.contains("if (obscured || isDerivedFromContent(node, name)) {"),
+                "and never trades it for a hint that is gone");
+    }
+
     // Every font family a document named came out in the native sans-serif face in a browser,
     // Times New Roman included: the port answered null to every installed-font lookup. It looks
     // the family up by measuring it against the generic families it would fall back to.
