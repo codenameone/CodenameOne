@@ -24,9 +24,11 @@ package com.codenameone.office.e2ee;
 
 import com.codename1.collab.Op;
 import com.codename1.collab.OpCodec;
-import com.codename1.security.Aes;
+import com.codename1.security.Cipher;
+import com.codename1.security.CryptoException;
 import com.codename1.security.Hkdf;
 import com.codename1.security.HybridKem;
+import com.codename1.security.SecretKey;
 import com.codename1.security.SecureRandom;
 import com.codename1.util.Base64;
 
@@ -473,7 +475,7 @@ public final class DocumentCrypto {
         // this account's own wraps carry the roster after the key
         byte[] plain = to.member.equals(identity.getMember()) && writeRoster
                 ? Envelope.concat(key, rosterBytes()) : key;
-        byte[] body = Envelope.concat(Envelope.concat(kem[1], iv), Aes.gcmEncrypt(kek, iv, info, plain));
+        byte[] body = Envelope.concat(Envelope.concat(kem[1], iv), gcmSeal(kek, iv, info, plain));
         Signer s = identity.getSigner();
         byte[] sig = s.sign(Envelope.concat(info, body));
         return "W1\t" + ep + "\t" + identity.getMember() + "\t" + to.member + "\t" + s.algorithm() + "\t"
@@ -521,7 +523,7 @@ public final class DocumentCrypto {
         System.arraycopy(body, ct.length, iv, 0, 12);
         System.arraycopy(body, head, sealed, 0, sealed.length);
         byte[] kek = Hkdf.derive(HASH, null, HybridKem.decapsulate(identity.kemPrivate(), ct), info, 32);
-        byte[] opened = Aes.gcmDecrypt(kek, iv, info, sealed);
+        byte[] opened = gcmOpen(kek, iv, info, sealed);
         boolean own = identity.getMember().equals(f[2]);
         // only a wrap this account made for itself carries more than the key
         if (opened == null || opened.length < 32 || opened.length > 32 && !own) {
@@ -608,7 +610,7 @@ public final class DocumentCrypto {
         String sender = identity.getMember();
         byte[] aad = Envelope.utf8(aad(documentId, epoch, kind, sender, replica, seq));
         byte[] iv = SecureRandom.bytes(12);
-        byte[] ct = Aes.gcmEncrypt(keys.get(Integer.valueOf(epoch)), iv, aad, plain);
+        byte[] ct = gcmSeal(keys.get(Integer.valueOf(epoch)), iv, aad, plain);
         Signer s = identity.getSigner();
         byte[] sig = s.sign(Envelope.concat(Envelope.concat(aad, iv), ct));
         return "E1\t" + seq + "@" + replica + "\t" + epoch + "\t" + sender + "\t" + kind + "\t" + s.algorithm()
@@ -699,7 +701,7 @@ public final class DocumentCrypto {
         if (ordered && last != null && seq <= last.longValue()) {
             return refuse();
         }
-        byte[] plain = Aes.gcmDecrypt(key, iv, aad, ct);
+        byte[] plain = gcmOpen(key, iv, aad, ct);
         if (plain == null) {
             return refuse();
         }
@@ -837,6 +839,20 @@ public final class DocumentCrypto {
         @Override
         public String name(String hash) {
             return crypto.blobName(hash);
+        }
+    }
+
+    /// AES-GCM through the platform's cipher: the cipher text followed by the 16-byte tag.
+    private static byte[] gcmSeal(byte[] key, byte[] iv, byte[] aad, byte[] plain) {
+        return Cipher.aesEncrypt(Cipher.AES_GCM, new SecretKey("AES", key), iv, aad, plain);
+    }
+
+    /// The plain text, or null when the tag does not verify.
+    private static byte[] gcmOpen(byte[] key, byte[] iv, byte[] aad, byte[] sealed) {
+        try {
+            return Cipher.aesDecrypt(Cipher.AES_GCM, new SecretKey("AES", key), iv, aad, sealed);
+        } catch (CryptoException tampered) {
+            return null;
         }
     }
 }

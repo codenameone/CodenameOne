@@ -23,7 +23,6 @@
 package com.codenameone.office.ai;
 
 import com.codename1.ai.LlmClient;
-import com.codename1.ai.ModelManager;
 import com.codename1.ai.SystemLlmClient;
 import com.codename1.io.Preferences;
 import com.codename1.security.SecureStorage;
@@ -31,7 +30,7 @@ import com.codenameone.office.server.OrgPolicy;
 
 /// Which model the assistant talks to, kept in `Preferences`. Nothing leaves the device
 /// unless the user picks an endpoint: the default is the operating system's own model
-/// where there is one, then a model downloaded through `ModelManager`.
+/// where there is one, then a model downloaded through [ModelCatalog].
 public final class AiSettings {
     /// The operating system's model.
     public static final String SYSTEM = "system";
@@ -65,7 +64,7 @@ public final class AiSettings {
     ///
     /// #### Parameters
     ///
-    /// - `modelId`: its `ModelManager` id
+    /// - `modelId`: its [ModelCatalog] id
     public static void useDownloaded(String modelId) {
         Preferences.set(P + "kind", DOWNLOADED);
         Preferences.set(P + "model", modelId);
@@ -294,10 +293,9 @@ public final class AiSettings {
             return LlmClient.localOpenAiCompatible(getEndpointUrl(), key.length() == 0 ? null : key, getEndpointModel());
         }
         String id = getDownloadedModel();
-        ModelManager mm = ModelManager.getDefault();
-        if (id == null || !mm.isInstalled(id)) {
+        if (id == null || !ModelCatalog.isInstalled(id)) {
             return null;
         }
-        return mm.createClient(id);
+        return ModelCatalog.createClient(id);
     }
 }

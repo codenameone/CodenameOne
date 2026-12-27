@@ -23,7 +23,6 @@
 package com.codenameone.office.ai;
 
 import com.codename1.components.SpanLabel;
-import com.codename1.ai.ModelManager;
 import com.codename1.ai.SystemLlmClient;
 import com.codename1.io.Log;
 import com.codename1.io.rest.Response;
@@ -89,8 +88,7 @@ public final class AiSetup {
     /// Rebuilds the cards, after a choice changed which one is in use.
     private static void fill(final Dialog d, final Container list) {
         list.removeAll();
-        final ModelManager mm = ModelManager.getDefault();
-        loadCatalog(mm);
+        loadCatalog();
         final Runnable again = () -> {
             fill(d, list);
             list.revalidate();
@@ -104,29 +102,30 @@ public final class AiSetup {
                     }));
         }
         list.add(new Label("Download a model", "SectionHeading"));
-        if (mm.getCatalog().isEmpty()) {
+        if (ModelCatalog.models().isEmpty()) {
             list.add(new SpanLabel("This installation lists no models to download.", "SecondaryLabel"));
         }
-        for (final ModelManager.ModelInfo m : mm.getCatalog()) {
+        for (final ModelCatalog.Model m : ModelCatalog.models()) {
             boolean inUse = AiSettings.DOWNLOADED.equals(AiSettings.getKind())
                     && m.id.equals(AiSettings.getDownloadedModel());
-            String meta = mm.isInstalled(m.id) ? "On this computer"
+            String meta = ModelCatalog.isInstalled(m.id) ? "On this computer"
                     : (m.size / (1024 * 1024)) + " MB download" + (m.license == null ? "" : " \u00b7 " + m.license);
             final Container[] self = new Container[1];
             self[0] = card(FontImage.MATERIAL_DOWNLOAD, m.name, meta, inUse, () -> {
-                if (mm.isInstalled(m.id)) {
+                if (ModelCatalog.isInstalled(m.id)) {
                     AiSettings.useDownloaded(m.id);
                     again.run();
                     return;
                 }
-                String refused = mm.checkCanDownload(m.id);
+                String refused = ModelCatalog.checkCanDownload(m.id);
                 if (refused != null) {
                     Dialog.show("Cannot download", refused, "OK", null);
                     return;
                 }
                 final Label status = (Label) self[0].getClientProperty("meta");
-                mm.download(m.id, (id, done, total) -> CN.callSerially(() -> {
-                    status.setText("Downloading " + (total > 0 ? done * 100 / total : 0) + "%");
+                ModelCatalog.download(m.id, e -> CN.callSerially(() -> {
+                    long total = e.getLength() > 0 ? e.getLength() : m.size;
+                    status.setText("Downloading " + (total > 0 ? e.getSentReceived() * 100L / total : 0) + "%");
                     status.repaint();
                 })).ready(path -> CN.callSerially(() -> {
                     AiSettings.useDownloaded(m.id);
@@ -185,15 +184,15 @@ public final class AiSetup {
         return c;
     }
 
-    private static void loadCatalog(ModelManager mm) {
+    private static void loadCatalog() {
         String at = com.codenameone.office.server.OfficeConfig.get("office.ai.catalog");
-        if (at == null || !mm.getCatalog().isEmpty()) {
+        if (at == null || !ModelCatalog.models().isEmpty()) {
             return;
         }
         Response<String> r = Rest.get(at).getAsString();
         if (r.getResponseCode() == 200 && r.getResponseData() != null) {
             try {
-                mm.loadCatalog(r.getResponseData());
+                ModelCatalog.load(r.getResponseData());
             } catch (IOException ex) {
                 Log.e(ex);
             }
