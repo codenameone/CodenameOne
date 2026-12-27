@@ -106,6 +106,9 @@ class ScriptSyntaxReviewTest {
         assertEquals("2.0", js("for (var x of [1, 2]) {} x"));
         assertTrue(jsError("for (const x of [1]) { x = 2; }").startsWith("Assignment to constant x"));
         assertEquals("3.0", js("let s = 0; for (const x of [1, 2]) { s += x; } s"));
+        assertTrue(jsError("for (const [a, b] of [[1, 2]]) { a = 3; }").startsWith("Assignment to constant a"));
+        assertTrue(jsError("const [p, q] = [1, 2]; q = 3;").startsWith("Assignment to constant q"));
+        assertEquals("3.0", js("let t = 0; for (const [a, b] of [[1, 2]]) { t = a + b; } t"));
     }
 
     @Test

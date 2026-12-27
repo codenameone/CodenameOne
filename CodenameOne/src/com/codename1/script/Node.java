@@ -402,7 +402,7 @@ abstract class Node {
                     }
                     continue;
                 }
-                Object k = Ops.key(keys[i].eval(c, s), c.py);
+                Object k = Ops.key(keys[i].eval(c, s), c.py, c);
                 m.put(k, values[i].eval(c, s));
             }
             return m;
@@ -426,14 +426,14 @@ abstract class Node {
                 Object v = parts[i].eval(c, s);
                 String spec = specs == null ? null : specs[i];
                 if (spec != null && spec.startsWith("!")) {
-                    v = spec.length() > 1 && spec.charAt(1) == 'r' ? Ops.repr(v)
-                            : Ops.toStr(v, c.py);
+                    v = spec.length() > 1 && spec.charAt(1) == 'r' ? Ops.repr(v, c)
+                            : Ops.toStr(v, c.py, c);
                     spec = spec.length() > 3 && spec.charAt(2) == ':' ? spec.substring(3) : null;
                 }
                 if (spec != null) {
                     sb.append(Builtins.formatSpec(v, spec, c, line));
                 } else {
-                    sb.append(Ops.toStr(v, c.py));
+                    sb.append(Ops.toStr(v, c.py, c));
                 }
             }
             return sb.toString();
@@ -604,7 +604,7 @@ abstract class Node {
                 }
                 if (ok) {
                     if (m != null) {
-                        m.put(Ops.key(key.eval(c, inner), true), value.eval(c, inner));
+                        m.put(Ops.key(key.eval(c, inner), true, c), value.eval(c, inner));
                     } else {
                         out.add(value.eval(c, inner));
                     }
@@ -685,6 +685,18 @@ abstract class Node {
                 Ops.setIndex(o, k, v, c, target.line);
             } else {
                 bind(target, v, c, s, false);
+            }
+        }
+
+        /// Makes every name a declaration pattern just bound in `s` a constant.
+        static void constant(Node target, Scope s) {
+            if (target instanceof Name) {
+                String n = ((Name) target).name;
+                s.declare(n, s.vars.get(n), true);
+            } else if (target instanceof ArrayLit) {
+                for (Node t : ((ArrayLit) target).items) {
+                    constant(t, s);
+                }
             }
         }
 
@@ -843,6 +855,9 @@ abstract class Node {
                     }
                 } else {
                     Assign.bind(targets[i], v, c, where, true);
+                    if ("const".equals(kind)) {
+                        Assign.constant(targets[i], where);
+                    }
                 }
             }
             return null;
@@ -979,10 +994,11 @@ abstract class Node {
             } else if ("var".equals(kind)) {
                 // a var outlives the loop, in the enclosing function
                 Assign.bind(target, o, c, s.functionScope(), true);
-            } else if ("const".equals(kind) && target instanceof Name) {
-                inner.declare(((Name) target).name, o, true);
             } else {
                 Assign.bind(target, o, c, inner, true);
+                if ("const".equals(kind)) {
+                    Assign.constant(target, inner);
+                }
             }
             exec(c, body, inner);
             if (c.flow == Ctx.BREAK) {
@@ -1029,7 +1045,7 @@ abstract class Node {
             if (c.py && v instanceof Builtins.ErrorType) {
                 v = new ScriptError(((Builtins.ErrorType) v).name, "");
             }
-            String m = v instanceof ScriptError ? v.toString() : "Uncaught " + Ops.toStr(v, c.py);
+            String m = v instanceof ScriptError ? v.toString() : "Uncaught " + Ops.toStr(v, c.py, c);
             throw new ScriptException(m, line, v);
         }
     }
@@ -1223,9 +1239,9 @@ abstract class Node {
                 Object o = ix.target.eval(c, s);
                 Object k = ix.index.eval(c, s);
                 if (o instanceof Map) {
-                    Object key = Ops.key(k, c.py);
+                    Object key = Ops.key(k, c.py, c);
                     if (c.py && !((Map<?, ?>) o).containsKey(key)) {
-                        throw c.error("KeyError", Ops.repr(k), line);
+                        throw c.error("KeyError", Ops.repr(k, c), line);
                     }
                     ((Map<?, ?>) o).remove(key);
                 } else if (o instanceof List) {

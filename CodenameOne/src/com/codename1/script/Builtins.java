@@ -139,7 +139,7 @@ final class Builtins {
 
         @Override
         Object invoke(Ctx c, Object self, Object[] args, String[] kn, Object[] kv, int line) {
-            return new ScriptError(name, args.length > 0 ? Ops.toStr(args[0], c.py) : "");
+            return new ScriptError(name, args.length > 0 ? Ops.toStr(args[0], c.py, c) : "");
         }
     }
 
@@ -326,7 +326,7 @@ final class Builtins {
     }
 
     private static String str(Object[] a, int i, Ctx c) {
-        return Ops.toStr(arg(a, i), c.py);
+        return Ops.toStr(arg(a, i), c.py, c);
     }
 
     private static int integer(Object[] a, int i, int def, Ctx c, int line) {
@@ -447,7 +447,7 @@ final class Builtins {
                         + Ops.typeName(o, true) + " found", line);
             }
             if (o != null) {
-                sb.append(Ops.toStr(o, c.py));
+                sb.append(Ops.toStr(o, c.py, c));
             }
         }
         return sb.toString();
@@ -477,7 +477,7 @@ final class Builtins {
                 }
                 return fixed(d, digits);
             }
-            return Ops.toStr(self, false);
+            return Ops.toStr(self, false, c);
         }
         throw c.error("TypeError", name + " is not a function", line);
     }
@@ -790,7 +790,7 @@ final class Builtins {
             if ("concat".equals(name)) {
                 StringBuilder sb = new StringBuilder(s);
                 for (Object o : a) {
-                    sb.append(Ops.toStr(o, false));
+                    sb.append(Ops.toStr(o, false, c));
                 }
                 return sb.toString();
             }
@@ -843,7 +843,7 @@ final class Builtins {
                         return Long.valueOf(i);
                     }
                 }
-                throw c.error("ValueError", Ops.repr(arg(a, 0)) + " is not in list", line);
+                throw c.error("ValueError", Ops.repr(arg(a, 0), c) + " is not in list", line);
             }
             if ("count".equals(name)) {
                 long n = 0;
@@ -920,7 +920,7 @@ final class Builtins {
                 return join(l, arg(a, 0) == null ? "," : str(a, 0, c), c, line);
             }
             if ("toString".equals(name)) {
-                return Ops.toStr(l, false);
+                return Ops.toStr(l, false, c);
             }
             if ("map".equals(name) || "filter".equals(name) || "forEach".equals(name)
                     || "find".equals(name) || "findIndex".equals(name) || "some".equals(name)
@@ -1003,7 +1003,7 @@ final class Builtins {
                             return x == null ? (y == null ? 0 : 1) : -1;
                         }
                         if (f == null) {
-                            return Ops.toStr(x, false).compareTo(Ops.toStr(y, false));
+                            return Ops.toStr(x, false, c).compareTo(Ops.toStr(y, false, c));
                         }
                         double d = Ops.toDouble(call(c, f, line, x, y), c, line);
                         return Double.compare(d, 0);
@@ -1051,7 +1051,7 @@ final class Builtins {
     private static Object mapMethod(Ctx c, Map<Object, Object> m, String name, Object[] a,
             int line) {
         if ("hasOwnProperty".equals(name)) {
-            return Boolean.valueOf(m.containsKey(Ops.key(arg(a, 0), false)));
+            return Boolean.valueOf(m.containsKey(Ops.key(arg(a, 0), false, c)));
         }
         if ("keys".equals(name)) {
             return new ArrayList<Object>(m.keySet());
@@ -1070,21 +1070,21 @@ final class Builtins {
             return out;
         }
         if ("get".equals(name)) {
-            Object k = Ops.key(arg(a, 0), true);
+            Object k = Ops.key(arg(a, 0), true, c);
             return m.containsKey(k) ? m.get(k) : arg(a, 1);
         }
         if ("pop".equals(name)) {
-            Object k = Ops.key(arg(a, 0), true);
+            Object k = Ops.key(arg(a, 0), true, c);
             if (m.containsKey(k)) {
                 return m.remove(k);
             }
             if (a.length > 1) {
                 return a[1];
             }
-            throw c.error("KeyError", Ops.repr(arg(a, 0)), line);
+            throw c.error("KeyError", Ops.repr(arg(a, 0), c), line);
         }
         if ("setdefault".equals(name)) {
-            Object k = Ops.key(arg(a, 0), true);
+            Object k = Ops.key(arg(a, 0), true, c);
             if (!m.containsKey(k)) {
                 m.put(k, arg(a, 1));
             }
@@ -1122,13 +1122,13 @@ final class Builtins {
             Object sep = Callable.kw(kn, kv, "sep");
             for (int i = 0; i < a.length; i++) {
                 if (i > 0) {
-                    sb.append(sep == null ? " " : Ops.toStr(sep, c.py));
+                    sb.append(sep == null ? " " : Ops.toStr(sep, c.py, c));
                 }
-                sb.append(Ops.toStr(a[i], c.py));
+                sb.append(Ops.toStr(a[i], c.py, c));
             }
             Object end = Callable.kw(kn, kv, "end");
             if (end != null) {
-                String e = Ops.toStr(end, true);
+                String e = Ops.toStr(end, true, c);
                 c.engine.print(sb.toString(), e.endsWith("\n") ? e.substring(0, e.length() - 1)
                         : e, !e.endsWith("\n"));
             } else {
@@ -1175,10 +1175,10 @@ final class Builtins {
             return new Range(start, stop, step);
         }
         if ("str".equals(name)) {
-            return a.length == 0 ? "" : Ops.toStr(a[0], true);
+            return a.length == 0 ? "" : Ops.toStr(a[0], true, c);
         }
         if ("repr".equals(name)) {
-            return Ops.repr(arg(a, 0));
+            return Ops.repr(arg(a, 0), c);
         }
         if ("int".equals(name)) {
             Object o = arg(a, 0);
@@ -1188,7 +1188,7 @@ final class Builtins {
                 try {
                     return Long.valueOf(Long.parseLong(replaceAll(t, "_", ""), base));
                 } catch (NumberFormatException e) {
-                    throw c.error("ValueError", "invalid literal for int(): " + Ops.repr(o), //NOPMD PreserveStackTrace - script error replaces it
+                    throw c.error("ValueError", "invalid literal for int(): " + Ops.repr(o, c), //NOPMD PreserveStackTrace - script error replaces it
                             line);
                 }
             }
@@ -1225,7 +1225,7 @@ final class Builtins {
                     return Double.valueOf(Double.parseDouble(t));
                 } catch (NumberFormatException e) {
                     throw c.error("ValueError", "could not convert string to float: " //NOPMD PreserveStackTrace - script error replaces it
-                            + Ops.repr(o), line);
+                            + Ops.repr(o, c), line);
                 }
             }
             return Double.valueOf(o == null ? 0 : Ops.toDouble(o, c, line));
@@ -1339,7 +1339,7 @@ final class Builtins {
             } else if (arg(a, 0) != null) {
                 for (Object p : Ops.iterate(a[0], c, line, false)) {
                     List<Object> kvp = Ops.iterate(p, c, line, false);
-                    m.put(Ops.key(kvp.get(0), true), kvp.size() > 1 ? kvp.get(1) : null);
+                    m.put(Ops.key(kvp.get(0), true, c), kvp.size() > 1 ? kvp.get(1) : null);
                 }
             }
             if (kn != null) {
@@ -1449,7 +1449,7 @@ final class Builtins {
     @SuppressWarnings("unchecked")
     private static Object jsGlobal(Ctx c, String name, Object[] a, int line) {
         if ("String".equals(name)) {
-            return a.length == 0 ? "" : Ops.toStr(a[0], false);
+            return a.length == 0 ? "" : Ops.toStr(a[0], false, c);
         }
         if ("Number".equals(name)) {
             return Ops.num(a.length == 0 ? 0 : Ops.toDouble(a[0], c, line));
@@ -1513,7 +1513,7 @@ final class Builtins {
                     sb.append(' ');
                 }
                 sb.append(a[i] instanceof Map || a[i] instanceof List ? Json.write(a[i], c)
-                        : Ops.toStr(a[i], false));
+                        : Ops.toStr(a[i], false, c));
             }
             c.engine.print(sb.toString(), "", false);
             return null;
@@ -1779,7 +1779,7 @@ final class Builtins {
                 body += "%";
             }
         } else if (type == 'd' || numeric && comma) {
-            body = Ops.isPyInt(v) ? Long.toString(Ops.toLong(v)) : Ops.toStr(v, c.py);
+            body = Ops.isPyInt(v) ? Long.toString(Ops.toLong(v)) : Ops.toStr(v, c.py, c);
             if (comma) {
                 body = groups(body);
             }
@@ -1791,9 +1791,9 @@ final class Builtins {
                 body = body.toUpperCase();
             }
         } else if (type == 'e') {
-            body = Ops.toStr(v, c.py);
+            body = Ops.toStr(v, c.py, c);
         } else {
-            body = Ops.toStr(v, c.py);
+            body = Ops.toStr(v, c.py, c);
             if (precision >= 0 && body.length() > precision) {
                 body = body.substring(0, precision);
             }
@@ -1864,7 +1864,7 @@ final class Builtins {
                 }
                 int idx = field.length() == 0 ? auto++ : (int) Ops.parseNumber(field);
                 Object v = idx >= 0 && idx < a.length ? a[idx] : null;
-                sb.append(spec == null ? Ops.toStr(v, true) : formatSpec(v, spec, c, line));
+                sb.append(spec == null ? Ops.toStr(v, true, c) : formatSpec(v, spec, c, line));
                 i = end;
             } else {
                 sb.append(ch);
@@ -1909,9 +1909,9 @@ final class Builtins {
                 Object v = a.get(n++);
                 String spec = flags.startsWith("-") ? "<" + flags.substring(1) : flags;
                 if (t == 's') {
-                    sb.append(formatSpec(Ops.toStr(v, true), spec, c, line));
+                    sb.append(formatSpec(Ops.toStr(v, true, c), spec, c, line));
                 } else if (t == 'r') {
-                    sb.append(Ops.repr(v));
+                    sb.append(Ops.repr(v, c));
                 } else if (t == 'i') {
                     sb.append(formatSpec(v, spec + "d", c, line));
                 } else {
