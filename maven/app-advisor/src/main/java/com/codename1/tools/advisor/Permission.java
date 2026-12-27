@@ -30,13 +30,24 @@ public final class Permission {
     /// How much it exposes, and what it takes to get it.
     public enum Level {
         /// The store wants a declaration, or an account feature, and may refuse it.
-        RESTRICTED,
+        RESTRICTED("the store reviews it"),
         /// The user is asked.
-        PROMPT,
+        PROMPT("asks the user"),
         /// Granted without a question.
-        NORMAL,
+        NORMAL("granted silently"),
         /// Not one the advisor knows.
-        UNKNOWN
+        UNKNOWN("unknown to the advisor");
+
+        private final String label;
+
+        Level(String label) {
+            this.label = label;
+        }
+
+        /// What it means, in a few words.
+        public String label() {
+            return label;
+        }
     }
 
     /// One reason it is asked for.

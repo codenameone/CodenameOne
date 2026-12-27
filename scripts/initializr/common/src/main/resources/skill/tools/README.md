@@ -302,7 +302,8 @@ Runs the App Advisor without its window: `./mvnw cn1:advisor -Dadvisor.headless=
 
 ```bash
 java tools/StoreAudit.java --checklist submission-checklist.md
-# 1 blocker, 1 warning, 2 notes, 38 passed, 5 not checked, 24 do not apply
+# 1 blocker, 0 warnings, 0 notes, 38 passed, 5 not checked, 31 do not apply
+# Uses: microphone
 # [BLOCKER] PURPOSE-MISSING  common/src/main/java/.../ChatForm.java:619
 #   The application uses the microphone, and ios.NSMicrophoneUsageDescription is not set.
 #   Fix: Set it to what this application does with the microphone.

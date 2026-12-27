@@ -22,8 +22,11 @@
  */
 package com.codename1.tools.advisor;
 
+import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Collections;
 import java.util.List;
 
 /// A review that stays open: the window holds one, and changes the project through it.
@@ -117,8 +120,8 @@ public final class AdvisorSession {
             String path = colon < 0 ? where : where.substring(0, colon);
             int line = colon < 0 ? 1 : Integer.parseInt(where.substring(colon + 1));
             List<String> lines = sources.lines(path);
-            if (lines.isEmpty() && path.equals(options.project().path(options.project().settings()))) {
-                lines = Files.readAllLines(options.project().settings().toPath(), SettingsFile.CHARSET);
+            if (lines.isEmpty()) {
+                lines = other(path);
             }
             if (lines.isEmpty()) {
                 throw new IllegalArgumentException("There is no source for " + where);
@@ -137,6 +140,20 @@ public final class AdvisorSession {
         }
     }
 
+    /// The files beside the sources that a finding can name.
+    private List<String> other(String path) throws IOException {
+        Project p = options.project();
+        if (path.equals(p.path(p.settings()))) {
+            return Files.readAllLines(p.settings().toPath(), SettingsFile.CHARSET);
+        }
+        for (File f : new File[] {p.accepted(), p.capabilities()}) {
+            if (path.equals(p.path(f)) && f.isFile()) {
+                return Files.readAllLines(f.toPath(), StandardCharsets.UTF_8);
+            }
+        }
+        return Collections.emptyList();
+    }
+
     private SettingsFile.Edit edit(String hint, String value) throws IOException {
         if (hint == null || !hint.matches("[A-Za-z0-9_.-]+")) {
             throw new IllegalArgumentException("Not the name of a build hint: " + hint);
@@ -145,6 +162,10 @@ public final class AdvisorSession {
         Hints.Origin o = Hints.read(p, Options.quiet()).originOf(hint);
         if (o != null && "annotation".equals(o.kind())) {
             throw new IllegalArgumentException(hint + " is set by an annotation. Change it there: " + o.where());
+        }
+        if (o != null && Hints.OVERRIDE.equals(o.kind())) {
+            throw new IllegalArgumentException(hint + " is given on the command line or in the Gradle build script, "
+                    + "which win over the settings file. Change it there.");
         }
         SettingsFile file = SettingsFile.read(p.settings());
         if (value == null && file.lineOf(com.codename1.build.shared.BuildHints.ARG_PREFIX + hint) == 0) {

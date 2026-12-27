@@ -29,24 +29,26 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Properties;
 
 /// The application under review: where its files are.
 public final class Project {
     private final File root;
     private final File module;
-    private final File classes;
+    private final List<File> classes;
     private final List<File> libraries;
     private final File metadata;
     private File accepted;
     private File policy;
     private File capabilities;
     private File manifest;
+    private Properties overrides = new Properties();
 
     /// @param dir the project's root or the module with `codenameone_settings.properties`
-    /// @param classes the application's compiled classes
+    /// @param classes the directories of the application's compiled classes; empty for `target/classes`
     /// @param libraries the archives a build merges into the application, without the framework
     /// @param metadata the store listing's directory, or null for `cn1-metadata` in the module
-    public Project(File dir, File classes, List<File> libraries, File metadata) {
+    public Project(File dir, List<File> classes, List<File> libraries, File metadata) {
         File d = dir.getAbsoluteFile().toPath().normalize().toFile();
         File common = new File(d, "common");
         if (hasSettings(common)) {
@@ -59,7 +61,14 @@ public final class Project {
             throw new IllegalArgumentException("No Codename One project at " + d
                     + " (looked for codenameone_settings.properties)");
         }
-        this.classes = classes == null ? new File(module, "target/classes") : classes.getAbsoluteFile();
+        // Gradle keeps the classes of each language apart, and names a directory it wrote nothing to.
+        List<File> compiled = new ArrayList<File>();
+        for (File c : classes.isEmpty() ? Collections.singletonList(new File(module, "target/classes")) : classes) {
+            if (c.isDirectory()) {
+                compiled.add(c.getAbsoluteFile());
+            }
+        }
+        this.classes = Collections.unmodifiableList(compiled);
         List<File> kept = new ArrayList<File>();
         for (File lib : libraries) {
             if (lib.isDirectory() || isArchive(lib)) {
@@ -97,8 +106,8 @@ public final class Project {
         return module;
     }
 
-    /// The application's compiled classes.
-    public File classes() {
+    /// The directories of the application's compiled classes that exist.
+    public List<File> classes() {
         return classes;
     }
 
@@ -165,6 +174,15 @@ public final class Project {
 
     void setCapabilities(File f) {
         capabilities = f;
+    }
+
+    /// The settings given on the command line or in a build script, which win over the file.
+    Properties overrides() {
+        return overrides;
+    }
+
+    void setOverrides(Properties p) {
+        overrides = p;
     }
 
     /// The merged Android manifest of a local build, or null when there is none.

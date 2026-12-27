@@ -37,8 +37,8 @@ public final class Advisor {
 
     /// Runs every rule. `urls` are fetched, with the hosts the sources name, only when `network` is set.
     static Report review(Project project, boolean network, List<String> urls, Log log) throws IOException {
-        if (!project.classes().isDirectory()) {
-            throw new UsageException("There are no compiled classes in " + project.classes()
+        if (project.classes().isEmpty()) {
+            throw new UsageException("There are no compiled classes in " + project.module()
                     + ". Compile the project first.");
         }
         Findings out = new Findings();

@@ -126,7 +126,9 @@ final class Permissions {
 
     /// Lays the application's classes and its libraries' out as one tree, as a build does.
     private static void merge(Project project, File into) throws IOException {
-        copyClasses(project.classes(), into);
+        for (File dir : project.classes()) {
+            copyClasses(dir, into);
+        }
         for (File lib : project.libraries()) {
             if (lib.isDirectory()) {
                 copyClasses(lib, into);

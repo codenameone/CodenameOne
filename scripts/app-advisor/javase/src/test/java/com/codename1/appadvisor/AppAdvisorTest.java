@@ -224,6 +224,14 @@ class AppAdvisorTest {
         assertTrue(read("store-audit-accepted.txt").contains("SUB-NO-MANAGE"));
         show("rules", "SUB-NO-MANAGE");
         assertTrue(hasText("Accepted: Members cancel on our web page"), texts().toString());
+        String outcome = Data.s(Data.maps(call("advisor_report", "{\"part\":\"checks\",\"filter\":\"SUB-NO-MANAGE\"}"),
+                "checks").get(0), "outcome");
+        show("rules", outcome);
+        assertEquals(Data.i(Data.map(app.getReport(), "counts"), outcome, 0), count("AdvisorTitle"),
+                "the list has what the count says");
+        show("rules", "");
+        press("Accepted");
+        assertEquals(1, count("AdvisorTitle"));
     }
 
     @Test
@@ -240,6 +248,33 @@ class AppAdvisorTest {
 
     @Test
     @Order(7)
+    void theListStaysInPlaceWhenItIsMadeAgain() {
+        show("rules", "");
+        onEdt(() -> list().scrollBack(700));
+        int place = list().getScrollY();
+        assertTrue(place > 0);
+        show("rules", "");
+        assertEquals(place, list().getScrollY());
+        show("rules", "open");
+        assertEquals(0, list().getScrollY(), "another list starts at its top");
+        List<String> areas = new ArrayList<String>();
+        for (Map<String, Object> c : Data.maps(app.getReport(), "checks")) {
+            String area = Data.s(c, "area");
+            if (areas.isEmpty() || !area.equals(areas.get(areas.size() - 1))) {
+                assertFalse(areas.contains(area), area + " has two headings");
+                areas.add(area);
+            }
+        }
+        show("hints", "ios.nothing");
+        assertTrue(texts().contains("ios.nothing is not set."), texts().toString());
+    }
+
+    private static Views.Body list() {
+        return find(app.getCurrentCenter(), Views.Body.class, null);
+    }
+
+    @Test
+    @Order(8)
     void anAssistantReadsTheSameReport() {
         Map<String, Object> summary = call("advisor_report", "{}");
         assertEquals("Trails", summary.get("name"));
@@ -252,6 +287,10 @@ class AppAdvisorTest {
         assertEquals("ANDROID", app.getTarget());
         assertNotNull(call("advisor_show", "{\"view\":\"nothing\"}").get("error"));
         assertNotNull(call("advisor_report", "{\"part\":\"nothing\"}").get("error"));
+        assertNotNull(call("advisor_show", "{\"view\":\"permissions\",\"target\":\"iphone\"}").get("error"));
+        assertNotNull(call("advisor_report", "{\"part\":\"checks\",\"filter\":\"blocker\"}").get("error"));
+        assertTrue(Data.map(summary, "counts").get("PASS") instanceof Long, summary.toString());
+        assertTrue(Data.maps(summary, "targets").get(0).get("active") instanceof Boolean, summary.toString());
     }
 
     // ------------------------------------------------------------------ driving

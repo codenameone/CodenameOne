@@ -22,17 +22,26 @@
  */
 package com.codename1.tools.advisor;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 
 /// The advisor's command line, which the build goals fork.
 ///
 /// `--project DIR --classes DIR [--libraries PATH] [--metadata DIR] [--accepted FILE] [--policy FILE]
 /// [--capabilities FILE] [--manifest FILE] [--network [--url URL]...] [--format text|json|md]
-/// [--out FILE] [--fail-on blocker|warning|note|never]`
+/// [--out FILE] [--fail-on blocker|warning|note|never] [--set KEY=VALUE]...`
+///
+/// `--classes` and `--libraries` take several, separated as in a class path. `--set` is a setting
+/// that wins over the one in `codenameone_settings.properties`. With `-` as the only argument, the
+/// arguments are read from standard input as [#arguments] takes them: a class path can be longer
+/// than a command line, and a setting can be a password, which other users could read there.
 ///
 /// Exits with 0, 1 when a finding is at or above `--fail-on`, 2 for arguments it does not take and
 /// 3 when the review itself failed.
@@ -42,9 +51,45 @@ public final class AdvisorCLI {
 
     /// Runs the review and exits.
     public static void main(String[] args) {
-        int status = run(System.out, System.err, args);
+        int status;
+        if (args.length == 1 && "-".equals(args[0])) {
+            List<String> lines = new ArrayList<String>();
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+                for (String line = in.readLine(); line != null; line = in.readLine()) {
+                    lines.add(line);
+                }
+            } catch (IOException e) {
+                System.err.println("App Advisor: " + e.getMessage());
+                System.exit(3);
+            }
+            status = run(System.out, System.err, arguments(lines).toArray(new String[0]));
+        } else {
+            status = run(System.out, System.err, args);
+        }
         System.out.flush();
         System.exit(status);
+    }
+
+    /// The arguments in a binding: one on each line that starts with `arg=`, with `\\n`, `\\r` and `\\\\`
+    /// for a line feed, a carriage return and a backslash.
+    public static List<String> arguments(List<String> lines) {
+        List<String> out = new ArrayList<String>();
+        for (String line : lines) {
+            if (!line.startsWith("arg=")) {
+                continue;
+            }
+            StringBuilder sb = new StringBuilder();
+            for (int i = 4; i < line.length(); i++) {
+                char c = line.charAt(i);
+                if (c == '\\' && i + 1 < line.length()) {
+                    char next = line.charAt(++i);
+                    c = next == 'n' ? '\n' : next == 'r' ? '\r' : next;
+                }
+                sb.append(c);
+            }
+            out.add(sb.toString());
+        }
+        return out;
     }
 
     static int run(PrintStream out, PrintStream err, String... args) {

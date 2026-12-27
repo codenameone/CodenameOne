@@ -52,8 +52,9 @@ final class AdvisorMcp {
                         + "outcome BLOCKER|WARNING|NOTE|NOT_CHECKED|PASS|NOT_APPLICABLE, where, message, advice, and fix "
                         + "when a build hint solves it), permissions (what each platform asks for, with the classes that "
                         + "are the reason), hints (the build hints in effect), manual (what only the developer can "
-                        + "confirm), or summary (the default). filter narrows checks to open, an outcome, a platform such "
-                        + "as IOS or ANDROID, an area or a rule id. Set again to true after compiling, so the answer is "
+                        + "confirm), or summary (the default). filter narrows checks to open, ACCEPTED, an outcome, a "
+                        + "platform such as IOS or ANDROID, an area or a rule id. Rows with accepted count as no "
+                        + "other outcome. Set again to true after compiling, so the answer is "
                         + "about the project as it is now.",
                 "{\"type\":\"object\",\"properties\":{\"part\":{\"type\":\"string\"},\"filter\":{\"type\":\"string\"},"
                         + "\"again\":{\"type\":\"boolean\"}}}",
@@ -86,8 +87,14 @@ final class AdvisorMcp {
                         if (!known) {
                             return JSONParser.toJson(Data.error("There is no view " + view));
                         }
-                        ready();
-                        CN.callSeriallyAndWait(() -> app.show(view, Data.s(a, "target", "")));
+                        Map<String, Object> report = ready();
+                        String target = Data.s(a, "target", "");
+                        String problem = Data.error(report) == null ? Views.unknown(report, view, target)
+                                : Data.error(report);
+                        if (problem != null) {
+                            return JSONParser.toJson(Data.error(problem));
+                        }
+                        CN.callSeriallyAndWait(() -> app.show(view, target));
                         Map<String, Object> m = new LinkedHashMap<String, Object>();
                         m.put("view", app.getView());
                         m.put("target", app.getTarget());
@@ -106,6 +113,10 @@ final class AdvisorMcp {
                 m.put(k, report.get(k));
             }
         } else if ("checks".equals(part)) {
+            String problem = Views.unknown(report, "rules", filter);
+            if (problem != null) {
+                return Data.error(problem);
+            }
             List<Object> out = new ArrayList<Object>();
             for (Map<String, Object> c : Data.maps(report, "checks")) {
                 if (Views.matches(c, filter)) {

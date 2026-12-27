@@ -23,6 +23,12 @@ on:
       - '!scripts/app-advisor/**/*.md'
       - 'maven/app-advisor/**'
       - 'maven/build-engine/src/main/java/com/codename1/builders/*Permission*.java'
+      # The hints it knows, their risks, and how a build merges them.
+      - 'CodenameOne/src/com/codename1/annotations/buildhints/**'
+      - 'maven/build-hint-catalog/**'
+      - 'maven/build-hint-tools/**'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/LibraryHintMerger.java'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/AnnotationBuildHints.java'
       - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/AdvisorMojo.java'
       - 'maven/build-engine/src/main/java/com/codename1/maven/AdvisorSupport.java'
       - 'maven/build-engine/src/main/java/com/codename1/maven/DesktopTool.java'
@@ -79,6 +85,15 @@ jobs:
           bash ../scripts/ci/retry.sh mvn -B install -Plocal-dev-javase -DskipTests \
             -Darchetype.test.skip=true -Dmaven.javadoc.skip=true \
             -Dcn1.binaries="${GITHUB_WORKSPACE}/maven/target/cn1-binaries"
+
+      - name: Test the review engine (JDK 8)
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_8}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd maven
+          mvn -B -pl app-advisor test
+          mvn -B -pl build-engine test -Dtest='AdvisorSupportTest,*Permission*' -Dsurefire.failIfNoSpecifiedTests=false
 
       # JDK 17: the app tests run on the JavaSE port at the runtime level it ships with.
       - name: Run App Advisor tests (JDK 17)

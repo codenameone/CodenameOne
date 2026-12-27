@@ -30,9 +30,10 @@ description) is built with `store-launch.md`.
    restore, account deletion, Sign in with Apple, AI consent, moderation,
    placeholders, local/staging/IPv4 backends, keys in the client, insecure
    token storage, sensitive Android permissions, debuggable builds, unused
-   background modes, ATT, web wrappers, other-store mentions. Each rule gets a
-   row: BLOCKER, WARNING, NOTE, passed with what was read, or not checked with
-   the reason, followed by what only the developer can confirm. The same
+   background modes, ATT, web wrappers, other-store mentions. The
+   checklist has the findings (BLOCKER, WARNING, NOTE), the permissions with
+   their reasons, the build hints, what was not checked and why, what passed
+   with what was read, and what only the developer can confirm. The same
    project always gets the same answer. Add `-Dadvisor.network=true
    -Dadvisor.urls=<privacy-url>,<support-url>` once the listing URLs exist: it
    fetches them and resolves the backend hosts. A BLOCKER fails the run

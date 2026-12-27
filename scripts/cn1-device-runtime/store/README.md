@@ -37,11 +37,15 @@ and `CN1_INSTANT_IOS_P12_PASSWORD` (distribution certificate), and
 ## Before every submission
 
 ```bash
-java <skill>/tools/StoreAudit.java scripts/cn1-device-runtime \
-    --policy docs/website/content/instant-privacy.md --network \
-    --url https://www.codenameone.com/instant-privacy/ \
-    --url https://github.com/codenameone/CodenameOne/discussions/
+cd scripts/cn1-device-runtime
+mvn cn1:advisor -Dcn1.version=8.0-SNAPSHOT -Dcn1.plugin.version=8.0-SNAPSHOT \
+    -Dadvisor.report=md -Dadvisor.out=submission-checklist.md \
+    -Dadvisor.policy=../../docs/website/content/instant-privacy.md -Dadvisor.network=true \
+    "-Dadvisor.urls=https://www.codenameone.com/instant-privacy/ https://github.com/codenameone/CodenameOne/discussions/"
 ```
 
-It must report no BLOCKER and no HIGH that is not accepted. Its `--checklist`
-output drafts the review notes.
+The two versions are the workspace build: the release the app is pinned to has
+no `cn1:advisor`. Leave them out once the pin is a release that has it.
+
+It must report no BLOCKER and no WARNING that is not accepted. The checklist
+drafts the review notes.

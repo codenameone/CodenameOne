@@ -398,9 +398,9 @@ desktop, interpreted rather than compiled. See
   resolves `java.*` from the platform even with `-cp`, so inspect the extracted
   `.class` file directly or you will be reading the JDK's copy.
 - **Store submission**: listing text in `common/cn1-metadata`
-  (`mvn cn1:metadata-push`), review notes and history in `store/`. Run the
-  skill's `StoreAudit.java` in the app before submitting; it must pass with the
-  app's `store-audit-accepted.txt`, and a finding that does not apply goes there
+  (`mvn cn1:metadata-push`), review notes and history in `store/`. Run
+  `cn1:advisor` in the app before submitting (the command is in
+  `store/README.md`); it must pass with the app's `store-audit-accepted.txt`, and a finding that does not apply goes there
   with its reason, not ignored.
 ### Build hints
 

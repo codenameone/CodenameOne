@@ -34,6 +34,7 @@ import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.plugins.annotations.ResolutionScope;
+import org.apache.maven.project.MavenProject;
 
 import java.io.File;
 import java.io.IOException;
@@ -48,7 +49,7 @@ import java.util.Map;
 ///
 /// `-Dadvisor.headless=true` prints the review instead and fails on a blocker, for a script or
 /// a CI job. `-Dadvisor.report=json|md` writes it to `target/app-advisor.<format>`,
-/// `-Dadvisor.failOn=blocker|warning|note|never` chooses what fails.
+/// `-Dadvisor.failOn=blocker|warning|note|never` chooses what fails. Each of these also means headless.
 ///
 /// The review always gives the same answer for the same project. It reads the compiled classes,
 /// so the goal compiles first, and it uses the network only with `-Dadvisor.network=true`.
@@ -61,8 +62,8 @@ public class AdvisorMojo extends AbstractCN1Mojo {
     private MavenSession mavenSession;
 
     /// Prints the review instead of opening the window.
-    @Parameter(property = "advisor.headless", defaultValue = "false")
-    private boolean headless;
+    @Parameter(property = "advisor.headless")
+    private String headless;
 
     /// `text`, `json` or `md`.
     @Parameter(property = "advisor.report")
@@ -113,7 +114,8 @@ public class AdvisorMojo extends AbstractCN1Mojo {
     @Override
     protected void executeImpl() throws MojoExecutionException, MojoFailureException {
         // The module with the settings is the application; the others are its platforms.
-        if (!new File(project.getBasedir(), "codenameone_settings.properties").isFile()) {
+        if (!isApplication(project)) {
+            requireAnApplication();
             return;
         }
         File base = new File(mavenSession.getExecutionRootDirectory());
@@ -126,11 +128,16 @@ public class AdvisorMojo extends AbstractCN1Mojo {
         }
         File target = new File(project.getBuild().getDirectory());
         Map<String, String> options = options();
-        List<String> args = AdvisorSupport.project(project.getBasedir(),
-                new File(project.getBuild().getOutputDirectory()), libraries, options, base);
+        Map<String, String> settings = new HashMap<String, String>();
+        for (String key : mavenSession.getUserProperties().stringPropertyNames()) {
+            settings.put(key, mavenSession.getUserProperties().getProperty(key));
+        }
         String version = onDemandToolVersion();
         try {
-            if (headless) {
+            List<String> args = AdvisorSupport.project(project.getBasedir(),
+                    Collections.singletonList(new File(project.getBuild().getOutputDirectory())), libraries, settings,
+                    options, base);
+            if (AdvisorSupport.isHeadless(headless, options)) {
                 args.addAll(AdvisorSupport.report(options, base, target));
                 AdvisorSupport.run(resolveTransitively("com.codenameone", AdvisorSupport.ENGINE_ARTIFACT, version), args,
                         project.getBasedir(), MavenLog.of(getLog()));
@@ -147,6 +154,24 @@ public class AdvisorMojo extends AbstractCN1Mojo {
             throw new MojoExecutionException(e.getMessage(), e);
         } catch (IOException e) {
             throw new MojoExecutionException("Could not write the App Advisor's binding", e);
+        }
+    }
+
+    private static boolean isApplication(MavenProject p) {
+        return new File(p.getBasedir(), "codenameone_settings.properties").isFile();
+    }
+
+    /// A run that reviews nothing must not look like one that found nothing.
+    private void requireAnApplication() throws MojoFailureException {
+        List<MavenProject> all = mavenSession.getProjects();
+        for (MavenProject p : all) {
+            if (isApplication(p)) {
+                return;
+            }
+        }
+        if (project.equals(all.get(all.size() - 1))) {
+            throw new MojoFailureException("There is nothing to review: no module of this build has a "
+                    + "codenameone_settings.properties. Run it in the project's root, without -pl.");
         }
     }
 

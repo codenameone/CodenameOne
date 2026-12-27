@@ -24,14 +24,16 @@ package com.codename1.appadvisor;
 
 import com.codename1.io.JSONParser;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /// Reads the parsed JSON answers of a `ModelService` without casts that could fail:
-/// `JSONParser` hands back maps, lists, strings, booleans and doubles, and every
+/// the parser hands back maps, lists, strings, booleans, longs and doubles, and every
 /// accessor checks the type before it converts.
 final class Data {
     private Data() {
@@ -41,7 +43,13 @@ final class Data {
     /// a malformed answer becomes an object with an `error` member.
     static Map<String, Object> parse(String json) {
         try {
-            Map<String, Object> m = JSONParser.parseJSON(json);
+            // The defaults make a string of `false` and a double of 3, and the assistant tools answer
+            // with what was read here.
+            JSONParser p = new JSONParser();
+            p.setUseBooleanInstance(true);
+            p.setUseLongsInstance(true);
+            Map<String, Object> m = json == null || json.length() == 0 ? null
+                    : p.parseJSON(new InputStreamReader(new ByteArrayInputStream(json.getBytes("UTF-8")), "UTF-8"));
             if (m != null) {
                 return m;
             }

@@ -28,6 +28,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Properties;
 
 /// What the advisor was asked to look at, from its command line.
 final class Options {
@@ -44,7 +45,8 @@ final class Options {
     static Options parse(String... args) {
         Options o = new Options();
         File dir = new File(".");
-        File classes = null;
+        List<File> classes = new ArrayList<File>();
+        Properties overrides = new Properties();
         File metadata = null;
         File accepted = null;
         File policy = null;
@@ -64,11 +66,21 @@ final class Options {
             if ("--project".equals(a)) {
                 dir = new File(v);
             } else if ("--classes".equals(a)) {
-                classes = new File(v);
+                for (String s : v.split(File.pathSeparator)) {
+                    if (!s.isEmpty()) {
+                        classes.add(new File(s));
+                    }
+                }
+            } else if ("--set".equals(a)) {
+                int eq = v.indexOf('=');
+                if (eq < 1) {
+                    throw new IllegalArgumentException("--set takes a setting and its value");
+                }
+                overrides.setProperty(v.substring(0, eq), v.substring(eq + 1));
             } else if ("--libraries".equals(a)) {
                 for (String s : v.split(File.pathSeparator)) {
-                    if (!s.isEmpty() && new File(s).exists()) {
-                        libraries.add(new File(s));
+                    if (!s.isEmpty()) {
+                        library(new File(s), libraries);
                     }
                 }
             } else if ("--metadata".equals(a)) {
@@ -96,12 +108,26 @@ final class Options {
                 throw new IllegalArgumentException("Unknown argument " + a);
             }
         }
+        if (!o.urls.isEmpty() && !o.network) {
+            throw new IllegalArgumentException("--url is only fetched with --network");
+        }
         o.project = new Project(dir, classes, libraries, metadata);
         o.project.setAccepted(accepted);
         o.project.setPolicy(policy);
+        o.project.setOverrides(overrides);
         o.project.setCapabilities(capabilities);
         o.project.setMergedManifest(manifest == null ? find(o.project) : manifest);
         return o;
+    }
+
+    /// A directory nothing was compiled into may not be there. A library that is missing would be
+    /// left out of the review without a word.
+    private static void library(File f, List<File> to) {
+        if (f.exists()) {
+            to.add(f);
+        } else if (f.getName().matches(".*\\.(jar|aar|cn1lib|zip)")) {
+            throw new IllegalArgumentException("There is no library " + f);
+        }
     }
 
     private static File file(String path) {

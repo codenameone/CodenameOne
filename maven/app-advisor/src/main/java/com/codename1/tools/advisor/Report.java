@@ -217,7 +217,7 @@ public final class Report {
     public String toText() {
         StringBuilder sb = new StringBuilder(4096);
         sb.append("App Advisor: ").append(name).append(" (").append(packageName).append(")\n");
-        sb.append(summary()).append('\n');
+        sb.append(summary()).append('\n').append(uses()).append('\n');
         for (Check c : checks) {
             if (c.isOpen()) {
                 sb.append("\n[").append(c.outcome()).append("] ").append(c.rule().id()).append("  ").append(c.where())
@@ -225,6 +225,11 @@ public final class Report {
             }
         }
         section(sb, "\nNOT CHECKED\n", Outcome.NOT_CHECKED);
+        sb.append("\nPERMISSIONS\n");
+        for (Permission p : permissions) {
+            sb.append("  ").append(p.target().label()).append(": ").append(p.name()).append(" (")
+                    .append(p.level().label()).append("). ").append(why(p)).append('\n');
+        }
         if (accepted() > 0) {
             sb.append("\nACCEPTED\n");
             for (Check c : checks) {
@@ -263,6 +268,20 @@ public final class Report {
                 + count(Outcome.NOT_APPLICABLE) + " do not apply" + (accepted() > 0 ? ", " + accepted() + " accepted" : "");
     }
 
+    /// What it does that a privacy policy has to name.
+    private String uses() {
+        return "Uses: " + (features.isEmpty() ? "nothing a privacy policy has to name" : String.join(", ", features));
+    }
+
+    private static String why(Permission p) {
+        StringBuilder why = new StringBuilder();
+        for (Permission.Reason r : p.reasons()) {
+            why.append(why.length() == 0 ? "" : ", ").append(r.text())
+                    .append(r.where().isEmpty() ? "" : " in " + r.where());
+        }
+        return why.length() == 0 ? "Every build has it" : line(why.toString());
+    }
+
     /// What a build says can take several lines, and a list entry ends at the first.
     private static String line(String s) {
         return s.replaceAll("\\s+", " ").trim();
@@ -271,7 +290,8 @@ public final class Report {
     /// The report as a Markdown checklist to walk through before the upload.
     public String toMarkdown() {
         StringBuilder sb = new StringBuilder(8192);
-        sb.append("# ").append(name).append(": before you submit\n\n").append(summary()).append(".\n\n## Findings\n\n");
+        sb.append("# ").append(name).append(": before you submit\n\n").append(summary()).append(".\n\n")
+                .append(uses()).append("\n\n## Findings\n\n");
         if (Check.open(checks).isEmpty()) {
             sb.append("None.\n");
         }
@@ -282,12 +302,8 @@ public final class Report {
         }
         sb.append("\n## Permissions\n\n| Platform | Permission | Level | Why |\n|---|---|---|---|\n");
         for (Permission p : permissions) {
-            StringBuilder why = new StringBuilder();
-            for (Permission.Reason r : p.reasons()) {
-                why.append(why.length() == 0 ? "" : ", ").append(r.text());
-            }
-            sb.append("| ").append(p.target().label()).append(" | ").append(p.name()).append(" | ").append(p.level())
-                    .append(" | ").append(why.length() == 0 ? "Every build has it" : why.toString().replace("|", "\\|"))
+            sb.append("| ").append(p.target().label()).append(" | ").append(p.name()).append(" | ").append(p.level().label())
+                    .append(" | ").append(why(p).replace("|", "\\|"))
                     .append(" |\n");
         }
         if (count(Outcome.NOT_CHECKED) > 0) {
@@ -296,6 +312,21 @@ public final class Report {
                 if (c.outcome() == Outcome.NOT_CHECKED) {
                     sb.append("- [ ] ").append(c.rule().title()).append(": ").append(line(c.message())).append(' ')
                             .append(c.advice()).append('\n');
+                }
+            }
+        }
+        if (!hints.isEmpty()) {
+            sb.append("\n## Build hints\n\n| Hint | Value | Set in | |\n|---|---|---|---|\n");
+            for (HintRow h : hints) {
+                sb.append("| ").append(h.name()).append(" | ").append(line(h.value()).replace("|", "\\|")).append(" | ")
+                        .append(h.where()).append(" | ").append(line(h.message()).replace("|", "\\|")).append(" |\n");
+            }
+        }
+        if (count(Outcome.PASS) > 0) {
+            sb.append("\n## Passed\n\n");
+            for (Check c : checks) {
+                if (c.outcome() == Outcome.PASS) {
+                    sb.append("- [x] ").append(c.rule().title()).append(": ").append(line(c.message())).append('\n');
                 }
             }
         }

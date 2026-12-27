@@ -213,7 +213,8 @@ final class Views {
             }
         }
         if (shown == 0) {
-            body.add(new Label(target.length() == 0 ? "The project sets no build hint." : "No build hint has a finding.",
+            body.add(new Label(target.length() == 0 ? "The project sets no build hint."
+                    : "open".equals(target) ? "No build hint has a finding." : target + " is not set.",
                     "StudioSubtle"));
         }
         return page("Build hints", "Every hint in effect, with where it is set and what it risks.", filters, body);
@@ -251,6 +252,9 @@ final class Views {
         for (int i = 0; i < OUTCOMES.length; i++) {
             filters.add(filter(app, "rules", WORDS[i], OUTCOMES[i], target));
         }
+        if (Data.i(Data.map(r, "counts"), "ACCEPTED", 0) > 0) {
+            filters.add(filter(app, "rules", "Accepted", "ACCEPTED", target));
+        }
         String title = "Store rules";
         for (Map<String, Object> t : Data.maps(r, "targets")) {
             if (target.equals(Data.s(t, "id"))) {
@@ -281,8 +285,48 @@ final class Views {
         if ("open".equals(target)) {
             return isFinding(outcome) && Data.s(c, "accepted") == null;
         }
-        return target.length() == 0 || target.equals(outcome) || target.equals(Data.s(c, "area"))
+        // A finding that was accepted counts as accepted and as nothing else, as in the report's counts.
+        if ("ACCEPTED".equals(target)) {
+            return Data.s(c, "accepted") != null;
+        }
+        if (target.equals(outcome)) {
+            return Data.s(c, "accepted") == null;
+        }
+        return target.length() == 0 || target.equals(Data.s(c, "area"))
                 || target.equals(Data.s(c, "id")) || Data.strings(c, "targets").contains(target);
+    }
+
+    /// Why a view has nothing to show for `target`, or null when it has. Left unsaid, a misspelled
+    /// one is an empty list, which reads as a review without a finding.
+    static String unknown(Map<String, Object> r, String view, String target) {
+        if (target.length() == 0 || "overview".equals(view) || "manual".equals(view)) {
+            return null;
+        }
+        List<String> known = new ArrayList<String>();
+        if ("hints".equals(view)) {
+            known.add("open");
+            for (Map<String, Object> h : Data.maps(r, "hints")) {
+                known.add(Data.s(h, "name", ""));
+            }
+            return known.contains(target) ? null : target + " is not a build hint this project sets.";
+        }
+        for (Map<String, Object> t : Data.maps(r, "targets")) {
+            known.add(Data.s(t, "id", ""));
+        }
+        if ("rules".equals(view)) {
+            known.add("open");
+            known.add("ACCEPTED");
+            for (String o : OUTCOMES) {
+                known.add(o);
+            }
+            for (Map<String, Object> c : Data.maps(r, "checks")) {
+                known.add(Data.s(c, "area", ""));
+                known.add(Data.s(c, "id", ""));
+            }
+        }
+        return known.contains(target) ? null : "There is no " + target
+                + ("rules".equals(view) ? ": use open, ACCEPTED, an outcome, a platform, an area or a rule id"
+                : ": use a platform such as IOS or ANDROID");
     }
 
     /// One rule: its mark, what it says, what was found and what can be done.
@@ -374,10 +418,21 @@ final class Views {
         return BorderLayout.north(c);
     }
 
+    /// The part of a view that scrolls.
+    static final class Body extends Container {
+        Body() {
+            super(BoxLayout.y(), "StudioBody");
+            setScrollableY(true);
+        }
+
+        /// Goes back to where the same list was before it was made again.
+        void scrollBack(int y) {
+            setScrollY(Math.max(0, Math.min(y, getScrollDimension().getHeight() - getHeight())));
+        }
+    }
+
     private static Container body() {
-        Container c = new Container(BoxLayout.y(), "StudioBody");
-        c.setScrollableY(true);
-        return c;
+        return new Body();
     }
 
     private static Component page(String title, String subtitle, Component filters, Container body) {

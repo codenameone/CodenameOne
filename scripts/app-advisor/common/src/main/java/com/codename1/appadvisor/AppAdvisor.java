@@ -147,6 +147,9 @@ public class AppAdvisor extends Lifecycle {
     /// Puts a view on screen; on the EDT. `target` narrows it: a platform for the permissions, an
     /// outcome for the hints, an outcome, an area or a rule for the rules.
     void show(String v, String t) {
+        // Made again after a change or a review: a person who works through a long list stays in place.
+        Views.Body old = v.equals(view) && (t == null ? "" : t).equals(target) ? body() : null;
+        int place = old == null ? 0 : old.getScrollY();
         view = v;
         target = t == null ? "" : t;
         Component c;
@@ -165,7 +168,22 @@ public class AppAdvisor extends Lifecycle {
         }
         setCenter(c);
         rebuildSidebar();
+        if (place > 0 && body() != null) {
+            body().scrollBack(place);
+        }
         status.setText(report == null ? "" : Views.counts(report) + ". " + service.root());
+    }
+
+    /// The list of the view that is up, or null.
+    private Views.Body body() {
+        if (current instanceof Container) {
+            for (Component c : (Container) current) {
+                if (c instanceof Views.Body) {
+                    return (Views.Body) c;
+                }
+            }
+        }
+        return null;
     }
 
     private void setCenter(Component c) {

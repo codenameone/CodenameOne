@@ -80,9 +80,11 @@ final class ClassIndex {
     }
 
     /// Reads a directory of the application's classes and the archives of its libraries.
-    static ClassIndex read(File classes, List<File> libraries) throws IOException {
+    static ClassIndex read(List<File> classes, List<File> libraries) throws IOException {
         ClassIndex index = new ClassIndex();
-        index.directory(classes);
+        for (File dir : classes) {
+            index.directory(dir);
+        }
         for (File lib : libraries) {
             index.archive(lib);
         }

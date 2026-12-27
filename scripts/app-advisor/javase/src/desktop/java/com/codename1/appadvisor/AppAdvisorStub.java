@@ -23,6 +23,7 @@
 package com.codename1.appadvisor;
 
 import com.codename1.impl.javase.JavaSEPort;
+import com.codename1.tools.advisor.AdvisorCLI;
 import com.codename1.ui.Display;
 
 import java.awt.Toolkit;
@@ -58,11 +59,7 @@ public final class AppAdvisorStub implements Runnable {
         String input = System.getProperty("advisor.input");
         if (input != null && input.length() > 0) {
             given.clear();
-            for (String line : Files.readAllLines(new File(input).toPath(), StandardCharsets.UTF_8)) {
-                if (line.startsWith("arg=")) {
-                    given.add(line.substring(4));
-                }
-            }
+            given.addAll(AdvisorCLI.arguments(Files.readAllLines(new File(input).toPath(), StandardCharsets.UTF_8)));
             // Written for this launch only; nothing needs it later.
             if (!new File(input).delete()) {
                 new File(input).deleteOnExit();

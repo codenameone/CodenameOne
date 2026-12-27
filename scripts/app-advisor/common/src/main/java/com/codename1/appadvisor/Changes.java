@@ -68,7 +68,7 @@ final class Changes {
             final Map<String, Object> change = Data.parse(AppAdvisor.getService().preview(hint, value));
             CN.callSerially(() -> {
                 if (Data.error(change) != null) {
-                    failed(Data.error(change));
+                    failed("The project was not changed", Data.error(change));
                     return;
                 }
                 final Dialog d = dialog("Change the project");
@@ -118,7 +118,7 @@ final class Changes {
             final Map<String, Object> s = Data.parse(AppAdvisor.getService().source(where));
             CN.callSerially(() -> {
                 if (Data.error(s) != null) {
-                    failed(Data.error(s));
+                    failed("The lines cannot be shown", Data.error(s));
                     return;
                 }
                 Dialog d = dialog(where);
@@ -148,15 +148,15 @@ final class Changes {
             final String problem = Data.error(Data.parse(change.make()));
             CN.callSerially(() -> {
                 if (problem != null) {
-                    failed(problem);
+                    failed("The project was not changed", problem);
                 }
                 app.reviewAsync(true);
             });
         });
     }
 
-    private static void failed(String message) {
-        Dialog.show("The project was not changed", message, "OK", null);
+    private static void failed(String title, String message) {
+        Dialog.show(title, message, "OK", null);
     }
 
     private static Dialog dialog(String title) {

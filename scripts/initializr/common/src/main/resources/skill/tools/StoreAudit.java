@@ -46,9 +46,14 @@ import java.util.List;
 /// - `--accepted <file>`, `--policy <file>`, `--capabilities <file>` and `--metadata-dir <dir>` name
 ///   those files when they are not where the review looks for them.
 ///
+/// - `--help` prints the options.
+///
 /// Exit status: 0 nothing fails, 1 a finding fails or the project does not build, 2 usage error or
 /// no project found.
 public class StoreAudit {
+    static final String USAGE = "java StoreAudit.java [project] [--checklist file] [--strict] [--network] [--url address]..."
+            + " [--accepted file] [--policy file] [--capabilities file] [--metadata-dir dir]";
+
     public static void main(String[] args) throws Exception {
         File project = new File(".");
         List<String> options = new ArrayList<>();
@@ -57,14 +62,18 @@ public class StoreAudit {
         boolean strict = false;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
+                case "-h", "--help" -> {
+                    System.out.println(USAGE);
+                    return;
+                }
                 case "--checklist" -> checklist = path(args, ++i);
                 case "--network" -> options.add("advisor.network=true");
                 case "--strict" -> strict = true;
                 case "--url" -> urls.add(need(args, ++i));
-                case "--accepted" -> options.add("advisor.accepted=" + path(args, ++i));
-                case "--policy" -> options.add("advisor.policy=" + path(args, ++i));
-                case "--capabilities" -> options.add("advisor.capabilities=" + path(args, ++i));
-                case "--metadata-dir" -> options.add("advisor.metadata=" + path(args, ++i));
+                case "--accepted" -> options.add("advisor.accepted=" + existing(args, ++i));
+                case "--policy" -> options.add("advisor.policy=" + existing(args, ++i));
+                case "--capabilities" -> options.add("advisor.capabilities=" + existing(args, ++i));
+                case "--metadata-dir" -> options.add("advisor.metadata=" + existing(args, ++i));
                 default -> {
                     if (args[i].startsWith("-")) {
                         usage();
@@ -74,8 +83,9 @@ public class StoreAudit {
             }
         }
         if (!urls.isEmpty()) {
-            options.add("advisor.urls=" + String.join(",", urls));
-            if (!options.contains("advisor.network=true")) {
+            if (options.contains("advisor.network=true")) {
+                options.add("advisor.urls=" + String.join(" ", urls));
+            } else {
                 System.err.println("--url given without --network; the URLs are not fetched.");
             }
         }
@@ -112,7 +122,9 @@ public class StoreAudit {
         String flag = maven ? "-D" : "-P";
         command.add(flag + "advisor.headless=true");
         for (String o : options) {
-            command.add(flag + o);
+            // A .cmd or .bat goes through cmd.exe, where & in an address would start another command. Java
+            // quotes an argument by itself only when it holds a space.
+            command.add(windows && !o.contains(" ") ? '"' + flag + o + '"' : flag + o);
         }
         Process p = new ProcessBuilder(command).directory(project).redirectErrorStream(true).start();
         p.getOutputStream().close();
@@ -135,6 +147,15 @@ public class StoreAudit {
         return new File(need(args, i)).getAbsolutePath();
     }
 
+    static String existing(String[] args, int i) {
+        String path = path(args, i);
+        if (!new File(path).exists()) {
+            System.err.println("There is no " + path);
+            System.exit(2);
+        }
+        return path;
+    }
+
     static String need(String[] args, int i) {
         if (i >= args.length) {
             usage();
@@ -143,8 +164,7 @@ public class StoreAudit {
     }
 
     static void usage() {
-        System.err.println("java StoreAudit.java [project] [--checklist file] [--strict] [--network] [--url address]..."
-                + " [--accepted file] [--policy file] [--capabilities file] [--metadata-dir dir]");
+        System.err.println(USAGE);
         System.exit(2);
     }
 }

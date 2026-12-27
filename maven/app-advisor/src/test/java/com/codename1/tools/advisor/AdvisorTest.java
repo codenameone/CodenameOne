@@ -193,6 +193,72 @@ class AdvisorTest {
         new org.json.JSONObject(read(out));
     }
 
+    @Test
+    void classesOfEveryLanguageAreRead() throws IOException {
+        String[] args = new Fixture(dir).call("com/codename1/capture/Capture#capturePhoto").write();
+        File java = new File(dir, "build/classes/java/main");
+        File kotlin = new File(dir, "build/classes/kotlin/main/com/acme/fixture");
+        Files.createDirectories(java.toPath());
+        Files.createDirectories(kotlin.toPath());
+        Files.move(new File(dir, "common/target/classes/com/acme/fixture/Main.class").toPath(),
+                new File(kotlin, "Main.class").toPath());
+        String dirs = java.getPath() + File.pathSeparator + new File(dir, "build/classes/kotlin/main").getPath()
+                + File.pathSeparator + new File(dir, "build/classes/groovy/main").getPath();
+        Options o = Options.parse(with(args, "--classes", dirs));
+        Report r = Advisor.review(o.project(), false, o.urls(), Options.quiet());
+        assertTrue(r.toText().contains("android.permission.RECORD_AUDIO"), r.toText());
+    }
+
+    @Test
+    void aSettingOfTheCommandLineWinsAndIsNotChangedInTheFile() throws IOException {
+        String[] args = with(new Fixture(dir).hint(R8, "false").write(), "--set", "codename1.arg." + R8 + "=true",
+                "--set", "codename1.displayName=Other");
+        Options o = Options.parse(args);
+        Report r = Advisor.review(o.project(), false, o.urls(), Options.quiet());
+        assertEquals("Other", r.name());
+        assertEquals("true", hint(r, R8).value());
+        assertEquals("command line or build script", hint(r, R8).where());
+        String before = read(settings());
+        assertTrue(AdvisorSession.open(args).apply(R8, null).contains("Change it there"));
+        assertEquals(before, read(settings()));
+    }
+
+    private static HintRow hint(Report r, String name) {
+        for (HintRow h : r.hints()) {
+            if (h.name().equals(name)) {
+                return h;
+            }
+        }
+        throw new AssertionError("no hint " + name);
+    }
+
+    @Test
+    void aLibraryThatIsNotThereIsAMistake() throws IOException {
+        String[] args = new Fixture(dir).write();
+        assertEquals(2, run(with(args, "--libraries", new File(dir, "gone.jar").getPath())));
+        assertEquals(0, run(with(args, "--libraries", new File(dir, "resources").getPath())));
+    }
+
+    @Test
+    void aBindingKeepsEveryArgument() {
+        assertEquals(Arrays.asList("C:\\new\\repo", "a\nb\rc", ""),
+                AdvisorCLI.arguments(Arrays.asList("# binding", "arg=C:\\\\new\\\\repo", "arg=a\\nb\\rc", "arg=")));
+    }
+
+    @Test
+    void aFileOfAcceptedFindingsCanBeShown() throws IOException {
+        String[] args = new Fixture(dir).file("store-audit-accepted.txt", "NOTHING-LIKE-IT -- why\n").write();
+        assertTrue(AdvisorSession.open(args).source("store-audit-accepted.txt:1").contains("NOTHING-LIKE-IT"));
+    }
+
+    @Test
+    void theTextNamesWhatAPrivacyPolicyHasTo() throws IOException {
+        Report r = new Fixture(dir).call("com/codename1/capture/Capture#capturePhoto").review();
+        assertTrue(r.toText().contains("\nUses: camera"), r.toText());
+        assertTrue(r.toMarkdown().contains("Uses: camera"));
+        assertTrue(r.toMarkdown().contains("## Passed"));
+    }
+
     private static String[] with(String[] args, String... more) {
         String[] all = java.util.Arrays.copyOf(args, args.length + more.length);
         System.arraycopy(more, 0, all, args.length, more.length);

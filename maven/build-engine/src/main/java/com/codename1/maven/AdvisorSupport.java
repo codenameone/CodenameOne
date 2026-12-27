@@ -26,16 +26,15 @@ import com.codename1.build.BuildExecutionException;
 import com.codename1.build.BuildFailureException;
 import com.codename1.build.Log;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /// What `cn1:advisor` and the Gradle plugin's `advisor` task share: the arguments of the App
 /// Advisor's command line, the binding of its window and what an exit status means.
@@ -64,46 +63,86 @@ public final class AdvisorSupport {
                 && (artifact.startsWith("codenameone-") || "java-runtime".equals(artifact)));
     }
 
+    /// The value of a yes or no option, as a build got it. One given without a value means yes.
+    public static boolean flag(String name, String value) throws BuildFailureException {
+        if (value == null || "false".equalsIgnoreCase(value.trim())) {
+            return false;
+        }
+        if (value.trim().isEmpty() || "true".equalsIgnoreCase(value.trim())) {
+            return true;
+        }
+        throw new BuildFailureException("advisor." + name + " takes true or false, not " + value);
+    }
+
+    /// Whether a run prints the review: asked for, or because an option only that has was given.
+    public static boolean isHeadless(String headless, Map<String, String> options) throws BuildFailureException {
+        return flag("headless", headless) || value(options, "report") != null || value(options, "out") != null
+                || value(options, "failOn") != null;
+    }
+
     /// The arguments that name the project, for the command line and the window alike.
     ///
     /// @param project the project's directory, or its `common` module
+    /// @param classes the directories classes are compiled to
+    /// @param settings the `codename1.*` properties of the command line and the build script, which
+    ///        a build puts over the settings file
     /// @param options the values of [#NAMES] that were given
     /// @param base what a relative path in an option starts from
-    public static List<String> project(File project, File classes, List<File> libraries, Map<String, String> options,
-                                       File base) {
+    public static List<String> project(File project, Collection<File> classes, Collection<File> libraries,
+                                       Map<String, String> settings, Map<String, String> options, File base)
+            throws BuildFailureException {
         List<String> args = new ArrayList<String>();
         args.add("--project");
         args.add(project.getAbsolutePath());
-        args.add("--classes");
-        args.add(classes.getAbsolutePath());
-        StringBuilder path = new StringBuilder();
-        for (File f : libraries) {
-            path.append(path.length() == 0 ? "" : File.pathSeparator).append(f.getAbsolutePath());
-        }
-        if (path.length() > 0) {
-            args.add("--libraries");
-            args.add(path.toString());
+        path(args, "--classes", classes);
+        path(args, "--libraries", libraries);
+        for (Map.Entry<String, String> e : new TreeMap<String, String>(settings).entrySet()) {
+            if (e.getKey().startsWith("codename1.") && e.getValue() != null) {
+                args.add("--set");
+                args.add(e.getKey() + '=' + e.getValue());
+            }
         }
         for (String[] o : OPTIONS) {
             String v = value(options, o[0]);
             if (v != null) {
+                // Said here: the window starts beside the build, where nobody reads its errors.
+                File f = resolve(base, v);
+                if (!f.exists()) {
+                    throw new BuildFailureException("advisor." + o[0] + ": there is no " + f);
+                }
                 args.add(o[1]);
-                args.add(resolve(base, v).getAbsolutePath());
+                args.add(f.getAbsolutePath());
             }
         }
-        if ("true".equalsIgnoreCase(value(options, "network"))) {
+        boolean network = flag("network", options.get("network"));
+        if (network) {
             args.add("--network");
         }
         String urls = value(options, "urls");
         if (urls != null) {
-            for (String u : urls.split(",")) {
-                if (!u.trim().isEmpty()) {
+            if (!network) {
+                throw new BuildFailureException("advisor.urls are only fetched with advisor.network=true");
+            }
+            // A comma can be part of an address, so it separates only before the next one.
+            for (String u : urls.split(",\\s*(?=[A-Za-z][A-Za-z0-9+.-]*:/)|\\s+")) {
+                if (!u.isEmpty()) {
                     args.add("--url");
-                    args.add(u.trim());
+                    args.add(u);
                 }
             }
         }
         return args;
+    }
+
+    private static void path(List<String> args, String name, Collection<File> files) {
+        StringBuilder path = new StringBuilder();
+        for (File f : files) {
+            path.append(path.length() == 0 ? "" : File.pathSeparator).append(f.getAbsolutePath());
+        }
+        if (path.length() > 0) {
+            args.add(name);
+            args.add(path.toString());
+        }
     }
 
     /// The arguments a run without the window has beside [#project].
@@ -129,50 +168,48 @@ public final class AdvisorSupport {
         return args;
     }
 
-    /// The window's binding: its arguments, one a line.
+    /// The arguments as the window's binding and the command line's standard input have them: one on
+    /// a line, with the line breaks and backslashes in it escaped.
     public static String binding(List<String> args) {
         StringBuilder sb = new StringBuilder("# Codename One App Advisor binding\n");
         for (String a : args) {
-            sb.append("arg=").append(a).append('\n');
+            sb.append("arg=").append(a.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")).append('\n');
         }
         return sb.toString();
     }
 
     /// Runs the review in a JVM of its own and passes its report to `log`.
-    public static void run(List<File> classpath, List<String> args, File dir, Log log)
+    public static void run(List<File> classpath, List<String> args, File dir, final Log log)
             throws BuildExecutionException, BuildFailureException {
         List<String> command = new ArrayList<String>();
         command.add(new File(System.getProperty("java.home"), "bin" + File.separator + "java").getAbsolutePath());
         command.add("-Djava.awt.headless=true");
         command.add("-Dfile.encoding=UTF-8");
-        command.add("-cp");
-        StringBuilder cp = new StringBuilder();
-        for (File f : classpath) {
-            cp.append(cp.length() == 0 ? "" : File.pathSeparator).append(f.getAbsolutePath());
-        }
-        command.add(cp.toString());
+        path(command, "-cp", classpath);
         command.add(ENGINE_MAIN);
-        command.addAll(args);
+        command.add("-");
+        final List<String> lines = new ArrayList<String>();
         int status;
         try {
-            Process p = new ProcessBuilder(command).directory(dir).redirectErrorStream(true).start();
-            p.getOutputStream().close();
-            BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
-            try {
-                String line = r.readLine();
-                while (line != null) {
-                    log.info(line);
-                    line = r.readLine();
-                }
-            } finally {
-                r.close();
-            }
-            status = p.waitFor();
+            status = UiDiffSupport.drain(new ProcessBuilder(command).directory(dir).redirectErrorStream(true),
+                    binding(args), new UiDiffSupport.LineSink() {
+                        @Override
+                        public void line(String line) {
+                            lines.add(line);
+                            log.info(line);
+                        }
+                    });
         } catch (IOException e) {
             throw new BuildExecutionException("Could not start the App Advisor", e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new BuildExecutionException("Interrupted", e);
+        }
+        if (status != 0 && !log.isInfoEnabled()) {
+            // A quiet build fails with "see above", so there has to be something above.
+            for (String line : lines) {
+                log.error(line);
+            }
         }
         if (status == 1) {
             throw new BuildFailureException("The App Advisor has open findings (see above). Fix them, or accept one that "

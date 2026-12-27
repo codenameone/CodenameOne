@@ -95,6 +95,9 @@ public final class RuleCatalog {
         add("NO-PRIVACY-LINK", "Privacy", "The privacy policy can be read in the application",
                 "https://support.google.com/googleplay/android-developer/answer/10144311", Target.IOS,
                 Target.ANDROID);
+        add("POLICY-OMITS", "Privacy", "The privacy policy names what the application uses",
+                "https://support.google.com/googleplay/android-developer/answer/10144311", Target.IOS,
+                Target.ANDROID);
         add("PLACEHOLDER", "Completeness", "No placeholder text",
                 "Apple 2.1", Target.IOS, Target.ANDROID, Target.MAC, Target.WINDOWS, Target.LINUX, Target.WEB);
         add("LOCAL-BACKEND", "Completeness", "The server is not on the developer's machine",
@@ -167,9 +170,6 @@ public final class RuleCatalog {
                 "Apple 2.3", Target.IOS, Target.ANDROID);
         add("LISTING-URLS", "Listing", "The listing has its privacy and support addresses",
                 "Apple 5.1.1", Target.IOS);
-        add("POLICY-OMITS", "Privacy", "The privacy policy names what the application uses",
-                "https://support.google.com/googleplay/android-developer/answer/10144311", Target.IOS,
-                Target.ANDROID);
         add("CAPABILITIES-MISSING", "Capabilities", "What the users' programs can reach is decided",
                 "Apple 2.5.2", Target.IOS);
         add("CAPABILITY-SYNTAX", "Capabilities", "The capabilities file can be read",

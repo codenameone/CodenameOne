@@ -52,6 +52,9 @@ final class Hints {
     private static final String REQUIRED = "codenameone_library_required.properties";
     private static final String ORIGIN = "cn1.buildHints.origin.";
 
+    /// The kind of origin of a value given on the command line or in a Gradle build script.
+    static final String OVERRIDE = "override";
+
     /// Where a value was set.
     static final class Origin {
         private final String kind;
@@ -74,23 +77,31 @@ final class Hints {
     private final Map<String, String> values = new TreeMap<String, String>();
     private final Map<String, Origin> origins = new TreeMap<String, Origin>();
     private final List<String> conflicts = new ArrayList<String>();
+    private final Properties overrides;
     private Properties settings = new Properties();
 
-    private Hints() {
+    private Hints(Properties overrides) {
+        this.overrides = overrides;
     }
 
     /// Merges the hints of a project the way a build does.
     static Hints read(Project project, Log log) throws IOException {
-        Hints h = new Hints();
+        Hints h = new Hints(project.overrides());
         String settingsPath = Sources.relative(project.root(), project.settings());
         h.settings = load(project.settings());
-        Properties merged = new Properties();
-        merged.putAll(h.settings);
         SettingsFile file = SettingsFile.read(project.settings());
         for (String key : h.settings.stringPropertyNames()) {
             h.origin(key, "settings", settingsPath + ':' + file.lineOf(key));
         }
+        h.settings.putAll(h.overrides);
+        Properties merged = new Properties();
+        merged.putAll(h.settings);
         h.annotations(project, merged, log);
+        // Before the libraries and after the annotations, as in a build.
+        merged.putAll(h.overrides);
+        for (String key : h.overrides.stringPropertyNames()) {
+            h.origin(key, OVERRIDE, "command line or build script");
+        }
         // Everything that is appended comes before everything that is required, as in a build: the
         // order decides whether two libraries conflict.
         for (String name : new String[] {APPENDED, REQUIRED}) {
@@ -126,12 +137,14 @@ final class Hints {
         Properties before = new Properties();
         before.putAll(merged);
         List<String> elements = new ArrayList<String>();
-        elements.add(project.classes().getAbsolutePath());
+        for (File dir : project.classes()) {
+            elements.add(dir.getAbsolutePath());
+        }
         for (File lib : project.libraries()) {
             elements.add(lib.getAbsolutePath());
         }
         try {
-            new AnnotationBuildHints(log, settings, null, new ModuleSources(project)).merge(merged, elements);
+            new AnnotationBuildHints(log, settings, overrides, new ModuleSources(project)).merge(merged, elements);
         } catch (BuildFailureException e) {
             // The build stops here. The report goes on without the annotations and says so.
             conflicts.add(e.getMessage());
@@ -139,7 +152,10 @@ final class Hints {
             merged.putAll(before);
             return;
         }
-        Properties manifest = load(new File(project.classes(), ANNOTATIONS));
+        Properties manifest = new Properties();
+        for (File dir : project.classes()) {
+            manifest.putAll(load(new File(dir, ANNOTATIONS)));
+        }
         for (String key : merged.stringPropertyNames()) {
             if (key.startsWith(BuildHints.ARG_PREFIX) && !merged.getProperty(key).equals(before.getProperty(key))) {
                 String at = manifest.getProperty(ORIGIN + key.substring(BuildHints.ARG_PREFIX.length()));
@@ -268,7 +284,7 @@ final class Hints {
 
         @Override
         public List<String> rootsFor(File element) {
-            return element.equals(project.classes()) ? project.sourceRoots() : Collections.<String>emptyList();
+            return project.classes().contains(element) ? project.sourceRoots() : Collections.<String>emptyList();
         }
 
         @Override

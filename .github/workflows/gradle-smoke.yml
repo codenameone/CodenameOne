@@ -41,6 +41,11 @@ on:
       - 'maven/integration-tests/gradle-*.sh'
       - 'maven/integration-tests/ui-diff/**'
       - 'maven/ui-model/**'
+      # gradle-tools-test.sh is the only test that runs the goal, the task and the skill's launcher.
+      - 'maven/app-advisor/**'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/AdvisorSupport.java'
+      - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/AdvisorMojo.java'
+      - 'scripts/initializr/common/src/main/resources/skill/tools/StoreAudit.java'
       # What cn1UiDiff captures with.
       - 'scripts/initializr/common/src/main/resources/skill/tools/DumpForm.java'
       - 'scripts/initializr/common/src/main/resources/skill/tools/UiShots.java'

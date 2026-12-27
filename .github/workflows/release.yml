@@ -617,6 +617,8 @@ jobs:
           steps.deploy_settings.outcome == 'success' &&
           steps.deploy_guibuilder.outcome == 'success' &&
           steps.deploy_codevisualizer.outcome == 'success' &&
+          steps.deploy_dbstudio.outcome == 'success' &&
+          steps.deploy_advisor.outcome == 'success' &&
           steps.deploy_flutter.outcome == 'success' &&
           steps.r2_core.outcome == 'success' &&
           steps.r2_core_confirm.outcome == 'success' &&
@@ -625,6 +627,8 @@ jobs:
           steps.r2_settings.outcome == 'success' &&
           steps.r2_guibuilder.outcome == 'success' &&
           steps.r2_codevisualizer.outcome == 'success' &&
+          steps.r2_dbstudio.outcome == 'success' &&
+          steps.r2_advisor.outcome == 'success' &&
           steps.r2_flutter.outcome == 'success'
         run: bash maven/scripts/r2/mark-release-complete.sh "${GITHUB_REF_NAME}"
 
@@ -679,6 +683,8 @@ jobs:
           bad "${{ steps.deploy_settings.outcome }}" && fail "Settings build"
           bad "${{ steps.deploy_guibuilder.outcome }}" && fail "GUI Builder build"
           bad "${{ steps.deploy_codevisualizer.outcome }}" && fail "Code Visualizer build"
+          bad "${{ steps.deploy_dbstudio.outcome }}" && fail "DB Studio build"
+          bad "${{ steps.deploy_advisor.outcome }}" && fail "App Advisor build"
           bad "${{ steps.deploy_flutter.outcome }}" && fail "Flutter and Python runtimes build"
           bad "${{ steps.r2_core.outcome }}" && fail "core reactor -> R2"
           bad "${{ steps.r2_core_confirm.outcome }}" && fail "core artifacts missing on R2"
@@ -687,6 +693,8 @@ jobs:
           bad "${{ steps.r2_settings.outcome }}" && fail "Settings -> R2"
           bad "${{ steps.r2_guibuilder.outcome }}" && fail "GUI Builder -> R2"
           bad "${{ steps.r2_codevisualizer.outcome }}" && fail "Code Visualizer -> R2"
+          bad "${{ steps.r2_dbstudio.outcome }}" && fail "DB Studio -> R2"
+          bad "${{ steps.r2_advisor.outcome }}" && fail "App Advisor -> R2"
           bad "${{ steps.r2_flutter.outcome }}" && fail "Flutter and Python runtimes -> R2"
           bad "${{ steps.r2_mark_complete.outcome }}" && fail "marking the R2 release complete"
           bad "${{ steps.r2_metadata.outcome }}" && fail "R2 metadata regeneration"

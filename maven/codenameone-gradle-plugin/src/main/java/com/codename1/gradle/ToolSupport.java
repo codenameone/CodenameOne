@@ -212,16 +212,8 @@ final class ToolSupport {
                 DesktopTool.APP_ADVISOR,
                 "Opens the App Advisor: permissions, build hints and store rules; -Padvisor.headless=true prints the"
                         + " review and fails at -Padvisor.failOn=blocker|warning|note|never");
-        project.getTasks().withType(ToolTask.class).named("advisor").configure(t -> {
-            t.dependsOn(main.getClassesTaskName());
-            t.getClassDirs().from(main.getOutput().getClassesDirs());
-            t.getCompileClasspath().from(mergedLibraries(project));
-            t.getHeadless().set(project.getProviders().gradleProperty("advisor.headless").map(Boolean::parseBoolean)
-                    .orElse(Boolean.FALSE));
-            for (String name : com.codename1.maven.AdvisorSupport.NAMES) {
-                t.getAdvisorOptions().put(name, project.getProviders().gradleProperty("advisor." + name).orElse(""));
-            }
-        });
+        project.getTasks().withType(ToolTask.class).named("advisor")
+                .configure(t -> configureAdvisor(project, main, t));
         registerUiDiff(project, main);
         project.getTasks().register("cn1DbCheck", DbCheckTask.class, t -> {
             t.setGroup(AppSupport.GROUP);
@@ -303,26 +295,55 @@ final class ToolSupport {
         });
     }
 
-    /// The jars of the runtime class path a build puts into the application.
-    private static Provider<List<File>> mergedLibraries(Project project) {
-        return project.provider(() -> {
-            List<File> out = new ArrayList<File>();
-            Configuration cp = project.getConfigurations().findByName("runtimeClasspath");
-            if (cp == null) {
-                return out;
+    /// The jars of the runtime class path a build puts into the application. The provider carries the
+    /// tasks that build the jars of this build's own projects.
+    private static Provider<List<File>> mergedLibraries(Project project, SourceSet main) {
+        return project.getConfigurations().getByName(main.getRuntimeClasspathConfigurationName()).getIncoming()
+                .artifactView(v -> v.setLenient(true)).getArtifacts().getResolvedArtifacts()
+                .map(ToolSupport::merged);
+    }
+
+    private static List<File> merged(java.util.Set<org.gradle.api.artifacts.result.ResolvedArtifactResult> artifacts) {
+        List<File> out = new ArrayList<File>();
+        for (org.gradle.api.artifacts.result.ResolvedArtifactResult a : artifacts) {
+            org.gradle.api.artifacts.component.ComponentIdentifier id = a.getId().getComponentIdentifier();
+            if (!(id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier)
+                    || com.codename1.maven.AdvisorSupport.isMerged(
+                            ((org.gradle.api.artifacts.component.ModuleComponentIdentifier) id).getGroup(),
+                            ((org.gradle.api.artifacts.component.ModuleComponentIdentifier) id).getModule())) {
+                out.add(a.getFile());
             }
-            for (org.gradle.api.artifacts.result.ResolvedArtifactResult a
-                    : cp.getIncoming().artifactView(v -> v.setLenient(true)).getArtifacts().getArtifacts()) {
-                org.gradle.api.artifacts.component.ComponentIdentifier id = a.getId().getComponentIdentifier();
-                if (!(id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier)
-                        || com.codename1.maven.AdvisorSupport.isMerged(
-                                ((org.gradle.api.artifacts.component.ModuleComponentIdentifier) id).getGroup(),
-                                ((org.gradle.api.artifacts.component.ModuleComponentIdentifier) id).getModule())) {
-                    out.add(a.getFile());
-                }
+        }
+        return out;
+    }
+
+    /// The App Advisor's options, and which program they need: without the window only the engine is
+    /// resolved, so a CI job downloads no desktop runtime.
+    private static void configureAdvisor(Project project, SourceSet main, ToolTask t) {
+        t.dependsOn(main.getClassesTaskName());
+        t.getClassDirs().from(main.getOutput().getClassesDirs());
+        t.getCompileClasspath().from(mergedLibraries(project, main));
+        java.util.Map<String, String> options = new java.util.HashMap<String, String>();
+        for (String name : com.codename1.maven.AdvisorSupport.NAMES) {
+            String v = project.getProviders().gradleProperty("advisor." + name).getOrNull();
+            if (v != null) {
+                options.put(name, v);
             }
-            return out;
-        });
+        }
+        t.getAdvisorOptions().set(options);
+        boolean headless;
+        try {
+            headless = com.codename1.maven.AdvisorSupport.isHeadless(
+                    project.getProviders().gradleProperty("advisor.headless").getOrNull(), options);
+        } catch (BuildExecutionException ex) {
+            throw new GradleException(ex.getMessage(), ex);
+        }
+        t.getHeadless().set(headless);
+        if (headless) {
+            t.getToolClasspath().setFrom(project.getConfigurations().detachedConfiguration(
+                    project.getDependencies().create(PluginInfo.GROUP + ":"
+                            + com.codename1.maven.AdvisorSupport.ENGINE_ARTIFACT + ":" + PluginInfo.version())));
+        }
     }
 
     /// The JDBC drivers `-Pdbstudio.url` and the databases the application's own
@@ -551,6 +572,10 @@ final class ToolSupport {
             DesktopTool tool = toolFor(getToolName().get());
             ProjectLayout layout = layout();
             List<File> classpath = new ArrayList<File>(getToolClasspath().getFiles());
+            if (tool == DesktopTool.APP_ADVISOR && getHeadless().getOrElse(Boolean.FALSE)) {
+                advise(tool, layout, classpath, null);
+                return;
+            }
             File primary = tool.primaryJar(classpath);
             if (primary == null) {
                 throw new GradleException("Could not resolve " + tool.displayName() + " (com.codenameone:"
@@ -642,11 +667,11 @@ final class ToolSupport {
         private void advise(DesktopTool tool, ProjectLayout layout, List<File> classpath, File primary) {
             java.util.Map<String, String> options = getAdvisorOptions().get();
             File base = layout.rootDir();
-            List<String> args = com.codename1.maven.AdvisorSupport.project(layout.projectDir(),
-                    new File(firstExisting(getClassDirs().getFiles())),
-                    new ArrayList<File>(getCompileClasspath().getFiles()), options, base);
             try {
-                if (getHeadless().getOrElse(Boolean.FALSE)) {
+                List<String> args = com.codename1.maven.AdvisorSupport.project(layout.projectDir(),
+                        getClassDirs().getFiles(), getCompileClasspath().getFiles(), getUserProperties().get(),
+                        options, base);
+                if (primary == null) {
                     args.addAll(com.codename1.maven.AdvisorSupport.report(options, base, layout.buildDir()));
                     com.codename1.maven.AdvisorSupport.run(classpath, args, layout.projectDir(), log());
                     return;
