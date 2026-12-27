@@ -139,6 +139,22 @@ class LegacyOfficeCryptoTest extends UITestBase {
                 .indexOf("Wholesome AES-GCM text") >= 0);
     }
 
+    // A platform without AES-GCM said "The password is incorrect" for a document whose
+    // password was right; the user would have retyped it forever.
+    @Test
+    void aPlatformWithoutTheCipherIsNotAWrongPassword() throws IOException {
+        final byte[] enc = fixture("wholesome.odt");
+        com.codename1.testing.TestCodenameOneImplementation impl =
+                com.codename1.testing.TestCodenameOneImplementation.getInstance();
+        impl.setAesUnsupported(true);
+        try {
+            assertThrows(com.codename1.security.CryptoException.class, () -> OdfCrypto.decrypt(enc, PW));
+        } finally {
+            impl.setAesUnsupported(false);
+        }
+        assertTrue(assertThrows(EncryptedFileException.class, () -> OdfCrypto.decrypt(enc, "nope")).isWrongPassword());
+    }
+
     private static final String LONG_PW = "1012345678901234567890123456789012345678901234567890";
 
     @Test
