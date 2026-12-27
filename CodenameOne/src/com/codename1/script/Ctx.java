@@ -38,6 +38,9 @@ final class Ctx {
     int depth;
     int maxDepth;
     ScriptDebugger debugger;
+    /// Set inside an optional chain once a `?.` met null or undefined: the rest of the
+    /// chain is skipped. [Node.Chain] saves and restores it around each chain.
+    boolean shorted;
 
     Ctx(ScriptEngine engine, boolean py, long maxSteps, int maxDepth) {
         this.engine = engine;
