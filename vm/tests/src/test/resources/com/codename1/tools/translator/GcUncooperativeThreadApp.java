@@ -132,18 +132,18 @@ public class GcUncooperativeThreadApp {
     // nothing and calls nothing, i.e. reaches no safepoint until it returns. Keep the
     // three copies identical.
     //
-    // The buffer is sized at runtime, like the spin, so that every call outlives the
-    // collector's 250ms forced-stop bound (CN1_GC_SAFEPOINT_WAIT_MAX_US) on any runner:
-    // a collection is requested as each call starts, so an UNPARKED call is then
-    // force-stopped every time, and the gate can assert the mechanism (no forced stop
-    // when parked, forced stops when not) instead of inferring it from a stall. The
-    // target is uncontended; the allocator running beside it only makes calls longer.
-    // 400ms past the bound, for the cycle already running as a call starts to end in (see
-    // HASH_LIVE_CHUNKS). A machine that hashes MAX_HASH_BYTES sooner makes shorter calls,
-    // and marks faster too.
-    private static final long TARGET_HASH_CALL_MS = 650;
-    private static final int MIN_HASH_BYTES = 4 * 1024 * 1024;
-    private static final int MAX_HASH_BYTES = 512 * 1024 * 1024;
+    // The buffer has to make every call outlive the collector's 250ms forced-stop bound
+    // (CN1_GC_SAFEPOINT_WAIT_MAX_US) with room for the cycle already running as a call
+    // starts to end in (see HASH_LIVE_CHUNKS): a collection is requested as each call
+    // starts, so an UNPARKED call is then force-stopped every time, and the gate can
+    // assert the mechanism (no forced stop when parked, forced stops when not) instead of
+    // inferring it from a stall.
+    // One size for every machine, NOT one derived from a timed sample. A shared x64
+    // runner's speed moves by a factor of two within a run (648 to 1255ms for calls over
+    // one buffer), and a sample taken in a slow stretch asked for 309MB, whose calls then
+    // took 342ms. This size was the cap of that sizing and what most runners got: 480ms
+    // was the shortest call over it. A slower machine only makes longer calls.
+    private static final int HASH_BYTES = 512 * 1024 * 1024;
     // Enough calls that the gate can take a median of per-call worst stalls: one
     // OS-descheduled chunk must not decide the comparison either way.
     private static final int HASH_CALLS = 12;
@@ -233,37 +233,6 @@ public class GcUncooperativeThreadApp {
         }
     }
 
-    /** Bytes one hash call should cover to last about TARGET_HASH_CALL_MS here. */
-    private static int calibrateHashBytes() {
-        byte[] probe = new byte[MIN_HASH_BYTES];
-        // The FASTEST of several rounds: one slowed by a busy host would undersize every
-        // call, and the forced-stop assertions need every call to be long. Measured: a
-        // single 50ms round once sized calls at 257ms where the run before got 405ms.
-        double bestBytesPerMs = 0;
-        for (int round = 0; round < 5; round++) {
-            long hashed = 0;
-            long ms;
-            long t0 = System.currentTimeMillis();
-            do {
-                fnv1a64Hex(probe);
-                hashed += probe.length;
-                ms = System.currentTimeMillis() - t0;
-            } while (ms < 40);
-            double rate = (double) hashed / ms;
-            if (rate > bestBytesPerMs) {
-                bestBytesPerMs = rate;
-            }
-        }
-        long bytes = (long) (bestBytesPerMs * TARGET_HASH_CALL_MS);
-        if (bytes < MIN_HASH_BYTES) {
-            bytes = MIN_HASH_BYTES;
-        }
-        if (bytes > MAX_HASH_BYTES) {
-            bytes = MAX_HASH_BYTES;
-        }
-        return (int) bytes;
-    }
-
     /**
      * Allocates while {@code worker} runs its HASH_CALLS windows and returns the median,
      * over windows, of the worst chunk this thread waited for during each one. A stall
@@ -341,7 +310,7 @@ public class GcUncooperativeThreadApp {
         // land between two powers of two and print nothing (16 to 19 plus twelve stays under
         // 32). Started from zero, the phase's own stops are what the markers count.
         if (args != null && args.length > 0 && "hash".equals(args[0])) {
-            hashPhase(calibrateHashBytes());
+            hashPhase(HASH_BYTES);
             System.out.println("GC_UNCOOPERATIVE_DONE");
             return;
         }
