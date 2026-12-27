@@ -407,7 +407,7 @@ proportional mark assist.
 ### Tested: does removing the dispatch actually win?
 
 The reading above says the dispatch is what Go does not pay, so it was
-implemented and measured rather than argued about. `CN1_HTTP_POLL_MODE` selects
+implemented and measured rather than argued about. A setting, gone since, chose
 who takes a ready descriptor from the poller:
 
 - **0** the reactor thread dispatches (deregister, allocate a task, queue it,
@@ -516,7 +516,7 @@ Two portability findings that constrain the implementation:
 
 ### Virtual threads: a context per connection without a thread per connection
 
-`CN1_HTTP_POLL_MODE=3` gives every connection a virtual thread. Host threads poll
+Every connection has a virtual thread. Host threads poll
 and resume; a connection's virtual thread runs until it finishes or asks for
 bytes that have not arrived, at which point it parks INSIDE the ordinary blocking
 read and the host thread goes and runs another one. `serve()` is untouched --
@@ -1031,7 +1031,7 @@ Both allocation-removing switches were tried in virtual-thread mode:
 
 The target cache is a real **15% cut in allocation** -- the cycle count falls in
 all three reps -- and it does not show up in throughput at all. `CN1_HTTP_ZERO_COPY`
-is inert here: `ZERO_COPY_READ` ands it with `POLL_MODE != 3`, so setting it under
+is inert here: `ZERO_COPY_READ` is off for virtual threads, so setting it under
 virtual threads changes nothing. That was not noticed until after a reading of
 "95.8% of Go" had been taken from it, which is worth recording as the method
 failure it is: the run had FOUR arms that were really two configurations, and the

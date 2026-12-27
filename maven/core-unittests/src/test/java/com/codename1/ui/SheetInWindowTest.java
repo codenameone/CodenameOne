@@ -37,6 +37,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// A `Sheet` shown on a `Window`, and the two latent bugs the migration fixed.
 class SheetInWindowTest extends UITestBase {
 
+    /// Far longer than any animation here takes, and inside FormTest's own timeout.
+    private static final long ANIMATION_LIMIT_MS = 3000;
+
     private static boolean isUnder(Component ancestor, Component c) {
         Component probe = c;
         while (probe != null) {
@@ -56,12 +59,28 @@ class SheetInWindowTest extends UITestBase {
     /// like it had failed to tear down when nothing had driven the animation at all.
     private static void settle(TopLevelContainer top) {
         AnimationManager am = top.getAnimationManager();
-        for (int i = 0; i < 200 && am.isAnimating(); i++) {
-            am.updateAnimations();
-            DisplayTest.flushEdt();
+        long deadline = System.currentTimeMillis() + ANIMATION_LIMIT_MS;
+        while (am.isAnimating() && System.currentTimeMillis() < deadline) {
+            tick(am);
         }
         am.updateAnimations();
         DisplayTest.flushEdt();
+    }
+
+    /// One animation pass, and then time for the clock to move.
+    ///
+    /// A layout animation ends when its duration has passed on the wall clock, not after
+    /// a number of passes. 200 passes without a wait take as little as a tenth of a
+    /// millisecond, so a loop bounded by a count gave up before a one millisecond
+    /// animation could end, and the sheet waiting behind it was never attached.
+    private static void tick(AnimationManager am) {
+        am.updateAnimations();
+        DisplayTest.flushEdt();
+        try {
+            Thread.sleep(1);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @FormTest
@@ -452,9 +471,9 @@ class SheetInWindowTest extends UITestBase {
         Desktop.getInstance().windowFocusChanged(b.getWindowId(), true);
         // Ticked by hand: core-unittests has no rasterizer, so nothing ever drives an
         // animation to completion on its own and the queued show would never run.
-        for (int iter = 0; iter < 200 && sheet.getParent() == null; iter++) {
-            a.getAnimationManager().updateAnimations();
-            DisplayTest.flushEdt();
+        long deadline = System.currentTimeMillis() + ANIMATION_LIMIT_MS;
+        while (sheet.getParent() == null && System.currentTimeMillis() < deadline) {
+            tick(a.getAnimationManager());
         }
 
         assertNotNull(sheet.getParent(), "the sheet is attached");

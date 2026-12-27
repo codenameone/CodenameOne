@@ -1,0 +1,22 @@
+{
+ "pr": 6544,
+ "rebaseline": {
+  "linux-x64@intel-xeon-6973p-c": {
+   "translator": {
+    "all": {
+     "from": {
+      "memory": 0.468,
+      "time": 0.658,
+      "tolerance": {
+       "time": 0.2
+      }
+     },
+     "memory": 0.625,
+     "reason": "Noise recalibration, not a cost of this change: the self-translation peaks near 270 MB or near 465 MB depending on the round, on master too, and the old row was one run that landed low. In 60 alternating rounds on one machine master's runtime landed high 33 times and this branch's 21. Measured here from two CI runs without this change.",
+     "runs": 2,
+     "time": 0.658
+    }
+   }
+  }
+ }
+}
