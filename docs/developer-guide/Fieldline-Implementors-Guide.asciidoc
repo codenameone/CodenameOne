@@ -184,7 +184,8 @@ The project has three modules:
 | The data classes (`api/*Dto`) and the `@RestClient` interfaces, such as
   `AdminApi` and `GeoApi`, that both sides build from, and the scheduling
   engine, package `scheduler`, which depends on nothing outside `java.lang` and
-  `java.util`.
+  `java.util`. Package `domain` has the entities that phones keep a copy of, the
+  `Catalog`, and the rules that both sides apply.
 
 | `common`
 | The app, for every platform. Its pom depends on `shared`.
@@ -203,8 +204,7 @@ The server is in packages by subject:
 | Accounts, preferences, closing an account and the demo accounts.
 
 | `field`
-| Jobs, the crew, the catalog of skills and equipment, the planner, timekeeping
-  and the demo company.
+| Jobs, the crew, the planner, timekeeping and the demo company.
 
 | `ai`
 | The assistant: photo diagnosis, report drafting, the chat and the equipment
@@ -220,7 +220,7 @@ The server is in packages by subject:
 | The admin's endpoint.
 
 | `domain`, `repository`
-| The tables and their repositories.
+| The tables that only the server has, and the repositories of all.
 |===
 
 Roles are `TECHNICIAN`, `DISPATCHER` and `ADMIN`, in `Roles`. A technician works the
@@ -370,7 +370,8 @@ image::img/fieldline-intake-board.png["The intake board on a phone",scaledwidth=
 
 === Time and pay
 
-`Timekeeping` holds the labor rates, the clock and the timesheets. A technician
+`Timekeeping` holds the labor rates and the timesheets, and `TimeClock`, in the
+`shared` module, the clock. A technician
 clocks a shift in and out, and the job flow records the rest without being asked:
 setting off opens a travel span, arriving closes it and opens a job span, and
 finishing closes that. A technician who sets off without clocking in is clocked in then.
@@ -394,8 +395,7 @@ become zero.
 
 === The live channel
 
-The app keeps a WebSocket open, and `LiveHub` sends four kinds of frame down it,
-each a small JSON object:
+The app keeps a WebSocket open, and `LiveHub` sends small JSON objects down it:
 
 * `job`, with the job's id and status, when a job changed. It goes to the job's
   technician and the dispatchers, who then read the job from the API. The frame
@@ -403,8 +403,12 @@ each a small JSON object:
   its next read.
 * `schedule`, when a new plan was published. It goes to everyone connected.
 * `tech`, with a position, when a technician moved. It goes to the dispatchers.
+
+[only=jvm]
+--
 * `sync`, when rows that phones keep a copy of changed. It goes to the technicians
   whose rows they are, whose apps then sync, and to the dispatchers.
+--
 
 A browser's WebSocket can't carry a bearer token, and a token in the address ends up
 in access logs. The app therefore asks for a ticket over the authenticated API and presents
@@ -413,7 +417,7 @@ connection and goes stale in half a minute.
 
 The connections are those of one process. Running more than one server instance
 needs a channel between them, such as a database's `LISTEN` and `NOTIFY` or a
-message broker, feeding the same four methods.
+message broker, feeding the same methods.
 
 [only=jvm]
 --
@@ -445,7 +449,8 @@ dispatcher before its pictures do. The server diagnoses a photo when it has
 arrived.
 
 The *Sync* screen, `SyncForm`, lists edits that the server refused, and fields
-that both sides changed. The line on the day opens it.
+that both sides changed. The *Sync* item of the menu opens it, and so does the line
+that the day shows while something waits or needs a look.
 --
 
 === Settings and services
@@ -566,15 +571,19 @@ include::../demos/common/src/main/snippets/developer-guide/fieldline.sh[tag=fiel
 `run-e2e.sh` starts the server on the `test` profile and runs the app's tests in
 the simulator against it. They sign in as a technician and a dispatcher, register
 and change settings while a second user acts through the API, and hold a few
-captured screens against `screenshots/`. `OfflineDayTest` stops the server, starts
-the app again, works through a whole day, and compares both databases after the
-server is back. `run-web-e2e.sh` builds the browser
+captured screens against `screenshots/`. `run-web-e2e.sh` builds the browser
 version, serves it from the server and drives it in a headless browser through
 sign-in to the technician's day, with the live channel open. It needs Node with
 Playwright. `check-template.sh` generates a project from the Initializr template
 under another name and package and builds it. The server's own tests run with
 `@BackendTest` on the `test` profile, which takes fewer search steps so a run stays
 quick. CI runs them in `.github/workflows/samples.yml`.
+
+[only=jvm]
+--
+`OfflineDayTest`, part of `run-e2e.sh`, stops the server, starts the app again, works
+through a whole day, and compares both databases after the server is back.
+--
 
 === Making it yours
 
@@ -586,7 +595,7 @@ quick. CI runs them in `.github/workflows/samples.yml`.
 * *Your brand.* Change `--brand` and its variants in `theme.css`, and the text in
   the bundles.
 * *Your trade.* Skills, certifications, territories and kinds of job are lists in
-  `Catalog`, in the server's `field` package. Each row of `Catalog.ASSETS` is a kind
+  `Catalog`, in the `domain` package of `shared`. Each row of `Catalog.ASSETS` is a kind
   of equipment, the skill its work needs and the lines its checklist inspects. An
   elevator or solar contractor replaces those rows, the calls in `DemoField` and the
   equipment manuals the assistant cites.

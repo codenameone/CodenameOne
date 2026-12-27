@@ -31,6 +31,7 @@ import com.codename1.orm.session.Identifier;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -64,11 +65,16 @@ public final class SyncStore {
     private static final int MAX_REQUEST = 512 * 1024;
     /// A server reads requests of up to 8 MB. One transaction cannot be cut.
     private static final int MAX_TRANSACTION = 6 * 1024 * 1024;
+    /// Android hands out a row of a query only if it fits into two megabytes, and
+    /// a row here holds what a row of the application had before and after. So
+    /// longer texts are read in pieces of this many characters.
+    private static final int PIECE = 100 * 1024;
     private static final String TOO_LARGE = "This change is too large to be sent.";
-    /// How many rows that were here before their entity was synced go into one
-    /// transaction.
-    private static final int FOUND_ROWS = 50;
-    private static final int FOUND_BYTES = 256 * 1024;
+
+    /// Whether a row is in its table, and what its shadow wants.
+    private static final int STORED = 0;
+    private static final int WANTED = 1;
+    private static final int NOT_HELD = 2;
 
     private final SqlAccess sql;
     private final Map<String, EntityModel<?>> models;
@@ -98,7 +104,8 @@ public final class SyncStore {
                 + " row_key TEXT NOT NULL, was TEXT, now TEXT)",
             // Outcomes received, until the server knows they were.
             "cn1_sync_seen (uid TEXT PRIMARY KEY NOT NULL)",
-            // want asks the server for the row again.
+            // want 1 asks the server for the row again; 2 is one this build has
+            // no way to store, which the next build asks for.
             "cn1_sync_shadow (entity TEXT NOT NULL, row_key TEXT NOT NULL, content TEXT, want INTEGER NOT NULL,"
                 + " PRIMARY KEY (entity, row_key))",
             "cn1_sync_conflict (id INTEGER PRIMARY KEY AUTOINCREMENT, entity TEXT NOT NULL, row_key TEXT NOT NULL,"
@@ -142,10 +149,9 @@ public final class SyncStore {
                 sql.execute("UPDATE cn1_sync_cursor SET seq = 0, started = 0, gen = gen + 1, sweep = 1", NONE);
                 state("fields", signature);
             }
-            Set<String> visited = new HashSet<String>();
-            for (EntityModel<?> model : models.values()) {
-                queueStored(model, visited);
-            }
+            // What an earlier build could not hold, this one may.
+            sql.execute("UPDATE cn1_sync_shadow SET want = 1 WHERE want = 2", NONE);
+            queueFound();
             sql.commit();
             done = true;
         } finally {
@@ -155,23 +161,69 @@ public final class SyncStore {
         }
     }
 
-    /// Queues the rows an entity had before it was synced: the server cannot know
-    /// them. Those written since are in the queue already. What a row refers to
-    /// goes before it, since the server takes no reference to a row it lacks.
-    private void queueStored(EntityModel<?> model, Set<String> visited) throws IOException {
-        if (model == null || model.syncName() == null || !visited.add(model.syncName())
-                || state("synced " + model.syncName()) != null) {
-            return;
-        }
-        for (Relationship relation : model.relationships()) {
-            if (relation.column >= 0) {
-                queueStored(models.get(relation.target.getName()), visited);
+    /// Queues the rows the entities had before they were synced: the server cannot
+    /// know them. Each goes alone, so that one the server refuses takes no other
+    /// along, and what a row refers to goes before it.
+    ///
+    /// They go in front of the edits made since. One that was edited or deleted
+    /// since goes as it was before that, which is what those edits start from.
+    private void queueFound() throws IOException {
+        Map<String, Found> found = new LinkedHashMap<String, Found>();
+        for (EntityModel<?> model : models.values()) {
+            if (model.syncName() == null || state("synced " + model.syncName()) != null) {
+                continue;
+            }
+            state("synced " + model.syncName(), "1");
+            if (!sql.describe(model.table()).isEmpty()) {
+                find(model, found);
             }
         }
-        state("synced " + model.syncName(), "1");
-        if (sql.describe(model.table()).isEmpty()) {
+        if (found.isEmpty()) {
             return;
         }
+        final List<Edit> edits = new ArrayList<Edit>();
+        final Map<String, Found> rows = found;
+        new InOrder(models) {
+            @Override
+            boolean isNew(String name) {
+                return rows.containsKey(name);
+            }
+
+            @Override
+            Edit take(String name) throws IOException {
+                Found row = rows.get(name);
+                return new Edit(row.model, row.key, null, row.edited
+                        ? shadowOf(row.model, row.key) : read(row.model, row.key));
+            }
+
+            @Override
+            void next(Edit edit) {
+                // Its content is read again when it is written, or all rows
+                // would be in memory at once. What was cut from it is not much.
+                edits.add(edit.was == null ? new Edit(edit.model, edit.key, null, cut(edit)) : edit);
+            }
+        }.run(rows.keySet());
+        long id = count("COALESCE(MIN(id), 1) FROM cn1_sync_tx") - edits.size();
+        for (Edit edit : edits) {
+            Found row = rows.get(edit.model.syncName() + "|" + edit.key);
+            if (edit.was == null) {
+                Map<String, String> whole = row.edited ? shadowOf(edit.model, edit.key) : read(edit.model, edit.key);
+                whole.putAll(edit.now);
+                edit.now = whole;
+            }
+            sql.execute("INSERT INTO cn1_sync_tx (id, uid, created, refused) VALUES (?, ?, ?, 0)",
+                    new Object[] {Long.valueOf(id), sql.nextIdentifier(1, null, Attribute.TEXT),
+                        Long.valueOf(System.currentTimeMillis())});
+            add(id, edit);
+            files(edit);
+            id++;
+        }
+        for (Found row : rows.values()) {
+            shadow(row.model, row.key, null, STORED);
+        }
+    }
+
+    private void find(EntityModel<?> model, Map<String, Found> found) throws IOException {
         int[] ids = model.idIndexes();
         int[] kinds = new int[ids.length];
         StringBuilder columns = new StringBuilder();
@@ -181,67 +233,243 @@ public final class SyncStore {
         }
         Set<String> keys = new LinkedHashSet<String>();
         for (Object[] id : sql.query("SELECT " + columns + " FROM " + sql.quote(model.table()), NONE, kinds)) {
-            String key = SyncCodec.key(model, id.length == 1 ? id[0] : Identifier.of(id));
-            if (count("COUNT(*) FROM cn1_sync_op WHERE entity = ? AND row_key = ?", model.syncName(), key) == 0
-                    && count("COUNT(*) FROM cn1_sync_member WHERE entity = ? AND row_key = ?", model.syncName(),
-                        key) == 0) {
-                keys.add(key);
-            }
+            keys.add(SyncCodec.key(model, id.length == 1 ? id[0] : Identifier.of(id)));
         }
-        List<Edit> edits = new ArrayList<Edit>();
-        long size = 0;
-        while (!keys.isEmpty()) {
-            int before = keys.size();
-            for (String key : new ArrayList<String>(keys)) {
-                Map<String, String> row = read(model, key);
-                if (refersTo(model, key, row, keys)) {
-                    continue;
-                }
-                Edit edit = new Edit(model, key, null, row);
-                if (!edits.isEmpty() && (edits.size() == FOUND_ROWS || size + edit.bytes() > FOUND_BYTES)) {
-                    record(edits);
-                    edits.clear();
-                    size = 0;
-                }
-                edits.add(edit);
-                size += edit.bytes();
-                keys.remove(key);
-            }
-            if (keys.size() == before) {
-                // They refer to each other in a circle, so no order is right.
-                for (String key : keys) {
-                    edits.add(new Edit(model, key, null, read(model, key)));
-                }
-                keys.clear();
-            }
+        Set<String> edited = new HashSet<String>();
+        for (Object[] row : sql.query("SELECT DISTINCT row_key FROM cn1_sync_op WHERE entity = ?",
+                new Object[] {model.syncName()}, TEXT)) {
+            edited.add((String) row[0]);
         }
-        if (!edits.isEmpty()) {
-            record(edits);
+        // Also those that were deleted: the deletion is on its way.
+        keys.addAll(edited);
+        for (String key : keys) {
+            if (count("COUNT(*) FROM cn1_sync_member WHERE entity = ? AND row_key = ?", model.syncName(), key) == 0
+                    && (!edited.contains(key) || shadowOf(model, key) != null)) {
+                found.put(model.syncName() + "|" + key, new Found(model, key, edited.contains(key)));
+            }
         }
     }
 
-    /// Whether a row refers to another one of its own entity among `keys`.
-    private static boolean refersTo(EntityModel<?> model, String key, Map<String, String> row, Set<String> keys)
-            throws IOException {
-        for (Relationship relation : model.relationships()) {
-            if (relation.column < 0 || relation.target != model.type()) {
-                continue;
-            }
-            Object[] id = new Object[model.idIndexes().length];
-            boolean whole = true;
-            for (int part = 0; part < id.length; part++) {
-                Attribute column = model.attributes()[relation.column + part];
-                id[part] = SyncCodec.decode(column, row.get(column.field));
-                whole &= id[part] != null;
-            }
-            if (whole) {
-                String other = SyncCodec.key(model, id.length == 1 ? id[0] : Identifier.of(id));
-                if (!other.equals(key) && keys.contains(other)) {
-                    return true;
+    /// A row that was here before its entity was synced.
+    private static final class Found {
+        final EntityModel<?> model;
+        final String key;
+        final boolean edited;
+
+        Found(EntityModel<?> model, String key, boolean edited) {
+            this.model = model;
+            this.key = key;
+            this.edited = edited;
+        }
+    }
+
+    /// Puts edits in an order where a new row comes before what refers to it: the
+    /// server takes no reference to a row it lacks. Of rows that refer to each
+    /// other in a circle, one is made without its reference and then given it.
+    private abstract static class InOrder {
+        private final Map<String, EntityModel<?>> all;
+        private final Set<String> done = new HashSet<String>();
+        private final Set<String> open = new HashSet<String>();
+        private final Map<String, List<Edit>> after = new HashMap<String, List<Edit>>();
+
+        InOrder(Map<String, EntityModel<?>> all) {
+            this.all = all;
+        }
+
+        /// Whether the row of this name is among those that are made.
+        abstract boolean isNew(String name);
+
+        abstract Edit take(String name) throws IOException;
+
+        abstract void next(Edit edit) throws IOException;
+
+        /// Without recursion: a list can be a chain of thousands of rows.
+        void run(Collection<String> names) throws IOException {
+            List<Visit> path = new ArrayList<Visit>();
+            for (String first : new ArrayList<String>(names)) {
+                if (done.add(first)) {
+                    path.add(enter(first));
+                }
+                while (!path.isEmpty()) {
+                    Visit visit = path.get(path.size() - 1);
+                    if (visit.next < visit.refers.size()) {
+                        Reference reference = visit.refers.get(visit.next++);
+                        if (done.add(reference.name)) {
+                            path.add(enter(reference.name));
+                        } else if (open.contains(reference.name)) {
+                            postpone(visit.edit, reference);
+                        }
+                        continue;
+                    }
+                    path.remove(path.size() - 1);
+                    open.remove(visit.name);
+                    next(visit.edit);
+                    List<Edit> waiting = after.remove(visit.name);
+                    if (waiting != null) {
+                        for (Edit edit : waiting) {
+                            next(edit);
+                        }
+                    }
                 }
             }
         }
-        return false;
+
+        private Visit enter(String name) throws IOException {
+            open.add(name);
+            Edit edit = take(name);
+            List<Reference> refers = new ArrayList<Reference>();
+            if (edit.model != null && edit.now != null) {
+                for (Relationship relation : edit.model.relationships()) {
+                    String other = relation.column < 0 ? null : target(edit, relation);
+                    if (other != null && isNew(other)) {
+                        refers.add(new Reference(relation, other));
+                    }
+                }
+            }
+            return new Visit(name, edit, refers);
+        }
+
+        /// The name of the row an edit makes its row refer to, or null.
+        private String target(Edit edit, Relationship relation) throws IOException {
+            EntityModel<?> target = all.get(relation.target.getName());
+            if (target == null || target.syncName() == null) {
+                return null;
+            }
+            Object[] id = new Object[target.idIndexes().length];
+            for (int part = 0; part < id.length; part++) {
+                Attribute column = edit.model.attributes()[relation.column + part];
+                id[part] = SyncCodec.decode(column, edit.now.get(column.field));
+                if (id[part] == null) {
+                    return null;
+                }
+            }
+            return target.syncName() + "|" + SyncCodec.key(target, id.length == 1 ? id[0] : Identifier.of(id));
+        }
+
+        private void postpone(Edit edit, Reference reference) {
+            int width = all.get(reference.relation.target.getName()).idIndexes().length;
+            Map<String, String> without = new LinkedHashMap<String, String>();
+            Map<String, String> with = new LinkedHashMap<String, String>();
+            for (int part = 0; part < width; part++) {
+                Attribute column = edit.model.attributes()[reference.relation.column + part];
+                if (!column.nullable || column.id || edit.was != null) {
+                    // No order is right then, and the server says so.
+                    return;
+                }
+                without.put(column.field, null);
+                with.put(column.field, edit.now.get(column.field));
+            }
+            edit.now = new LinkedHashMap<String, String>(edit.now);
+            edit.now.putAll(without);
+            List<Edit> waiting = after.get(reference.name);
+            if (waiting == null) {
+                waiting = new ArrayList<Edit>();
+                after.put(reference.name, waiting);
+            }
+            waiting.add(new Edit(edit.model, edit.key, without, with));
+        }
+
+        /// Which of an edit's references were postponed.
+        Map<String, String> cut(Edit edit) {
+            Map<String, String> result = new LinkedHashMap<String, String>();
+            for (List<Edit> waiting : after.values()) {
+                for (Edit later : waiting) {
+                    if (later.model == edit.model && later.key.equals(edit.key)) { //NOPMD CompareObjectsWithEquals - one model each
+                        result.putAll(later.was);
+                    }
+                }
+            }
+            return result;
+        }
+    }
+
+    private static final class Visit {
+        final String name;
+        final Edit edit;
+        final List<Reference> refers;
+        int next;
+
+        Visit(String name, Edit edit, List<Reference> refers) {
+            this.name = name;
+            this.edit = edit;
+            this.refers = refers;
+        }
+    }
+
+    private static final class Reference {
+        final Relationship relation;
+        final String name;
+
+        Reference(Relationship relation, String name) {
+            this.relation = relation;
+            this.name = name;
+        }
+    }
+
+    /// `edits`, by the names of their rows, in an order the server can take.
+    private List<Edit> inOrder(Map<String, Edit> edits) throws IOException {
+        Given order = new Given(models, edits);
+        order.run(edits.keySet());
+        return order.result;
+    }
+
+    private static final class Given extends InOrder {
+        final List<Edit> result = new ArrayList<Edit>();
+        private final Map<String, Edit> edits;
+
+        Given(Map<String, EntityModel<?>> all, Map<String, Edit> edits) {
+            super(all);
+            this.edits = edits;
+        }
+
+        @Override
+        boolean isNew(String name) {
+            Edit edit = edits.get(name);
+            return edit != null && edit.was == null && edit.now != null;
+        }
+
+        @Override
+        Edit take(String name) {
+            return edits.get(name);
+        }
+
+        @Override
+        void next(Edit edit) {
+            result.add(edit);
+        }
+    }
+
+    /// The server's version of a row as far as it is known here, when that is not
+    /// what the table shows; otherwise null.
+    private Map<String, String> shadowOf(EntityModel<?> model, String key) throws IOException {
+        List<Object[]> rows = sql.query("SELECT " + piece("content") + ", rowid FROM cn1_sync_shadow"
+                + " WHERE entity = ? AND row_key = ?", new Object[] {model.syncName(), key},
+                new int[] {Attribute.TEXT, Attribute.BIGINT});
+        return rows.isEmpty() ? null
+                : unpack(whole(rows.get(0)[0], "cn1_sync_shadow", "content", number(rows.get(0)[1])));
+    }
+
+    /// The first piece of a column, for [#whole].
+    private static String piece(String column) {
+        return "SUBSTR(" + column + ", 1, " + PIECE + ")";
+    }
+
+    /// The text that begins with this piece.
+    private String whole(Object first, String table, String column, long rowid) throws IOException {
+        String text = (String) first;
+        // A character may be two of Java's.
+        if (text == null || text.length() < PIECE) {
+            return text;
+        }
+        StringBuilder all = new StringBuilder(text);
+        for (long at = PIECE + 1L;; at += PIECE) {
+            String next = (String) sql.query("SELECT SUBSTR(" + column + ", " + at + ", " + PIECE + ") FROM " + table
+                    + " WHERE rowid = ?", new Object[] {Long.valueOf(rowid)}, TEXT).get(0)[0];
+            all.append(next);
+            if (next.length() < PIECE) {
+                return all.toString();
+            }
+        }
     }
 
     private void rollback() throws IOException {
@@ -286,7 +514,7 @@ public final class SyncStore {
             }
         }
         List<Edit> kept = new ArrayList<Edit>();
-        for (Edit edit : edits.values()) {
+        for (Edit edit : inOrder(edits)) {
             if (!edit.isEmpty()) {
                 kept.add(edit);
             }
@@ -305,9 +533,9 @@ public final class SyncStore {
         for (Edit edit : edits) {
             if (count("COUNT(*) FROM cn1_sync_op WHERE entity = ? AND row_key = ?", edit.model.syncName(),
                     edit.key) == 0) {
-                shadow(edit.model, edit.key, edit.was, false);
+                shadow(edit.model, edit.key, edit.was, STORED);
             }
-            edit.trim();
+            edit.trim(models);
             add(tx, edit);
             files(edit);
         }
@@ -333,9 +561,9 @@ public final class SyncStore {
                 new Object[] {Long.valueOf(tx), edit.name, edit.key, pack(edit.was), pack(edit.now)});
     }
 
-    private void shadow(EntityModel<?> model, String key, Map<String, String> row, boolean want) throws IOException {
+    private void shadow(EntityModel<?> model, String key, Map<String, String> row, int want) throws IOException {
         sql.execute("INSERT OR REPLACE INTO cn1_sync_shadow (entity, row_key, content, want) VALUES (?, ?, ?, ?)",
-                new Object[] {model.syncName(), key, pack(row), Long.valueOf(want ? 1 : 0)});
+                new Object[] {model.syncName(), key, pack(row), Long.valueOf(want)});
     }
 
     // ------------------------------------------------------------- request
@@ -391,8 +619,9 @@ public final class SyncStore {
         }
         request.put("push", push);
         List<Object> want = new ArrayList<Object>();
-        for (Object[] row : sql.query("SELECT entity, row_key FROM cn1_sync_shadow WHERE want = 1 LIMIT 200", NONE,
-                TEXT2)) {
+        for (Object[] row : sql.query("SELECT entity, row_key FROM cn1_sync_shadow WHERE want = 1 ORDER BY RANDOM()"
+                // Not the same ones each time: some may never fit.
+                + " LIMIT 200", NONE, TEXT2)) {
             Map<String, Object> item = new LinkedHashMap<String, Object>();
             item.put("e", row[0]);
             item.put("k", row[1]);
@@ -458,12 +687,14 @@ public final class SyncStore {
 
     private List<Edit> edits(String where, Object... parameters) throws IOException {
         List<Edit> result = new ArrayList<Edit>();
-        for (Object[] row : sql.query("SELECT id, entity, row_key, was, now, tx FROM cn1_sync_op WHERE " + where
+        for (Object[] row : sql.query("SELECT id, entity, row_key, " + piece("was") + ", " + piece("now")
+                + ", tx FROM cn1_sync_op WHERE " + where
                 + " ORDER BY tx, id", parameters, new int[] {Attribute.BIGINT, Attribute.TEXT, Attribute.TEXT,
                     Attribute.TEXT, Attribute.TEXT, Attribute.BIGINT})) {
-            Edit edit = new Edit(SyncCodec.named(models, (String) row[1]), (String) row[2], unpack((String) row[3]),
-                    unpack((String) row[4]));
-            edit.id = number(row[0]);
+            long id = number(row[0]);
+            Edit edit = new Edit(SyncCodec.named(models, (String) row[1]), (String) row[2],
+                    unpack(whole(row[3], "cn1_sync_op", "was", id)), unpack(whole(row[4], "cn1_sync_op", "now", id)));
+            edit.id = id;
             edit.tx = number(row[5]);
             edit.name = (String) row[1];
             result.add(edit);
@@ -479,6 +710,7 @@ public final class SyncStore {
         private int next;
         private final boolean more;
         private boolean retry;
+        private boolean settled;
 
         /// Reads a reply. The steps of a scope come after all rows, so that a
         /// row that moved to another scope is not removed in between.
@@ -488,7 +720,9 @@ public final class SyncStore {
             }
             for (Object result : list(reply.get("results"))) {
                 steps.add(new Object[] {"result", map(result)});
-                retry |= "retry".equals(map(result).get("status"));
+                Object status = map(result).get("status");
+                // What this build does not know is not an outcome either.
+                retry |= !"ok".equals(status) && !"refused".equals(status) && !"waits".equals(status);
             }
             if (reply.get("seen") != null) {
                 steps.add(new Object[] {"seen", reply});
@@ -525,6 +759,12 @@ public final class SyncStore {
         public boolean isDone() {
             return next >= steps.size();
         }
+
+        /// Whether an edit got its outcome. Sending the others again at once is
+        /// only of use if so.
+        public boolean isSettled() {
+            return settled;
+        }
     }
 
     /// Applies the next steps of a reply in one transaction, about `rows` rows
@@ -541,7 +781,9 @@ public final class SyncStore {
                 String kind = (String) step[0];
                 Map<?, ?> content = (Map<?, ?>) step[1];
                 if ("result".equals(kind)) {
-                    left -= result(content);
+                    int written = result(content);
+                    reply.settled |= written > 0;
+                    left -= Math.max(1, written);
                 } else if ("row".equals(kind)) {
                     pulled(content);
                     left--;
@@ -573,11 +815,13 @@ public final class SyncStore {
         }
     }
 
+    /// Takes the outcome of a transaction. Answers how much was written, 0 when it
+    /// is not one, or not one that was waited for.
     private int result(Map<?, ?> result) throws IOException {
         List<Object[]> found = sql.query("SELECT id FROM cn1_sync_tx WHERE uid = ?",
                 new Object[] {String.valueOf(result.get("id"))}, NUMBER);
         if (found.isEmpty()) {
-            return 1;
+            return 0;
         }
         Object tx = found.get(0)[0];
         if ("refused".equals(result.get("status"))) {
@@ -587,7 +831,7 @@ public final class SyncStore {
             return 1;
         }
         if (!"ok".equals(result.get("status"))) {
-            return 1;
+            return 0;
         }
         List<Edit> sent = edits("tx = ?", tx);
         sql.execute("DELETE FROM cn1_sync_op WHERE tx = ?", new Object[] {tx});
@@ -597,6 +841,7 @@ public final class SyncStore {
             Map<?, ?> conflict = map(item);
             Map<String, String> content = row(conflict.get("row"));
             String edited = text(conflict.get("device"));
+            String base = text(conflict.get("base"));
             EntityModel<?> model = SyncCodec.named(models, text(conflict.get("e")));
             if (content != null && model != null) {
                 // The server knows the fields that were sent. Here the row is
@@ -608,6 +853,8 @@ public final class SyncStore {
                     if (edit.was != null && edit.model == model //NOPMD CompareObjectsWithEquals - one model each
                             && edit.key.equals(conflict.get("k"))) {
                         edited = pack(edit.now);
+                        // What a counter counted from here is only known here.
+                        base = pack(edit.was);
                         whole = whole == null ? new LinkedHashMap<String, String>(edit.was) : whole;
                     }
                 }
@@ -619,7 +866,7 @@ public final class SyncStore {
             sql.execute("INSERT INTO cn1_sync_conflict (entity, row_key, kind, field, base, device, server, won,"
                     + " content, found) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     new Object[] {text(conflict.get("e")), text(conflict.get("k")), text(conflict.get("kind")),
-                        text(conflict.get("f")), text(conflict.get("base")), edited,
+                        text(conflict.get("f")), base, edited,
                         text(conflict.get("server")), text(conflict.get("won")), pack(content),
                         Long.valueOf(System.currentTimeMillis())});
         }
@@ -748,9 +995,9 @@ public final class SyncStore {
         for (Edit edit : edits) {
             view = edit.over(view);
         }
-        boolean stored = store(model, key, view);
-        if (!edits.isEmpty() || !stored) {
-            shadow(model, key, row, !stored);
+        int stored = store(model, key, view);
+        if (!edits.isEmpty() || stored != STORED) {
+            shadow(model, key, row, stored);
         } else {
             sql.execute("DELETE FROM cn1_sync_shadow WHERE entity = ? AND row_key = ?",
                     new Object[] {model.syncName(), key});
@@ -760,9 +1007,7 @@ public final class SyncStore {
     /// The server has no such row any more, and it is about to go from here. The
     /// edits to it take the whole row along, which will be in their conflicts.
     private void keepWhole(EntityModel<?> model, String key, List<Edit> edits) throws IOException {
-        List<Object[]> rows = sql.query("SELECT content FROM cn1_sync_shadow WHERE entity = ? AND row_key = ?",
-                new Object[] {model.syncName(), key}, TEXT);
-        Map<String, String> last = rows.isEmpty() ? null : unpack((String) rows.get(0)[0]);
+        Map<String, String> last = shadowOf(model, key);
         for (Edit edit : edits) {
             if (last == null || edit.was == null || edit.now == null) {
                 return;
@@ -775,14 +1020,15 @@ public final class SyncStore {
         }
     }
 
-    /// Writes a row, or removes it for null. False when a unique index of this
+    /// Writes a row, or removes it for null. [#WANTED] when a unique index of this
     /// device's table does not allow it: two rows traded a value and the other is
     /// still to come, or an edit made here has taken it. The old version then
     /// goes, which lets the other row in, and this one is asked for again.
     ///
-    /// A row with a value this build cannot hold is removed as well, but not asked
-    /// for: it would come the same. A build with other fields reads all rows again.
-    private boolean store(EntityModel<?> model, String key, Map<String, String> row) throws IOException {
+    /// A row with a value this build cannot hold is removed as well, or no query
+    /// that finds it could be answered. It would come the same, so it is only
+    /// asked for when the application starts again, which may be an update.
+    private int store(EntityModel<?> model, String key, Map<String, String> row) throws IOException {
         Attribute[] attributes = model.attributes();
         StringBuilder where = new StringBuilder(" WHERE ");
         int[] ids = model.idIndexes();
@@ -794,7 +1040,7 @@ public final class SyncStore {
         changed.add(model.type().getName());
         if (row == null) {
             sql.execute("DELETE FROM " + table + where, id);
-            return true;
+            return STORED;
         }
         boolean exists = count("COUNT(*) FROM " + table + where, id) != 0;
         StringBuilder names = new StringBuilder();
@@ -810,7 +1056,7 @@ public final class SyncStore {
                 value = travels ? SyncCodec.decode(attributes[i], row.get(attributes[i].field)) : null;
             } catch (IOException error) {
                 sql.execute("DELETE FROM " + table + where, id);
-                return true;
+                return NOT_HELD;
             }
             if (attributes[i].id) {
                 for (int part = 0; part < ids.length; part++) {
@@ -821,7 +1067,7 @@ public final class SyncStore {
                 value = empty(model, i);
                 if (value == null) {
                     sql.execute("DELETE FROM " + table + where, id);
-                    return true;
+                    return NOT_HELD;
                 }
             }
             names.append(names.length() == 0 ? "" : ", ").append(sql.quote(attributes[i].column));
@@ -833,7 +1079,7 @@ public final class SyncStore {
             values.add(value);
         }
         if (exists && values.isEmpty()) {
-            return true;
+            return STORED;
         }
         if (exists) {
             for (Object part : id) {
@@ -843,15 +1089,31 @@ public final class SyncStore {
         try {
             sql.execute(exists ? "UPDATE " + table + " SET " + names + where
                     : "INSERT INTO " + table + " (" + names + ") VALUES (" + marks + ")", values.toArray());
-            return true;
         } catch (IOException error) {
             if (!sql.isTransactionActive() || !isConstraint(error)) {
                 throw error;
             }
             sql.execute("DELETE FROM " + table + where, id);
+            return WANTED;
+        }
+        if (isHeld(model, key)) {
+            return STORED;
+        }
+        sql.execute("DELETE FROM " + table + where, id);
+        return NOT_HELD;
+    }
+
+    /// Whether an object can be made of a stored row: an enum of a newer server has
+    /// more constants, and its number may be too large for the field here.
+    private boolean isHeld(EntityModel<?> model, String key) throws IOException {
+        Object[] stored = stored(model, key);
+        try {
+            return stored == null || model.hydrate(stored) != null;
+        } catch (RuntimeException error) {
             return false;
         }
     }
+
 
     private static boolean isConstraint(IOException error) {
         String message = String.valueOf(error.getMessage());
@@ -885,6 +1147,11 @@ public final class SyncStore {
 
     /// The row as the device shows it, or null.
     private Map<String, String> read(EntityModel<?> model, String key) throws IOException {
+        Object[] stored = stored(model, key);
+        return stored == null ? null : SyncCodec.row(model, stored);
+    }
+
+    private Object[] stored(EntityModel<?> model, String key) throws IOException {
         Attribute[] attributes = model.attributes();
         StringBuilder columns = new StringBuilder();
         int[] kinds = new int[attributes.length];
@@ -898,7 +1165,7 @@ public final class SyncStore {
         }
         List<Object[]> rows = sql.query("SELECT " + columns + " FROM " + sql.quote(model.table()) + " WHERE " + where,
                 SyncCodec.keyValues(model, key), kinds);
-        return rows.isEmpty() ? null : SyncCodec.row(model, rows.get(0));
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
     /// The class names of the entities rows were written of since the last call.
@@ -970,7 +1237,7 @@ public final class SyncStore {
                     if (first == null) {
                         merged.put(edit.name + "|" + edit.key, edit);
                     } else {
-                        first.then(edit);
+                        first.then(edit, models);
                     }
                 }
             }
@@ -985,7 +1252,7 @@ public final class SyncStore {
                     }
                 }
                 boolean any = false;
-                for (Edit edit : merged.values()) {
+                for (Edit edit : inOrder(merged)) {
                     if (!edit.isEmpty()) {
                         add(place, edit);
                         any = true;
@@ -1062,15 +1329,19 @@ public final class SyncStore {
                     if (edit.isCounter(field)) {
                         // Every later value has the dropped increment in it.
                         if (dropped.now != null && dropped.now.containsKey(field)) {
-                            edit.was.put(field, SyncCodec.add(edit.was.get(field), dropped.now.get(field),
+                            edit.was.put(field, sum(edit.was.get(field), dropped.now.get(field),
                                     dropped.was.get(field)));
                             if (edit.now != null && edit.now.containsKey(field)) {
-                                edit.now.put(field, SyncCodec.add(edit.now.get(field), dropped.now.get(field),
+                                edit.now.put(field, sum(edit.now.get(field), dropped.now.get(field),
                                         dropped.was.get(field)));
                             }
                         }
                     } else if (before.containsKey(field)) {
-                        edit.was.put(field, before.remove(field));
+                        edit.was.put(field, before.get(field));
+                        if (edit.now == null || edit.now.containsKey(field)) {
+                            // Later ones start from what this one made of it.
+                            before.remove(field);
+                        }
                     }
                 }
             }
@@ -1084,24 +1355,29 @@ public final class SyncStore {
 
     /// Shows the last known version of a row and asks for the current one.
     private void refetch(EntityModel<?> model, String key) throws IOException {
-        List<Object[]> rows = sql.query("SELECT content FROM cn1_sync_shadow WHERE entity = ? AND row_key = ?",
-                new Object[] {model.syncName(), key}, TEXT);
-        Map<String, String> last = rows.isEmpty() ? null : unpack((String) rows.get(0)[0]);
+        Map<String, String> last = shadowOf(model, key);
         serverRow(model, key, last);
-        shadow(model, key, last, true);
+        shadow(model, key, last, WANTED);
     }
 
     /// The recorded conflicts, oldest first.
     public List<Conflict> conflicts() throws IOException {
         List<Conflict> result = new ArrayList<Conflict>();
-        for (Object[] row : sql.query("SELECT id, entity, row_key, kind, field, base, device, server, won, content,"
-                + " found FROM cn1_sync_conflict ORDER BY id", NONE,
+        for (Object[] row : sql.query("SELECT id, entity, row_key, kind, field, " + piece("base") + ", "
+                + piece("device") + ", " + piece("server") + ", won, " + piece("content") + ", found FROM cn1_sync_conflict ORDER BY id", NONE,
                 new int[] {Attribute.BIGINT, Attribute.TEXT, Attribute.TEXT, Attribute.TEXT, Attribute.TEXT,
                     Attribute.TEXT, Attribute.TEXT, Attribute.TEXT, Attribute.TEXT, Attribute.TEXT,
                     Attribute.BIGINT})) {
+            String[] texts = {"base", "device", "server", null, "content"};
+            for (int i = 0; i < texts.length; i++) {
+                if (texts[i] != null) {
+                    row[5 + i] = whole(row[5 + i], "cn1_sync_conflict", texts[i], number(row[0]));
+                }
+            }
             Conflict conflict = new Conflict(row, SyncCodec.named(models, (String) row[1]),
                     unpack((String) row[9]));
-            if (conflict.model != null) {
+            // An update may have taken the entity away, or the field.
+            if (conflict.model != null && (conflict.field == null || has(conflict.model, conflict.field))) {
                 result.add(conflict);
             }
         }
@@ -1124,7 +1400,7 @@ public final class SyncStore {
                 done = true;
                 return;
             }
-            Map<String, String> was = read(conflict.model, conflict.key);
+            Map<String, String> was = current(conflict.model, conflict.key);
             Map<String, String> now;
             if ("changed".equals(conflict.kind)) {
                 now = null;
@@ -1133,11 +1409,10 @@ public final class SyncStore {
                 if (was != null) {
                     // Somebody brought it back already, and may have gone on
                     // from there. Only what was edited here is the device's side.
-                    now = new LinkedHashMap<String, String>(was);
-                    now.putAll(conflict.edited());
+                    now = conflict.over(was);
                 }
             } else if (was == null) {
-                now = null;
+                throw new IOException("The item is not on this device now, so its value cannot be kept");
             } else {
                 now = new LinkedHashMap<String, String>(was);
                 now.put(conflict.field, conflict.device);
@@ -1147,10 +1422,11 @@ public final class SyncStore {
                 List<Edit> edits = new ArrayList<Edit>();
                 edits.add(edit);
                 record(edits);
-                if (!store(conflict.model, conflict.key, now)) {
+                int stored = store(conflict.model, conflict.key, now);
+                if (stored != STORED) {
                     // Its place is taken; it comes back with the server's row.
-                    sql.execute("UPDATE cn1_sync_shadow SET want = 1 WHERE entity = ? AND row_key = ?",
-                            new Object[] {conflict.model.syncName(), conflict.key});
+                    sql.execute("UPDATE cn1_sync_shadow SET want = ? WHERE entity = ? AND row_key = ?",
+                            new Object[] {Long.valueOf(stored), conflict.model.syncName(), conflict.key});
                 }
             }
             sql.execute("DELETE FROM cn1_sync_conflict WHERE id = ?", new Object[] {Long.valueOf(conflict.id)});
@@ -1163,7 +1439,51 @@ public final class SyncStore {
         }
     }
 
+    /// A row with the edits made here, also one that a unique index keeps out of
+    /// its table for the moment; null when the device has none.
+    private Map<String, String> current(EntityModel<?> model, String key) throws IOException {
+        Map<String, String> row = read(model, key);
+        if (row == null) {
+            row = shadowOf(model, key);
+            for (Edit edit : edits("entity = ? AND row_key = ?", model.syncName(), key)) {
+                row = edit.over(row);
+            }
+        }
+        return row;
+    }
+
     // --------------------------------------------------------------- values
+
+    /// As [SyncCodec#add], for what is only shown until the server has answered:
+    /// it is the one to refuse a sum that does not fit, and until then the device
+    /// has to go on working with the row.
+    private static String sum(String current, String before, String after) {
+        try {
+            return SyncCodec.add(current, before, after);
+        } catch (IOException error) {
+            return after;
+        }
+    }
+
+    static boolean has(EntityModel<?> model, String field) {
+        for (Attribute attribute : model.attributes()) {
+            if (attribute.field.equals(field)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The fields of a row this build has, of those in `row`.
+    static List<String> known(EntityModel<?> model, Map<String, String> row) {
+        List<String> result = new ArrayList<String>();
+        for (String field : row.keySet()) {
+            if (has(model, field)) {
+                result.add(field);
+            }
+        }
+        return result;
+    }
 
     private static String text(Object value) {
         return value == null ? null : String.valueOf(value);
@@ -1313,20 +1633,17 @@ public final class SyncStore {
         }
 
         boolean isCounter(String field) {
-            return model != null && has(field) && model.syncCounter(model.index(field));
+            return model != null && has(model, field) && model.syncCounter(model.index(field));
         }
 
-        private boolean has(String field) {
-            for (Attribute attribute : model.attributes()) {
-                if (attribute.field.equals(field)) {
-                    return true;
-                }
-            }
-            return false;
+        /// The fields this build has of those that were changed.
+        public List<String> fields() {
+            return known(model, now == null ? was : now);
         }
 
-        /// Keeps only what changed.
-        void trim() {
+        /// Keeps only what changed. A reference that takes several columns goes
+        /// whole, or half of one could be merged with half of another.
+        void trim(Map<String, EntityModel<?>> models) {
             if (was == null || now == null || model == null) {
                 return;
             }
@@ -1335,6 +1652,18 @@ public final class SyncStore {
             for (String field : SyncCodec.changed(model, was, now)) {
                 before.put(field, was.get(field));
                 after.put(field, now.get(field));
+            }
+            for (Relationship relation : model.relationships()) {
+                int width = relation.column < 0 ? 0 : models.get(relation.target.getName()).idIndexes().length;
+                boolean any = false;
+                for (int part = 0; part < width; part++) {
+                    any |= after.containsKey(model.attributes()[relation.column + part].field);
+                }
+                for (int part = 0; any && part < width; part++) {
+                    String field = model.attributes()[relation.column + part].field;
+                    before.put(field, was.get(field));
+                    after.put(field, now.get(field));
+                }
             }
             was = before;
             now = after;
@@ -1352,14 +1681,14 @@ public final class SyncStore {
             Map<String, String> result = new LinkedHashMap<String, String>(row);
             for (Map.Entry<String, String> field : now.entrySet()) {
                 result.put(field.getKey(), was != null && isCounter(field.getKey())
-                        ? SyncCodec.add(row.get(field.getKey()), was.get(field.getKey()), field.getValue())
+                        ? sum(row.get(field.getKey()), was.get(field.getKey()), field.getValue())
                         : field.getValue());
             }
             return result;
         }
 
         /// Takes in an edit that followed this one.
-        void then(Edit next) throws IOException {
+        void then(Edit next, Map<String, EntityModel<?>> models) throws IOException {
             if (next.now == null) {
                 if (was != null) {
                     // The delete's own `was` is the row including this edit.
@@ -1372,7 +1701,7 @@ public final class SyncStore {
             }
             if (now == null) {
                 now = new LinkedHashMap<String, String>(next.now);
-                trim();
+                trim(models);
                 return;
             }
             for (Map.Entry<String, String> field : next.now.entrySet()) {
@@ -1381,7 +1710,7 @@ public final class SyncStore {
                     was.put(field.getKey(), next.was == null ? null : next.was.get(field.getKey()));
                 }
                 now.put(field.getKey(), !first && next.was != null && isCounter(field.getKey())
-                        ? SyncCodec.add(now.get(field.getKey()), next.was.get(field.getKey()), field.getValue())
+                        ? sum(now.get(field.getKey()), next.was.get(field.getKey()), field.getValue())
                         : field.getValue());
             }
         }
@@ -1394,7 +1723,8 @@ public final class SyncStore {
         public final EntityModel<?> model;
         public final String key;
         /// `field`, `deleted` for a row the server deleted while it was edited
-        /// here, whose edited fields are packed in `device`, `changed` for one
+        /// here, whose edited fields are packed in `device` and what they were
+        /// before that in `base`, `changed` for one
         /// deleted here while the server changed it.
         public final String kind;
         public final String field;
@@ -1404,6 +1734,17 @@ public final class SyncStore {
         public final boolean deviceWon;
         public final Map<String, String> row;
         public final long found;
+
+        /// `row`, which came back, with what was edited here made to it again.
+        Map<String, String> over(Map<String, String> row) throws IOException {
+            Map<String, String> from = unpack(base);
+            return new Edit(model, key, from == null ? new LinkedHashMap<String, String>() : from, edited()).over(row);
+        }
+
+        /// The fields this build has of those that were changed in a deleted row.
+        public List<String> fields() {
+            return known(model, edited());
+        }
 
         /// Of a row the server deleted: the fields that were changed here.
         public Map<String, String> edited() {

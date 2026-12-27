@@ -36,6 +36,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -43,11 +44,35 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 /// An edit from a device that refers to another synced row.
 class SyncReferenceTest {
+    /// As the build makes them of an entity: references go through the state,
+    /// which knows whether they were loaded.
     static class Note implements ManagedEntity {
         String id;
         String owner;
         Job job;
+        Place place;
+        Note peer;
         private EntityState state;
+
+        Object relation(int index) {
+            if (state != null) {
+                state.beforeRead(this, index);
+            }
+            return index == 0 ? job : index == 1 ? place : peer;
+        }
+
+        void relate(int index, Object value) {
+            if (state != null) {
+                state.beforeWrite(this, index);
+            }
+            if (index == 0) {
+                job = (Job) value;
+            } else if (index == 1) {
+                place = (Place) value;
+            } else {
+                peer = (Note) value;
+            }
+        }
 
         @Override
         public EntityState __cn1OrmState() {
@@ -64,10 +89,15 @@ class SyncReferenceTest {
         private final Attribute[] attrs = {
             new Attribute("id", "id", Attribute.TEXT, true, false, false, false),
             new Attribute("owner", "owner", Attribute.TEXT, false, false, true, false),
-            new Attribute("job", "job_id", Attribute.TEXT, false, false, true, false)
+            new Attribute("job", "job_id", Attribute.TEXT, false, false, true, false),
+            new Attribute("place.company", "place_company", Attribute.TEXT, false, false, true, false),
+            new Attribute("place.number", "place_number", Attribute.BIGINT, false, false, true, false),
+            new Attribute("peer", "peer_id", Attribute.TEXT, false, false, true, false)
         };
         private final Relationship[] relations = {
-            new Relationship("job", Job.class, false, false, 2, "", "", "", "", 0, false)
+            new Relationship("job", Job.class, false, false, 2, "", "", "", "", 0, false),
+            new Relationship("place", Place.class, false, false, 3, "", "", "", "", 0, false),
+            new Relationship("peer", Note.class, false, true, 5, "", "", "", "", 0, false)
         };
 
         @Override
@@ -97,12 +127,12 @@ class SyncReferenceTest {
 
         @Override
         public Object relation(Note note, int index) {
-            return note.job;
+            return note.relation(index);
         }
 
         @Override
         public void relation(Note note, int index, Object value) {
-            note.job = (Job) value;
+            note.relate(index, value);
         }
 
         @Override
@@ -112,7 +142,14 @@ class SyncReferenceTest {
 
         @Override
         public Object get(Note note, int index) {
-            return index == 0 ? note.id : index == 1 ? note.owner : note.job == null ? null : note.job.id;
+            switch (index) {
+                case 0: return note.id;
+                case 1: return note.owner;
+                case 2: return Models.foreignKey(note, 0, note.job);
+                case 3: return Models.foreignKey(note, 1, note.place, 0);
+                case 4: return Models.foreignKey(note, 1, note.place, 1);
+                default: return Models.foreignKey(note, 2, note.peer);
+            }
         }
 
         @Override
@@ -125,10 +162,81 @@ class SyncReferenceTest {
         }
     }
 
+    /// Has an identifier of two columns.
+    static class Place {
+        String company;
+        long number;
+        String owner;
+    }
+
+    static class PlaceModel extends EntityModel<Place> {
+        private final Attribute[] attrs = {
+            new Attribute("company", "company", Attribute.TEXT, true, false, false, false),
+            new Attribute("number", "nr", Attribute.BIGINT, true, false, false, false),
+            new Attribute("owner", "owner", Attribute.TEXT, false, false, true, false)
+        };
+
+        @Override
+        public Class<Place> type() {
+            return Place.class;
+        }
+
+        @Override
+        public String table() {
+            return "sync_place";
+        }
+
+        @Override
+        public String syncName() {
+            return "Place";
+        }
+
+        @Override
+        public Attribute[] attributes() {
+            return attrs;
+        }
+
+        @Override
+        public Place create() {
+            return new Place();
+        }
+
+        @Override
+        public Object get(Place place, int index) {
+            return index == 0 ? place.company : index == 1 ? (Object) Long.valueOf(place.number) : place.owner;
+        }
+
+        @Override
+        public void set(Place place, int index, Object value) {
+            if (index == 0) {
+                place.company = (String) value;
+            } else if (index == 1) {
+                place.number = ((Number) value).longValue();
+            } else {
+                place.owner = (String) value;
+            }
+        }
+    }
+
     private static class Rules extends Fixture.Rules {
+        /// The job a contested change refers to, or null to go by the entity's own
+        /// rule.
+        private String jobs;
+
+        @Override
+        public boolean deviceWins(SyncWrite write, String field, boolean clientWins) {
+            if (jobs == null) {
+                return super.deviceWins(write, field, clientWins);
+            }
+            jobs = ((Job) ((Note) write.getAfter()).relation(0)).id;
+            return true;
+        }
+
         @Override
         public Collection<String> scopesOf(Object row, Session session) {
-            return row instanceof Note ? Arrays.asList("tech/" + ((Note) row).owner) : super.scopesOf(row, session);
+            return row instanceof Note ? Arrays.asList("tech/" + ((Note) row).owner)
+                    : row instanceof Place ? Arrays.asList("tech/" + ((Place) row).owner)
+                    : super.scopesOf(row, session);
         }
 
         @Override
@@ -138,20 +246,16 @@ class SyncReferenceTest {
     }
 
     private Fixture db;
+    private SyncServer server;
+    private Rules rules;
 
-    @AfterEach
-    void close() {
-        Models.unregister(Note.class);
-        if (db != null) {
-            db.close();
-        }
-    }
-
-    @Test
-    void onlyARowTheUserReadsCanBeReferredTo() throws Exception {
+    @BeforeEach
+    void open() throws Exception {
         Models.register(new NoteModel());
+        Models.register(new PlaceModel());
         db = new Fixture("SQLITE");
-        SyncServer server = SyncServer.open(db.entities, new Rules());
+        rules = new Rules();
+        server = SyncServer.open(db.entities, rules);
         Session s = db.entities.openSession();
         s.beginTransaction();
         for (String tech : new String[] {"ann", "bob"}) {
@@ -161,9 +265,30 @@ class SyncReferenceTest {
             job.tech = tech;
             s.persist(job);
         }
+        for (String company : new String[] {"acme", "other"}) {
+            for (int number = 1; number < 4; number++) {
+                Place place = new Place();
+                place.company = company;
+                place.number = number;
+                place.owner = number == 3 ? "bob" : "ann";
+                s.persist(place);
+            }
+        }
         s.commitTransaction();
         s.close();
+    }
 
+    @AfterEach
+    void close() {
+        Models.unregister(Note.class);
+        Models.unregister(Place.class);
+        if (db != null) {
+            db.close();
+        }
+    }
+
+    @Test
+    void onlyARowTheUserReadsCanBeReferredTo() throws Exception {
         Map<?, ?> own = push(server, "n1", "of-ann");
         assertEquals("ok", own.get("status"), String.valueOf(own));
         assertEquals("ok", push(server, "n2", null).get("status"));
@@ -174,18 +299,145 @@ class SyncReferenceTest {
         assertEquals("refused", nobodys.get("status"));
         assertEquals(nobodys.get("reason"), others.get("reason"));
 
-        s = db.entities.openSession();
+        // The same goes for one that is changed.
+        assertEquals("refused", change("n1", SyncServerTest.map("job", "of-ann"),
+                SyncServerTest.map("job", "of-bob")).get("status"));
+        assertEquals("refused", change("n1", SyncServerTest.map("job", "of-ann"),
+                SyncServerTest.map("job", "never")).get("status"));
+
+        Session s = db.entities.openSession();
         assertEquals("of-ann", s.find(Note.class, "n1").job.id);
         assertSame(null, s.find(Note.class, "n2").job);
         assertSame(null, s.find(Note.class, "n3"));
         s.close();
+
+        assertEquals("ok", change("n1", SyncServerTest.map("job", "of-ann"), SyncServerTest.map("job", null))
+                .get("status"));
+        assertEquals(null, stored("n1", "job"));
+        // It was there when the device changed it, and is not any more.
+        Map<?, ?> late = change("n1", SyncServerTest.map("job", "of-bob"), SyncServerTest.map("job", "of-ann"));
+        assertEquals("ok", late.get("status"));
+        assertEquals(1, ((List<?>) late.get("conflicts")).size());
+        assertEquals(null, stored("n1", "job"));
+    }
+
+    /// Rules can decide by what a row would refer to.
+    @Test
+    void rulesFollowAReferenceThatIsContested() throws Exception {
+        Session s = db.entities.openSession();
+        s.beginTransaction();
+        Job second = new Job();
+        second.id = "second";
+        second.title = "second";
+        second.tech = "ann";
+        s.persist(second);
+        s.commitTransaction();
+        s.close();
+        assertEquals("ok", push(server, "n1", "second").get("status"));
+        rules.jobs = "";
+        Map<?, ?> late = change("n1", SyncServerTest.map("job", null), SyncServerTest.map("job", "of-ann"));
+        assertEquals("ok", late.get("status"), String.valueOf(late));
+        assertEquals("of-ann", rules.jobs);
+        assertEquals("of-ann", stored("n1", "job"));
+    }
+
+    /// Two columns that name one row are one value. Half of the device's and half
+    /// of the server's would be a third place, which nobody chose.
+    @Test
+    void aReferenceOfTwoColumnsIsMergedAsOne() throws Exception {
+        assertEquals("ok", push(server, "n1", null).get("status"));
+        assertEquals("ok", change("n1", place(null, null), place("acme", "1")).get("status"));
+        assertEquals("acme/1", at("n1"));
+        // The office moves it, and the device goes to another company.
+        assertEquals("ok", change("n1", place("acme", "1"), place("acme", "2")).get("status"));
+        Map<?, ?> both = change("n1", place("acme", "1"), place("other", "1"));
+        assertEquals("ok", both.get("status"));
+        assertEquals("acme/2", at("n1"));
+        assertEquals(2, ((List<?>) both.get("conflicts")).size(), "each column has its value kept");
+        // Only one of the two differs, and the pair is somebody else's.
+        assertEquals("refused", change("n1", place("acme", "2"), place("acme", "3")).get("status"));
+        assertEquals("ok", change("n1", place("acme", "2"), place("other", "2")).get("status"));
+        assertEquals("other/2", at("n1"));
+    }
+
+    private static Map<String, Object> place(String company, String number) {
+        return SyncServerTest.map("place.company", company, "place.number", number);
+    }
+
+    private String at(String key) throws Exception {
+        return stored(key, "place.company") + "/" + stored(key, "place.number");
+    }
+
+    /// Two rows made in one transaction may refer to each other. Neither can be
+    /// stored before the other, so one reference is made afterwards.
+    @Test
+    void rowsThatReferToEachOther() throws Exception {
+        Device ann = new Device("ann");
+        try {
+            ann.settle(server);
+            ann.edit(session -> {
+                Note[] ring = new Note[3];
+                for (int i = 0; i < ring.length; i++) {
+                    ring[i] = new Note();
+                    ring[i].id = "r" + i;
+                    ring[i].owner = "ann";
+                    session.persist(ring[i]);
+                }
+                session.flush();
+                for (int i = 0; i < ring.length; i++) {
+                    ring[i].relate(2, ring[(i + 1) % ring.length]);
+                }
+            });
+            // And a chain that begins with its last link.
+            ann.edit(session -> {
+                Note[] chain = new Note[3];
+                for (int i = chain.length - 1; i >= 0; i--) {
+                    chain[i] = new Note();
+                    chain[i].id = "c" + i;
+                    chain[i].owner = "ann";
+                    session.persist(chain[i]);
+                }
+                session.flush();
+                chain[0].relate(2, chain[1]);
+                chain[1].relate(2, chain[2]);
+            });
+            ann.settle(server);
+            assertEquals(0, ann.store(store -> store.refused()).size());
+            assertEquals(0, ann.store(store -> store.pending()).intValue());
+            assertEquals("r1", stored("r0", "peer"));
+            assertEquals("r2", stored("r1", "peer"));
+            assertEquals("r0", stored("r2", "peer"));
+            assertEquals("c1", stored("c0", "peer"));
+            assertEquals("c2", stored("c1", "peer"));
+        } finally {
+            ann.close();
+        }
+    }
+
+    private String stored(String key, String field) throws Exception {
+        Session s = db.entities.openSession();
+        try {
+            NoteModel model = new NoteModel();
+            Object value = model.get(s.find(Note.class, key), model.index(field));
+            return value == null ? null : String.valueOf(value);
+        } finally {
+            s.close();
+        }
+    }
+
+    private Map<?, ?> change(String key, Object before, Object after) throws Exception {
+        return apply(server, SyncServerTest.map("e", "Note", "k", key, "b", before, "a", after));
     }
 
     private static Map<?, ?> push(SyncServer server, String key, String job) throws Exception {
         Map<String, Object> op = SyncServerTest.map("e", "Note", "k", key, "b", null,
                 "a", SyncServerTest.map("id", key, "owner", "ann", "job", job));
-        Map<String, Object> request = SyncServerTest.map("push", Arrays.asList(SyncServerTest.map("id", "t-" + key,
-                "ops", Arrays.asList(op))));
+        return apply(server, op);
+    }
+
+    private static Map<?, ?> apply(SyncServer server, Map<String, Object> op) throws Exception {
+        Map<String, Object> request = SyncServerTest.map("push", Arrays.asList(SyncServerTest.map("id",
+                "t" + System.nanoTime(), "ops", Arrays.asList(op))));
         Map<?, ?> answer = (Map<?, ?>) Json.parse(Json.write(server.sync("ann",
                 (Map<?, ?>) Json.parse(Json.write(request)))));
         return (Map<?, ?>) ((List<?>) answer.get("results")).get(0);

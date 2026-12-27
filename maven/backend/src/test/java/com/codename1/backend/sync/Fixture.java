@@ -166,7 +166,7 @@ final class Fixture {
     }
 
     static class Rules extends SyncRules {
-        final List<String> arrived = new ArrayList<String>();
+        final List<String> arrived = java.util.Collections.synchronizedList(new ArrayList<String>());
 
         @Override
         public void fileArrived(String user, String reference, Collection<?> rows) {
@@ -211,15 +211,17 @@ final class Fixture {
     /// SQLite in a file, so that several connections see one database, or the
     /// server CN1_TX_[engine] names.
     Fixture(String engine) throws IOException {
+        String url = System.getenv("CN1_TX_" + engine);
+        boolean local = "SQLITE".equals(engine);
+        // First: nobody closes what a skipped test left.
+        Assumptions.assumeTrue(local || url != null && url.length() > 0, "CN1_TX_" + engine + " is unset");
         Models.register(new JobModel());
         Models.register(new CheckModel());
-        if ("SQLITE".equals(engine)) {
+        if (local) {
             file = File.createTempFile("sync", ".db");
             pool = DataSource.open(file.getPath(), 4);
         } else {
             file = null;
-            String url = System.getenv("CN1_TX_" + engine);
-            Assumptions.assumeTrue(url != null && url.length() > 0, "CN1_TX_" + engine + " is unset");
             pool = DataSource.open(url, 4, 5000, 30000);
         }
         entities = EntityManager.open(pool);
@@ -234,6 +236,20 @@ final class Fixture {
         }
         s.createTables();
         s.close();
+    }
+
+    /// Takes a file off the server, as if it had never come.
+    int forget(String ref) throws IOException {
+        Session s = entities.openSession();
+        s.beginTransaction();
+        com.codename1.impl.orm.SqlAccess sql = ((com.codename1.impl.orm.SessionImpl) s).sqlAccess();
+        sql.execute("DELETE FROM " + sql.quote(SyncFiles.PARTS) + " WHERE " + sql.quote("ref") + " = ?",
+                new Object[] {ref});
+        int gone = sql.execute("DELETE FROM " + sql.quote(SyncFiles.FILES) + " WHERE " + sql.quote("ref") + " = ?",
+                new Object[] {ref});
+        s.commitTransaction();
+        s.close();
+        return gone;
     }
 
     void close() {

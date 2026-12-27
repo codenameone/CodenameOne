@@ -182,10 +182,10 @@ public interface CatalogGraphApi {
 
 // query/mutation — callback on the EDT
 CatalogGraphApi.of(endpoint).products(Category.TOOLS, "Bearer " + token, response -> {
-    if (response.isOk()) {                       // HTTP 2xx AND no GraphQL errors
-        ProductsData data = response.getData();
-    } else if (response.hasErrors()) {
-        Log.p(response.getResponseErrorMessage());   // first error message
+    ProductsData data = response.getData();      // may come with errors: a partial result
+    if (data == null || response.hasErrors()) {
+        // the first GraphQL error, or why there was no answer (offline, HTTP 500)
+        Log.p(response.getResponseErrorMessage());
     }
 });
 
@@ -200,8 +200,8 @@ GraphQLSubscription sub = CatalogGraphApi.of(endpoint).onRated("p-1", new GraphQ
 
 `GraphQLResponse<T>` is unusual in that GraphQL can return **data and errors at
 once**: `getData()`, `getErrors()` (list of `GraphQLError`), `hasErrors()`,
-`getHttpCode()`, `getResponseErrorMessage()` (first error), and `isOk()` (HTTP
-2xx **and** no errors). Subscriptions need the WebSocket support in the runtime;
+`getHttpCode()`, `getResponseErrorMessage()` (first error), and `isOk()` (no
+errors; the data can still be null). Subscriptions need the WebSocket support in the runtime;
 queries and mutations are plain HTTPS POST.
 
 ## End-to-end reference

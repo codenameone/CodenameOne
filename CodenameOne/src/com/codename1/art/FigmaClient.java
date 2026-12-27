@@ -22,6 +22,7 @@
  */
 package com.codename1.art;
 
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
 import com.codename1.io.NetworkManager;
@@ -216,7 +217,7 @@ public final class FigmaClient {
         return "Figma asks to wait " + (s / 86400) + " days";
     }
 
-    private static final class Request extends ConnectionRequest {
+    private static final class Request extends ConnectionRequest implements HandlesSilentFailure {
         private Exception failure;
         private String retryAfter;
 

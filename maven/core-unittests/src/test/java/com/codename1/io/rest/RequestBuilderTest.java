@@ -174,6 +174,11 @@ class RequestBuilderTest extends UITestBase {
         assertEquals(3, heard.size(), heard.toString());
         assertTrue(heard.contains("graphql 0 Connection refused"), heard.toString());
         assertTrue(heard.contains("grpc 0 Connection refused"), heard.toString());
+        boolean told = false;
+        for (String one : heard) {
+            told |= one.startsWith("json ") && one.contains("Connection refused");
+        }
+        assertTrue(told, heard.toString());
     }
 
     @EdtTest

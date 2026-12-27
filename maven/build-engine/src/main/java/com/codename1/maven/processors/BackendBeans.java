@@ -944,7 +944,6 @@ final class BackendBeans {
     /// has none and serves no GraphQL.
     String graphQLSchema;
 
-    /// Whether any bean serves gRPC methods.
     /// The Kotlin type `router { }` returns; a bean of it is mounted as routes.
     static final String ROUTER_FUNCTION = "com/codename1/backend/kotlin/RouterFunction";
 
@@ -972,6 +971,7 @@ final class BackendBeans {
         return found;
     }
 
+    /// Whether any bean serves gRPC methods.
     boolean hasGrpc() {
         for (Bean b : beans) {
             if (!b.grpc.isEmpty()) {

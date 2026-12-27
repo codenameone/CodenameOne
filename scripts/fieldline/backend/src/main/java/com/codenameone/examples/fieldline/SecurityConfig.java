@@ -130,9 +130,10 @@ public class SecurityConfig {
             .rateLimit("/api/geo/**",
                     RateLimitKeys.firstOf(RateLimitKeys.principal(), RateLimitKeys.clientAddress()),
                     new InMemoryRateLimiter(120, 60))
-            // Every photo is stored and, with a model configured, sent for a
-            // diagnosis that is paid for per request; so is every question to
-            // the assistant. An hour's allowance is generous for a field day.
+            // Every photo is stored, and every question to the assistant is
+            // paid for with a model configured. An hour's allowance is generous
+            // for a field day. What a look at a photo costs is limited in Jobs,
+            // since photos also come with a phone's sync.
             .rateLimit("/api/jobs/*/photos",
                     RateLimitKeys.firstOf(RateLimitKeys.principal(), RateLimitKeys.clientAddress()),
                     new InMemoryRateLimiter(120, 3600))

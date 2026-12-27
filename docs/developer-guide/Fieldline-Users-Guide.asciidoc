@@ -144,9 +144,14 @@ moves to on site.
 
 The checklist comes from the kind of job: a quarterly HVAC service checks
 different things than a fire alarm test. Every item is a pass, a fail or not
-applicable, and each answer is saved on the phone the moment it's given, so a phone
-that loses signal or runs out of battery loses nothing. The job can't be completed while
+applicable, and each answer is saved the moment it's given. The job can't be completed while
 an item is unanswered, and the button says how many are left.
+
+[only=jvm]
+--
+Answers are saved on the phone, so one that loses signal or runs out of battery loses
+nothing.
+--
 
 image::img/fieldline-checklist.png["The checklist: each item answered pass, fail or not applicable, with the count still to answer",scaledwidth=40%]
 
@@ -208,6 +213,12 @@ image::img/fieldline-sealed.png["A sealed sign-off: the signature, the time, the
 The menu holds everything besides the day's work.
 
 image::img/fieldline-menu.png["The technician's menu: the field assistant, working hours, time off, settings and sign out",scaledwidth=40%]
+
+[only=jvm]
+--
+A newer version of the app also has *Sync* here. It shows what the phone still has to
+send, and the changes that the office turned down or that met one of its own.
+--
 
 *Working hours* is the week the planner books into: the days the technician
 works, the hours on each, the longest drive they accept between jobs and the

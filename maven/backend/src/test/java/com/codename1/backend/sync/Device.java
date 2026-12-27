@@ -53,9 +53,17 @@ final class Device {
         pool = DataSource.open(":memory:", 1);
         entities = EntityManager.open(pool);
         SessionImpl session = session();
-        session.createTables();
-        new SyncStore(session.sqlAccess(), Models.snapshot()).open(user);
-        session.close();
+        boolean open = false;
+        try {
+            session.createTables();
+            new SyncStore(session.sqlAccess(), Models.snapshot()).open(user);
+            open = true;
+        } finally {
+            session.close();
+            if (!open) {
+                pool.close();
+            }
+        }
     }
 
     /// The backend's SQLite adapter answering as a device's does.

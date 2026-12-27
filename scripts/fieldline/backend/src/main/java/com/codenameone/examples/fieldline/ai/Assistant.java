@@ -3,6 +3,7 @@ package com.codenameone.examples.fieldline.ai;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.orm.session.PersistenceException;
 import com.codenameone.examples.fieldline.api.AbsenceDto;
 import com.codenameone.examples.fieldline.api.AssistantReplyDto;
 import com.codenameone.examples.fieldline.api.AssistantRequestDto;
@@ -11,11 +12,15 @@ import com.codenameone.examples.fieldline.api.MoveDto;
 import com.codenameone.examples.fieldline.api.ScheduleRunDto;
 import com.codenameone.examples.fieldline.api.UserDto;
 import com.codenameone.examples.fieldline.domain.Job;
+import com.codenameone.examples.fieldline.domain.JobCheck;
 import com.codenameone.examples.fieldline.domain.Site;
 import com.codenameone.examples.fieldline.domain.Technician;
 import com.codenameone.examples.fieldline.domain.Catalog;
+import com.codenameone.examples.fieldline.domain.Work;
+import com.codenameone.examples.fieldline.field.Conflicts;
 import com.codenameone.examples.fieldline.field.Horizon;
 import com.codenameone.examples.fieldline.field.Planner;
+import com.codenameone.examples.fieldline.repository.JobCheckRepository;
 import com.codenameone.examples.fieldline.repository.JobRepository;
 import com.codenameone.examples.fieldline.repository.SiteRepository;
 import com.codenameone.examples.fieldline.repository.TechnicianRepository;
@@ -52,9 +57,11 @@ public class Assistant {
     private final JobRepository jobs;
     private final SiteRepository sites;
     private final TechnicianRepository technicians;
+    private final JobCheckRepository checks;
 
     public Assistant(ClaudeClient claude, Manuals manuals, Planner planner, JobRepository jobs,
-            SiteRepository sites, TechnicianRepository technicians) {
+            SiteRepository sites, TechnicianRepository technicians, JobCheckRepository checks) {
+        this.checks = checks;
         this.claude = claude;
         this.manuals = manuals;
         this.planner = planner;
@@ -232,6 +239,14 @@ public class Assistant {
                     } catch (ResponseStatusException refused) {
                         output = refused.getMessage();
                         error = true;
+                    } catch (PersistenceException lost) {
+                        if (!Conflicts.isOne(lost)) {
+                            throw lost;
+                        }
+                        // Only this step: what the ones before it did stands.
+                        output = "Somebody changed the schedule at the same moment, so this step was not"
+                                + " done. It can be tried again.";
+                        error = true;
                     }
                     Map<String, Object> result = Diagnostician.map("type", "tool_result",
                             "tool_use_id", use.get("id"), "content", output);
@@ -350,13 +365,20 @@ public class Assistant {
         }
         Site site = sites.findById(job.getSiteId());
         Horizon h = planner.horizon();
+        StringBuilder list = new StringBuilder();
+        for (JobCheck check : checks.ofJob(jobId)) {
+            list.append("\n- ").append(check.getLabel()).append(": ")
+                    .append(check.getResult().length() == 0 ? "open" : check.getResult())
+                    .append(check.getNote().length() == 0 ? "" : " (" + check.getNote() + ")");
+        }
         return job.getId() + ": " + job.getTitle() + " [" + job.getKind() + ", " + job.getStatus()
                 + ", priority " + job.getPriority() + "]\n"
                 + (site == null ? "" : site.getName() + ", " + site.getAddress() + "; "
                 + site.getAssetType() + " " + site.getAssetModel() + "\n")
                 + "Reported: " + job.getDescription() + "\n"
                 + (job.getPlannedStart() > 0 ? "Planned " + h.label(job.getPlannedStart()) + "\n" : "")
-                + (job.getNotes().length() > 0 ? "Notes: " + job.getNotes() : "");
+                + (job.getNotes().length() > 0 ? "Notes: " + job.getNotes() + "\n" : "")
+                + (list.length() > 0 ? "Checklist:" + list : "");
     }
 
     @Transactional(readOnly = true)
@@ -368,6 +390,10 @@ public class Assistant {
         int n = 0;
         for (Job job : jobs.inSpan(from, to)) {
             if (status.length() > 0 && !status.equals(job.getStatus())) {
+                continue;
+            }
+            // Due that day, and planned for another one.
+            if (job.getPlannedStart() > 0 && (job.getPlannedStart() < from || job.getPlannedStart() >= to)) {
                 continue;
             }
             Technician t = job.getTechId().length() == 0 ? null : technicians.findById(job.getTechId());
@@ -426,7 +452,7 @@ public class Assistant {
             for (Job j : jobs.plannedFor(t.getId(), day.origin(), day.end())) {
                 booked += j.getDurationMinutes() + j.getTravelBefore();
             }
-            double km = site == null ? 0 : distanceKm(t.getLat(), t.getLng(), site.getLat(), site.getLng());
+            double km = site == null ? 0 : Work.distanceKm(t.getLat(), t.getLng(), site.getLat(), site.getLng());
             rows.add(new Object[] {t, Double.valueOf(km), Integer.valueOf(booked)});
         }
         for (int i = 1; i < rows.size(); i++) {
@@ -451,12 +477,6 @@ public class Assistant {
         return out.toString();
     }
 
-    static double distanceKm(double lat1, double lng1, double lat2, double lng2) {
-        double dLat = Math.toRadians(lat2 - lat1);
-        double dLng = Math.toRadians(lng2 - lng1) * Math.cos(Math.toRadians((lat1 + lat2) / 2));
-        return 6371.0 * Math.sqrt(dLat * dLat + dLng * dLng);
-    }
-
     /// A technician by id, or by a name or part of one. Ambiguity is refused
     /// with the candidates, which the model then asks the dispatcher about.
     @Transactional(readOnly = true)
@@ -473,17 +493,10 @@ public class Assistant {
                 found.add(t);
             }
         }
-        if (found.size() == 1) {
-            return found.get(0);
-        }
         if (found.isEmpty()) {
             throw new ResponseStatusException(404, "No technician called " + who);
         }
-        StringBuilder names = new StringBuilder();
-        for (Technician t : found) {
-            names.append(names.length() == 0 ? "" : ", ").append(t.getName());
-        }
-        throw new ResponseStatusException(409, who + " could be " + names);
+        return only(found, who);
     }
 
     long at(int dayOffset, String hhmm) {
@@ -495,6 +508,9 @@ public class Assistant {
         try {
             int hours = Integer.parseInt(hhmm.substring(0, colon).trim());
             int minutes = Integer.parseInt(hhmm.substring(colon + 1).trim());
+            if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+                throw new ResponseStatusException(400, "A time is HH:MM");
+            }
             return h.millis(h.at(Math.max(0, dayOffset), hours * 60 + minutes));
         } catch (NumberFormatException bad) {
             throw new ResponseStatusException(400, "A time is HH:MM");
@@ -561,10 +577,9 @@ public class Assistant {
                 + "procedure. I'll answer from the manuals.";
     }
 
-    /// The kind of equipment a job is on, or null.
-    @Transactional(readOnly = true)
     /// The words a job adds to a question asked from it: its title and the
     /// problem reported, or nothing outside a job.
+    @Transactional(readOnly = true)
     String aboutJob(String jobId) {
         Job job = jobId == null || jobId.length() == 0 ? null : jobs.findById(jobId);
         if (job == null) {
@@ -573,22 +588,42 @@ public class Assistant {
         return job.getTitle() + " " + (job.getDescription() == null ? "" : job.getDescription());
     }
 
+    /// The kind of equipment a job is on, or null.
+    @Transactional(readOnly = true)
     String assetOf(String jobId) {
         Job job = jobId == null || jobId.length() == 0 ? null : jobs.findById(jobId);
         Site site = job == null ? null : sites.findById(job.getSiteId());
         return site == null ? null : site.getAssetType();
     }
 
+    /// The technician a sentence names by first name, or null. When two share it,
+    /// the rest of the name decides, and without it the question goes back.
     @Transactional(readOnly = true)
     Technician mentioned(String folded) {
         List<String> words = Words.words(folded);
+        List<Technician> found = new ArrayList<Technician>();
         for (Technician t : technicians.active()) {
             List<String> name = Words.words(Words.fold(t.getName()));
-            if (!name.isEmpty() && words.contains(name.get(0))) {
+            if (name.isEmpty() || !words.contains(name.get(0))) {
+                continue;
+            }
+            if (name.size() > 1 && words.containsAll(name)) {
                 return t;
             }
+            found.add(t);
         }
-        return null;
+        return found.isEmpty() ? null : only(found, Words.words(Words.fold(found.get(0).getName())).get(0));
+    }
+
+    private static Technician only(List<Technician> found, String who) {
+        if (found.size() == 1) {
+            return found.get(0);
+        }
+        StringBuilder names = new StringBuilder();
+        for (Technician t : found) {
+            names.append(names.length() == 0 ? "" : ", ").append(t.getName());
+        }
+        throw new ResponseStatusException(409, who + " could be " + names);
     }
 
     @Transactional(readOnly = true)

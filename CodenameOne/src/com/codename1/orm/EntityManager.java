@@ -166,8 +166,7 @@ public final class EntityManager {
     /// isn't enough.
     ///
     /// Rows of an entity marked `@Synced` that are written this way stay on this
-    /// device: only what a session, a dao or a query of this manager writes is
-    /// recorded for [EntitySync][com.codename1.orm.sync.EntitySync].
+    /// device: only what a session of this manager writes is recorded for [EntitySync][com.codename1.orm.sync.EntitySync].
     public Database database() {
         return db;
     }

@@ -60,9 +60,14 @@ public abstract class SyncRules {
     /// removes its rows from the user's devices.
     public abstract Collection<String> scopesFor(String user, Session session);
 
-    /// The scopes a stored row belongs to. An empty answer keeps the row on the
-    /// server. Asked each time the row is written; when a scope is gone from the
-    /// answer the row is removed from the devices that had it through that scope.
+    /// The scopes a row belongs to. An empty answer keeps the row on the server.
+    /// Asked each time the row is written; when a scope is gone from the answer the
+    /// row is removed from the devices that had it through that scope.
+    ///
+    /// It is also asked when a row is read for a device or referred to by one, and
+    /// about a row as a device would like it to be, which may never be stored. That
+    /// one has its to-one relationships, but no collections. So answer from the
+    /// row and the session, and change nothing.
     ///
     /// Rows that are stored already stay in their scopes when a new release
     /// answers differently. Call [SyncServer#touchAll(com.codename1.backend.orm.EntityManager, Class)] once for those.
@@ -71,7 +76,9 @@ public abstract class SyncRules {
     /// The rows whose own scopes follow from `row`, asked each time `row` is
     /// written or deleted: the checklist of a job, when the job is given to
     /// somebody else. When it changed it is asked twice, for the row as it is and
-    /// as it was, so that rows it no longer points to are looked at as well.
+    /// as it was, so that rows it no longer points to are looked at as well. The
+    /// row as it was has its to-one relationships, null for one that is gone, and
+    /// no collections.
     public Collection<?> dependentsOf(Object row, Session session) {
         return Collections.emptyList();
     }

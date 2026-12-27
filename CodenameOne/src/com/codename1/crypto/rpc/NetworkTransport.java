@@ -22,6 +22,7 @@
  */
 package com.codename1.crypto.rpc;
 
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.NetworkManager;
 import java.io.IOException;
@@ -92,7 +93,7 @@ public class NetworkTransport implements RpcTransport {
     }
 
     // Records what ConnectionRequest would otherwise show in a dialog.
-    private static final class Request extends ConnectionRequest {
+    private static final class Request extends ConnectionRequest implements HandlesSilentFailure {
         Exception failure;
         int errorCode;
 

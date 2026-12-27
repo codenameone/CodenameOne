@@ -25,6 +25,7 @@ package com.codename1.impl.orm.sync;
 import com.codename1.impl.orm.Attribute;
 import com.codename1.impl.orm.EntityModel;
 import com.codename1.impl.orm.SqlAccess;
+import com.codename1.orm.session.Identifier;
 import com.codename1.security.Hash;
 
 import java.io.IOException;
@@ -82,6 +83,9 @@ public final class FileStore {
             forget(ref);
         }
         if (state(ref) >= 0) {
+            // Somebody is about to refer to it, so it counts as new for collect.
+            sql.execute("UPDATE cn1_sync_file SET created = ? WHERE ref = ?",
+                    new Object[] {Long.valueOf(System.currentTimeMillis()), ref});
             return ref;
         }
         boolean mine = !sql.isTransactionActive();
@@ -90,10 +94,14 @@ public final class FileStore {
         }
         boolean done = false;
         try {
+            // First, as one that is not whole: if the caller commits although this
+            // fails, that is what it is.
+            file(ref, content.length, 0, COMING);
             for (int start = 0; start < content.length; start += PART) {
                 part(ref, start, slice(content, start, Math.min(content.length, start + PART)));
             }
-            file(ref, content.length, content.length, NEW);
+            sql.execute("UPDATE cn1_sync_file SET have = size, state = " + NEW + " WHERE ref = ?",
+                    new Object[] {ref});
             if (mine) {
                 sql.commit();
             }
@@ -107,7 +115,7 @@ public final class FileStore {
     }
 
     private void part(String ref, long start, byte[] content) throws IOException {
-        sql.execute("INSERT INTO cn1_sync_part (ref, start, content) VALUES (?, ?, ?)",
+        sql.execute("INSERT OR REPLACE INTO cn1_sync_part (ref, start, content) VALUES (?, ?, ?)",
                 new Object[] {ref, Long.valueOf(start), content});
     }
 
@@ -153,9 +161,17 @@ public final class FileStore {
             return null;
         }
         byte[] result = new byte[(int) SyncCodec.fileSize(ref)];
+        int filled = 0;
         for (long start : starts(ref)) {
             byte[] part = content(ref, start);
-            System.arraycopy(part, 0, result, (int) start, part.length);
+            if (start != filled || part.length > result.length - filled) {
+                break;
+            }
+            System.arraycopy(part, 0, result, filled, part.length);
+            filled += part.length;
+        }
+        if (filled < result.length) {
+            throw new IOException("A part of the file " + ref + " is missing");
         }
         return result;
     }
@@ -199,7 +215,7 @@ public final class FileStore {
         for (Object[] row : sql.query("SELECT ref, sent FROM cn1_sync_file WHERE state = 0 ORDER BY created, rowid",
                 NONE, TEXT_NUMBER)) {
             String ref = (String) row[0];
-            if (!skip.contains(ref) && !isQueued(ref) && isReferenced(ref)) {
+            if (!skip.contains(ref) && isConfirmed(ref)) {
                 long sent = ((Number) row[1]).longValue();
                 return new Part(ref, sent, from(ref, sent));
             }
@@ -209,18 +225,44 @@ public final class FileStore {
 
     /// The rest of the stored part that `position` falls in.
     private byte[] from(String ref, long position) throws IOException {
-        for (long start : starts(ref)) {
-            byte[] part = start <= position ? content(ref, start) : null;
-            if (part != null && position < start + part.length) {
-                return slice(part, (int) (position - start), part.length);
-            }
+        List<Object[]> rows = sql.query("SELECT MAX(start) FROM cn1_sync_part WHERE ref = ? AND start <= ?",
+                new Object[] {ref, Long.valueOf(position)}, NUMBER);
+        if (rows.isEmpty() || rows.get(0)[0] == null) {
+            return new byte[0];
         }
-        return new byte[0];
+        long start = ((Number) rows.get(0)[0]).longValue();
+        byte[] part = content(ref, start);
+        return position < start + part.length ? slice(part, (int) (position - start), part.length) : new byte[0];
     }
 
-    private boolean isQueued(String ref) throws IOException {
-        return !sql.query("SELECT 1 FROM cn1_sync_op WHERE now LIKE ? LIMIT 1", new Object[] {"%" + ref + "%"},
-                NUMBER).isEmpty();
+    /// Whether the server has a row that refers to the file: one here does, and it
+    /// is not an edit still queued that makes it.
+    private boolean isConfirmed(String ref) throws IOException {
+        String like = "%" + ref + "%";
+        if (sql.query("SELECT 1 FROM cn1_sync_op WHERE now LIKE ? LIMIT 1", new Object[] {like}, NUMBER).isEmpty()) {
+            return isReferenced(ref);
+        }
+        for (EntityModel<?> model : models.values()) {
+            for (String column : columns(model)) {
+                int[] ids = model.idIndexes();
+                int[] kinds = new int[ids.length];
+                StringBuilder key = new StringBuilder();
+                for (int i = 0; i < ids.length; i++) {
+                    key.append(i == 0 ? "" : ", ").append(sql.quote(model.attributes()[ids[i]].column));
+                    kinds[i] = model.attributes()[ids[i]].kind;
+                }
+                for (Object[] row : sql.query("SELECT " + key + " FROM " + sql.quote(model.table()) + " WHERE "
+                        + column + " = ?", new Object[] {ref}, kinds)) {
+                    if (sql.query("SELECT 1 FROM cn1_sync_op WHERE entity = ? AND row_key = ? AND now LIKE ? LIMIT 1",
+                            new Object[] {model.syncName(),
+                                SyncCodec.key(model, row.length == 1 ? row[0] : Identifier.of(row)), like},
+                            NUMBER).isEmpty()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /// Whether a row on this device refers to the file.
@@ -281,9 +323,21 @@ public final class FileStore {
 
     /// The files in rows that the server does not have yet.
     public int pending() throws IOException {
-        int result = 0;
-        for (Object[] row : sql.query("SELECT ref FROM cn1_sync_file WHERE state = 0", NONE, TEXT)) {
-            result += isReferenced((String) row[0]) ? 1 : 0;
+        return referenced(NEW).size();
+    }
+
+    /// The files in rows that the server will not take.
+    public List<String> refused() throws IOException {
+        return referenced(REFUSED);
+    }
+
+    private List<String> referenced(int state) throws IOException {
+        List<String> result = new ArrayList<String>();
+        for (Object[] row : sql.query("SELECT ref FROM cn1_sync_file WHERE state = " + state
+                + " ORDER BY created, rowid", NONE, TEXT)) {
+            if (isReferenced((String) row[0])) {
+                result.add((String) row[0]);
+            }
         }
         return result;
     }
@@ -336,7 +390,8 @@ public final class FileStore {
                 }
                 good = ref.startsWith(Hash.toHex(hash.digest()));
             }
-            sql.execute("UPDATE cn1_sync_file SET have = ?, state = ? WHERE ref = ?",
+            // Where it came from, there is all of it.
+            sql.execute("UPDATE cn1_sync_file SET have = ?, sent = size, state = ? WHERE ref = ?",
                     new Object[] {Long.valueOf(have), Long.valueOf(have == size ? SENT : COMING), ref});
             if (!good) {
                 forget(ref);
@@ -352,8 +407,23 @@ public final class FileStore {
     }
 
     private void forget(String ref) throws IOException {
-        sql.execute("DELETE FROM cn1_sync_part WHERE ref = ?", new Object[] {ref});
-        sql.execute("DELETE FROM cn1_sync_file WHERE ref = ?", new Object[] {ref});
+        boolean mine = !sql.isTransactionActive();
+        if (mine) {
+            sql.begin();
+        }
+        boolean done = false;
+        try {
+            sql.execute("DELETE FROM cn1_sync_part WHERE ref = ?", new Object[] {ref});
+            sql.execute("DELETE FROM cn1_sync_file WHERE ref = ?", new Object[] {ref});
+            if (mine) {
+                sql.commit();
+            }
+            done = true;
+        } finally {
+            if (mine && !done && sql.isTransactionActive()) {
+                sql.rollback();
+            }
+        }
     }
 
     /// Drops the files added before `time` that nothing here speaks of: no row,

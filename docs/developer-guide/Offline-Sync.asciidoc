@@ -103,6 +103,10 @@ technician writes a note, both changes stand. When both changed the _same_ field
   and `SyncRules.deviceWins` decides it for one field.
 * Fields named in `counters` are added up instead.
 
+When one side deleted the row that the other changed, the server's side stands too.
+That is a conflict about a whole row. `getKind()` tells them apart, and
+`getRowFields()` and `getRowValue(field)` have what the device had written.
+
 An edit that `refuse` turned down stays on the device with the reason. Later
 edits to the same row wait behind it until the user has corrected or discarded
 it, and everything else goes on. Show both lists to the user:
@@ -137,7 +141,8 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   both.
 * Signing out doesn't delete the local database. Unsent work is sent when the
   same user signs in on that device again, so warn the user when
-  `getPendingCount()` isn't zero.
+  `getPendingCount()` or `files().getPendingCount()` isn't zero, or
+  `getRefused()` isn't empty.
 * Rows that a table held on a device before its entity became `@Synced` are sent
   as new rows.
 * Rows that you write with raw SQL on the device's `Database` aren't recorded, and
@@ -150,12 +155,20 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   can both have a `catalog`. An entity without one is shared by all tenants.
 * After a release that puts stored rows into other scopes, and after another
   program or raw SQL changed synced rows on the server, call
-  `SyncServer.touchAll` for the entity.
+  `SyncServer.touchAll` for the entity. Do the same if a release that did not
+  yet have the entity as `@Synced` wrote rows while the new one was running, or
+  after you went back to it for a time.
 * The server keeps which changes a user sent until the user's device has the
   answer. When you delete an account, call `SyncServer.forgetUser` as well.
 * An edit can only refer to a synced row that its user reads.
 * On MySQL, transactions of the server's connection pool read committed data
   instead of a snapshot while sync is open, unless they ask for another isolation.
+  Don't ask for `REPEATABLE_READ` in one that changes synced rows: it can't see
+  that another transaction moved a related row at the same time, so a new
+  checklist line can stay with the person who had the job before.
+* A user who knows the reference of a file can read it by putting the reference
+  into a row of their own. References can't be guessed, but don't log or
+  publish them.
 * On SQL Server, turn on `READ_COMMITTED_SNAPSHOT` for the database. Without it,
   transactions that change related rows at the same time can block each other, and
   one of them fails and has to be repeated. That's rare on other databases, but
@@ -164,7 +177,8 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   entity to the server.
 * After you restore the server's database from a backup, delete the
   `cn1_sync_scope` and `cn1_sync_change` tables before you start it. Devices then
-  read their rows again.
+  read their rows again. What they had sent after the backup was made is lost with
+  the rest: they no longer have it waiting.
 
 The Fieldline sample is a whole application built this way: see its `FieldWork`
 class in the app and `FieldSync` on the server.

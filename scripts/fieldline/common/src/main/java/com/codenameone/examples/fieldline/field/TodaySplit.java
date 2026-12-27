@@ -78,7 +78,10 @@ public final class TodaySplit implements Nav.Home {
     private MapView map;
     private Maps.Line route;
     private TodayDto day;
+    /// The job in the pane.
     private String shown;
+    /// The day the screen was last filled with, see [TodayForm#drawn(TodayDto)].
+    private String drawn;
 
     /// Whether the split day fits: any tablet, and any window as wide as one
     /// on its side.
@@ -229,14 +232,27 @@ public final class TodaySplit implements Nav.Home {
     }
 
     void load() {
-        FieldWork.today(this::fill, Ui::fail);
+        FieldWork.today(this::show, Ui::fail);
+    }
+
+    private void show(TodayDto today) {
+        if (!Nav.isHome(form)) {
+            return;
+        }
+        // Before the rest: it may have been switched on since.
+        CalendarSync.sync(today.jobs());
+        if (!TodayForm.drawn(today).equals(drawn)) {
+            fill(today);
+        }
     }
 
     private void fill(TodayDto today) {
         if (!Nav.isHome(form)) {
             return;
         }
+        boolean samePlaces = day != null && TodayForm.places(today).equals(TodayForm.places(day));
         day = today;
+        drawn = TodayForm.drawn(today);
         boolean underWay = false;
         int done = 0;
         for (JobDto j : today.jobs()) {
@@ -246,7 +262,6 @@ public final class TodaySplit implements Nav.Home {
             }
         }
         Tracker.start(underWay);
-        CalendarSync.sync(today.jobs());
 
         header.removeAll();
         Container top = new Container(new BorderLayout());
@@ -259,7 +274,7 @@ public final class TodaySplit implements Nav.Home {
         ring.set(done, today.jobs().size());
         top.add(BorderLayout.EAST, ring);
         header.add(top);
-        header.add(TodayForm.clockRow(today, this::fill));
+        header.add(TodayForm.clockRow(today, now -> fill(now == null ? day : now)));
         header.add(new SyncRow(form));
 
         if (picked == null || find(today, picked) == null) {
@@ -278,7 +293,7 @@ public final class TodaySplit implements Nav.Home {
                     "The planner gives you jobs within the hours you set.",
                     "FlBannerIconGood"));
         }
-        drawRoute(today);
+        drawRoute(today, !samePlaces);
         if (picked == null) {
             shown = null;
             job.removeAll();
@@ -319,7 +334,7 @@ public final class TodaySplit implements Nav.Home {
         });
     }
 
-    private void drawRoute(TodayDto today) {
+    private void drawRoute(TodayDto today, boolean frame) {
         for (Marker m : markers) {
             map.removeMarker(m);
         }
@@ -349,7 +364,9 @@ public final class TodaySplit implements Nav.Home {
             markers.add(Maps.person(map, new LatLng(today.me().lat(), today.me().lng()),
                     today.me().initials(), color, today.me().name(), null));
         }
-        Maps.show(map, line.toArray(new LatLng[line.size()]));
+        if (frame) {
+            Maps.show(map, line.toArray(new LatLng[line.size()]));
+        }
     }
 
     private static JobDto find(TodayDto today, String id) {

@@ -25,6 +25,7 @@
 package com.codename1.io;
 
 import com.codename1.impl.CodenameOneImplementation;
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.l10n.ParseException;
 import com.codename1.l10n.SimpleDateFormat;
 import com.codename1.ui.Dialog;
@@ -58,6 +59,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.Vector;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /// This class represents a connection object in the form of a request response
 /// typically common for HTTP/HTTPS connections. A connection request is added to
@@ -161,6 +163,7 @@ public class ConnectionRequest implements IOProgressListener {
     private boolean paused;
     @SuppressWarnings("PMD.AvoidUsingVolatile") // Cancellation is observed by the EDT and network threads.
     private volatile boolean killed = false;
+    private final AtomicBoolean failureTold = new AtomicBoolean();
     private boolean followRedirects = defaultFollowRedirects;
     private int timeout = -1;
     private int readTimeout = -1;
@@ -536,16 +539,26 @@ public class ConnectionRequest implements IOProgressListener {
         cr.setFailSilently(true);
         cr.setPost(false);
         cr.setUrl(url);
+        // Or it would be dropped while another one asks for the same.
+        cr.setDuplicateSupported(true);
         NetworkManager.getInstance().addToQueueAndWait(cr);
-        if (cr.getResponseData() == null) {
-            if (cr.failureException != null) {
-                throw new IOException(cr.failureException.toString());
-            } else {
-                throw new IOException("Server returned error code: " + cr.failureErrorCode);
+        return cr.parsedJSON();
+    }
+
+    private Map<String, Object> parsedJSON() throws IOException {
+        byte[] content = getResponseData();
+        if (content == null) {
+            if (failureException != null) {
+                throw new IOException(failureException.toString());
             }
+            throw new IOException("Server returned error code: " + failureErrorCode);
+        }
+        if (content.length == 0 && getResponseCode() >= 400) {
+            // The parser would make an empty map of it.
+            throw new IOException("Server returned error code: " + getResponseCode());
         }
         JSONParser jp = new JSONParser();
-        return jp.parseJSON(new InputStreamReader(new ByteArrayInputStream(cr.getResponseData()), "UTF-8"));
+        return jp.parseJSON(new InputStreamReader(new ByteArrayInputStream(content), "UTF-8"));
     }
 
     /// Fetches JSON asynchronously.
@@ -570,19 +583,9 @@ public class ConnectionRequest implements IOProgressListener {
                 if (out.isDone()) {
                     return;
                 }
-                if (cr.getResponseData() == null) {
-                    if (cr.failureException != null) {
-                        out.error(new IOException(cr.failureException.toString()));
-                        return;
-                    } else {
-                        out.error(new IOException("Server returned error code: " + cr.failureErrorCode));
-                        return;
-                    }
-                }
-                JSONParser jp = new JSONParser();
-                Map<String, Object> result = null;
+                Map<String, Object> result;
                 try {
-                    result = jp.parseJSON(new InputStreamReader(new ByteArrayInputStream(cr.getResponseData()), "UTF-8"));
+                    result = cr.parsedJSON();
                 } catch (IOException ex) {
                     out.error(ex);
                     return;
@@ -607,6 +610,9 @@ public class ConnectionRequest implements IOProgressListener {
                 }
             }
         });
+        // Or it would be dropped while another one asks for the same, and nobody
+        // would be told.
+        cr.setDuplicateSupported(true);
         NetworkManager.getInstance().addToQueue(cr);
         return out;
     }
@@ -1247,6 +1253,7 @@ public class ConnectionRequest implements IOProgressListener {
 
     void prepare() {
         complete = false;
+        failureTold.set(false);
         timeSinceLastUpdate = System.currentTimeMillis();
     }
 
@@ -3249,10 +3256,37 @@ public class ConnectionRequest implements IOProgressListener {
     /// listener added to this very request asked to be told, and may be all
     /// that somebody is waiting for.
     void failedSilently(Exception err) {
-        if (exceptionListeners == null) {
+        if (isKilled()) {
+            // Whoever killed it knows, and a timeout is told by timedOut().
             failureException = err;
-        } else if (!isKilled()) {
-            exceptionListeners.fireActionEvent(new NetworkEvent(this, err));
+        } else {
+            tell(err);
+        }
+    }
+
+    /// The word of the thread that watches for timeouts, on a port that has none
+    /// of its own, about a request that fails silently and that it has killed.
+    void timedOut() {
+        tell(new IOException("The request timed out"));
+    }
+
+    private void tell(Exception err) {
+        // The other threads may remove a listener meanwhile.
+        EventDispatcher listeners = exceptionListeners;
+        boolean handles = this instanceof HandlesSilentFailure;
+        if (listeners == null && !handles) {
+            failureException = err;
+        } else if (!failureTold.getAndSet(true)) {
+            if (listeners != null) {
+                listeners.fireActionEvent(new NetworkEvent(this, err));
+            }
+            if (handles) {
+                if (err instanceof IOException) {
+                    handleIOException((IOException) err);
+                } else {
+                    handleException(err);
+                }
+            }
         }
     }
 

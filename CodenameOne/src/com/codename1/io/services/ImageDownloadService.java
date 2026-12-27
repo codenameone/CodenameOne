@@ -840,6 +840,14 @@ public class ImageDownloadService extends ConnectionRequest {
     private void init(String url) {
         setUrl(url);
         setPost(false);
+        // The downloads fail silently, which keeps handleException from being
+        // called. The listeners of this class are to be told all the same.
+        addExceptionListener(new ActionListener<NetworkEvent>() {
+            @Override
+            public void actionPerformed(NetworkEvent event) {
+                handleException((Exception) event.getError());
+            }
+        });
         if (defaultTimeout > -1) {
             setTimeout(defaultTimeout);
         }

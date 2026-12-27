@@ -73,7 +73,7 @@ class SyncRecordingTest {
         @Override
         public void changed(Collection<String> scopes) {
             Session s = db.entities.openSession();
-            Job job = db.pool == null ? null : s.find(Job.class, "j1");
+            Job job = s.find(Job.class, "j1");
             s.close();
             told.add(new TreeSet<String>(scopes) + " " + (job == null ? "-" : job.title));
         }
@@ -108,6 +108,9 @@ class SyncRecordingTest {
             }
             if (write.getAfter() instanceof Job && "explode".equals(((Job) write.getAfter()).title)) {
                 throw new IllegalStateException("a rule with a bug");
+            }
+            if (write.getAfter() instanceof Job && "busy".equals(((Job) write.getAfter()).title)) {
+                throw new com.codename1.orm.session.OptimisticLockException("changed meanwhile");
             }
             if (write.getAfter() instanceof Job && "bad".equals(((Job) write.getAfter()).title)) {
                 return "Not that title.";
@@ -274,7 +277,7 @@ class SyncRecordingTest {
                 }
             }
         } finally {
-            threads.shutdown();
+            SyncServerTest.end(threads);
         }
         List<String> bob = keys(send("bob", null));
         List<String> ann = keys(send("ann", null));
@@ -695,20 +698,39 @@ class SyncRecordingTest {
     void nothingIsLeftOfAUserWhoIsForgotten(String engine) throws Exception {
         open(engine);
         office(s -> s.persist(job("j1", "One", "ann")));
+        Object known = send("ann", null).get("scopes");
         assertEquals("ok:null", outcome("ann", op("Job", "j1", SyncServerTest.map("status", "open"),
                 SyncServerTest.map("status", "done"))));
         office(s -> s.remove(s.find(Job.class, "j1")));
         assertEquals(1, count(SyncLog.APPLIED, "who", "ann"));
         SyncServer.forgetUser(db.entities, "ann");
-        assertEquals(0, count(SyncLog.APPLIED, "who", "ann"));
+        // Only that this one is to be forgotten is left.
+        assertEquals(1, count(SyncLog.APPLIED, "who", "ann"));
+        // One that was under way ends, and is forgotten as well, but not before
+        // the last of them can have ended.
+        assertEquals("ok:null", outcome("ann", op("Job", "j1", SyncServerTest.map("title", "One"),
+                SyncServerTest.map("title", "Late"))));
+        server.prune(1000 * 60);
+        assertEquals(2, count(SyncLog.APPLIED, "who", "ann"));
+        office(s -> ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute("UPDATE " + SyncLog.APPLIED
+                + " SET applied = applied - 700000", new Object[0]));
+        assertEquals("ok:null", outcome("ann", op("Job", "j1", SyncServerTest.map("title", "Late"),
+                SyncServerTest.map("title", "Somebody new"))));
+        server.prune(1000 * 60);
+        assertEquals(1, count(SyncLog.APPLIED, "who", "ann"));
         assertEquals(1, count(SyncLog.SCOPES, "scope", "tech/ann"));
         server.prune(-1000);
         assertEquals(0, count(SyncLog.SCOPES, "scope", "tech/ann"));
         assertEquals(0, count(SyncLog.CHANGES, "scope", "tech/ann"));
         // A device that knew the scope reads it from the start again.
         office(s -> s.persist(job("j2", "Two", "ann")));
-        assertEquals(Arrays.asList("+j2"), keys(send("ann", SyncServerTest.map("tech/ann",
-                SyncServerTest.map("seq", String.valueOf(System.currentTimeMillis() * 1000), "from", "0")))));
+        // One that knows a later number than there is had it from another history.
+        for (Object cursor : new Object[] {known, SyncServerTest.map("tech/ann",
+                SyncServerTest.map("seq", String.valueOf(Long.MAX_VALUE), "from", String.valueOf(Long.MAX_VALUE)))}) {
+            Map<?, ?> answer = send("ann", cursor);
+            assertEquals(Arrays.asList("+j2"), keys(answer));
+            assertEquals("1", ((Map<?, ?>) ((Map<?, ?>) answer.get("scopes")).get("tech/ann")).get("reset"));
+        }
         assertFalse(server.isPruneDue(1000 * 60));
         assertFalse(server.isPruneDue(1000 * 60));
         assertTrue(server.isPruneDue(-1000));
@@ -724,5 +746,147 @@ class SyncRecordingTest {
         } finally {
             s.close();
         }
+    }
+
+    /// A user who makes a row that gives them a scope may go on in it at once.
+    @Test
+    void aScopeGainedInATransactionCountsInIt() throws Exception {
+        db = new Fixture("SQLITE");
+        server = SyncServer.open(db.entities, new Fixture.Rules() {
+            @Override
+            public Collection<String> scopesFor(String user, Session session) {
+                Collection<String> all = new ArrayList<String>(super.scopesFor(user, session));
+                for (Job job : session.createQuery("SELECT j FROM " + Job.class.getName() + " j WHERE j.tech = :tech",
+                        Job.class).setParameter("tech", user).list()) {
+                    all.add("job/" + job.id);
+                }
+                return all;
+            }
+            @Override
+            public Collection<String> scopesOf(Object row, Session session) {
+                return row instanceof Check ? Arrays.asList("job/" + ((Check) row).job) : super.scopesOf(row, session);
+            }
+        });
+        assertEquals("ok:null", outcome("ann",
+                op("Job", "j1", null, SyncServerTest.map("title", "Mine", "tech", "ann")),
+                op("Check", "c1", null, SyncServerTest.map("job", "j1"))));
+        assertTrue(outcome("bob", op("Check", "c2", null, SyncServerTest.map("job", "j1"))).startsWith("refused"));
+    }
+
+    @Test
+    void touchingNeedsADatabaseThatIsRecorded(@org.junit.jupiter.api.io.TempDir java.nio.file.Path folder)
+            throws Exception {
+        open("SQLITE");
+        com.codename1.backend.DataSource second = com.codename1.backend.DataSource.open(
+                folder.resolve("second.db").toString(), 2);
+        try {
+            com.codename1.backend.orm.EntityManager entities = com.codename1.backend.orm.EntityManager.open(second);
+            assertThrows(IllegalStateException.class, () -> SyncServer.touchAll(entities, Job.class));
+        } finally {
+            second.close();
+        }
+    }
+
+    /// What a transaction did last to a row is what counts.
+    @Test
+    void aRowTouchedAndThenDeletedIsGone() throws Exception {
+        open("SQLITE");
+        office(s -> s.persist(job("j1", "One", "ann")));
+        assertEquals(Arrays.asList("+j1"), keys(send("ann", null)));
+        Transactions.execute(() -> {
+            SyncServer.touchAll(db.entities, Job.class);
+            office(s -> s.remove(s.find(Job.class, "j1")));
+            return null;
+        });
+        assertEquals(Arrays.asList("-j1"), keys(send("ann", SyncServerTest.map("tech/ann",
+                SyncServerTest.map("seq", "1", "from", "1")))));
+    }
+
+    /// Changes the database never accepts, in any order, are not tried in all.
+    @Test
+    void tryingOtherOrdersHasAnEnd() throws Exception {
+        final int[] asked = new int[1];
+        db = new Fixture("SQLITE");
+        server = SyncServer.open(db.entities, new Fixture.Rules() {
+            @Override
+            public String refuse(SyncWrite write, Session session) {
+                asked[0]++;
+                return null;
+            }
+        });
+        office(s -> {
+            ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute(
+                    "CREATE UNIQUE INDEX one_title ON sync_job (title)", new Object[0]);
+        });
+        office(s -> s.persist(job("j0", "taken twice", "ann")));
+        Object[] ops = new Object[400];
+        for (int i = 0; i < ops.length; i++) {
+            ops[i] = op("Job", "n" + i, null, SyncServerTest.map("tech", "ann", "title",
+                    i < 200 ? "title " + i : "taken twice"));
+        }
+        assertTrue(outcome("ann", ops).startsWith("refused"));
+        assertTrue(asked[0] < 11000, asked[0] + " changes were made");
+        assertEquals(1, count(SyncLog.SCOPES, "scope", "tech/ann"));
+        assertEquals(Arrays.asList("+j0"), keys(send("ann", null)));
+    }
+
+    /// A transaction can commit on both sides of the moment recording begins.
+    @Test
+    void aRowCommittedWhileRecordingBeginsIsRecorded() throws Exception {
+        open("SQLITE");
+        SyncServer.prepare();
+        final com.codename1.impl.orm.RowObserver real = Models.rowObserver();
+        Models.observeRows(new com.codename1.impl.orm.RowObserver() {
+            @Override
+            public Object beforeCommit(com.codename1.impl.orm.SessionImpl session,
+                    List<com.codename1.impl.orm.RowChange> changes) throws java.io.IOException {
+                Object note = real.beforeCommit(session, changes);
+                ((SyncObserver) real).take(((com.codename1.impl.orm.BackendSqlAccess) session.sqlAccess()).source());
+                return note;
+            }
+            @Override
+            public void committed(Object note) {
+                Models.observeRows(real);
+                try {
+                    server = SyncServer.open(db.entities, rules);
+                } catch (java.io.IOException error) {
+                    throw new IllegalStateException(error);
+                }
+                real.committed(note);
+            }
+        });
+        office(s -> s.persist(job("j1", "One", "ann")));
+        assertEquals(Arrays.asList("+j1"), keys(send("ann", null)));
+    }
+
+    /// A field that kept the server's value is not one the device changes.
+    @Test
+    void rulesAreAskedAboutTheFieldsThatWillBeStored() throws Exception {
+        final List<List<String>> asked = new ArrayList<List<String>>();
+        db = new Fixture("SQLITE");
+        server = SyncServer.open(db.entities, new Fixture.Rules() {
+            @Override
+            public String refuse(SyncWrite write, Session session) {
+                asked.add(write.getChangedFields());
+                return write.changesOnly("status") ? null : "no";
+            }
+        });
+        office(s -> s.persist(job("j1", "Office", "ann")));
+        assertEquals("ok:null", outcome("ann", op("Job", "j1", SyncServerTest.map("title", "Was", "status", "open"),
+                SyncServerTest.map("title", "Mine", "status", "done"))));
+        assertEquals(Arrays.asList(Arrays.asList("status")), asked);
+    }
+
+    /// What follows a change that could not be judged now may build on it.
+    @Test
+    void nothingIsAppliedAheadOfAChangeThatIsTriedAgain() throws Exception {
+        open("SQLITE");
+        office(s -> s.persist(job("j1", "One", "ann")));
+        List<?> results = (List<?>) send("ann", null,
+                tx("t1", op("Job", "j1", SyncServerTest.map("title", "One"), SyncServerTest.map("title", "busy"))),
+                tx("t2", op("Job", "j2", null, SyncServerTest.map("title", "Two", "tech", "ann")))).get("results");
+        assertEquals("retry", ((Map<?, ?>) results.get(0)).get("status"));
+        assertEquals(1, results.size());
+        office(s -> assertNull(s.find(Job.class, "j2")));
     }
 }

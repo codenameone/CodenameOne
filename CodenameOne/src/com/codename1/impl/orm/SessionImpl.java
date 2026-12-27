@@ -22,6 +22,7 @@
  */
 package com.codename1.impl.orm;
 
+import com.codename1.impl.orm.sync.SyncCodec;
 import com.codename1.orm.session.Identifier;
 import com.codename1.orm.session.LazyInitializationException;
 import com.codename1.orm.session.LockMode;
@@ -46,6 +47,9 @@ import java.util.Map;
 /// @hidden
 @com.codename1.impl.SharedWithBackend
 public final class SessionImpl implements com.codename1.orm.session.Session {
+    /// How many rows are read again at once after a statement changed them.
+    private static final int NOTED = 100;
+
     private final SqlAccess sql;
     private final Map<String, EntityModel<?>> models;
     private final Map<Key, Object> identities = new LinkedHashMap<Key, Object>();
@@ -601,9 +605,12 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         }
         // Outside the try: the transaction is durable now, so nothing an
         // observer does may be treated as a failed commit and clear the session.
-        deliverCommitted();
-        if (recorded != null) {
-            rowObserver.committed(recorded[0]);
+        try {
+            deliverCommitted();
+        } finally {
+            if (recorded != null) {
+                rowObserver.committed(recorded[0]);
+            }
         }
     }
     @Override
@@ -672,9 +679,29 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     /// Records a statement that wrote rows without going through their
     /// entities. `before` is what [#rowsOf] answered ahead of it.
     void noteStatement(EntityModel model, List<Object[]> before) {
-        for (Object[] row : before) {
-            List<Object[]> now = rowsOf(model, model.identifierFromRow(row));
-            noteRow(model, row, now.isEmpty() ? null : now.get(0));
+        String key = keyCondition(model, null);
+        for (int start = 0; start < before.size(); start += NOTED) {
+            List<Object[]> some = before.subList(start, Math.min(before.size(), start + NOTED));
+            StringBuilder where = new StringBuilder();
+            List<Object> ids = new ArrayList<Object>();
+            for (Object[] row : some) {
+                where.append(where.length() == 0 ? "(" : " OR (").append(key).append(')');
+                for (Object value : model.keyValues(model.identifierFromRow(row))) {
+                    ids.add(value);
+                }
+            }
+            Map<String, Object[]> now = new HashMap<String, Object[]>();
+            try {
+                for (Object[] row : normalize(model,
+                        read(select(model) + " WHERE " + where, ids.toArray(), kinds(model)))) {
+                    now.put(SyncCodec.key(model, model.identifierFromRow(row)), row);
+                }
+                for (Object[] row : some) {
+                    noteRow(model, row, now.get(SyncCodec.key(model, model.identifierFromRow(row))));
+                }
+            } catch (IOException error) {
+                throw failure(error);
+            }
         }
     }
 
@@ -716,35 +743,58 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     }
 
     /// Native SQL is run as it is written, so what it changes cannot be
-    /// recorded: refuses one whose target is the table of a `@Synced` entity.
-    /// Tables it only reads, after SET or WHERE, are not looked at.
+    /// recorded: refuses one that names the table of a `@Synced` entity where its
+    /// target stands, before SET, USING or WHERE. A table joined there may be
+    /// written or only read, which takes a parser of each dialect to tell, so it
+    /// is refused as well.
     void refuseSyncedTarget(String statement) {
         if (rowObserver == null) {
             return;
         }
         int length = statement.length();
-        int start = -1;
-        for (int i = 0; i <= length; i++) {
-            char c = i < length ? statement.charAt(i) : ' ';
-            if (c == '_' || c == '$' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c > 127) {
-                if (start < 0) {
-                    start = i;
+        int end = length;
+        for (int i = 0; i < length && end == length; i++) {
+            char c = statement.charAt(i);
+            if (c == '\'') {
+                int close = statement.indexOf(c, i + 1);
+                i = close < 0 ? length : close;
+            } else if (c == '"' || c == '`' || c == '[') {
+                int close = statement.indexOf(c == '[' ? ']' : c, i + 1);
+                refuseSynced(statement.substring(i + 1, close < 0 ? length : close));
+                i = close < 0 ? length : close;
+            } else if (isWord(c)) {
+                int start = i;
+                while (i + 1 < length && isWord(statement.charAt(i + 1))) {
+                    i++;
                 }
-                continue;
-            }
-            if (start < 0) {
-                continue;
-            }
-            String word = statement.substring(start, i);
-            start = -1;
-            if ("SET".equalsIgnoreCase(word) || "WHERE".equalsIgnoreCase(word)) {
-                return;
-            }
-            for (EntityModel model : models.values()) {
-                if (model.syncName() != null && model.table().equalsIgnoreCase(word)) {
-                    throw new PersistenceException("Native SQL cannot change the @Synced entity "
-                            + model.type().getName() + ": the change would not be sent. Use JPQL or the entity itself.");
+                String word = statement.substring(start, i + 1);
+                if ("SET".equalsIgnoreCase(word) || "WHERE".equalsIgnoreCase(word) || "USING".equalsIgnoreCase(word)) {
+                    end = start;
                 }
+                refuseSynced(word);
+            }
+        }
+        // A name with a schema in it is several words.
+        for (EntityModel model : models.values()) {
+            String table = model.table();
+            for (int i = 0; table.indexOf('.') >= 0 && i + table.length() <= end; i++) {
+                if (statement.regionMatches(true, i, table, 0, table.length())) {
+                    refuseSynced(table);
+                }
+            }
+        }
+    }
+
+    private static boolean isWord(char c) {
+        return c == '_' || c == '$' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c > 127;
+    }
+
+    private void refuseSynced(String table) {
+        for (EntityModel model : models.values()) {
+            if (model.syncName() != null && model.table().equalsIgnoreCase(table)) {
+                throw new PersistenceException("Native SQL cannot change the @Synced entity "
+                        + model.type().getName() + ", and this names its table where the target stands: the change"
+                        + " would not be sent. Use JPQL or the entity itself.");
             }
         }
     }
@@ -4432,8 +4482,22 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         } while (previous != inserted.size());
         for (int i = first; i < inserted.size(); i++) {
             completeInsert(inserted.get(i));
-            noteRow(inserted.get(i).model, null, inserted.get(i).snapshot);
+            noteInserted(inserted.get(i));
         }
+    }
+    /// A column the insert leaves out has what the database gives it.
+    private void noteInserted(Entry entry) {
+        if (!observesRows(entry.model)) {
+            return;
+        }
+        Object[] after = entry.snapshot;
+        for (Attribute attribute : entry.model.attributes()) {
+            if (!attribute.insertable) {
+                after = rowsOf(entry.model, entry.model.identifierFromRow(entry.snapshot)).get(0);
+                break;
+            }
+        }
+        noteRow(entry.model, null, after);
     }
     private boolean update(Entry entry, List<Entry> inserted, boolean checkCollections) {
         resolveTargets(entry);
@@ -4517,7 +4581,14 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         }
         Object[] before = entry.snapshot;
         entry.snapshot = snapshot(model, entry.entity);
-        noteRow(model, before, entry.snapshot);
+        Object[] after = entry.snapshot.clone();
+        for (int i = 0; i < attrs.length; i++) {
+            if (!attrs[i].updatable && !attrs[i].id && !attrs[i].version) {
+                // The object has another value, but it was not written.
+                after[i] = before[i];
+            }
+        }
+        noteRow(model, before, after);
         return true;
     }
     private void prepareDeletes() {

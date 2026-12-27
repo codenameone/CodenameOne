@@ -1,11 +1,15 @@
 package com.codenameone.examples.fieldline.field;
 
 import com.codename1.backend.Json;
+import com.codename1.backend.DataIntegrityViolationException;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Async;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.backend.security.ratelimit.InMemoryRateLimiter;
+import com.codename1.backend.security.ratelimit.RateLimiter;
 import com.codename1.backend.log.Logger;
+import com.codename1.orm.session.PersistenceException;
 import com.codenameone.examples.fieldline.Ids;
 import com.codenameone.examples.fieldline.ai.Diagnostician;
 import com.codenameone.examples.fieldline.ai.JobContext;
@@ -96,6 +100,10 @@ public class Jobs {
     private final Evidence evidence;
     /// The photos being looked at right now.
     private final Set<String> examined = new HashSet<String>();
+    /// Each look is paid for, however the photo came: from the camera at once, or
+    /// with a phone's sync. An hour's allowance is generous for a field day, and
+    /// a photo past it is kept without a diagnosis.
+    private final RateLimiter looks = new InMemoryRateLimiter(120, 3600);
 
     public Jobs(JobRepository jobs, SiteRepository sites, TechnicianRepository technicians,
             JobCheckRepository checks, JobPhotoRepository photos, SignatureRepository signatures,
@@ -546,7 +554,7 @@ public class Jobs {
         checkPhoto(user, id, picture.length);
         JobPhoto photo = storePhoto(user, id, evidence.store(picture), mime, note);
         DiagnosisDto diagnosis = null;
-        if (wantsAssist(user.username())) {
+        if (wantsAssist(user.username()) && looks.tryAcquire(user.username())) {
             diagnosis = diagnostician.diagnose(context(user, id), upload.data(), mime, note);
             keepDiagnosis(photo.getId(), diagnosis);
         }
@@ -598,7 +606,8 @@ public class Jobs {
         }
         try {
             JobPhoto now = photos.findById(photo.getId());
-            if (now != null && now.getDiagnosis().length() == 0 && wantsAssist(username)) {
+            if (now != null && now.getDiagnosis().length() == 0 && wantsAssist(username)
+                    && looks.tryAcquire(username)) {
                 keepDiagnosis(now.getId(), diagnostician.diagnose(context(DISPATCHER, now.getJobId()),
                         evidence.base64(now.getData()), now.getMime(), now.getNote()));
             }
@@ -616,18 +625,24 @@ public class Jobs {
     }
 
     @Transactional(readOnly = true)
-    void checkPhoto(UserDto user, String id, int size) {
-        String refused = Work.refusePhoto(reachable(user, id), signatures.existsById(id), photos.countByJobId(id),
+    Job checkPhoto(UserDto user, String id, int size) {
+        Job job = reachable(user, id);
+        String refused = Work.refusePhoto(job, signatures.existsById(id), photos.countByJobId(id),
                 size);
         if (refused != null) {
             throw new ResponseStatusException(409, refused);
         }
+        return job;
     }
 
     @Transactional(rollbackFor = IOException.class)
     JobPhoto storePhoto(UserDto user, String id, String data, String mime, String note)
             throws IOException {
-        checkPhoto(user, id, Work.sizeOf(data));
+        Job job = checkPhoto(user, id, Work.sizeOf(data));
+        // So that this fails when the customer signs, or another photo is stored,
+        // at the same moment: both would have been counted without the other.
+        job.setUpdatedAt(System.currentTimeMillis());
+        jobs.save(job);
         JobPhoto photo = new JobPhoto();
         photo.setId("p" + Ids.next().substring(0, 12));
         photo.setJobId(id);
@@ -756,7 +771,14 @@ public class Jobs {
         // Before anything is stored, and again with the row.
         checkSignature(user, id, s.getSignerName(), png.length);
         s.setPng(evidence.store(png));
-        storeSignature(user, id, s);
+        try {
+            storeSignature(user, id, s);
+        } catch (PersistenceException error) {
+            if (DataIntegrityViolationException.isCauseOf(error)) {
+                throw new ResponseStatusException(409, Work.refuseSignature(null, true, s.getSignerName(), png.length));
+            }
+            throw error;
+        }
         return new SignatureDto(id, s.getSignerName(), wanted.png(), s.getSignedAt(), s.getLat(), s.getLng(),
                 s.getReportHash(), true);
     }

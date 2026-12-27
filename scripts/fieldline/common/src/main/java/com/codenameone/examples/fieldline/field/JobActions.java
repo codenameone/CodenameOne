@@ -6,6 +6,7 @@ import com.codenameone.examples.fieldline.Telemetry;
 import com.codenameone.examples.fieldline.api.JobDto;
 import com.codenameone.examples.fieldline.api.StatusDto;
 import com.codenameone.examples.fieldline.map.Locator;
+import com.codenameone.examples.fieldline.ui.Lang;
 import com.codenameone.examples.fieldline.ui.Ui;
 
 /// Moving a job along: leave for it, arrive at it, finish it. The position
@@ -38,7 +39,7 @@ public final class JobActions {
         FieldWork.setStatus(jobId, new StatusDto(status, lat, lng), job -> {
             Telemetry.jobStatus(status);
             if ("ON_SITE".equals(status)) {
-                Ui.say("Checked in at " + job.siteName());
+                Ui.say(Lang.tr("Checked in at {0}", job.siteName()));
             } else if ("COMPLETED".equals(status)) {
                 Ui.say("Job completed");
             }

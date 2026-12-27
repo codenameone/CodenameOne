@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The live channel over a real socket: a ticket opens it once, and what the
@@ -137,26 +138,47 @@ class LiveSocketTest {
         }
     }
 
-    /// The office writes a row that the technician's phone keeps a copy of.
+    /// The office writes a row that one technician's phone keeps a copy of.
     @Test
     void whoseWorkChangedIsToldToSync() throws Exception {
         Tcp tech = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.TECHNICIAN).ticket());
+        Tcp other = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.SECOND_TECHNICIAN).ticket());
+        Tcp desk = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.DISPATCHER).ticket());
         try {
-            readFrame(tech);
-            assertEquals("{\"type\":\"ready\"}", text());
-            Technician me = technicians.findByUsername(DemoAccounts.TECHNICIAN);
-            TimeEntry entry = new TimeEntry();
-            entry.setId("te-live-1");
-            entry.setTechId(me.getId());
-            entry.setKind("SHIFT");
-            entry.setStartAt(System.currentTimeMillis() - 1000);
-            entry.setEndAt(System.currentTimeMillis());
-            times.insert(entry);
-            readFrame(tech);
-            assertEquals("{\"type\":\"sync\"}", text());
+            // What the start of the server wrote is told first: nudges go in turn.
+            clock("te-live-0");
+            settle();
+            hub.scheduleChanged("before", "x");
+            isToldToSync(tech, "before");
+            isToldToSync(other, "before");
+            isToldToSync(desk, "before");
+
+            clock("te-live-1");
+            settle();
+            hub.scheduleChanged("after", "x");
+            assertTrue(isToldToSync(tech, "after"));
+            assertTrue(isToldToSync(desk, "after"));
+            assertFalse(isToldToSync(other, "after"));
         } finally {
             tech.close();
+            other.close();
+            desk.close();
         }
+    }
+
+    private void clock(String id) {
+        TimeEntry entry = new TimeEntry();
+        entry.setId(id);
+        entry.setTechId(technicians.findByUsername(DemoAccounts.TECHNICIAN).getId());
+        entry.setKind("SHIFT");
+        entry.setStartAt(System.currentTimeMillis() - 1000);
+        entry.setEndAt(System.currentTimeMillis());
+        times.insert(entry);
+    }
+
+    /// Long enough for the nudges of a write to have gone out.
+    private static void settle() throws InterruptedException {
+        Thread.sleep(700);
     }
 
     private Tcp open(String target) throws IOException {
@@ -189,7 +211,27 @@ class LiveSocketTest {
         return payload.length < 2 ? -1 : ((payload[0] & 0xff) << 8) | (payload[1] & 0xff);
     }
 
+    private static final String SYNC = "{\"type\":\"sync\"}";
+
+    /// The next frame that is not about syncing: those come whenever a row was
+    /// written anywhere, by the start of the server too.
     private void readFrame(Tcp connection) throws IOException {
+        do {
+            readAnyFrame(connection);
+        } while (opcode == TEXT && SYNC.equals(text()));
+    }
+
+    /// Whether the connection is told to sync before the server says `last`.
+    private boolean isToldToSync(Tcp connection, String last) throws IOException {
+        boolean told = false;
+        do {
+            readAnyFrame(connection);
+            told |= SYNC.equals(text());
+        } while (!text().contains(last));
+        return told;
+    }
+
+    private void readAnyFrame(Tcp connection) throws IOException {
         int first = readByte(connection);
         if (first < 0) {
             throw new IOException("the connection ended with no frame");

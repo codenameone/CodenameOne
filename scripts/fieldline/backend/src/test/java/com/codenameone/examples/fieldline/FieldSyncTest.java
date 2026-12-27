@@ -24,7 +24,10 @@ import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
 import com.codename1.backend.test.MockRequestBuilder;
 import com.codename1.impl.orm.sync.SyncCodec;
+import com.codename1.orm.session.OptimisticLockException;
+import com.codenameone.examples.fieldline.repository.JobRepository;
 import com.codenameone.examples.fieldline.account.DemoAccounts;
+import com.codenameone.examples.fieldline.domain.Job;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -41,6 +44,7 @@ import static com.codename1.backend.test.MockMvcResultMatchers.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// What a technician's phone may read and write through sync: their own work,
@@ -51,6 +55,8 @@ class FieldSyncTest {
 
     @Autowired
     private MockMvc mvc;
+    @Autowired
+    private JobRepository jobs;
 
     private static Map<String, Object> map(Object... pairs) {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
@@ -127,6 +133,7 @@ class FieldSyncTest {
             assertEquals(me, job.get("techId"));
             assertNotNull(rows(ME, "Site").get(job.get("siteId")));
         }
+        assertFalse(rows(ME, "JobCheck").isEmpty());
         for (Map check : rows(ME, "JobCheck").values()) {
             assertTrue(mine.containsKey(check.get("jobId")));
         }
@@ -159,7 +166,9 @@ class FieldSyncTest {
                 map("label", "Nothing to do")));
 
         // Somebody else's.
-        for (Map other : rows(DemoAccounts.SECOND_TECHNICIAN, "Job").values()) {
+        Map<String, Map> theirs = rows(DemoAccounts.SECOND_TECHNICIAN, "Job");
+        assertFalse(theirs.isEmpty());
+        for (Map other : theirs.values()) {
             refused(ME, change("Job", (String) other.get("id"), map("notes", ""), map("notes", "Mine now")));
         }
     }
@@ -173,6 +182,9 @@ class FieldSyncTest {
         assertEquals("ok", result(sync(ME, change("TimeEntry", "te-sync-1", null, span))).get("status"));
         assertEquals("ok", result(sync(ME, change("TimeEntry", "te-sync-1", map("endAt", "0"),
                 map("endAt", String.valueOf(now))))).get("status"));
+        refused(ME, change("TimeEntry", "te-sync-1", map("endAt", String.valueOf(now)),
+                map("endAt", String.valueOf(now - 60000))));
+        refused(ME, change("TimeEntry", "te-sync-1", map("endAt", String.valueOf(now)), map("endAt", "0")));
         refused(ME, change("TimeEntry", "te-sync-1", map("startAt", span.get("startAt")),
                 map("startAt", String.valueOf(now - 9 * 3600000L))));
         Map<String, Object> other = map("id", "te-sync-2", "techId", "t104", "kind", "SHIFT", "jobId", "",
@@ -181,6 +193,93 @@ class FieldSyncTest {
         other.put("techId", me);
         other.put("startAt", String.valueOf(now + 86400000L));
         refused(ME, change("TimeEntry", "te-sync-2", null, other));
+        // One that began again in 2020, whose hours nobody would find.
+        other.put("startAt", "1577880000000");
+        refused(ME, change("TimeEntry", "te-sync-2", null, other));
+    }
+
+    private Map<String, Object> signature(String job, String signer, int size) throws Exception {
+        return map("jobId", job, "signerName", signer, "png", SyncCodec.fileReference(new byte[size]), "signedAt",
+                String.valueOf(System.currentTimeMillis()), "lat", "0", "lng", "0", "reportHash", "x");
+    }
+
+    /// What the customer signed stays as it was, whoever writes and whatever with.
+    @Test
+    void aSignedRecordIsClosed() throws Exception {
+        Map job = scheduled(ME);
+        String id = (String) job.get("id");
+        String now = String.valueOf(System.currentTimeMillis());
+        refused(ME, change("Signature", id, null, signature(id, "Ann Customer", 300)));
+        Map result = result(sync(ME, change("Job", id, map("status", "SCHEDULED", "actualStart", "0"),
+                map("status", "ON_SITE", "actualStart", now))));
+        assertEquals("ok", result.get("status"), String.valueOf(result));
+        refused(ME, change("Signature", id, null, signature(id, "", 300)));
+        refused(ME, change("Signature", id, null, signature(id, "Ann Customer", 300001)));
+        result = result(sync(ME, change("Signature", id, null, signature(id, "Ann Customer", 300))));
+        assertEquals("ok", result.get("status"), String.valueOf(result));
+
+        refused(ME, change("Signature", id, map("signerName", "Ann Customer"), map("signerName", "Somebody")));
+        refused(ME, change("Job", id, map("notes", job.get("notes")), map("notes", "Later")));
+        refused(ME, change("Job", id, map("notes", job.get("notes"), "status", "ON_SITE"),
+                map("notes", "Later", "status", "COMPLETED")));
+        refused(ME, change("JobPhoto", "p-sync-8", null, map("id", "p-sync-8", "jobId", id, "takenAt", now, "note",
+                "", "mime", "image/png", "data", SyncCodec.fileReference(new byte[9]), "diagnosis", "")));
+        int checks = 0;
+        for (Map check : rows(ME, "JobCheck").values()) {
+            if (id.equals(check.get("jobId"))) {
+                checks++;
+                refused(ME, change("JobCheck", (String) check.get("id"), map("result", check.get("result")),
+                        map("result", "NA")));
+            }
+        }
+        assertTrue(checks > 0);
+    }
+
+    /// The phone and the office change one job from the same version of it.
+    @Test
+    void whoComesSecondIsTold() throws Exception {
+        String id = (String) scheduled(ME).get("id");
+        Job stale = jobs.findById(id);
+        assertEquals("ok", result(sync(ME, change("Job", id, map("notes", stale.getNotes()),
+                map("notes", "Gate code 7")))).get("status"));
+        stale.setPriority(stale.getPriority() + 1);
+        assertThrows(OptimisticLockException.class, () -> jobs.save(stale));
+        assertEquals("Gate code 7", jobs.findById(id).getNotes());
+    }
+
+    @Test
+    void aRecordFromAPhoneIsWholeAndPlausible() throws Exception {
+        Map job = scheduled(ME);
+        String id = (String) job.get("id");
+        StringBuilder text = new StringBuilder();
+        while (text.length() <= 2000) {
+            text.append("0123456789");
+        }
+        refused(ME, change("Job", id, map("notes", job.get("notes")), map("notes", text.toString())));
+        refused(ME, change("Job", id, map("status", "SCHEDULED"), map("status", null)));
+        for (String time : new String[] {"1577880000000", String.valueOf(System.currentTimeMillis() + 7200000L), "-5"}) {
+            refused(ME, change("Job", id, map("status", "SCHEDULED", "actualStart", "0"),
+                    map("status", "ON_SITE", "actualStart", time)));
+        }
+        Map<String, Object> photo = map("id", "p-sync-9", "jobId", id, "takenAt",
+                String.valueOf(System.currentTimeMillis()), "note", text.toString(), "mime", "image/png", "data",
+                SyncCodec.fileReference(new byte[9]), "diagnosis", "");
+        refused(ME, change("JobPhoto", "p-sync-9", null, photo));
+        photo.put("note", null);
+        refused(ME, change("JobPhoto", "p-sync-9", null, photo));
+        photo.put("note", "");
+        photo.put("mime", "text/html");
+        refused(ME, change("JobPhoto", "p-sync-9", null, photo));
+        photo.put("mime", "image/png");
+        photo.put("diagnosis", null);
+        refused(ME, change("JobPhoto", "p-sync-9", null, photo));
+        for (Map check : rows(ME, "JobCheck").values()) {
+            if (id.equals(check.get("jobId"))) {
+                refused(ME, change("JobCheck", (String) check.get("id"), map("note", check.get("note")),
+                        map("note", text.toString())));
+                break;
+            }
+        }
     }
 
     @Test

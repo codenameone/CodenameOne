@@ -192,6 +192,24 @@ class RowObserverTest {
     }
 
     @Test
+    void aMergedCopyIsReported() {
+        save("a");
+        Session s = entities.openSession();
+        s.beginTransaction();
+        s.merge(visit("a", "from a form"));
+        s.merge(visit("b", "not there before"));
+        s.commitTransaction();
+        s.close();
+        assertEquals(2, seen.size());
+        RowChange first = "a".equals(seen.get(0).key()) ? seen.get(0) : seen.get(1);
+        RowChange second = first == seen.get(0) ? seen.get(1) : seen.get(0);
+        assertArrayEquals(new Object[] {"a", "new", 0L}, first.before);
+        assertArrayEquals(new Object[] {"a", "from a form", 0L}, first.after);
+        assertNull(second.before);
+        assertArrayEquals(new Object[] {"b", "not there before", 0L}, second.after);
+    }
+
+    @Test
     void statementsThatBypassEntitiesAreReported() {
         save("a", "b", "c");
         Session s = entities.openSession();
@@ -291,6 +309,107 @@ class RowObserverTest {
         assertEquals(Long.valueOf(0), s.createNativeQuery("SELECT COUNT(*) FROM visit", Long.class).first());
         assertThrows(IllegalStateException.class, () -> entities.dao(Visit.class));
         assertFalse(s.isTransactionActive());
+        s.close();
+    }
+
+    static class Stamp {
+        String id;
+        String made;
+        String first;
+    }
+
+    static class StampModel extends EntityModel<Stamp> {
+        private final Attribute[] attrs = {
+            new Attribute("id", "id", Attribute.TEXT, true, false, false, false),
+            new Attribute("made", "made", Attribute.TEXT, false, false, true, false, null, 0, false, true),
+            new Attribute("first", "first", Attribute.TEXT, false, false, true, false, null, 0, true, false)
+        };
+        @Override
+        public Class<Stamp> type() {
+            return Stamp.class;
+        }
+        @Override
+        public String table() {
+            return "stamp";
+        }
+        @Override
+        public String syncName() {
+            return "Stamp";
+        }
+        @Override
+        public Attribute[] attributes() {
+            return attrs;
+        }
+        @Override
+        public Stamp create() {
+            return new Stamp();
+        }
+        @Override
+        public Object get(Stamp v, int i) {
+            return i == 0 ? v.id : i == 1 ? v.made : v.first;
+        }
+        @Override
+        public void set(Stamp v, int i, Object value) {
+            if (i == 0) {
+                v.id = (String) value;
+            } else if (i == 1) {
+                v.made = (String) value;
+            } else {
+                v.first = (String) value;
+            }
+        }
+    }
+
+    /// What is reported is what the table holds, not what the object says: some
+    /// columns are left out of an INSERT, others out of an UPDATE.
+    @Test
+    void aColumnThatIsNotWrittenIsReportedAsItIs() {
+        Models.register(new StampModel());
+        try {
+            Session s = entities.openSession();
+            s.createTables();
+            s.beginTransaction();
+            Stamp stamp = new Stamp();
+            stamp.id = "a";
+            stamp.made = "not stored";
+            stamp.first = "one";
+            s.persist(stamp);
+            s.commitTransaction();
+            s.close();
+            assertArrayEquals(new Object[] {"a", null, "one"}, seen.get(seen.size() - 1).after);
+            s = entities.openSession();
+            s.beginTransaction();
+            stamp = s.find(Stamp.class, "a");
+            stamp.made = "now";
+            stamp.first = "not stored";
+            s.commitTransaction();
+            s.close();
+            assertArrayEquals(new Object[] {"a", "now", "one"}, seen.get(seen.size() - 1).after);
+        } finally {
+            Models.unregister(Stamp.class);
+        }
+    }
+
+    /// Another observer that fails after the commit must not keep this one from
+    /// hearing that it happened.
+    @Test
+    void aCommitIsToldWhateverElseFails() {
+        SessionImpl s = (SessionImpl) entities.openSession();
+        s.setCommitObserver(new com.codename1.impl.orm.CommitObserver() {
+            @Override
+            public void committed(EntityModel<?> model, Object entity, int event) {
+                throw new IllegalStateException("the index is down");
+            }
+        });
+        s.beginTransaction();
+        s.persist(visit("a", "one"));
+        try {
+            s.commitTransaction();
+            org.junit.jupiter.api.Assertions.fail("the failure was swallowed");
+        } catch (IllegalStateException expected) {
+            assertEquals("the index is down", expected.getMessage());
+        }
+        assertEquals(1, committed);
         s.close();
     }
 }

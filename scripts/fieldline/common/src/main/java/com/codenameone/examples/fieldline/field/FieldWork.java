@@ -87,6 +87,8 @@ public final class FieldWork {
     private static final String DAY = "fieldline.work.day.";
     /// How often the server is asked who the technician is.
     private static final long REFRESH = 3600000L;
+    /// How soon again when it did not answer.
+    private static final long AGAIN = 60000L;
 
     /// The open databases, by account. One stays open when its account signs
     /// out while a sync is under way.
@@ -94,6 +96,7 @@ public final class FieldWork {
     /// The signed-in technician's, or null.
     private static FieldWork current;
     private static boolean offline;
+    private static long offlineSince;
 
     private final String name;
     private final String techId;
@@ -101,7 +104,8 @@ public final class FieldWork {
     private final EntitySync sync;
     /// The server has no sync: an edition or a version without it.
     private boolean unsupported;
-    /// The account signed out, so the copy goes once everything is sent.
+    /// The account signed out, so the copy goes if the server has all of it once
+    /// what is under way is over.
     private boolean leaving;
     private long refreshed;
     /// The pictures a screen asked for before they were here.
@@ -157,7 +161,7 @@ public final class FieldWork {
                     CN.callSerially(FieldWork.this::left);
                     return;
                 }
-                if (offline && source.getLastSync() != null) {
+                if (offline && source.getLastSync() != null && source.getLastSync().getTime() >= offlineSince) {
                     offline = false;
                     Nav.reconnected();
                 }
@@ -227,6 +231,29 @@ public final class FieldWork {
         stop(true);
     }
 
+    /// The same when the session turns out to have ended before the app opened
+    /// the copy: `last` is who was signed in, or null.
+    public static void signedOut(UserDto last) {
+        if (current != null || last == null) {
+            signedOut();
+            return;
+        }
+        String name = databaseOf(last);
+        try {
+            if (OPENED.containsKey(name) || !Database.exists(name)) {
+                return;
+            }
+            FieldWork work = new FieldWork(name, last);
+            OPENED.put(name, work);
+            work.leaving = true;
+            work.left();
+        } catch (IOException broken) {
+            Log.e(broken);
+        } catch (RuntimeException broken) {
+            Log.e(broken);
+        }
+    }
+
     private static void stop(boolean leaving) {
         final FieldWork work = current;
         current = null;
@@ -239,8 +266,8 @@ public final class FieldWork {
         work.left();
     }
 
-    /// Closes a database whose account is not the current one any more, once no
-    /// sync is using it.
+    /// Closes a database whose account is not the current one any more, once
+    /// nothing is on its way to or from it.
     private void left() {
         if (current == this || sync.isSyncing() || OPENED.get(name) != this) {
             return;
@@ -248,7 +275,7 @@ public final class FieldWork {
         boolean settled = false;
         try {
             settled = leaving && sync.getPendingCount() == 0 && sync.files().getPendingCount() == 0
-                    && sync.getRefused().isEmpty() && sync.getConflicts().isEmpty();
+                    && sync.files().getRefused().isEmpty() && sync.getRefused().isEmpty() && sync.getConflicts().isEmpty();
         } catch (IOException failed) {
             Log.e(failed);
         }
@@ -321,6 +348,7 @@ public final class FieldWork {
     /// The app started without a server; [Nav#reconnected] runs once there is one.
     public static void startedOffline() {
         offline = true;
+        offlineSince = System.currentTimeMillis();
     }
 
     /// The signed-in technician's sync, or null.
@@ -331,6 +359,11 @@ public final class FieldWork {
     /// Whether the screens show the copy on this phone.
     public static boolean isLocal() {
         return current != null && current.isReady();
+    }
+
+    /// Whether that goes for this job, which may be somebody else's.
+    static boolean isLocal(String jobId) {
+        return isLocal() && current.isMine(jobId);
     }
 
     /// Whether the server could not be reached when it was last asked.
@@ -366,11 +399,29 @@ public final class FieldWork {
             return;
         }
         final FieldWork asked = current;
-        asked.sync.syncNow(sent -> {
-            if (current == asked) {
-                then.run();
+        // Not when the sync is over: the pictures of three months may come in after
+        // what was done here has gone out.
+        asked.sync.addListener(new EntitySyncListener() {
+            private boolean told;
+
+            @Override
+            public void rowsChanged(List<Class<?>> changed) {
+            }
+
+            @Override
+            public void statusChanged(EntitySync source) {
+                if (told || current == asked && source.isSyncing() && pending() > 0) {
+                    return;
+                }
+                told = true;
+                source.removeListener(this);
+                if (current == asked) {
+                    // Not from in here: it may sign out, and close the database.
+                    CN.callSerially(then);
+                }
             }
         });
+        asked.sync.syncNow();
     }
 
     private boolean isCopied() {
@@ -510,7 +561,7 @@ public final class FieldWork {
             if (current == this && remember(day)) {
                 LiveChannel.workChanged();
             }
-        }, (status, message) -> { }));
+        }, (status, message) -> refreshed = System.currentTimeMillis() - REFRESH + AGAIN));
     }
 
     private static void toMidnight(Calendar c) {
@@ -636,6 +687,30 @@ public final class FieldWork {
     static String titleOf(String id) {
         Job job = find(Job.class, id);
         return job == null ? null : job.getTitle();
+    }
+
+    /// The job a picture belongs to, or null when it is not here.
+    static String jobOfPicture(String reference) {
+        if (current == null) {
+            return null;
+        }
+        Session session = current.entities.openSession();
+        try {
+            for (JobPhoto photo : session.createQuery("select p from JobPhoto p where p.data = :ref", JobPhoto.class)
+                    .setParameter("ref", reference).list()) {
+                return photo.getJobId();
+            }
+            for (Signature s : session.createQuery("select s from Signature s where s.png = :ref", Signature.class)
+                    .setParameter("ref", reference).list()) {
+                return s.getJobId();
+            }
+            return null;
+        } catch (RuntimeException broken) {
+            Log.e(broken);
+            return null;
+        } finally {
+            session.close();
+        }
     }
 
     /// What a line of a checklist asks, or null when it is not here.
@@ -769,7 +844,7 @@ public final class FieldWork {
                 photo.setJobId(id);
                 photo.setTakenAt(System.currentTimeMillis());
                 photo.setNote(Work.note(wanted.note()));
-                photo.setMime(wanted.mime());
+                photo.setMime("image/png".equals(wanted.mime()) ? "image/png" : "image/jpeg");
                 photo.setData(reference);
                 session.persist(photo);
                 return describe(photo, wanted.data());

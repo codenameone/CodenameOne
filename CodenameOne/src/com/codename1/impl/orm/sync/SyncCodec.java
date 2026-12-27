@@ -83,10 +83,18 @@ public final class SyncCodec {
         try {
             switch (attribute.kind) {
                 case Attribute.INTEGER:
+                    long number = Long.parseLong(text);
+                    if (number < Integer.MIN_VALUE || number > Integer.MAX_VALUE) {
+                        throw new IOException("Too large a number for " + attribute.field + ": " + text);
+                    }
+                    return Long.valueOf(number);
                 case Attribute.BIGINT:
                 case Attribute.TIMESTAMP:
                     return Long.valueOf(Long.parseLong(text));
                 case Attribute.BOOLEAN:
+                    if (!"1".equals(text) && !"0".equals(text)) {
+                        throw new IOException("Not a truth value for " + attribute.field + ": " + text);
+                    }
                     return Long.valueOf("1".equals(text) ? 1 : 0);
                 case Attribute.REAL:
                     return Double.valueOf(Double.parseDouble(text));
@@ -158,7 +166,12 @@ public final class SyncCodec {
             long value = current == null ? 0 : Long.parseLong(current);
             long from = before == null ? 0 : Long.parseLong(before);
             long to = after == null ? 0 : Long.parseLong(after);
-            return String.valueOf(value + (to - from));
+            long step = to - from;
+            long sum = value + step;
+            if (((to ^ from) & (to ^ step)) < 0 || ((value ^ sum) & (step ^ sum)) < 0) {
+                throw new IOException("The counter is full");
+            }
+            return String.valueOf(sum);
         } catch (NumberFormatException error) {
             throw new IOException("Not a counter value", error);
         }

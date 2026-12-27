@@ -189,6 +189,9 @@ public final class LiveChannel {
         }
         connected = true;
         attempts = 0;
+        // The server is there, which a sync that failed would find out much
+        // later, and what it said meanwhile was not heard.
+        FieldWork.nudge();
         if (pinger != null) {
             pinger.cancel();
         }

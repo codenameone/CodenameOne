@@ -47,8 +47,8 @@ class FieldTest {
     /// A 1x1 PNG, standing in for a photograph and a signature.
     static final String PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
             + "YPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-    /// The same with a comment after it, since no real signature is as small.
-    private static final String DRAWING = Base64.getEncoder().encodeToString(
+    /// The same padded with zeros, since no real signature is as small.
+    static final String DRAWING = Base64.getEncoder().encodeToString(
             Arrays.copyOf(Base64.getDecoder().decode(PIXEL), 200));
 
     @Autowired

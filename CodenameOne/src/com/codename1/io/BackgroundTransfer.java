@@ -22,6 +22,7 @@
  */
 package com.codename1.io;
 
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.ui.CN;
 import com.codename1.ui.events.ActionListener;
 
@@ -325,7 +326,7 @@ public final class BackgroundTransfer {
         }
     }
 
-    private static final class DownloadRequest extends ConnectionRequest {
+    private static final class DownloadRequest extends ConnectionRequest implements HandlesSilentFailure {
         private final Transfer transfer;
 
         DownloadRequest(Transfer transfer) {
@@ -365,7 +366,7 @@ public final class BackgroundTransfer {
         }
     }
 
-    private static final class UploadRequest extends MultipartRequest {
+    private static final class UploadRequest extends MultipartRequest implements HandlesSilentFailure {
         private final Transfer transfer;
 
         UploadRequest(Transfer transfer) {

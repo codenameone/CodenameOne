@@ -27,6 +27,7 @@ import com.codename1.backend.DataIntegrityViolationException;
 import com.codename1.backend.log.Logger;
 import com.codename1.backend.orm.EntityManager;
 import com.codename1.impl.orm.Attribute;
+import com.codename1.impl.orm.BackendSqlAccess;
 import com.codename1.impl.orm.EntityModel;
 import com.codename1.impl.orm.SessionImpl;
 import com.codename1.impl.orm.SqlAccess;
@@ -46,7 +47,11 @@ import java.util.Set;
 /// in parts, so every server of a cluster has it.
 ///
 /// Who may send or read a file follows from the rows: a user who reads a row
-/// reads its files. A file no row refers to any more goes with the daily
+/// reads its files. So a reference is worth as much as the file: it is made from
+/// the content and cannot be guessed, but whoever has it can put it into a row of
+/// their own and read the file. Treat it like a secret link, in logs too.
+///
+/// A file no row refers to any more goes with the daily
 /// clean-up, see [SyncServer#prune(long)].
 public final class SyncFiles {
     static final String FILES = "cn1_sync_file";
@@ -260,17 +265,20 @@ public final class SyncFiles {
     private long append(String sender, String reference, long at, byte[] content) throws IOException {
         for (int attempt = 1; ; attempt++) {
             SessionImpl session = session();
+            boolean own = true;
             try {
                 session.beginTransaction();
+                // One that is the caller's is lost with the first failure.
+                own = !((BackendSqlAccess) session.sqlAccess()).isJoined();
                 long result = append(session.sqlAccess(), sender, reference, at, content);
                 session.commitTransaction();
                 return result;
             } catch (IOException error) {
-                if (attempt >= ATTEMPTS || !again(error)) {
+                if (!own || attempt >= ATTEMPTS || !again(error)) {
                     throw error;
                 }
             } catch (PersistenceException error) {
-                if (attempt >= ATTEMPTS || !again(error)) {
+                if (!own || attempt >= ATTEMPTS || !again(error)) {
                     throw error;
                 }
             } finally {
@@ -311,9 +319,11 @@ public final class SyncFiles {
         }
         // The row is locked from here on, and a part that arrived twice at once
         // finds the number moved.
-        if (sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("received") + " = ? WHERE "
+        if (sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("received") + " = ?, "
+                + sql.quote("created") + " = ? WHERE "
                 + sql.quote("ref") + " = ? AND " + sql.quote("received") + " = ?",
-                new Object[] {Long.valueOf(now), reference, Long.valueOf(at)}) != 1) {
+                new Object[] {Long.valueOf(now), Long.valueOf(System.currentTimeMillis()), reference,
+                Long.valueOf(at)}) != 1) {
             return Math.max(0, received(sql, reference));
         }
         if (at == 0) {
@@ -407,16 +417,21 @@ public final class SyncFiles {
                 + sql.quote("sender") + " = ?", new Object[] {MANY, user});
     }
 
-    /// Deletes the files stored before `time` that no row refers to.
-    static void prune(SqlAccess sql, long time) throws IOException {
+    /// Deletes the files stored before `time` that no row refers to, each in a
+    /// transaction of its own: there may be many, and writers wait.
+    static void prune(SessionImpl session, long time) throws IOException {
+        SqlAccess sql = session.sqlAccess();
         String free = " NOT EXISTS (SELECT 1 FROM " + sql.quote(REFERENCES) + " WHERE " + sql.quote(REFERENCES) + "."
                 + sql.quote("ref") + " = " + sql.quote(FILES) + "." + sql.quote("ref") + ")";
         for (Object[] row : sql.query("SELECT " + sql.quote("ref") + " FROM " + sql.quote(FILES) + " WHERE "
                 + sql.quote("created") + " < ? AND" + free, new Object[] {Long.valueOf(time)}, TEXT)) {
-            if (sql.execute("DELETE FROM " + sql.quote(FILES) + " WHERE " + sql.quote("ref") + " = ? AND" + free,
-                    row) == 1) {
+            session.beginTransaction();
+            // It may have been stored again since, for a row to come.
+            if (sql.execute("DELETE FROM " + sql.quote(FILES) + " WHERE " + sql.quote("ref") + " = ? AND "
+                    + sql.quote("created") + " < ? AND" + free, new Object[] {row[0], Long.valueOf(time)}) == 1) {
                 sql.execute("DELETE FROM " + sql.quote(PARTS) + " WHERE " + sql.quote("ref") + " = ?", row);
             }
+            session.commitTransaction();
         }
     }
 }

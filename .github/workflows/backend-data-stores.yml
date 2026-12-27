@@ -15,6 +15,8 @@ name: Backend data stores
 #                                          CN1_TEST_DATABASE_URL (the SQL
 #                                          engines' full-text search: PostgreSQL,
 #                                          MariaDB, SQL Server, then Oracle)
+#   Sync*Test                              CN1_TX_POSTGRES, _MYSQL, _SQLSERVER and
+#                                          _ORACLE (offline sync's server side)
 #
 # Runs on a pull request that touches these clients or the shared ORM classes
 # they map, and nightly on master (see "Nightly CI" in CLAUDE.md).
@@ -34,6 +36,7 @@ on:
       - 'vm/backend/src/com/codename1/backend/dynamo/**'
       - 'vm/backend/src/com/codename1/backend/mongo/**'
       - 'vm/backend/src/com/codename1/backend/search/**'
+      - 'vm/backend/src/com/codename1/backend/sync/**'
       # The SQL clients the full-text search steps run over.
       - 'CodenameOne/src/com/codename1/db/sql/**'
       - 'vm/backend/src/com/codename1/backend/Database.java'
@@ -43,6 +46,7 @@ on:
       - 'maven/backend/src/test/java/com/codename1/backend/dynamo/**'
       - 'maven/backend/src/test/java/com/codename1/backend/mongo/**'
       - 'maven/backend/src/test/java/com/codename1/backend/search/**'
+      - 'maven/backend/src/test/java/com/codename1/backend/sync/**'
       - 'maven/backend/src/test/java/com/codename1/backend/orm/SearchIndexerTest.java'
       - 'maven/backend/src/test/java/com/codename1/backend/orm/ManagedSession*.java'
       - 'maven/backend/pom.xml'
@@ -250,3 +254,18 @@ jobs:
             -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
           bash "$GITHUB_WORKSPACE/.github/scripts/require-no-skipped-tests.sh" backend/target/surefire-reports \
             SearchEngineTest ManagedSessionDatabaseTest
+
+      - name: Offline sync on every SQL engine
+        working-directory: maven
+        env:
+          CN1_TX_POSTGRES: postgres://cn1:cn1secret@127.0.0.1:5432/cn1?sslmode=disable
+          CN1_TX_MYSQL: mysql://root:cn1secret@127.0.0.1:3306/cn1?sslmode=disable
+          CN1_TX_SQLSERVER: sqlserver://sa:Cn1-Secret-9x@127.0.0.1:1433/master?sslmode=disable
+          CN1_TX_ORACLE: oracle://cn1:cn1secret@127.0.0.1:1521/FREEPDB1?sslmode=disable
+        run: |
+          mvn -B -pl backend test -Dtest='SyncRecordingTest,SyncServerTest,SyncFilesTest,SyncConvergenceTest' \
+            -Dsurefire.failIfNoSpecifiedTests=false \
+            -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true \
+            -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+          bash "$GITHUB_WORKSPACE/.github/scripts/require-no-skipped-tests.sh" backend/target/surefire-reports \
+            SyncRecordingTest SyncServerTest SyncFilesTest SyncConvergenceTest

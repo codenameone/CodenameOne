@@ -26,7 +26,6 @@ import com.codename1.impl.orm.sync.SyncCodec;
 import com.codename1.impl.orm.sync.SyncStore;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -61,12 +60,13 @@ public final class EditedRow {
     /// The Java names of the fields that were changed; for a row that was
     /// created or deleted, of all its fields.
     public List<String> getFields() {
-        return new ArrayList<String>((edit.now == null ? edit.was : edit.now).keySet());
+        return edit.fields();
     }
 
     /// The value of a field before the change, null for a created row. Numbers
-    /// come as `Long` or `Double`, a boolean as 0 or 1, a date as milliseconds
-    /// and an enum as its name.
+    /// come as `Long` or `Double`, a boolean as 0 or 1, a date as milliseconds,
+    /// an enum as its name, bytes as `byte[]` and a field with a converter as what
+    /// that makes of it for the database.
     public Object getOldValue(String field) throws IOException {
         return value(edit.was, field);
     }

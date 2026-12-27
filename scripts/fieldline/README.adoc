@@ -31,6 +31,10 @@ To see it running first, the two commands under <<Running it>> are all it takes.
   interfaces that name every call. The app's build generates a client from them
   and the server's build generates the interfaces it implements, so a change the
   other side did not follow is a compile error.
+  Package `domain` has the entities a technician's phone keeps a copy of and the
+  rules both sides hold a change to: `Work` for jobs, photos and signatures,
+  `TimeClock` for the hours, `Catalog` for the lists. So the phone answers without a
+  signal as the server will.
   It also holds the scheduling engine, package `scheduler`, with no
   dependencies and no I/O: the model
   (`Technician`, `Job`, `Shift`), the hard and soft constraints and their
@@ -42,7 +46,10 @@ To see it running first, the two commands under <<Running it>> are all it takes.
 
 | `common`
 | The application: sign-in, the technician's day and jobs, the dispatch board and
-  back office, the assistant, the map, the settings and the live channel. Styled in
+  back office, the assistant, the map, the settings and the live channel. A
+  technician's day, jobs, photos and hours work without a connection: `FieldWork`
+  keeps them on the phone, and the Sync screen shows what still has to be sent and
+  what the server refused. Styled in
   `src/main/css/theme.css`, whose first block of variables holds the colors and
   the corner radius everything else is drawn with. The text is in
   `src/main/l10n`, in English, Spanish, French, German and Hebrew.

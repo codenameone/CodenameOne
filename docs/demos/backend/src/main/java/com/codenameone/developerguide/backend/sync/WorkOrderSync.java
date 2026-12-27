@@ -41,7 +41,9 @@ public class WorkOrderSync extends SyncRules {
     /** Where a row belongs, so who receives it. */
     @Override
     public Collection<String> scopesOf(Object row, Session session) {
-        return Collections.singletonList("tech/" + ((WorkOrder) row).technician);
+        String technician = ((WorkOrder) row).technician;
+        return technician == null ? Collections.<String>emptyList()
+                : Collections.singletonList("tech/" + technician);
     }
 
     /** Why a device's edit isn't stored, or null to store it. */
@@ -49,6 +51,9 @@ public class WorkOrderSync extends SyncRules {
     public String refuse(SyncWrite write, Session session) {
         if (!write.isInUserScope()) {
             return "This order is no longer yours";
+        }
+        if (write.isInsert()) {
+            return null;   // technicians may open orders of their own
         }
         return write.changesOnly("status", "notes", "visits", "photo") ? null
                 : "Only the office can change that";

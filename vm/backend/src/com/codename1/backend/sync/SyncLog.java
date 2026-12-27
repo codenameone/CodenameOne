@@ -29,10 +29,12 @@ import com.codename1.backend.log.Logger;
 import com.codename1.impl.orm.Attribute;
 import com.codename1.impl.orm.BackendSqlAccess;
 import com.codename1.impl.orm.EntityModel;
+import com.codename1.impl.orm.Relationship;
 import com.codename1.impl.orm.SessionImpl;
 import com.codename1.impl.orm.SqlAccess;
 import com.codename1.impl.orm.TenantSource;
 import com.codename1.impl.orm.sync.SyncCodec;
+import com.codename1.orm.session.Identifier;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -68,6 +70,10 @@ final class SyncLog {
     static final int MAX_NAME = 190;
     /// What the names of our own rows in the table of scopes begin with.
     static final String OWN = "cn1:";
+    /// Begins the identifier of a record that a user was forgotten.
+    private static final String FORGOTTEN = OWN + "forgotten/";
+    /// Longer than any request takes.
+    private static final long GRACE = 10 * 60 * 1000L;
     /// Locked for rows that are in no scope, see [#record].
     private static final String NONE = OWN + "none";
     /// What the name of a scope of one tenant's rows begins with, before the
@@ -234,10 +240,35 @@ final class SyncLog {
             if (row.before != null) {
                 // What followed from the row as it was: everything of a deleted
                 // one, and what it no longer points to.
-                dependents(session, row.model.hydrate(row.before.clone()), entries);
+                dependents(session, attached(session, row.model, row.before), entries);
             }
         }
         return entries;
+    }
+
+    /// An object of the values of a row, with what it refers to, for rules that go
+    /// by that. A reference to a row that is gone is null.
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static Object attached(SessionImpl session, EntityModel model, Object[] values) throws IOException {
+        Object result = model.hydrate(values.clone());
+        Relationship[] relations = model.relationships();
+        for (int i = 0; i < relations.length; i++) {
+            if (relations[i].column < 0) {
+                continue;
+            }
+            Object[] key = new Object[session.models().get(relations[i].target.getName()).idIndexes().length];
+            boolean whole = true;
+            for (int part = 0; part < key.length; part++) {
+                key[part] = values[relations[i].column + part];
+                whole &= key[part] != null;
+            }
+            Object other = whole ? session.find((Class<Object>) (Class) relations[i].target,
+                    key.length == 1 ? key[0] : Identifier.of(key)) : null;
+            if (other != null) {
+                result = model.withRelation(result, i, other);
+            }
+        }
+        return result;
     }
 
     static String name(EntityModel model, Object id) throws IOException {
@@ -490,9 +521,8 @@ final class SyncLog {
                 + sql.quote("applied") + " < ?",
                 new Object[] {Long.valueOf(time)});
         session.commitTransaction();
-        session.beginTransaction();
-        SyncFiles.prune(sql, time);
-        session.commitTransaction();
+        forgetLate(session);
+        SyncFiles.prune(session, time);
     }
 
     private static String unused(SqlAccess sql) {
@@ -530,6 +560,28 @@ final class SyncLog {
     static void forget(SqlAccess sql, String user) throws IOException {
         sql.execute("DELETE FROM " + sql.quote(APPLIED) + " WHERE " + sql.quote("who") + " = ?", new Object[] {user});
         SyncFiles.forget(sql, user);
+        // A request that was let in before the account was closed can still end
+        // after this one, and its record is not there to be deleted yet.
+        sql.execute("INSERT INTO " + sql.quote(APPLIED) + " (" + sql.quote("uid") + ", " + sql.quote("who") + ", "
+                + sql.quote("applied") + ", " + sql.quote("confirmed") + ") VALUES (?, ?, ?, 0)",
+                new Object[] {FORGOTTEN + sql.nextIdentifier(1, null, Attribute.TEXT), user,
+                    Long.valueOf(System.currentTimeMillis())});
+    }
+
+    /// Forgets once more who was forgotten more than [#GRACE] ago, with what was
+    /// recorded until then. Whoever has the name since keeps their own.
+    private static void forgetLate(SessionImpl session) throws IOException {
+        SqlAccess sql = session.sqlAccess();
+        long now = System.currentTimeMillis();
+        for (Object[] row : sql.query("SELECT " + sql.quote("who") + ", " + sql.quote("applied") + " FROM "
+                + sql.quote(APPLIED) + " WHERE " + sql.quote("uid") + " LIKE ? AND " + sql.quote("applied") + " <= ?",
+                new Object[] {FORGOTTEN + "%", Long.valueOf(now - GRACE)},
+                new int[] {Attribute.TEXT, Attribute.BIGINT})) {
+            session.beginTransaction();
+            sql.execute("DELETE FROM " + sql.quote(APPLIED) + " WHERE " + sql.quote("who") + " = ? AND "
+                    + sql.quote("applied") + " <= ?", new Object[] {row[0], Long.valueOf(number(row[1]) + GRACE)});
+            session.commitTransaction();
+        }
     }
 
     static long number(Object value) {

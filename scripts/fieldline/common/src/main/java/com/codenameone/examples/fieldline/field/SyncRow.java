@@ -33,9 +33,9 @@ import java.io.IOException;
 import java.util.List;
 
 /// The line on the day that says what the server does not know yet, and opens
-/// [SyncForm]. There is none while everything is in step: working offline is
-/// the ordinary case and needs no announcement, waiting work does. What is on
-/// its way is not waiting: only after some seconds, or a failure.
+/// [SyncForm]. There is none while everything is in step with a server that
+/// answers. What is on its way is not waiting: only after some seconds, or a
+/// failure.
 final class SyncRow extends Container implements EntitySyncListener {
     private static final int PATIENCE = 5000;
 
@@ -58,6 +58,13 @@ final class SyncRow extends Container implements EntitySyncListener {
         heard = FieldWork.sync();
         if (heard != null) {
             heard.addListener(this);
+            // Much may have been settled on the screen this one was under. Not
+            // from in here, where the components are being set up.
+            CN.callSerially(() -> {
+                if (heard != null) {
+                    statusChanged(heard);
+                }
+            });
         }
     }
 
@@ -106,11 +113,15 @@ final class SyncRow extends Container implements EntitySyncListener {
         if (sync != null && FieldWork.isLocal()) {
             int attention = 0;
             try {
-                attention = sync.getRefused().size() + sync.getConflicts().size();
+                attention = sync.getRefused().size() + sync.files().getRefused().size()
+                        + sync.getConflicts().size();
             } catch (IOException failed) {
                 Log.e(failed);
             }
             int pending = FieldWork.pending();
+            if (attention > 0 || FieldWork.isOffline()) {
+                since = 0;
+            }
             if (attention > 0) {
                 title = Lang.count(attention, "1 change needs your attention",
                         "{0} changes need your attention");

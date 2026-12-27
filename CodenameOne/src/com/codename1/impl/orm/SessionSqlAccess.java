@@ -25,6 +25,7 @@ package com.codename1.impl.orm;
 import com.codename1.db.Cursor;
 import com.codename1.db.Database;
 import com.codename1.db.Row;
+import com.codename1.io.Log;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -327,7 +328,15 @@ public final class SessionSqlAccess implements SqlAccess {
                 throw new IOException("Database already has an active transaction");
             }
             db.execute("PRAGMA foreign_keys = " + foreignKeys);
-            db.beginTransaction();
+            boolean begun = false;
+            try {
+                db.beginTransaction();
+                begun = true;
+            } finally {
+                if (!begun) {
+                    foreignKeysOn();
+                }
+            }
             ownsTransaction = true;
         }
     }
@@ -347,8 +356,8 @@ public final class SessionSqlAccess implements SqlAccess {
                 db.commitTransaction();
             } finally {
                 ownsTransaction = db.isInTransaction();
+                endReplica();
             }
-            endReplica();
         }
     }
     @Override
@@ -361,15 +370,24 @@ public final class SessionSqlAccess implements SqlAccess {
                 db.rollbackTransaction();
             } finally {
                 ownsTransaction = db.isInTransaction();
+                endReplica();
             }
-            endReplica();
         }
     }
     /// SQL the application runs on this connection by itself has them again too.
-    private void endReplica() throws IOException {
+    private void endReplica() {
         if (replica && !ownsTransaction) {
             replica = false;
+            foreignKeysOn();
+        }
+    }
+    /// Does not fail: the transaction is over by then, and that it was committed
+    /// must not look like a failure.
+    private void foreignKeysOn() {
+        try {
             db.execute("PRAGMA foreign_keys = ON");
+        } catch (IOException error) {
+            Log.e(error);
         }
     }
     @Override

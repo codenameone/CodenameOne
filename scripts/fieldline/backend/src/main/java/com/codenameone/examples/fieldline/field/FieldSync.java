@@ -33,6 +33,7 @@ import com.codenameone.examples.fieldline.domain.TimeClock;
 import com.codenameone.examples.fieldline.domain.TimeEntry;
 import com.codenameone.examples.fieldline.domain.Work;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -55,8 +56,10 @@ import java.util.Set;
 public class FieldSync extends SyncRules {
     private static final String COMPANY = "company";
     private static final String TECH = "tech/";
-    /// How far ahead of ours a phone's clock may be.
-    private static final long AHEAD = 10 * 60000L;
+    /// How far ahead of ours a time from a phone may be: its clock by ten minutes,
+    /// and rounded up to the company's increment, which is half an hour at most.
+    private static final long AHEAD = (10 + 30) * 60000L;
+    private static final String WRONG_CLOCK = "The clock on this phone is wrong";
     private static final long LONGEST_SPAN = 24 * 3600000L;
 
     private final Planner planner;
@@ -185,25 +188,31 @@ public class FieldSync extends SyncRules {
             if (!write.changesOnly("status", "notes", "actualStart", "actualEnd")) {
                 return "Only the office can change that";
             }
-            if (!after.getStatus().equals(job.getStatus())) {
-                return Work.refuseStatus(job, after.getStatus(), checks(job, session), signed);
-            }
-            return Work.refuseChange(job, signed);
+            return refuseJob(job, after, signed, session);
         }
         if (row instanceof JobCheck) {
             if (write.isInsert() || !write.changesOnly("result", "note")) {
                 return "Only the office can change that";
             }
             String closed = Work.refuseChange(job, signed);
-            return closed != null ? closed : Work.refuseAnswer(((JobCheck) row).getResult());
+            if (closed == null) {
+                closed = Work.refuseAnswer(((JobCheck) row).getResult());
+            }
+            return closed != null ? closed : Work.refuseNote(((JobCheck) row).getNote());
         }
         if (!write.isInsert()) {
             return "What was recorded on site stays as it is";
         }
         if (row instanceof JobPhoto) {
             JobPhoto photo = (JobPhoto) row;
-            return photo.getDiagnosis().length() > 0 ? "Only the office can change that"
-                    : Work.refusePhoto(job, signed, photos(job, session).size(), Work.sizeOf(photo.getData()));
+            if (photo.getDiagnosis() == null || photo.getDiagnosis().length() > 0) {
+                return "Only the office can change that";
+            }
+            if (!"image/jpeg".equals(photo.getMime()) && !"image/png".equals(photo.getMime())) {
+                return "That is not a picture";
+            }
+            String wrong = Work.refuseNote(photo.getNote());
+            return wrong != null ? wrong : Work.refusePhoto(job, signed, photos(job, session).size(), Work.sizeOf(photo.getData()));
         }
         // A record that differs from what the customer signed is not refused:
         // they have gone home. It reads as altered instead.
@@ -211,21 +220,68 @@ public class FieldSync extends SyncRules {
         return Work.refuseSignature(job, false, signature.getSignerName(), Work.sizeOf(signature.getPng()));
     }
 
-    private static String refuseTime(Technician me, SyncWrite write, TimeEntry entry) {
+    private String refuseJob(Job before, Job after, boolean signed, Session session) {
+        if (after.getStatus() == null || after.getNotes() == null) {
+            return Work.INCOMPLETE;
+        }
+        if (isWrong(before.getActualStart(), after.getActualStart())
+                || isWrong(before.getActualEnd(), after.getActualEnd())
+                || after.getActualEnd() != 0 && after.getActualEnd() < after.getActualStart()) {
+            return WRONG_CLOCK;
+        }
+        String notes = Work.refuseNotes(after.getNotes());
+        if (notes != null) {
+            return notes;
+        }
+        if (after.getStatus().equals(before.getStatus())) {
+            return Work.refuseChange(before, signed);
+        }
+        String step = Work.refuseStatus(before, after.getStatus(), checks(before, session), signed);
+        if (step == null && signed && (after.getActualStart() != before.getActualStart()
+                || !after.getNotes().equals(before.getNotes())) && !isAsSigned(after, session)) {
+            return Work.refuseChange(before, true);
+        }
+        return step;
+    }
+
+    /// Whether the record reads as it did when the customer signed. A phone that
+    /// had to correct a job can send the signature ahead of what was signed.
+    private static boolean isAsSigned(Job job, Session session) {
+        Signature signature = session.find(Signature.class, job.getId());
+        List<JobPhoto> photos = session.createQuery("select p from JobPhoto p where p.jobId = :job "
+                + "order by p.takenAt asc, p.id asc", JobPhoto.class).setParameter("job", job.getId()).list();
+        try {
+            return Work.seal(job, checks(job, session), photos, signature).equals(signature.getReportHash());
+        } catch (IOException error) {
+            return false;
+        }
+    }
+
+    /// Whether a time a phone changed is one of a clock that is wrong: ahead of
+    /// ours, or in a month the phone no longer has, where nobody would find it.
+    private boolean isWrong(long before, long after) {
+        long now = System.currentTimeMillis();
+        return after != before && (after <= 0 || after > now + AHEAD
+                || month(after).isBefore(month(now).minusMonths(1)));
+    }
+
+    private String refuseTime(Technician me, SyncWrite write, TimeEntry entry) {
         TimeEntry before = (TimeEntry) write.getBefore();
         if (!me.getId().equals(entry.getTechId()) || before != null
                 && (!write.changesOnly("endAt") || !me.getId().equals(before.getTechId()))) {
             return "Only the office can change that";
         }
-        long latest = System.currentTimeMillis() + AHEAD + 3600000L;
+        if (before != null && before.getEndAt() != 0 && before.getEndAt() != entry.getEndAt()) {
+            return "That time is closed; ask the office to correct it";
+        }
         boolean known = TimeClock.SHIFT.equals(entry.getKind()) || TimeClock.TRAVEL.equals(entry.getKind())
                 || TimeClock.JOB.equals(entry.getKind());
-        if (!known || entry.getStartAt() <= 0 || entry.getStartAt() > latest || entry.getEndAt() > latest
-                || entry.getEndAt() != 0 && (entry.getEndAt() < entry.getStartAt()
-                    || entry.getEndAt() - entry.getStartAt() > LONGEST_SPAN)) {
-            return "The clock on this phone is wrong";
+        if (!known || entry.getJobId() == null) {
+            return Work.INCOMPLETE;
         }
-        return null;
+        return isWrong(before == null ? -1 : before.getStartAt(), entry.getStartAt()) || isWrong(0, entry.getEndAt())
+                || entry.getEndAt() != 0 && (entry.getEndAt() < entry.getStartAt()
+                    || entry.getEndAt() - entry.getStartAt() > LONGEST_SPAN) ? WRONG_CLOCK : null;
     }
 
     // ---------------------------------------------------------- who is told

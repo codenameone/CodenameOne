@@ -117,8 +117,9 @@ public final class TodayForm implements Nav.Home {
         if (!Nav.isHome(form) && form != CN.getCurrentForm()) {
             return;
         }
-        // A sync reports every row it wrote, this phone's own edits among them.
-        String now = Mappers.toJson(today);
+        // Before the rest: it may have been switched on since.
+        CalendarSync.sync(today.jobs());
+        String now = drawn(today);
         if (now.equals(shown)) {
             return;
         }
@@ -135,7 +136,6 @@ public final class TodayForm implements Nav.Home {
             }
         }
         Tracker.start(underWay);
-        CalendarSync.sync(today.jobs());
         drawRoute(today);
         fillSheet(today, done);
         if (!samePlaces) {
@@ -143,8 +143,21 @@ public final class TodayForm implements Nav.Home {
         }
     }
 
+    private void redraw(TodayDto now) {
+        if (now == null) {
+            shown = null;
+        }
+        show(now == null ? day : now);
+    }
+
+    /// What a day looks like. A sync reports every row it wrote, this phone's own
+    /// edits among them, and a day that looks the same is not drawn again.
+    static String drawn(TodayDto today) {
+        return greeting(today.me().name()) + Mappers.toJson(today);
+    }
+
     /// Where the day goes, which is what the map is moved to show.
-    private static String places(TodayDto today) {
+    static String places(TodayDto today) {
         StringBuilder out = new StringBuilder();
         for (JobDto job : today.jobs()) {
             out.append(job.id()).append(',').append(job.lat()).append(',').append(job.lng()).append(' ');
@@ -213,7 +226,7 @@ public final class TodayForm implements Nav.Home {
         ring.set(done, today.jobs().size());
         top.add(BorderLayout.EAST, ring);
         peek.add(top);
-        peek.add(clockRow(today, this::show));
+        peek.add(clockRow(today, this::redraw));
         peek.add(new SyncRow(form));
 
         JobDto next = next(today);
@@ -336,12 +349,16 @@ public final class TodayForm implements Nav.Home {
                 Ui.toggle("clock", in, on -> FieldWork.clock(on, day -> {
                     Ui.say(Lang.tr(on ? "Clocked in" : "Clocked out"));
                     redraw.show(day);
-                }, Ui::fail)));
+                }, (status, message) -> {
+                    Ui.fail(status, message);
+                    // The switch has moved, and nothing else has.
+                    redraw.show(null);
+                })));
         row.setName("clockRow");
         return row;
     }
 
-    /// Redraws a day from a fresh answer.
+    /// Redraws a day from a fresh answer, or as it was for null.
     interface OnDay {
         void show(TodayDto day);
     }

@@ -297,36 +297,35 @@ public final class GrpcWeb {
         private int failedCode;
         private String failedMessage;
 
+        /// Two calls of one method are two calls, whatever they send.
         @Override
         public boolean equals(Object o) {
-            if (!(o instanceof GrpcConnection)) {
-                return false;
-            }
-            GrpcConnection that = (GrpcConnection) o;
-            return super.equals(o)
-                    && failed == that.failed
-                    && failedCode == that.failedCode
-                    && (respCodec == null ? that.respCodec == null : respCodec.equals(that.respCodec))
-                    && (callback == null ? that.callback == null : callback.equals(that.callback))
-                    && (failedMessage == null ? that.failedMessage == null : failedMessage.equals(that.failedMessage));
+            return this == o;
         }
 
         @Override
         public int hashCode() {
-            int result = super.hashCode();
-            result = 31 * result + (respCodec == null ? 0 : respCodec.hashCode());
-            result = 31 * result + (callback == null ? 0 : callback.hashCode());
-            return result;
+            return System.identityHashCode(this);
         }
 
-        GrpcConnection(ProtoCodec respCodec, OnComplete callback) {
+        GrpcConnection(ProtoCodec respCodec, final OnComplete callback) {
             this.respCodec = respCodec;
             this.callback = callback;
             // Disable framework's modal error dialog; we surface
             // failures via the callback.
             setFailSilently(true);
+            setReadResponseForErrors(true);
             // Without a connection there is no response to report it in.
-            addExceptionListener(new LostConnection(callback));
+            addExceptionListener(new ActionListener<NetworkEvent>() {
+                @Override
+                @SuppressWarnings({"unchecked", "rawtypes"})
+                public void actionPerformed(NetworkEvent evt) {
+                    Exception error = evt.getError();
+                    // It may have been lost after the status had arrived.
+                    callback.completed(new GrpcResponse(GrpcResponse.STATUS_TRANSPORT_FAILURE,
+                            failedCode, null, error.getMessage() == null ? error.toString() : error.getMessage()));
+                }
+            });
         }
 
         @Override
@@ -351,23 +350,6 @@ public final class GrpcWeb {
             byte[] body = getResponseData();
             GrpcResponse parsed = decode(body, getResponseCode(), respCodec);
             callback.completed(parsed);
-        }
-    }
-
-    /// Reports a call that got no response.
-    @SuppressWarnings("rawtypes")
-    private static final class LostConnection implements ActionListener<NetworkEvent> {
-        private final OnComplete callback;
-
-        LostConnection(OnComplete callback) {
-            this.callback = callback;
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public void actionPerformed(NetworkEvent evt) {
-            callback.completed(new GrpcResponse(GrpcResponse.STATUS_TRANSPORT_FAILURE, 0, null,
-                    evt.getError().getMessage()));
         }
     }
 }

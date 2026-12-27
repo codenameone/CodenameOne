@@ -3229,29 +3229,41 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         return implementsWritable(ctx, resolve(ctx, parent), seen);
     }
 
-    /** The index first, then the compile classpath -- the same order as the caller. */
     /// A server that stores a synced entity has to say who gets it. Without the
     /// rules none of its writes would be recorded, and devices would show old
     /// rows for good, with nothing failing anywhere.
     private void checkSyncRules(ProcessorContext ctx) {
         int rules = beans.syncRules().size();
-        for (Map<String, AnnotatedClass> index : java.util.Arrays.asList(ctx.getClassIndex(),
-                ctx.getDependencyIndex())) {
-            if (index == null) {
-                continue;
+        for (BackendBeans.Bean bean : beans.syncRules()) {
+            // Asked when a row is written, by a job or at the start as well as by
+            // a request, and never absent: without rules nothing would record
+            // what the server writes, and devices would keep old rows.
+            if (bean.isConditional()) {
+                ctx.error(bean.describe() + " extends SyncRules, which can't depend on a profile or a property."
+                        + " Declare it always, and inject what differs");
+            } else if (BackendBeans.REQUEST.equals(bean.scope) || BackendBeans.SESSION.equals(bean.scope)) {
+                ctx.error(bean.describe() + " extends SyncRules, which are asked outside requests too, so they"
+                        + " can't have the scope " + bean.scope);
             }
-            for (AnnotatedClass cls : index.values()) {
-                if (cls.getClassAnnotation("Lcom/codename1/annotations/db/Synced;") == null || rules == 1) {
-                    continue;
-                }
-                ctx.error(cls, rules == 0 ? cls.getBinaryName() + " is @Synced, so this server needs a bean that"
-                        + " extends com.codename1.backend.sync.SyncRules to say which rows each user gets"
-                        : "Several beans extend com.codename1.backend.sync.SyncRules. Declare one");
-                return;
-            }
+        }
+        if (rules > 0 && !beans.hasSecurityChains()) {
+            ctx.error(beans.syncRules().get(0).describe() + " answers devices as the user who signed in, and this"
+                    + " module declares no SecurityFilterChain bean, so nobody ever does. Declare a bean that"
+                    + " says how users sign in");
+        }
+        if (rules > 1) {
+            ctx.error("Several beans extend com.codename1.backend.sync.SyncRules. Declare one");
+        }
+        // Left by the pass over the entities, which come before the controllers:
+        // they are usually in a module the application shares, not in this one.
+        Object synced = ctx.getAttribute(OrmAnnotationProcessor.SYNCED_ENTITY);
+        if (rules == 0 && synced != null) {
+            ctx.error(synced + " is @Synced, so this server needs a bean that extends"
+                    + " com.codename1.backend.sync.SyncRules to say which rows each user gets");
         }
     }
 
+    /** The index first, then the compile classpath -- the same order as the caller. */
     static AnnotatedClass resolveClass(ProcessorContext ctx, String internalName) {
         return resolve(ctx, internalName);
     }

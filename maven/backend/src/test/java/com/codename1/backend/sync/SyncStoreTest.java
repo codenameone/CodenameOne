@@ -63,8 +63,12 @@ class SyncStoreTest {
 
     @AfterEach
     void close() {
-        ann.close();
-        db.close();
+        if (ann != null) {
+            ann.close();
+        }
+        if (db != null) {
+            db.close();
+        }
     }
 
     private void office(String id, String title, String status) {
@@ -318,6 +322,33 @@ class SyncStoreTest {
         assertNull(device());
     }
 
+    /// The row left while an edit to it waited, which then holds all of it. It
+    /// comes back before that is sent, and it is still an edit of one field.
+    @Test
+    void anEditThatHoldsTheWholeRowChangesOnlyWhatItDid() throws Exception {
+        Map<?, ?> request = ann.request(20, 100);
+        assign("j1", "Boiler", "bob");
+        Map<?, ?> answer = Device.send(server, "ann", request);
+        set(null, "done", 0);
+        ann.apply(answer, 50, 1000);
+        assertNull(device());
+        assign("j1", "Kettle", "ann");
+        ann.settle(server);
+        assertEquals("Kettle/done/0", server());
+        assertEquals("Kettle/done/0", device());
+        assertEquals(0, ann.store(store -> store.conflicts()).size());
+    }
+
+    private void assign(String id, String title, String tech) {
+        Session s = db.entities.openSession();
+        s.beginTransaction();
+        Job job = s.find(Job.class, id);
+        job.title = title;
+        job.tech = tech;
+        s.commitTransaction();
+        s.close();
+    }
+
     @Test
     void everyEditOfADeletedRowKeepsTheWholeRow() throws Exception {
         set(null, "busy", 0);
@@ -389,7 +420,7 @@ class SyncStoreTest {
             return null;
         });
         ann.settle(server);
-        assertEquals("The server does not know Former.", refused().get(0).reason);
+        assertEquals("This server does not know: Former", refused().get(0).reason);
         ann.store(store -> {
             store.discard(id);
             return null;
@@ -636,5 +667,146 @@ class SyncStoreTest {
         ann.execute("INSERT INTO cn1_sync_shadow (entity, row_key, content, want) VALUES ('Former', 'x', NULL, 1)");
         ann.settle(server);
         assertEquals(0, ann.store(store -> store.wanted()).intValue());
+    }
+
+    private void reopen() throws IOException {
+        ann.store(store -> {
+            store.open("ann");
+            return null;
+        });
+    }
+
+    private void old(String id, String title) throws IOException {
+        ann.execute("INSERT INTO sync_job (id, title, status, tech, used_parts, version) VALUES ('" + id + "', '"
+                + title + "', 'open', 'ann', 0, 0)");
+    }
+
+    private Job onServer(String id) {
+        Session s = db.entities.openSession();
+        try {
+            return s.find(Job.class, id);
+        } finally {
+            s.close();
+        }
+    }
+
+    /// An app that was updated may write before it opens sync for the first time.
+    @Test
+    void editsMadeBeforeSyncIsOpenedFollowTheRowsTheyChange() throws Exception {
+        old("o1", "First");
+        old("o2", "Second");
+        ann.execute("DELETE FROM cn1_sync_state WHERE name = 'synced Job'");
+        ann.edit(s -> s.find(Job.class, "o1").title = "Changed");
+        ann.edit(s -> s.remove(s.find(Job.class, "o2")));
+        reopen();
+        ann.settle(server);
+        assertTrue(refused().isEmpty());
+        assertEquals("Changed", onServer("o1").title);
+        assertNull(onServer("o2"));
+        assertEquals(2, ann.all(Job.class).size());
+    }
+
+    @Test
+    void anOldRowTheServerRefusesTakesNoOtherWithIt() throws Exception {
+        old("o1", "");
+        old("o2", "Fine");
+        ann.execute("DELETE FROM cn1_sync_state WHERE name = 'synced Job'");
+        reopen();
+        ann.settle(server);
+        assertEquals(1, refused().size());
+        assertNull(onServer("o1"));
+        assertEquals("Fine", onServer("o2").title);
+    }
+
+    /// Android reads no row of more than two megabytes, so these are read in
+    /// pieces; a piece may end between any two characters.
+    @Test
+    void longTextsComeBackWhole() throws Exception {
+        for (int length : new int[] {100 * 1024 - 1, 100 * 1024, 200 * 1024, 200 * 1024 + 7}) {
+            StringBuilder much = new StringBuilder();
+            for (int i = 0; much.length() < length; i++) {
+                much.append(i % 1000 == 0 ? "\ud83d\udd27" : i % 7 == 0 ? "\u05d0" : "x");
+            }
+            set(much.toString(), null, 0);
+            Map<?, ?> op = (Map<?, ?>) ((List<?>) ((Map<?, ?>) ((List<?>) ann.request(20, 100).get("push")).get(0))
+                    .get("ops")).get(0);
+            assertEquals(much.toString(), ((Map<?, ?>) op.get("a")).get("title"));
+            ann.settle(server);
+            assertEquals(much.toString(), onServer("j1").title);
+            office("j1", much + " office", "open");
+            set(much + " mine", null, 0);
+            ann.settle(server);
+            SyncStore.Conflict conflict = ann.store(store -> store.conflicts()).get(0);
+            assertEquals(much + " mine", conflict.device);
+            assertEquals(much + " office", conflict.server);
+            ann.store(store -> {
+                store.dismiss(conflict.id);
+                return null;
+            });
+        }
+    }
+
+    /// What was added offline is added to what is there now, not put in its place.
+    @Test
+    void aKeptCounterIsAdded() throws Exception {
+        set(null, null, 2);
+        officeRemoves("j1");
+        ann.settle(server);
+        SyncStore.Conflict conflict = ann.store(store -> store.conflicts()).get(0);
+        Session s = db.entities.openSession();
+        s.beginTransaction();
+        Job job = new Job();
+        job.id = "j1";
+        job.title = "Again";
+        job.status = "open";
+        job.tech = "ann";
+        job.used = 5;
+        s.persist(job);
+        s.commitTransaction();
+        s.close();
+        ann.settle(server);
+        ann.store(store -> {
+            store.keepDevice(conflict);
+            return null;
+        });
+        ann.settle(server);
+        assertEquals("Again/open/7", server());
+    }
+
+    @Test
+    void aValueOfARowThatLeftCannotBeKept() throws Exception {
+        office("j1", "Office", "open");
+        set("Mine", null, 0);
+        ann.settle(server);
+        SyncStore.Conflict conflict = ann.store(store -> store.conflicts()).get(0);
+        officeRemoves("j1");
+        ann.settle(server);
+        assertThrows(IOException.class, () -> ann.store(store -> {
+            store.keepDevice(conflict);
+            return null;
+        }));
+        assertEquals(1, ann.store(store -> store.conflicts()).size());
+    }
+
+    /// An update of the app may drop a field somebody still has a conflict about.
+    @Test
+    void aConflictAboutAFormerFieldIsNotShown() throws Exception {
+        office("j1", "Office", "open");
+        set("Mine", null, 0);
+        ann.settle(server);
+        ann.execute("UPDATE cn1_sync_conflict SET field = 'former'");
+        assertTrue(ann.store(store -> store.conflicts()).isEmpty());
+    }
+
+    /// The next version of the app may hold what this one cannot.
+    @Test
+    void aValueThatDidNotFitIsAskedForAgainAtTheNextStart() throws Exception {
+        ann.apply((Map<?, ?>) com.codename1.backend.Json.parse("{\"results\":[],\"wanted\":[{\"e\":\"Job\",\"k\":\"j1\","
+                + "\"in\":[\"tech/ann\"],\"r\":{\"id\":\"j1\",\"used\":\"1.5\"}}]}"), 50, 100);
+        assertEquals(0, ann.store(store -> store.wanted()).intValue());
+        reopen();
+        assertEquals(1, ann.store(store -> store.wanted()).intValue());
+        ann.settle(server);
+        assertEquals("Boiler/open/0", device());
     }
 }

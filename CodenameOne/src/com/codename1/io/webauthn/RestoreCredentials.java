@@ -23,6 +23,7 @@
  */
 package com.codename1.io.webauthn;
 
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
 import com.codename1.io.Log;
@@ -650,7 +651,7 @@ public final class RestoreCredentials {
     }
 
     /// A JSON request that keeps the status and body, and never shows a dialog.
-    private static final class JsonPost extends ConnectionRequest {
+    private static final class JsonPost extends ConnectionRequest implements HandlesSilentFailure {
         int status;
         String body = "";
         Exception failure;

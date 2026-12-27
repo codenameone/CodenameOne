@@ -103,12 +103,18 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
     /// Method annotations only a generated repository reads; anywhere else they
     /// would be ignored, so finding one outside an @Repository is a build error.
     private static final String[] REPOSITORY_METHOD_ANNOTATIONS = {"Query", "Modifying", "Lock"};
+    /// The attribute of the context that names a `@Synced` entity, wherever on
+    /// the classpath it was found.
+    static final String SYNCED_ENTITY = "cn1.synced.entity";
+    private static final String SYNCED_DESC = "Lcom/codename1/annotations/db/Synced;";
+    private static final String SYNCED_FILE_DESC = "Lcom/codename1/annotations/db/SyncedFile;";
     private static final Set<String> DESCRIPTORS;
     static {
         Set<String> s = new LinkedHashSet<String>();
         s.add(ENTITY_DESC);
         s.add(RepositoryGenerator.REPOSITORY);
         s.add(MIGRATION_DESC);
+        s.add(SYNCED_DESC);
         for (String annotation : REPOSITORY_METHOD_ANNOTATIONS) s.add(RepositoryGenerator.PREFIX + annotation + ";");
         DESCRIPTORS = Collections.unmodifiableSet(s);
     }
@@ -389,7 +395,13 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
             collectMigrationCallback(cls, ctx);
         }
         AnnotationValues entityAnn = cls.getClassAnnotation(ENTITY_DESC);
-        if (entityAnn == null) return;
+        if (entityAnn == null) {
+            if (fromThisModule && cls.getClassAnnotation(SYNCED_DESC) != null && BuildHintAnnotationProcessor.hasBackingSource(
+                    cls, ctx.getCompileSourceRoots(), ctx.getSourceEncoding())) {
+                ctx.error(cls, "@Synced applies to an @Entity, which " + cls.getBinaryName() + " is not");
+            }
+            return;
+        }
         // A DELETED ENTITY LEAVES ITS CLASS FILE BEHIND. Maven does not clean
         // target/classes between incremental builds, so an entity whose source was
         // deleted or renamed is still there, still annotated, and is still accepted
@@ -543,6 +555,7 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
             if (!ec.record) hide(ec,fieldPath.owner.replace('.','/'),f);
             RelationField relationship = relation(f, ec, ctx);
             if (relationship != null) {
+                if (f.getAnnotation(SYNCED_FILE_DESC) != null) { ctx.error(cls, syncedFile(ec, fieldPath.path)); continue; }
                 // Element collections and relationships keep their own column
                 // format; a @Temporal there would be silently ignored.
                 if(f.getAnnotation("Lcom/codename1/annotations/db/Temporal;")!=null) { ctx.error(cls,"@Temporal applies to a single date or time field, not a relationship or collection: "+fieldPath.path);continue; }
@@ -557,7 +570,7 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
             pf.tenant = f.getAnnotation("Lcom/codename1/backend/annotations/TenantId;") != null;
             pf.sortKey = f.getAnnotation("Lcom/codename1/backend/annotations/SortKey;") != null;
             pf.searchField = f.getAnnotation("Lcom/codename1/backend/annotations/SearchField;") != null;
-            pf.syncFile = f.getAnnotation("Lcom/codename1/annotations/db/SyncedFile;") != null;
+            pf.syncFile = f.getAnnotation(SYNCED_FILE_DESC) != null;
             pf.kind = PropertyTypeKind.of(f);
             pf.record = ec.record;
             if(f.isFinal() && !ec.record && pf.kind.kind!=PropertyTypeKind.Kind.PROPERTY) ctx.error(cls,"Persistent fields must be writable: "+pf.fieldName);
@@ -1322,7 +1335,10 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
                 }
             }
             // Every component of a record is private and final, and persistent.
-            if(!(cls.isRecord() && isRecordComponent(field)) && !isPersistentCandidate(field)) continue;
+            if(!(cls.isRecord() && isRecordComponent(field)) && !isPersistentCandidate(field)) {
+                if(field.getAnnotation(SYNCED_FILE_DESC)!=null) ctx.error(cls,syncedFile(entity,path));
+                continue;
+            }
             if(field.getAnnotation("Lcom/codename1/annotations/db/Embedded;")!=null || field.getAnnotation("Lcom/codename1/annotations/db/EmbeddedId;")!=null) {
                 if(field.getAnnotation("Lcom/codename1/annotations/db/EmbeddedId;")!=null) {
                     if(entity.embeddedId!=null) ctx.error("Multiple embedded identifiers");
@@ -1799,18 +1815,46 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         Map<String, String> synced = new LinkedHashMap<String, String>();
         for (EntityClass member : accepted.values()) if (member.syncName != null) {
             String other = synced.put(member.syncName, member.binaryName);
+            checkSynced(ctx, member);
+            ctx.setAttribute(SYNCED_ENTITY, member.binaryName);
             if (other != null) ctx.error("Two @Synced entities are called " + member.syncName + ", and devices and server know them by that name: "
                     + other + " and " + member.binaryName);
+        }
+    }
+    private static String syncedFile(EntityClass ec, String field) {
+        return "@SyncedFile applies to a String field of a @Synced entity that holds the reference SyncFiles.add answers: "
+                + ec.binaryName + "." + field;
+    }
+    /// Whether changes to a field can be added up, as [EntityModel#counter]
+    /// answers for the generated model. A char, byte or short soon runs over.
+    private static boolean countable(PersistedField field) {
+        if (field.converter != null || field.relation != null) return false;
+        PropertyTypeKind.Kind kind = field.kind.kind;
+        return kind == PropertyTypeKind.Kind.INT || kind == PropertyTypeKind.Kind.LONG
+                || kind == PropertyTypeKind.Kind.PROPERTY && ("java.lang.Integer".equals(field.kind.elementBinaryName)
+                    || "java.lang.Long".equals(field.kind.elementBinaryName));
+    }
+    /// What only shows once all entities are known.
+    private void checkSynced(ProcessorContext ctx, EntityClass ec) {
+        if (ec.hierarchyRoot != null || ec.abstractClass) ctx.error("@Synced does not support entity inheritance: " + ec.binaryName);
+        for (RelationField relation : ec.relations) {
+            EntityClass target = relation.element || relation.many || relation.mappedBy.length() > 0 ? null : accepted.get(relation.target);
+            if (target == null || target.syncName != null) continue;
+            boolean generated = target.generation == 2 || target.generation == 3;
+            for (PersistedField id : target.idFields) generated |= id.autoIncrement;
+            // The number a device's database gave the row is another row's on the server.
+            if (generated) ctx.error("@Synced " + ec.binaryName + "." + relation.field + " refers to " + target.binaryName
+                    + ", which is not @Synced and whose identifier each database assigns by itself, so it names another row on the server."
+                    + " Make that entity @Synced, or give it identifiers that are the same everywhere");
         }
     }
     /// What a @Synced entity cannot be, said here rather than when a device
     /// first tries to send one.
     private static void checkSynced(ProcessorContext ctx, AnnotatedClass cls, EntityClass ec) {
-        AnnotationValues synced = cls.getClassAnnotation("Lcom/codename1/annotations/db/Synced;");
+        AnnotationValues synced = cls.getClassAnnotation(SYNCED_DESC);
         for (PersistedField file : ec.fields) if (file.syncFile && (synced == null || file.isId || file.converter != null
                 || !"java.lang.String".equals(file.javaType))) {
-            ctx.error(cls, "@SyncedFile applies to a String field of a @Synced entity that holds the reference SyncFiles.add answers: "
-                    + ec.binaryName + "." + file.fieldName);
+            ctx.error(cls, syncedFile(ec, file.fieldName));
         }
         if (synced == null) return;
         ec.syncName = ec.simpleName;
@@ -1822,12 +1866,10 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         for (PersistedField id : ec.idFields) {
             if (id.autoIncrement) ctx.error(cls, "@Synced " + ec.binaryName
                     + " lets the database assign its identifier, so two devices would create the same one. Use @Id(autoIncrement=false) on a String holding a UUID");
-            if (id.dialectKind == KIND_BLOB || id.dialectKind == KIND_REAL) ctx.error(cls, "@Synced " + ec.binaryName
+            String element = id.kind.kind == PropertyTypeKind.Kind.PROPERTY ? id.kind.elementBinaryName : null;
+            if (id.dialectKind == KIND_BLOB || id.dialectKind == KIND_REAL || "java.lang.Double".equals(element)
+                    || "java.lang.Float".equals(element) || "byte[]".equals(element)) ctx.error(cls, "@Synced " + ec.binaryName
                     + " needs a text or integer identifier: " + id.fieldName);
-        }
-        if (cls.getClassAnnotation("Lcom/codename1/annotations/db/Inheritance;") != null || ec.abstractClass
-                || cls.getClassAnnotation("Lcom/codename1/annotations/db/DiscriminatorValue;") != null) {
-            ctx.error(cls, "@Synced does not support entity inheritance: " + ec.binaryName);
         }
         for (RelationField relation : ec.relations) {
             if (relation.many && (relation.mappedBy == null || relation.mappedBy.length() == 0)) ctx.error(cls, "@Synced "
@@ -1838,9 +1880,8 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         if (counters instanceof List) for (Object name : (List) counters) {
             PersistedField found = null;
             for (PersistedField field : ec.fields) if (field.fieldName.equals(name)) found = field;
-            if (found == null || found.isId || found.version || found.relation != null || found.converter != null
-                    || found.dialectKind != KIND_INTEGER && found.dialectKind != KIND_BIGINT) {
-                ctx.error(cls, "@Synced counters names " + name + ", which is not an integral field of " + ec.binaryName);
+            if (found == null || found.isId || found.version || !countable(found)) {
+                ctx.error(cls, "@Synced counters names " + name + ", which is not an int or long field of " + ec.binaryName);
             } else ec.syncCounters.add((String) name);
         }
     }
@@ -2226,10 +2267,7 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         sb.append("public boolean counter(int index) { switch(index) {");
         for(int i=0;i<ec.fields.size();i++) {
             PersistedField field=ec.fields.get(i);
-            if(field.converter==null && field.relation==null
-                    && (field.kind.kind==PropertyTypeKind.Kind.INT || field.kind.kind==PropertyTypeKind.Kind.LONG
-                        || field.kind.kind==PropertyTypeKind.Kind.PROPERTY && ("java.lang.Integer".equals(field.kind.elementBinaryName)
-                            || "java.lang.Long".equals(field.kind.elementBinaryName))))
+            if(countable(field))
                 sb.append("case ").append(i).append(": return true;");
         }
         sb.append("default:return false;} }\n");
@@ -2846,7 +2884,6 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         sb.append("    public static void register() {\n");
         sb.append("        com.codename1.impl.orm.Models.register(new ").append(ec.simpleName)
           .append(ec.daoSimpleName.endsWith(BACKEND_DAO_SUFFIX) ? "Cn1BackendModel" : "Cn1Model").append("());\n");
-        sb.append(observeRows(ec, ec.daoSimpleName.endsWith(BACKEND_DAO_SUFFIX)));
         sb.append("        ").append(ORM).append("EntityManager.register(new ")
           .append(ec.daoSimpleName).append("());\n");
         sb.append("    }\n\n");

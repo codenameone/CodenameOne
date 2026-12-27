@@ -23,12 +23,14 @@
  */
 package com.codename1.flutter.plugins.geocoding;
 
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.Util;
 import com.codename1.ui.Display;
 
+import com.codename1.ui.CN;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -139,7 +141,7 @@ public final class Geocoding {
         if (locale != null) {
             url += "&language=" + Util.encodeUrl(locale.replace('_', '-'));
         }
-        ConnectionRequest req = new ConnectionRequest() {
+        class Lookup extends ConnectionRequest implements HandlesSilentFailure {
             private List<?> found;
 
             @Override
@@ -160,15 +162,27 @@ public final class Geocoding {
 
             @Override
             protected void handleException(Exception err) {
-                answer.failed(new NoResultFoundException(String.valueOf(err.getMessage())));
+                failed(String.valueOf(err.getMessage()));
             }
 
             @Override
             protected void handleErrorResponseCode(int code, String message) {
-                answer.failed(new NoResultFoundException("HTTP " + code));
+                failed("HTTP " + code);
             }
-        };
+
+            private void failed(final String why) {
+                CN.callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        answer.failed(new NoResultFoundException(why));
+                    }
+                });
+            }
+        }
+        Lookup req = new Lookup();
         req.setUrl(url);
+        // Else an error would be answered twice.
+        req.setReadResponseForErrors(false);
         req.setPost(false);
         req.setFailSilently(true);
         NetworkManager.getInstance().addToQueue(req);

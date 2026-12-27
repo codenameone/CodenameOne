@@ -33,6 +33,7 @@ import com.codename1.io.NetworkManager;
 import com.codename1.io.Util;
 import com.codename1.ui.CN;
 import com.codename1.ui.events.ActionListener;
+import com.codename1.util.StringUtil;
 import com.codename1.util.SuccessCallback;
 
 import java.io.IOException;
@@ -74,6 +75,10 @@ import java.util.Set;
 /// Use it on the EDT only.
 public final class SyncFiles {
     private static final int BUSY_DELAY = 30;
+    /// How long a reason of the server may be.
+    private static final int WORDS = 1000;
+    /// How many files the server may fail at before the rest waits.
+    private static final int ERRORS = 3;
     /// How long a file no row refers to is kept, in milliseconds.
     static final long UNUSED = 24L * 60 * 60 * 1000;
 
@@ -85,10 +90,18 @@ public final class SyncFiles {
             new LinkedHashMap<String, List<SuccessCallback<byte[]>>>();
     /// What the server did not take or have since the last sync.
     private final Set<String> skip = new HashSet<String>();
+    /// What the server could not deal with. They go last, or one that never works
+    /// would keep those behind it from their turn.
+    private final Set<String> last = new HashSet<String>();
     private List<SuccessCallback<Boolean>> waiting = new ArrayList<SuccessCallback<Boolean>>();
     private String stalled;
     private boolean downloadAll;
     private boolean busy;
+    /// The calls to [EntitySync#stop()] when somebody last wanted a file moved.
+    private int stops;
+    private String error;
+    private int errorCode;
+    private int errors;
 
     SyncFiles(EntitySync sync, Database database, FileStore store, String url) {
         this.sync = sync;
@@ -133,17 +146,18 @@ public final class SyncFiles {
             asked.put(reference, callbacks);
         }
         callbacks.add(done);
-        if (!busy) {
-            busy = true;
-            step();
-        }
+        go();
     }
 
     private static void tell(final SuccessCallback<byte[]> done, final byte[] content) {
         CN.callSerially(new Runnable() {
             @Override
             public void run() {
-                done.onSucess(content);
+                try {
+                    done.onSucess(content);
+                } catch (RuntimeException failure) {
+                    Log.e(failure);
+                }
             }
         });
     }
@@ -160,6 +174,16 @@ public final class SyncFiles {
     /// How many files of this device's rows the server does not have yet.
     public int getPendingCount() throws IOException {
         return store.pending();
+    }
+
+    boolean isBusy() {
+        return busy;
+    }
+
+    /// The references of the files the server refused, oldest first: this device
+    /// has the only copy. [#getRefusal(String)] tells why.
+    public List<String> getRefused() throws IOException {
+        return store.refused();
     }
 
     /// Why the server will not take a file, or null when it did not refuse it.
@@ -180,13 +204,24 @@ public final class SyncFiles {
     void run(List<SuccessCallback<Boolean>> done) {
         skip.clear();
         waiting.addAll(done);
+        go();
+    }
+
+    private void go() {
+        stops = sync.stops();
         if (!busy) {
             busy = true;
+            error = null;
+            errors = 0;
             step();
         }
     }
 
     private void step() {
+        if (stops != sync.stops()) {
+            stopped("Stopped", -1);
+            return;
+        }
         if (database.isInTransaction()) {
             CN.setTimeout(BUSY_DELAY, new Runnable() {
                 @Override
@@ -201,22 +236,36 @@ public final class SyncFiles {
                 download(asked.keySet().iterator().next());
                 return;
             }
-            FileStore.Part part = store.nextUpload(skip);
+            Set<String> later = new HashSet<String>(skip);
+            later.addAll(last);
+            FileStore.Part part = store.nextUpload(later);
+            if (part == null) {
+                part = store.nextUpload(skip);
+            }
             if (part != null) {
                 send(new Transfer(part.ref, part.start, part.content));
                 return;
             }
-            String missing = downloadAll ? store.nextDownload(skip) : null;
+            String missing = downloadAll ? store.nextDownload(later) : null;
+            if (missing == null && downloadAll) {
+                missing = store.nextDownload(skip);
+            }
             if (missing != null) {
                 download(missing);
                 return;
             }
         } catch (IOException error) {
             Log.e(error);
-            idle(false);
+            stopped(EntitySync.reason(error), -1);
             return;
         }
-        idle(true);
+        idle();
+    }
+
+    private void stopped(String reason, int code) {
+        error = reason;
+        errorCode = code;
+        idle();
     }
 
     private void download(String reference) throws IOException {
@@ -228,18 +277,20 @@ public final class SyncFiles {
     }
 
     /// Nothing is under way any more.
-    private void idle(boolean good) {
+    private void idle() {
         busy = false;
+        boolean good = error == null;
         for (String reference : new ArrayList<String>(asked.keySet())) {
             answer(reference, null);
+        }
+        if (!good) {
+            // First, so that whoever is told can ask why.
+            sync.filesFailed(error, errorCode);
         }
         List<SuccessCallback<Boolean>> told = waiting;
         waiting = new ArrayList<SuccessCallback<Boolean>>();
         for (SuccessCallback<Boolean> callback : told) {
-            callback.onSucess(Boolean.valueOf(good));
-        }
-        if (!good) {
-            sync.filesFailed();
+            EntitySync.tell(callback, good);
         }
         sync.statusChanged();
     }
@@ -248,7 +299,7 @@ public final class SyncFiles {
         List<SuccessCallback<byte[]>> callbacks = asked.remove(reference);
         if (callbacks != null) {
             for (SuccessCallback<byte[]> callback : callbacks) {
-                callback.onSucess(content);
+                tell(callback, content);
             }
         }
     }
@@ -266,22 +317,11 @@ public final class SyncFiles {
         String reference = transfer.reference;
         try {
             if (transfer.code == 200) {
+                last.remove(reference);
                 if (transfer.content == null) {
                     received(reference, transfer.answer);
                 } else {
-                    long there = Long.parseLong(new String(transfer.answer, "UTF-8").trim());
-                    store.sent(reference, there);
-                    if (there > transfer.start) {
-                        stalled = null;
-                    } else if (reference.equals(stalled)) {
-                        skip.add(reference);
-                    } else {
-                        // Once is a server that let go of the file: it starts over.
-                        stalled = reference;
-                    }
-                    if (there == SyncCodec.fileSize(reference)) {
-                        sync.statusChanged();
-                    }
+                    sent(transfer, transfer.there);
                 }
             } else if (transfer.code == 404) {
                 skip.add(reference);
@@ -289,20 +329,40 @@ public final class SyncFiles {
             } else if (transfer.content != null && (transfer.code == 413 || transfer.code == 422)) {
                 store.refuse(reference, transfer.reason);
                 sync.statusChanged();
-            } else {
-                idle(false);
+            } else if (transfer.code == 0 || transfer.code == 401 || ++errors >= ERRORS) {
+                // No other file would fare better.
+                last.add(reference);
+                stopped(transfer.reason, transfer.code);
                 return;
+            } else {
+                error = transfer.reason;
+                errorCode = transfer.code;
+                skip.add(reference);
+                last.add(reference);
+                answer(reference, null);
             }
-        } catch (IOException error) {
-            Log.e(error);
-            idle(false);
-            return;
-        } catch (NumberFormatException error) {
-            // Something other than the sync server answered.
-            idle(false);
+        } catch (IOException failure) {
+            Log.e(failure);
+            stopped(EntitySync.reason(failure), -1);
             return;
         }
         step();
+    }
+
+    private void sent(Transfer transfer, long there) throws IOException {
+        String reference = transfer.reference;
+        store.sent(reference, there);
+        if (there > transfer.start) {
+            stalled = null;
+        } else if (reference.equals(stalled)) {
+            skip.add(reference);
+        } else {
+            // Once is a server that let go of the file: it starts over.
+            stalled = reference;
+        }
+        if (there == SyncCodec.fileSize(reference)) {
+            sync.statusChanged();
+        }
     }
 
     private void received(String reference, byte[] part) throws IOException {
@@ -323,9 +383,13 @@ public final class SyncFiles {
         /// What is sent, or null to read.
         private final byte[] content;
         private byte[] answer;
+        /// How much of a file the server says it has.
+        private long there;
         private int code;
         private String reason;
         private boolean failed;
+        /// Whether [#moved] has it. Used on the EDT.
+        private boolean over;
 
         Transfer(String reference, long start, final byte[] content) {
             this.reference = reference;
@@ -335,13 +399,17 @@ public final class SyncFiles {
             setPost(content != null);
             setHttpMethod(content == null ? "GET" : "PUT");
             setDuplicateSupported(true);
-            setReadResponseForErrors(false);
+            // It has the reason of a refusal.
+            setReadResponseForErrors(true);
             setFailSilently(true);
+            setReadTimeout(EntitySync.READ_TIMEOUT);
+            // The content is as private as the rows, and kept with them.
+            setCacheMode(CachingMode.OFF);
             setPriority(PRIORITY_LOW);
             addExceptionListener(new ActionListener<NetworkEvent>() {
                 @Override
                 public void actionPerformed(NetworkEvent event) {
-                    failed(0, "No connection: " + event.getError().getMessage());
+                    end(0, "No connection: " + EntitySync.reason(event.getError()));
                 }
             });
             if (content != null) {
@@ -366,24 +434,78 @@ public final class SyncFiles {
 
         @Override
         protected void postResponse() {
-            if (!failed) {
-                code = answer == null ? 0 : 200;
-                moved(this);
+            if (failed || over) {
+                return;
+            }
+            over = true;
+            if (code == 0) {
+                read();
+            } else {
+                String words = answer == null || answer.length > WORDS ? "" : text(answer).trim();
+                // A page of something in between is not for a person to read.
+                String type = getResponseContentType();
+                if (words.length() > 0 && type != null && type.startsWith("text/plain")) {
+                    reason = words;
+                }
+            }
+            moved(this);
+        }
+
+        /// Whether the sync server answered, and what. A network that wants a
+        /// sign-in of its own answers every address with its page.
+        private void read() {
+            code = 200;
+            if (content == null) {
+                String type = getResponseContentType();
+                if (answer == null || type != null && !type.startsWith("application/octet-stream")) {
+                    code = 0;
+                }
+            } else {
+                try {
+                    there = answer == null ? -1 : Long.parseLong(text(answer).trim());
+                } catch (NumberFormatException error) {
+                    there = -1;
+                }
+                if (there < 0 || there > SyncCodec.fileSize(reference)) {
+                    code = 0;
+                }
+            }
+            if (code == 0) {
+                reason = "The address did not answer as a sync server: " + url;
             }
         }
 
-        @Override
-        protected void handleErrorResponseCode(int code, String message) {
-            failed(code, "The server answered " + code + (message == null ? "" : " " + message));
+        private String text(byte[] bytes) {
+            return StringUtil.newString(bytes);
         }
 
-        private void failed(int status, String message) {
-            failed = true;
+        @Override
+        protected void handleErrorResponseCode(int status, String message) {
+            // The body follows, and postResponse.
             code = status;
-            reason = message;
+            reason = "The server answered " + status + (message == null ? "" : " " + message);
+        }
+
+        /// See the request of [EntitySync].
+        @Override
+        public void kill() {
+            super.kill();
+            end(0, "The request was ended");
+        }
+
+        private void end(final int status, final String message) {
+            failed = true;
             CN.callSerially(new Runnable() {
                 @Override
                 public void run() {
+                    if (over) {
+                        return;
+                    }
+                    over = true;
+                    if (code == 0) {
+                        code = status;
+                        reason = message;
+                    }
                     moved(Transfer.this);
                 }
             });

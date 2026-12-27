@@ -89,12 +89,13 @@ public final class AvailabilityForm {
 
         Ui.section(page, "Limits");
         Container limits = Ui.card();
-        final Slider drive = slider("maxDrive", 15, 90, a.maxDriveMinutes() <= 0 ? 45
+        final Slider drive = slider("maxDrive", 15, Math.max(90, a.maxDriveMinutes()), a.maxDriveMinutes() <= 0 ? 45
                 : a.maxDriveMinutes());
         final Label driveValue = Ui.label("", "FlSliderValue");
         limits.add(labelled("Longest drive between jobs", driveValue, drive,
                 v -> Ui.duration(v)));
-        final Slider hours = slider("maxHours", 20, 60, a.maxHoursPerWeek() <= 0 ? 40
+        final Slider hours = slider("maxHours", a.maxHoursPerWeek() <= 0 ? 20
+                : Math.min(20, a.maxHoursPerWeek()), Math.max(60, a.maxHoursPerWeek()), a.maxHoursPerWeek() <= 0 ? 40
                 : a.maxHoursPerWeek());
         final Label hoursValue = Ui.label("", "FlSliderValue");
         limits.add(labelled("Most hours in a week", hoursValue, hours,
@@ -115,7 +116,7 @@ public final class AvailabilityForm {
             }
             save.setEnabled(false);
             AvailabilityDto change = new AvailabilityDto(a.techId(), windows,
-                    drive.getProgress(), hours.getProgress(), a.regularHoursPerWeek());
+                    drive.getProgress(), hours.getProgress(), Math.min(hours.getProgress(), a.regularHoursPerWeek()));
             Api.field().saveAvailability(change, Net.to(saved -> {
                 Ui.say("Saved. Your week was re-planned around it.");
                 previous.showBack();

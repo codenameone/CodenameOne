@@ -18,21 +18,32 @@
  */
 package com.codenameone.examples.fieldline.field;
 
+import com.codename1.backend.ConcurrencyFailureException;
 import com.codename1.backend.annotations.ExceptionHandler;
 import com.codename1.backend.annotations.ResponseStatus;
 import com.codename1.backend.annotations.RestControllerAdvice;
 import com.codename1.orm.session.OptimisticLockException;
+import com.codename1.orm.session.PersistenceException;
 
-import java.util.Collections;
-import java.util.Map;
-
-/// Answers a call that lost to another change of the same job.
+/// Answers a call that lost to another change of the same rows.
 @RestControllerAdvice
 public class Conflicts {
-    @ExceptionHandler(OptimisticLockException.class)
+    static final String CHANGED = "Somebody changed this at the same moment. Look again and repeat it.";
+
+    /// Whether what was thrown says that another change came first: the row has
+    /// a newer version, or the database ended one of two that waited for each
+    /// other.
+    public static boolean isOne(Throwable error) {
+        return error instanceof OptimisticLockException || ConcurrencyFailureException.isCauseOf(error);
+    }
+
+    /// The text goes to the person as it is, like any refusal.
+    @ExceptionHandler(PersistenceException.class)
     @ResponseStatus(409)
-    public Map<String, Object> changed(OptimisticLockException stale) {
-        return Collections.<String, Object>singletonMap("error",
-                "Somebody changed this at the same moment. Look again and repeat it.");
+    public String changed(PersistenceException error) {
+        if (!isOne(error)) {
+            throw error;
+        }
+        return CHANGED;
     }
 }

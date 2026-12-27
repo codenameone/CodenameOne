@@ -67,8 +67,10 @@ sync.start();
 Session session = entities.openSession();
 session.beginTransaction();
 WorkOrder order = session.find(WorkOrder.class, id);
-order.status = "DONE";
-order.notes = "Replaced the pump seal";
+if (order != null) {   // the office may have given it to somebody else
+    order.status = "DONE";
+    order.notes = "Replaced the pump seal";
+}
 session.commitTransaction();
 session.close();
 // end::offline-sync-edit[]
@@ -86,8 +88,14 @@ for (RefusedEdit edit : sync.getRefused()) {
     sync.discard(edit);                      // or correct the rows and sync.retry(edit)
 }
 for (EditConflict conflict : sync.getConflicts()) {
-    Object mine = conflict.getDeviceValue();
-    Object theirs = conflict.getServerValue();
+    if (conflict.getKind() == EditConflict.Kind.FIELD) {
+        Object mine = conflict.getDeviceValue();
+        Object theirs = conflict.getServerValue();
+    } else {                                 // one side deleted the row
+        for (String field : conflict.getRowFields()) {
+            Object written = conflict.getRowValue(field);
+        }
+    }
     sync.dismiss(conflict);                  // or sync.keepDevice(conflict)
 }
 // end::offline-sync-settle[]
@@ -99,17 +107,23 @@ for (EditConflict conflict : sync.getConflicts()) {
 String reference = sync.files().add(jpeg);
 Session session = entities.openSession();
 session.beginTransaction();
-session.find(WorkOrder.class, id).photo = reference;
+WorkOrder order = session.find(WorkOrder.class, id);
+if (order != null) {
+    order.photo = reference;
+}
 session.commitTransaction();
 session.close();
 // end::offline-sync-file[]
     }
 
-    public static WorkOrder create(Session session) {
+    public static WorkOrder create(Session session, String user) {
 // tag::offline-sync-create[]
+session.beginTransaction();
 WorkOrder order = new WorkOrder();
 order.id = Util.getUUID();
+order.technician = user;
 session.persist(order);
+session.commitTransaction();
 // end::offline-sync-create[]
         return order;
     }

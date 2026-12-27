@@ -47,7 +47,10 @@
 /// void finish(EntityManager entities, String jobId) {
 ///     Session session = entities.openSession();
 ///     session.beginTransaction();
-///     session.find(Job.class, jobId).status = "done";
+///     Job job = session.find(Job.class, jobId);
+///     if (job != null) {   // it may have been given to somebody else
+///         job.status = "done";
+///     }
 ///     session.commitTransaction();
 ///     session.close();
 /// }

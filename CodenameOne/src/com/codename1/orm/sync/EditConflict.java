@@ -26,7 +26,6 @@ import com.codename1.impl.orm.sync.SyncCodec;
 import com.codename1.impl.orm.sync.SyncStore;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -104,7 +103,7 @@ public final class EditConflict {
 
     /// The fields of the deleted row this device had changed, or an empty list.
     public List<String> getRowFields() {
-        return Collections.unmodifiableList(new ArrayList<String>(conflict.edited().keySet()));
+        return Collections.unmodifiableList(conflict.fields());
     }
 
     /// The value of any field of the deleted row, as this device had it.

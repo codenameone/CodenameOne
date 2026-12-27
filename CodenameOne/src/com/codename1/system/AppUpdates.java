@@ -22,6 +22,7 @@
  */
 package com.codename1.system;
 
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
 import com.codename1.io.NetworkManager;
@@ -1025,7 +1026,7 @@ public final class AppUpdates {
         }
     }
 
-    private static final class LookupRequest extends ConnectionRequest {
+    private static final class LookupRequest extends ConnectionRequest implements HandlesSilentFailure {
         private final String current;
         private final SuccessCallback<UpdateInfo> callback;
         private UpdateInfo result;

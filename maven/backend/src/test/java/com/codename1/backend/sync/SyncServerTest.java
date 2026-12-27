@@ -24,6 +24,7 @@ package com.codename1.backend.sync;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -36,11 +37,13 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -54,6 +57,12 @@ class SyncServerTest {
     private void open(String engine) throws Exception {
         db = new Fixture(engine);
         server = SyncServer.open(db.entities, new Fixture.Rules());
+    }
+
+    /// Before the pool they use is closed.
+    static void end(ExecutorService threads) throws InterruptedException {
+        threads.shutdownNow();
+        threads.awaitTermination(30, TimeUnit.SECONDS);
     }
 
     @AfterEach
@@ -276,6 +285,53 @@ class SyncServerTest {
         assertTrue(keys(send("ann", fresh)).isEmpty());
     }
 
+    /// The log is cleaned while a device is between two pages of it.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void pruningBetweenTwoPagesLosesNothing(String engine) throws Exception {
+        open(engine);
+        for (int i = 0; i < 7; i++) {
+            office("j" + i, "Job", "open", "ann");
+        }
+        Map<?, ?> answer = (Map<?, ?>) Json.parse(Json.write(server.sync("ann", map("limit", "3"))));
+        assertNotNull(answer.get("more"));
+        Set<String> here = new TreeSet<String>();
+        apply(answer, here);
+        // One that was read goes, and one that was not changes.
+        String gone = here.iterator().next();
+        office(gone, "Job", "open", "bob");
+        office("j6", "Changed", "open", "ann");
+        Thread.sleep(5);
+        server.prune(0);
+        int pages = 0;
+        boolean again = false;
+        do {
+            answer = (Map<?, ?>) Json.parse(Json.write(server.sync("ann", map("scopes", answer.get("scopes"),
+                    "limit", "3"))));
+            Map<?, ?> scope = (Map<?, ?>) ((Map<?, ?>) answer.get("scopes")).get("tech/ann");
+            if (scope.get("reset") != null) {
+                // What the device then does not find again it removes.
+                again = true;
+                here.clear();
+            }
+            apply(answer, here);
+            assertTrue(++pages < 10, "it never ends");
+        } while (answer.get("more") != null);
+        Set<String> expected = new TreeSet<String>(Arrays.asList("j0", "j1", "j2", "j3", "j4", "j5", "j6"));
+        expected.remove(gone);
+        assertEquals(expected, here, "started over: " + again);
+    }
+
+    private static void apply(Map<?, ?> answer, Set<String> here) {
+        for (String key : keys(answer)) {
+            if (key.charAt(0) == '+') {
+                here.add(key.substring(1));
+            } else {
+                here.remove(key.substring(1));
+            }
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
     void rowsFromBeforeSyncAreIndexed(String engine) throws Exception {
@@ -329,23 +385,74 @@ class SyncServerTest {
         TreeSet<String> seen = new TreeSet<String>();
         Object cursor = null;
         boolean last = false;
-        while (true) {
-            Map<?, ?> answer = send("ann", cursor);
-            cursor = answer.get("scopes");
-            seen.addAll(keys(answer));
-            if (last) {
-                break;
+        try {
+            while (true) {
+                Map<?, ?> answer = send("ann", cursor);
+                cursor = answer.get("scopes");
+                seen.addAll(keys(answer));
+                if (last) {
+                    break;
+                }
+                last = true;
+                for (Future<Integer> result : results) {
+                    last &= result.isDone();
+                }
             }
-            last = true;
-            for (Future<Integer> result : results) {
-                last &= result.isDone();
-            }
+        } finally {
+            end(threads);
         }
-        threads.shutdown();
         for (Future<Integer> result : results) {
             assertEquals(each, result.get().intValue());
         }
         assertEquals(writers * each + 1, seen.size());
         assertEquals(writers * each, job("shared").used);
+    }
+
+    /// What waits for a refused change is waited for as well.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE"})
+    void whatIsBuiltOnAWaitingChangeWaitsToo(String engine) throws Exception {
+        open(engine);
+        for (String id : new String[] {"a", "b", "c"}) {
+            office(id, id, "open", "ann");
+        }
+        Map<?, ?> answer = send("ann", null,
+                tx("t1", op("Job", "a", map("tech", "ann"), map("tech", "bob"))),
+                tx("t2", op("Job", "a", map("status", "open"), map("status", "x")),
+                        op("Job", "b", map("status", "open"), map("status", "x"))),
+                tx("t3", op("Job", "b", map("status", "x"), map("status", "y"))),
+                tx("t4", op("Job", "c", map("status", "open"), map("status", "z"))));
+        List<Object> outcomes = new ArrayList<Object>();
+        for (Object result : (List<?>) answer.get("results")) {
+            outcomes.add(((Map<?, ?>) result).get("status"));
+        }
+        assertEquals(Arrays.<Object>asList("refused", "waits", "waits", "ok"), outcomes);
+        assertEquals("open", job("b").status);
+        assertEquals("z", job("c").status);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE"})
+    void namesThatCannotBeUsedAreRefused(String engine) throws Exception {
+        open(engine);
+        office("j1", "Boiler", "open", "ann");
+        StringBuilder text = new StringBuilder();
+        while (text.length() < SyncLog.MAX_NAME) {
+            text.append('x');
+        }
+        String longest = text.toString();
+        for (Object id : new Object[] {null, "", longest + "x", SyncLog.OWN + "x"}) {
+            assertEquals("refused", first(send("ann", null, map("id", id, "ops", Arrays.asList(
+                    op("Job", "n", null, map("title", "t", "tech", "ann"))))), "results").get("status"));
+        }
+        for (String key : new String[] {null, "", longest + "x"}) {
+            assertEquals("The item has no usable identifier.", first(send("ann", null, tx("k" + (key == null ? -1 : key.length()),
+                    op("Job", key, null, map("title", "t", "tech", "ann")))), "results").get("reason"));
+        }
+        assertEquals("ok", first(send("ann", null, tx(longest, op("Job", longest, null,
+                map("title", "t", "tech", "ann")))), "results").get("status"));
+        assertEquals("The identifier of an item cannot change.", first(send("ann", null, tx("id",
+                op("Job", "j1", map("id", "j1"), map("id", "j2")))), "results").get("reason"));
+        assertEquals("Boiler", job("j1").title);
     }
 }

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.codename1.backend.test.MockMvcRequestBuilders.get;
 import static com.codename1.backend.test.MockMvcRequestBuilders.post;
+import static com.codename1.backend.test.MockMvcRequestBuilders.put;
 import static com.codename1.backend.test.MockMvcResultMatchers.jsonPath;
 import static com.codename1.backend.test.MockMvcResultMatchers.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -151,5 +152,35 @@ class AdminTest {
     void theStaffingReportCoversEveryDay() throws Exception {
         mvc.perform(as(get("/api/dispatch/staffing?days=7"), dispatcher()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.days.length()").value(7));
+    }
+
+    /// What the office may set, the technician can still save, and the reverse.
+    @Test
+    void bothSidesKeepTheSameLimits() throws Exception {
+        String username = People.technician(accounts, "limited");
+        String id = crew.of(username).getId();
+        String office = "{\"id\":\"" + id + "\",\"skills\":[\"HVAC\"],\"maxDriveMinutes\":15,"
+                + "\"regularMinutesPerWeek\":2250,\"maxMinutesPerWeek\":4200,\"active\":true}";
+        mvc.perform(as(Http.body(post("/api/admin/technicians"), office), admin())).andExpect(status().isOk());
+        String day = "{\"day\":1,\"start\":480,\"end\":960}";
+        mvc.perform(People.asTechnician(Http.body(put("/api/my/availability"), limits(day, 15, 70, 37)), username))
+                .andExpect(status().isOk());
+        // Half an hour the technician's whole hours do not show is not lost.
+        assertEquals(2250, crew.of(username).getRegularMinutesPerWeek());
+        String[] wrong = {limits(day, 15, 71, 37), limits(day, 481, 70, 37), limits(day, 14, 70, 37),
+            limits(day, 15, 36, 37), limits("null", 15, 70, 37), limits(
+                    "{\"day\":1,\"start\":0,\"end\":60},{\"day\":1,\"start\":60,\"end\":120},"
+                    + "{\"day\":1,\"start\":120,\"end\":180},{\"day\":1,\"start\":180,\"end\":240}", 15, 70, 37)};
+        for (String w : wrong) {
+            assertEquals(400, Http.statusOf(mvc, People.asTechnician(Http.body(put("/api/my/availability"), w),
+                    username)), w);
+        }
+        mvc.perform(as(Http.body(post("/api/admin/technicians"), office.replace("\"active\":true",
+                "\"active\":true,\"certifications\":[null]")), admin())).andExpect(status().isBadRequest());
+    }
+
+    private static String limits(String week, int drive, int max, int regular) {
+        return "{\"week\":[" + week + "],\"maxDriveMinutes\":" + drive + ",\"maxHoursPerWeek\":" + max
+                + ",\"regularHoursPerWeek\":" + regular + "}";
     }
 }

@@ -78,19 +78,42 @@ public final class Nav {
         return FIELD.equals(homeMode);
     }
 
+    /// How long a technician waits for the server at the start before going on with
+    /// the copy of their work: some networks take every request and answer none.
+    private static final int PATIENCE = 10000;
+    /// Counts the starts, so that one that was overtaken changes nothing.
+    private static int launches;
+
     /// The first screen: wherever the stored session leads.
     public static void launch() {
         Session.onSignedOut(() -> {
+            launches++;
             Tracker.stop();
             LiveChannel.stop();
-            FieldWork.signedOut();
+            FieldWork.signedOut(Session.remembered());
             Telemetry.signedOut("expired");
             WelcomeForm.show();
         });
         Form starting = Ui.form("", "Starting");
         starting.getToolbar().hideToolbar();
         starting.show();
-        Session.restore(Nav::enter, WelcomeForm::show, Nav::unreachable);
+        final int mine = ++launches;
+        Session.restore(() -> once(mine, Nav::enter), () -> once(mine, () -> {
+            FieldWork.signedOut(Session.remembered());
+            WelcomeForm.show();
+        }), () -> once(mine, Nav::unreachable));
+        CN.setTimeout(PATIENCE, () -> {
+            if (mine == launches && canWorkOffline()) {
+                once(mine, Nav::unreachable);
+            }
+        });
+    }
+
+    private static void once(int launch, Runnable step) {
+        if (launch == launches) {
+            launches++;
+            step.run();
+        }
     }
 
     /// Someone has just signed in, or been found still signed in: their
@@ -195,6 +218,18 @@ public final class Nav {
     }
 
     public static void signOut() {
+        beforeLeaving(() -> leave("user", true, WelcomeForm::show));
+    }
+
+    /// Whether [#beforeLeaving(Runnable)] is waiting: the button can be tapped again.
+    private static boolean leaving;
+
+    /// Sends what was done here first, and asks when that is not possible.
+    private static void beforeLeaving(final Runnable leave) {
+        if (leaving) {
+            return;
+        }
+        leaving = true;
         final Form from = CN.getCurrentForm();
         final boolean[] asked = new boolean[1];
         Runnable go = () -> {
@@ -202,10 +237,15 @@ public final class Nav {
                 return;
             }
             asked[0] = true;
+            leaving = false;
+            if (Session.user() == null) {
+                // The session ended by itself meanwhile.
+                return;
+            }
             if (FieldWork.pending() == 0) {
-                leave("user", true);
+                leave.run();
             } else {
-                SyncForm.beforeLeaving(from, () -> leave("user", true));
+                SyncForm.beforeLeaving(from, leave);
             }
         };
         FieldWork.afterSending(go);
@@ -218,13 +258,13 @@ public final class Nav {
     public static void deleted() {
         // Closing the account already made the server forget its devices.
         FieldWork.forget(Session.user());
-        leave("deleted", false);
+        leave("deleted", false, WelcomeForm::show);
         Telemetry.forget();
         // Nobody is coming back for where that account went.
         Prefs.ownedBy("");
     }
 
-    private static void leave(final String reason, boolean forgetDevice) {
+    private static void leave(final String reason, boolean forgetDevice, final Runnable then) {
         Account.flush();
         Tracker.stop();
         LiveChannel.stop();
@@ -235,7 +275,7 @@ public final class Nav {
         // still a session to ask with.
         Runnable out = () -> {
             Telemetry.signedOut(reason);
-            Session.signOut(WelcomeForm::show);
+            Session.signOut(then);
         };
         if (forgetDevice) {
             Notifications.signingOut(out);
@@ -262,31 +302,33 @@ public final class Nav {
         // only forgets the tokens on this phone, so the old server would keep
         // a live refresh token and this phone's push registration, and go on
         // notifying it about that account's jobs.
-        Account.flush();
-        Tracker.stop();
-        LiveChannel.stop();
-        FieldWork.signedOut();
-        homeForm = null;
-        homeMode = "";
-        Notifications.signingOut(() -> {
-            Telemetry.signedOut("server");
-            Session.signOut(switchOver);
-        });
+        beforeLeaving(() -> leave("server", true, switchOver));
     }
 
     /// The app was started without a server and has now reached it: what
     /// signing in fetches is fetched, behind whatever is on the screen.
     public static void reconnected() {
         Notifications.signedIn();
-        Session.refreshUser(() -> Account.load(Nav::refreshed), (status, message) -> { });
+        Session.refreshUser(() -> Account.load(Nav::refreshed), (status, message) -> {
+            if (Session.user() != null) {
+                // Again after the next sync.
+                FieldWork.startedOffline();
+            }
+        });
+    }
+
+    /// Whether somebody was signed in who has a copy of their work on this phone,
+    /// and would open it: the board has none.
+    private static boolean canWorkOffline() {
+        UserDto known = Session.remembered();
+        return FieldWork.hasCopy(known) && FIELD.equals(mode(known));
     }
 
     /// There is a session, and no server to use it with. A technician goes on
     /// with the copy of their work on this phone; everyone else has to wait.
     private static void unreachable() {
-        UserDto known = Session.remembered();
-        if (FieldWork.hasCopy(known)) {
-            Session.setUser(known);
+        if (canWorkOffline()) {
+            Session.setUser(Session.remembered());
             home();
             FieldWork.startedOffline();
             return;

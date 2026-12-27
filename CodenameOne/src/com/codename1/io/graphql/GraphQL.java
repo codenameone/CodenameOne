@@ -281,8 +281,10 @@ public final class GraphQL {
             addExceptionListener(new ActionListener<NetworkEvent>() {
                 @Override
                 public void actionPerformed(NetworkEvent evt) {
-                    callback.completed(new GraphQLResponse<T>(0, null,
-                            Collections.<GraphQLError>emptyList(), evt.getError().getMessage()));
+                    Exception error = evt.getError();
+                    // It may have been lost after the status had arrived.
+                    callback.completed(new GraphQLResponse<T>(failedCode, null,
+                            Collections.<GraphQLError>emptyList(), error.getMessage() == null ? error.toString() : error.getMessage()));
                 }
             });
         }

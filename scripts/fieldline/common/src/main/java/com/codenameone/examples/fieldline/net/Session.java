@@ -121,12 +121,13 @@ public final class Session {
         // switch that already asked for one, and nothing of either account is
         // exposed by it.
         authorizer.addSignInRequiredListener((source, reason) -> {
-            Preferences.delete(REMEMBERED + storeKey(base));
             user = null;
             session++;
             if (onSignedOut != null) {
+                // It may ask who was remembered.
                 onSignedOut.run();
             }
+            Preferences.delete(REMEMBERED + storeKey(base));
         });
         Api.connect(base);
     }
@@ -210,7 +211,8 @@ public final class Session {
     ///
     /// @param signedIn there is a session, and [#user] is set
     /// @param signedOut there is none
-    /// @param unreachable there is one, but the server did not answer
+    /// @param unreachable there is one, but the server did not answer, or something
+    ///     in front of it did in its place
     public static void restore(final Runnable signedIn, final Runnable signedOut,
             final Runnable unreachable) {
         // Loading the tokens can outlast the session it was asked in -- the
@@ -228,7 +230,7 @@ public final class Session {
                     return;
                 }
                 refreshUser(signedIn, (status, message) -> {
-                    if (status == 0) {
+                    if (status == 0 || status >= 500) {
                         unreachable.run();
                     } else {
                         signedOut.run();

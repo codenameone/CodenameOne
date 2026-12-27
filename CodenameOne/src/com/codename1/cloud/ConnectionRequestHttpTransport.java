@@ -22,6 +22,7 @@
  */
 package com.codename1.cloud;
 
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.Util;
@@ -73,7 +74,7 @@ public class ConnectionRequestHttpTransport implements CloudHttpTransport {
         NetworkManager.getInstance().addToQueue(r);
     }
 
-    private static final class Req extends ConnectionRequest {
+    private static final class Req extends ConnectionRequest implements HandlesSilentFailure {
         private final Handler handler;
         private final byte[] body;
         private final Map<String, String> respHeaders = new HashMap<String, String>();

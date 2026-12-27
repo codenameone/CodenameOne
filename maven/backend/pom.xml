@@ -403,8 +403,9 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <!-- One in-memory mail server for the core and backend mail tests. -->
-                        <id>add-mail-test-support</id>
+                        <!-- One in-memory mail server for the core and backend mail tests, and the
+                             device's half of sync, which the sync tests run against the server. -->
+                        <id>add-shared-test-sources</id>
                         <phase>generate-test-sources</phase>
                         <goals>
                             <goal>add-test-source</goal>

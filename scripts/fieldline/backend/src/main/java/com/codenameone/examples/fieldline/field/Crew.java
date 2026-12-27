@@ -164,15 +164,7 @@ public class Crew {
         if (skills.length() == 0) {
             throw new ResponseStatusException(400, "A technician needs at least one skill");
         }
-        if (change.maxDriveMinutes() < 15 || change.maxDriveMinutes() > 8 * 60) {
-            throw new ResponseStatusException(400, "Keep the driving a day between 15 minutes and 8 hours");
-        }
-        if (change.maxMinutesPerWeek() < 60 || change.maxMinutesPerWeek() > 70 * 60
-                || change.regularMinutesPerWeek() < 60
-                || change.regularMinutesPerWeek() > change.maxMinutesPerWeek()) {
-            throw new ResponseStatusException(400,
-                    "Regular hours must be at least one and no more than the most, which is at most 70");
-        }
+        checkLimits(change.maxDriveMinutes(), change.regularMinutesPerWeek(), change.maxMinutesPerWeek());
         // Zero is "not sent": a client from before the daily caps keeps them.
         int jobsCap = change.maxJobsPerDay() == 0 ? tech.getMaxJobsPerDay() : change.maxJobsPerDay();
         int dayCap = change.maxMinutesPerDay() == 0 ? tech.getMaxMinutesPerDay()
@@ -185,6 +177,9 @@ public class Crew {
         }
         List<String> certs = new ArrayList<String>();
         for (String item : change.certifications() == null ? Catalog.split(tech.getCertifications()) : change.certifications()) {
+            if (item == null) {
+                throw new ResponseStatusException(400, "A certification is empty");
+            }
             int at = item.indexOf('=');
             String code = at < 0 ? item : item.substring(0, at);
             String date = at < 0 ? "" : item.substring(at + 1).trim();
@@ -244,6 +239,22 @@ public class Crew {
                 tech.getMaxMinutesPerWeek() / 60, tech.getRegularMinutesPerWeek() / 60);
     }
 
+    private static int minutes(int hours, int stored) {
+        return hours == stored / 60 ? stored : hours * 60;
+    }
+
+    /// The same for the technician and for the office, or what one of them saves
+    /// would keep the other from saving anything.
+    private static void checkLimits(int drive, int regular, int max) {
+        if (drive < 15 || drive > 8 * 60) {
+            throw new ResponseStatusException(400, "Keep the driving a day between 15 minutes and 8 hours");
+        }
+        if (regular < 60 || regular > max || max > 70 * 60) {
+            throw new ResponseStatusException(400,
+                    "Regular hours must be at least one and no more than the most, which is at most 70");
+        }
+    }
+
     /// Replaces the technician's week and limits. Each window is checked: a
     /// weekday, inside the day, at least half an hour long, none overlapping.
     @Transactional(rollbackFor = IOException.class)
@@ -254,15 +265,19 @@ public class Crew {
         }
         Technician tech = of(username);
         List<WindowDto> week = wanted.week();
-        if (week.size() > 21) {
-            throw new ResponseStatusException(400, "At most three windows a day");
+        if (week.contains(null)) {
+            throw new ResponseStatusException(400, "A window is empty");
         }
+        int[] perDay = new int[8];
         for (int a = 0; a < week.size(); a++) {
             WindowDto w = week.get(a);
             if (w.day() < 1 || w.day() > 7 || w.start() < 0 || w.end() > 24 * 60
                     || w.end() - w.start() < 30) {
                 throw new ResponseStatusException(400, "Each window is a weekday and at least "
                         + "half an hour inside it");
+            }
+            if (++perDay[w.day()] > 3) {
+                throw new ResponseStatusException(400, "At most three windows a day");
             }
             for (int b = a + 1; b < week.size(); b++) {
                 WindowDto o = week.get(b);
@@ -271,15 +286,10 @@ public class Crew {
                 }
             }
         }
-        int regular = wanted.regularHoursPerWeek();
-        int max = wanted.maxHoursPerWeek();
-        if (regular < 1 || regular > 60 || max < regular || max > 72) {
-            throw new ResponseStatusException(400, "Regular hours are 1 to 60 a week, and the "
-                    + "maximum is between them and 72");
-        }
-        if (wanted.maxDriveMinutes() < 30 || wanted.maxDriveMinutes() > 600) {
-            throw new ResponseStatusException(400, "A drive limit is 30 to 600 minutes a day");
-        }
+        // Whole hours here, and minutes in the office: what was not changed keeps them.
+        int max = minutes(wanted.maxHoursPerWeek(), tech.getMaxMinutesPerWeek());
+        int regular = minutes(wanted.regularHoursPerWeek(), tech.getRegularMinutesPerWeek());
+        checkLimits(wanted.maxDriveMinutes(), regular, max);
         windows.deleteByTechId(tech.getId());
         for (WindowDto w : week) {
             addWindow(tech.getId(), w.day(), w.start(), w.end());
@@ -287,8 +297,8 @@ public class Crew {
         // Read again: the bulk delete above cleared what the session held.
         tech = of(username);
         tech.setMaxDriveMinutes(wanted.maxDriveMinutes());
-        tech.setRegularMinutesPerWeek(regular * 60);
-        tech.setMaxMinutesPerWeek(max * 60);
+        tech.setRegularMinutesPerWeek(regular);
+        tech.setMaxMinutesPerWeek(max);
         technicians.save(tech);
         return availabilityOf(tech);
     }

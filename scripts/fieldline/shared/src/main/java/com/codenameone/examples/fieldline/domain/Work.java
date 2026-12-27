@@ -43,6 +43,7 @@ public final class Work {
     public static final int MAX_SIGNATURE = 300000;
     public static final int MAX_NOTE = 500;
     private static final int MAX_NOTES = 2000;
+    public static final String INCOMPLETE = "Something is missing from that change";
     /// The length of a SHA-256 in hexadecimal digits.
     private static final int HASH = 64;
     private static final String[] FLOW = {Catalog.UNASSIGNED, Catalog.SCHEDULED, Catalog.EN_ROUTE,
@@ -127,7 +128,7 @@ public final class Work {
     }
 
     public static String refuseAnswer(String result) {
-        return result.length() == 0 || Catalog.PASS.equals(result) || Catalog.FAIL.equals(result)
+        return result == null ? INCOMPLETE : result.length() == 0 || Catalog.PASS.equals(result) || Catalog.FAIL.equals(result)
                 || Catalog.NA.equals(result) ? null : "A result is PASS, FAIL or NA";
     }
 
@@ -137,6 +138,21 @@ public final class Work {
 
     public static String note(String text) {
         return cut(text, MAX_NOTE);
+    }
+
+    /// What was not cut as [#notes] and [#note] do. Null has no meaning in any of
+    /// the texts a technician writes.
+    public static String refuseNotes(String text) {
+        return refuseText(text, MAX_NOTES);
+    }
+
+    public static String refuseNote(String text) {
+        return refuseText(text, MAX_NOTE);
+    }
+
+    private static String refuseText(String text, int length) {
+        return text == null ? INCOMPLETE
+                : text.length() > length ? "That note is too long; keep it to " + length + " characters" : null;
     }
 
     private static String cut(String text, int length) {

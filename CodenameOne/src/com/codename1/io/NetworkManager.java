@@ -386,7 +386,14 @@ public final class NetworkManager {
                                 }
                                 if (c.getTimeSinceLastActivity() > cTimeout) {
                                     // we have a timeout problem on our hands! We need to try and kill!
+                                    boolean known = c.isKilled();
                                     c.kill();
+                                    if (!known && c.isFailSilently()) {
+                                        // Its own thread says nothing about a
+                                        // request that was killed, or never
+                                        // comes back from it.
+                                        c.timedOut();
+                                    }
                                     networkThreads[iter].interrupt();
                                     try {
                                         Thread.sleep(500);

@@ -1,0 +1,101 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to
+ * deal in the Software without restriction, including without limitation the
+ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+ * sell copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+ * IN THE SOFTWARE.
+ */
+package com.codenameone.examples.fieldline.ai;
+
+import com.codename1.backend.ConcurrencyFailureException;
+import com.codename1.backend.ResponseStatusException;
+import com.codename1.backend.annotations.Autowired;
+import com.codename1.backend.test.BackendTest;
+import com.codename1.orm.session.OptimisticLockException;
+import com.codename1.orm.session.PersistenceException;
+import com.codenameone.examples.fieldline.account.Accounts;
+import com.codenameone.examples.fieldline.api.RegisterDto;
+import com.codenameone.examples.fieldline.domain.Job;
+import com.codenameone.examples.fieldline.field.Conflicts;
+import com.codenameone.examples.fieldline.field.Horizon;
+import com.codenameone.examples.fieldline.field.Planner;
+import com.codenameone.examples.fieldline.repository.JobRepository;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// What the assistant's tools answer, and how a change that came second is told.
+@BackendTest
+class AssistantTest {
+    @Autowired
+    private Assistant assistant;
+    @Autowired
+    private Accounts accounts;
+    @Autowired
+    private Planner planner;
+    @Autowired
+    private JobRepository jobs;
+
+    @Test
+    void aTimeIsOneOfTheDay() {
+        assertEquals(planner.horizon().dayStart(1) + 9 * 3600000L + 75 * 60000L, assistant.at(1, "10:15"));
+        for (String wrong : new String[] {"25:00", "24:00", "9:75", "-1:30", "9", "9:x", null}) {
+            assertEquals(400, assertThrows(ResponseStatusException.class, () -> assistant.at(0, wrong)).getStatus());
+        }
+    }
+
+    @Test
+    void twoPeopleOfOneFirstNameAreToldApart() throws Exception {
+        accounts.register(new RegisterDto("zorro.a@test.example", "a-long-password", "Zorro Alba", "+15550113"));
+        assertEquals("Zorro Alba", assistant.mentioned(Words.fold("Zorro is out tomorrow")).getName());
+        accounts.register(new RegisterDto("zorro.b@test.example", "a-long-password", "Zorro Bern", "+15550114"));
+        assertEquals("Zorro Bern", assistant.mentioned(Words.fold("Zorro Bern is out tomorrow")).getName());
+        ResponseStatusException asked = assertThrows(ResponseStatusException.class,
+                () -> assistant.mentioned(Words.fold("Zorro is out tomorrow")));
+        assertEquals(409, asked.getStatus());
+        assertTrue(asked.getMessage().contains("Zorro Alba") && asked.getMessage().contains("Zorro Bern"));
+        assertNull(assistant.mentioned(Words.fold("Nobody is out tomorrow")));
+    }
+
+    @Test
+    void aDayHasTheJobsPlannedForIt() {
+        Horizon h = planner.horizon();
+        for (int day = 0; day < 3; day++) {
+            String list = assistant.listJobs(day, "");
+            for (Job job : jobs.inSpan(h.dayStart(day), h.dayStart(day + 1))) {
+                boolean then = job.getPlannedStart() <= 0
+                        || job.getPlannedStart() >= h.dayStart(day) && job.getPlannedStart() < h.dayStart(day + 1);
+                assertEquals(then, list.contains(job.getId() + " | "), job.getId() + " on day " + day);
+            }
+        }
+    }
+
+    @Test
+    void onlyAConflictIsToldAsOne() {
+        Conflicts conflicts = new Conflicts();
+        PersistenceException deadlock = new PersistenceException("no", new ConcurrencyFailureException("deadlock"));
+        PersistenceException other = new PersistenceException("no", new IOException("disk full"));
+        assertTrue(conflicts.changed(deadlock).startsWith("Somebody changed this"));
+        assertTrue(conflicts.changed(new OptimisticLockException("stale")).startsWith("Somebody changed this"));
+        assertFalse(Conflicts.isOne(other));
+        assertEquals(other, assertThrows(PersistenceException.class, () -> conflicts.changed(other)));
+    }
+}

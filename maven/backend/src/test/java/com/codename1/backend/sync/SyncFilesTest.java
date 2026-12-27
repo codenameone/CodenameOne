@@ -31,6 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.codename1.backend.sync.Fixture.Check;
 import com.codename1.backend.sync.Fixture.Job;
+import com.codename1.impl.orm.SessionImpl;
+import com.codename1.impl.orm.SqlAccess;
 import com.codename1.impl.orm.sync.FileStore;
 import com.codename1.orm.session.Session;
 import java.util.Arrays;
@@ -219,7 +221,8 @@ class SyncFilesTest {
             ann.settle(server);
             Callable<Long> sender = () -> {
                 long at = 0;
-                while (at < content.length) {
+                for (int tries = 0; at < content.length; tries++) {
+                    assertTrue(tries < 100, "still at " + at);
                     at = files.put("ann", rules, ref, at, Arrays.copyOfRange(content, (int) at, (int) at + 1000), MAX);
                     assertTrue(at >= 0, "answered " + at);
                 }
@@ -381,21 +384,115 @@ class SyncFilesTest {
         }
     }
 
+    private static final long HOUR = 60L * 60 * 1000;
+
+    /// Makes a file look as if it had come long ago.
+    private void age(String ref) throws Exception {
+        Session s = fixture.entities.openSession();
+        s.beginTransaction();
+        SqlAccess sql = ((SessionImpl) s).sqlAccess();
+        sql.execute("UPDATE " + sql.quote(SyncFiles.FILES) + " SET " + sql.quote("created") + " = 1 WHERE "
+                + sql.quote("ref") + " = ?", new Object[] {ref});
+        s.commitTransaction();
+        s.close();
+    }
+
     /// Stored again it is about to be used, however long it has been there.
     @ParameterizedTest
     @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
     void aFileStoredAgainIsNew(String engine) throws Exception {
         open(engine);
         try {
-            String made = files.store(photo(8, 3000));
-            Thread.sleep(1100);
-            assertEquals(made, files.store(photo(8, 3000)));
-            server.prune(600);
+            byte[] content = photo(8, 3000);
+            String made = files.store(content);
+            age(made);
+            assertEquals(made, files.store(content));
+            server.prune(HOUR);
             assertNotNull(files.read(made));
-            Thread.sleep(700);
-            server.prune(600);
+            age(made);
+            server.prune(HOUR);
             assertNull(files.read(made));
+
+            // One of which only a part arrived long ago.
+            Session s = fixture.entities.openSession();
+            s.beginTransaction();
+            SqlAccess sql = ((SessionImpl) s).sqlAccess();
+            sql.execute("INSERT INTO " + sql.quote(SyncFiles.FILES) + " (" + sql.quote("ref") + ", "
+                    + sql.quote("received") + ", " + sql.quote("created") + ", " + sql.quote("sender")
+                    + ") VALUES (?, 0, 1, ?)", new Object[] {made, "ann"});
+            s.commitTransaction();
+            s.close();
+            assertEquals(made, files.store(content));
+            server.prune(HOUR);
+            assertNotNull(files.read(made));
         } finally {
+            fixture.close();
+        }
+    }
+
+    /// One picture of two rows is one file: it is sent once, and it stays as long
+    /// as one of them does.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE"})
+    void aFileOfTwoRows(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        try {
+            ann.settle(server);
+            byte[] content = photo(9, 3000);
+            String ref = ann.files(f -> f.add(content));
+            assertEquals(ref, ann.files(f -> f.add(content)));
+            check(ann, "c1", ref);
+            check(ann, "c2", ref);
+            ann.settle(server);
+            assertEquals(1, ann.files(f -> f.pending()).intValue());
+            assertEquals(3000, upload(ann, 1));
+            assertEquals(0, ann.files(f -> f.pending()).intValue());
+            assertEquals(Arrays.asList("ann " + ref), rules.arrived);
+            ann.edit(session -> session.remove(session.find(Check.class, "c1")));
+            ann.settle(server);
+            ann.execute("UPDATE cn1_sync_file SET created = 1");
+            collect(ann);
+            age(ref);
+            server.prune(HOUR);
+            assertArrayEquals(content, ann.files(f -> f.read(ref)));
+            assertArrayEquals(content, files.read(ref));
+        } finally {
+            ann.close();
+            fixture.close();
+        }
+    }
+
+    private static void collect(Device device) throws Exception {
+        device.files(f -> {
+            f.collect(System.currentTimeMillis() - HOUR);
+            return null;
+        });
+    }
+
+    /// The same picture is chosen again before its first row was ever saved.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE"})
+    void whatIsAddedAgainOnTheDeviceIsNewThere(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        try {
+            byte[] content = photo(10, 250 * 1000);
+            String ref = ann.files(f -> f.add(content));
+            ann.execute("UPDATE cn1_sync_file SET created = 1");
+            assertEquals(ref, ann.files(f -> f.add(content)));
+            collect(ann);
+            assertArrayEquals(content, ann.files(f -> f.read(ref)));
+            ann.execute("UPDATE cn1_sync_file SET created = 1");
+            collect(ann);
+            assertFalse(ann.files(f -> f.isHere(ref)).booleanValue());
+
+            // An app that ended in the middle left a part of it.
+            ann.files(f -> f.add(content));
+            ann.execute("DELETE FROM cn1_sync_part WHERE start > 0");
+            org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class, () -> ann.files(f -> f.read(ref)));
+        } finally {
+            ann.close();
             fixture.close();
         }
     }

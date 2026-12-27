@@ -45,7 +45,8 @@ public final class RefusedEdit {
         return tx.id;
     }
 
-    /// Why, in the words of the server's rules.
+    /// Why, in the words of the server's rules; or in English when the edit never
+    /// got to them: it is too large to be sent, or the server failed at it.
     public String getReason() {
         return tx.reason;
     }

@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.codename1.impl.orm.Attribute;
@@ -146,6 +147,7 @@ class EntitySyncTest extends UITestBase {
                     Map<String, Object> request = parser.parseJSON(new StringReader(all.substring(read)));
                     read = all.length();
                     requests.add(request);
+                    sentRows += request.get("push");
                     String answer = script.answer(request);
                     if (answer.length() == 3) {
                         connection.respond(Integer.parseInt(answer), "no", new byte[0]);
@@ -161,16 +163,30 @@ class EntitySyncTest extends UITestBase {
 
     /// The files of the server: what it has of each, and what it answers instead.
     private final Map<String, byte[]> files = new java.util.concurrent.ConcurrentHashMap<String, byte[]>();
-    private int fileStatus = 200;
+    private volatile int fileStatus = 200;
+    /// The one it is about, or null for every file.
+    private volatile String fileFails;
+    /// What the server says with it, and how it calls that.
+    private volatile String fileWords = "";
+    private volatile String fileType;
     private int fileRequests;
+    /// Whether the sync said it was under way while a file was.
+    private volatile boolean syncingFiles;
+    /// The edits that arrived, as text, and the files that came before theirs.
+    private volatile String sentRows = "";
+    private int tooEarly;
 
     private void file(TestCodenameOneImplementation.TestConnection connection) {
         fileRequests++;
+        syncingFiles = sync.isSyncing();
         byte[] sent = connection.getOutputData();
         // The next request to this address would add to it.
         connection.clearRequest();
-        if (fileStatus != 200) {
-            connection.respond(fileStatus, "no", new byte[0]);
+        if (fileType != null) {
+            connection.setHeader("Content-Type", fileType);
+        }
+        if (fileStatus != 200 && (fileFails == null || connection.getUrl().contains(fileFails))) {
+            connection.respond(fileStatus, "no", fileWords.getBytes());
             return;
         }
         String query = connection.getUrl().substring((URL + "/file?ref=").length());
@@ -185,12 +201,19 @@ class EntitySyncTest extends UITestBase {
             }
             return;
         }
+        if (!sentRows.contains(ref)) {
+            // The real one takes a file only for a row that refers to it.
+            tooEarly++;
+            connection.respond(404, "no", new byte[0]);
+            return;
+        }
         if (at == there.length) {
             byte[] now = java.util.Arrays.copyOf(there, at + sent.length);
             System.arraycopy(sent, 0, now, at, sent.length);
             files.put(ref, now);
+            there = now;
         }
-        connection.respond(200, "OK", String.valueOf(files.get(ref).length).getBytes());
+        connection.respond(200, "OK", String.valueOf(there.length).getBytes());
     }
 
     private static byte[] photo(int seed, int size) {
@@ -224,12 +247,17 @@ class EntitySyncTest extends UITestBase {
         sync.syncNow(done::add);
         await("not told", () -> done.size() == 1);
         assertFalse(done.get(0).booleanValue(), "the photo is still here");
+        assertEquals(503, sync.getErrorCode());
+        assertNotNull(sync.getError());
         assertEquals(0, sync.getPendingCount());
         assertEquals(1, sync.files().getPendingCount());
         fileStatus = 200;
         sync.syncNow(done::add);
         await("not told", () -> done.size() == 2);
         assertTrue(done.get(1).booleanValue());
+        assertTrue(syncingFiles);
+        assertFalse(sync.isSyncing());
+        assertTrue(sync.files().getRefused().isEmpty());
         assertEquals(0, sync.files().getPendingCount());
         org.junit.jupiter.api.Assertions.assertArrayEquals(content, files.get(ref));
 
@@ -239,6 +267,14 @@ class EntitySyncTest extends UITestBase {
         sync.syncNow(done::add);
         await("not told", () -> done.size() == 3);
         assertTrue(sync.files().getRefusal(large).contains("413"));
+        assertEquals(java.util.Collections.singletonList(large), sync.files().getRefused());
+        assertEquals(0, sync.files().getPendingCount());
+        fileWords = "The file is larger than this server takes";
+        fileType = "text/plain; charset=utf-8";
+        sync.files().retry(large);
+        sync.syncNow(done::add);
+        await("not told", () -> done.size() == 4);
+        assertEquals(fileWords, sync.files().getRefusal(large));
         assertNull(sync.files().getRefusal(ref));
     }
 
@@ -324,7 +360,14 @@ class EntitySyncTest extends UITestBase {
         requests.clear();
         files.clear();
         fileStatus = 200;
+        fileFails = null;
+        fileWords = "";
+        fileType = null;
         fileRequests = 0;
+        sentRows = "";
+        int early = tooEarly;
+        tooEarly = 0;
+        assertEquals(0, early, "a file was sent before its row");
     }
 
     private void save(String id, String text) {
@@ -355,7 +398,9 @@ class EntitySyncTest extends UITestBase {
     }
 
     private static void await(String what, Condition condition) throws Exception {
-        for (int i = 0; i < 800; i++) {
+        // Before the test's own time is over, which would not say what was waited for.
+        long end = System.currentTimeMillis() + 4000;
+        while (System.currentTimeMillis() < end) {
             if (condition.met()) {
                 return;
             }
@@ -364,7 +409,7 @@ class EntitySyncTest extends UITestBase {
         assertTrue(condition.met(), what);
     }
 
-    private static final String NOTHING = "\"scopes\":{\"s\":{\"seq\":\"0\",\"from\":\"0\"}},\"rows\":[]}";
+    private static final String NOTHING = "\"scopes\":{\"s\":{\"seq\":\"0\",\"from\":\"0\"}},\"rows\":[],\"end\":\"1\"}";
 
     /// Accepts whatever is pushed.
     private static String accept(Map<String, Object> request) {
@@ -494,7 +539,7 @@ class EntitySyncTest extends UITestBase {
                     .append("\",\"s\":\"s\",\"r\":{\"id\":\"r").append(i).append("\",\"text\":null}}");
         }
         final String reply = "{\"results\":[],\"scopes\":{\"s\":{\"seq\":\"120\",\"from\":\"120\"}},\"rows\":["
-                + rows + "]}";
+                + rows + "],\"end\":\"1\"}";
         open(new Script() {
             @Override
             public String answer(Map<String, Object> request) {
@@ -537,7 +582,7 @@ class EntitySyncTest extends UITestBase {
         open(new Script() {
             @Override
             public String answer(Map<String, Object> request) {
-                if (request.toString().contains("bad")) {
+                if (request.toString().contains("wrong")) {
                     Object id = ((Map<?, ?>) ((List<?>) request.get("push")).get(0)).get("id");
                     return "{\"results\":[{\"id\":\"" + id + "\",\"status\":\"refused\",\"reason\":\"No.\"}],"
                             + NOTHING;
@@ -546,16 +591,16 @@ class EntitySyncTest extends UITestBase {
             }
         });
         sync.start();
-        save("n1", "bad");
-        save("n2", "bad");
+        save("n1", "wrong");
+        save("n2", "wrong");
         await("not refused", () -> sync.getRefused().size() == 2 && !sync.isSyncing());
         RefusedEdit edit = sync.getRefused().get(0);
         assertEquals("No.", edit.getReason());
         assertEquals(1, edit.getRows().size());
         assertEquals("n1", edit.getRows().get(0).getIdentifier());
-        assertEquals("bad", edit.getRows().get(0).getNewValue("text"));
+        assertEquals("wrong", edit.getRows().get(0).getNewValue("text"));
         assertTrue(edit.getRows().get(0).isInsert());
-        assertEquals("bad", text("n1"));
+        assertEquals("wrong", text("n1"));
 
         save("n1", "good");
         sync.retry(edit);
@@ -632,7 +677,7 @@ class EntitySyncTest extends UITestBase {
             public String answer(Map<String, Object> request) {
                 return requests.size() > 1 ? accept(request) : "{\"results\":[],\"scopes\":{\"s\":{\"seq\":\"1\","
                         + "\"from\":\"1\"}},\"rows\":[{\"e\":\"Note\",\"k\":\"r\",\"s\":\"s\",\"r\":{\"id\":\"r\","
-                        + "\"text\":\"t\"}}]}";
+                        + "\"text\":\"t\"}}],\"end\":\"1\"}";
             }
         });
         final int[] calls = new int[1];
@@ -653,19 +698,358 @@ class EntitySyncTest extends UITestBase {
         assertEquals("t", text("r"));
     }
 
-    /// The rows of a synced table are written with the foreign keys off, and SQL
-    /// of the application must have them on again right away.
-    @FormTest
-    void foreignKeysComeBack() throws Exception {
+    private void openAccepting() throws Exception {
         open(new Script() {
             @Override
             public String answer(Map<String, Object> request) {
                 return accept(request);
             }
         });
-        com.codename1.db.Cursor cursor = entities.database().executeQuery("PRAGMA foreign_keys");
-        assertTrue(cursor.next());
-        assertEquals(1, cursor.getRow().getInteger(0));
-        cursor.close();
+    }
+
+    private List<Boolean> syncAndWait() throws Exception {
+        final List<Boolean> done = new ArrayList<Boolean>();
+        sync.syncNow(done::add);
+        await("not told", () -> done.size() == 1);
+        return done;
+    }
+
+    /// What is missing from an answer would read as rows that are gone.
+    @FormTest
+    void anAnswerThatWasCutOffIsNotTaken() throws Exception {
+        final String[] answer = {"{\"results\":[],\"scopes\":{\"s\":{\"seq\":\"1\",\"from\":\"1\"}},\"rows\":[{"
+                + "\"e\":\"Note\",\"k\":\"r\",\"s\":\"s\",\"r\":{\"id\":\"r\",\"text\":\"t\"}}],\"end\":\"1\"}"};
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return answer[0];
+            }
+        });
+        assertEquals("[true]", syncAndWait().toString());
+        assertEquals("t", text("r"));
+        answer[0] = "{\"results\":[],\"scopes\":{";
+        assertEquals("[false]", syncAndWait().toString());
+        assertEquals("t", text("r"));
+        assertEquals(0, sync.getErrorCode());
+        assertNotNull(sync.getError());
+    }
+
+    /// Something urgent of the application ends the request that is running.
+    @FormTest
+    void aRequestThatWasEndedIsMadeAgain() throws Exception {
+        final boolean[] urgent = {true};
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                if (urgent[0]) {
+                    urgent[0] = false;
+                    com.codename1.io.ConnectionRequest other = new com.codename1.io.ConnectionRequest(
+                            "http://localhost/urgent", false);
+                    other.setPriority(com.codename1.io.ConnectionRequest.PRIORITY_CRITICAL);
+                    other.setFailSilently(true);
+                    NetworkManager.getInstance().addToQueue(other);
+                }
+                return accept(request);
+            }
+        });
+        save("n1", "x");
+        assertEquals("[false]", syncAndWait().toString());
+        assertFalse(sync.isSyncing());
+        assertEquals("[true]", syncAndWait().toString());
+        assertEquals(0, sync.getPendingCount());
+    }
+
+    /// Somebody else may sign in after a stop, and the server would take the
+    /// edits for theirs.
+    @FormTest
+    void nothingIsSentAfterAStop() throws Exception {
+        openAccepting();
+        save("n1", "x");
+        Session s = entities.openSession();
+        s.beginTransaction();
+        final List<Boolean> done = new ArrayList<Boolean>();
+        sync.syncNow(done::add);
+        sync.stop();
+        s.commitTransaction();
+        s.close();
+        await("not told", () -> done.size() == 1);
+        assertFalse(done.get(0).booleanValue());
+        assertTrue(requests.isEmpty());
+        assertEquals(-1, sync.getErrorCode());
+    }
+
+    @FormTest
+    void editsThatDoNotPauseAreSentToo() throws Exception {
+        openAccepting();
+        sync.start();
+        await("no first sync", () -> !sync.isSyncing());
+        int before = requests.size();
+        for (int i = 0; i < 10; i++) {
+            save("n1", "x" + i);
+            TestUtils.waitFor(100);
+        }
+        assertTrue(requests.size() > before, "a second of edits, and none was sent");
+    }
+
+    @FormTest
+    void theIntervalIsOnlyAboutPolling() throws Exception {
+        openAccepting();
+        sync.setPollInterval(200);
+        sync.start();
+        await("never polled", () -> requests.size() >= 3);
+        sync.setPollInterval(0);
+        await("still syncing", () -> !sync.isSyncing());
+        TestUtils.waitFor(50);
+        int before = requests.size();
+        TestUtils.waitFor(500);
+        assertEquals(before, requests.size(), "polled without an interval");
+        save("n1", "x");
+        TestUtils.waitFor(20);
+        sync.setPollInterval(3600000);
+        await("the edit waits for the next poll", () -> sync.getPendingCount() == 0);
+    }
+
+    @FormTest
+    void aCallbackThatFailsDoesNotKeepTheOthersWaiting() throws Exception {
+        openAccepting();
+        final List<Boolean> done = new ArrayList<Boolean>();
+        sync.syncNow(value -> {
+            throw new IllegalStateException("a screen that is gone");
+        });
+        sync.syncNow(done::add);
+        await("not told", () -> done.size() == 1 && !sync.isSyncing());
+
+        byte[] content = photo(1, 1000);
+        String ref = com.codename1.impl.orm.sync.SyncCodec.fileReference(content);
+        files.put(ref, content);
+        final List<byte[]> got = new ArrayList<byte[]>();
+        sync.files().fetch(ref, value -> {
+            throw new IllegalStateException("a screen that is gone");
+        });
+        sync.files().fetch(ref, got::add);
+        await("not answered", () -> got.size() == 1);
+        assertArrayEquals(content, got.get(0));
+        assertEquals("[true]", syncAndWait().toString());
+    }
+
+    @FormTest
+    void anEditAListenerMakesIsPartOfTheSync() throws Exception {
+        openAccepting();
+        final int[] calls = new int[1];
+        final List<Integer> pending = new ArrayList<Integer>();
+        sync.addListener(new EntitySyncListener() {
+            @Override
+            public void rowsChanged(List<Class<?>> classes) {
+            }
+            @Override
+            public void statusChanged(EntitySync source) {
+                // The one after the answer was applied.
+                if (++calls[0] == 2) {
+                    save("n1", "x");
+                    source.syncNow(value -> {
+                        try {
+                            pending.add(Integer.valueOf(sync.getPendingCount()));
+                        } catch (IOException error) {
+                            throw new IllegalStateException(error);
+                        }
+                    });
+                }
+            }
+        });
+        sync.syncNow();
+        await("not told", () -> pending.size() == 1);
+        assertEquals(0, pending.get(0).intValue());
+    }
+
+    /// The oldest file fails each time, and those behind it still get their turn.
+    @FormTest
+    void aFileThatNeverWorksHoldsUpNoOther() throws Exception {
+        openAccepting();
+        String bad = sync.files().add(photo(1, 1000));
+        String good = sync.files().add(photo(2, 1000));
+        save("n1", "x");
+        attach("n1", bad);
+        save("n2", "x");
+        attach("n2", good);
+        fileFails = bad;
+        fileStatus = 500;
+        assertEquals("[false]", syncAndWait().toString());
+        assertTrue(files.containsKey(good));
+        assertFalse(files.containsKey(bad));
+        assertEquals(500, sync.getErrorCode());
+        assertEquals(1, sync.files().getPendingCount());
+    }
+
+    /// The network of a hotel answers every address with the page to sign in.
+    @FormTest
+    void aPageIsNotAFile() throws Exception {
+        openAccepting();
+        byte[] content = photo(1, 1000);
+        String ref = com.codename1.impl.orm.sync.SyncCodec.fileReference(content);
+        files.put(ref, content);
+        fileType = "text/html";
+        final List<byte[]> got = new ArrayList<byte[]>();
+        sync.files().fetch(ref, got::add);
+        await("not answered", () -> got.size() == 1);
+        assertNull(got.get(0));
+        fileType = "application/octet-stream";
+        sync.files().fetch(ref, got::add);
+        await("not answered", () -> got.size() == 2);
+        assertArrayEquals(content, got.get(1));
+    }
+
+    @FormTest
+    void filesAreBelowTheAddress() throws Exception {
+        openAccepting();
+        assertThrows(IllegalArgumentException.class, () -> EntitySync.open(entities, URL + "?a=b", "ann"));
+        sync = EntitySync.open(entities, URL + "/", "ann");
+        byte[] content = photo(1, 100);
+        String ref = com.codename1.impl.orm.sync.SyncCodec.fileReference(content);
+        files.put(ref, content);
+        final List<byte[]> got = new ArrayList<byte[]>();
+        sync.files().fetch(ref, got::add);
+        await("not answered", () -> got.size() == 1);
+        assertArrayEquals(content, got.get(0));
+    }
+
+    /// A newer server may answer something this build does not know.
+    @FormTest
+    void anUnknownOutcomeIsAskedAboutLater() throws Exception {
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return accept(request).replace("\"ok\"", "\"maybe\"");
+            }
+        });
+        save("n1", "x");
+        assertEquals("[false]", syncAndWait().toString());
+        assertEquals(1, requests.size());
+        assertEquals(1, sync.getPendingCount());
+    }
+
+    /// The rows of a synced table are written with the foreign keys off, and SQL
+    /// of the application must have them on again right away, also after a commit
+    /// that failed for want of room, say.
+    @FormTest
+    void foreignKeysComeBack() throws Exception {
+        final boolean[] full = {false};
+        final boolean[] locked = {false};
+        JdbcDatabase database = new JdbcDatabase() {
+            @Override
+            public void beginTransaction() throws IOException {
+                if (locked[0]) {
+                    locked[0] = false;
+                    throw new IOException("locked");
+                }
+                super.beginTransaction();
+            }
+
+            @Override
+            public void commitTransaction() throws IOException {
+                if (full[0]) {
+                    full[0] = false;
+                    throw new IOException("disk full");
+                }
+                super.commitTransaction();
+            }
+        };
+        com.codename1.impl.orm.SessionSqlAccess access = new com.codename1.impl.orm.SessionSqlAccess(database, true);
+        access.execute("CREATE TABLE a (id INTEGER PRIMARY KEY)", new Object[0]);
+        access.execute("CREATE TABLE b (id INTEGER PRIMARY KEY, a INTEGER REFERENCES a (id))", new Object[0]);
+        access.beginReplica();
+        access.execute("INSERT INTO b VALUES (1, 7)", new Object[0]);
+        access.commit();
+        assertEquals(1, foreignKeys(database), "after a commit");
+        access.beginReplica();
+        assertEquals(0, foreignKeys(database));
+        access.rollback();
+        assertEquals(1, foreignKeys(database), "after a rollback");
+        access.beginReplica();
+        full[0] = true;
+        assertThrows(IOException.class, access::commit);
+        access.rollback();
+        assertEquals(1, foreignKeys(database), "after a failed commit");
+        locked[0] = true;
+        assertThrows(IOException.class, access::beginReplica);
+        assertEquals(1, foreignKeys(database), "after one that did not begin");
+        database.close();
+    }
+
+    private static int foreignKeys(JdbcDatabase database) throws IOException {
+        com.codename1.db.Cursor cursor = database.executeQuery("PRAGMA foreign_keys");
+        try {
+            assertTrue(cursor.next());
+            return cursor.getRow().getInteger(0);
+        } finally {
+            cursor.close();
+        }
+    }
+
+    private static String conflict(Map<String, Object> request) {
+        Map<?, ?> tx = (Map<?, ?>) ((List<?>) request.get("push")).get(0);
+        String row = "{\"e\":\"Note\",\"k\":\"n1\",\"s\":\"s\",\"r\":{\"id\":\"n1\",\"text\":\"office\",\"photo\":null}}";
+        return "{\"results\":[{\"id\":\"" + tx.get("id") + "\",\"status\":\"ok\",\"rows\":[" + row
+                + "],\"conflicts\":[{\"e\":\"Note\",\"k\":\"n1\",\"kind\":\"field\",\"f\":\"text\",\"base\":\"was\","
+                + "\"device\":\"mine\",\"server\":\"office\",\"won\":\"server\"}]}],"
+                + NOTHING.replace("\"rows\":[]", "\"rows\":[" + row + "]");
+    }
+
+    @FormTest
+    void aConflictIsSettledByTheUser() throws Exception {
+        final boolean[] agrees = new boolean[1];
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return agrees[0] || ((List<?>) request.get("push")).isEmpty() ? accept(request) : conflict(request);
+            }
+        });
+        save("n1", "mine");
+        assertEquals("[true]", syncAndWait().toString());
+        assertEquals("office", text("n1"));
+        EditConflict conflict = sync.getConflicts().get(0);
+        assertEquals("mine", conflict.getDeviceValue());
+        assertEquals("office", conflict.getServerValue());
+
+        Session s = entities.openSession();
+        s.beginTransaction();
+        assertThrows(IOException.class, () -> sync.dismiss(conflict));
+        assertThrows(IOException.class, () -> sync.keepDevice(conflict));
+        s.rollbackTransaction();
+        s.close();
+        assertEquals(1, sync.getConflicts().size());
+
+        sync.keepDevice(conflict);
+        assertEquals("mine", text("n1"));
+        assertTrue(sync.getConflicts().isEmpty());
+        assertEquals(1, sync.getPendingCount());
+        syncAndWait();
+        sync.dismiss(sync.getConflicts().get(0));
+        assertEquals("office", text("n1"));
+        assertTrue(sync.getConflicts().isEmpty());
+        assertEquals(0, sync.getPendingCount());
+
+        agrees[0] = true;
+        save("n1", "again");
+        syncAndWait();
+        assertTrue(sync.getConflicts().isEmpty());
+        assertEquals("again", text("n1"));
+    }
+
+    @FormTest
+    void aConnectionThatReturnsIsUsedAtOnce() throws Exception {
+        openAccepting();
+        com.codename1.io.NetworkManager network = com.codename1.io.NetworkManager.getInstance();
+        sync.start();
+        await("no first sync", () -> !requests.isEmpty() && !sync.isSyncing());
+        int before = requests.size();
+        network.fireNetworkTypeChange(com.codename1.io.NetworkManager.NETWORK_TYPE_NONE, false);
+        TestUtils.waitFor(50);
+        assertEquals(before, requests.size());
+        network.fireNetworkTypeChange(com.codename1.io.NetworkManager.NETWORK_TYPE_WIFI, false);
+        await("the connection was not used", () -> requests.size() == before + 1 && !sync.isSyncing());
+        sync.stop();
+        network.fireNetworkTypeChange(com.codename1.io.NetworkManager.NETWORK_TYPE_CELLULAR, false);
+        TestUtils.waitFor(50);
+        assertEquals(before + 1, requests.size());
     }
 }

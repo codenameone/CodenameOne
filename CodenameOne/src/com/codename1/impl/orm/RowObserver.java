@@ -35,14 +35,14 @@ import java.util.List;
 public interface RowObserver {
     /// The session flushed everything and commits next. A failure here rolls
     /// the transaction back. Statements go through the session's own
-    /// connection; the session itself must not be written to.
+    /// connection; the session itself must not be written to. What it answers is
+    /// handed to [#committed(Object)].
     ///
     /// @param session the session about to commit
     /// @param changes the writes in the order they were made; a row written
     ///        twice is there twice
+    /// @return a note for [#committed(Object)], or null
     /// @throws IOException when the changes cannot be recorded
-    ///
-    /// What it answers is handed to [#committed(Object)].
     Object beforeCommit(SessionImpl session, List<RowChange> changes) throws IOException;
 
     /// Called once the transaction is committed, with what [#beforeCommit]

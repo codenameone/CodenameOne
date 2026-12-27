@@ -38,7 +38,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /// SQLite in memory behind the Codename One API, with what the ORM asks of it.
-final class JdbcDatabase extends Database {
+class JdbcDatabase extends Database {
     private final Connection connection;
     private boolean transaction;
 
@@ -80,8 +80,13 @@ final class JdbcDatabase extends Database {
 
     private PreparedStatement prepare(String sql, Object[] params) throws SQLException {
         PreparedStatement statement = connection.prepareStatement(sql);
-        for (int i = 0; params != null && i < params.length; i++) {
-            statement.setObject(i + 1, params[i]);
+        try {
+            for (int i = 0; params != null && i < params.length; i++) {
+                statement.setObject(i + 1, params[i]);
+            }
+        } catch (SQLException error) {
+            statement.close();
+            throw error;
         }
         return statement;
     }
@@ -118,47 +123,66 @@ final class JdbcDatabase extends Database {
     /// Only what SessionSqlAccess calls: forward reading by column index.
     @Override
     public Cursor executeQuery(String sql, Object... params) throws IOException {
+        PreparedStatement statement = null;
         try {
-            final PreparedStatement statement = prepare(sql, params);
-            final ResultSet rows = statement.executeQuery();
+            statement = prepare(sql, params);
             return (Cursor) Proxy.newProxyInstance(getClass().getClassLoader(),
-                    new Class<?>[] {Cursor.class, Row.class, RowExt.class}, new InvocationHandler() {
-                        @Override
-                        public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-                            String name = method.getName();
-                            if ("getRow".equals(name)) {
-                                return proxy;
-                            }
-                            if ("getColumnCount".equals(name)) {
-                                return Integer.valueOf(rows.getMetaData().getColumnCount());
-                            }
-                            if ("next".equals(name)) {
-                                return Boolean.valueOf(rows.next());
-                            }
-                            if ("wasNull".equals(name)) {
-                                return Boolean.valueOf(rows.wasNull());
-                            }
-                            if ("close".equals(name)) {
-                                statement.close();
-                                return null;
-                            }
-                            int column = ((Integer) args[0]).intValue() + 1;
-                            if ("getBlob".equals(name)) {
-                                return rows.getBytes(column);
-                            }
-                            if ("getInteger".equals(name)) {
-                                return Integer.valueOf(rows.getInt(column));
-                            }
-                            try {
-                                return ResultSet.class.getMethod(name, int.class).invoke(rows,
-                                        Integer.valueOf(column));
-                            } catch (InvocationTargetException error) {
-                                throw new IOException(error.getCause());
-                            }
-                        }
-                    });
+                    new Class<?>[] {Cursor.class, Row.class, RowExt.class},
+                    new Rows(statement, statement.executeQuery()));
         } catch (SQLException error) {
+            if (statement != null) {
+                try {
+                    statement.close();
+                } catch (SQLException ignored) {
+                    // The first failure is the one to tell.
+                }
+            }
             throw new IOException(error.getMessage(), error);
+        }
+    }
+
+    private static final class Rows implements InvocationHandler {
+        private final PreparedStatement statement;
+        private final ResultSet rows;
+
+        Rows(PreparedStatement statement, ResultSet rows) {
+            this.statement = statement;
+            this.rows = rows;
+        }
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+            try {
+                return "getRow".equals(method.getName()) ? proxy : answer(method.getName(), args);
+            } catch (SQLException error) {
+                throw new IOException(error.getMessage(), error);
+            } catch (InvocationTargetException error) {
+                throw new IOException(error.getCause());
+            }
+        }
+
+        private Object answer(String name, Object[] args) throws Exception {
+            if ("getColumnCount".equals(name)) {
+                return Integer.valueOf(rows.getMetaData().getColumnCount());
+            }
+            if ("next".equals(name)) {
+                return Boolean.valueOf(rows.next());
+            }
+            if ("wasNull".equals(name)) {
+                return Boolean.valueOf(rows.wasNull());
+            }
+            if ("close".equals(name)) {
+                statement.close();
+                return null;
+            }
+            int column = ((Integer) args[0]).intValue() + 1;
+            if ("getBlob".equals(name)) {
+                return rows.getBytes(column);
+            }
+            if ("getInteger".equals(name)) {
+                return Integer.valueOf(rows.getInt(column));
+            }
+            return ResultSet.class.getMethod(name, int.class).invoke(rows, Integer.valueOf(column));
         }
     }
 }

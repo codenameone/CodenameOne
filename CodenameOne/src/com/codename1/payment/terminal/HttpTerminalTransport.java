@@ -22,6 +22,7 @@
  */
 package com.codename1.payment.terminal;
 
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.Util;
@@ -113,7 +114,7 @@ public class HttpTerminalTransport implements TerminalTransport {
 
     /// One terminal request. Equal only to itself: two requests to the same
     /// URL are two payments, never a duplicate to merge.
-    private static final class Request extends ConnectionRequest {
+    private static final class Request extends ConnectionRequest implements HandlesSilentFailure {
         private final Callback callback;
         private String responseBody = "";
         private boolean answered;

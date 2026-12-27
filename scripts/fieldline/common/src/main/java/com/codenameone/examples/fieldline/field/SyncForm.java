@@ -110,8 +110,12 @@ public final class SyncForm implements EntitySyncListener {
         page.add(Ui.primary("Sync now", "syncNow", e -> sync.syncNow()));
         try {
             List<RefusedEdit> refused = sync.getRefused();
-            if (!refused.isEmpty()) {
+            List<String> pictures = sync.files().getRefused();
+            if (!refused.isEmpty() || !pictures.isEmpty()) {
                 Ui.section(page, "Not accepted");
+            }
+            for (int iter = 0; iter < pictures.size(); iter++) {
+                page.add(picture(pictures.get(iter), iter));
             }
             for (int iter = 0; iter < refused.size(); iter++) {
                 page.add(refused(refused.get(iter), iter));
@@ -129,6 +133,16 @@ public final class SyncForm implements EntitySyncListener {
         }
     }
 
+    private Container picture(final String reference, int index) throws IOException {
+        Container card = Ui.card();
+        card.setName("refusedPicture-" + index);
+        card.add(Ui.text(describe(JobPhoto.class, null, FieldWork.jobOfPicture(reference)), "FlCardText"));
+        card.add(Ui.text(Lang.words(sync.files().getRefusal(reference)), "WlError"));
+        card.add(Ui.primary("Send again", "retryPicture-" + index,
+                e -> act(() -> sync.files().retry(reference))));
+        return card;
+    }
+
     private Container refused(final RefusedEdit edit, int index) throws IOException {
         Container card = Ui.card();
         card.setName("refused-" + index);
@@ -142,7 +156,7 @@ public final class SyncForm implements EntitySyncListener {
         }
         card.add(Ui.text(what.toString(), "FlCardText"));
         card.add(Ui.label(Ui.when(edit.getTime().getTime()), "FlCardDetail"));
-        card.add(Ui.text(reason(edit.getReason()), "WlError"));
+        card.add(Ui.text(Lang.words(edit.getReason()), "WlError"));
         card.add(Ui.primary("Send again", "retry-" + index, e -> act(() -> sync.retry(edit))));
         card.add(Ui.link("Take it back", "discard-" + index, e -> act(() -> sync.discard(edit))));
         return card;
@@ -180,12 +194,6 @@ public final class SyncForm implements EntitySyncListener {
         fill();
         Ui.refresh(form);
         sync.syncNow();
-    }
-
-    /// The server's words, which may end in a name that is not translated.
-    private static String reason(String words) {
-        int name = words.indexOf(": ");
-        return name < 0 ? Lang.tr(words) : Lang.tr(words.substring(0, name)) + words.substring(name);
     }
 
     /// What was edited, and the job it belongs to while that is on this phone.
@@ -229,43 +237,95 @@ public final class SyncForm implements EntitySyncListener {
         Ui.back(form, previous);
         final Container page = Ui.page();
         final EntitySync sync = FieldWork.sync();
-        final Runnable fill = () -> {
+        final Leaving listener = new Leaving(form, page, previous, sync, leave);
+        listener.fill();
+        form.add(BorderLayout.CENTER, page);
+        if (sync != null) {
+            listenWhileShown(form, sync, listener, listener::look);
+        }
+        form.show();
+    }
+
+    private static final class Leaving implements EntitySyncListener {
+        private final Form form;
+        private final Container page;
+        private final Form previous;
+        private final EntitySync sync;
+        private final Runnable leave;
+        private boolean left;
+
+        Leaving(Form form, Container page, Form previous, EntitySync sync, Runnable leave) {
+            this.form = form;
+            this.page = page;
+            this.previous = previous;
+            this.sync = sync;
+            this.leave = leave;
+        }
+
+        private void fill() {
             int pending = FieldWork.pending();
             page.removeAll();
             page.add(Ui.banner(FontImage.MATERIAL_SYNC_PROBLEM,
                     Lang.count(pending, "1 change to send", "{0} changes to send"),
                     "It stays on this phone and is sent when you sign in here again.", "WlBannerIcon"));
-            if (!FieldWork.isOffline()) {
+            if (sync != null && sync.isSyncing()) {
                 page.add(Ui.label("Sending...", "WlMuted"));
             }
+            if (sync != null && !sync.isSyncing() && hasRefused()) {
+                // What was built on a refused change waits for it.
+                page.add(Ui.link("Tap to see what happened", "openSync", e -> SyncForm.show(form)));
+            }
             page.add(Ui.primary("Stay signed in", "stay", e -> previous.showBack()));
-            page.add(Ui.danger("Sign out anyway", "leaveUnsent", e -> leave.run()));
-        };
-        fill.run();
-        form.add(BorderLayout.CENTER, page);
-        if (sync != null) {
-            listenWhileShown(form, sync, new EntitySyncListener() {
-                private boolean left;
-
-                @Override
-                public void rowsChanged(List<Class<?>> entities) {
-                }
-
-                @Override
-                public void statusChanged(EntitySync source) {
-                    if (left || CN.getCurrentForm() != form) {
-                        sync.removeListener(this);
-                    } else if (FieldWork.pending() == 0) {
-                        left = true;
-                        sync.removeListener(this);
-                        leave.run();
-                    } else {
-                        fill.run();
-                        Ui.refresh(form);
-                    }
-                }
-            }, fill);
+            page.add(Ui.danger("Sign out anyway", "leaveUnsent", e -> go()));
         }
-        form.show();
+
+        private boolean hasRefused() {
+            try {
+                return !sync.getRefused().isEmpty();
+            } catch (IOException failed) {
+                Log.e(failed);
+                return false;
+            }
+        }
+
+        /// Once: signing out takes a moment, with this form still there.
+        private void go() {
+            if (left) {
+                return;
+            }
+            left = true;
+            if (sync != null) {
+                sync.removeListener(this);
+            }
+            leave.run();
+        }
+
+        /// It may all be sent before this form is on the screen.
+        private void look() {
+            if (left) {
+                return;
+            }
+            if (FieldWork.pending() == 0) {
+                go();
+            } else {
+                fill();
+            }
+        }
+
+        @Override
+        public void rowsChanged(List<Class<?>> entities) {
+        }
+
+        @Override
+        public void statusChanged(EntitySync source) {
+            if (left || CN.getCurrentForm() != form) {
+                sync.removeListener(this);
+                return;
+            }
+            look();
+            if (!left) {
+                Ui.refresh(form);
+            }
+        }
     }
 }

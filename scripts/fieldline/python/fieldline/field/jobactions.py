@@ -8,7 +8,7 @@ from fieldline import telemetry
 from fieldline.field import tracker
 from fieldline.map import locator
 from fieldline.net import api
-from fieldline.ui import ui
+from fieldline.ui import lang, ui
 
 
 def advance(source, job, done):
@@ -34,7 +34,7 @@ def set_(jobId, status, updated):
     def answered(job):
         telemetry.jobStatus(status)
         if status == "ON_SITE":
-            ui.say("Checked in at " + job.siteName())
+            ui.say(lang.tr("Checked in at {0}", job.siteName()))
         elif status == "COMPLETED":
             ui.say("Job completed")
         tracker.start(status != "COMPLETED")

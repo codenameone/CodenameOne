@@ -75,17 +75,20 @@ public final class Convergence {
             public Object beforeCommit(SessionImpl session, List<com.codename1.impl.orm.RowChange> changes)
                     throws java.io.IOException {
                 Object note = log.beforeCommit(session, changes);
+                List<String> texts = new ArrayList<String>();
                 for (com.codename1.impl.orm.RowChange change : changes) {
                     if (change.after != null && change.model.type() == Job.class) {
-                        stored.add((String) change.after[1]);
-                        stored.add((String) change.after[2]);
+                        texts.add((String) change.after[1]);
+                        texts.add((String) change.after[2]);
                     }
                 }
-                return note;
+                return new Object[] {note, texts};
             }
             @Override
+            @SuppressWarnings("unchecked")
             public void committed(Object note) {
-                log.committed(note);
+                stored.addAll((List<String>) ((Object[]) note)[1]);
+                log.committed(((Object[]) note)[0]);
             }
         });
         for (int i = 0; i < 6; i++) {

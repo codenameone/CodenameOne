@@ -22,8 +22,10 @@
  */
 package com.codename1.backend.sync;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.codename1.backend.Config;
 import com.codename1.backend.HttpServer;
@@ -36,6 +38,7 @@ import com.codename1.backend.security.UsernamePasswordAuthenticationToken;
 import com.codename1.backend.sync.Fixture.Check;
 import com.codename1.backend.sync.Fixture.Job;
 import com.codename1.orm.session.Session;
+import java.io.IOException;
 import java.util.Collections;
 import java.util.Properties;
 import org.junit.jupiter.api.AfterEach;
@@ -91,12 +94,12 @@ class SyncEndpointTest {
         assertEquals(409, send("POST", "/sync", "{\"user\":\"bob\"}".getBytes("UTF-8")).getStatus());
     }
 
-    /// A device asks with an empty part how much of a file there is.
-    @Test
-    void anEmptyPartAsksHowMuchThereIs() throws Exception {
-        byte[] content = {1, 2, 3, 4};
-        SyncFiles files = new SyncFiles(db.entities);
-        String ref = files.store(content);
+    private static String text(HttpServer.Response response) throws Exception {
+        return new String(response.getBody(), "UTF-8");
+    }
+
+    /// A row of ann's that refers to a file.
+    private void refer(String ref) {
         Session s = db.entities.openSession();
         s.beginTransaction();
         Job job = new Job();
@@ -110,10 +113,66 @@ class SyncEndpointTest {
         s.persist(check);
         s.commitTransaction();
         s.close();
+    }
+
+    /// A device asks with an empty part how much of a file there is.
+    @Test
+    void anEmptyPartAsksHowMuchThereIs() throws Exception {
+        byte[] content = {1, 2, 3, 4};
+        String ref = new SyncFiles(db.entities).store(content);
+        refer(ref);
         as(user("ann"));
         HttpServer.Response response = send("PUT", "/sync/file?ref=" + ref + "&at=4", null);
         assertEquals(200, response.getStatus());
+        assertEquals("4", text(response));
+        response = send("GET", "/sync/file?ref=" + ref + "&at=1", null);
+        assertEquals(200, response.getStatus());
+        assertEquals("application/octet-stream", response.getContentType());
+        assertArrayEquals(new byte[] {2, 3, 4}, response.getBody());
         as(user("bob"));
+        assertEquals(404, send("GET", "/sync/file?ref=" + ref + "&at=0", null).getStatus());
         assertEquals(404, send("PUT", "/sync/file?ref=" + ref + "&at=4", null).getStatus());
+    }
+
+    @Test
+    void aFileThatIsTooLargeOrDamagedIsRefusedInWords() throws Exception {
+        open("cn1.sync.maxFileMegabytes", "1");
+        as(user("ann"));
+        String large = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.1048577";
+        refer(large);
+        HttpServer.Response response = send("PUT", "/sync/file?ref=" + large + "&at=0", new byte[10]);
+        assertEquals(413, response.getStatus());
+        assertEquals("The file is larger than this server takes", text(response));
+        assertEquals(405, send("POST", "/sync/file?ref=" + large + "&at=0", new byte[10]).getStatus());
+        assertEquals(405, send("GET", "/sync", null).getStatus());
+        assertEquals(400, send("GET", "/sync/file?ref=" + large, null).getStatus());
+    }
+
+    @Test
+    void contentThatIsNotWhatItsReferenceSaysIsRefused() throws Exception {
+        SyncFiles files = new SyncFiles(db.entities);
+        String ref = files.store(new byte[] {1, 2, 3, 4});
+        assertEquals(1, db.forget(ref));
+        refer(ref);
+        as(user("ann"));
+        assertEquals(422, send("PUT", "/sync/file?ref=" + ref + "&at=0", new byte[] {4, 3, 2, 1}).getStatus());
+        assertEquals("4", text(send("PUT", "/sync/file?ref=" + ref + "&at=0", new byte[] {1, 2, 3, 4})));
+    }
+
+    @Test
+    void settingsAreTakenOrRefused() throws Exception {
+        open("cn1.sync.path", "/api/sync");
+        assertNull(send("POST", "/sync", new byte[0]));
+        assertEquals(401, send("POST", "/api/sync", new byte[0]).getStatus());
+        assertEquals(401, send("GET", "/api/sync/file?ref=x&at=0", null).getStatus());
+        assertThrows(IOException.class, () -> open("cn1.sync.path", "sync"));
+        assertThrows(IOException.class, () -> open("cn1.sync.keepDays", "0"));
+        assertThrows(IOException.class, () -> open("cn1.sync.maxFileMegabytes", "0"));
+    }
+
+    private void open(String setting, String value) throws IOException {
+        Properties settings = new Properties();
+        settings.setProperty(setting, value);
+        endpoint = SyncEndpoint.fromConfig(Config.of(settings, null), db.entities, new Fixture.Rules());
     }
 }

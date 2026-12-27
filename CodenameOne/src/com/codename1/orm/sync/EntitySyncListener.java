@@ -26,12 +26,13 @@ import java.util.List;
 
 /// Told what [EntitySync] does. Every method is called on the EDT.
 public interface EntitySyncListener {
-    /// Rows of these entity classes were written with what the server sent.
+    /// Rows of these entity classes were written with what the server sent, or by
+    /// settling a refused edit or a conflict.
     /// A session that already loaded such a row still holds its old values:
     /// read again with a new session, or after `Session.clear()`.
     void rowsChanged(List<Class<?>> entities);
 
-    /// The number of pending, refused or conflicting edits changed, or a sync
-    /// began, finished or failed. Ask the [EntitySync] for the details.
+    /// The number of pending, refused or conflicting edits changed, a sync began,
+    /// finished or failed, or a file arrived, was sent or was refused. Ask the [EntitySync] for the details.
     void statusChanged(EntitySync sync);
 }

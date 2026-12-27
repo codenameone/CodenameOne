@@ -2,7 +2,6 @@ package com.codenameone.examples.fieldline.field;
 
 import com.codename1.appkit.Net;
 import com.codename1.ui.Button;
-import com.codename1.appkit.Net;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
@@ -26,6 +25,7 @@ import com.codenameone.examples.fieldline.api.PhotoDto;
 import com.codenameone.examples.fieldline.api.PhotoUploadDto;
 import com.codenameone.examples.fieldline.api.ReportDto;
 import com.codenameone.examples.fieldline.api.SignatureDto;
+import com.codenameone.examples.fieldline.domain.Work;
 import com.codenameone.examples.fieldline.live.LiveChannel;
 import com.codenameone.examples.fieldline.net.Api;
 import com.codenameone.examples.fieldline.ui.Lang;
@@ -34,6 +34,7 @@ import com.codenameone.examples.fieldline.ui.Ui;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -65,6 +66,8 @@ public final class JobForm {
     /// Until when a diagnosis of a photo taken here is expected.
     private final Map<String, Long> expected = new HashMap<String, Long>();
     private boolean waking;
+    /// The pictures being stored, each with its card.
+    private final Map<Component, Component> uploads = new LinkedHashMap<Component, Component>();
     /// What a pane tells the screen it is on when the job changes; null on a
     /// screen of its own, which goes back to `previous` instead.
     private Runnable changed;
@@ -124,10 +127,10 @@ public final class JobForm {
 
     /// Keeps the open job current: a dispatcher moving it, the planner
     /// re-timing it or a colleague closing it is pushed over the live
-    /// channel, and the job is fetched again. It is redrawn only when
-    /// something the dispatcher controls changed, so a technician halfway
-    /// through the checklist does not lose what they typed. Stops listening
-    /// once the job is no longer on screen.
+    /// channel, and the job is fetched again. It is redrawn only when something
+    /// it shows changed, and [#update(JobDto)] keeps what a technician halfway
+    /// through the checklist has typed. Stops listening once the job is no longer
+    /// on screen.
     private void live(final Component owner) {
         LiveChannel.listen(owner, new LiveChannel.Adapter() {
             @Override
@@ -158,6 +161,8 @@ public final class JobForm {
     /// arrives, and the technician should not be told about their own tap.
     private static long localChangeAt;
 
+    /// Whether the signature on the screen has its picture, which can come later.
+    private boolean inked;
     /// A live frame arrived while another form covered this one.
     private boolean stale;
 
@@ -194,10 +199,14 @@ public final class JobForm {
                 if (System.currentTimeMillis() - localChangeAt > 8000L) {
                     Ui.say(Lang.tr("This job was updated"));
                 }
-            } else {
+            } else if (FieldWork.isLocal(job.id())) {
                 // The photo was here already; now its picture may be, or what
-                // the assistant saw in it.
+                // the assistant saw in it. Without a copy on this phone both came
+                // with the photo.
                 loadPhotos((status, message) -> { });
+                if (job.signed() && !inked) {
+                    showSignature();
+                }
             }
         }, (status, message) -> { });
     }
@@ -221,13 +230,16 @@ public final class JobForm {
 
     private static boolean same(CheckDto a, CheckDto b) {
         return a.index() == b.index() && eq(a.label(), b.label()) && eq(a.result(), b.result())
-                && eq(a.note(), b.note());
+                && eq(Work.note(a.note()), Work.note(b.note()));
     }
 
     /// Shows the job as it is now, keeping what the user typed since it was
     /// last read: saving sends the whole record, and must not send old answers.
     private void update(JobDto now) {
-        String typed = notes == null || eq(notes.getText(), job.notes()) ? null : notes.getText();
+        // Compared as they are stored, trimmed and cut.
+        String typed = notes == null || eq(Work.notes(notes.getText()), Work.notes(job.notes())) ? null
+                : notes.getText();
+        takeCheckNotes();
         List<CheckDto> answered = new ArrayList<CheckDto>(now.checklist());
         for (int i = 0; i < checks.size() && i < job.checklist().size() && i < answered.size(); i++) {
             if (!same(checks.get(i), job.checklist().get(i))) {
@@ -402,10 +414,25 @@ public final class JobForm {
     }
 
     private Label progress;
+    /// The notes under the checklist lines, by the index of the line.
+    private final Map<Integer, TextArea> checkNotes = new HashMap<Integer, TextArea>();
+
+    /// What is typed under the lines, also before the field is left.
+    private void takeCheckNotes() {
+        for (Map.Entry<Integer, TextArea> entry : checkNotes.entrySet()) {
+            int index = entry.getKey().intValue();
+            CheckDto was = checks.get(index);
+            String text = entry.getValue().getText();
+            if (!eq(Work.note(text), Work.note(was.note()))) {
+                checks.set(index, new CheckDto(was.index(), was.label(), was.result(), text));
+            }
+        }
+    }
 
     private Container checklist() {
         Container list = Ui.card();
         list.setName("checklist");
+        checkNotes.clear();
         boolean locked = job.signed() || "COMPLETED".equals(job.status());
         progress = Ui.label(answeredText(), "FlCardCaption");
         list.add(progress);
@@ -429,12 +456,10 @@ public final class JobForm {
                 note.setHint(Lang.tr("What failed?"));
                 note.setName("checkNote-" + i);
                 note.setEditable(!locked);
-                note.addActionListener(e -> {
-                    CheckDto was = checks.get(index);
-                    checks.set(index, new CheckDto(was.index(), was.label(), was.result(),
-                            note.getText()));
-                    saveChecklist(null);
-                });
+                note.addActionListener(e -> saveChecklist(null));
+                if (!locked) {
+                    checkNotes.put(Integer.valueOf(index), note);
+                }
                 line.add(note);
             }
             list.add(line);
@@ -482,6 +507,7 @@ public final class JobForm {
             return;
         }
         String text = notes == null ? job.notes() : notes.getText();
+        takeCheckNotes();
         touched();
         FieldWork.saveChecklist(job.id(), new ChecklistDto(checks, text), saved -> {
             job = saved;
@@ -506,10 +532,20 @@ public final class JobForm {
                     shown++;
                 }
                 if (p.diagnosis() != null) {
-                    expected.remove(p.id());
+                    if (expected.remove(p.id()) != null) {
+                        Telemetry.photoDiagnosed();
+                    }
                     findings.add(diagnosis(p.diagnosis()));
                 } else if (isExpected(p.id())) {
                     findings.addComponent(0, thinking());
+                }
+            }
+            // Those still on their way are not in the list yet.
+            for (Map.Entry<Component, Component> upload : uploads.entrySet()) {
+                photoGrid.add(upload.getKey());
+                shown++;
+                if (Prefs.aiAssist()) {
+                    findings.addComponent(0, upload.getValue());
                 }
             }
             photoGrid.setLayout(new GridLayout(Math.max(1, (shown + 2) / 3), 3));
@@ -535,8 +571,12 @@ public final class JobForm {
             waking = true;
             CN.setTimeout(DIAGNOSIS_MILLIS / 3, () -> {
                 waking = false;
-                if (page.getComponentForm() == CN.getCurrentForm()) {
+                Form on = page.getComponentForm();
+                if (on != null && (changed != null || on == CN.getCurrentForm())) {
                     loadPhotos((status, message) -> { });
+                } else {
+                    // Looked at when this screen is back.
+                    stale = true;
                 }
             });
         }
@@ -583,6 +623,7 @@ public final class JobForm {
         pending.setIcon(small);
         photoGrid.add(pending);
         final Container thinking = thinking();
+        uploads.put(pending, thinking);
         if (Prefs.aiAssist()) {
             findings.addComponent(0, thinking);
         }
@@ -598,13 +639,18 @@ public final class JobForm {
                         // any other change: see workChanged().
                         expected.put(photo.id(), Long.valueOf(System.currentTimeMillis() + DIAGNOSIS_MILLIS));
                     }
-                    Telemetry.photoTaken(photo.diagnosis() != null);
+                    Telemetry.photoTaken();
+                    if (photo.diagnosis() != null) {
+                        Telemetry.photoDiagnosed();
+                    }
+                    uploads.remove(pending);
                     thinking.remove();
                     // The job counts one photo more, and shows it with what was
                     // seen in it.
                     touched();
                     check(changed == null ? form : root);
                 }, (status, message) -> {
+                    uploads.remove(pending);
                     thinking.remove();
                     pending.remove();
                     form.revalidate();
@@ -770,6 +816,7 @@ public final class JobForm {
     }
 
     private void signed(SignatureDto s) {
+        inked = s.png() != null && s.png().length() > 0;
         signature.removeAll();
         Container card = new Container(BoxLayout.y());
         card.setUIID("FlSigned");
@@ -780,7 +827,7 @@ public final class JobForm {
         head.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(s.verified()
                 ? Ui.badge("Verified", "FlBadgeDone") : Ui.badge("Altered", "FlBadgeHigh")));
         card.add(head);
-        if (s.png() != null && s.png().length() > 0) {
+        if (inked) {
             try {
                 byte[] bytes = Base64.decode(s.png().getBytes());
                 Label ink = new Label(Image.createImage(bytes, 0, bytes.length), "FlInk");

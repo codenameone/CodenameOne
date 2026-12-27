@@ -100,9 +100,28 @@ final class SyncObserver implements RowObserver {
             early.put(source, kept);
         }
         for (Map.Entry<String, SyncLog.Row> row : rows.entrySet()) {
-            if (!kept.containsKey(row.getKey())) {
-                kept.put(row.getKey(), row.getValue());
-            }
+            SyncLog.Row value = row.getValue();
+            // Its transaction is over by the time it is recorded, and then
+            // others can have seen and moved it.
+            put(kept, row.getKey(), value.fresh ? new SyncLog.Row(value.model, value.id, value.before, false)
+                    : value);
+        }
+    }
+
+    /// Adds a row unless it is there. One of which it is not known what it was
+    /// before says less than a later one of which it is.
+    private static void put(Map<String, SyncLog.Row> rows, String name, SyncLog.Row row) {
+        SyncLog.Row first = rows.get(name);
+        if (first == null || first.before == null && !first.fresh && row.before != null) {
+            rows.put(name, row);
+        }
+    }
+
+    /// Whether what is written to this database is recorded, or will be once sync
+    /// is open.
+    boolean hears(Object source) {
+        synchronized (gate) {
+            return recorders.isEmpty() || recorders.containsKey(source);
         }
     }
 
@@ -176,10 +195,7 @@ final class SyncObserver implements RowObserver {
         /// the first one.
         void add(Collection<SyncLog.Row> written) throws IOException {
             for (SyncLog.Row row : written) {
-                String name = SyncLog.name(row.model, row.id);
-                if (!rows.containsKey(name)) {
-                    rows.put(name, row);
-                }
+                put(rows, SyncLog.name(row.model, row.id), row);
             }
         }
 

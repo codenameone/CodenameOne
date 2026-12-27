@@ -4,7 +4,8 @@ import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
 import com.codename1.backend.annotations.Value;
-import com.codename1.orm.session.OptimisticLockException;
+import com.codename1.backend.log.Logger;
+import com.codename1.orm.session.PersistenceException;
 import com.codenameone.examples.fieldline.Ids;
 import com.codenameone.examples.fieldline.api.AbsenceDto;
 import com.codenameone.examples.fieldline.api.ChangeDto;
@@ -100,6 +101,7 @@ public class Planner {
     private final int iterations;
     private final Object lock = new Object();
     private static final int ATTEMPTS = 4;
+    private static final Logger LOG = Logger.getLogger(Planner.class);
 
     public Planner(TechnicianRepository technicians, WorkWindowRepository windows,
             TimeOffRepository timeOff, JobRepository jobs, SiteRepository sites,
@@ -965,15 +967,19 @@ public class Planner {
     }
 
     /// A plan is made from the jobs as they were when it began. When a phone or
-    /// a dispatcher changed one meanwhile, saving it fails on its version, and
+    /// a dispatcher changed one meanwhile, saving it fails, and
     /// the plan is made again from what is stored now.
     private static ScheduleRunDto attempt(Change body) throws IOException {
         for (int attempt = 1; ; attempt++) {
             try {
                 return body.run();
-            } catch (OptimisticLockException stale) {
-                if (attempt == ATTEMPTS) {
-                    throw stale;
+            } catch (PersistenceException error) {
+                if (attempt == ATTEMPTS || !Conflicts.isOne(error)) {
+                    throw error;
+                }
+            } catch (IOException error) {
+                if (attempt == ATTEMPTS || !Conflicts.isOne(error)) {
+                    throw error;
                 }
             }
         }
@@ -1006,14 +1012,25 @@ public class Planner {
     /// Repairs the plan after something outside it changed: a new job, an
     /// approved absence, a technician's new week. Fewer iterations than a full
     /// optimize, and no attempt from scratch: the point is to move little.
-    public ScheduleRunDto repair(final String kind, final String headline, final String actor)
+    ///
+    /// What it follows is stored already, so it does not fail when others keep
+    /// changing the plan: whoever was told so would make that change twice. The
+    /// plan then stands as it was, and the next run takes the change in.
+    public void repair(final String kind, final String headline, final String actor)
             throws IOException {
-        return publish(new Change() {
-            @Override
-            public ScheduleRunDto run() throws IOException {
-                return repairNow(kind, headline, actor);
+        try {
+            publish(new Change() {
+                @Override
+                public ScheduleRunDto run() throws IOException {
+                    return repairNow(kind, headline, actor);
+                }
+            });
+        } catch (PersistenceException error) {
+            if (!Conflicts.isOne(error)) {
+                throw error;
             }
-        });
+            LOG.warn("The plan was not repaired after: " + headline, error);
+        }
     }
 
     @Transactional(rollbackFor = IOException.class)
