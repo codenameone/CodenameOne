@@ -415,22 +415,28 @@ final class JsParser extends Parser {
         {"<", ">", "<=", ">=", "in", "instanceof"}, {"<<", ">>", ">>>"}, {"+", "-"},
         {"*", "/", "%"}};
 
-    private Node binary(int level) {
-        if (level == LEVELS.length) {
-            return exponent();
-        }
-        Node left = binary(level + 1);
+    /// The binary operators that bind at least as tightly as `minLevel`, by precedence
+    /// climbing: one frame per operand rather than one per level of [#LEVELS]. A frame per
+    /// level made every bracket cost twenty, and a JDK 17 thread ran out of stack on
+    /// brackets nested well inside [Parser#MAX_NESTING].
+    private Node binary(int minLevel) {
+        Node left = exponent();
         while (true) {
             Token t = peek();
             String op = null;
-            for (String o : LEVELS[level]) {
-                if (t.is(o)) {
-                    op = o;
+            int level = LEVELS.length - 1;
+            for (; level >= minLevel && op == null; level--) {
+                for (String o : LEVELS[level]) {
+                    if (t.is(o)) {
+                        op = o;
+                    }
                 }
             }
             if (op == null) {
                 return left;
             }
+            // the loop stepped one past the level it matched
+            level++;
             next();
             Node right = binary(level + 1);
             if ("&&".equals(op) || "||".equals(op) || "??".equals(op)) {

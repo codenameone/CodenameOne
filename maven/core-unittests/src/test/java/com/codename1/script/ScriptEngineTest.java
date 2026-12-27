@@ -153,6 +153,59 @@ class ScriptEngineTest {
                 + " else if (x == 5) {x = 5} else {x = 3} x"));
     }
 
+    // The binary operators are parsed by precedence climbing; every answer here is what
+    // Node and CPython give for the same expression.
+    @Test
+    void binaryOperatorsKeepTheirPrecedenceAndAssociativity() {
+        assertEquals("15.0", js("1 + 2 * 3 - 4 / 2 | 8 ^ 3 & 5 << 1"));
+        assertEquals("3.0", js("10 - 4 - 3"));
+        assertEquals("2.0", js("100 / 10 / 5"));
+        assertEquals("12.0", js("1 + 2 << 3 >> 1"));
+        assertEquals("512.0", js("2 ** 3 ** 2"));
+        assertEquals("-2.0", js("7 - 2 * 3 + 1 - 8 % 3 * 2"));
+        assertEquals("true", js("1 == 1 && 2 > 3 || 4 >= 4"));
+        assertEquals("15", py("1 + 2 * 3 - 4 // 2 | 8 ^ 3 & 5 << 1"));
+        assertEquals("3", py("10 - 4 - 3"));
+        assertEquals("2", py("100 // 10 // 5"));
+        assertEquals("3", py("5 & 3 | 4 ^ 6"));
+        assertEquals("-10", py("~5 + 1 * -2 ** 2"));
+        assertEquals("true", py("not 1 == 2 and 3 | 4 > 6"));
+    }
+
+    // A bracket cost a frame per precedence level, twenty in JavaScript: the brackets the
+    // nesting limit allows overflowed a JDK 17 thread's stack before the limit was reached.
+    // A thread with a stack of its own makes that independent of the JDK's default: the old
+    // parser overflowed a megabyte under coverage, this one parses in a third of that.
+    @Test
+    void theBracketsTheLimitAllowsFitASmallStack() throws Exception {
+        StringBuilder open = new StringBuilder();
+        StringBuilder close = new StringBuilder();
+        for (int i = 0; i < 20000; i++) {
+            open.append('(');
+            close.append(')');
+        }
+        final String src = open + "1" + close;
+        final String[] outcome = new String[2];
+        Thread t = new Thread(null, new Runnable() {
+            public void run() {
+                for (int i = 0; i < 2; i++) {
+                    try {
+                        (i == 0 ? ScriptEngine.javascript() : ScriptEngine.python()).eval(src);
+                        outcome[i] = "evaluated";
+                    } catch (ScriptException e) {
+                        outcome[i] = e.getMessage();
+                    } catch (StackOverflowError e) {
+                        outcome[i] = "stack overflow";
+                    }
+                }
+            }
+        }, "small-stack", 1024 * 1024);
+        t.start();
+        t.join();
+        assertTrue(outcome[0].startsWith("SyntaxError"), "JavaScript: " + outcome[0]);
+        assertTrue(outcome[1].startsWith("SyntaxError"), "Python: " + outcome[1]);
+    }
+
     @Test
     void errorsAndLimits() {
         ScriptException e = assertThrows(ScriptException.class,
