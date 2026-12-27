@@ -307,7 +307,9 @@ public final class ZipParts {
             long left = maxTotal;
             byte[] buffer = new byte[8192];
             for (int i = 0; i < count; i++) {
-                if (u32(d, p) != 0x02014b50L) {
+                // every field is read from inside the file: a damaged count or length is
+                // refused here, not met as an index past the end of the array
+                if (p + 46 > d.length || u32(d, p) != 0x02014b50L) {
                     throw new IOException("The " + kind + " is damaged: bad central directory");
                 }
                 int p0 = p;
@@ -316,6 +318,9 @@ public final class ZipParts {
                 long csize = u32(d, p + 20);
                 int nameLen = u16(d, p + 28);
                 int next = p + 46 + nameLen + u16(d, p + 30) + u16(d, p + 32);
+                if (next > d.length) {
+                    throw new IOException("The " + kind + " is damaged: bad central directory");
+                }
                 long local = u32(d, p + 42);
                 String name = new String(d, p + 46, nameLen, "UTF-8");
                 p = next;
