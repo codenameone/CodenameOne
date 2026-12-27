@@ -62,11 +62,10 @@ public final class InstallLinkPublisher {
         this.http = new StoreMetadata(log);
     }
 
-    /// Whether the project names any destination. Without one there is nothing to
-    /// send, and sending it anyway would empty a page set up in the console.
+    /// Whether the project has any `install.*` hint. Without one there is nothing to send.
     public static boolean isConfigured(Properties settings) {
         for (String name : settings.stringPropertyNames()) {
-            if (name.startsWith(HINT) && !SLUG.equals(name)) {
+            if (name.startsWith(HINT)) {
                 return true;
             }
         }
@@ -127,10 +126,12 @@ public final class InstallLinkPublisher {
             }
         }
         JSONObject targets = new JSONObject();
+        boolean named = false;
         for (String name : new TreeSet<String>(settings.stringPropertyNames())) {
             if (!name.startsWith(HINT) || SLUG.equals(name)) {
                 continue;
             }
+            named = true;
             String value = hints.getArg(name.substring(ARG.length()), "").trim();
             if (!value.isEmpty()) {
                 targets.put(name.substring(HINT.length()), value);
@@ -140,7 +141,10 @@ public final class InstallLinkPublisher {
         body.put("name", settings.getProperty("codename1.displayName", ""));
         body.put("version", settings.getProperty("codename1.version", ""));
         body.put("slug", hints.getArg("install.slug", "").trim());
-        body.put("targets", targets);
+        if (named) {
+            // Left out for a project that only names its link: the console may hold the addresses.
+            body.put("targets", targets);
+        }
         return body;
     }
 

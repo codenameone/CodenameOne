@@ -115,6 +115,13 @@ class InstallLinkPublisherTest {
     }
 
     @Test
+    void aSlugAloneLeavesTheAddressesOut() throws Exception {
+        publish(settings("codename1.arg.install.slug", "orbit"), dir.resolve("link.svg").toFile());
+        assertEquals("orbit", new JSONObject(sent).getString("slug"));
+        assertFalse(new JSONObject(sent).has("targets"));
+    }
+
+    @Test
     void reportsWhatTheServerRefused() {
         code = 400;
         answer = "{\"message\":\"Google Play addresses are on play.google.com.\"}";
@@ -133,7 +140,6 @@ class InstallLinkPublisherTest {
     @Test
     void aProjectWithNoInstallHintIsNotConfigured() {
         assertFalse(InstallLinkPublisher.isConfigured(settings("codename1.arg.invite.slug", "orbit")));
-        assertFalse(InstallLinkPublisher.isConfigured(settings("codename1.arg.install.slug", "orbit")));
         assertTrue(InstallLinkPublisher.isConfigured(settings("codename1.arg.install.play", "")));
     }
 }

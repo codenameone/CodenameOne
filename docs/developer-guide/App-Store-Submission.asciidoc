@@ -752,12 +752,14 @@ The hints reach the page in three ways:
 * A release build on the build cloud sends them, together with the app's version.
   Debug builds and unsigned Android builds don't. Desktop and web builds always do.
   The build succeeds even if an address is refused, and the page then keeps its old
-  settings; `cn1:install-link` shows the reason.
+  settings. If the name in `install.slug` is taken, the page keeps or gets another
+  one. Run `cn1:install-link` once to see the reason and the final address.
 * `mvn cn1:install-link` (`gradle cn1InstallLink`) sends them without a build. It
   prints the link and saves its QR code as `install-link.svg` in the build
   directory.
 * The *Install links* page of the build console edits the same settings. The next
-  release build replaces them with the project's hints.
+  release build replaces them with the project's hints, unless the project sets only
+  `install.slug`.
 
 A store submission that goes live fills in its store by itself when no hint names
 that store.
