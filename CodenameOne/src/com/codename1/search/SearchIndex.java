@@ -24,7 +24,9 @@ package com.codename1.search;
 
 import com.codename1.io.Storage;
 import com.codename1.io.Util;
-import com.codename1.security.Aes;
+import com.codename1.security.Cipher;
+import com.codename1.security.CryptoException;
+import com.codename1.security.SecretKey;
 import com.codename1.security.SecureRandom;
 import com.codename1.security.SecureStorage;
 import com.codename1.util.Base64;
@@ -648,7 +650,7 @@ public final class SearchIndex {
             throw new IllegalStateException(ex.toString()); //NOPMD PreserveStackTrace - CLDC has no cause constructor
         }
         byte[] iv = SecureRandom.bytes(12);
-        byte[] ct = Aes.gcmEncrypt(key, iv, AAD, bo.toByteArray());
+        byte[] ct = Cipher.aesEncrypt(Cipher.AES_GCM, new SecretKey("AES", key), iv, AAD, bo.toByteArray());
         byte[] sealed = new byte[MAGIC.length + iv.length + ct.length];
         System.arraycopy(MAGIC, 0, sealed, 0, MAGIC.length);
         System.arraycopy(iv, 0, sealed, MAGIC.length, iv.length);
@@ -684,9 +686,12 @@ public final class SearchIndex {
         System.arraycopy(sealed, MAGIC.length, iv, 0, 12);
         byte[] ct = new byte[sealed.length - head];
         System.arraycopy(sealed, head, ct, 0, ct.length);
-        byte[] plain = Aes.gcmDecrypt(key, iv, AAD, ct);
-        if (plain == null) {
-            throw new IOException("The search index cannot be opened with this key");
+        byte[] plain;
+        try {
+            plain = Cipher.aesDecrypt(Cipher.AES_GCM, new SecretKey("AES", key), iv, AAD, ct);
+        } catch (CryptoException wrongKey) {
+            // the tag did not match: a different key, or bytes changed since they were sealed
+            throw new IOException("The search index cannot be opened with this key"); //NOPMD PreserveStackTrace - CLDC has no cause constructor
         }
         DataInputStream in = new DataInputStream(new ByteArrayInputStream(plain));
         SearchIndex index = new SearchIndex();

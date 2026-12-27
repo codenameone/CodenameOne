@@ -678,4 +678,43 @@ class InferenceApiTest extends UITestBase {
             closeCount++;
         }
     }
+
+    // The office app showed a bar while a model of several hundred megabytes came down;
+    // ModelCache told nobody how far it had got.
+    @Test
+    void aDownloadReportsItsProgressAndCachesTheWholeModel() throws Exception {
+        String url = "https://models.example.com/progress-" + System.nanoTime() + ".gguf";
+        byte[] body = new byte[300 * 1024];
+        for (int i = 0; i < body.length; i++) {
+            body[i] = (byte) (i * 31);
+        }
+        com.codename1.testing.TestCodenameOneImplementation impl =
+                com.codename1.testing.TestCodenameOneImplementation.getInstance();
+        impl.addNetworkMockResponse(url, 200, "OK", body);
+        final java.util.List<Integer> received = new java.util.ArrayList<Integer>();
+        try {
+            AsyncResource<ModelSource> r = ModelCache.fetch(url, "progress-" + System.nanoTime(),
+                    com.codename1.security.Hash.toHex(com.codename1.security.Hash.sha256(body)),
+                    new com.codename1.ui.events.ActionListener<com.codename1.io.NetworkEvent>() {
+                        @Override
+                        public void actionPerformed(com.codename1.io.NetworkEvent e) {
+                            received.add(e.getSentReceived());
+                        }
+                    });
+            for (int budget = 20000; !r.isDone() && budget > 0; budget -= 10) {
+                flushSerialCalls();
+                Thread.sleep(10);
+            }
+            flushSerialCalls();
+            assertTrue(r.isDone(), "the download settled");
+            String path = r.get().getPath();
+            assertEquals(body.length, FileSystemStorage.getInstance().getLength(path));
+            assertFalse(received.isEmpty(), "progress was reported");
+            assertEquals(body.length, received.get(received.size() - 1).intValue(),
+                    "and reached the whole model: " + received);
+            FileSystemStorage.getInstance().delete(path);
+        } finally {
+            impl.clearNetworkMocks();
+        }
+    }
 }
