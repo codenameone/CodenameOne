@@ -650,7 +650,10 @@ final class BuildHintsIos {
                         + "needs to load a pushed program at run time. Off by default because the "
                         + "cost -- an extra table per host method -- is only justified for the "
                         + "on-device interpreter app (scripts/cn1-device-runtime). A regular app "
-                        + "leaves this false and gets a smaller binary."));
+                        + "leaves this false and gets a smaller binary.")
+                .risk(false, "true",
+                        "The application can run code it did not ship with. Apple allows that only for teaching or "
+                        + "testing code whose source the user can see and edit (2.5.2)."));
 
         h.add(new Hint("ios.optimizationLevel")
                 .group(HintGroup.IOS)

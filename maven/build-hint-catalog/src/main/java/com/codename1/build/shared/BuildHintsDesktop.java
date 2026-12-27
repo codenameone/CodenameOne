@@ -434,7 +434,9 @@ final class BuildHintsDesktop {
                 .group(HintGroup.LINUX)
                 .type(HintType.BOOLEAN)
                 .def("false")
-                .platform("linux"));
+                .platform("linux")
+                .risk(false, "true",
+                        "A debug build is not the one to publish. Remove it for the release."));
 
         h.add(new Hint("linux.libc")
                 .group(HintGroup.LINUX)
@@ -492,7 +494,10 @@ final class BuildHintsDesktop {
                         + "and folded identical functions (`/OPT:ICF`) -- which is the shipping default. Set `true` "
                         + "to keep debug symbols (a `.pdb` next to the exe, via `RelWithDebInfo` / clang-cl `/Zi` + "
                         + "linker `/DEBUG`) so a native crash address can be symbolized during development. "
-                        + "Optimizations stay on in both cases."));
+                        + "Optimizations stay on in both cases.")
+                .risk(false, "true",
+                        "The executable keeps its debug symbols and is not stripped: a larger download. Remove it "
+                        + "before publishing."));
 
         h.add(new Hint("windows.msix")
                 .group(HintGroup.WINDOWS)

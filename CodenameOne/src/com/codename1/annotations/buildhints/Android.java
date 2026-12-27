@@ -55,6 +55,8 @@ public @interface Android {
 
     /// Produces an Android App Bundle (.aab) rather than an APK. Required for new
     /// Play Store submissions.
+    @Hint(riskWhen = "false", risk = "Play takes new applications only as an App Bundle (.aab). Remove the hint "
+            + "for the build you upload.")
     Toggle appBundle() default Toggle.DEFAULT;
 
     /// Android build-tools version. It also selects the compile SDK, so there is
@@ -74,15 +76,20 @@ public @interface Android {
 
     /// Turns off R8, falling back to the older shrinker. Note that hardening
     /// requires R8, so this conflicts with harden.level.
+    @Hint(riskWhen = "true", risk = "The older shrinker leaves more of the application's names and code readable, "
+            + "and hardening cannot run. Remove it unless a library fails under R8.")
     Toggle disableR8() default Toggle.DEFAULT;
 
     /// Boolean true/false defaults to true. Allows disabling the proguard
     /// obfuscation even on release builds, notice that this isn't recommended
+    @Hint(riskWhen = "false", risk = "The release ships unshrunk and unobfuscated: a larger download, and class "
+            + "names anyone can read. Keep the classes that break with android.proguardKeep instead.")
     Toggle enableProguard() default Toggle.DEFAULT;
 
     /// Gradle dependency statements to add to the app module, such as
     /// implementation 'com.example:lib:1.0'.
-    @Hint(appendable = true, separator = ";")
+    @Hint(appendable = true, separator = ";", risk = "A library adds its own permissions to the merged manifest "
+            + "and collects its own data. Check both after a local build, and list the data in the Data safety form.")
     String[] gradleDep() default {};
 
     /// Hides the Android status bar.
@@ -119,6 +126,8 @@ public @interface Android {
 
     /// true/false defaults to true - indicates whether to include the release
     /// version in the build
+    @Hint(riskWhen = "false", risk = "The build has no release version, so there is nothing to upload. Remove the "
+            + "hint for the store build.")
     Toggle release() default Toggle.DEFAULT;
 
     /// Extra Gradle repositories to resolve dependencies from.
@@ -129,6 +138,8 @@ public @interface Android {
     /// the highest platform it has installed, so leaving this alone tracks the
     /// server rather than pinning a number. Not every target works: the source may
     /// have limitations, and not all SDK targets are installed.
+    @Hint(risk = "Pins the API level. Play refuses uploads below the level it currently requires, and the "
+            + "requirement goes up every year. Remove the hint so the build targets the level Play requires.")
     int targetSDKVersion() default 0;
 
     /// `auto`, `modern` / `material`, `hololight` (default for existing apps),
@@ -160,7 +171,8 @@ public @interface Android {
     String xapplication() default "";
 
     /// Arbitrary text spliced into the generated app-module Gradle file.
-    @Hint(appendable = true, separator = "\n")
+    @Hint(appendable = true, separator = "\n", risk = "Text the build copies into the Gradle file as it is. "
+            + "Nothing checks it, and a permission, SDK version or dependency it adds is not in this report.")
     String[] xgradle() default {};
 
     /// more permissions for the Android manifest
