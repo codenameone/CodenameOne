@@ -3989,6 +3989,8 @@ public class Dialog extends Form implements AbstractDialog {
         // the children still hold stale widths -- reporting a shorter height and
         // clipping the body behind the commands. This runs whether or not a cap
         // bound: on a first showing the body was never laid out at the card's width.
+        // It costs one layout of the dialog's tree per show -- the same pass showing the
+        // form makes anyway -- and nothing per frame.
         contentPane.setWidth(prefWidth);
         contentPane.setHeight(height);
         layoutTree((Container) contentPane);

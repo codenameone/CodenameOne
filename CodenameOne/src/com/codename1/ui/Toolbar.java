@@ -817,14 +817,17 @@ public class Toolbar extends Container {
         labelBackButton(cmd, findCommandComponent(cmd));
     }
 
-    /// Gives an icon-only back button the name of the command its arrow stands for, or
-    /// else the localizable "Back" accessibility text, unless an accessibility text is
-    /// already set on it.
+    /// Gives an icon-only back button the localizable "Back" accessibility text, unless an
+    /// accessibility text is already set on it, and the name of the command its arrow
+    /// stands for (usually the screen it returns to) as the hint read after it. The name
+    /// alone would announce "Home" on a back arrow and lose that it goes back.
     private static void labelBackButton(Command cmd, Button back) {
         if (cmd != null && back != null && back.getAccessibilityText() == null && isEmptyText(back.getText())) {
+            back.setAccessibilityText(UIManager.getInstance().localize("back", "Back"));
             Object name = cmd.getClientProperty(BACK_NAME);
-            back.setAccessibilityText(name instanceof String && ((String) name).length() > 0
-                    ? (String) name : UIManager.getInstance().localize("back", "Back"));
+            if (name instanceof String && ((String) name).length() > 0) {
+                back.getSemantics().setHint((String) name);
+            }
         }
     }
 
