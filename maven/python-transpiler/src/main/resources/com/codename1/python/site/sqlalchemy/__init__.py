@@ -19,8 +19,11 @@ import datetime as _dt
 import decimal as _decimal
 import logging as _logging
 import sqlite3 as _sqlite3
+import threading as _threading
+import time as _time
 
 from . import exc
+from . import pool as _pool
 
 __version__ = "2.0.0"
 
@@ -2087,14 +2090,18 @@ def _load_rows(cur, slots, km, session):
 class Connection:
     def __init__(self, engine):
         self.engine = engine
-        self._dbapi = engine._raw_connection()
+        self._dbapi = engine._checkout()
+        self._turn = 0
         self.closed = False
 
     def _run(self, sql, params, many=False):
+        if self.closed:
+            raise exc.ResourceClosedError("This Connection is closed")
         if self.engine.echo:
             log = _logging.getLogger("sqlalchemy.engine.Engine")
             log.info("%s", sql)
             log.info("%r", tuple(params) if isinstance(params, list) and not many else params)
+        self._turn = self.engine._take_turn()
         cur = self._dbapi.cursor()
         try:
             if many:
@@ -2104,6 +2111,8 @@ class Connection:
         except _sqlite3.Error as e:
             d = self.engine.dialect
             raise exc._wrap(e, sql, params, _DBAPI_MODULES.get(d.driver) or _DBAPI_MODULES.get(d.name, "sqlite3"))
+        finally:
+            self.engine._end_turn(self._turn)
         return cur
 
     def execute(self, statement, parameters=None, execution_options=None):
@@ -2125,21 +2134,34 @@ class Connection:
         return self.execute(statement, parameters).scalars()
 
     def commit(self):
-        self._dbapi.commit()
+        if not self.closed and self.engine._has_turn(self._turn):
+            try:
+                self._dbapi.commit()
+            finally:
+                self.engine._end_turn(self._turn)
 
     def rollback(self):
-        self._dbapi.rollback()
+        if not self.closed and self.engine._has_turn(self._turn):
+            try:
+                self._dbapi.rollback()
+            finally:
+                self.engine._end_turn(self._turn)
 
     def begin(self):
         return _Tx(self, False)
 
     def in_transaction(self):
-        return self._dbapi.in_transaction
+        return not self.closed and self.engine._has_turn(self._turn) and self._dbapi.in_transaction
 
     def close(self):
+        # The DB-API connection may be another session's from here on, so
+        # nothing reaches it through this object again.
         if not self.closed:
-            self._dbapi.rollback()
-            self.closed = True
+            try:
+                self.rollback()
+            finally:
+                self.closed = True
+                self.engine._checkin(self._dbapi)
 
     def __enter__(self):
         return self
@@ -2499,28 +2521,155 @@ def make_url(s):
     return URL(name, user, password, host, port, db, query)
 
 
+class _RawConnection:
+    """``Engine.raw_connection()``: a DB-API connection that ``close`` returns to the engine."""
+
+    def __init__(self, engine):
+        self._engine = engine
+        self.driver_connection = engine._checkout()
+
+    def cursor(self):
+        return self.driver_connection.cursor()
+
+    def commit(self):
+        self.driver_connection.commit()
+
+    def rollback(self):
+        self.driver_connection.rollback()
+
+    def close(self):
+        dbapi = self.driver_connection
+        if dbapi is not None:
+            self.driver_connection = None
+            try:
+                dbapi.rollback()
+            finally:
+                self._engine._checkin(dbapi)
+
+
 class Engine:
-    def __init__(self, url, echo=False):
+    """Hands each session a DB-API connection for the length of its transaction.
+
+    A transaction belongs to a connection, so two threads must never use one at
+    a time: the session that closes first would roll the other's work back.
+
+    * A database server has a connection for each session in a transaction, up to
+      ``pool_size + max_overflow``, and keeps ``pool_size`` open for the next one.
+    * SQLite has one connection, which is what an in-memory database needs, and a
+      file has a single writer anyway. Threads take it in turn: a turn is one
+      statement, or lasts to the end of the transaction the statement leaves open.
+      A session that only read holds up nobody, closed or not. Sessions of one
+      thread share its turn, or the inner of two would wait for the outer.
+    * ``StaticPool`` is SQLAlchemy's on SQLite, one connection for everybody at any
+      time. On a server, whose driver serves one thread at a time, it is one
+      connection taken in turn.
+    """
+
+    def __init__(self, url, echo=False, poolclass=None, pool_size=5, max_overflow=10, pool_timeout=30):
         self.url = url
         self.echo = echo
         self.dialect = _dialect_for(url)
+        sqlite = self.dialect.name == "sqlite"
+        self._shared = sqlite and poolclass is _pool.StaticPool
+        self._in_turn = sqlite != (poolclass is _pool.StaticPool)
+        self._keep = 0 if poolclass is _pool.NullPool else pool_size
+        # As in SQLAlchemy, 0 and -1 are "no limit" for the size and the overflow.
+        self._limit = (0 if pool_size == 0 or max_overflow < 0 or poolclass is _pool.NullPool
+                       else pool_size + max_overflow)
+        self._timeout = pool_timeout
+        self._free = _threading.Condition()
         self._dbapi = None
+        self._owner = None
+        self._turn = 0
+        self._idle = []
+        self._open = 0
 
-    def _raw_connection(self):
-        # One DB-API connection for the engine (SQLAlchemy's SingletonThreadPool for SQLite).
-        if self._dbapi is None:
-            if self.dialect.name == "sqlite":
-                self._dbapi = _sqlite3.connect(self.url.database or ":memory:")
-            else:
-                from . import _cn1dbapi
-                self._dbapi = _cn1dbapi.connect(self.url._backend_url())
-                if self._dbapi.server_dialect == "mariadb" and self.dialect.name == "mysql":
-                    # The server says which it is, whatever the URL scheme claimed.
-                    self.dialect = MariaDBDialect()
-        return self._dbapi
+    def _new_dbapi(self):
+        if self.dialect.name == "sqlite":
+            return _sqlite3.connect(self.url.database or ":memory:")
+        from . import _cn1dbapi
+        dbapi = _cn1dbapi.connect(self.url._backend_url())
+        if dbapi.server_dialect == "mariadb" and self.dialect.name == "mysql":
+            # The server says which it is, whatever the URL scheme claimed.
+            self.dialect = MariaDBDialect()
+        return dbapi
+
+    def _wait(self, ready):
+        """Waits, with ``_free`` held, until ``ready()``."""
+        if ready():
+            return
+        end = _time.monotonic() + self._timeout
+        while not ready():
+            left = end - _time.monotonic()
+            if left <= 0:
+                raise exc.TimeoutError("connection pool limit reached, connection timed out, timeout %.2f"
+                                       % self._timeout)
+            self._free.wait(left)
+
+    def _take_turn(self):
+        """Starts a statement; answers the turn it runs in, for ``_has_turn``."""
+        if not self._in_turn:
+            return 0
+        me = _threading.get_ident()
+        with self._free:
+            self._wait(lambda: self._owner is None or self._owner == me)
+            if self._owner is None:
+                self._owner = me
+                self._turn += 1
+            return self._turn
+
+    def _has_turn(self, turn):
+        """Whether what the connection has open is that turn's, not a later one's."""
+        return not self._in_turn or (self._owner is not None and self._turn == turn)
+
+    def _end_turn(self, turn):
+        """After a statement, commit or rollback: the next thread's turn, unless a
+        transaction is open."""
+        if self._in_turn:
+            with self._free:
+                if self._has_turn(turn) and not self._dbapi.in_transaction:
+                    self._owner = None
+                    self._free.notify()
+
+    def _checkout(self):
+        if self._shared or self._in_turn:
+            with self._free:
+                if self._dbapi is None:
+                    self._dbapi = self._new_dbapi()
+                return self._dbapi
+        with self._free:
+            self._wait(lambda: self._idle or self._limit == 0 or self._open < self._limit)
+            if self._idle:
+                return self._idle.pop()
+            self._open += 1
+        # Connecting is a round trip, so others are not kept waiting for it.
+        try:
+            return self._new_dbapi()
+        except BaseException:
+            self._gone()
+            raise
+
+    def _gone(self):
+        with self._free:
+            self._open -= 1
+            self._free.notify()
+
+    def _checkin(self, dbapi):
+        """Takes back a connection with no transaction open."""
+        if self._shared or self._in_turn:
+            return
+        with self._free:
+            if not dbapi.broken and len(self._idle) < self._keep:
+                self._idle.append(dbapi)
+                self._free.notify()
+                return
+        try:
+            dbapi.close()
+        finally:
+            self._gone()
 
     def raw_connection(self):
-        return self._raw_connection()
+        return _RawConnection(self)
 
     def connect(self):
         return Connection(self)
@@ -2529,12 +2678,19 @@ class Engine:
         return _Tx(Connection(self), True)
 
     def dispose(self):
-        if self._dbapi is not None:
-            self._dbapi.close()
-            self._dbapi = None
+        with self._free:
+            idle = self._idle
+            self._idle = []
+            self._open -= len(idle)
+            if self._dbapi is not None and self._owner is None:
+                idle.append(self._dbapi)
+                self._dbapi = None
+            self._free.notify_all()
+        for dbapi in idle:
+            dbapi.close()
 
 
-def create_engine(url, echo=False, **kwargs):
+def create_engine(url, echo=False, poolclass=None, pool_size=5, max_overflow=10, pool_timeout=30, **kwargs):
     if not isinstance(url, URL):
         url = make_url(url)
     if echo:
@@ -2547,7 +2703,7 @@ def create_engine(url, echo=False, **kwargs):
             h = _logging.StreamHandler(_sys.stdout)
             h.setFormatter(_logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
             log.addHandler(h)
-    return Engine(url, echo)
+    return Engine(url, echo, poolclass, pool_size, max_overflow, pool_timeout)
 
 
 class Inspector:

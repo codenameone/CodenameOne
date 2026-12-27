@@ -812,10 +812,16 @@ class Session:
     def begin_nested(self):
         return _SessionSavepoint(self)
 
-    def close(self):
-        if self._conn is not None:
-            self._conn.close()
+    def _release(self):
+        # The connection goes back to the engine with the transaction, as in
+        # SQLAlchemy: a session between two of them holds up nobody.
+        conn = self._conn
+        if conn is not None:
             self._conn = None
+            conn.close()
+
+    def close(self):
+        self._release()
         self.expunge_all()
 
     def expunge_all(self):
@@ -1095,6 +1101,7 @@ class Session:
         self.flush()
         if self._conn is not None:
             self._conn.commit()
+            self._release()
         self._tx_inserted = []
         self._tx_deleted = []
         if self.expire_on_commit:
@@ -1103,6 +1110,7 @@ class Session:
     def rollback(self):
         if self._conn is not None:
             self._conn.rollback()
+            self._release()
         self._undo(self._tx_inserted, self._tx_deleted)
         for obj in self._new:
             obj._sa_state.session = None

@@ -264,7 +264,11 @@ class Cursor:
         head = words[0][0] if words else ""
         query = _query_words(words)
         if not c._in_tx and head != "CREATE" and head != "DROP":
-            _cn1db.begin(c._handle)
+            try:
+                _cn1db.begin(c._handle)
+            except OSError as e:
+                c.broken = True
+                raise _error(e)
             c._in_tx = True
         try:
             cols, rows, changes, rowid, kinds = _cn1db.run(c._handle, sql, tuple(params or ()), query)
@@ -317,6 +321,9 @@ class Connection:
         except OSError as e:
             raise _error(e)
         self._in_tx = False
+        # Set when the server could not be told to end a transaction: what the
+        # connection would do next is unknown, so the engine closes it.
+        self.broken = False
         self.server_dialect = _cn1db.dialect(self._handle)
 
     @property
@@ -334,7 +341,11 @@ class Connection:
     def rollback(self):
         if self._in_tx:
             self._in_tx = False
-            _cn1db.rollback(self._handle)
+            try:
+                _cn1db.rollback(self._handle)
+            except OSError as e:
+                self.broken = True
+                raise _error(e)
 
     def close(self):
         if self._handle is not None:

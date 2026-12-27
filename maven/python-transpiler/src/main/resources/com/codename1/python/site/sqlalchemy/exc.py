@@ -29,6 +29,14 @@ class MultipleResultsFound(InvalidRequestError):
     pass
 
 
+class ResourceClosedError(InvalidRequestError):
+    pass
+
+
+class TimeoutError(SQLAlchemyError):
+    """No connection came free within ``pool_timeout``."""
+
+
 class NoSuchTableError(InvalidRequestError):
     pass
 

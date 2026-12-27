@@ -19,6 +19,7 @@
 (``lingo.server``), FastAPI's test client standing in for the Java test's
 hand-rolled WebSocket client."""
 import json
+import threading
 
 import pytest
 from fastapi.testclient import TestClient
@@ -28,7 +29,7 @@ from api import LEARNER, learner
 
 from lingo import db
 from lingo.community import community
-from lingo.live import live_hub, live_tickets
+from lingo.live import live_endpoint, live_hub, live_tickets
 from lingo.server import create_server
 from lingo.studio import studio
 
@@ -115,3 +116,27 @@ def test_signaling_is_relayed_only_between_people_in_a_live_session(server):
         seated.send_text(hello.replace("hello", "answer"))
         answer = host.receive_text()
         assert '"kind":"answer"' in answer and '"host":false' in answer, answer
+
+
+def test_a_frame_handled_while_a_session_opens_does_not_undo_it(monkeypatch):
+    # A frame has a database session of its own, on the socket's thread. On
+    # one shared connection its rollback also took back the "live" that this
+    # thread had yet to commit, and nothing was relayed from then on.
+    host_name = learner("host")
+    session = _in_session(studio.schedule, host_name, {"title": "Early frame", "language": "es-ES", "level": "A1",
+                                                       "startsAt": 0, "minutes": 30, "priceCents": 0, "seats": 4})
+    hello = json.dumps({"type": "signal", "room": session["id"], "kind": "hello", "data": "x"})
+    frame = threading.Thread(target=live_endpoint.signal, args=(host_name, hello))
+    changed = live_hub.session_changed
+
+    def between_flush_and_commit(*args):
+        changed(*args)
+        frame.start()
+        # Long enough for it to finish, or to be waiting its turn.
+        frame.join(0.5)
+
+    monkeypatch.setattr(live_hub, "session_changed", between_flush_and_commit)
+    _in_session(studio.start, host_name, session["id"])
+    frame.join(10)
+    assert not frame.is_alive()
+    assert _in_session(lambda s: community.session(s, session["id"]).state) == "live"
