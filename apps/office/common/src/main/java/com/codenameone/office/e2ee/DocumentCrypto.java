@@ -847,11 +847,15 @@ public final class DocumentCrypto {
         return Cipher.aesEncrypt(Cipher.AES_GCM, new SecretKey("AES", key), iv, aad, plain);
     }
 
-    /// The plain text, or null when the tag does not verify.
+    /// The plain text, or null when the tag does not verify. A platform without AES-GCM throws
+    /// instead: that is no tampered update, and must not be dropped as one.
     private static byte[] gcmOpen(byte[] key, byte[] iv, byte[] aad, byte[] sealed) {
+        SecretKey k = new SecretKey("AES", key);
         try {
-            return Cipher.aesDecrypt(Cipher.AES_GCM, new SecretKey("AES", key), iv, aad, sealed);
+            return Cipher.aesDecrypt(Cipher.AES_GCM, k, iv, aad, sealed);
         } catch (CryptoException tampered) {
+            // one that cannot seal throws its own error from this; the output is discarded
+            Cipher.aesEncrypt(Cipher.AES_GCM, k, iv, aad, new byte[1]);
             return null;
         }
     }
