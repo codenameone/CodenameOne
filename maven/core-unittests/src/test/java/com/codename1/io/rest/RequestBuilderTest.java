@@ -1,14 +1,18 @@
 package com.codename1.io.rest;
 
 import com.codename1.io.ConnectionRequest;
+import com.codename1.io.NetworkEvent;
+import com.codename1.io.NetworkManager;
 import com.codename1.junit.EdtTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.testing.TestCodenameOneImplementation.TestConnection;
 import com.codename1.util.Base64;
 import com.codename1.io.rest.Response;
 import com.codename1.ui.CN;
+import com.codename1.ui.events.ActionListener;
 import org.junit.jupiter.api.BeforeEach;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -69,6 +73,67 @@ class RequestBuilderTest extends UITestBase {
 
         String body = new String(connection.getOutputData(), StandardCharsets.UTF_8);
         assertEquals("{\"name\":\"demo\"}", body);
+    }
+
+    /// A generated REST client sets both handlers. The one for error codes
+    /// makes the request silent, which is about dialogs: the other still has
+    /// to hear that there was no connection, or its caller waits for good.
+    @EdtTest
+    void aLostConnectionReachesOnErrorBesideAnErrorCodeHandler() {
+        refuseConnections();
+        final List<Throwable> heard = new ArrayList<Throwable>();
+        RequestBuilder builder = new RequestBuilder("GET", BASE_URL);
+        builder.onErrorCodeString(response -> fail("there was no response"));
+        builder.onError(evt -> {
+            evt.consume();
+            heard.add(evt.getError());
+        }, false);
+        builder.getAsString();
+        flushSerialCalls();
+        assertEquals(1, heard.size());
+        assertTrue(heard.get(0) instanceof IOException);
+    }
+
+    @EdtTest
+    void aSilentRequestTellsItsOwnHandlerAndNobodyElse() {
+        refuseConnections();
+        final List<Exception> own = new ArrayList<Exception>();
+        final List<NetworkEvent> everybody = new ArrayList<NetworkEvent>();
+        ActionListener<NetworkEvent> global = everybody::add;
+        NetworkManager.getInstance().addErrorListener(global);
+        try {
+            ConnectionRequest request = new ConnectionRequest(BASE_URL, false) {
+                @Override
+                protected void handleException(Exception err) {
+                    own.add(err);
+                }
+            };
+            request.setFailSilently(true);
+            NetworkManager.getInstance().addToQueueAndWait(request);
+        } finally {
+            NetworkManager.getInstance().removeErrorListener(global);
+        }
+        flushSerialCalls();
+        assertEquals(1, own.size());
+        assertTrue(everybody.isEmpty());
+    }
+
+    @EdtTest
+    void fetchJsonSaysWhatWentWrong() {
+        refuseConnections();
+        IOException thrown = assertThrows(IOException.class, () -> ConnectionRequest.fetchJSON(BASE_URL));
+        assertTrue(thrown.getMessage().contains("refused"), thrown.getMessage());
+    }
+
+    private void refuseConnections() {
+        implementation.setConnectionResponseProvider(url -> {
+            throw RequestBuilderTest.<RuntimeException>unchecked(new IOException("Connection refused"));
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> T unchecked(Throwable any) throws T {
+        throw (T) any;
     }
 
     @EdtTest
