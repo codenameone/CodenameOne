@@ -240,6 +240,30 @@ check("mode after both", raw.isolation_level is None, False)
 check("row factory after both", raw.row_factory, None)
 raw.close()
 
+# Two threads that share a StaticPool's, closed at the same moment.
+both = sa.create_engine("sqlite://", poolclass=StaticPool)
+raws = [both.raw_connection(), both.raw_connection()]
+raws[0].isolation_level = None
+meet = threading.Barrier(2)
+unhold = sa._Lent.unhold
+
+
+def together(self, turn):
+    attempt(lambda: meet.wait(5))
+    unhold(self, turn)
+
+
+sa._Lent.unhold = together
+closers = [threading.Thread(target=r.close) for r in raws]
+for t in closers:
+    t.start()
+for t in closers:
+    t.join(20)
+sa._Lent.unhold = unhold
+raw = both.raw_connection()
+check("mode after both at once", raw.isolation_level is None, False)
+raw.close()
+
 # One whose user closed the driver's connection is not handed out again.
 for made in (mine, pg(pool_size=2)):
     kept = made.connect()

@@ -2631,9 +2631,8 @@ class _RawConnection:
         if self.driver_connection is not None:
             self.driver_connection = None
             try:
-                self._slot.settle()
-            finally:
                 self._slot.unhold(self._turn)
+            finally:
                 self._engine._checkin(self._slot)
 
 
@@ -2700,13 +2699,13 @@ class _Lent:
             return True
         return getattr(self.dbapi, "_closed", False)
 
-    def settle(self):
+    def _settle(self, last):
         """Leaves nothing of a raw connection to the next user, who would lose a
         rollback without implicit transactions, or a turn's end with one always
         open. The modes go first: each has its own idea of rollback()."""
         if self.dead():
             return
-        if self.modes is not None and self.holds == 1:
+        if self.modes is not None and last:
             self.dbapi.isolation_level, self.dbapi.autocommit, self.dbapi.row_factory = self.modes
         if self.dbapi.in_transaction:
             self.dbapi.rollback()
@@ -2721,7 +2720,11 @@ class _Lent:
     def unhold(self, turn):
         with self.engine._free:
             self.holds -= 1
-        self.end(turn)
+            last = self.holds == 0
+        try:
+            self._settle(last)
+        finally:
+            self.end(turn)
 
 
 class Engine:

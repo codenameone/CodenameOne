@@ -1268,7 +1268,13 @@ class Connection:
         try:
             _cn1sql.rollback(self._handle)
         except OSError as e:
-            raise _engine_error(e) from None
+            failed = _engine_error(e)
+            # ON CONFLICT ROLLBACK, RAISE(ROLLBACK) or a full disk has ended it
+            # already, which the engine tells only now.
+            if not _cn1sql.in_transaction(self._handle):
+                self._in_transaction = False
+                self._savepoints = None
+            raise failed from None
         self._in_transaction = False
         self._savepoints = None
 
@@ -1388,7 +1394,13 @@ class Connection:
             self._rollback_raw()
             self._restart()
         elif self._in_transaction:
-            self._rollback_raw()
+            try:
+                self._rollback_raw()
+            except Error:
+                # With none open any more there is nothing to roll back, and
+                # CPython's says nothing either.
+                if self._in_transaction:
+                    raise
 
     def close(self):
         if self._closed:

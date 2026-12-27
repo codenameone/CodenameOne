@@ -1,0 +1,10 @@
+refused
+False [1]
+True
+[1]
+refused
+False [1]
+True
+[1]
+with IntegrityError [1]
+cannot rollback - no transaction is active
