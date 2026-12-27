@@ -199,21 +199,23 @@ public final class FileStore {
         for (Object[] row : sql.query("SELECT ref, sent FROM cn1_sync_file WHERE state = 0 ORDER BY created, rowid",
                 NONE, TEXT_NUMBER)) {
             String ref = (String) row[0];
-            if (skip.contains(ref) || isQueued(ref) || !isReferenced(ref)) {
-                continue;
+            if (!skip.contains(ref) && !isQueued(ref) && isReferenced(ref)) {
+                long sent = ((Number) row[1]).longValue();
+                return new Part(ref, sent, from(ref, sent));
             }
-            long sent = ((Number) row[1]).longValue();
-            byte[] content = new byte[0];
-            for (long start : starts(ref)) {
-                byte[] part = start <= sent ? content(ref, start) : null;
-                if (part != null && sent < start + part.length) {
-                    content = slice(part, (int) (sent - start), part.length);
-                    break;
-                }
-            }
-            return new Part(ref, sent, content);
         }
         return null;
+    }
+
+    /// The rest of the stored part that `position` falls in.
+    private byte[] from(String ref, long position) throws IOException {
+        for (long start : starts(ref)) {
+            byte[] part = start <= position ? content(ref, start) : null;
+            if (part != null && position < start + part.length) {
+                return slice(part, (int) (position - start), part.length);
+            }
+        }
+        return new byte[0];
     }
 
     private boolean isQueued(String ref) throws IOException {
@@ -334,8 +336,8 @@ public final class FileStore {
                 }
                 good = ref.startsWith(Hash.toHex(hash.digest()));
             }
-            sql.execute("UPDATE cn1_sync_file SET have = ?, state = ? WHERE ref = ?", new Object[] {
-                Long.valueOf(have), Long.valueOf(have == size ? SENT : COMING), ref});
+            sql.execute("UPDATE cn1_sync_file SET have = ?, state = ? WHERE ref = ?",
+                    new Object[] {Long.valueOf(have), Long.valueOf(have == size ? SENT : COMING), ref});
             if (!good) {
                 forget(ref);
             }

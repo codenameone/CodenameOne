@@ -82,7 +82,7 @@ public final class EntitySync {
     private final Database database;
     private final SyncStore store;
     private final String url;
-    private SyncFiles files;
+    private final SyncFiles files;
     private final List<EntitySyncListener> listeners = new ArrayList<EntitySyncListener>();
     private final Runnable edited = new Runnable() {
         @Override
@@ -112,10 +112,11 @@ public final class EntitySync {
     /// Only the newest timer acts; an older one finds another object here.
     private Object timer;
 
-    private EntitySync(Database database, SyncStore store, String url) {
+    private EntitySync(Database database, SyncStore store, FileStore fileStore, String url) {
         this.database = database;
         this.store = store;
         this.url = url;
+        this.files = new SyncFiles(this, database, fileStore, url);
     }
 
     /// Prepares sync for a database whose entity tables exist already.
@@ -129,10 +130,10 @@ public final class EntitySync {
         }
         SyncStore store = new SyncStore(new SessionSqlAccess(entities.database(), true), Models.snapshot());
         store.open(user);
-        EntitySync sync = new EntitySync(entities.database(), store, url);
-        sync.files = new SyncFiles(sync, entities.database(),
-                new FileStore(new SessionSqlAccess(entities.database(), true), Models.snapshot()), url);
-        return sync;
+        FileStore files = new FileStore(new SessionSqlAccess(entities.database(), true), Models.snapshot());
+        files.open();
+        files.collect(System.currentTimeMillis() - SyncFiles.UNUSED);
+        return new EntitySync(entities.database(), store, files, url);
     }
 
     /// The files that `@SyncedFile` fields refer to.

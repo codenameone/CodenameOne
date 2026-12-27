@@ -63,7 +63,8 @@ import java.util.Set;
 /// Use it on the EDT only.
 public final class SyncFiles {
     private static final int BUSY_DELAY = 30;
-    private static final long UNUSED = 24L * 60 * 60 * 1000;
+    /// How long a file no row refers to is kept, in milliseconds.
+    static final long UNUSED = 24L * 60 * 60 * 1000;
 
     private final EntitySync sync;
     private final Database database;
@@ -78,13 +79,11 @@ public final class SyncFiles {
     private boolean downloadAll;
     private boolean busy;
 
-    SyncFiles(EntitySync sync, Database database, FileStore store, String url) throws IOException {
+    SyncFiles(EntitySync sync, Database database, FileStore store, String url) {
         this.sync = sync;
         this.database = database;
         this.store = store;
         this.url = url;
-        store.open();
-        store.collect(System.currentTimeMillis() - UNUSED);
     }
 
     /// Stores a file on this device and answers its reference, for a
@@ -114,13 +113,7 @@ public final class SyncFiles {
             Log.e(error);
         }
         if (here != null || SyncCodec.fileSize(reference) < 1) {
-            final byte[] content = here;
-            CN.callSerially(new Runnable() {
-                @Override
-                public void run() {
-                    done.onSucess(content);
-                }
-            });
+            tell(done, here);
             return;
         }
         List<SuccessCallback<byte[]>> callbacks = asked.get(reference);
@@ -133,6 +126,15 @@ public final class SyncFiles {
             busy = true;
             step();
         }
+    }
+
+    private static void tell(final SuccessCallback<byte[]> done, final byte[] content) {
+        CN.callSerially(new Runnable() {
+            @Override
+            public void run() {
+                done.onSucess(content);
+            }
+        });
     }
 
     /// Whether to read every file the rows on this device refer to, so that all

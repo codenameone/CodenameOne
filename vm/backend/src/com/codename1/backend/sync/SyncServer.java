@@ -408,11 +408,13 @@ public final class SyncServer {
                 session.flush();
             } catch (Refusal refusal) {
                 throw refusal;
+            } catch (OptimisticLockException error) {
+                throw error;
             } catch (PersistenceException error) {
-                if (error.getCause() == null && !(error instanceof OptimisticLockException)) {
+                if (error.getCause() == null) {
                     // The mapping refused the value: a required field is empty.
                     LOG.warn("sync: refused {}", uid, error);
-                    throw new Refusal("Some required information is missing or not valid.");
+                    throw new Refusal("Some required information is missing or not valid."); //NOPMD PreserveStackTrace - logged; the device gets the words
                 }
                 throw error;
             }
