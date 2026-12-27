@@ -7,4 +7,16 @@ False [1]
 True
 [1]
 with IntegrityError [1]
+refused False [1]
+[1]
+refused False [1]
+[1, 7]
+refused False [1]
+[1]
+refused False [1]
+[1, 7]
+refused True [1, 9]
+[1]
+refused False
+Cannot operate on a closed database.
 cannot rollback - no transaction is active

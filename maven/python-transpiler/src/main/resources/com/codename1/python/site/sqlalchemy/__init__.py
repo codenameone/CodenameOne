@@ -2699,17 +2699,6 @@ class _Lent:
             return True
         return getattr(self.dbapi, "_closed", False)
 
-    def _settle(self, last):
-        """Leaves nothing of a raw connection to the next user, who would lose a
-        rollback without implicit transactions, or a turn's end with one always
-        open. The modes go first: each has its own idea of rollback()."""
-        if self.dead():
-            return
-        if self.modes is not None and last:
-            self.dbapi.isolation_level, self.dbapi.autocommit, self.dbapi.row_factory = self.modes
-        if self.dbapi.in_transaction:
-            self.dbapi.rollback()
-
     def hold(self):
         """A turn that lasts until ``unhold``, transaction or not."""
         turn = self.take(0)
@@ -2718,11 +2707,16 @@ class _Lent:
         return turn
 
     def unhold(self, turn):
-        with self.engine._free:
-            self.holds -= 1
-            last = self.holds == 0
+        """Leaves nothing of a raw connection to the next user, who would lose a
+        rollback without implicit transactions, or a turn's end with one always
+        open. The modes go first: each has its own idea of rollback()."""
         try:
-            self._settle(last)
+            with self.engine._free:
+                self.holds -= 1
+                if self.modes is not None and self.holds == 0 and not self.dead():
+                    self.dbapi.isolation_level, self.dbapi.autocommit, self.dbapi.row_factory = self.modes
+            if not self.dead() and self.dbapi.in_transaction:
+                self.dbapi.rollback()
         finally:
             self.end(turn)
 

@@ -693,6 +693,7 @@ class Cursor:
             return self
         if done is not None:
             self._clear()
+            self.connection._after_failure()
             raise _engine_error(done, sql) from None
         # CPython reads its arguments first, then refuses a closed cursor or
         # connection, which counts no rows.
@@ -948,6 +949,7 @@ class Cursor:
         try:
             cols, rows, changes, rowid = _cn1sql.run(conn._handle, stmt, bound, query)
         except OSError as e:
+            conn._after_failure()
             raise _engine_error(e, stmt) from None
         if ddl:
             conn._decltypes = {}
@@ -1269,14 +1271,27 @@ class Connection:
             _cn1sql.rollback(self._handle)
         except OSError as e:
             failed = _engine_error(e)
-            # ON CONFLICT ROLLBACK, RAISE(ROLLBACK) or a full disk has ended it
-            # already, which the engine tells only now.
-            if not _cn1sql.in_transaction(self._handle):
-                self._in_transaction = False
-                self._savepoints = None
+            self._after_failure()
             raise failed from None
         self._in_transaction = False
         self._savepoints = None
+
+    def _after_failure(self):
+        # ON CONFLICT ROLLBACK, RAISE(ROLLBACK) or a full disk ends the transaction
+        # as the statement fails. Taken for open, the next INSERT would get no
+        # BEGIN, commit at once and outlive the rollback. Android's engine tells
+        # only when asked to end it, so _rollback_raw asks here again.
+        if self._in_transaction and not _cn1sql.in_transaction(self._handle):
+            self._in_transaction = False
+            self._savepoints = None
+
+    def _rollback_open(self):
+        # Quiet where the transaction turns out to have ended, as CPython's is.
+        try:
+            self._rollback_raw()
+        except Error:
+            if self._in_transaction:
+                raise
 
     def _savepoint(self, control, stmt, bound):
         # SAVEPOINT, RELEASE and ROLLBACK TO run as written, and in_transaction
@@ -1394,19 +1409,13 @@ class Connection:
             self._rollback_raw()
             self._restart()
         elif self._in_transaction:
-            try:
-                self._rollback_raw()
-            except Error:
-                # With none open any more there is nothing to roll back, and
-                # CPython's says nothing either.
-                if self._in_transaction:
-                    raise
+            self._rollback_open()
 
     def close(self):
         if self._closed:
             return
         if self._autocommit is False and self._in_transaction:
-            self._rollback_raw()
+            self._rollback_open()
         self._closed = True
         _cn1sql.close(self._handle)
 

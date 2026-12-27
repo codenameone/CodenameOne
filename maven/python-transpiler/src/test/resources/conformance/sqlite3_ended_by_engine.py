@@ -39,6 +39,50 @@ try:
 except sqlite3.IntegrityError as e:
     print("with", type(e).__name__, rows())
 
+# Going on after the failure is a transaction of its own.
+for parameters in ((), (1,)):
+    db.execute("INSERT INTO u VALUES (6)")
+    try:
+        db.execute("INSERT OR ROLLBACK INTO u VALUES (%s)" % ("?" if parameters else "1"), parameters)
+    except sqlite3.IntegrityError:
+        print("refused", db.in_transaction, rows())
+    db.execute("INSERT INTO u VALUES (7)")
+    db.rollback()
+    print(rows())
+    db.execute("INSERT INTO u VALUES (6)")
+    try:
+        db.executemany("INSERT OR ROLLBACK INTO u VALUES (?)", [(8,), (1,)])
+    except sqlite3.IntegrityError:
+        print("refused", db.in_transaction, rows())
+    db.execute("INSERT INTO u VALUES (7)")
+    db.commit()
+    print(rows())
+    db.execute("DELETE FROM u WHERE v = 7")
+    db.commit()
+
+# One that only fails the statement leaves the transaction open.
+db.execute("INSERT INTO u VALUES (9)")
+try:
+    db.execute("INSERT INTO u VALUES (1)")
+except sqlite3.IntegrityError:
+    print("refused", db.in_transaction, rows())
+db.rollback()
+print(rows())
+
+always = sqlite3.connect(":memory:", autocommit=False)
+always.execute("CREATE TABLE u (v INTEGER UNIQUE)")
+always.execute("INSERT INTO u VALUES (1)")
+always.commit()
+try:
+    always.execute("INSERT OR ROLLBACK INTO u VALUES (1)")
+except sqlite3.IntegrityError:
+    print("refused", always.in_transaction)
+always.close()
+try:
+    always.execute("SELECT 1")
+except sqlite3.ProgrammingError as e:
+    print(e)
+
 try:
     db.execute("ROLLBACK")
 except sqlite3.OperationalError as e:
