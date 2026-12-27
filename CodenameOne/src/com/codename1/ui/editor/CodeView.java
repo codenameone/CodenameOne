@@ -1080,6 +1080,10 @@ public class CodeView extends EditorView {
 
     @Override
     public void longPointerPress(int x, int y) {
+        // a long press that began on the completion list belongs to the list
+        if (pressOnCompletion) {
+            return;
+        }
         super.longPointerPress(x, y);
         if (hoverEnabled) {
             requestHover(offsetAtPoint(x, y), x - getAbsoluteX(), y - getAbsoluteY());
@@ -1368,13 +1372,6 @@ public class CodeView extends EditorView {
     public void pointerDragged(int x, int y) {
         if (!pressOnCompletion) {
             super.pointerDragged(x, y);
-        }
-    }
-
-    @Override
-    public void longPointerPress(int x, int y) {
-        if (!pressOnCompletion) {
-            super.longPointerPress(x, y);
         }
     }
 

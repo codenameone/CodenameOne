@@ -1544,6 +1544,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
     /// answers when it copies the event for the worker (browser_bridge.js): the target the worker
     /// is handed is a reference, compared against the session's input it did not always match,
     /// and every key was then typed twice.
+    // worker-safe: evt is the plain copy browser_bridge.js serializeEventForWorker posts, which sets cn1TakesText
     @JSBody(params={"evt"}, script="return evt.cn1TakesText === true;")
     private static native boolean aimsAtTextEntry(KeyEvent evt);
 
@@ -5264,6 +5265,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
     }
 
     // JavaScriptKeyboardInteractionAdapter.KEY_POINT_SCRIPT, which a test holds this to
+    // worker-safe: evt is the plain copy browser_bridge.js serializeEventForWorker posts, which copies key
     @JSBody(params={"evt"}, script="var k = evt.key; if (typeof k !== 'string' || k.length === 0) return -2;"
             + " if (k === 'F2') return -3; if (k.length === 1) return k.charCodeAt(0);"
             + " var c = k.codePointAt(0); return k.length === 2 && c > 0xFFFF ? c : -1;")
