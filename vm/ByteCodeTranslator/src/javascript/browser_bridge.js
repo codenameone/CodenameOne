@@ -4403,6 +4403,47 @@
     return out;
   });
 
+  // Fill the bound texture from a loaded image or a surface without its pixels
+  // leaving the page. Through a canvas, like __cn1_image_read__, so a texture is
+  // the same whichever way it came: a transparent pixel is black in both.
+  hostBridge.register('__cn1_tex_image__', function(request) {
+    var r = request || {};
+    var gl = resolveHostRef(r.gl);
+    var w = r.w | 0, h = r.h | 0;
+    if (!gl || typeof gl.texImage2D !== 'function' || w <= 0 || h <= 0) {
+      return 0;
+    }
+    var source = null;
+    if ((r.id | 0) >= 0) {
+      var s = surfaceTable[r.id | 0];
+      source = s && s.canvas;
+      if (!source || source.width !== w || source.height !== h) {
+        return 0;
+      }
+    } else {
+      var image = resolveHostRef(r.image);
+      var doc = global.document || (global.window && global.window.document);
+      if (!image || !image.complete || !image.naturalWidth || !doc || !doc.createElement) {
+        return 0;
+      }
+      source = doc.createElement('canvas');
+      source.width = w;
+      source.height = h;
+      try {
+        source.getContext('2d').drawImage(image, 0, 0, w, h, 0, 0, w, h);
+      } catch (_eti) {
+        return 0;
+      }
+    }
+    try {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    } catch (_etu) {
+      // A picture of another site: the caller gets the same refusal reading it.
+      return 0;
+    }
+    return 1;
+  });
+
   // Gaussian blur from a loaded image (srcSurfaceId < 0) or another surface,
   // onto a destination surface, in one canvas2d filter:blur op.
   hostBridge.register('__cn1_surface_blur__', function(request) {

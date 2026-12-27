@@ -4582,6 +4582,46 @@ public class SelfTest {
     }
 
     /**
+     * Two servers of one process, both on virtual threads, each answering its own
+     * connections; the second used to run on a pool. Stopping one leaves the other
+     * serving, and the hosts it had go to the next that starts.
+     */
+    private static void everyServerOfAProcessRunsOnVirtualThreads() throws Exception {
+        String expected = String.valueOf(VirtualThread.supported());
+        HttpServer first = namedServer("first");
+        try {
+            for(int round = 0 ; round < 3 ; round++) {
+                HttpServer second = namedServer("second" + round);
+                try {
+                    for(int i = 0 ; i < 20 ; i++) {
+                        String one = httpGetBody("127.0.0.1", first.getPort(), "/");
+                        String two = httpGetBody("127.0.0.1", second.getPort(), "/");
+                        if(!("first " + expected).equals(one) || !("second" + round + " " + expected).equals(two)) {
+                            check("each server answers its own connections on a virtual thread",
+                                    "first " + expected + ", second" + round + " " + expected, one + ", " + two);
+                            return;
+                        }
+                    }
+                } finally {
+                    second.stop(2000);
+                }
+                check("a server goes on after another one stopped, round " + round, "first " + expected,
+                        httpGetBody("127.0.0.1", first.getPort(), "/"));
+            }
+        } finally {
+            first.stop(2000);
+        }
+    }
+
+    private static HttpServer namedServer(final String name) throws IOException {
+        return HttpServer.start("127.0.0.1", 0, 16, 2, new HttpServer.Handler() {
+            public HttpServer.Response handle(HttpServer.Request request) {
+                return HttpServer.Response.text(200, name + " " + VirtualThread.isVirtual());
+            }
+        });
+    }
+
+    /**
      * An OUTBOUND wait on a virtual thread parks the virtual thread, not its host.
      *
      * <p>One host serves everything here (workerCount 1 is one host under virtual
@@ -4610,12 +4650,7 @@ public class SelfTest {
         final String[] onVirtual = new String[1];
         final int slowPort = slow.getPort();
         final int silentPort = silent.getPort();
-        // A slow TLS peer, when the harness made a certificate for 127.0.0.1. It
-        // starts AFTER the server under test: only one server per process runs on
-        // virtual threads (HttpServer.VT_SLOT_TAKEN), and a TLS server no longer
-        // forces the pool, so a peer started first would take that slot and leave
-        // the server under test on its single pool worker, where every outbound
-        // wait blocks the next request.
+        // A slow TLS peer, when the harness made a certificate for 127.0.0.1.
         final String certPath = System.getenv("CN1_SELFTEST_TLS_CERT");
         String keyPath = System.getenv("CN1_SELFTEST_TLS_KEY");
         final int[] tlsPortBox = new int[1];
@@ -6383,6 +6418,7 @@ public class SelfTest {
         caseVariantHeadersSignAsOneField();
         aLateBodyIsNotServedAnotherConnectionsBytes();
         anOutboundWaitLeavesTheHostFree();
+        everyServerOfAProcessRunsOnVirtualThreads();
         aVirtualThreadHoldingAMonitorIsPinned();
         aFileBackedResponseClosesItsDescriptorWhenTheHeadFails();
         anEncodedMountPrefixIsTheSameMount();

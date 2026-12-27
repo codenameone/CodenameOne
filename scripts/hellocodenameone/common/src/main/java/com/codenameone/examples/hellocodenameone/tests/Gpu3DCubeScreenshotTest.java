@@ -31,7 +31,9 @@ import com.codename1.gpu.Mesh;
 import com.codename1.gpu.Primitives;
 import com.codename1.gpu.RenderView;
 import com.codename1.gpu.Renderer;
+import com.codename1.ui.CN;
 import com.codename1.ui.Form;
+import com.codename1.ui.Image;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.util.UITimer;
 
@@ -91,7 +93,7 @@ public class Gpu3DCubeScreenshotTest extends BaseTest {
 
     @Override
     public boolean shouldTakeScreenshot() {
-        return com.codename1.ui.CN.isGpuSupported();
+        return CN.isGpuSupported();
     }
 
     /// Force a fresh GPU frame to be rendered (and read back for capture) before
@@ -104,8 +106,38 @@ public class Gpu3DCubeScreenshotTest extends BaseTest {
                 if (view != null) {
                     view.requestRender();
                 }
-                UITimer.timer(500, false, parent, run);
+                UITimer.timer(500, false, parent, new Runnable() {
+                    public void run() {
+                        if (checkToImage()) {
+                            run.run();
+                        }
+                    }
+                });
             }
         });
+    }
+
+    /// The web port paints a 3D view itself, so toImage() has to hold the scene: it once
+    /// went to the display instead and left the picture empty. Elsewhere the view is a
+    /// native peer, which toImage() does not promise to capture.
+    private boolean checkToImage() {
+        if (view == null || !"HTML5".equals(CN.getPlatformName())) {
+            return true;
+        }
+        Image image = view.toImage();
+        int w = image.getWidth();
+        int[] rgb = image.getRGB();
+        int middle = rgb[image.getHeight() / 2 * w + w / 2];
+        int corner = rgb[4 * w + 4];
+        int blue = middle & 0xff;
+        if (blue < 60 || blue <= (middle >> 16 & 0xff)) {
+            fail("toImage() of a 3D view has no cube in the middle: 0x" + Integer.toHexString(middle));
+            return false;
+        }
+        if (Math.abs((corner & 0xff) - 0x18) > 8 || Math.abs((corner >> 16 & 0xff) - 0x10) > 8) {
+            fail("toImage() of a 3D view has no backdrop in the corner: 0x" + Integer.toHexString(corner));
+            return false;
+        }
+        return true;
     }
 }

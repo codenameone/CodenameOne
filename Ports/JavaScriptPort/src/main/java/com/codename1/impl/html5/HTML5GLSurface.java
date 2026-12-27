@@ -275,9 +275,14 @@ class HTML5GLSurface extends HTML5Peer {
             // frame callback. Detached surfaces never schedule from here.
             scheduleFrame();
         }
-        BufferedGraphics bg = HTML5Implementation.getInstance().displayGraphics();
-        if (bg != null) {
-            bg.drawCanvas(canvas,
+        // The target is whatever is painted into: Component.toImage() has a picture
+        // of its own, and a blit to the display from there would leave that picture
+        // empty and put the scene over whatever is at its corner of the screen.
+        Object to = com.codename1.ui.Accessor.nativeGraphics(g);
+        HTML5Graphics target = to instanceof HTML5Graphics ? (HTML5Graphics) to
+                : HTML5Implementation.getInstance().displayGraphics();
+        if (target != null) {
+            target.drawCanvas(canvas,
                     g.getTranslateX() + getX(),
                     g.getTranslateY() + getY(), w, h);
         }

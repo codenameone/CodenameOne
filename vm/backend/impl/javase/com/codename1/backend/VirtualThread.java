@@ -96,7 +96,7 @@ public final class VirtualThread {
     }
 
     /// No virtual threads here, so no host has turns to time, or to end.
-    public static void enterHost(int index) {
+    public static void enterHost(int first, int index) {
     }
 
     public static void sliced(boolean value) {
@@ -106,7 +106,7 @@ public final class VirtualThread {
         return false;
     }
 
-    public static void supervise(int hosts) {
+    public static void supervise(int first, int hosts) {
     }
 
     public static boolean overdue(int index) {

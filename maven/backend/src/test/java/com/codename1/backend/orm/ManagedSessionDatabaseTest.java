@@ -85,6 +85,7 @@ class ManagedSessionDatabaseTest {
             try { ManagedSessionTest.assertIntegerRanges(integerSession); } finally { integerSession.close(); }
 
             ManagedSessionTest.assertDecimalIdentifiers(db);
+            ManagedSessionTest.assertOuterJoinedText(db);
             ManagedSessionTest.assertBulkTextKeyBounds(db);
             ManagedSessionTest.assertMinimumLongLiteral(session);
             ManagedSessionTest.emptyTextIsNull="oracle".equals(db.dialect().getName());
