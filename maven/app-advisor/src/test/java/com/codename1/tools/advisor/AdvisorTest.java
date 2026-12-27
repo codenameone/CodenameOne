@@ -108,6 +108,13 @@ class AdvisorTest {
     }
 
     @Test
+    void aPaywallIsTheOneThatRestores() throws IOException {
+        Report r = new Fixture(dir).implementing("com/codename1/payment/PurchaseCallback")
+                .implementing("com/codename1/payment/paywall/PaywallListener").review();
+        assertEquals(Outcome.PASS, first(r, "IAP-NO-RESTORE").outcome());
+    }
+
+    @Test
     void theSameProjectGivesTheSameReportWithoutNamingTheMachine() throws IOException {
         Fixture f = new Fixture(dir).hint(R8, "true").call("com/codename1/capture/Capture#capturePhoto");
         String once = f.review().toJson();

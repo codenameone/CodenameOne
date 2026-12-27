@@ -72,7 +72,8 @@ final class StoreRules {
     private boolean restores() {
         for (ClassIndex.Use u : index.find("com/codename1/payment/(.*#(restore|showRestore).*|(center|paywall)/.*)"
                 + "|(?!com/codename1/).*#restore(Purchases|Transactions)?")) {
-            if (!index.isApplication(u.api.substring(0, u.api.indexOf('#')))) {
+            int member = u.api.indexOf('#');
+            if (member < 0 || !index.isApplication(u.api.substring(0, member))) {
                 return true;
             }
         }
