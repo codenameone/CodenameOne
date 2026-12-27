@@ -1023,7 +1023,11 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
       "$REPO_ROOT/scripts/ci/quiet-ios-simulator.sh" "$SIM_DEVICE_ID"
     fi
     xcrun simctl boot "$SIM_DEVICE_ID" >/dev/null 2>&1 || true
-    xcrun simctl bootstatus "$SIM_DEVICE_ID" -b
+    # On a deadline: a boot that never finishes has no output of its own.
+    if ! perl -e 'alarm shift; exec @ARGV' 600 "$SIMCTL" bootstatus "$SIM_DEVICE_ID" -b; then
+      ri_log "FATAL: simulator $SIM_DEVICE_ID did not finish booting in 600s"
+      exit 10
+    fi
     # Looked up now: on a starved host pgrep can take minutes (ri_end_simulator).
     SIM_ROOT_PID="$(pgrep -f "^launchd_sim .*/Devices/${SIM_DEVICE_ID}/" | head -n 1)" || true
     BOOT_END=$(date +%s)
@@ -1261,7 +1265,7 @@ ri_end_simulator() {
   done
   if [ "$status" -eq 124 ]; then
     # Some of its processes may not have been signalled, and without their parent
-    # nothing would find them again: it goes on, for the shutdown in cleanup().
+    # nothing would find them again: it goes on, for the simctl shutdown at the end.
     ri_log "The simulator's processes could not all be ended; leaving launchd_sim $root"
     kill -CONT "$root" 2>/dev/null || true
     SIM_ROOT_PID="$root"
