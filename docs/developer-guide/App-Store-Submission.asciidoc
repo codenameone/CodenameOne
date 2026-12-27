@@ -723,6 +723,62 @@ Android markets out of the box, and you can narrow or extend the channel list to
 match the stores you actually publish to. Each package is signed with your app's
 release key, so every store receives a signed, installable APK.
 
+[[install-link]]
+=== One install link for every platform
+
+Every app can have one short address, `https://cn1.co/<slug>`, for its website,
+posters and messages. The page behind it detects the visitor's device and puts
+that platform first: Google Play and the other Android stores on Android, the App
+Store and the beta on iOS, and the system's own stores and downloads on Windows,
+Mac and Linux. The other platforms are listed below. A phone whose platform has a
+single store configured goes straight to that store. The link, the page and the
+QR code are free on every plan.
+
+Codename One hosts none of the binaries. Each destination is a store page or a
+download on your own server, named by a build hint:
+
+[source,properties]
+----
+include::../demos/common/src/main/snippets/developer-guide/app-store-submission.properties[tag=app-store-submission-properties-001,indent=0]
+----
+
+Set the hints of the platforms you publish to and leave out the rest; a platform
+with no address isn't offered. The <<_build_hints_reference,build hint reference>> lists
+all the `install.` hints. Addresses must use `https`, and a store's address must
+be on that store's own site.
+
+The hints reach the page in three ways:
+
+* A release build on the build cloud sends them, together with the app's version.
+  Debug builds don't.
+* `mvn cn1:install-link` (`gradle cn1InstallLink`) sends them without a build. It
+  prints the link and saves its QR code as `install-link.svg` in the build
+  directory.
+* The *Install links* page of the build console edits the same settings. The next
+  release build replaces them with the project's hints.
+
+A store submission that goes live fills in its store by itself when no hint names
+that store.
+
+The QR code is also at `https://cn1.co/<slug>/qr.svg`. A desktop visitor sees it
+on the page, to continue on a phone.
+
+==== Invites through the install link
+
+`https://cn1.co/<slug>/<code>` is an <<analytics-invites,invite>>, shown on the
+same page. To make the app share this form, set `invite.domain` to `cn1.co` and
+`invite.slug` to the app's slug. The app's older links keep working.
+
+IMPORTANT: Before you ship an iOS version that shares short invites, register
+`https://cn1.co/<slug>/` as an Advanced App Clip Experience in App Store Connect.
+Without it the link opens the page but no App Clip, and the install isn't
+attributed.
+
+Google Play and the App Clip carry the invite code through the installation. The
+other stores and direct downloads don't. There the page ends with an *Open the
+app* button that hands over the code on a phone after the app is installed.
+Desktop installs aren't attributed.
+
 === Benefits over editing the stores by hand
 
 Managing submission and metadata through Codename One pays off most for teams,

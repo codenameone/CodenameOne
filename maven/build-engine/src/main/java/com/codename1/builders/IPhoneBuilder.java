@@ -1618,6 +1618,20 @@ public class IPhoneBuilder extends Executor {
         super.cleanup();
     }
 
+    /// The associated domains an app with invites declares: `applinks:` opens
+    /// the installed app, `appclips:` offers the App Clip to everybody else.
+    ///
+    /// @param inviteHost the invite links' host
+    /// @param shortHost  the short links' host, or empty for none
+    /// @return the entitlement values
+    static String[] inviteAssociatedDomains(String inviteHost, String shortHost) {
+        if (shortHost.length() == 0) {
+            return new String[] {"applinks:" + inviteHost, "appclips:" + inviteHost};
+        }
+        return new String[] {"applinks:" + inviteHost, "appclips:" + inviteHost,
+            "applinks:" + shortHost, "appclips:" + shortHost};
+    }
+
     /// Records a boolean CarPlay entitlement (e.g. com.apple.developer.carplay-audio) unless the
     /// project already set it explicitly, mirroring how the App Attest / Apple Sign-In entitlements
     /// are injected. The downstream entitlements generator emits these as &lt;true/&gt;.
@@ -4135,6 +4149,10 @@ public class IPhoneBuilder extends Executor {
                 inviteDomainProperty += "        Display.getInstance().setProperty(\"invite.slug\", \""
                         + inviteSlug.trim() + "\");\n";
             }
+            if (InviteBuildHints.sharesShortLinks(request)) {
+                inviteDomainProperty += "        Display.getInstance().setProperty(\"invite.shortDomain\", \""
+                        + InviteBuildHints.shortDomain(request) + "\");\n";
+            }
         }
         resolveInviteAppClipGroup(request);
         // The reader for what the App Clip left behind. A direct symbol
@@ -4912,7 +4930,8 @@ public class IPhoneBuilder extends Executor {
                 // hands the code to the app the person then installs. Declaring
                 // only applinks: leaves that person with a Safari page and no
                 // way to attribute the install that follows.
-                String[] wanted = {"applinks:" + inviteHost, "appclips:" + inviteHost};
+                String[] wanted = inviteAssociatedDomains(inviteHost,
+                        InviteBuildHints.shortDomain(request));
                 for (String want : wanted) {
                     if (declaresAssociatedDomain(existingDomains, want)) {
                         continue;
@@ -14021,7 +14040,8 @@ public class IPhoneBuilder extends Executor {
                         inviteAppClipGroup, inviteHost, displayName,
                         embeddedExtensionShortVersion(request),
                         embeddedExtensionBundleVersion(request),
-                        request.getArg("ios.invite.appStoreId", "").trim()),
+                        request.getArg("ios.invite.appStoreId", "").trim(),
+                        InviteBuildHints.shortDomain(request)),
                 new File(distDir, name));
         log("Adding invite App Clip target " + name + " (app group "
                 + inviteAppClipGroup + ")");

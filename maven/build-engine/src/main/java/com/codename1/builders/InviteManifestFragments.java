@@ -90,6 +90,29 @@ final class InviteManifestFragments {
     }
 
     /**
+     * Returns {@code existing} with the filter of the short invite links
+     * appended, unless it already names their host.
+     *
+     * <p>The pattern spells out the code's 22 characters, so the installed app
+     * does not take over the install page at {@code /<slug>}, its QR code or its
+     * report form.</p>
+     *
+     * @param existing the current {@code android.xintent_filter} value
+     * @param host     the short domain, or the empty string to change nothing
+     * @param slug     this application's path segment
+     * @return the value to put back on the hint
+     */
+    static String injectShortLinks(String existing, String host, String slug) {
+        String current = existing == null ? "" : existing;
+        if (host.length() == 0 || declaresHost(current, host)) {
+            return current;
+        }
+        return current + filter(host, slug).replace(
+                "android:pathPrefix=\"" + pathPrefix(slug) + "\"",
+                "android:pathPattern=\"/" + slug + "/......................\"");
+    }
+
+    /**
      * Whether {@code existing} already declares an intent filter that covers
      * the invite links on {@code host}.
      *

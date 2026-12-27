@@ -70,6 +70,42 @@ class InviteUrlParsingTest extends UITestBase {
     }
 
     @FormTest
+    void readsAndSharesShortLinksOfThisAppOnly() {
+        InviteTestSupport.freshInstall();
+        String code = "ABC123xxxxxxxxxxxxxxxx";
+        com.codename1.ui.Display d = com.codename1.ui.Display.getInstance();
+        assertNull(Invites.extractCode("https://cn1.co/acme/" + code),
+                "a build with no slug cannot tell whose short link this is");
+        d.setProperty(Invites.PROPERTY_SLUG, "acme");
+        try {
+            assertEquals(code, Invites.extractCode("https://cn1.co/acme/" + code));
+            assertEquals(code, Invites.extractCode("https://CN1.co/acme/" + code + "/?utm=x#y"));
+            assertNull(Invites.extractCode("https://cn1.co/other/" + code));
+            assertNull(Invites.extractCode("https://cn1.co/acme"));
+            assertNull(Invites.extractCode("https://cn1.co/acme/report"));
+            assertNull(Invites.extractCode("https://cn1.co/i/acme/" + code));
+            assertNull(Invites.extractCode("https://cn1.co"));
+            assertNull(Invites.extractCode("http://cn1.co/acme/" + code));
+
+            assertTrue(Invites.create(InviteRequest.create().build()).getUrl().startsWith("https://cloud.codenameone.com/i/acme/"),
+                    "a build that did not ask for short links keeps the links it has");
+            d.setProperty(Invites.PROPERTY_SHORT_DOMAIN, "cn1.co");
+            String url = Invites.create(InviteRequest.create().build()).getUrl();
+            assertTrue(url.startsWith("https://cn1.co/acme/"), url);
+            assertNotNull(Invites.extractCode(url));
+            assertEquals("https://cloud.codenameone.com", Invites.getLinkBase(),
+                    "the short domain serves no API");
+            Invites.setLinkBase("https://links.example.com");
+            assertTrue(Invites.create(InviteRequest.create().build()).getUrl().startsWith("https://links.example.com/i/acme/"),
+                    "a base the application set wins");
+        } finally {
+            d.setProperty(Invites.PROPERTY_SLUG, null);
+            d.setProperty(Invites.PROPERTY_SHORT_DOMAIN, null);
+            Invites.setLinkBase(null);
+        }
+    }
+
+    @FormTest
     void ignoresAForeignHostEvenWhenThePathMatches() {
         InviteTestSupport.freshInstall();
         assertNull(Invites.extractCode("https://evil.example.com/i/acme/ABC123xxxxxxxxxxxxxxxx"));

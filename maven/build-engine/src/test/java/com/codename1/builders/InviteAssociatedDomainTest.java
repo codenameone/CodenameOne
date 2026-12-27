@@ -24,6 +24,7 @@ package com.codename1.builders;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -91,23 +92,10 @@ class InviteAssociatedDomainTest {
         // to the app the person then installs, that IS the iOS attribution
         // path. Declaring only applinks: leaves that person on a Safari page
         // with nothing to attribute the install that follows.
-        String source = builderSource();
-        int at = source.indexOf("String[] wanted = {\"applinks:\" + inviteHost");
-        assertTrue(at > 0, "the invite host no longer declares both prefixes");
-        assertTrue(source.indexOf("\"appclips:\" + inviteHost", at) > at,
-                "appclips: is not declared, so iOS cannot offer the App Clip");
-    }
-
-    /** The builder source, read the way the other codegen tests read it. */
-    private static String builderSource() {
-        try {
-            java.io.File f = new java.io.File(
-                    "src/main/java/com/codename1/builders/IPhoneBuilder.java");
-            assertTrue(f.isFile(), "the builder must be readable: " + f.getAbsolutePath());
-            return new String(java.nio.file.Files.readAllBytes(f.toPath()),
-                    java.nio.charset.StandardCharsets.UTF_8);
-        } catch (java.io.IOException e) {
-            throw new IllegalStateException(e);
-        }
+        assertArrayEquals(new String[] {"applinks:h.example", "appclips:h.example"},
+                IPhoneBuilder.inviteAssociatedDomains("h.example", ""));
+        assertArrayEquals(new String[] {"applinks:h.example", "appclips:h.example",
+            "applinks:cn1.co", "appclips:cn1.co"},
+                IPhoneBuilder.inviteAssociatedDomains("h.example", "cn1.co"));
     }
 }

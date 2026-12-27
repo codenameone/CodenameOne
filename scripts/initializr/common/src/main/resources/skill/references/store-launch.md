@@ -325,6 +325,15 @@ both without a Mac or store API keys on this machine (details in
    approved, rejected); after a rejection go to `store-review.md` before
    changing anything.
 
+6. **One link for all of it.** Put each store page and download the app has in
+   `codenameone_settings.properties` as `codename1.arg.install.<store>=https://...`
+   (`appstore`, `testflight`, `play`, `huawei`, `samsung`, `amazon`, `apk`,
+   `msstore`, `windows`, `macappstore`, `mac`, `flathub`, `snap`, `linux`, `web`).
+   Every release build sends them; `mvn cn1:install-link` (Gradle:
+   `cn1InstallLink`) sends them now, prints `https://cn1.co/<slug>` and saves the
+   QR code. The page offers the visitor's own platform first. It is public, so get
+   an explicit yes before the first push.
+
 Every later release is the same loop: re-capture what changed, render,
 `ListingCopy`, `metadata-push`, build, submit. The storyboard and the listing
 text are files in the project, so the next set is a diff, not a redo.

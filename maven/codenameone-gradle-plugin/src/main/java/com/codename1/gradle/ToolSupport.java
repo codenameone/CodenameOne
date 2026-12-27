@@ -176,6 +176,19 @@ final class ToolSupport {
             t.getBaseUrl().set(project.getProviders().gradleProperty("baseUrl"));
             t.getOutputs().upToDateWhen(x -> false);
         });
+        project.getTasks().register("cn1InstallLink", com.codename1.gradle.tasks.InstallLinkTask.class, t -> {
+            t.setGroup(AppSupport.GROUP);
+            t.setDescription("Updates the app's cn1.co install link from its install.* build hints and saves the QR"
+                    + " code.");
+            t.getSettingsFile().set(layout.settingsFile());
+            t.getQrFile().set(project.getProviders().gradleProperty("qrFile").map(project::file)
+                    .orElse(project.getLayout().getBuildDirectory()
+                            .file(com.codename1.maven.InstallLinkPublisher.QR_FILE)
+                            .map(f -> f.getAsFile())));
+            t.getToken().set(project.getProviders().gradleProperty("token"));
+            t.getBaseUrl().set(project.getProviders().gradleProperty("baseUrl"));
+            t.getOutputs().upToDateWhen(x -> false);
+        });
         registerAso(project, layout, "cn1AsoTrack", true,
                 "Tracks store search keywords and competitors in the build cloud (-Pterms, -Pcompetitors).");
         registerAso(project, layout, "cn1AsoReport", false,

@@ -236,4 +236,19 @@ class InviteManifestFragmentsTest {
                 "the untrimmed slug reached the manifest: " + out);
     }
 
+    @Test
+    void theShortFilterTakesInvitesAndLeavesTheInstallPageToTheBrowser() {
+        String xml = InviteManifestFragments.injectShortLinks("", "cn1.co", "acme");
+        assertTrue(xml.contains("android:host=\"cn1.co\""));
+        String attr = "android:pathPattern=\"";
+        int at = xml.indexOf(attr) + attr.length();
+        String pattern = xml.substring(at, xml.indexOf('"', at));
+        assertTrue("/acme/ABC123xxxxxxxxxxxxxxxx".matches(pattern));
+        assertFalse("/acme".matches(pattern));
+        assertFalse("/acme/qr.svg".matches(pattern));
+        assertFalse("/other/ABC123xxxxxxxxxxxxxxxx".matches(pattern));
+        assertFalse(xml.contains("pathPrefix"));
+        assertEquals(xml, InviteManifestFragments.injectShortLinks(xml, "cn1.co", "acme"));
+        assertEquals("", InviteManifestFragments.injectShortLinks("", "", "acme"));
+    }
 }

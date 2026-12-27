@@ -82,6 +82,7 @@ cn1:import-python-project | pip install codenameone, cn1 new, cn1 command, pypro
 cn1:import-unity-project |  | cn1:import-unity-project | Imports a Unity project into this Codename One application. | 
 cn1:install-cn1lib |  | cn1:install-cn1lib | A goal that installs a legacy cn1lib as a dependency. | 
 cn1:install-codenameone |  | cn1:install-codenameone | Installs the Codename One jars into the project. | 
+cn1:install-link | short link, short url, smart link, app link page, download page, download button, QR code, qr code for my app, install page, one link for all stores, OneLink, Branch, Firebase Dynamic Links, app.link, store badges, link in bio | cn1:install-link | Updates the app's install link, https://cn1.co/<slug>, from the project's install.* build hints, prints it and saves its QR code. | references/store-launch.md
 cn1:installcn1libs | install cn1lib, add library, add plugin, dependency | cn1:installcn1libs | Installs the cn1lib dependencies of the project. | references/cn1libs.md
 cn1:ios-on-device-debugging |  | cn1:ios-on-device-debugging | Launches the desktop on-device-debug proxy and prints instructions for attaching jdb. | 
 cn1:javase-executable-jar |  | cn1:javase-executable-jar | Packages the application as a runnable desktop jar when it has no javase module, the work that module's executable-jar profile does with the dependency, jar and antrun plugins. | 

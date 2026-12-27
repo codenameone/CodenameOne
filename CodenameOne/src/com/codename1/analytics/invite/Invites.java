@@ -201,6 +201,12 @@ public final class Invites {
     // own filter and opens the browser instead.
     static final String PROPERTY_SLUG = "invite.slug";
 
+    /// Display property naming the short domain, stamped by a build that shares
+    /// `https://cn1.co/<slug>/<code>` links.
+    static final String PROPERTY_SHORT_DOMAIN = "invite.shortDomain";
+
+    private static final String SHORT_DOMAIN = "cn1.co";
+
     static final String PREF_SLUG = "cn1$inviteSlug";
     // Kept only so reset() can clear what earlier versions of this class
     // persisted. Nothing writes it any more -- see checkForInvite.
@@ -1838,6 +1844,13 @@ public final class Invites {
     private static String buildUrl(String code) {
         String slug = configuredSlug();
         if (slug != null && slug.length() > 0) {
+            Display d = Display.getInstance();
+            String shortDomain = d == null ? null : d.getProperty(PROPERTY_SHORT_DOMAIN, null);
+            // A base the application set itself still wins.
+            if (shortDomain != null && shortDomain.length() > 0
+                    && (linkBase == null || linkBase.length() == 0)) {
+                return "https://" + shortDomain + "/" + slug + "/" + code;
+            }
             return getLinkBase() + "/i/" + slug + "/" + code;
         }
         // No slug known yet -- the very first invite on a fresh install with
@@ -1888,6 +1901,9 @@ public final class Invites {
         String host = hostOf(url);
         if (host == null) {
             return null;
+        }
+        if (SHORT_DOMAIN.equalsIgnoreCase(host)) {
+            return codeFromShortUrl(q < 0 ? url : url.substring(0, q));
         }
         String base = getLinkBase();
         String expected = hostOf(base);
@@ -1973,6 +1989,20 @@ public final class Invites {
         // registration create a row. A manual short code is entered by the
         // invitee and reaches the claim path directly, so it never comes
         // through here and this does not narrow it.
+        return isWellFormedCode(code) ? code : null;
+    }
+
+    /// The code of `https://cn1.co/<slug>/<code>`, for this app's own slug only:
+    /// every app shares the domain, and an app that does not know its slug
+    /// cannot tell a stranger's link from its own.
+    private static String codeFromShortUrl(String url) {
+        String slug = configuredSlug();
+        String prefix = "/" + slug + "/";
+        int path = url.indexOf('/', "https://".length());
+        if (slug.length() == 0 || path < 0 || !url.startsWith(prefix, path)) {
+            return null;
+        }
+        String code = trimSlash(url.substring(path + prefix.length()));
         return isWellFormedCode(code) ? code : null;
     }
 
