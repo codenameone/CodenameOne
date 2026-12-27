@@ -41,7 +41,7 @@ class TypeEngine:
 
     def compile(self, dialect=None):
         """The type as ``dialect`` spells it in a CREATE TABLE."""
-        return (dialect if dialect is not None else _active[-1]).type_ddl(self)
+        return (dialect if dialect is not None else _current()).type_ddl(self)
 
     def bind(self, value):
         return value
@@ -263,8 +263,33 @@ def _is_type(a):
 
 # ----------------------------------------------------------------------------- compiler
 
-# The dialect statements compile for: the executing engine's, pushed by Connection.execute.
-_active = []
+# The dialects statements compile for, by thread: the executing engine's, pushed by
+# Connection.execute. Of the thread alone, because another may run while this one waits for
+# its server. An entry goes with its last dialect: a server has a thread per request, and
+# threading.local would keep one for each.
+_active = {}
+
+
+def _push(dialect):
+    me = _threading.get_ident()
+    if me in _active:
+        _active[me].append(dialect)
+    else:
+        _active[me] = [dialect]
+
+
+def _pop():
+    me = _threading.get_ident()
+    stack = _active[me]
+    stack.pop()
+    if not stack:
+        del _active[me]
+
+
+def _current():
+    stack = _active.get(_threading.get_ident())
+    return stack[-1] if stack else _SQLITE
+
 
 class _Compiled:
     def __init__(self, sql, params, dialect):
@@ -278,7 +303,7 @@ class _Compiled:
 
 class _Ctx:
     def __init__(self, qualify=True):
-        self.dialect = _active[-1]
+        self.dialect = _current()
         self.params = []
         self.qualify = qualify
         self.columns_clause = False
@@ -299,12 +324,12 @@ class ClauseElement:
         placeholders: ``str()`` of the result is the SQL, ``positiontup`` the values."""
         if dialect is None and bind is not None:
             dialect = getattr(bind, "dialect", None)
-        _active.append(dialect if dialect is not None else _active[0])
+        _push(dialect if dialect is not None else _SQLITE)
         try:
             ctx = _Ctx()
             sql = _compile_top(self, ctx) if isinstance(self, (Select, CompoundSelect)) else self._compile_any(ctx)
         finally:
-            _active.pop()
+            _pop()
         return _Compiled(sql, ctx.params, ctx.dialect)
 
     def _compile_any(self, ctx):
@@ -893,12 +918,12 @@ class Index:
 
     def create(self, bind, checkfirst=True):
         with bind.begin() as conn:
-            _active.append(conn.engine.dialect)
+            _push(conn.engine.dialect)
             try:
                 for sql in self.table._index_sql([self]):
                     conn._run(sql, ())
             finally:
-                _active.pop()
+                _pop()
 
 
 def _inline_indexes(d):
@@ -944,7 +969,7 @@ class Table(FromClause):
         return [self]
 
     def _create_sql(self):
-        d = _active[-1]
+        d = _current()
         q = d.quote
         parts = []
         pk = self.primary_key
@@ -976,7 +1001,7 @@ class Table(FromClause):
     def _index_sql(self, indexes):
         """The statements that create ``indexes`` after the table, where
         the dialect does not take them inside its CREATE TABLE."""
-        d = _active[-1]
+        d = _current()
         if _inline_indexes(d):
             return []
         out = []
@@ -988,13 +1013,13 @@ class Table(FromClause):
 
     def create(self, bind, checkfirst=True):
         with bind.begin() as conn:
-            _active.append(conn.engine.dialect)
+            _push(conn.engine.dialect)
             try:
                 conn._run(self._create_sql(), ())
                 for sql in self._index_sql(self.indexes):
                     conn._run(sql, ())
             finally:
-                _active.pop()
+                _pop()
 
     def drop(self, bind, checkfirst=True):
         with bind.begin() as conn:
@@ -1087,7 +1112,7 @@ class MetaData:
     def create_all(self, bind, tables=None, checkfirst=True):
         # The DDL is the bind's dialect's (SERIAL, AUTO_INCREMENT, its types), not SQLite's.
         with bind.begin() as conn:
-            _active.append(conn.engine.dialect)
+            _push(conn.engine.dialect)
             try:
                 for t in self.sorted_tables:
                     if tables is None or t in tables:
@@ -1095,7 +1120,7 @@ class MetaData:
                         for sql in t._index_sql(t.indexes):
                             conn._run(sql, ())
             finally:
-                _active.pop()
+                _pop()
 
     def drop_all(self, bind, tables=None, checkfirst=True):
         with bind.begin() as conn:
@@ -2117,11 +2142,11 @@ class Connection:
     def execute(self, statement, parameters=None, execution_options=None):
         if isinstance(statement, str):
             raise exc.ArgumentError("Textual SQL expression should be explicitly declared as text()")
-        _active.append(self.engine.dialect)
+        _push(self.engine.dialect)
         try:
             return statement._execute_on(self, parameters)
         finally:
-            _active.pop()
+            _pop()
 
     def exec_driver_sql(self, sql, parameters=()):
         return CursorResult._from_cursor(self._run(sql, parameters), None)
@@ -2402,7 +2427,7 @@ def _dialect_for(url):
     return d
 
 
-_active.append(SQLiteDialect())
+_SQLITE = SQLiteDialect()
 
 
 def _unquote(s):
@@ -2678,8 +2703,8 @@ class Engine:
         sqlite = self.dialect.name == "sqlite"
         self._shared = sqlite and poolclass is _pool.StaticPool
         self._in_turn = sqlite != (poolclass is _pool.StaticPool)
-        self._keep = 0 if poolclass is _pool.NullPool else pool_size
         # As in SQLAlchemy, 0 and -1 are "no limit" for the size and the overflow.
+        self._keep = 0 if poolclass is _pool.NullPool else pool_size if pool_size > 0 else 1 << 30
         self._limit = (0 if pool_size == 0 or max_overflow < 0 or poolclass is _pool.NullPool
                        else pool_size + max_overflow)
         self._timeout = pool_timeout

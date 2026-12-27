@@ -1109,8 +1109,10 @@ class Session:
 
     def rollback(self):
         if self._conn is not None:
-            self._conn.rollback()
-            self._release()
+            try:
+                self._conn.rollback()
+            finally:
+                self._release()
         self._undo(self._tx_inserted, self._tx_deleted)
         for obj in self._new:
             obj._sa_state.session = None
@@ -1241,11 +1243,11 @@ class Session:
         conn = self.connection()
         # Compile for the bind's dialect, as Connection.execute does: without it a
         # Session statement compiled as SQLite (CAST AS VARCHAR, || on MySQL).
-        _sa._active.append(conn.engine.dialect)
+        _sa._push(conn.engine.dialect)
         try:
             res = statement._execute_on(conn, params, self)
         finally:
-            _sa._active.pop()
+            _sa._pop()
         eager = self._eager_rels(statement)
         if not eager:
             return res

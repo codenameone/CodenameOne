@@ -11,7 +11,7 @@ import _cn1db as server  # noqa: E402
 import sqlalchemy as sa  # noqa: E402
 from sqlalchemy import exc  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
-from sqlalchemy.pool import StaticPool  # noqa: E402
+from sqlalchemy.pool import NullPool, StaticPool  # noqa: E402
 
 # The engine passes no check_same_thread: on the device there is no such check.
 _connect = sqlite3.connect
@@ -131,6 +131,28 @@ for db in server.opened:
     db.dead = True
 check("still away", failing("open", lambda: one(e)), "exc.OperationalError")
 check("back", one(e), 1)
+
+# A session that is not closed after its rollback failed has no connection either.
+e = pg(pool_size=1, max_overflow=0)
+s = Session(e)
+s.execute(PUT)
+check("rollback fails", failing("rollback", s.rollback), "exc.OperationalError")
+check("not closed", elsewhere(lambda: one(e)), 1)
+
+# pool_size=0 is no limit, and the connections are kept; NullPool keeps none.
+for kw, kept in (({"pool_size": 0}, 1), ({"poolclass": NullPool}, 2)):
+    e = pg(**kw)
+    before = len(server.opened)
+    one(e)
+    one(e)
+    check("kept %r" % kw, len(server.opened) - before, kept)
+
+# Each thread compiles for its own engine's dialect, whatever others do meanwhile.
+sa._push(pg().dialect)
+check("another thread's dialect", elsewhere(lambda: sa._current().name), "sqlite")
+check("this one's", sa._current().name, "postgresql")
+sa._pop()
+check("no entry left", sa._active, {})
 
 # A pooled connection lent out over dispose() is closed when it comes back.
 e = pg(pool_size=1, max_overflow=0)

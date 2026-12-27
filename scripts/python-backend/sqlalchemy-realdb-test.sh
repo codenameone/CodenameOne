@@ -38,6 +38,10 @@ for j in "$CORE" "$RUNTIME" "$TRANSPILER" "$BACKEND" "$JAVAAPI"; do
     [ -f "$j" ] || { echo "missing $j -- install it into $M2" >&2; exit 1; }
 done
 
+# A program here may deadlock, which is a failure rather than a hung job. perl,
+# because macOS has no timeout(1).
+limited() { perl -e 'alarm shift; exec @ARGV or die $!' 600 "$@"; }
+
 ENGINES=""
 [ -n "${CN1_SQLA_POSTGRES:-}" ] && ENGINES="$ENGINES postgresql"
 [ -n "${CN1_SQLA_MYSQL:-}" ] && ENGINES="$ENGINES mysql"
@@ -119,8 +123,8 @@ JAVA
             mariadb) url="$CN1_SQLA_MARIADB" ;;
         esac
         out="$APP/$engine.out"
-        "$J17/bin/java" -cp "$APP/classes:$BACKEND:$CORE" com.pybackend.Reset "$url"
-        "$J17/bin/java" -cp "$APP/classes:$BACKEND:$CORE" com.pybackend.Main "$url" >"$out" 2>&1 || true
+        limited "$J17/bin/java" -cp "$APP/classes:$BACKEND:$CORE" com.pybackend.Reset "$url"
+        limited "$J17/bin/java" -cp "$APP/classes:$BACKEND:$CORE" com.pybackend.Main "$url" >"$out" 2>&1 || true
         if diff -u "$CONF/$prog.out" "$out" >"$APP/$engine.diff"; then
             echo "PASS $prog on $engine"
         else

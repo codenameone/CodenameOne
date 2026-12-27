@@ -126,17 +126,37 @@ def test_a_frame_handled_while_a_session_opens_does_not_undo_it(monkeypatch):
     session = _in_session(studio.schedule, host_name, {"title": "Early frame", "language": "es-ES", "level": "A1",
                                                        "startsAt": 0, "minutes": 30, "priceCents": 0, "seats": 4})
     hello = json.dumps({"type": "signal", "room": session["id"], "kind": "hello", "data": "x"})
-    frame = threading.Thread(target=live_endpoint.signal, args=(host_name, hello))
+    failed = []
+
+    def handle():
+        try:
+            live_endpoint.signal(host_name, hello)
+        except Exception as e:
+            failed.append(e)
+
+    frame = threading.Thread(target=handle)
     changed = live_hub.session_changed
+    engine = db.engine()
+    raw_connection = engine.raw_connection
+    asked = threading.Event()
+
+    def connecting():
+        if threading.current_thread() is frame:
+            asked.set()
+        return raw_connection()
 
     def between_flush_and_commit(*args):
         changed(*args)
         frame.start()
-        # Long enough for it to finish, or to be waiting its turn.
-        frame.join(0.5)
+        # It is at the database now, and has a few reads of an in-memory one
+        # to do: it finishes, or is waiting for this thread's connection.
+        assert asked.wait(10)
+        frame.join(1)
 
+    monkeypatch.setattr(engine, "raw_connection", connecting)
     monkeypatch.setattr(live_hub, "session_changed", between_flush_and_commit)
     _in_session(studio.start, host_name, session["id"])
     frame.join(10)
     assert not frame.is_alive()
+    assert failed == []
     assert _in_session(lambda s: community.session(s, session["id"]).state) == "live"
