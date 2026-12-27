@@ -79,6 +79,15 @@ public final class SharedText extends SharedSequence {
         }
     }
 
+    /// An element that is not exactly one character came from a list that lost
+    /// this name to the text. Showing it would make `length()` and the indices
+    /// disagree with `toString()`, so it is kept hidden; the decision depends
+    /// only on the value, so every replica hides the same elements.
+    @Override
+    boolean hides(String value) {
+        return value == null || value.length() != 1;
+    }
+
     /// The number of characters.
     ///
     /// #### Returns
@@ -97,7 +106,7 @@ public final class SharedText extends SharedSequence {
     public String toString() {
         StringBuilder sb = new StringBuilder(size());
         for (Rga.Node n = rga.first(); n != null; n = n.next) {
-            if (!n.deleted) {
+            if (n.shown()) {
                 sb.append(n.value);
             }
         }
