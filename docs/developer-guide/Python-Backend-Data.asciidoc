@@ -36,7 +36,7 @@ The URL is the whole choice, and the sample servers read it from one setting so 
 
 A URL can name a driver, as in `postgresql+psycopg://`, so a project that also runs under CPython keeps one URL. The backend's own driver serves the connection and the named package isn't imported. Options such as `?sslmode=disable` go on the URL, as the sample servers' CI runs them.
 
-An in-memory SQLite database is one connection that every session must share, so the engine takes `StaticPool`, as the sample servers' `db.py` does:
+An in-memory SQLite database is one connection that every session must share. Two threads must also take it in turn, because a rollback on a shared connection undoes whatever the other thread hasn't committed. A pool of one connection does both, as the sample servers' `db.py` does:
 
 [source,python]
 ----

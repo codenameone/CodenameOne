@@ -20,15 +20,15 @@
 ``cn1.datasource.url`` (``DATABASE_URL`` in production) names it as the
 Java server takes it: ``:memory:`` for the test and dev profiles, a file
 path for SQLite, or a ``postgresql://`` / ``mysql://`` URL. An in-memory
-database must be one connection for every session, which ``StaticPool``
-says to CPython's SQLAlchemy; Codename One's keeps one connection per
-engine anyway and accepts the same arguments.
+database must be one connection for every session, and sessions on two
+threads must take it in turn, or one's rollback undoes the other's work: a
+pool of one says both.
 """
 import sys
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import QueuePool
 
 from lingo import config
 from lingo.domain import Base
@@ -62,7 +62,8 @@ def engine():
     if _engine[0] is None:
         url = url_of(config.get("cn1.datasource.url"))
         if url.startswith("sqlite"):
-            e = create_engine(url, poolclass=StaticPool, connect_args={"check_same_thread": False})
+            e = create_engine(url, poolclass=QueuePool, pool_size=1, max_overflow=0,
+                              connect_args={"check_same_thread": False})
         else:
             e = create_engine(url)
         Base.metadata.create_all(e)

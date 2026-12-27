@@ -102,6 +102,18 @@ def fresh(app):
     yield
 
 
+@pytest.fixture(autouse=True)
+def no_session_under_the_room_lock(monkeypatch):
+    """A request may have the only connection and be waiting for that lock."""
+    session = db.session
+
+    def checked():
+        assert not rooms._lock._is_owned(), "a database session opened with the room lock held"
+        return session()
+
+    monkeypatch.setattr(db, "session", checked)
+
+
 @pytest.fixture
 def client(app):
     return app.test_client()

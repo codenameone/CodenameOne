@@ -19,8 +19,11 @@ import datetime as _dt
 import decimal as _decimal
 import logging as _logging
 import sqlite3 as _sqlite3
+import threading as _threading
+import time as _time
 
 from . import exc
+from . import pool as _pool
 
 __version__ = "2.0.0"
 
@@ -38,7 +41,7 @@ class TypeEngine:
 
     def compile(self, dialect=None):
         """The type as ``dialect`` spells it in a CREATE TABLE."""
-        return (dialect if dialect is not None else _active[-1]).type_ddl(self)
+        return (dialect if dialect is not None else _current()).type_ddl(self)
 
     def bind(self, value):
         return value
@@ -260,8 +263,33 @@ def _is_type(a):
 
 # ----------------------------------------------------------------------------- compiler
 
-# The dialect statements compile for: the executing engine's, pushed by Connection.execute.
-_active = []
+# The dialects statements compile for, by thread: the executing engine's, pushed by
+# Connection.execute. Of the thread alone, because another may run while this one waits for
+# its server. An entry goes with its last dialect: a server has a thread per request, and
+# threading.local would keep one for each.
+_active = {}
+
+
+def _push(dialect):
+    me = _threading.get_ident()
+    if me in _active:
+        _active[me].append(dialect)
+    else:
+        _active[me] = [dialect]
+
+
+def _pop():
+    me = _threading.get_ident()
+    stack = _active[me]
+    stack.pop()
+    if not stack:
+        del _active[me]
+
+
+def _current():
+    stack = _active.get(_threading.get_ident())
+    return stack[-1] if stack else _SQLITE
+
 
 class _Compiled:
     def __init__(self, sql, params, dialect):
@@ -275,7 +303,7 @@ class _Compiled:
 
 class _Ctx:
     def __init__(self, qualify=True):
-        self.dialect = _active[-1]
+        self.dialect = _current()
         self.params = []
         self.qualify = qualify
         self.columns_clause = False
@@ -296,12 +324,12 @@ class ClauseElement:
         placeholders: ``str()`` of the result is the SQL, ``positiontup`` the values."""
         if dialect is None and bind is not None:
             dialect = getattr(bind, "dialect", None)
-        _active.append(dialect if dialect is not None else _active[0])
+        _push(dialect if dialect is not None else _SQLITE)
         try:
             ctx = _Ctx()
             sql = _compile_top(self, ctx) if isinstance(self, (Select, CompoundSelect)) else self._compile_any(ctx)
         finally:
-            _active.pop()
+            _pop()
         return _Compiled(sql, ctx.params, ctx.dialect)
 
     def _compile_any(self, ctx):
@@ -890,12 +918,12 @@ class Index:
 
     def create(self, bind, checkfirst=True):
         with bind.begin() as conn:
-            _active.append(conn.engine.dialect)
+            _push(conn.engine.dialect)
             try:
                 for sql in self.table._index_sql([self]):
                     conn._run(sql, ())
             finally:
-                _active.pop()
+                _pop()
 
 
 def _inline_indexes(d):
@@ -941,7 +969,7 @@ class Table(FromClause):
         return [self]
 
     def _create_sql(self):
-        d = _active[-1]
+        d = _current()
         q = d.quote
         parts = []
         pk = self.primary_key
@@ -973,7 +1001,7 @@ class Table(FromClause):
     def _index_sql(self, indexes):
         """The statements that create ``indexes`` after the table, where
         the dialect does not take them inside its CREATE TABLE."""
-        d = _active[-1]
+        d = _current()
         if _inline_indexes(d):
             return []
         out = []
@@ -985,13 +1013,13 @@ class Table(FromClause):
 
     def create(self, bind, checkfirst=True):
         with bind.begin() as conn:
-            _active.append(conn.engine.dialect)
+            _push(conn.engine.dialect)
             try:
                 conn._run(self._create_sql(), ())
                 for sql in self._index_sql(self.indexes):
                     conn._run(sql, ())
             finally:
-                _active.pop()
+                _pop()
 
     def drop(self, bind, checkfirst=True):
         with bind.begin() as conn:
@@ -1084,7 +1112,7 @@ class MetaData:
     def create_all(self, bind, tables=None, checkfirst=True):
         # The DDL is the bind's dialect's (SERIAL, AUTO_INCREMENT, its types), not SQLite's.
         with bind.begin() as conn:
-            _active.append(conn.engine.dialect)
+            _push(conn.engine.dialect)
             try:
                 for t in self.sorted_tables:
                     if tables is None or t in tables:
@@ -1092,7 +1120,7 @@ class MetaData:
                         for sql in t._index_sql(t.indexes):
                             conn._run(sql, ())
             finally:
-                _active.pop()
+                _pop()
 
     def drop_all(self, bind, tables=None, checkfirst=True):
         with bind.begin() as conn:
@@ -2087,33 +2115,38 @@ def _load_rows(cur, slots, km, session):
 class Connection:
     def __init__(self, engine):
         self.engine = engine
-        self._dbapi = engine._raw_connection()
+        self._slot = engine._checkout()
+        self._turn = 0
         self.closed = False
 
     def _run(self, sql, params, many=False):
+        if self.closed:
+            raise exc.ResourceClosedError("This Connection is closed")
         if self.engine.echo:
             log = _logging.getLogger("sqlalchemy.engine.Engine")
             log.info("%s", sql)
             log.info("%r", tuple(params) if isinstance(params, list) and not many else params)
-        cur = self._dbapi.cursor()
+        self._turn = self._slot.take(self._turn)
         try:
+            cur = self._slot.dbapi.cursor()
             if many:
                 cur.executemany(sql, params)
             else:
                 cur.execute(sql, params)
         except _sqlite3.Error as e:
-            d = self.engine.dialect
-            raise exc._wrap(e, sql, params, _DBAPI_MODULES.get(d.driver) or _DBAPI_MODULES.get(d.name, "sqlite3"))
+            raise self.engine._wrapped(e, sql, params)
+        finally:
+            self._slot.end(self._turn)
         return cur
 
     def execute(self, statement, parameters=None, execution_options=None):
         if isinstance(statement, str):
             raise exc.ArgumentError("Textual SQL expression should be explicitly declared as text()")
-        _active.append(self.engine.dialect)
+        _push(self.engine.dialect)
         try:
             return statement._execute_on(self, parameters)
         finally:
-            _active.pop()
+            _pop()
 
     def exec_driver_sql(self, sql, parameters=()):
         return CursorResult._from_cursor(self._run(sql, parameters), None)
@@ -2125,21 +2158,38 @@ class Connection:
         return self.execute(statement, parameters).scalars()
 
     def commit(self):
-        self._dbapi.commit()
+        if not self.closed and self._slot.has(self._turn):
+            try:
+                self._slot.dbapi.commit()
+            except _sqlite3.Error as e:
+                raise self.engine._wrapped(e)
+            finally:
+                self._slot.end(self._turn)
 
     def rollback(self):
-        self._dbapi.rollback()
+        if not self.closed and self._slot.has(self._turn):
+            try:
+                self._slot.dbapi.rollback()
+            except _sqlite3.Error as e:
+                raise self.engine._wrapped(e)
+            finally:
+                self._slot.end(self._turn)
 
     def begin(self):
         return _Tx(self, False)
 
     def in_transaction(self):
-        return self._dbapi.in_transaction
+        return not self.closed and self._slot.has(self._turn) and self._slot.dbapi.in_transaction
 
     def close(self):
+        # The DB-API connection may be another session's from here on, so
+        # nothing reaches it through this object again.
         if not self.closed:
-            self._dbapi.rollback()
-            self.closed = True
+            try:
+                self.rollback()
+            finally:
+                self.closed = True
+                self.engine._checkin(self._slot)
 
     def __enter__(self):
         return self
@@ -2158,16 +2208,22 @@ class _Tx:
         return self.conn
 
     def __exit__(self, t, v, tb):
-        if t is None:
-            self.conn.commit()
-        else:
-            self.conn.rollback()
-        if self.close_after:
-            self.conn.close()
+        try:
+            if t is None:
+                self.commit()
+            else:
+                self.conn.rollback()
+        finally:
+            if self.close_after:
+                self.conn.close()
         return False
 
     def commit(self):
-        self.conn.commit()
+        try:
+            self.conn.commit()
+        except BaseException:
+            self.conn.rollback()
+            raise
 
     def rollback(self):
         self.conn.rollback()
@@ -2371,7 +2427,7 @@ def _dialect_for(url):
     return d
 
 
-_active.append(SQLiteDialect())
+_SQLITE = SQLiteDialect()
 
 
 def _unquote(s):
@@ -2499,28 +2555,240 @@ def make_url(s):
     return URL(name, user, password, host, port, db, query)
 
 
+class _RawConnection:
+    """``Engine.raw_connection()``: the DB-API connection, which ``close`` returns to
+    the engine. SQLite's one connection is this thread's alone until then. The
+    ``sqlite3`` methods are passed on by name; ``driver_connection`` has the rest."""
+
+    def __init__(self, engine):
+        self._engine = engine
+        self._slot = engine._checkout()
+        try:
+            self._turn = self._slot.hold()
+        except BaseException:
+            engine._checkin(self._slot)
+            raise
+        self.driver_connection = self._slot.dbapi
+
+    def cursor(self):
+        return self.driver_connection.cursor()
+
+    def commit(self):
+        self.driver_connection.commit()
+
+    def rollback(self):
+        self.driver_connection.rollback()
+
+    @property
+    def in_transaction(self):
+        return self.driver_connection.in_transaction
+
+    def execute(self, sql, parameters=()):
+        return self.driver_connection.execute(sql, parameters)
+
+    def executemany(self, sql, parameters):
+        return self.driver_connection.executemany(sql, parameters)
+
+    def executescript(self, script):
+        return self.driver_connection.executescript(script)
+
+    def create_function(self, name, narg, func, deterministic=False):
+        self.driver_connection.create_function(name, narg, func, deterministic=deterministic)
+
+    @property
+    def row_factory(self):
+        return self.driver_connection.row_factory
+
+    @row_factory.setter
+    def row_factory(self, factory):
+        self.driver_connection.row_factory = factory
+
+    def close(self):
+        dbapi = self.driver_connection
+        if dbapi is not None:
+            self.driver_connection = None
+            try:
+                dbapi.rollback()
+            finally:
+                self._slot.unhold(self._turn)
+                self._engine._checkin(self._slot)
+
+
+class _Lent:
+    """A DB-API connection and whose turn it is on it. ``turns`` is false where nobody
+    waits: a pooled connection, which has one user, and SQLite's ``StaticPool``."""
+
+    def __init__(self, engine, dbapi, turns):
+        self.engine = engine
+        self.dbapi = dbapi
+        self.turns = turns
+        self.owner = None
+        self.turn = 0
+        self.holds = 0
+        # Who has it, for a connection of several users: dispose() leaves it to
+        # them, and the last closes it.
+        self.users = 0
+        # A pooled one from before a dispose() is closed when it comes back.
+        self.era = engine._era
+
+    def take(self, mine):
+        """Starts a statement; answers the turn it runs in, for ``has``. ``mine`` is
+        the caller's last one: if that is still open it goes on, whichever thread
+        the session has moved to."""
+        if not self.turns:
+            return 0
+        me = _threading.get_ident()
+        with self.engine._free:
+            self.engine._wait(lambda: self.owner is None or self.owner == me or self.turn == mine)
+            if self.owner is None:
+                self.owner = me
+                self.turn += 1
+            return self.turn
+
+    def has(self, turn):
+        """Whether what the connection has open is that turn's, not a later one's."""
+        return not self.turns or (self.owner is not None and self.turn == turn)
+
+    def end(self, turn):
+        """After a statement, commit or rollback: the next thread's turn, unless a
+        transaction is open."""
+        if self.turns:
+            with self.engine._free:
+                if self.has(turn) and self.holds == 0 and not self._transaction_open():
+                    self.owner = None
+                    self.engine._free.notify_all()
+
+    def _transaction_open(self):
+        try:
+            return self.dbapi.in_transaction
+        except _sqlite3.Error:
+            # Its user closed the driver's connection.
+            return False
+
+    def hold(self):
+        """A turn that lasts until ``unhold``, transaction or not."""
+        turn = self.take(0)
+        with self.engine._free:
+            self.holds += 1
+        return turn
+
+    def unhold(self, turn):
+        with self.engine._free:
+            self.holds -= 1
+        self.end(turn)
+
+
 class Engine:
-    def __init__(self, url, echo=False):
+    """Hands each session a DB-API connection for the length of its transaction.
+
+    A transaction belongs to a connection, so two threads must never use one at
+    a time: the session that closes first would roll the other's work back.
+
+    * A database server has a connection for each session in a transaction, up to
+      ``pool_size + max_overflow``, and keeps ``pool_size`` open for the next one.
+    * SQLite has one connection, which is what an in-memory database needs, and a
+      file has a single writer anyway. Threads take it in turn: a turn is one
+      statement, or lasts to the end of the transaction the statement leaves open.
+      A session that only read holds up nobody, closed or not. Sessions of one
+      thread share its turn, or the inner of two would wait for the outer.
+    * ``StaticPool`` is SQLAlchemy's on SQLite, one connection for everybody at any
+      time. On a server, whose driver serves one thread at a time, it is one
+      connection taken in turn.
+    """
+
+    def __init__(self, url, echo=False, poolclass=None, pool_size=5, max_overflow=10, pool_timeout=30):
         self.url = url
         self.echo = echo
         self.dialect = _dialect_for(url)
-        self._dbapi = None
+        sqlite = self.dialect.name == "sqlite"
+        self._shared = sqlite and poolclass is _pool.StaticPool
+        self._in_turn = sqlite != (poolclass is _pool.StaticPool)
+        # As in SQLAlchemy, 0 and -1 are "no limit" for the size and the overflow.
+        self._keep = 0 if poolclass is _pool.NullPool else pool_size if pool_size > 0 else 1 << 30
+        self._limit = (0 if pool_size == 0 or max_overflow < 0 or poolclass is _pool.NullPool
+                       else pool_size + max_overflow)
+        self._timeout = pool_timeout
+        self._free = _threading.Condition()
+        self._one = None
+        self._era = 0
+        self._idle = []
+        self._open = 0
 
-    def _raw_connection(self):
-        # One DB-API connection for the engine (SQLAlchemy's SingletonThreadPool for SQLite).
-        if self._dbapi is None:
+    def _wrapped(self, e, sql=None, params=None):
+        """A driver's error as SQLAlchemy raises it."""
+        d = self.dialect
+        return exc._wrap(e, sql, params, _DBAPI_MODULES.get(d.driver) or _DBAPI_MODULES.get(d.name, "sqlite3"))
+
+    def _new_dbapi(self):
+        try:
             if self.dialect.name == "sqlite":
-                self._dbapi = _sqlite3.connect(self.url.database or ":memory:")
-            else:
-                from . import _cn1dbapi
-                self._dbapi = _cn1dbapi.connect(self.url._backend_url())
-                if self._dbapi.server_dialect == "mariadb" and self.dialect.name == "mysql":
-                    # The server says which it is, whatever the URL scheme claimed.
-                    self.dialect = MariaDBDialect()
-        return self._dbapi
+                return _sqlite3.connect(self.url.database or ":memory:")
+            from . import _cn1dbapi
+            dbapi = _cn1dbapi.connect(self.url._backend_url())
+        except _sqlite3.Error as e:
+            raise self._wrapped(e)
+        if dbapi.server_dialect == "mariadb" and self.dialect.name == "mysql":
+            # The server says which it is, whatever the URL scheme claimed.
+            self.dialect = MariaDBDialect()
+        return dbapi
+
+    def _wait(self, ready):
+        """Waits, with ``_free`` held, until ``ready()``."""
+        if ready():
+            return
+        end = _time.monotonic() + self._timeout
+        while not ready():
+            left = end - _time.monotonic()
+            if left <= 0:
+                raise exc.TimeoutError("no database connection came free in %.2f seconds; a Session or "
+                                       "Connection that is not closed keeps its own" % self._timeout)
+            self._free.wait(left)
+
+    def _checkout(self):
+        if self._shared or self._in_turn:
+            with self._free:
+                if self._one is None:
+                    self._one = _Lent(self, self._new_dbapi(), self._in_turn)
+                self._one.users += 1
+                return self._one
+        with self._free:
+            self._wait(lambda: self._idle or self._limit == 0 or self._open < self._limit)
+            if self._idle:
+                return self._idle.pop()
+            self._open += 1
+        # Connecting is a round trip, so others are not kept waiting for it.
+        try:
+            return _Lent(self, self._new_dbapi(), False)
+        except BaseException:
+            self._gone()
+            raise
+
+    def _gone(self):
+        with self._free:
+            self._open -= 1
+            self._free.notify_all()
+
+    def _checkin(self, slot):
+        """Takes back a connection with no transaction open."""
+        if self._shared or self._in_turn:
+            with self._free:
+                slot.users -= 1
+                last = slot.users == 0 and slot is not self._one
+            if last:
+                slot.dbapi.close()
+            return
+        with self._free:
+            if slot.era == self._era and len(self._idle) < self._keep:
+                self._idle.append(slot)
+                self._free.notify_all()
+                return
+        try:
+            slot.dbapi.close()
+        finally:
+            self._gone()
 
     def raw_connection(self):
-        return self._raw_connection()
+        return _RawConnection(self)
 
     def connect(self):
         return Connection(self)
@@ -2529,12 +2797,23 @@ class Engine:
         return _Tx(Connection(self), True)
 
     def dispose(self):
-        if self._dbapi is not None:
-            self._dbapi.close()
-            self._dbapi = None
+        """Closes what nobody is using; a connection in use is closed by its last
+        user, whose transaction is still good."""
+        with self._free:
+            unused = self._idle
+            self._era += 1
+            self._idle = []
+            self._open -= len(unused)
+            if self._one is not None:
+                if self._one.users == 0:
+                    unused.append(self._one)
+                self._one = None
+            self._free.notify_all()
+        for slot in unused:
+            slot.dbapi.close()
 
 
-def create_engine(url, echo=False, **kwargs):
+def create_engine(url, echo=False, poolclass=None, pool_size=5, max_overflow=10, pool_timeout=30, **kwargs):
     if not isinstance(url, URL):
         url = make_url(url)
     if echo:
@@ -2547,7 +2826,7 @@ def create_engine(url, echo=False, **kwargs):
             h = _logging.StreamHandler(_sys.stdout)
             h.setFormatter(_logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
             log.addHandler(h)
-    return Engine(url, echo)
+    return Engine(url, echo, poolclass, pool_size, max_overflow, pool_timeout)
 
 
 class Inspector:
