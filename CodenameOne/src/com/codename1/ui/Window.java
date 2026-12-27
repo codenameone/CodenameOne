@@ -1477,6 +1477,11 @@ public class Window extends Container implements TopLevelContainer {
     ///
     /// - `decorated`: true for native decorations
     public void setDecorated(final boolean decorated) {
+        if (decorated != this.decorated) {
+            // the chrome is a different size now; the next content-size request measures it
+            lastChromeW = -1;
+            lastChromeH = -1;
+        }
         this.decorated = decorated;
         onPeer(new Runnable() {
             @Override
@@ -1723,11 +1728,15 @@ public class Window extends Container implements TopLevelContainer {
         }
         int chromeW = chrome[0];
         int chromeH = chrome[1];
-        contentSizeInFlight = true;
+        int drawW = (int) Math.round(width * units);
+        int drawH = (int) Math.round(height * units);
+        // Only a request that changes the drawable is answered by a size-changed callback,
+        // and only that callback ends the flight: asking for the size the window already
+        // has left the flag set for good, and every later request reused a stale chrome.
+        contentSizeInFlight = contentSizeInFlight || drawW != getWidth() || drawH != getHeight();
         applyingContentSize = true;
         try {
-            setWindowSize((int) Math.round(width * units) + chromeW,
-                    (int) Math.round(height * units) + chromeH);
+            setWindowSize(drawW + chromeW, drawH + chromeH);
         } finally {
             applyingContentSize = false;
         }

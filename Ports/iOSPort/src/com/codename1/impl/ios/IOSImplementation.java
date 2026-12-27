@@ -300,6 +300,64 @@ public class IOSImplementation extends CodenameOneImplementation {
         if(InterpIOSLinker.isAvailable()) {
             com.codename1.impl.interp.InterpPlatform.register(new InterpIOSLinker());
         }
+        sweepStaleMediaTempFiles();
+    }
+
+    // When this process started; a cn1-media-* file older than it belongs to an earlier run.
+    private static long mediaTempEpoch;
+
+    /// Deletes the clips createMedia(InputStream...) copied in an earlier run. IOSMedia deletes
+    /// its own file in cleanup(), but a process that is killed, or an app that never cleans a
+    /// Media up (its completion callback keeps it reachable), leaves the file behind. Only files whose embedded
+    /// timestamp predates this process are removed, so a clip created while the sweep runs is
+    /// never touched; it runs off the EDT so a full Caches directory cannot slow startup.
+    private void sweepStaleMediaTempFiles() {
+        mediaTempEpoch = System.currentTimeMillis();
+        final long epoch = mediaTempEpoch;
+        Display.getInstance().scheduleBackgroundTask(new Runnable() {
+            public void run() {
+                try {
+                    String dir = nativeInstance.getCachesDir();
+                    // Slack over the count: listFilesInDir writes as many names as the
+                    // directory holds when it lists, unbounded by the array, and another
+                    // thread may add a file to Caches between the count and the listing.
+                    String[] names = new String[nativeInstance.fileCountInDir(dir) + 64];
+                    nativeInstance.listFilesInDir(dir, names);
+                    if (!dir.endsWith("/")) {
+                        dir += "/";
+                    }
+                    for (int i = 0; i < names.length; i++) {
+                        if (isStaleMediaTempName(names[i], epoch)) {
+                            nativeInstance.deleteFile(dir + names[i]);
+                        }
+                    }
+                } catch (Throwable t) {
+                    Log.e(t);
+                }
+            }
+        });
+    }
+
+    /// True for a name mediaTempPath() generated ("cn1-media-<millis>-<n><suffix>") whose
+    /// timestamp is before `epoch`.
+    static boolean isStaleMediaTempName(String name, long epoch) {
+        String prefix = "cn1-media-";
+        if (name == null || !name.startsWith(prefix)) {
+            return false;
+        }
+        int end = name.indexOf('-', prefix.length());
+        if (end <= prefix.length()) {
+            return false;
+        }
+        long ts = 0;
+        for (int i = prefix.length(); i < end; i++) {
+            char c = name.charAt(i);
+            if (c < '0' || c > '9' || ts > Long.MAX_VALUE / 10 - 10) {
+                return false;
+            }
+            ts = ts * 10 + (c - '0');
+        }
+        return ts < epoch;
     }
     
     @Override
@@ -7990,6 +8048,12 @@ public class IOSImplementation extends CodenameOneImplementation {
         // reaches NSURL URLWithString as a URL with no scheme, which no player opens,
         // and as nil when the path has a space in it. The type is ASCII by
         // specification and compared without folding.
+        // Lifetime of the file: IOSMedia.cleanup() deletes it (finalize() calls cleanup(), but a
+        // Media is held by its completion callback in mediaCallbacks until cleanup(), so it is
+        // not collected before then). It is NOT deleted on completion,
+        // because a completed Media may be played again. Files a killed process left behind
+        // are swept at the next start (sweepStaleMediaTempFiles). The copy is synchronous, as
+        // the byte path it replaces was: that one read the whole stream into memory first.
         IOSMedia m = new IOSMedia("file://" + path, mimeType.regionMatches(true, 0, "video/", 0, 6), onCompletion);
         m.tempFile = path;
         return m;
@@ -12529,6 +12593,12 @@ public class IOSImplementation extends CodenameOneImplementation {
                 return fnt;
             }
         }
+        // Only the family the application named is offered to the downloadable-font match.
+        // The candidates above are guesses at variant names (Foo-BoldOblique, "Foo Bold
+        // Italic"), most of which exist nowhere; each would otherwise start a Core Text
+        // match, possibly a network fetch. A family match activates its faces, and the
+        // installed-fonts callback then repeats this lookup, which finds the variant.
+        nativeInstance.requestDownloadableFont(family);
         return null;
     }
 

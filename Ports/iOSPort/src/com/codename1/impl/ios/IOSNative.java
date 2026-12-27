@@ -1140,6 +1140,9 @@ public class IOSNative {
     /// lookup -- 33 files and 5.7MB in an application shipping a font family,
     /// measured at 25ms on the start-up path.
     native void registerBundledFont(String fileName);
+    /// Asks Core Text, in the background, to activate an Apple downloadable font by name
+    /// or family. Only for a name the application asked for; each name at most once.
+    native void requestDownloadableFont(String name);
     native String registerFontData(byte[] data);
     native long deriveTruetypeFont(long uiFont, boolean bold, boolean italic, float size);
 

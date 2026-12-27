@@ -297,7 +297,14 @@ public class EditorView extends Component implements TextInputClient, TextInputC
                 return named;
             }
         }
-        return super.getAccessibilityText();
+        String own = super.getAccessibilityText();
+        // the view is a TextHolder for tools that read its text, and a TextHolder with no
+        // name is named by its text; an editor's text is a whole document, which is the
+        // field's value and never its name
+        if (own != null && own.equals(getText())) {
+            return null;
+        }
+        return own;
     }
 
     /// True when editing is enabled.

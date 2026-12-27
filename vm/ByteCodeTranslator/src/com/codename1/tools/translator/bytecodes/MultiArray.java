@@ -83,6 +83,13 @@ public class MultiArray extends Instruction {
                     break;
             }
         }
+        // By rank, so `new int[2][3][][]` (rank four, two sizes) is refused here with the
+        // message addArrayType gives for any array deeper than three. That is deliberate, not
+        // a regression: registered and allocated by its two sizes it used to build, but as an
+        // int[][] whose rows held 4-byte ints, so storing an int[][] in one wrote a pointer past
+        // the row and the collector never marked it -- memory corruption, not a working array.
+        // The runtime has no rank-four array class to give the outermost level, and
+        // `new int[2][][][]` (ANEWARRAY) was already refused the same way.
         ByteCodeClass.addArrayType(actualType, getRank());
     }
 
