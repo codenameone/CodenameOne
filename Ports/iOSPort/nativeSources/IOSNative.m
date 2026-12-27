@@ -4347,11 +4347,18 @@ void com_codename1_impl_ios_IOSNative_listFilesInDir___java_lang_String_java_lan
 #ifndef NEW_CODENAME_ONE_VM
     org_xmlvm_runtime_XMLVMArray* strArray = files;
     JAVA_ARRAY_OBJECT* data = (JAVA_ARRAY_OBJECT*)strArray->fields.org_xmlvm_runtime_XMLVMArray.array_;
+    int capacity = strArray->fields.org_xmlvm_runtime_XMLVMArray.length_;
 #else
     JAVA_ARRAY_OBJECT* data = (JAVA_ARRAY_OBJECT*)CN1_ARRAY_DATA((JAVA_ARRAY)files);
+    int capacity = ((JAVA_ARRAY)files)->length;
 #endif
     
+    // The caller sized the array from an earlier count; a file created since then must not
+    // be written past its end.
     int count = nsArr.count;
+    if (count > capacity) {
+        count = capacity;
+    }
     for(int iter = 0 ; iter < count ; iter++) {
         NSString* currentString = [nsArr objectAtIndex:iter];
         JAVA_OBJECT str = fromNSString(CN1_THREAD_STATE_PASS_ARG currentString);
