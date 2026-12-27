@@ -38,9 +38,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class IPhoneBuilderVoipModesTest {
 
-    private static final String BUILDER_SOURCE =
-            "src/main/java/com/codename1/builders/IPhoneBuilder.java";
-
     private static final String MODES_HEAD =
             "<key>UIBackgroundModes</key>\n<array>\n";
 
@@ -205,7 +202,8 @@ class IPhoneBuilderVoipModesTest {
         String src = builderSource();
         int at = src.indexOf("if (backgroundModesStr != null) {");
         assertTrue(at >= 0, "the assembly block has to be findable");
-        String block = src.substring(at, src.indexOf("</array>", at));
+        String block = src.substring(at, src.indexOf("</array>", at))
+                .replace("IPhoneBuilder.", "");
         assertFalse(block.contains("inject.contains(\"UIBackgroundModes\")"),
                 "the assembly must not test the raw fragment: " + block);
         assertTrue(block.contains("plistKeyNamed(plistWithoutComments(inject)"),
@@ -213,10 +211,6 @@ class IPhoneBuilderVoipModesTest {
     }
 
     private static String builderSource() throws Exception {
-        java.io.File f = new java.io.File(BUILDER_SOURCE);
-        assertTrue(f.exists(), "builder source must be readable: "
-                + f.getAbsolutePath());
-        return new String(java.nio.file.Files.readAllBytes(f.toPath()),
-                java.nio.charset.StandardCharsets.UTF_8);
+        return BuilderSources.read("IPhoneBuilder");
     }
 }

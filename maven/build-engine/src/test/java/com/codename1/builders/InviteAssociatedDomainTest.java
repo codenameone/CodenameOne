@@ -101,11 +101,7 @@ class InviteAssociatedDomainTest {
     /** The builder source, read the way the other codegen tests read it. */
     private static String builderSource() {
         try {
-            java.io.File f = new java.io.File(
-                    "src/main/java/com/codename1/builders/IPhoneBuilder.java");
-            assertTrue(f.isFile(), "the builder must be readable: " + f.getAbsolutePath());
-            return new String(java.nio.file.Files.readAllBytes(f.toPath()),
-                    java.nio.charset.StandardCharsets.UTF_8);
+            return BuilderSources.read("IPhoneBuilder");
         } catch (java.io.IOException e) {
             throw new IllegalStateException(e);
         }

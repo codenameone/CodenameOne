@@ -70,7 +70,7 @@ class NearbyBonjourMergeTest {
     private static String merge(BuildRequest request, boolean usesBonjour,
             String... serviceTypes) throws Exception {
         IPhoneBuilder b = new IPhoneBuilder();
-        Method m = IPhoneBuilder.class.getDeclaredMethod(
+        Method m = ApplePermissionDecisions.class.getDeclaredMethod(
                 "mergeNearbyBonjourServices", BuildRequest.class, List.class,
                 boolean.class);
         m.setAccessible(true);

@@ -282,7 +282,7 @@ public class SmartHomeScannerParityTest {
         String ios = source("IPhoneBuilder");
         int inject = ios.indexOf(
                 "ios.entitlements.com.apple.developer.homekit\",\n"
-                + "                        \"true\"");
+                + "                \"true\"");
         assertTrue(inject > 0,
                 "the HomeKit entitlement injection must be present");
         String before = ios.substring(Math.max(0, inject - 400), inject);
