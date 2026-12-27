@@ -25,9 +25,11 @@ package com.codename1.io.graphql;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.Data;
 import com.codename1.io.JSONParser;
+import com.codename1.io.NetworkEvent;
 import com.codename1.mapping.Mapper;
 import com.codename1.mapping.Mappers;
 import com.codename1.ui.CN;
+import com.codename1.ui.events.ActionListener;
 import com.codename1.util.OnComplete;
 
 import java.io.IOException;
@@ -270,11 +272,19 @@ public final class GraphQL {
         private int failedCode;
         private String failedMessage;
 
-        GraphQLConnection(Class<T> dataType, OnComplete<GraphQLResponse<T>> callback) {
+        GraphQLConnection(Class<T> dataType, final OnComplete<GraphQLResponse<T>> callback) {
             this.dataType = dataType;
             this.callback = callback;
             setFailSilently(true);
             setReadResponseForErrors(true);
+            // Without a connection there is no response to report it in.
+            addExceptionListener(new ActionListener<NetworkEvent>() {
+                @Override
+                public void actionPerformed(NetworkEvent evt) {
+                    callback.completed(new GraphQLResponse<T>(0, null,
+                            Collections.<GraphQLError>emptyList(), evt.getError().getMessage()));
+                }
+            });
         }
 
         @Override
@@ -284,13 +294,6 @@ public final class GraphQL {
             failedMessage = message;
             // Swallow the framework default; reported via the callback
             // in postResponse.
-        }
-
-        @Override
-        protected void handleException(Exception err) {
-            failed = true;
-            failedCode = 0;
-            failedMessage = err.getMessage();
         }
 
         @Override

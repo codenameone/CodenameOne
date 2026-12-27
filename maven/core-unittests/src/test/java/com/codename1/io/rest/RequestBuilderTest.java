@@ -155,6 +155,38 @@ class RequestBuilderTest extends UITestBase {
         assertTrue(thrown.getMessage().contains("refused"), thrown.getMessage());
     }
 
+    /// Each of these answers a callback, which without a connection is the only
+    /// thing its caller will ever hear.
+    @EdtTest
+    void aLostConnectionReachesTheCallbacks() throws Exception {
+        refuseConnections(new IOException("Connection refused"));
+        final List<String> heard = new ArrayList<String>();
+        com.codename1.io.graphql.GraphQL.execute(BASE_URL, null, "Op", "query { x }", null, Object.class,
+                value -> heard.add("graphql " + value.getResponseCode() + " " + value.getResponseErrorMessage()));
+        com.codename1.io.grpc.GrpcWeb.invokeUnary(BASE_URL, "Service", "Method", null, "x", new NoCodec(), new NoCodec(),
+                value -> heard.add("grpc " + value.getHttpCode() + " " + value.getResponseErrorMessage()));
+        ConnectionRequest.fetchJSONAsync(BASE_URL).ready(value -> heard.add("json"))
+                .except(error -> heard.add("json " + error.getMessage()));
+        for (int i = 0; i < 400 && heard.size() < 3; i++) {
+            com.codename1.testing.TestUtils.waitFor(5);
+        }
+        com.codename1.testing.TestUtils.waitFor(50);
+        assertEquals(3, heard.size(), heard.toString());
+        assertTrue(heard.contains("graphql 0 Connection refused"), heard.toString());
+        assertTrue(heard.contains("grpc 0 Connection refused"), heard.toString());
+    }
+
+    private static final class NoCodec implements com.codename1.io.grpc.ProtoCodec<String> {
+        @Override
+        public void write(com.codename1.io.grpc.ProtoWriter writer, String value) {
+        }
+
+        @Override
+        public String read(com.codename1.io.grpc.ProtoReader reader) {
+            return "";
+        }
+    }
+
     private void refuseConnections(Exception why) {
         implementation.setConnectionResponseProvider(url -> {
             throw RequestBuilderTest.<RuntimeException>unchecked(why);

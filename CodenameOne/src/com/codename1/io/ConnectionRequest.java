@@ -590,6 +590,14 @@ public class ConnectionRequest implements IOProgressListener {
                 out.complete(result);
             }
         });
+        cr.addExceptionListener(new ActionListener<NetworkEvent>() {
+            @Override
+            public void actionPerformed(NetworkEvent evt) {
+                if (!out.isDone()) {
+                    out.error(new IOException(evt.getError().toString()));
+                }
+            }
+        });
         NetworkManager.getInstance().addToQueue(cr);
         return out;
     }
