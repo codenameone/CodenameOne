@@ -435,20 +435,24 @@ final class Builtins {
         return start ? p + s : s + p;
     }
 
+    /// Joins `l` with `sep`, charged as `toStr` charges a list: one step per element plus
+    /// one per thousand characters it adds, before they are added, so a list holding one
+    /// large string many times stops at the step limit instead of filling the heap.
     static String join(List<?> l, String sep, Ctx c, int line) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < l.size(); i++) {
-            if (i > 0) {
-                sb.append(sep);
-            }
             Object o = l.get(i);
             if (c.py && !(o instanceof String)) {
                 throw c.error("TypeError", "sequence item " + i + ": expected str instance, "
                         + Ops.typeName(o, true) + " found", line);
             }
-            if (o != null) {
-                sb.append(Ops.toStr(o, c.py, c));
+            String w = o == null ? "" : Ops.toStr(o, c.py, c);
+            int added = w.length() + (i > 0 ? sep.length() : 0);
+            c.charge(1 + added / 1024, line);
+            if (i > 0) {
+                sb.append(sep);
             }
+            sb.append(w);
         }
         return sb.toString();
     }
@@ -475,37 +479,41 @@ final class Builtins {
                 if (Math.abs(d) >= 1e21) {
                     return Ops.numStr(d, false);
                 }
-                return fixed(d, digits);
+                return fixed(d, digits, false);
             }
             return Ops.toStr(self, false, c);
         }
         throw c.error("TypeError", name + " is not a function", line);
     }
 
-    static String fixed(double d, int digits) {
+    /// `d` with `digits` decimals. An exact tie rounds half up for JavaScript's `toFixed`
+    /// and half to even for Python (`py`), whose `0.125` formats as `0.12`. A negative value
+    /// that rounds to zero keeps its sign in both; negative zero keeps it only in Python, as
+    /// `(-0).toFixed(2)` is `0.00`.
+    static String fixed(double d, int digits, boolean py) {
         if (Double.isNaN(d) || Double.isInfinite(d)) {
             return Ops.numStr(d, false);
         }
         digits = Math.max(0, Math.min(20, digits));
-        boolean neg = d < 0;
-        String s = scaledDigits(Math.abs(d), digits);
-        boolean zero = "0".equals(s);
+        boolean neg = py ? Double.doubleToLongBits(d) < 0 : d < 0;
+        String s = scaledDigits(Math.abs(d), digits, py);
         if (digits > 0) {
             while (s.length() <= digits) {
                 s = "0" + s;
             }
             s = s.substring(0, s.length() - digits) + "." + s.substring(s.length() - digits);
         }
-        return neg && !zero ? "-" + s : s;
+        return neg ? "-" + s : s;
     }
 
     private static final int LIMB = 1000000000;
 
-    /// `x * 10^digits` rounded half up, as decimal digits, computed exactly. A double is
+    /// `x * 10^digits` rounded half up (half to even with `halfEven`), as decimal digits,
+    /// computed exactly. A double is
     /// `m * 2^e` with an integer `m`, and the scaled value does not fit a long once
     /// `digits` is large (`(100).toFixed(20)`), so the arithmetic runs on base 10^9 limbs,
     /// least significant first. 40 limbs hold the largest double times 10^20.
-    private static String scaledDigits(double x, int digits) {
+    private static String scaledDigits(double x, int digits, boolean halfEven) {
         long bits = Double.doubleToLongBits(x);
         int biased = (int) ((bits >> 52) & 0x7ff);
         long m = bits & 0xfffffffffffffL;
@@ -527,13 +535,21 @@ final class Builtins {
             }
         } else {
             // floor(2v) by halving one time fewer, then (floor(2v) + 1) / 2 = floor(v + 1/2)
+            // the value is an exact tie when no halving drops a bit and floor(2v) is odd
+            boolean exact = true;
             for (int i = 0; i < -e - 1; i++) {
+                exact &= (n[0] & 1) == 0;
                 if (!limbHalve(n)) {
                     break;
                 }
             }
+            boolean tie = exact && (n[0] & 1) == 1;
             limbMul(n, 1, 1);
             limbHalve(n);
+            if (halfEven && tie && (n[0] & 1) == 1) {
+                // n is odd, so its lowest limb is at least one: no borrow
+                n[0]--;
+            }
         }
         int top = n.length - 1;
         while (top > 0 && n[top] == 0) {
@@ -581,13 +597,29 @@ final class Builtins {
     /// A string in upper or lower case, character by character. JavaScript's
     /// `toUpperCase` and Python's `upper` do not depend on the locale, and
     /// `String.toUpperCase` does: on a Turkish device it turns `i` into a dotted capital.
+    ///
+    /// Two characters do not map one to one, and are special cased as both languages do:
+    /// a sharp s upper cases to `SS`, and a capital sigma lower cases to the final sigma
+    /// where it ends a word (it follows a cased letter and no cased letter follows it).
     static String caseOf(String s, boolean upper) {
         StringBuilder sb = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
-            sb.append(upper ? Character.toUpperCase(ch) : Character.toLowerCase(ch));
+            if (upper && ch == '\u00df') {
+                sb.append("SS");
+            } else if (!upper && ch == '\u03a3') {
+                boolean finalSigma = i > 0 && cased(s.charAt(i - 1))
+                        && (i + 1 >= s.length() || !cased(s.charAt(i + 1)));
+                sb.append(finalSigma ? '\u03c2' : '\u03c3');
+            } else {
+                sb.append(upper ? Character.toUpperCase(ch) : Character.toLowerCase(ch));
+            }
         }
         return sb.toString();
+    }
+
+    private static boolean cased(char ch) {
+        return Character.isUpperCase(ch) || Character.isLowerCase(ch);
     }
 
     private static Object stringMethod(Ctx c, String s, String name, Object[] a, int line) {
@@ -1783,7 +1815,7 @@ final class Builtins {
             if (type == '%') {
                 d *= 100;
             }
-            body = fixed(d, precision < 0 ? 6 : precision);
+            body = fixed(d, precision < 0 ? 6 : precision, true);
             if (comma) {
                 body = groups(body);
             }

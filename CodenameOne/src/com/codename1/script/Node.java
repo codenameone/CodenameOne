@@ -445,6 +445,9 @@ abstract class Node {
         final String[] params;
         final Node[] defaults;
         final String rest;
+        /// How many of `params` a positional argument can fill: Python's parameters written
+        /// after `*rest` (or a bare `*`) are keyword-only. -1 means all of them.
+        int positional = -1;
         final Node body;
         final boolean expressionBody;
         final boolean arrow;
@@ -472,8 +475,8 @@ abstract class Node {
                     fixed[i] = defaults[i] == null ? null : defaults[i].eval(c, s);
                 }
             }
-            return new Closure(name, params, defaults, fixed, rest, body, expressionBody, arrow,
-                    s, c, self);
+            return new Closure(name, params, positional < 0 ? params.length : positional,
+                    defaults, fixed, rest, body, expressionBody, arrow, s, c, self);
         }
     }
 
@@ -665,13 +668,16 @@ abstract class Node {
             } else {
                 Object rhs = value.eval(c, s);
                 if (c.py && "+".equals(op) && cur instanceof List && rhs instanceof List) {
-                    // a list extends in place, so every other reference to it sees the items
+                    // a list extends in place, so every other reference to it sees the items;
+                    // as Python's __iadd__ the result is then still stored, since a host
+                    // member read as a copy (a Java array) only changes through the store
                     @SuppressWarnings("unchecked")
                     List<Object> l = (List<Object>) cur;
                     l.addAll((List<?>) rhs);
-                    return l;
+                    v = l;
+                } else {
+                    v = Binary.apply(op, cur, rhs, c, line);
                 }
-                v = Binary.apply(op, cur, rhs, c, line);
             }
             store(target, o, k, v, c, s);
             return v;

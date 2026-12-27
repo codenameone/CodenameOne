@@ -599,13 +599,23 @@ final class Lexer {
     /// Moves `at` to the brace that closes a template interpolation. Strings, nested
     /// templates and comments inside it are skipped whole, so a brace quoted in them does
     /// not end the interpolation.
+    ///
+    /// A `/` where an operand is expected starts a regular expression, which is skipped
+    /// whole too, so a quote in `${/'/.test(s)}` does not open a string. Whether an
+    /// operand is expected is read from the previous significant character alone, so a
+    /// regular expression after a keyword (`return /x/`) is still read as a division. This
+    /// lexer has no regular expression literals, so such code still fails, but with an error
+    /// inside the interpolation rather than a template running to the end of the source.
     private void skipInterpolation() {
         int d = 0;
+        // the start of the interpolation expects an operand, as an opening brace does
+        char prev = '{';
         while (at < src.length()) {
             char c = src.charAt(at);
             if (c == '}' && d == 0) {
                 return;
             }
+            char sig = c;
             if (c == '{') {
                 d++;
             } else if (c == '}') {
@@ -615,14 +625,47 @@ final class Lexer {
             } else if (c == '\'' || c == '"') {
                 at++;
                 while (at < src.length() && src.charAt(at) != c && src.charAt(at) != '\n') {
+                    if (src.charAt(at) == '\\' && at + 1 < src.length() && src.charAt(at + 1) == '\n') {
+                        line++;
+                    }
                     at += src.charAt(at) == '\\' ? 2 : 1;
                 }
+                if (at < src.length() && src.charAt(at) == '\n') {
+                    // an unterminated quote ends at the newline, which still starts a line
+                    line++;
+                }
+                sig = 'a';
+            } else if (c == '/' && at + 1 < src.length() && src.charAt(at + 1) != '/'
+                    && src.charAt(at + 1) != '*' && "(,=:[!&|?{};+-*%<>~^".indexOf(prev) >= 0) {
+                at++;
+                boolean inClass = false;
+                while (at < src.length() && src.charAt(at) != '\n') {
+                    char r = src.charAt(at);
+                    if (r == '\\') {
+                        at++;
+                    } else if (r == '[') {
+                        inClass = true;
+                    } else if (r == ']') {
+                        inClass = false;
+                    } else if (r == '/' && !inClass) {
+                        break;
+                    }
+                    at++;
+                }
+                if (at < src.length() && src.charAt(at) == '\n') {
+                    // unterminated: the newline is read again by the loop
+                    at--;
+                }
+                sig = 'a';
             } else if (c == '`') {
                 at++;
                 while (at < src.length() && src.charAt(at) != '`') {
                     char t = src.charAt(at);
                     if (t == '\\') {
                         at++;
+                        if (at < src.length() && src.charAt(at) == '\n') {
+                            line++;
+                        }
                     } else if (t == '$' && at + 1 < src.length() && src.charAt(at + 1) == '{') {
                         at += 2;
                         skipInterpolation();
@@ -631,6 +674,7 @@ final class Lexer {
                     }
                     at++;
                 }
+                sig = 'a';
             } else if (c == '/' && at + 1 < src.length() && src.charAt(at + 1) == '/') {
                 while (at < src.length() && src.charAt(at) != '\n') {
                     at++;
@@ -638,7 +682,17 @@ final class Lexer {
                 continue;
             } else if (c == '/' && at + 1 < src.length() && src.charAt(at + 1) == '*') {
                 int end = src.indexOf("*/", at + 2);
+                int stop = end < 0 ? src.length() : end;
+                for (int i = at + 2; i < stop; i++) {
+                    if (src.charAt(i) == '\n') {
+                        line++;
+                    }
+                }
                 at = end < 0 ? src.length() : end + 1;
+                sig = prev;
+            }
+            if (sig != ' ' && sig != '\t' && sig != '\n' && sig != '\r') {
+                prev = sig;
             }
             at++;
         }
