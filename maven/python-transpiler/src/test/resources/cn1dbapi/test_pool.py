@@ -224,6 +224,33 @@ if MODES:
     check("autocommit True", raw_mode("autocommit", True, WRITE), [1, 1])
     check("autocommit True, own begin", raw_mode("autocommit", True, "begin", WRITE), [0, 0])
     check("autocommit False", raw_mode("autocommit", False, WRITE), [0, 0])
+    check("autocommit False, own end", raw_mode("autocommit", False, "commit"), [0, 0])
+
+# Two on one thread, closed in the order they were opened.
+mine = sa.create_engine("sqlite://", pool_timeout=0.3)
+raw = mine.raw_connection()
+raw.isolation_level = None
+raw.row_factory = lambda cursor, row: "mine"
+inner = mine.raw_connection()
+raw.close()
+check("goes on in the mode", inner.isolation_level, None)
+inner.close()
+raw = mine.raw_connection()
+check("mode after both", raw.isolation_level is None, False)
+check("row factory after both", raw.row_factory, None)
+raw.close()
+
+# One whose user closed the driver's connection is not handed out again.
+for made in (mine, pg(pool_size=2)):
+    kept = made.connect()
+    kept.execute(ONE)
+    kept.close()
+    raw = made.raw_connection()
+    raw.driver_connection.close()
+    check("closed twice", attempt(raw.close), None)
+    check("after a closed one", [elsewhere(lambda: one(made)) for _ in range(3)], [1, 1, 1])
+    check("and here", one(made), 1)
+
 served = pg()
 raw = served.raw_connection()
 check("a server has no autocommit", attempt(lambda: setattr(raw, "autocommit", True)), "AttributeError")

@@ -17,6 +17,8 @@
 #
 """``LevelAiTest`` and ``LevelsTest``, ported. The rules are Java and are
 tested in full by the Java server's suite; these hold the facade to them."""
+import threading
+
 import api
 from ledge import levels
 from ledge.ai import level_ai
@@ -53,3 +55,19 @@ def test_every_demo_finishes_on_every_seed():
     for i in range(len(levels.IDS)):
         for seed in SEEDS:
             assert levels.replay(i, seed, levels.demo(i)).complete, "%s on seed %d" % (levels.IDS[i], seed)
+
+
+def test_others_are_served_while_the_model_draws(app, client, monkeypatch):
+    who = api.player("patient")
+    others = []
+
+    def ask(words):
+        other = threading.Thread(target=lambda: others.append(api.get(app.test_client(), "/api/me", who).status_code))
+        other.start()
+        other.join(10)
+        return None
+
+    monkeypatch.setattr(level_ai, "base", lambda: "http://localhost")
+    monkeypatch.setattr(level_ai, "ask", ask)
+    api.ok(api.post(client, "/api/levels/generate", who, {"prompt": "a short meadow", "seed": 3}))
+    assert others == [200]

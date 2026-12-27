@@ -2569,12 +2569,6 @@ class _RawConnection:
             engine._checkin(self._slot)
             raise
         self.driver_connection = self._slot.dbapi
-        # The next session gets this connection too. Left without implicit
-        # transactions it would lose its rollback, and with one always open
-        # the connection's turn would never end.
-        self._modes = None
-        if engine.dialect.name == "sqlite":
-            self._modes = (self.driver_connection.isolation_level, self.driver_connection.autocommit)
 
     def cursor(self):
         return self.driver_connection.cursor()
@@ -2630,26 +2624,14 @@ class _RawConnection:
         self.driver_connection.autocommit = mode
 
     def _sqlite_only(self, name):
-        if self._modes is None:
+        if self._slot.modes is None:
             raise AttributeError("a server's connection has no " + name + "; call commit()")
 
-    def _restore(self, dbapi):
-        level, mode = self._modes
-        if dbapi.isolation_level != level or dbapi.autocommit != mode:
-            dbapi.isolation_level = level
-            dbapi.autocommit = mode
-            # The other mode may have had a transaction open that its own
-            # rollback() leaves open.
-            dbapi.rollback()
-
     def close(self):
-        dbapi = self.driver_connection
-        if dbapi is not None:
+        if self.driver_connection is not None:
             self.driver_connection = None
             try:
-                dbapi.rollback()
-                if self._modes is not None:
-                    self._restore(dbapi)
+                self._slot.settle()
             finally:
                 self._slot.unhold(self._turn)
                 self._engine._checkin(self._slot)
@@ -2671,6 +2653,10 @@ class _Lent:
         self.users = 0
         # A pooled one from before a dispose() is closed when it comes back.
         self.era = engine._era
+        # What a raw connection's user may change on SQLite.
+        self.modes = None
+        if engine.dialect.name == "sqlite":
+            self.modes = (dbapi.isolation_level, dbapi.autocommit, dbapi.row_factory)
 
     def take(self, mine):
         """Starts a statement; answers the turn it runs in, for ``has``. ``mine`` is
@@ -2705,6 +2691,25 @@ class _Lent:
         except _sqlite3.Error:
             # Its user closed the driver's connection.
             return False
+
+    def dead(self):
+        """Whether its user closed the driver's connection."""
+        try:
+            self.dbapi.in_transaction
+        except _sqlite3.Error:
+            return True
+        return getattr(self.dbapi, "_closed", False)
+
+    def settle(self):
+        """Leaves nothing of a raw connection to the next user, who would lose a
+        rollback without implicit transactions, or a turn's end with one always
+        open. The modes go first: each has its own idea of rollback()."""
+        if self.dead():
+            return
+        if self.modes is not None and self.holds == 1:
+            self.dbapi.isolation_level, self.dbapi.autocommit, self.dbapi.row_factory = self.modes
+        if self.dbapi.in_transaction:
+            self.dbapi.rollback()
 
     def hold(self):
         """A turn that lasts until ``unhold``, transaction or not."""
@@ -2810,16 +2815,20 @@ class Engine:
             self._free.notify_all()
 
     def _checkin(self, slot):
-        """Takes back a connection with no transaction open."""
+        """Takes back a connection with no transaction open. One whose user closed
+        the driver's is replaced by the next checkout."""
+        dead = slot.dead()
         if self._shared or self._in_turn:
             with self._free:
+                if dead and slot is self._one:
+                    self._one = None
                 slot.users -= 1
                 last = slot.users == 0 and slot is not self._one
             if last:
                 slot.dbapi.close()
             return
         with self._free:
-            if slot.era == self._era and len(self._idle) < self._keep:
+            if not dead and slot.era == self._era and len(self._idle) < self._keep:
                 self._idle.append(slot)
                 self._free.notify_all()
                 return
