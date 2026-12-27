@@ -121,7 +121,7 @@ final class PyParser extends Parser {
                 Node items = tupleOrExpr();
                 Node body = suite();
                 Node orElse = acceptElse();
-                out.add(new Node.ForEach(line, target, false, items, body, false, orElse));
+                out.add(new Node.ForEach(line, target, null, items, body, false, orElse));
                 return;
             }
             if ("def".equals(w)) {
@@ -154,18 +154,26 @@ final class PyParser extends Parser {
         return null;
     }
 
+    /// An `if` and its `elif`s, read in a loop: a long `elif` chain is ordinary code and
+    /// must not cost the parser a frame per branch.
     private Node ifStatement() {
-        int line = next().line;
-        Node test = namedExpression();
-        Node yes = suite();
+        List<Integer> lines = new ArrayList<Integer>();
+        List<Node> tests = new ArrayList<Node>();
+        List<Node> suites = new ArrayList<Node>();
+        do {
+            lines.add(Integer.valueOf(next().line));
+            tests.add(namedExpression());
+            suites.add(suite());
+        } while (is("elif"));
         Node no = null;
-        if (is("elif")) {
-            no = ifStatement();
-        } else if (is("else")) {
+        if (is("else")) {
             next();
             no = suite();
         }
-        return new Node.If(line, test, yes, no);
+        for (int i = tests.size() - 1; i >= 0; i--) {
+            no = new Node.If(lines.get(i).intValue(), tests.get(i), suites.get(i), no);
+        }
+        return no;
     }
 
     private Node tryStatement() {
@@ -420,7 +428,12 @@ final class PyParser extends Parser {
         do {
             if (is("(")) {
                 next();
-                items.add(targetList());
+                enter();
+                try {
+                    items.add(targetList());
+                } finally {
+                    nesting--;
+                }
                 expect(")");
             } else {
                 items.add(postfixNoIn());
@@ -542,58 +555,37 @@ final class PyParser extends Parser {
         return result;
     }
 
+    private static final String[][] LEVELS = {
+        {"|"}, {"^"}, {"&"}, {"<<", ">>"}, {"+", "-"}, {"*", "/", "//", "%"}};
+
     private Node bitOr() {
-        Node l = bitXor();
-        while (is("|")) {
-            int line = next().line;
-            l = new Node.Binary(line, "|", l, bitXor());
-        }
-        return l;
+        return binary(0);
     }
 
-    private Node bitXor() {
-        Node l = bitAnd();
-        while (is("^")) {
-            int line = next().line;
-            l = new Node.Binary(line, "^", l, bitAnd());
-        }
-        return l;
-    }
-
-    private Node bitAnd() {
-        Node l = shift();
-        while (is("&")) {
-            int line = next().line;
-            l = new Node.Binary(line, "&", l, shift());
-        }
-        return l;
-    }
-
-    private Node shift() {
-        Node l = arith();
-        while (is("<<") || is(">>")) {
-            Token t = next();
-            l = new Node.Binary(t.line, t.text, l, arith());
-        }
-        return l;
-    }
-
-    private Node arith() {
-        Node l = term();
-        while (is("+") || is("-")) {
-            Token t = next();
-            l = new Node.Binary(t.line, t.text, l, term());
-        }
-        return l;
-    }
-
-    private Node term() {
+    /// The arithmetic and bitwise operators that bind at least as tightly as `minLevel`,
+    /// by precedence climbing: one frame per operand rather than one per level of
+    /// [#LEVELS], so a bracket costs a few frames and not sixteen.
+    private Node binary(int minLevel) {
         Node l = factor();
-        while (is("*") || is("/") || is("//") || is("%")) {
-            Token t = next();
-            l = new Node.Binary(t.line, t.text, l, factor());
+        while (true) {
+            Token t = peek();
+            int level = LEVELS.length - 1;
+            boolean found = false;
+            for (; level >= minLevel && !found; level--) {
+                for (String o : LEVELS[level]) {
+                    if (t.is(o)) {
+                        found = true;
+                    }
+                }
+            }
+            if (!found) {
+                return l;
+            }
+            // the loop stepped one past the level it matched
+            level++;
+            next();
+            l = new Node.Binary(t.line, t.text, l, binary(level + 1));
         }
-        return l;
     }
 
     private Node factor() {
@@ -628,7 +620,7 @@ final class PyParser extends Parser {
             Token t = peek();
             if (t.is(".")) {
                 next();
-                e = new Node.Member(t.line, e, name(), false);
+                e = new Node.Member(t.line, e, name());
             } else if (t.is("(")) {
                 e = call(e);
             } else if (t.is("[")) {

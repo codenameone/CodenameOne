@@ -82,6 +82,11 @@ public final class SharedList extends SharedSequence {
             return;
         }
         String value = get(from);
+        // checked before anything is removed: once the element is gone the move cannot be
+        // refused without leaving the list one element short
+        if (to < 0 || to >= size()) {
+            throw new IndexOutOfBoundsException("Index " + to + ", size " + size());
+        }
         CollabDocument doc = getDocument();
         doc.beginGroupInternal();
         try {
@@ -113,7 +118,7 @@ public final class SharedList extends SharedSequence {
     public List<String> toList() {
         List<String> out = new ArrayList<String>(size());
         for (Rga.Node n = rga.first(); n != null; n = n.next) {
-            if (!n.deleted) {
+            if (n.shown()) {
                 out.add(n.value);
             }
         }

@@ -99,7 +99,9 @@ public abstract class SharedSequence extends SharedObject {
         if (count <= 0) {
             return;
         }
-        if (index < 0 || index + count > rga.size()) {
+        // count is compared with what is left after index rather than added to it, so a huge
+        // count cannot overflow into a negative end that passes the check
+        if (index < 0 || index > rga.size() || count > rga.size() - index) {
             throw new IndexOutOfBoundsException("Range " + index + "+" + count + ", size " + rga.size());
         }
         List<OpId> ids = new ArrayList<OpId>(count);
@@ -115,6 +117,12 @@ public abstract class SharedSequence extends SharedObject {
         } finally {
             doc.endGroupInternal();
         }
+    }
+
+    /// True when an element with this value is kept in the sequence but never
+    /// shown; see `SharedText`.
+    boolean hides(String value) {
+        return false;
     }
 
     @Override
@@ -149,7 +157,7 @@ public abstract class SharedSequence extends SharedObject {
     void apply(Op op) {
         CollabDocument doc = getDocument();
         if (op.getKind() == Op.INSERT) {
-            int at = rga.integrate(op.getId(), op.getRef(), op.getValue());
+            int at = rga.integrate(op.getId(), op.getRef(), op.getValue(), hides(op.getValue()));
             if (at >= 0) {
                 doc.fireInserted(this, at, op.getValue());
             }
@@ -193,15 +201,17 @@ public abstract class SharedSequence extends SharedObject {
             if (!rga.has(origin)) {
                 throw new IllegalArgumentException("Snapshot node " + id + " follows unknown node " + origin);
             }
-            int at = rga.integrate(id, origin, value);
+            int at = rga.integrate(id, origin, value, hides(value));
             if (deleted) {
                 rga.delete(id);
-            } else {
+            } else if (at >= 0) {
                 doc.fireInserted(this, at, value);
             }
         } else if (deleted && !n.deleted) {
             int at = rga.delete(id);
-            doc.fireDeleted(this, at, n.value);
+            if (at >= 0) {
+                doc.fireDeleted(this, at, n.value);
+            }
         }
     }
 }

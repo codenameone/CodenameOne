@@ -209,13 +209,13 @@ final class JsParser extends Parser {
             if ((peek(1).type == Lexer.NAME || peek(1).is("[")) && (peek(2).is("of")
                     || peek(2).is("in") || peek(1).is("["))) {
                 int save = at;
-                next();
+                String kind = next().text;
                 Node target = is("[") ? pattern() : new Node.Name(line(), name());
                 if (is("of") || is("in")) {
                     boolean keys = next().is("in");
                     Node items = expression();
                     expect(")");
-                    return new Node.ForEach(line, target, true, items, statement(), keys, null);
+                    return new Node.ForEach(line, target, kind, items, statement(), keys, null);
                 }
                 at = save;
             }
@@ -224,7 +224,7 @@ final class JsParser extends Parser {
             boolean keys = next().is("in");
             Node items = expression();
             expect(")");
-            return new Node.ForEach(line, target, false, items, statement(), keys, null);
+            return new Node.ForEach(line, target, null, items, statement(), keys, null);
         }
         Node init = null;
         if (!is(";")) {
@@ -371,9 +371,20 @@ final class JsParser extends Parser {
         }
         expect("=>");
         boolean expr = !is("{");
-        Node body = expr ? assignment() : block();
+        Node body = expr ? nested() : block();
         return new Node.FuncLit(line, null, params.toArray(new String[params.size()]),
                 nodes(defaults), rest, body, expr, true);
+    }
+
+    /// An assignment expression one level deeper: the right side of `=`, an arrow's body,
+    /// a branch of `?:`. Each recurses without passing a bracket, so each counts.
+    private Node nested() {
+        enter();
+        try {
+            return assignment();
+        } finally {
+            nesting--;
+        }
     }
 
     private Node assignment() {
@@ -389,7 +400,7 @@ final class JsParser extends Parser {
                         throw error("invalid assignment target");
                     }
                     next();
-                    Node right = assignment();
+                    Node right = nested();
                     String bin = "=".equals(op) ? null : op.substring(0, op.length() - 1);
                     return new Node.Assign(t.line, left, bin, right);
                 }
@@ -402,9 +413,9 @@ final class JsParser extends Parser {
         Node test = binary(0);
         if (is("?")) {
             int line = next().line;
-            Node yes = assignment();
+            Node yes = nested();
             expect(":");
-            Node no = assignment();
+            Node no = nested();
             return new Node.Cond(line, test, yes, no);
         }
         return test;
@@ -415,22 +426,28 @@ final class JsParser extends Parser {
         {"<", ">", "<=", ">=", "in", "instanceof"}, {"<<", ">>", ">>>"}, {"+", "-"},
         {"*", "/", "%"}};
 
-    private Node binary(int level) {
-        if (level == LEVELS.length) {
-            return exponent();
-        }
-        Node left = binary(level + 1);
+    /// The binary operators that bind at least as tightly as `minLevel`, by precedence
+    /// climbing: one frame per operand rather than one per level of [#LEVELS]. A frame per
+    /// level made every bracket cost twenty, and a JDK 17 thread ran out of stack on
+    /// brackets nested well inside [Parser#MAX_NESTING].
+    private Node binary(int minLevel) {
+        Node left = exponent();
         while (true) {
             Token t = peek();
             String op = null;
-            for (String o : LEVELS[level]) {
-                if (t.is(o)) {
-                    op = o;
+            int level = LEVELS.length - 1;
+            for (; level >= minLevel && op == null; level--) {
+                for (String o : LEVELS[level]) {
+                    if (t.is(o)) {
+                        op = o;
+                    }
                 }
             }
             if (op == null) {
                 return left;
             }
+            // the loop stepped one past the level it matched
+            level++;
             next();
             Node right = binary(level + 1);
             if ("&&".equals(op) || "||".equals(op) || "??".equals(op)) {
@@ -447,7 +464,12 @@ final class JsParser extends Parser {
         Node base = unary();
         if (is("**")) {
             int line = next().line;
-            return new Node.Binary(line, "**", base, exponent());
+            enter();
+            try {
+                return new Node.Binary(line, "**", base, exponent());
+            } finally {
+                nesting--;
+            }
         }
         return base;
     }
@@ -496,13 +518,16 @@ final class JsParser extends Parser {
             construct = true;
         }
         Node e = primary();
+        boolean optional = false;
         while (true) {
             Token t = peek();
             if (t.is(".")) {
                 next();
-                e = new Node.Member(t.line, e, memberName(), false);
+                e = new Node.Member(t.line, e, memberName());
             } else if (t.is("?.")) {
                 next();
+                optional = true;
+                e = new Node.Opt(t.line, e);
                 if (is("(")) {
                     e = call(e);
                 } else if (accept("[")) {
@@ -510,7 +535,7 @@ final class JsParser extends Parser {
                     expect("]");
                     e = new Node.Index(t.line, e, ix);
                 } else {
-                    e = new Node.Member(t.line, e, memberName(), true);
+                    e = new Node.Member(t.line, e, memberName());
                 }
             } else if (t.is("[")) {
                 next();
@@ -526,7 +551,7 @@ final class JsParser extends Parser {
                 if (construct) {
                     e = new Node.Call(t.line, e, new Node[0], null, null);
                 }
-                return e;
+                return optional ? new Node.Chain(t.line, e) : e;
             }
         }
     }

@@ -144,6 +144,8 @@ final class Lexer {
             if (py && lineStart && depth == 0) {
                 lineStart = false;
                 if (indentation()) {
+                    // a blank or comment line was skipped; the next line starts a line too
+                    lineStart = true;
                     continue;
                 }
             }
@@ -328,6 +330,7 @@ final class Lexer {
             return;
         }
         boolean real = false;
+        boolean exponent = false;
         while (at < src.length()) {
             char ch = src.charAt(at);
             if (isDigit(ch) || ch == '_') {
@@ -335,9 +338,10 @@ final class Lexer {
             } else if (ch == '.' && !real && isDigitOrEnd(peek(1))) {
                 real = true;
                 at++;
-            } else if ((ch == 'e' || ch == 'E') && (isDigit(peek(1))
+            } else if ((ch == 'e' || ch == 'E') && !exponent && (isDigit(peek(1))
                     || (peek(1) == '-' || peek(1) == '+') && isDigit(peek(2)))) {
                 real = true;
+                exponent = true;
                 at += 2;
             } else {
                 break;
@@ -351,7 +355,14 @@ final class Lexer {
                 add(NUM, text, Double.valueOf(Double.parseDouble(text)));
             }
         } catch (NumberFormatException e) {
-            add(NUM, text, Double.valueOf(Double.parseDouble(text)));
+            // a Python integer too large for a long becomes a float; anything else is malformed
+            double d;
+            try {
+                d = Double.parseDouble(text);
+            } catch (NumberFormatException notANumber) {
+                throw error("bad number " + text); //NOPMD PreserveStackTrace - a syntax error replaces it
+            }
+            add(NUM, text, Double.valueOf(d));
         }
     }
 
@@ -360,6 +371,9 @@ final class Lexer {
     }
 
     private char escape() {
+        if (at >= src.length()) {
+            throw error("unterminated string");
+        }
         char e = src.charAt(at++);
         switch (e) {
             case 'n':
@@ -562,22 +576,8 @@ final class Lexer {
                 }
             } else if (ch == '$' && at < src.length() && src.charAt(at) == '{') {
                 at++;
-                int d = 0;
                 int start = at;
-                while (at < src.length() && !(src.charAt(at) == '}' && d == 0)) {
-                    char c = src.charAt(at);
-                    if (c == '{') {
-                        d++;
-                    } else if (c == '}') {
-                        d--;
-                    } else if (c == '\n') {
-                        line++;
-                    }
-                    at++;
-                }
-                if (at >= src.length()) {
-                    throw error("unterminated template literal");
-                }
+                skipInterpolation();
                 parts.text.add(text.toString());
                 text.setLength(0);
                 parts.code.add(src.substring(start, at));
@@ -594,6 +594,55 @@ final class Lexer {
         parts.text.add(text.toString());
         out.add(token(TEMPLATE, "", parts, startLine, nl));
         nl = false;
+    }
+
+    /// Moves `at` to the brace that closes a template interpolation. Strings, nested
+    /// templates and comments inside it are skipped whole, so a brace quoted in them does
+    /// not end the interpolation.
+    private void skipInterpolation() {
+        int d = 0;
+        while (at < src.length()) {
+            char c = src.charAt(at);
+            if (c == '}' && d == 0) {
+                return;
+            }
+            if (c == '{') {
+                d++;
+            } else if (c == '}') {
+                d--;
+            } else if (c == '\n') {
+                line++;
+            } else if (c == '\'' || c == '"') {
+                at++;
+                while (at < src.length() && src.charAt(at) != c && src.charAt(at) != '\n') {
+                    at += src.charAt(at) == '\\' ? 2 : 1;
+                }
+            } else if (c == '`') {
+                at++;
+                while (at < src.length() && src.charAt(at) != '`') {
+                    char t = src.charAt(at);
+                    if (t == '\\') {
+                        at++;
+                    } else if (t == '$' && at + 1 < src.length() && src.charAt(at + 1) == '{') {
+                        at += 2;
+                        skipInterpolation();
+                    } else if (t == '\n') {
+                        line++;
+                    }
+                    at++;
+                }
+            } else if (c == '/' && at + 1 < src.length() && src.charAt(at + 1) == '/') {
+                while (at < src.length() && src.charAt(at) != '\n') {
+                    at++;
+                }
+                continue;
+            } else if (c == '/' && at + 1 < src.length() && src.charAt(at + 1) == '*') {
+                int end = src.indexOf("*/", at + 2);
+                at = end < 0 ? src.length() : end + 1;
+            }
+            at++;
+        }
+        throw error("unterminated template literal");
     }
 
     private void operator() {

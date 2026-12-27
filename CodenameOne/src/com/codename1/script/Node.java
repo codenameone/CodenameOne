@@ -79,22 +79,62 @@ abstract class Node {
     static final class Member extends Node {
         final Node target;
         final String name;
-        final boolean optional;
 
-        Member(int line, Node target, String name, boolean optional) {
+        Member(int line, Node target, String name) {
             super(line);
             this.target = target;
             this.name = name;
-            this.optional = optional;
         }
 
         @Override
         Object eval(Ctx c, Scope s) {
             Object o = target.eval(c, s);
-            if (o == null && optional) {
+            if (c.shorted) {
                 return null;
             }
             return Builtins.member(o, name, c, line);
+        }
+    }
+
+    /// The value before a `?.`: when it is null or undefined the chain it belongs to stops,
+    /// so no later property is read, index evaluated or function called.
+    static final class Opt extends Node {
+        final Node target;
+
+        Opt(int line, Node target) {
+            super(line);
+            this.target = target;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object v = target.eval(c, s);
+            if (v == null) {
+                c.shorted = true;
+            }
+            return v;
+        }
+    }
+
+    /// A member, index and call chain with a `?.` in it: undefined when the chain stopped.
+    static final class Chain extends Node {
+        final Node e;
+
+        Chain(int line, Node e) {
+            super(line);
+            this.e = e;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            boolean outer = c.shorted;
+            c.shorted = false;
+            try {
+                Object v = e.eval(c, s);
+                return c.shorted ? null : v;
+            } finally {
+                c.shorted = outer;
+            }
         }
     }
 
@@ -111,6 +151,9 @@ abstract class Node {
         @Override
         Object eval(Ctx c, Scope s) {
             Object o = target.eval(c, s);
+            if (c.shorted) {
+                return null;
+            }
             return Ops.getIndex(o, index.eval(c, s), c, line);
         }
     }
@@ -359,7 +402,7 @@ abstract class Node {
                     }
                     continue;
                 }
-                Object k = Ops.key(keys[i].eval(c, s), c.py);
+                Object k = Ops.key(keys[i].eval(c, s), c.py, c);
                 m.put(k, values[i].eval(c, s));
             }
             return m;
@@ -383,14 +426,14 @@ abstract class Node {
                 Object v = parts[i].eval(c, s);
                 String spec = specs == null ? null : specs[i];
                 if (spec != null && spec.startsWith("!")) {
-                    v = spec.length() > 1 && spec.charAt(1) == 'r' ? Ops.repr(v)
-                            : Ops.toStr(v, c.py);
+                    v = spec.length() > 1 && spec.charAt(1) == 'r' ? Ops.repr(v, c)
+                            : Ops.toStr(v, c.py, c);
                     spec = spec.length() > 3 && spec.charAt(2) == ':' ? spec.substring(3) : null;
                 }
                 if (spec != null) {
                     sb.append(Builtins.formatSpec(v, spec, c, line));
                 } else {
-                    sb.append(Ops.toStr(v, c.py));
+                    sb.append(Ops.toStr(v, c.py, c));
                 }
             }
             return sb.toString();
@@ -421,8 +464,16 @@ abstract class Node {
         @Override
         Object eval(Ctx c, Scope s) {
             Object self = arrow && !c.py ? s.get("this") : null;
-            return new Closure(name, params, defaults, rest, body, expressionBody, arrow, s, c,
-                    self);
+            Object[] fixed = null;
+            if (c.py) {
+                // Python evaluates defaults once, here, where the function is defined
+                fixed = new Object[defaults.length];
+                for (int i = 0; i < defaults.length; i++) {
+                    fixed[i] = defaults[i] == null ? null : defaults[i].eval(c, s);
+                }
+            }
+            return new Closure(name, params, defaults, fixed, rest, body, expressionBody, arrow,
+                    s, c, self);
         }
     }
 
@@ -446,15 +497,27 @@ abstract class Node {
         Object eval(Ctx c, Scope s) {
             Object self = null;
             Object f;
+            Member m = null;
             if (fn instanceof Member) {
-                Member m = (Member) fn;
+                m = (Member) fn;
+            } else if (fn instanceof Opt && ((Opt) fn).target instanceof Member) {
+                // `o.f?.()`: the method still gets its receiver
+                m = (Member) ((Opt) fn).target;
+            }
+            if (m != null) {
                 self = m.target.eval(c, s);
-                if (self == null && m.optional) {
+                if (c.shorted) {
                     return null;
                 }
                 f = Builtins.member(self, m.name, c, line);
+                if (f == null && fn instanceof Opt) {
+                    c.shorted = true;
+                }
             } else {
                 f = fn.eval(c, s);
+            }
+            if (c.shorted) {
+                return null;
             }
             List<Object> a = new ArrayList<Object>(args.length);
             for (Node n : args) {
@@ -541,7 +604,7 @@ abstract class Node {
                 }
                 if (ok) {
                     if (m != null) {
-                        m.put(Ops.key(key.eval(c, inner), true), value.eval(c, inner));
+                        m.put(Ops.key(key.eval(c, inner), true, c), value.eval(c, inner));
                     } else {
                         out.add(value.eval(c, inner));
                     }
@@ -565,48 +628,76 @@ abstract class Node {
 
         @Override
         Object eval(Ctx c, Scope s) {
-            if (op == null) {
+            if (op == null && (c.py || !(target instanceof Member || target instanceof Index))) {
+                // Python evaluates the value before the target
                 Object v = value.eval(c, s);
                 bind(target, v, c, s, false);
                 return v;
             }
-            if ("&&=".equals(op) || "||=".equals(op) || "??=".equals(op)) {
-                Object cur = target.eval(c, s);
-                boolean keep = "??=".equals(op) ? cur != null
-                        : "&&=".equals(op) != Ops.truthy(cur, c.py);
+            // the target's receiver and key are evaluated once, before the value, and the
+            // read and the write go through them
+            Object o = null;
+            Object k = null;
+            Object cur = null;
+            if (target instanceof Member) {
+                o = ((Member) target).target.eval(c, s);
+                if (op != null) {
+                    cur = Builtins.member(o, ((Member) target).name, c, line);
+                }
+            } else if (target instanceof Index) {
+                o = ((Index) target).target.eval(c, s);
+                k = ((Index) target).index.eval(c, s);
+                if (op != null) {
+                    cur = Ops.getIndex(o, k, c, line);
+                }
+            } else {
+                cur = target.eval(c, s);
+            }
+            Object v;
+            if (op == null) {
+                v = value.eval(c, s);
+            } else if ("&&".equals(op) || "||".equals(op) || "??".equals(op)) {
+                boolean keep = "??".equals(op) ? cur != null : "&&".equals(op) != Ops.truthy(cur, c.py);
                 if (keep) {
                     return cur;
                 }
-                Object v = value.eval(c, s);
-                bind(target, v, c, s, false);
-                return v;
-            }
-            Object v;
-            if (target instanceof Member) {
-                Member m = (Member) target;
-                Object o = m.target.eval(c, s);
-                v = Binary.apply(op, Builtins.member(o, m.name, c, line), value.eval(c, s),
-                        c, line);
-                Builtins.setMember(o, m.name, v, c, line);
-            } else if (target instanceof Index) {
-                Index ix = (Index) target;
-                Object o = ix.target.eval(c, s);
-                Object k = ix.index.eval(c, s);
-                v = Binary.apply(op, Ops.getIndex(o, k, c, line), value.eval(c, s), c, line);
-                Ops.setIndex(o, k, v, c, line);
+                v = value.eval(c, s);
             } else {
-                Object cur = target.eval(c, s);
                 Object rhs = value.eval(c, s);
                 if (c.py && "+".equals(op) && cur instanceof List && rhs instanceof List) {
+                    // a list extends in place, so every other reference to it sees the items
                     @SuppressWarnings("unchecked")
                     List<Object> l = (List<Object>) cur;
                     l.addAll((List<?>) rhs);
                     return l;
                 }
                 v = Binary.apply(op, cur, rhs, c, line);
+            }
+            store(target, o, k, v, c, s);
+            return v;
+        }
+
+        /// Writes through a target whose receiver `o` and key `k` were already evaluated.
+        static void store(Node target, Object o, Object k, Object v, Ctx c, Scope s) {
+            if (target instanceof Member) {
+                Builtins.setMember(o, ((Member) target).name, v, c, target.line);
+            } else if (target instanceof Index) {
+                Ops.setIndex(o, k, v, c, target.line);
+            } else {
                 bind(target, v, c, s, false);
             }
-            return v;
+        }
+
+        /// Makes every name a declaration pattern just bound in `s` a constant.
+        static void constant(Node target, Scope s) {
+            if (target instanceof Name) {
+                String n = ((Name) target).name;
+                s.declare(n, s.vars.get(n), true);
+            } else if (target instanceof ArrayLit) {
+                for (Node t : ((ArrayLit) target).items) {
+                    constant(t, s);
+                }
+            }
         }
 
         static void bind(Node target, Object v, Ctx c, Scope s, boolean local) {
@@ -653,9 +744,23 @@ abstract class Node {
 
         @Override
         Object eval(Ctx c, Scope s) {
-            double old = Ops.toDouble(target.eval(c, s), c, line);
+            // the receiver and key are evaluated once, for the read and the write
+            Object o = null;
+            Object k = null;
+            Object cur;
+            if (target instanceof Member) {
+                o = ((Member) target).target.eval(c, s);
+                cur = Builtins.member(o, ((Member) target).name, c, line);
+            } else if (target instanceof Index) {
+                o = ((Index) target).target.eval(c, s);
+                k = ((Index) target).index.eval(c, s);
+                cur = Ops.getIndex(o, k, c, line);
+            } else {
+                cur = target.eval(c, s);
+            }
+            double old = Ops.toDouble(cur, c, line);
             Object nv = Ops.num(increment ? old + 1 : old - 1);
-            Assign.bind(target, nv, c, s, false);
+            Assign.store(target, o, k, nv, c, s);
             return prefix ? nv : Ops.num(old);
         }
     }
@@ -674,6 +779,16 @@ abstract class Node {
         Object eval(Ctx c, Scope s) {
             return e.eval(c, s);
         }
+    }
+
+    /// Runs a statement that is not in a block (an unbraced `if` or loop body, a `case`),
+    /// stopping in the debugger first as a block's statements do. A block stops at each of
+    /// its own statements instead.
+    static Object exec(Ctx c, Node n, Scope s) {
+        if (c.debugger != null && !(n instanceof Block)) {
+            c.debugger.statement(c, n, s);
+        }
+        return n.eval(c, s);
     }
 
     static final class Block extends Node {
@@ -740,6 +855,9 @@ abstract class Node {
                     }
                 } else {
                     Assign.bind(targets[i], v, c, where, true);
+                    if ("const".equals(kind)) {
+                        Assign.constant(targets[i], where);
+                    }
                 }
             }
             return null;
@@ -761,9 +879,9 @@ abstract class Node {
         @Override
         Object eval(Ctx c, Scope s) {
             if (Ops.truthy(test.eval(c, s), c.py)) {
-                yes.eval(c, s);
+                exec(c, yes, s);
             } else if (no != null) {
-                no.eval(c, s);
+                exec(c, no, s);
             }
             return null;
         }
@@ -802,7 +920,7 @@ abstract class Node {
                     break;
                 }
                 first = false;
-                body.eval(c, inner);
+                exec(c, body, inner);
                 if (c.flow == Ctx.BREAK) {
                     c.flow = Ctx.NORMAL;
                     return null;
@@ -825,17 +943,18 @@ abstract class Node {
     /// `for (x of items)`, `for (k in object)` and Python's `for x in items`.
     static final class ForEach extends Node {
         final Node target;
-        final boolean declare;
+        /// `var`, `let` or `const`, or null when the loop assigns an existing variable.
+        final String kind;
         final Node items;
         final Node body;
         final boolean keys;
         final Node orElse;
 
-        ForEach(int line, Node target, boolean declare, Node items, Node body, boolean keys,
+        ForEach(int line, Node target, String kind, Node items, Node body, boolean keys,
                 Node orElse) {
             super(line);
             this.target = target;
-            this.declare = declare;
+            this.kind = kind;
             this.items = items;
             this.body = body;
             this.keys = keys;
@@ -870,8 +989,18 @@ abstract class Node {
         private boolean once(Ctx c, Scope s, Object o) {
             c.step(line);
             Scope inner = c.py ? s : new Scope(s, false);
-            Assign.bind(target, o, c, inner, declare);
-            body.eval(c, inner);
+            if (kind == null) {
+                Assign.bind(target, o, c, inner, false);
+            } else if ("var".equals(kind)) {
+                // a var outlives the loop, in the enclosing function
+                Assign.bind(target, o, c, s.functionScope(), true);
+            } else {
+                Assign.bind(target, o, c, inner, true);
+                if ("const".equals(kind)) {
+                    Assign.constant(target, inner);
+                }
+            }
+            exec(c, body, inner);
             if (c.flow == Ctx.BREAK) {
                 c.flow = Ctx.NORMAL;
                 return true;
@@ -916,7 +1045,7 @@ abstract class Node {
             if (c.py && v instanceof Builtins.ErrorType) {
                 v = new ScriptError(((Builtins.ErrorType) v).name, "");
             }
-            String m = v instanceof ScriptError ? v.toString() : "Uncaught " + Ops.toStr(v, c.py);
+            String m = v instanceof ScriptError ? v.toString() : "Uncaught " + Ops.toStr(v, c.py, c);
             throw new ScriptException(m, line, v);
         }
     }
@@ -1031,7 +1160,7 @@ abstract class Node {
             }
             for (int i = start; i < bodies.length; i++) {
                 for (Node n : bodies[i]) {
-                    n.eval(c, inner);
+                    exec(c, n, inner);
                     if (c.flow != Ctx.NORMAL) {
                         if (c.flow == Ctx.BREAK) {
                             c.flow = Ctx.NORMAL;
@@ -1110,9 +1239,9 @@ abstract class Node {
                 Object o = ix.target.eval(c, s);
                 Object k = ix.index.eval(c, s);
                 if (o instanceof Map) {
-                    Object key = Ops.key(k, c.py);
+                    Object key = Ops.key(k, c.py, c);
                     if (c.py && !((Map<?, ?>) o).containsKey(key)) {
-                        throw c.error("KeyError", Ops.repr(k), line);
+                        throw c.error("KeyError", Ops.repr(k, c), line);
                     }
                     ((Map<?, ?>) o).remove(key);
                 } else if (o instanceof List) {

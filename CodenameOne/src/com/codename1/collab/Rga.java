@@ -49,15 +49,25 @@ final class Rga {
         /// integrate the node exactly as replaying its operation would.
         final OpId origin;
         final String value;
+        /// Never visible in this sequence, whether deleted or not: a list element
+        /// that a winning text cannot show as one character. It stays in place so
+        /// operations naming it still apply, and `deleted` keeps its real state
+        /// for snapshots and for a list that may take the name over later.
+        final boolean hidden;
         boolean deleted;
         Node next;
         Block block;
 
-        Node(OpId id, OpId origin, String value, Block block) {
+        Node(OpId id, OpId origin, String value, boolean hidden, Block block) {
             this.id = id;
             this.origin = origin;
             this.value = value;
+            this.hidden = hidden;
             this.block = block;
+        }
+
+        boolean shown() {
+            return !deleted && !hidden;
         }
     }
 
@@ -68,7 +78,7 @@ final class Rga {
         Block next;
     }
 
-    private final Node head = new Node(null, null, null, null);
+    private final Node head = new Node(null, null, null, false, null);
     private final Map<OpId, Node> index = new HashMap<OpId, Node>();
     private Block firstBlock;
     private int visible;
@@ -86,8 +96,8 @@ final class Rga {
     }
 
     /// Inserts an element and answers its visible index, or -1 when it was
-    /// already there.
-    int integrate(OpId id, OpId origin, String value) {
+    /// already there or is hidden.
+    int integrate(OpId id, OpId origin, String value, boolean hidden) {
         if (index.containsKey(id)) {
             return -1;
         }
@@ -106,7 +116,7 @@ final class Rga {
         } else {
             b = left.block;
         }
-        Node node = new Node(id, origin, value, b);
+        Node node = new Node(id, origin, value, hidden, b);
         if (left == head) { //NOPMD CompareObjectsWithEquals - the sentinel, by identity
             b.first = node;
         }
@@ -114,9 +124,12 @@ final class Rga {
         left.next = node;
         index.put(id, node);
         b.count++;
-        b.visible++;
-        visible++;
-        int at = visibleIndexOf(node);
+        int at = -1;
+        if (!hidden) {
+            b.visible++;
+            visible++;
+            at = visibleIndexOf(node);
+        }
         if (b.count > MAX_BLOCK) {
             split(b);
         }
@@ -128,7 +141,7 @@ final class Rga {
         Node n = b.first;
         int vis = 0;
         for (int i = 0; i < keep; i++) {
-            if (!n.deleted) {
+            if (n.shown()) {
                 vis++;
             }
             n = n.next;
@@ -148,10 +161,14 @@ final class Rga {
     }
 
     /// Tombstones an element and answers the visible index it had, or -1 when
-    /// it was already deleted.
+    /// it was already deleted or is hidden.
     int delete(OpId id) {
         Node node = index.get(id);
         if (node == null || node.deleted) {
+            return -1;
+        }
+        if (node.hidden) {
+            node.deleted = true;
             return -1;
         }
         int at = visibleIndexOf(node);
@@ -169,7 +186,7 @@ final class Rga {
             i += b.visible;
         }
         for (Node n = target.block.first; n != target; n = n.next) { //NOPMD CompareObjectsWithEquals - list walk by identity
-            if (!n.deleted) {
+            if (n.shown()) {
                 i++;
             }
         }
@@ -189,7 +206,7 @@ final class Rga {
         }
         Node n = b.first;
         while (true) {
-            if (!n.deleted) {
+            if (n.shown()) {
                 if (k == 0) {
                     return n;
                 }

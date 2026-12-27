@@ -37,9 +37,12 @@ final class Json {
         this.py = py;
     }
 
-    static String write(Object v, boolean py) {
+    /// Writes `v` as JSON. Each value written is a step and each string is paid for by its
+    /// length, because a shared value is written once per reference: thirty levels of
+    /// `a = [a, a]` are a small graph and a text of a billion values.
+    static String write(Object v, Ctx c) {
         StringBuilder sb = new StringBuilder();
-        write(sb, v, py, new ArrayList<Object>());
+        write(sb, v, c, new ArrayList<Object>());
         return sb.toString();
     }
 
@@ -52,7 +55,9 @@ final class Json {
         }
     }
 
-    private static void write(StringBuilder sb, Object v, boolean py, List<Object> open) {
+    private static void write(StringBuilder sb, Object v, Ctx c, List<Object> open) {
+        boolean py = c.py;
+        c.step(0);
         if (v == null) {
             sb.append("null");
         } else if (v instanceof Boolean) {
@@ -67,8 +72,9 @@ final class Json {
                 sb.append(Ops.numStr(d, py));
             }
         } else if (v instanceof String) {
-            sb.append('"');
             String t = (String) v;
+            Ops.chargeConcat(c, 0, t.length());
+            sb.append('"');
             for (int i = 0; i < t.length(); i++) {
                 char ch = t.charAt(i);
                 if (ch == '"' || ch == '\\') {
@@ -99,7 +105,7 @@ final class Json {
                 if (i > 0) {
                     sb.append(py ? ", " : ",");
                 }
-                write(sb, l.get(i), py, open);
+                write(sb, l.get(i), c, open);
             }
             sb.append(']');
             open.remove(open.size() - 1);
@@ -115,9 +121,9 @@ final class Json {
                     sb.append(py ? ", " : ",");
                 }
                 first = false;
-                write(sb, Ops.toStr(e.getKey(), false), py, open);
+                write(sb, Ops.toStr(e.getKey(), false, c), c, open);
                 sb.append(py ? ": " : ":");
-                write(sb, e.getValue(), py, open);
+                write(sb, e.getValue(), c, open);
             }
             sb.append('}');
             open.remove(open.size() - 1);
@@ -126,7 +132,7 @@ final class Json {
             throw new ScriptException("TypeError: Object of type range is not JSON serializable", 0,
                     new ScriptError("TypeError", "Object of type range is not JSON serializable"));
         } else {
-            write(sb, String.valueOf(v), py, open);
+            write(sb, String.valueOf(v), c, open);
         }
     }
 
@@ -218,14 +224,35 @@ final class Json {
             at += 4;
             return null;
         }
+        // the JSON number grammar, checked before conversion: Java's parsers would also
+        // take forms JSON forbids, such as +1, 01, .5 and 1.
+        // -?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?
         int start = at;
         boolean real = false;
-        while (at < s.length() && "+-0123456789.eE".indexOf(s.charAt(at)) >= 0) {
-            real |= "eE.".indexOf(s.charAt(at)) >= 0;
+        if (at < s.length() && s.charAt(at) == '-') {
             at++;
         }
-        if (start == at) {
+        if (at < s.length() && s.charAt(at) == '0') {
+            at++;
+        } else if (digits() == 0) {
             throw bad();
+        }
+        if (at < s.length() && s.charAt(at) == '.') {
+            at++;
+            real = true;
+            if (digits() == 0) {
+                throw bad();
+            }
+        }
+        if (at < s.length() && (s.charAt(at) == 'e' || s.charAt(at) == 'E')) {
+            at++;
+            real = true;
+            if (at < s.length() && (s.charAt(at) == '+' || s.charAt(at) == '-')) {
+                at++;
+            }
+            if (digits() == 0) {
+                throw bad();
+            }
         }
         String n = s.substring(start, at);
         try {
@@ -236,6 +263,15 @@ final class Json {
         } catch (NumberFormatException e) {
             throw bad();
         }
+    }
+
+    /// Skips a run of digits and answers how many there were.
+    private int digits() {
+        int from = at;
+        while (at < s.length() && s.charAt(at) >= '0' && s.charAt(at) <= '9') {
+            at++;
+        }
+        return at - from;
     }
 
     private void expect(char ch) {
