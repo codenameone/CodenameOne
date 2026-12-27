@@ -246,4 +246,77 @@ class ScriptRuntimeReviewTest {
         assertEquals("1.0", String.valueOf(e.call("f")));
         assertEquals("1.0", String.valueOf(e.call("f")));
     }
+    @Test
+    void pythonPlusEqualsOnAListStillStoresBack() {
+        final Object[] stored = new Object[1];
+        ScriptEngine p = ScriptEngine.python();
+        p.set("obj", new ScriptObject() {
+            @Override
+            public Object getMember(String name) {
+                return stored[0] != null ? stored[0] : new int[] {1, 2, 3};
+            }
+
+            @Override
+            public boolean setMember(String name, Object value) {
+                stored[0] = value;
+                return true;
+            }
+        });
+        p.eval("obj.arr += [4]");
+        assertTrue(stored[0] != null, "the store after the in-place extend ran");
+        assertEquals("[1, 2, 3, 4]", p.eval("str(obj.arr)"));
+        // a list reached through a dict is still extended in place, so aliases see it
+        assertEquals("[1, 2][1, 2]", py("d = {'k': [1]}\na = d['k']\nd['k'] += [2]\nstr(a) + str(d['k'])"));
+    }
+
+    @Test
+    void joinIsCharged() {
+        ScriptEngine p = ScriptEngine.python();
+        p.setMaxSteps(20000);
+        assertThrows(ScriptException.class,
+                () -> p.eval("s = 'x'\nfor i in range(24):\n    s = ''.join([s, s])\nlen(s)"));
+        ScriptEngine j = ScriptEngine.javascript();
+        j.setMaxSteps(20000);
+        assertThrows(ScriptException.class,
+                () -> j.eval("var s = 'x'; for (var i = 0; i < 24; i++) { s = [s, s].join(''); } s.length"));
+        assertEquals("a-b", py("'-'.join(['a', 'b'])"));
+        assertEquals("a,b", js("['a', 'b'].join()"));
+    }
+
+    @Test
+    void pythonReprOfAFunctionIsTerminal() {
+        assertEquals("<function f>", py("def f():\n    pass\nstr(f)"));
+        assertEquals("<function f>", py("def f():\n    pass\nrepr(f)"));
+        assertEquals("<function <lambda>>", py("repr(lambda: 1)"));
+        assertEquals("[<function f>]", py("def f():\n    pass\nstr([f])"));
+        assertEquals("function f", js("function f() {}\nString(f)"));
+    }
+
+    @Test
+    void chargedWritingKeepsTheScriptLine() {
+        ScriptEngine p = ScriptEngine.python();
+        p.setMaxSteps(100000);
+        ScriptException ex = assertThrows(ScriptException.class,
+                () -> p.eval("a = [1]\nfor i in range(20):\n    a = [a, a]\nstr(a)"));
+        assertEquals(4, ex.getLine());
+        ScriptEngine j = ScriptEngine.javascript();
+        j.setMaxSteps(100000);
+        ex = assertThrows(ScriptException.class,
+                () -> j.eval("var a = [1];\nfor (var i = 0; i < 20; i++) { a = [a, a]; }\nJSON.stringify(a)"));
+        assertEquals(3, ex.getLine());
+    }
+
+    @Test
+    void fixedRoundsAsEachLanguageDoes() {
+        assertEquals("0.12", py("f'{0.125:.2f}'"));
+        assertEquals("2", py("'%.0f' % 2.5"));
+        assertEquals("4", py("'%.0f' % 3.5"));
+        assertEquals("0.13", js("(0.125).toFixed(2)"));
+        assertEquals("3", js("(2.5).toFixed(0)"));
+        assertEquals("1.00", py("f'{1.005:.2f}'"));
+        assertEquals("-0.00", js("(-0.001).toFixed(2)"));
+        assertEquals("-0.00", py("f'{-0.001:.2f}'"));
+        assertEquals("0.00", js("(-0).toFixed(2)"));
+        assertEquals("-0.00", py("f'{-0.0:.2f}'"));
+    }
 }

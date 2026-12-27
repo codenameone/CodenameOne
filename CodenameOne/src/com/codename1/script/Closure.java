@@ -26,6 +26,8 @@ package com.codename1.script;
 final class Closure extends Callable {
     final String name;
     final String[] params;
+    /// How many leading `params` take positional arguments; the rest are keyword-only.
+    final int positional;
     final Node[] defaults;
     /// Python's default values, evaluated when the function was defined; null in
     /// JavaScript, which evaluates `defaults` at each call.
@@ -38,11 +40,12 @@ final class Closure extends Callable {
     final Ctx ctx;
     final Object boundThis;
 
-    Closure(String name, String[] params, Node[] defaults, Object[] fixedDefaults, String rest,
+    Closure(String name, String[] params, int positional, Node[] defaults, Object[] fixedDefaults, String rest,
             Node body, boolean expressionBody, boolean arrow, Scope scope, Ctx ctx,
             Object boundThis) {
         this.name = name;
         this.params = params;
+        this.positional = positional;
         this.defaults = defaults;
         this.fixedDefaults = fixedDefaults;
         this.rest = rest;
@@ -85,7 +88,7 @@ final class Closure extends Callable {
             for (int i = 0; i < params.length; i++) {
                 Object v;
                 Object kv = Callable.kw(kwNames, kwValues, params[i]);
-                if (i < args.length) {
+                if (i < positional && i < args.length) {
                     v = args[i];
                 } else if (kv != null || kwNames != null && has(kwNames, params[i])) {
                     v = kv;
@@ -101,13 +104,13 @@ final class Closure extends Callable {
             }
             if (rest != null) {
                 java.util.List<Object> r = new java.util.ArrayList<Object>();
-                for (int i = params.length; i < args.length; i++) {
+                for (int i = positional; i < args.length; i++) {
                     r.add(args[i]);
                 }
                 s.declare(rest, r, false);
-            } else if (c.py && args.length > params.length) {
+            } else if (c.py && args.length > positional) {
                 throw c.error("TypeError", (name == null ? "<lambda>" : name) + "() takes "
-                        + params.length + " arguments but " + args.length + " were given",
+                        + positional + " positional arguments but " + args.length + " were given",
                         line);
             }
             if (expressionBody) {
@@ -144,7 +147,8 @@ final class Closure extends Callable {
             if (p < 0) {
                 throw c.error("TypeError", fn + " got an unexpected keyword argument '" + kw + "'", line);
             }
-            if (p < args.length) {
+            // only a parameter a positional argument can fill collides with one
+            if (p < positional && p < args.length) {
                 throw c.error("TypeError", fn + " got multiple values for argument '" + kw + "'", line);
             }
             for (int j = 0; j < k; j++) {

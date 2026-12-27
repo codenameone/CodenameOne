@@ -478,7 +478,7 @@ final class Ops {
     /// Charges one element written into a list's or map's string, and what it added.
     private static void chargeElement(Ctx c, String written) {
         if (c != null) {
-            c.charge(1 + written.length() / 1024, 0);
+            c.charge(1 + written.length() / 1024, 0); // 0: the line of the last step
         }
     }
 
@@ -619,7 +619,16 @@ final class Ops {
             ScriptError e = (ScriptError) v;
             return e.type + "(" + quote(e.message, '\'') + ")";
         }
-        return toStr(v, true, c, open);
+        if (v instanceof Closure) {
+            String n = ((Closure) v).name;
+            return "<function " + (n == null ? "<lambda>" : n) + ">";
+        }
+        if (v == null || v instanceof Boolean || v instanceof Long || v instanceof Double) {
+            return toStr(v, true, c, open);
+        }
+        // anything else ends here: toStr writes a Python value through repr, so handing it
+        // back to toStr would recurse until the stack runs out
+        return String.valueOf(v);
     }
 
     static String quote(String s, char q) {

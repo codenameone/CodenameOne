@@ -49,10 +49,17 @@ final class Ctx {
         this.maxDepth = maxDepth;
     }
 
+    /// The line of the last step that named one. Work charged where no line is at hand
+    /// (writing a list, the JSON writer) passes 0 and is reported at this line.
+    int lastLine;
+
     void step(int line) {
+        if (line > 0) {
+            lastLine = line;
+        }
         steps++;
         if (steps > maxSteps) {
-            throw new ScriptException("The script ran more than " + maxSteps + " steps", line,
+            throw new ScriptException("The script ran more than " + maxSteps + " steps", lastLine,
                     new ScriptError("RuntimeError", "Step limit reached"));
         }
     }

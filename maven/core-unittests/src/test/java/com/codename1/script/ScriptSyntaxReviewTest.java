@@ -197,4 +197,39 @@ class ScriptSyntaxReviewTest {
         e.eval("function r(n) { return r(n + 1); }\nfunction g() { try { r(0); } catch (err) {}\n  return 1; }\ng();\n");
         assertEquals("[2:g]", frames.toString());
     }
+    @Test
+    void parametersAfterRestAreKeywordOnly() {
+        String f = "def f(a, *r, key=1):\n    return str(key) + ',' + str(len(r))\n";
+        assertEquals("3,1", py(f + "f(1, 2, key=3)"));
+        assertEquals("1,1", py(f + "f(1, 2)"));
+        assertEquals("1,2", py(f + "f(1, 2, 3)"));
+        String g = "def g(a, *, k=0):\n    return k\n";
+        assertEquals("5", py(g + "g(1, k=5)"));
+        assertTrue(pyError(g + "g(1, 2)").contains("TypeError"));
+    }
+
+    @Test
+    void caseConversionSpecialCases() {
+        assertEquals("STRASSE", py("'stra\u00dfe'.upper()"));
+        assertEquals("SS", js("'\u00df'.toUpperCase()"));
+        assertEquals("\u03bf\u03b4\u03bf\u03c2", py("'\u039f\u0394\u039f\u03a3'.lower()"));
+        assertEquals("\u03c3", py("'\u03a3'.lower()"));
+        assertEquals("\u03c3\u03b1", js("'\u03a3\u0391'.toLowerCase()"));
+        assertEquals("a\u03c2 b", js("'A\u03a3 B'.toLowerCase()"));
+    }
+
+    @Test
+    void templateInterpolationSkipsRegexAndCountsLines() {
+        assertEquals("1", js("var t = `${[1, 2].filter(function (x) { return x < 2; }).length}`;\nt"));
+        ScriptException ex = assertThrows(ScriptException.class,
+                () -> ScriptEngine.javascript().eval("var x = `${1 /* a\nb */}`;\nthrow new Error('x');"));
+        assertEquals(3, ex.getLine());
+        ex = assertThrows(ScriptException.class,
+                () -> ScriptEngine.javascript().eval("var x = `${'a\\\nb'}`;\nthrow new Error('x');"));
+        assertEquals(3, ex.getLine());
+        // regular expression literals are not supported, so this still fails, but inside the
+        // interpolation: the quote in the regex no longer runs the template to the end
+        String m = jsError("var s = \"it's\";\n`a${/'/.test(s)}b`");
+        assertTrue(!m.contains("unterminated template literal"), m);
+    }
 }

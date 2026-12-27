@@ -841,9 +841,12 @@ public final class CollabDocument {
                         if (h instanceof SharedMap) {
                             ((SharedMap) h).mergeEntry(f.get(1), stamp, f.get(3));
                         }
-                    } else {
+                    } else if (tag == null || tag.length() == 1 && "vcone".indexOf(tag.charAt(0)) >= 0) {
+                        // a known tag with the wrong shape is a corrupt snapshot
                         throw new IllegalArgumentException("Bad snapshot line: " + snapshot.substring(start, end));
                     }
+                    // any other tag is skipped, not refused: a line a later version adds
+                    // must not stop an older reader from loading the rest of the snapshot
                 }
                 start = end + 1;
             }
