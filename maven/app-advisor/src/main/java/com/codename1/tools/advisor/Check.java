@@ -33,6 +33,7 @@ public final class Check {
     private final String where;
     private final String message;
     private final String advice;
+    private String subject = "";
     private Fix fix;
     private String accepted;
 
@@ -46,6 +47,12 @@ public final class Check {
 
     Check with(Fix f) {
         fix = f;
+        return subject.isEmpty() ? about(f.hint()) : this;
+    }
+
+    /// Names the hint or permission it is about, where others are found in the same place.
+    Check about(String name) {
+        subject = name;
         return this;
     }
 
@@ -66,6 +73,11 @@ public final class Check {
     /// `path:line` from the project's root, or the name of what was looked at; may be empty.
     public String where() {
         return where;
+    }
+
+    /// The hint, permission or area it is about; empty when the place alone tells.
+    public String subject() {
+        return subject;
     }
 
     /// What was found; for a pass, what was examined; for the rest, why not.

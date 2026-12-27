@@ -311,7 +311,7 @@ java tools/StoreAudit.java --network --url https://example.com/privacy --url htt
 
 `--checklist` writes the review as a Markdown checklist. Exits 1 while a BLOCKER remains (`--strict`: or a WARNING), 2 when no project is found.
 
-A finding re-checked and found not to apply goes in `store-audit-accepted.txt` at the project root (or `--accepted <file>`), one per line as `<ID> [<path prefix>] -- <reason>`. Accepted findings stop failing the run and are listed with their reasons, and the checklist gathers the reasons into draft App Review notes. A line with no reason is not accepted (ACCEPT-NO-REASON), and one that matches nothing is STALE-ACCEPT.
+A finding re-checked and found not to apply goes in `store-audit-accepted.txt` at the project root (or `--accepted <file>`), one per line as `<ID> [<path prefix, hint or permission>] -- <reason>`. Accepted findings stop failing the run and are listed with their reasons, and the checklist gathers the reasons into draft App Review notes. A line with no reason is not accepted (ACCEPT-NO-REASON), and one that matches nothing is STALE-ACCEPT.
 
 ### `StoreScreenshots.java`
 

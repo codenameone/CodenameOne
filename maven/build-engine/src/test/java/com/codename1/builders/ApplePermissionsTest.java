@@ -258,6 +258,18 @@ class ApplePermissionsTest {
         app(APP, "com/codename1/nfc/Nfc");
         assertDefault(ios(), "NFCReaderUsageDescription");
         assertSupplied(ios("ios.NFCReaderUsageDescription", "Tap your card"), "NFCReaderUsageDescription", "Tap your card");
+        assertDefault(ios("ios.NFCReaderUsageDescription", " "), "NFCReaderUsageDescription");
+        assertEquals("INCLUDE_NFCREADER_USAGE", ApplePermissionDecisions.usageDefine("NFCReaderUsageDescription"));
+        assertEquals("INCLUDE_CAMERA_USAGE", ApplePermissionDecisions.usageDefine("NSCameraUsageDescription"));
+    }
+
+    @Test
+    void theBackgroundTextIsNotTheOneForTheOpenApplication() throws IOException {
+        ApplePermissions.Result r = ios("ios.locationUsageDescription", "Records your route",
+                "ios.NSLocationWhenInUseUsageDescription", "Shows you on the map", "ios.background_modes", "location");
+        assertSupplied(r, "NSLocationWhenInUseUsageDescription", "Shows you on the map");
+        assertSupplied(r, "NSLocationAlwaysUsageDescription", "Records your route");
+        assertSupplied(r, "NSLocationAlwaysAndWhenInUseUsageDescription", "Records your route");
     }
 
     @Test

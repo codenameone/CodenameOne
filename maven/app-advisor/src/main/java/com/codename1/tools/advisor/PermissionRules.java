@@ -24,6 +24,9 @@ package com.codename1.tools.advisor;
 
 import com.codename1.builders.ApplePermissions;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -50,8 +53,8 @@ final class PermissionRules {
 
     /// `{area, API that uses it, hint with the text, the text's Info.plist key}`.
     private static final String[][] PURPOSES = {
-        {"camera", "com/codename1/(capture/Capture#capturePhoto.*|camera/.*|ai/vision/(CodeScanner|BarcodeScanner)#.*"
-                + "|ui/Display#capturePhoto)|.*#(scanBarCode|scanQRCode)", "ios.NSCameraUsageDescription",
+        {"camera", "com/codename1/(capture/Capture#capture(Photo|Video).*|camera/.*|ai/vision/(CodeScanner|BarcodeScanner)#.*"
+                + "|ui/Display#capture(Photo|Video))|.*#(scanBarCode|scanQRCode)", "ios.NSCameraUsageDescription",
             "NSCameraUsageDescription"},
         {"microphone", "com/codename1/(capture/Capture#capture(Audio|Video).*|media/MediaManager#createMediaRecorder.*"
                 + "|ui/Display#(capture(Audio|Video)|createMediaRecorder)).*", "ios.NSMicrophoneUsageDescription",
@@ -128,31 +131,44 @@ final class PermissionRules {
 
     private void purposes() {
         int used = 0;
+        List<String> compared = new ArrayList<String>();
         for (String[] p : PURPOSES) {
             List<ClassIndex.Use> uses = index.find(p[1]);
-            String text = hints.get(p[2]);
+            String text = hints.text(p[2]);
             ApplePermissions.PurposeString written = permissions.ios().purposeStrings().get(p[3]);
-            boolean own = text != null || written != null && !written.isBuilderDefault();
+            boolean own = text != null || written != null && !written.isBuilderDefault()
+                    && !written.text().trim().isEmpty() && !"false".equals(written.text());
+            compared.add(p[2]);
+            compared.add("ios." + p[3]);
             if (!uses.isEmpty()) {
                 used++;
                 out.feature(p[0]);
                 if (!own) {
                     out.blocker("PURPOSE-MISSING", permissions.where(uses.get(0)),
-                            "The application uses the " + p[0] + ", and " + p[2] + " is not set."
+                            "The application uses the " + p[0] + ", and " + p[2] + (hints.get(p[2]) == null
+                            ? " is not set." : " has no text.")
                             + (written == null ? "" : " The build would write \"" + written.text() + "\""),
                             "Set it to what this application does with the " + p[0] + '.')
                             .with(Fix.write(p[2], example(p[2])));
                 }
-            } else if (text != null && !asked(p[0], p[3])) {
-                out.note("PURPOSE-UNUSED", hints.where(p[2]), p[2] + " is set, and no class uses the " + p[0] + '.',
-                        "Remove it. A reviewer asks about a permission with no feature.").with(Fix.remove(p[2]));
+            } else if (!asked(p[0], p[3])) {
+                for (String hint : new LinkedHashSet<String>(Arrays.asList(p[2], "ios." + p[3]))) {
+                    if (hints.text(hint) != null) {
+                        out.note("PURPOSE-UNUSED", hints.where(hint), hint + " is set, and no class uses the " + p[0] + '.',
+                                "Remove it. A reviewer asks about a permission with no feature.").with(Fix.remove(hint));
+                    }
+                }
             }
         }
         used += defaults();
         int texts = 0;
+        List<String> unknown = new ArrayList<String>();
         for (Map.Entry<String, String> h : hints.all().entrySet()) {
-            if (h.getKey().matches("ios\\.(NS\\w+|NFC\\w+|location)UsageDescription")) {
+            if (h.getKey().matches("ios\\.(NS\\w+|NFC\\w+|location)UsageDescription") && !"false".equals(h.getValue())) {
                 texts++;
+                if (!compared.contains(h.getKey()) && !asked("", h.getKey().substring("ios.".length()))) {
+                    unknown.add(h.getKey());
+                }
                 if (VAGUE.matcher(h.getValue()).find()) {
                     out.warning("PURPOSE-VAGUE", hints.where(h.getKey()),
                             h.getKey() + " says \"" + h.getValue() + "\", which fits any application.",
@@ -172,7 +188,12 @@ final class PermissionRules {
             out.notApplicable("PURPOSE-UNUSED", "No prompt text is set.");
         }
         out.settle("PURPOSE-VAGUE", "Read " + texts + (texts == 1 ? " prompt text." : " prompt texts."));
-        out.settle("PURPOSE-UNUSED", "Every prompt text has a class that uses it.");
+        if (unknown.isEmpty()) {
+            out.settle("PURPOSE-UNUSED", "Every prompt text has a class that uses it.");
+        } else {
+            out.notChecked("PURPOSE-UNUSED", "The advisor cannot tell which class uses " + unknown + '.',
+                    "Remove each that no feature needs.");
+        }
     }
 
     /// Whether something the table does not name asks for this access: a class the build found, or
@@ -249,6 +270,12 @@ final class PermissionRules {
                         .with(Fix.remove(h));
             }
         }
+        if (!out.hasRow("LOCATION-ALWAYS") && hints.get("ios.background_modes", "").contains("location")) {
+            out.warning("LOCATION-ALWAYS", hints.where("ios.background_modes"), "The location mode is on, so the build adds "
+                    + "the question that lets the application follow the user in the background.",
+                    "Remove the mode unless a feature works in the background, and then name that feature in "
+                    + "ios.NSLocationAlwaysAndWhenInUseUsageDescription.").about("ios.background_modes");
+        }
         out.settle("LOCATION-ALWAYS", "Location is used only while the application is open.");
     }
 
@@ -313,10 +340,10 @@ final class PermissionRules {
             asked++;
             if (p.level() == Permission.Level.RESTRICTED || p.name().endsWith(".READ_CONTACTS")) {
                 out.warning("PLAY-SENSITIVE-PERMISSION", place(p), p.name() + ": " + p.danger(),
-                        p.advice() + " Otherwise fill in the Play Console declaration before the upload.");
+                        p.advice() + " Otherwise fill in the Play Console declaration before the upload.").about(p.name());
             } else if (p.level() == Permission.Level.UNKNOWN) {
                 out.note("PLAY-SENSITIVE-PERMISSION", place(p), p.name() + " is not one the advisor knows.",
-                        "Read what Android says about it, and whether Play wants a declaration.");
+                        "Read what Android says about it, and whether Play wants a declaration.").about(p.name());
             }
         }
         out.settle("PLAY-SENSITIVE-PERMISSION", "The build declares " + asked + " permissions; Play reviews none of them.");
@@ -337,7 +364,7 @@ final class PermissionRules {
             // One without a reason is in every build for that platform, and nobody can drop it.
             if (p.level() == Permission.Level.RESTRICTED && !p.reasons().isEmpty()) {
                 out.note("APPLE-RESTRICTED", place(p), p.target().label() + ", " + p.kind().toLowerCase(java.util.Locale.ROOT)
-                        + ' ' + p.name() + ": " + p.danger(), p.advice());
+                        + ' ' + p.name() + ": " + p.danger(), p.advice()).about(p.name());
             }
         }
         out.settle("APPLE-RESTRICTED", "The builds declare " + seen + " entitlements and background modes.");

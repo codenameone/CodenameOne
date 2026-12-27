@@ -68,7 +68,7 @@ public final class AdvisorCLI {
                 out.print(report.toText());
             }
             return report.fails(o.failOn()) ? 1 : 0;
-        } catch (IllegalArgumentException e) {
+        } catch (UsageException e) {
             err.println("App Advisor: " + e.getMessage());
             return 2;
         } catch (IOException | RuntimeException e) {

@@ -197,7 +197,7 @@ public final class Report {
     private static void check(Json.Writer w, Check c) {
         w.beginObject().name("id").value(c.rule().id()).name("area").value(c.rule().area()).name("title")
                 .value(c.rule().title()).name("policy").value(c.rule().policy()).name("outcome").value(c.outcome().name())
-                .name("where").value(c.where()).name("message").value(c.message()).name("advice").value(c.advice());
+                .name("where").value(c.where()).name("subject").value(c.subject()).name("message").value(c.message()).name("advice").value(c.advice());
         w.name("targets").beginArray();
         for (Target t : c.rule().targets()) {
             w.value(t.name());
@@ -263,6 +263,11 @@ public final class Report {
                 + count(Outcome.NOT_APPLICABLE) + " do not apply" + (accepted() > 0 ? ", " + accepted() + " accepted" : "");
     }
 
+    /// What a build says can take several lines, and a list entry ends at the first.
+    private static String line(String s) {
+        return s.replaceAll("\\s+", " ").trim();
+    }
+
     /// The report as a Markdown checklist to walk through before the upload.
     public String toMarkdown() {
         StringBuilder sb = new StringBuilder(8192);
@@ -272,7 +277,7 @@ public final class Report {
         }
         for (Check c : Check.open(checks)) {
             sb.append("- [ ] **").append(c.outcome()).append(' ').append(c.rule().id()).append("** ")
-                    .append(c.where().isEmpty() ? "" : '`' + c.where() + "` ").append(c.message()).append(" Fix: ")
+                    .append(c.where().isEmpty() ? "" : '`' + c.where() + "` ").append(line(c.message())).append(" Fix: ")
                     .append(c.advice()).append('\n');
         }
         sb.append("\n## Permissions\n\n| Platform | Permission | Level | Why |\n|---|---|---|---|\n");
@@ -289,7 +294,7 @@ public final class Report {
             sb.append("\n## Not checked\n\n");
             for (Check c : checks) {
                 if (c.outcome() == Outcome.NOT_CHECKED) {
-                    sb.append("- [ ] ").append(c.rule().title()).append(": ").append(c.message()).append(' ')
+                    sb.append("- [ ] ").append(c.rule().title()).append(": ").append(line(c.message())).append(' ')
                             .append(c.advice()).append('\n');
                 }
             }

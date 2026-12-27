@@ -78,7 +78,7 @@ final class Options {
             } else if ("--policy".equals(a)) {
                 policy = file(v);
             } else if ("--capabilities".equals(a)) {
-                capabilities = new File(v);
+                capabilities = file(v);
             } else if ("--manifest".equals(a)) {
                 manifest = file(v);
             } else if ("--url".equals(a)) {
@@ -134,14 +134,20 @@ final class Options {
         }
         File best = null;
         for (File f : found) {
-            boolean release = f.getPath().contains("elease");
-            boolean bestRelease = best != null && best.getPath().contains("elease");
+            boolean release = isRelease(f);
+            boolean bestRelease = best != null && isRelease(best);
             if (best == null || release && !bestRelease
                     || release == bestRelease && f.lastModified() > best.lastModified()) {
                 best = f;
             }
         }
         return best;
+    }
+
+    /// Gradle names the variant below its own directory. What is above may be called anything.
+    private static boolean isRelease(File manifest) {
+        String path = manifest.getPath();
+        return path.substring(path.lastIndexOf("merged_manifest")).contains("elease");
     }
 
     private static void collect(File dir, boolean merged, int depth, List<File> found) {

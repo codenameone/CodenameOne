@@ -27,6 +27,7 @@ import java.net.HttpURLConnection;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URL;
+import java.net.URLConnection;
 import java.util.List;
 
 /// The rules that need the network. They run only when asked, because their answer depends on
@@ -82,7 +83,12 @@ final class NetworkRules {
 
     private static int fetch(String u) {
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+            URL url = new URL(u);
+            URLConnection opened = url.openConnection();
+            if (url.getHost().isEmpty() || !(opened instanceof HttpURLConnection)) {
+                return -1;
+            }
+            HttpURLConnection c = (HttpURLConnection) opened;
             c.setConnectTimeout(TIMEOUT);
             c.setReadTimeout(TIMEOUT);
             c.setRequestProperty("User-Agent", "AppAdvisor");

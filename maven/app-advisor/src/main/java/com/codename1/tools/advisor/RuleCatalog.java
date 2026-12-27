@@ -150,11 +150,11 @@ public final class RuleCatalog {
         add("ORIENTATION-LOCK", "Build hints", "The screen can turn",
                 "", Target.ANDROID);
         add("ICON-MISSING", "Listing", "There is an icon",
-                "Apple 2.3.7", Target.IOS, Target.ANDROID, Target.MAC, Target.WINDOWS, Target.LINUX, Target.WEB);
+                "Apple 2.3.8", Target.IOS, Target.ANDROID, Target.MAC, Target.WINDOWS, Target.LINUX, Target.WEB);
         add("ICON-SIZE", "Listing", "The icon is 512x512",
                 "", Target.IOS, Target.ANDROID, Target.MAC, Target.WINDOWS, Target.LINUX, Target.WEB);
         add("DEFAULT-ICON", "Listing", "The icon is not the template's",
-                "Apple 2.3.7", Target.IOS, Target.ANDROID, Target.MAC, Target.WINDOWS, Target.LINUX, Target.WEB);
+                "Apple 2.3.8", Target.IOS, Target.ANDROID, Target.MAC, Target.WINDOWS, Target.LINUX, Target.WEB);
         add("AGE-RATING-FILE", "Listing", "The age rating answers can be read",
                 "Apple 2.3.6", Target.IOS);
         add("AGE-RATING-DECLARATIONS", "Listing", "The age rating declarations are answered",

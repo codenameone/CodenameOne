@@ -36,8 +36,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Properties;
+import java.util.regex.Pattern;
 
 /// The rules on what goes beside the application: its icon, its listing, the review notes.
 final class ListingRules {
@@ -213,10 +213,9 @@ final class ListingRules {
     }
 
     private void words(boolean apple, File f, String text) {
-        String lower = text.toLowerCase(Locale.ROOT);
         String[] others = apple ? new String[] {"android", "google play"} : new String[] {"app store", "iphone", "ipad"};
         for (String other : others) {
-            if (lower.contains(other)) {
+            if (Pattern.compile("(?i)(?<![\\w-])" + other + "\\b").matcher(text).find()) {
                 out.warning("OTHER-PLATFORM", project.path(f), "The listing says \"" + other + "\".",
                         "Write the listing of each store without the other.");
                 return;

@@ -1,7 +1,8 @@
 # Generated from docs/developer-guide source blocks. Edit the guide snippets here, not inline.
 
 # tag::appendix-goal-advisor-text-001[]
-# <rule> [<path>] -- <reason>
+# <rule> [<path, hint or permission>] -- <reason>
 IAP-NO-RESTORE common/src/main/java/com/acme/MockPurchase.java -- Purchases are simulated, nothing is sold.
 SUB-NO-MANAGE -- Members cancel on our web page, which the settings screen links to.
+HINT-RISK android.disableR8 -- A library we depend on breaks when it is shrunk.
 # end::appendix-goal-advisor-text-001[]

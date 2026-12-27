@@ -93,7 +93,9 @@ final class Changes {
     /// Accepts a finding with a reason.
     static void accept(final AppAdvisor app, Map<String, Object> check) {
         final String id = Data.s(check, "id");
-        final String where = Data.s(check, "where", "");
+        // By name where it has one: a place can hold several findings of a rule.
+        String subject = Data.s(check, "subject", "");
+        final String where = subject.length() > 0 ? subject : Data.s(check, "where", "");
         final TextArea text = field("", "Why it does not apply, as you would tell the reviewer");
         final Dialog d = dialog("Accept " + id);
         d.add(new SpanLabel(Data.s(check, "message", ""), "StudioMessage"));

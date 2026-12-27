@@ -1795,8 +1795,13 @@ abstract class ApplePermissionDecisions extends Executor {
         // an NFCNDEFReaderSession without one.
         // Through applyCatalogPlistEntry, because the sweep over the hints ran before this and
         // an argument set here alone is never written.
-        applyCatalogPlistEntry(request, new String[] {"NFCReaderUsageDescription",
-                "Hold near an NFC tag to continue"});
+        String text = "Hold near an NFC tag to continue";
+        if (trimToNull(request.getArg("ios.NFCReaderUsageDescription", null)) == null) {
+            // Apple refuses a blank text as it does a missing one.
+            privacyUsageDescriptions.remove("NFCReaderUsageDescription");
+            request.putArgument("ios.NFCReaderUsageDescription", text);
+        }
+        applyCatalogPlistEntry(request, new String[] {"NFCReaderUsageDescription", text});
         // Inject the canonical NFC entitlement keys. The developer
         // can override either via build hints.
         String formats = request.getArg(
@@ -3066,6 +3071,13 @@ abstract class ApplePermissionDecisions extends Executor {
                 request.getArg("ios.locationUsageDescription", null));
     }
 
+    /// The define of CodenameOne_GLViewController.h that compiles in what a purpose string is for:
+    /// NSCameraUsageDescription is INCLUDE_CAMERA_USAGE, and the one key without NS keeps its name.
+    static String usageDefine(String privacyKey) {
+        String name = privacyKey.startsWith("NS") ? privacyKey.substring(2) : privacyKey;
+        return "INCLUDE_" + name.replace("UsageDescription", "_USAGE").toUpperCase(java.util.Locale.ROOT);
+    }
+
     private static String hintOr(BuildRequest request, String key, String otherwise) {
         String v = request.getArg("ios." + key, null);
         return v == null || v.trim().isEmpty() || "false".equals(v) ? otherwise : v;
@@ -3084,7 +3096,9 @@ abstract class ApplePermissionDecisions extends Executor {
         }
         String inject = withKey(plist, "NSLocationWhenInUseUsageDescription", text);
         if (background) {
-            text = hintOr(request, "NSLocationAlwaysUsageDescription", text);
+            // The general text is the older of the two, and the one written for the background.
+            text = hintOr(request, "NSLocationAlwaysUsageDescription",
+                    request.getArg("ios.locationUsageDescription", text));
             inject = withKey(inject, "NSLocationAlwaysUsageDescription", text);
             inject = withKey(inject, "NSLocationAlwaysAndWhenInUseUsageDescription",
                     hintOr(request, "NSLocationAlwaysAndWhenInUseUsageDescription", text));

@@ -38,7 +38,7 @@ public final class Advisor {
     /// Runs every rule. `urls` are fetched, with the hosts the sources name, only when `network` is set.
     static Report review(Project project, boolean network, List<String> urls, Log log) throws IOException {
         if (!project.classes().isDirectory()) {
-            throw new IllegalArgumentException("There are no compiled classes in " + project.classes()
+            throw new UsageException("There are no compiled classes in " + project.classes()
                     + ". Compile the project first.");
         }
         Findings out = new Findings();
@@ -55,7 +55,11 @@ public final class Advisor {
             libraries(out, permissions);
         }
         new StoreRules(out, hints, index, sources).run();
-        HintRules hintRules = new HintRules(out, hints);
+        if (sources.count() == 0) {
+            out.unread(StoreRules.TEXT_RULES, "There are no sources under src/main to read.",
+                    "Run it on the project the sources are in.");
+        }
+        HintRules hintRules = new HintRules(out, hints, index, permissions);
         hintRules.run();
         orientation(out, hints, index);
         for (String[] f : new String[][] {{"nfc", "com/codename1/nfc/.*"}, {"home", "com/codename1/home/.*"},
@@ -92,9 +96,13 @@ public final class Advisor {
     private static void libraries(Findings out, Permissions permissions) {
         for (Permission p : permissions.all()) {
             for (Permission.Reason r : p.reasons()) {
-                if (Permissions.FROM_GRADLE.equals(r.text())) {
-                    out.note("ANDROID-LIBRARY-PERMISSIONS", r.where(), "A Gradle dependency adds " + p.name() + ": "
-                            + p.danger(), "If no feature needs it, remove it in the manifest with tools:node=\"remove\".");
+                // One granted without a question is often what the library itself stands on.
+                if (Permissions.FROM_GRADLE.equals(r.text()) && p.level() != Permission.Level.NORMAL
+                        && !p.name().endsWith(".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")) {
+                    out.note("ANDROID-LIBRARY-PERMISSIONS", r.where(), "The last local build has " + p.name() + ", and nothing "
+                            + "here asks for it, so a Gradle dependency added it or that build is old. " + p.danger(),
+                            "Build again. If it is still there and no feature needs it, remove it in the manifest with "
+                            + "tools:node=\"remove\".").about(p.name());
                 }
             }
         }

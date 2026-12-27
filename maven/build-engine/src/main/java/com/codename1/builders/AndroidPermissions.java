@@ -24,9 +24,13 @@ package com.codename1.builders;
 
 import com.codename1.build.Log;
 import com.codename1.build.shared.PlatformFeatureCatalog;
+import com.codename1.builders.util.JSONParser;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -144,7 +148,7 @@ public final class AndroidPermissions {
     }
 
     static String attribute(String element, String name) {
-        Matcher m = Pattern.compile("android:" + name + "\\s*=\\s*\"([^\"]*)\"").matcher(element);
+        Matcher m = Pattern.compile("android:" + name + "\\s*=\\s*[\"']([^\"']*)[\"']").matcher(element);
         return m.find() ? m.group(1) : null;
     }
 
@@ -193,7 +197,11 @@ public final class AndroidPermissions {
                 }
             }
             settleFineLocation();
-            String permissions = usesSurfaces ? surfacePermissions(request) : "";
+            String permissions = "";
+            if (usesSurfaces) {
+                permissions = surfacePermissions(request);
+                surfaces(new File(classesDir, "surfaces.json"));
+            }
             int compileSdk = Math.max(DEFAULT_TARGET_SDK, targetSdk);
             // Which push service a build uses depends on the service files beside the native
             // sources; C2DM is what remains when an application has none of them, and nothing
@@ -224,6 +232,23 @@ public final class AndroidPermissions {
             return new Result(entries(all), problems, targetSdk);
         }
 
+        /// Live activities are notifications on Android, and surfaces.json is what turns them on.
+        private void surfaces(File json) throws IOException {
+            if (!json.isFile()) {
+                problems.add("This app uses com.codename1.surfaces but no surfaces.json was found in the project "
+                        + "resources.");
+                return;
+            }
+            try (InputStreamReader in = new InputStreamReader(Files.newInputStream(json.toPath()),
+                    StandardCharsets.UTF_8)) {
+                Object live = new JSONParser().parseJSON(in).get("liveActivities");
+                if ("true".equals(String.valueOf(live))) {
+                    postNotificationsPermission = true;
+                    trace.sameCauses("postNotificationsPermission", "usesSurfaces");
+                }
+            }
+        }
+
         private void formFactorFeatures(BuildRequest request) {
             String watchMain = request.getArg("watchMain", "").trim();
             String standalone = request.getArg("watchStandalone", "false");
@@ -240,7 +265,7 @@ public final class AndroidPermissions {
 
         private List<Entry> entries(String fragment) {
             Map<String, Entry> out = new LinkedHashMap<String, Entry>();
-            Matcher m = ELEMENT.matcher(fragment);
+            Matcher m = ELEMENT.matcher(withoutComments(fragment));
             while (m.find()) {
                 String name = attribute(m.group(), "name");
                 String key = m.group(1) + " " + name;

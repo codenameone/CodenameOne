@@ -22,7 +22,12 @@
  */
 package com.codename1.tools.advisor;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /// The rules of the stores on what the application does and says.
 final class StoreRules {
@@ -62,10 +67,19 @@ final class StoreRules {
         return TEXT + sources.count() + " source files.";
     }
 
+    /// The rules that find something, or miss it, in the text of the sources.
+    static final Set<String> TEXT_RULES = Collections.unmodifiableSet(new LinkedHashSet<String>(Arrays.asList(
+            "PREPROMPT-ALLOW", "PHOTOS-MULTISELECT-UNUSED", "PHOTOS-MULTISELECT-OFF", "PHOTOS-FULL-ACCESS",
+            "SUB-NO-DISCLOSURE", "EXTERNAL-PAYMENT", "LOOTBOX-ODDS", "NO-ACCOUNT-DELETION", "AI-NO-CONSENT",
+            "AI-NO-REPORT", "UGC-MODERATION", "MEDICAL-CLAIM", "RATING-INCENTIVE", "NO-PRIVACY-LINK", "PLACEHOLDER",
+            "LOCAL-BACKEND", "STAGING-BACKEND", "REMOTE-FLAGS", "IPV4-LITERAL", "CLEARTEXT", "SECRET-IN-CLIENT",
+            "INSECURE-TOKEN", "LOGS-PII", "DEEPLINK-VALIDATE", "OTHER-PLATFORM", "NEGATIVE-APPLE")));
+
     /// What sells a subscription, or asks whether there is one. Every buyer implements the callback
     /// for subscriptions and reads receipts, so neither tells.
     private static final String SUBSCRIPTIONS = "com/codename1/payment/(Purchase#(subscribe|isSubscribed"
-            + "|isSubscriptionSupported|getExpiryDate|setReceiptStore)|(center|paywall)/.*)";
+            + "|isSubscriptionSupported|getExpiryDate|setReceiptStore)|CommerceManager#(subscribe|getOfferings)"
+            + "|CommercePackage#(isSubscription|getPeriod|getTrialPeriod)|(center|paywall)/.*)";
 
     /// Whether anything asks the store, or a library that sells through it, for what was bought. A
     /// method of the application's own called restore may be about a session.
@@ -82,7 +96,8 @@ final class StoreRules {
 
     private void payments() {
         List<ClassIndex.Use> buy = index.find("com/codename1/payment/(Purchase#getInAppPurchase|PurchaseCallback(#.*)?"
-                + "|CommerceManager#.*|paywall/.*)");
+                + "|CommerceManager#.*|paywall/.*)|com/codename1/ui/(Display|CN)#getInAppPurchase");
+        boolean subscribes = !index.find(SUBSCRIPTIONS).isEmpty();
         if (buy.isEmpty()) {
             for (String id : new String[] {"IAP-NO-RESTORE", "SUB-NO-MANAGE", "SUB-NO-DISCLOSURE"}) {
                 out.notApplicable(id, "No class buys anything through the store.");
@@ -91,12 +106,15 @@ final class StoreRules {
             out.feature("iap");
             String where = at(buy.get(0));
             if (!restores()) {
-                out.blocker("IAP-NO-RESTORE", where, "The application sells through the store, and nothing restores a "
-                        + "purchase.", "Add a \"Restore purchases\" button that calls "
-                        + "Purchase.getInAppPurchase().restore().");
+                // Coins are used up, and there is nothing to restore; which of the two a product is
+                // stands in the store alone.
+                out.add("IAP-NO-RESTORE", subscribes ? Outcome.BLOCKER : Outcome.WARNING, where, "The application sells "
+                        + "through the store, and nothing restores a purchase." + (subscribes ? ""
+                        : " Apple refuses that for anything bought for good."), "Add a \"Restore purchases\" button that calls "
+                        + "Purchase.getInAppPurchase().restore()" + (subscribes ? "." : ", unless everything sold is used up."));
             }
             out.settle("IAP-NO-RESTORE", "A class restores purchases.");
-            if (index.find(SUBSCRIPTIONS).isEmpty()) {
+            if (!subscribes) {
                 out.notApplicable("SUB-NO-MANAGE", "No class sells a subscription.");
                 out.notApplicable("SUB-NO-DISCLOSURE", "No class sells a subscription.");
             } else {
@@ -163,12 +181,17 @@ final class StoreRules {
     }
 
     private void ai() {
-        List<ClassIndex.Use> uses = index.find("com/codename1/ai/(LlmClient|OpenAiClient|AnthropicClient|GeminiClient"
-                + "|ImageGenerator|LlmChatBinding|LlmEndpoint)(#.*)?");
+        List<ClassIndex.Use> uses = index.find("com/codename1/ai/((OpenAiClient|AnthropicClient|GeminiClient"
+                + "|ImageGenerator|LlmEndpoint)(#.*)?|LlmClient#(openai|anthropic|gemini|ollama|localOpenAiCompatible))");
         List<Sources.Hit> hosts = sources.grep("(?i)api\\.openai\\.com|api\\.anthropic\\.com"
                 + "|generativelanguage\\.googleapis\\.com|api\\.mistral\\.ai|api\\.groq\\.com|openrouter\\.ai");
         // A model on the device sends nothing anywhere, and what it writes can offend all the same.
-        List<ClassIndex.Use> device = index.find("com/codename1/ai/(SystemLlmClient|LocalLlmClient)(#.*)?");
+        List<ClassIndex.Use> device = index.find("com/codename1/ai/((SystemLlmClient|LocalLlmClient)(#.*)?"
+                + "|LlmClient#(system|local))");
+        if (device.isEmpty() && uses.isEmpty()) {
+            // Something talks to a model, and what it is was decided out of sight.
+            uses = index.find("com/codename1/ai/(LlmClient|LlmChatBinding)(#.*)?");
+        }
         boolean service = !uses.isEmpty() || !hosts.isEmpty();
         if (!service) {
             out.notApplicable("AI-NO-CONSENT", "Nothing talks to an AI service.");
@@ -179,7 +202,7 @@ final class StoreRules {
         }
         out.feature("ai");
         String where = !uses.isEmpty() ? at(uses.get(0)) : hosts.isEmpty() ? at(device.get(0)) : hosts.get(0).where;
-        if (service && sources.grep("(?i)(consent|opt[- ]?in|agree|I understand).{0,80}\\b(AI|OpenAI|Anthropic|Gemini|model|assistant)\\b"
+        if (service && sources.grep("(?i)(consent|(?<!@)opt[- ]?in|agree|I understand).{0,80}\\b(AI|OpenAI|Anthropic|Gemini|model|assistant)\\b"
                 + "|\\b(AI|OpenAI|Anthropic|Gemini)\\b.{0,80}(consent|opt[- ]?in|agree)").isEmpty()) {
             out.blocker("AI-NO-CONSENT", where, "Data goes to an AI service, and no text asks the user first.",
                     "Before the first request, name the service and what it receives, and let the user agree. Name it in "
@@ -244,37 +267,55 @@ final class StoreRules {
         List<ClassIndex.Use> track = index.find("(?i).*/(AppTrackingTransparency|AdMob\\w*|FacebookAds|AppsFlyer\\w*|Adjust"
                 + "|Branch)#.*|com/codename1/ads/(AdManager|BannerAd|InterstitialAd|RewardedAd|NativeAdLoader|AppOpenAd"
                 + "|RewardedInterstitialAd)#.*|.*#(requestTrackingAuthorization|advertisingIdentifier)");
+        // A class of the application's own may be called Branch.
+        for (Iterator<ClassIndex.Use> i = track.iterator(); i.hasNext();) {
+            if (index.isApplication(i.next().api.replaceAll("#.*", ""))) {
+                i.remove();
+            }
+        }
         if (track.isEmpty()) {
             out.notApplicable("ATT-MISSING", "No class uses an advertising or attribution SDK.");
             return;
         }
         out.feature("tracking");
         String hint = "ios.NSUserTrackingUsageDescription";
-        if (hints.get(hint) == null) {
-            out.blocker("ATT-MISSING", at(track.get(0)), "An advertising or attribution SDK is used, and " + hint
-                    + " is not set.", "Show the tracking question before the SDK starts, set the text, and list the data in "
+        if (hints.text(hint) == null) {
+            boolean tracks = false;
+            for (ClassIndex.Use u : track) {
+                tracks |= !u.api.startsWith("com/codename1/ads/");
+            }
+            out.add("ATT-MISSING", tracks ? Outcome.BLOCKER : Outcome.WARNING, at(track.get(0)), (tracks
+                    ? "An advertising or attribution SDK is used, and " : "Ads are shown, and ") + hint + " has no text.",
+                    (tracks ? "" : "Not needed when every request asks for ads that are not personalized. Otherwise: ")
+                    + "Show the tracking question before the SDK starts, set the text, and list the data in "
                     + "the privacy labels.").with(Fix.write(hint, "Show ads for things you like instead of random ones"));
         }
         out.settle("ATT-MISSING", hint + " is set.");
     }
 
+    /// The labels of a host before the one that names the stage. The last label is not one: pub.dev.
+    private static final String HOST = "([a-z0-9-]+\\.)*([a-z0-9-]+-)?";
+    private static final String STAGE = "(staging|stage|dev|test|sandbox)";
+
     private void completeness() {
-        for (Sources.Hit h : sources.grep("(?i)lorem ipsum|\"coming soon|\"under construction|\"todo(:| [a-z])|\"test button"
-                + "|\"placeholder")) {
+        for (Sources.Hit h : sources.grep("(?i)lorem ipsum|\"coming soon|\"under construction|\"test button"
+                + "|\"todo:|(?-i:\"TODO )|\"placeholder (text|title|image|label|description)"
+                + "|(setText|Label|Button|TextField)\\s*\\(\\s*\"placeholder\"")) {
             out.blocker("PLACEHOLDER", h.where, "Placeholder text: " + h.text,
                     "Replace it with real content, or remove the screen.");
         }
         out.settle("PLACEHOLDER", read());
         for (Sources.Hit h : sources.grep("(?i)https?://(localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0)\\b")) {
             // An address a sign-in page returns to is caught by the application, never fetched.
-            if (!h.text.matches("(?i).*(redirect|callback).*")) {
+            if (!h.text.matches("(?i).*(redirect.*|callback\\w*\\s*[=(:]?\\s*\"?)https?://.*|(?i).*https?://[^\"\\s]*"
+                    + "(redirect|callback).*")) {
                 out.blocker("LOCAL-BACKEND", h.where, "The application talks to the developer's own machine, which the "
                         + "reviewer cannot reach.", "Deploy the server and use its public https address.");
             }
         }
         out.settle("LOCAL-BACKEND", read());
-        for (Sources.Hit h : sources.grep("(?i)https?://[^\"\\s]*\\b(staging|stage|dev|test|sandbox|ngrok|trycloudflare)\\b"
-                + "[^\"\\s]*")) {
+        for (Sources.Hit h : sources.grep("(?i)https?://(" + HOST + STAGE + "(-[a-z0-9-]+)?\\.(?!to\\b)|[^\"\\s/]*\\b(ngrok|trycloudflare)\\b"
+                + "|[^\"\\s]*/" + STAGE + "(/|\"|$))")) {
             if (!h.text.contains("sandbox.itunes") && !h.text.contains("sandbox.paypal")) {
                 out.warning("STAGING-BACKEND", h.where, "The address of a staging server or a tunnel.",
                         "Use the production address in the build that is published.");

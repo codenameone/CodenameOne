@@ -29,9 +29,10 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
-/// The findings the developer checked and accepted, one a line: `<ID> [<path>] -- <reason>`.
+/// The findings the developer checked and accepted, one a line: `<ID> [<path or name>] -- <reason>`.
 ///
-/// `<ID>` alone accepts every finding of the rule; with a path, those whose place starts with it.
+/// `<ID>` alone accepts every finding of the rule; with a path, those whose place starts with it;
+/// with the name of a hint or a permission, the one about it.
 final class Accepted {
     private static final String SEPARATOR = " -- ";
 
@@ -43,7 +44,7 @@ final class Accepted {
         File file = project.accepted();
         if (!file.isFile()) {
             if (project.isAcceptedNamed()) {
-                throw new IllegalArgumentException("No accepted-findings file at " + file);
+                throw new UsageException("No accepted-findings file at " + file);
             }
             out.notApplicable("ACCEPT-NO-REASON", "Nothing is accepted.");
             out.notApplicable("STALE-ACCEPT", "Nothing is accepted.");
@@ -68,8 +69,11 @@ final class Accepted {
             }
             boolean used = false;
             for (Check c : all) {
-                if (c.isOpen() && c.rule().id().equals(head[0]) && (head.length == 1 || c.where().startsWith(head[1]))) {
-                    c.accept(reason);
+                if (c.outcome().isFinding() && c.rule().id().equals(head[0]) && (head.length == 1 || matches(c, head[1]))) {
+                    // One an earlier line accepts keeps that line's reason, and this line is not stale.
+                    if (c.isOpen()) {
+                        c.accept(reason);
+                    }
                     used = true;
                 }
             }
@@ -82,14 +86,26 @@ final class Accepted {
         out.settle("STALE-ACCEPT", "Read " + path + '.');
     }
 
-    /// The line that accepts a finding.
+    private static boolean matches(Check c, String place) {
+        String p = withoutLines(place.replace('\\', '/'));
+        String where = withoutLines(c.where());
+        return p.equals(c.subject()) || where.startsWith(p)
+                // The older checks named the settings file without its directory.
+                || p.equals(PermissionRules.SETTINGS) && where.contains('/' + p);
+    }
+
+    /// A place without line numbers, which change with every edit above them.
+    private static String withoutLines(String where) {
+        return where.replaceAll(":[0-9]+(?= |$)", "").trim();
+    }
+
+    /// The line that accepts a finding. `where` is its subject, or its place when it has none.
     static String line(String id, String where, String reason) {
         String r = reason == null ? "" : reason.replaceAll("\\s+", " ").trim();
         if (r.isEmpty()) {
             throw new IllegalArgumentException("A finding is accepted with a reason, written for the reviewer.");
         }
-        // Without the line number, which changes with every edit above it.
-        String place = where == null ? "" : where.replaceAll(":[0-9]+$", "").trim();
+        String place = where == null ? "" : withoutLines(where);
         // The file is split at the first separator, and a place with one in it cannot be written.
         return id + (place.isEmpty() || place.contains(SEPARATOR) ? "" : ' ' + place) + SEPARATOR + r;
     }

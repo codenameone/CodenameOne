@@ -37,11 +37,18 @@ final class HintRules {
     private final Findings out;
     private final Hints hints;
     /// What was found about each hint, in the order it was found.
+    private static final String ENCRYPTS = "(com/codename1/security/(Aes|Cipher|CryptoBatch|KeyAgreement|Secp256k1|vault/.*)"
+            + "|javax/crypto/(?!Mac\\b).*|org/bouncycastle/.*)(#.*)?";
+
+    private final ClassIndex index;
+    private final Permissions permissions;
     private final Map<String, List<Finding>> found = new LinkedHashMap<String, List<Finding>>();
 
-    HintRules(Findings out, Hints hints) {
+    HintRules(Findings out, Hints hints, ClassIndex index, Permissions permissions) {
         this.out = out;
         this.hints = hints;
+        this.index = index;
+        this.permissions = permissions;
     }
 
     /// Every hint in effect, sorted by name, with the worst open finding about it. Asked for when
@@ -122,17 +129,18 @@ final class HintRules {
                     "No build reads this hint.");
         } else if (h != null) {
             if (h.deprecated() != null || h.aliasOf() != null) {
-                String message = h.deprecated() == null ? "Use " + h.aliasOf() + " instead." : h.deprecated();
+                String message = h.deprecated() == null ? "Rename it to " + h.aliasOf() + '.' : h.deprecated();
                 Check c = out.note("HINT-DEPRECATED", where, name + " is an old spelling.", message);
                 about(name, c, message);
-                if (h.aliasOf() != null && hints.get(h.aliasOf()) == null) {
+                c.about(name);
+                if (h.aliasOf() != null && value.equals(hints.get(h.aliasOf()))) {
                     c.with(Fix.remove(name));
                 }
             }
             String bad = problem(h, value);
             if (bad != null) {
                 about(name, out.warning("HINT-VALUE", where, name + '=' + shown(h, value) + ": " + bad,
-                        "Use a value the build knows."), bad);
+                        "Use a value the build knows.").about(name), bad);
             }
             String risk = h.riskOf(value);
             if (risk != null && !"android.targetSDKVersion".equals(name)) {
@@ -140,7 +148,7 @@ final class HintRules {
                 Outcome worst = blocks ? Outcome.BLOCKER : bad != null || h.riskWhen().length() > 0
                         ? Outcome.WARNING : Outcome.NOTE;
                 Check c = out.add("HINT-RISK", worst, where, name + ": " + risk, "Remove it, or accept this finding and "
-                        + "say why the application needs it.");
+                        + "say why the application needs it.").about(name);
                 about(name, c, risk);
                 if (h.type() == HintType.BOOLEAN || h.type() == HintType.ENUM) {
                     c.with(Fix.remove(name));
@@ -184,8 +192,7 @@ final class HintRules {
                 canonical.put(name, e.getKey());
             } else if (!hints.get(other).equals(e.getValue())) {
                 out.warning("HINT-CONFLICT", hints.where(e.getKey()), other + '=' + hints.get(other) + " and " + e.getKey()
-                        + '=' + e.getValue() + " are one setting with two values.", "Keep one of them.")
-                        .with(Fix.remove(name.equals(e.getKey()) ? other : e.getKey()));
+                        + '=' + e.getValue() + " are one setting with two values.", "Keep the one with the value you mean.").about(name);
             }
         }
         if (hints.on("android.disableR8") && hints.get("harden.level") != null && !"off".equals(hints.get("harden.level"))
@@ -205,9 +212,18 @@ final class HintRules {
         out.settle("PLAY-TARGET-PINNED", target + " is not set.");
         String encryption = "ios.appUsesNonExemptEncryption";
         if (hints.get(encryption) == null) {
-            out.note("EXPORT-COMPLIANCE", "", encryption + " is not set, so every upload may wait for the answer.",
-                    "Set it to false when the application uses only HTTPS and the encryption of the system.")
-                    .with(Fix.set(encryption, "false"));
+            // The answer is a declaration to a government, so code that encrypts gets no suggestion.
+            List<ClassIndex.Use> own = index.find(ENCRYPTS);
+            String unset = encryption + " is not set, so every upload may wait for the answer.";
+            if (own.isEmpty()) {
+                out.note("EXPORT-COMPLIANCE", "", unset,
+                        "Set it to false when the application uses only HTTPS and the encryption of the system.")
+                        .with(Fix.set(encryption, "false"));
+            } else {
+                out.note("EXPORT-COMPLIANCE", permissions.where(own.get(0)), unset + " This class encrypts.",
+                        "Answer Apple's questions on encryption for what the application does, and set the hint to the "
+                        + "answer.").about(encryption);
+            }
         }
         out.settle("EXPORT-COMPLIANCE", encryption + '=' + hints.get(encryption));
     }

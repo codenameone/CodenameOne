@@ -83,6 +83,18 @@ final class Findings {
         }
     }
 
+    /// Replaces what `ids` answered with the reason they could not look.
+    void unread(Set<String> ids, String why, String advice) {
+        for (java.util.Iterator<Check> i = checks.iterator(); i.hasNext();) {
+            if (ids.contains(i.next().rule().id())) {
+                i.remove();
+            }
+        }
+        for (String id : ids) {
+            notChecked(id, why, advice);
+        }
+    }
+
     boolean hasRow(String id) {
         for (Check c : checks) {
             if (c.rule().id().equals(id)) {

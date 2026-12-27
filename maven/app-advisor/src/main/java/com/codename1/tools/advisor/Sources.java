@@ -26,6 +26,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -85,8 +86,14 @@ final class Sources {
 
     /// `f` as a path from `root` with forward slashes.
     static String relative(File root, File f) {
-        return root.toPath().toAbsolutePath().normalize().relativize(f.toPath().toAbsolutePath().normalize())
-                .toString().replace(File.separatorChar, '/');
+        Path from = root.toPath().toAbsolutePath().normalize();
+        Path to = f.toPath().toAbsolutePath().normalize();
+        try {
+            return from.relativize(to).toString().replace(File.separatorChar, '/');
+        } catch (IllegalArgumentException e) {
+            // Between two drives of Windows there is no path.
+            return f.getName();
+        }
     }
 
     /// How many files were read.
@@ -133,20 +140,27 @@ final class Sources {
         Pattern p = Pattern.compile(regex);
         List<Hit> out = new ArrayList<Hit>();
         for (Map.Entry<String, List<String>> e : files.entrySet()) {
+            boolean bundle = e.getKey().endsWith(".properties");
             int number = 0;
             for (String line : e.getValue()) {
                 number++;
                 String t = line.trim();
                 if (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*") || t.startsWith("import ")
-                        || t.startsWith("#")) {
+                        || t.startsWith("#") || bundle && t.startsWith("!")) {
                     continue;
                 }
-                if (p.matcher(line).find()) {
+                if (p.matcher(bundle ? quoted(line) : line).find()) {
                     out.add(new Hit(e.getKey(), number, t));
                 }
             }
         }
         return out;
+    }
+
+    /// A line of a bundle as code would have it: a text in quotes.
+    private static String quoted(String line) {
+        int eq = line.indexOf('=');
+        return eq < 0 ? line : line.substring(0, eq + 1) + '"' + line.substring(eq + 1).trim() + '"';
     }
 
     /// The host names of the https URLs in the sources, sorted.

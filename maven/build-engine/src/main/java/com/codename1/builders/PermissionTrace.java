@@ -109,6 +109,11 @@ public final class PermissionTrace {
         causesOf(feature).add(new Cause(null, null, hint));
     }
 
+    /// `feature` is on for the reasons `like` is.
+    void sameCauses(String feature, String like) {
+        causesOf(feature).addAll(new ArrayList<Cause>(causesOf(like)));
+    }
+
     private Set<Cause> causesOf(String feature) {
         Set<Cause> c = features.get(feature);
         if (c == null) {

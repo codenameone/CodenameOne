@@ -113,6 +113,9 @@ final class CapabilityRules {
             out.blocker(IDS[0], project.path(file), "The application runs programs its users write (ios.interpHost=true), so "
                     + "no scan can tell what they reach.", "Write the file, with a line for each of the " + AREAS.length
                     + " areas: <area> declare|simulate -- <reason>.");
+            for (int i = 1; i < IDS.length; i++) {
+                out.notChecked(IDS[i], "There is no " + project.path(file) + '.', "Write the file.");
+            }
         } else {
             for (String id : IDS) {
                 out.notApplicable(id, "The application runs no programs of its users.");
@@ -144,7 +147,7 @@ final class CapabilityRules {
                 }
             }
             out.warning("POLICY-OMITS", project.path(project.policy()), "It never mentions " + area[0] + " (" + area[3]
-                    + "), which the application declares.", "Say when it is used and where the data goes.");
+                    + "), which the application declares.", "Say when it is used and where the data goes.").about(area[0]);
         }
     }
 
@@ -173,7 +176,7 @@ final class CapabilityRules {
             String d = decided.get(c[0]);
             if (d == null) {
                 out.blocker("CAPABILITY-UNDECIDED", path, "Nothing is decided for " + c[0] + " (" + c[3] + ").",
-                        "Add \"" + c[0] + " declare -- ...\" or \"" + c[0] + " simulate -- ...\".");
+                        "Add \"" + c[0] + " declare -- ...\" or \"" + c[0] + " simulate -- ...\".").about(c[0]);
                 continue;
             }
             boolean declared = "declare".equals(d);
@@ -191,7 +194,7 @@ final class CapabilityRules {
     private void area(String path, String area, String hint, boolean declared) {
         if (declared && hints.get(hint) == null) {
             out.blocker("CAPABILITY-UNDECLARED", path, area + " is marked declare, and " + hint + " is not set, so it is left "
-                    + "out of the build or refused.", "Set the hint, or mark the area simulate and simulate it.");
+                    + "out of the build or refused.", "Set the hint, or mark the area simulate and simulate it.").about(area);
         } else if (!declared && hints.get(hint) != null && PURPOSE.matcher(hint).matches()) {
             out.warning("CAPABILITY-PROMPT-UNUSED", path, area + " is marked simulate, and " + hint + " is set, so the "
                     + "application asks for something the simulation never uses.", "Remove the hint, or mark the area "

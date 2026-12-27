@@ -23,6 +23,9 @@
 package com.codename1.tools.advisor;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -59,14 +62,25 @@ public final class Project {
         this.classes = classes == null ? new File(module, "target/classes") : classes.getAbsoluteFile();
         List<File> kept = new ArrayList<File>();
         for (File lib : libraries) {
-            // A dependency of type pom puts its pom on the class path, and there is nothing in one to read.
-            // A damaged jar is not skipped: it stops the review.
-            if (lib.isDirectory() || !lib.getName().endsWith(".pom")) {
+            if (lib.isDirectory() || isArchive(lib)) {
                 kept.add(lib);
             }
         }
         this.libraries = Collections.unmodifiableList(kept);
         this.metadata = metadata == null ? new File(module, "cn1-metadata") : metadata;
+    }
+
+    /// A dependency of type pom, so or properties is on the class path too, and has no classes. A
+    /// damaged jar is not skipped: it stops the review.
+    private static boolean isArchive(File f) {
+        if (f.getName().matches(".*\\.(jar|aar|cn1lib|zip)")) {
+            return true;
+        }
+        try (InputStream in = Files.newInputStream(f.toPath())) {
+            return in.read() == 'P' && in.read() == 'K';
+        } catch (IOException e) {
+            return true;
+        }
     }
 
     private static boolean hasSettings(File dir) {

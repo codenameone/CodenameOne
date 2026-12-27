@@ -58,6 +58,8 @@ A finding can be right about the code and still not apply to your app. *Accept* 
 include::../demos/common/src/main/snippets/developer-guide/appendix-goal-advisor.txt[tag=appendix-goal-advisor-text-001,indent=0]
 ----
 
+A line with only the rule accepts all its findings. A path limits it to one file or directory, and the name of a build hint or a permission to the finding about it.
+
 An accepted finding no longer fails the review. Its reason goes into the Markdown checklist as a draft for your notes to the reviewer. A line that no longer matches anything is reported, so the file stays true.
 
 ==== Command line and continuous integration

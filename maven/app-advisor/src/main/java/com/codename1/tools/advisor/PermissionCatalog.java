@@ -115,9 +115,9 @@ final class PermissionCatalog {
         {"REQUEST_INSTALL_PACKAGES", "RESTRICTED", "Installs other applications. Play restricts it.", "Remove it."},
         {"REQUEST_DELETE_PACKAGES", "RESTRICTED", "Removes other applications.", "Remove it."},
         {"SCHEDULE_EXACT_ALARM",
-            "RESTRICTED",
-            "Wakes the device at an exact time. The user can refuse it, and Play asks for a "
-                + "declaration.",
+            "PROMPT",
+            "Wakes the device at an exact time. From Android 14 the user has to allow it in the system "
+                + "settings.",
             "An inexact alarm is enough for most reminders."},
         {"USE_EXACT_ALARM",
             "RESTRICTED",

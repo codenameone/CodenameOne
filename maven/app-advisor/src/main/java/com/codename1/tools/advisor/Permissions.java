@@ -38,6 +38,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +64,19 @@ final class Permissions {
             "Shows notifications."},
         {"Bluetooth", "com/codename1/bluetooth/.*", "Talks to a device the user picks."},
     };
+
+    /// The one resource a build reads its permissions from.
+    private static final String SURFACES = "surfaces.json";
+
+    private static final class ByPlace implements Comparator<Permission.Reason>, java.io.Serializable {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public int compare(Permission.Reason a, Permission.Reason b) {
+            int c = a.where().compareTo(b.where());
+            return c == 0 ? a.text().compareTo(b.text()) : c;
+        }
+    }
 
     private final Hints hints;
     private final ClassIndex index;
@@ -121,7 +135,7 @@ final class Permissions {
             try (ZipFile zip = new ZipFile(lib)) {
                 for (Enumeration<? extends ZipEntry> e = zip.entries(); e.hasMoreElements();) {
                     ZipEntry entry = e.nextElement();
-                    if (!entry.getName().endsWith(".class") || entry.getName().startsWith("META-INF/")) {
+                    if (!entry.getName().endsWith(".class") && !SURFACES.equals(entry.getName()) || entry.getName().startsWith("META-INF/")) {
                         continue;
                     }
                     File out = new File(into, entry.getName());
@@ -147,7 +161,7 @@ final class Permissions {
             File to = new File(into, f.getName());
             if (f.isDirectory()) {
                 copyClasses(f, to);
-            } else if (f.getName().endsWith(".class")) {
+            } else if (f.getName().endsWith(".class") || SURFACES.equals(f.getName())) {
                 Files.copy(f.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
         }
@@ -273,6 +287,8 @@ final class Permissions {
             String at = c.from() == null ? "" : c.from().replace('/', '.');
             out.add(new Permission.Reason(readable(c.api()), u == null ? at : where(u)));
         }
+        // The scan follows the order the file system lists the classes in.
+        Collections.sort(out, new ByPlace());
         return out;
     }
 

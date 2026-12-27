@@ -1230,8 +1230,8 @@ final class BuildHintsAndroid {
                 .def("false")
                 .platform("android")
                 .risk(false, "true",
-                        "Declares SCHEDULE_EXACT_ALARM, which needs a declaration in the Play Console and which the "
-                        + "user can refuse."));
+                        "Declares SCHEDULE_EXACT_ALARM. Android 14 grants it to no new install: the user has to allow it "
+                        + "in the system settings, and the widget uses inexact alarms until then."));
 
         h.add(new Hint("android.tapjackingGuard")
                 .group(HintGroup.ANDROID)
@@ -1450,7 +1450,7 @@ final class BuildHintsAndroid {
                 .separator(" ")
                 .platform("android")
                 .doc("Allows injecting more attributes into the `application`` tag in the Android XML")
-                .risk(true, ".*android\\\\?:debuggable\\\\?=\\\\?[\"\']true.*",
+                .risk(true, ".*android\\\\?:debuggable\\s*\\\\?=\\s*\\\\?[\"\']true.*",
                         "The application is debuggable, so anyone with a cable can read its memory and data, and "
                         + "Play refuses the upload. Remove android:debuggable."));
 

@@ -83,7 +83,6 @@ abstract class AndroidPermissionDecisions extends Executor {
     boolean usesPlatformPay;
     boolean usesPictureInPicture;
     boolean vibratePermission;
-    boolean smsPermission;
     boolean gpsPermission;
     /// Set when the application references `com.codename1.location.LocationButton`.
     ///
@@ -130,9 +129,6 @@ abstract class AndroidPermissionDecisions extends Executor {
     boolean getAccountsPermission;
     boolean credentialsPermission;
     boolean backgroundLocationPermission;
-    boolean accessWifiStatePermissions;
-    boolean browserBookmarksPermissions;
-    boolean launcherPermissions;
     // Deeper-network connectivity flags. Set by the classpath scanner when
     // the app references com.codename1.io.wifi.* / com.codename1.io.bonjour.*
     // / com.codename1.io.usb.* / NetworkManager.addNetworkTypeListener. The
@@ -230,17 +226,23 @@ abstract class AndroidPermissionDecisions extends Executor {
             new HashSet<String>();
 
     private static final Pattern DECLARED = Pattern.compile(
-            "<uses-(permission|feature)(?:-sdk-23)?\\s[^>]*?android:name=\"([^\"]+)\"");
+            "<uses-(permission|feature)(?:-sdk-23)?\\s[^>]*?android:name\\s*=\\s*[\"']([^\"']+)[\"']");
+    private static final Pattern XML_COMMENT = Pattern.compile("(?s)<!--.*?-->");
 
     private final Set<String> tracedEntries = new LinkedHashSet<String>();
     private final Set<String> askedEntries = new LinkedHashSet<String>();
+
+    /// A manifest fragment without what it comments out.
+    static String withoutComments(String fragment) {
+        return XML_COMMENT.matcher(fragment).replaceAll("");
+    }
 
     /// The permissions and features a manifest fragment declares, as `permission NAME` and
     /// `feature NAME`.
     static List<String> declaredIn(String fragment) {
         List<String> out = new ArrayList<String>();
         if (fragment != null) {
-            Matcher m = DECLARED.matcher(fragment);
+            Matcher m = DECLARED.matcher(withoutComments(fragment));
             while (m.find()) {
                 out.add(m.group(1) + " " + m.group(2));
             }
@@ -1109,7 +1111,6 @@ abstract class AndroidPermissionDecisions extends Executor {
                 }
                 if (cls.indexOf("com/codename1/media/MediaManager") == 0 && method.indexOf("setRemoteControlListener") > -1) {
                     debug("Adding wake lock permission due to use of MediaManager.setRemoteControlListener");
-                    //smsPermission = true;
                     wakeLock = true;
                     seen("wakeLock", cls + "#" + method);
                     addRemoteControlService = true;
@@ -2166,11 +2167,11 @@ abstract class AndroidPermissionDecisions extends Executor {
         hintedWhen(request, "android.gpsPermission", "true", "gpsPermission");
         hintedWhen(request, "android.delayPushCompletion", "true", "wakeLock");
         hintedWhen(request, "delayPushCompletion", "true", "wakeLock");
-        if (foregroundServicePermission) {
+        if (foregroundServicePermission || usesForegroundService) {
             permissions += permissionAdd(request, "\"android.permission.FOREGROUND_SERVICE\"",
                     "    <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE\" />\n");
         }
-        traced("foregroundServicePermission", permissions);
+        traced("foregroundServicePermission|usesForegroundService", permissions);
 
         // When the Codename One ForegroundService helper is used, Android 14 (API 34)
         // additionally requires the per-type FOREGROUND_SERVICE_<TYPE> permission matching
@@ -2209,13 +2210,14 @@ abstract class AndroidPermissionDecisions extends Executor {
         // android.hideOverlayWindows exists for apps that drive the runtime API directly
         // without the launch-time guard; android.tapjackingGuard implies it unless the project
         // opted out with .hideOverlays=false.
-        if ("true".equalsIgnoreCase(request.getArg("android.hideOverlayWindows", "false"))
+        boolean asksToHide = "true".equalsIgnoreCase(request.getArg("android.hideOverlayWindows", "false"));
+        if (asksToHide
                 || (tapjackingGuard && request.getArg(
                         "android.tapjackingGuard.hideOverlays", "true").equalsIgnoreCase("true"))) {
             permissions += permissionAdd(request, "\"android.permission.HIDE_OVERLAY_WINDOWS\"",
                     "    <uses-permission android:name=\"android.permission.HIDE_OVERLAY_WINDOWS\" />\n");
         }
-        tracedHint(tapjackingGuard ? "android.tapjackingGuard" : "android.hideOverlayWindows",
+        tracedHint(asksToHide ? "android.hideOverlayWindows" : "android.tapjackingGuard",
                 permissions);
 
         if (capturePermission) {
@@ -2233,11 +2235,6 @@ abstract class AndroidPermissionDecisions extends Executor {
                     "    <uses-permission android:name=\"android.permission.VIBRATE\" android:required=\"false\" />\n");
         }
         traced("vibratePermission", permissions);
-        if (smsPermission) {
-            permissions += permissionAdd(request, "SEND_SMS",
-                    "<uses-permission android:name=\"android.permission.SEND_SMS\" android:required=\"false\" />\n");
-        }
-        traced("smsPermission", permissions);
         if (gpsPermission) {
             permissions += "    <uses-feature android:name=\"android.hardware.location\" android:required=\"false\" />\n"
                     + "    <uses-feature android:name=\"android.hardware.location.gps\" android:required=\"false\" />\n"
@@ -2310,32 +2307,6 @@ abstract class AndroidPermissionDecisions extends Executor {
         }
         traced("calendarWritePermission", permissions);
 
-        if (accessWifiStatePermissions) {
-            permissions += permissionAdd(request, "ACCESS_WIFI_STATE",
-                    "<uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\" android:required=\"false\" />\n");
-        }
-        traced("accessWifiStatePermissions", permissions);
-        if (browserBookmarksPermissions) {
-            permissions += "<uses-permission android:name=\"com.android.browser.permission.WRITE_HISTORY_BOOKMARKS\" android:required=\"false\"/>\n"
-                    + "<uses-permission android:name=\"com.android.browser.permission.READ_HISTORY_BOOKMARKS\" android:required=\"false\"/>\n";
-        }
-        traced("browserBookmarksPermissions", permissions);
-        if (launcherPermissions) {
-            permissions += "<uses-permission android:name=\"com.android.launcher.permission.INSTALL_SHORTCUT\"/>\n"
-                    + "<uses-permission android:name=\"com.android.launcher.permission.UNINSTALL_SHORTCUT\"/>\n"
-                    + "<uses-permission android:name=\"com.android.launcher.permission.READ_SETTINGS\"/>\n"
-                    + "<!--device specific permissions -->\n"
-                    + "<uses-permission android:name=\"com.htc.launcher.permission.READ_SETTINGS\"/>\n"
-                    + "<uses-permission android:name=\"com.motorola.launcher.permission.READ_SETTINGS\"/>\n"
-                    + "<uses-permission android:name=\"com.motorola.dlauncher.permission.READ_SETTINGS\"/>\n"
-                    + "<uses-permission android:name=\"com.fede.launcher.permission.READ_SETTINGS\"/>\n"
-                    + "<uses-permission android:name=\"com.lge.launcher.permission.READ_SETTINGS\"/>\n"
-                    + "<uses-permission android:name=\"org.adw.launcher.permission.READ_SETTINGS\"/>\n"
-                    + "<uses-permission android:name=\"com.motorola.launcher.permission.INSTALL_SHORTCUT\"/>\n"
-                    + "<uses-permission android:name=\"com.motorola.dlauncher.permission.INSTALL_SHORTCUT\"/>\n"
-                    + "<uses-permission android:name=\"com.lge.launcher.permission.INSTALL_SHORTCUT\"/>\n";
-        }
-        traced("launcherPermissions", permissions);
 
         if (recordAudio) {
             permissions += permissionAdd(request, "RECORD_AUDIO",

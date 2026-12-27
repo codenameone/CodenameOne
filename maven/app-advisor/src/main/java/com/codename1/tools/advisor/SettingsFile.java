@@ -27,6 +27,7 @@ import com.codename1.build.shared.BuildHints;
 import java.io.File;
 import java.io.IOException;
 import java.io.StringReader;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -37,6 +38,9 @@ import java.util.Properties;
 /// `codenameone_settings.properties` as lines, so a hint can be changed without touching the
 /// rest of the file: its comments, its order and its line endings.
 final class SettingsFile {
+    /// What `Properties.load` reads a file as, so what every build reads it as.
+    static final Charset CHARSET = StandardCharsets.ISO_8859_1;
+
     /// Lines with their terminators.
     private final List<String> lines;
 
@@ -45,15 +49,18 @@ final class SettingsFile {
     }
 
     static SettingsFile read(File f) throws IOException {
-        return parse(f.isFile() ? new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8) : "");
+        return parse(f.isFile() ? new String(Files.readAllBytes(f.toPath()), CHARSET) : "");
     }
 
     static SettingsFile parse(String text) {
         List<String> lines = new ArrayList<String>();
         int start = 0;
-        for (int i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', start)) {
-            lines.add(text.substring(start, i + 1));
-            start = i + 1;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\n' || c == '\r' && (i + 1 == text.length() || text.charAt(i + 1) != '\n')) {
+                lines.add(text.substring(start, i + 1));
+                start = i + 1;
+            }
         }
         if (start < text.length()) {
             lines.add(text.substring(start));
@@ -61,14 +68,15 @@ final class SettingsFile {
         return new SettingsFile(lines);
     }
 
-    /// The line `key` starts on, counted from 1, or 0.
+    /// The line `key` starts on, counted from 1, or 0. Of several, the last, which is the one read.
     int lineOf(String key) {
+        int found = 0;
         for (int i = 0; i < lines.size(); i = end(i)) {
             if (key.equals(keyAt(i))) {
-                return i + 1;
+                found = i + 1;
             }
         }
-        return 0;
+        return found;
     }
 
     /// The first line after the logical line that starts at `i`.
@@ -126,7 +134,8 @@ final class SettingsFile {
         String key = BuildHints.ARG_PREFIX + fix.hint();
         List<String> after = new ArrayList<String>();
         List<String> removed = new ArrayList<String>();
-        String nl = !lines.isEmpty() && lines.get(0).endsWith("\r\n") ? "\r\n" : "\n";
+        String first = lines.isEmpty() ? "" : lines.get(0);
+        String nl = first.length() > stripEnd(first).length() ? first.substring(stripEnd(first).length()) : "\n";
         String line = value == null ? null : key + '=' + escape(value) + nl;
         boolean written = value == null;
         for (int i = 0; i < lines.size(); i = end(i)) {
@@ -145,7 +154,7 @@ final class SettingsFile {
         }
         if (!written) {
             int last = after.size() - 1;
-            if (last >= 0 && !after.get(last).endsWith("\n")) {
+            if (last >= 0 && stripEnd(after.get(last)).equals(after.get(last))) {
                 after.set(last, after.get(last) + nl);
             }
             after.add(line);

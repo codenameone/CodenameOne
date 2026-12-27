@@ -32,6 +32,8 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -49,8 +51,8 @@ public final class AdvisorSupport {
     };
 
     /// Every `advisor.*` property, for a build tool that has to list them.
-    public static final String[] NAMES = {"metadata", "accepted", "policy", "capabilities", "manifest", "network",
-        "urls", "report", "out", "failOn"};
+    public static final List<String> NAMES = Collections.unmodifiableList(Arrays.asList("metadata", "accepted",
+            "policy", "capabilities", "manifest", "network", "urls", "report", "out", "failOn"));
 
     private AdvisorSupport() {
     }

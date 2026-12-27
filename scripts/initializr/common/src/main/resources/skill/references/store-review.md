@@ -53,7 +53,7 @@ description) is built with `store-launch.md`.
    the output:
 
    ```
-   # <ID> [<path prefix>] -- <reason, written for the reviewer>
+   # <ID> [<path prefix, hint or permission>] -- <reason, written for the reviewer>
    IAP-NO-RESTORE common/src/main/java/com/example/MockPurchase.java -- Purchases are simulated for testing; nothing is sold.
    PURPOSE-UNUSED -- The camera description is used by the BarcodeScanner cn1lib.
    ```

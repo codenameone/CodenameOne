@@ -43,6 +43,7 @@ import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -156,6 +157,10 @@ class AdvisorTest {
     void manyScreensAroundAWebPageAreAnApplication() throws IOException {
         Fixture f = new Fixture(dir).call("com/codename1/ui/BrowserComponent#setURL");
         assertEquals(Outcome.WARNING, first(f.review(), "WEB-WRAPPER").outcome());
+        for (int i = 0; i < 3; i++) {
+            f.source("Form f" + i + " = new Form();");
+        }
+        assertEquals(Outcome.PASS, first(f.review(), "WEB-WRAPPER").outcome());
     }
 
     @Test
@@ -180,6 +185,7 @@ class AdvisorTest {
         assertEquals(2, run(with(args, "--fail-on", "sometimes")));
         assertEquals(2, run(with(args, "--nonsense", "x")));
         assertEquals(2, run("--project", new File(dir, "nowhere").getPath()));
+        assertEquals(2, run(with(args, "--capabilities", new File(dir, "nowhere").getPath())));
         assertEquals(2, run(with(args, "--accepted", new File(dir, "nowhere").getPath())));
         assertEquals(2, run(with(args, "--classes", new File(dir, "nowhere").getPath())));
         File out = new File(dir, "out/report.json");
@@ -227,6 +233,124 @@ class AdvisorTest {
         assertTrue(s.report().contains("\"accepted\":\"Sample text\""), s.report());
         assertTrue(s.source(where).contains("Lorem ipsum"));
         assertTrue(s.source("../../etc/passwd:1").contains("error"));
+    }
+
+    @Test
+    void acceptingOneHintAcceptsNoOther() throws IOException {
+        Fixture f = new Fixture(dir).hint(R8, "true").hint("windows.debug", "true");
+        AdvisorSession s = AdvisorSession.open(f.write());
+        assertFalse(s.accept("HINT-RISK", first(f.review(), "HINT-RISK").subject(), "Needed").contains("error"));
+        assertTrue(read(new File(dir, "store-audit-accepted.txt")).contains("HINT-RISK " + R8 + " -- Needed"));
+        Report r = f.review();
+        assertEquals(1, r.accepted(), r.toText());
+        assertEquals(Outcome.PASS, first(r, "STALE-ACCEPT").outcome());
+    }
+
+    @Test
+    void aLineOfAnOlderFileStillMatches() throws IOException {
+        Fixture f = new Fixture(dir).hint(R8, "true").source("String s = \"Lorem ipsum\";");
+        f.file("store-audit-accepted.txt", "HINT-RISK codenameone_settings.properties -- Known\n"
+                + "PLACEHOLDER common\\src\\main -- Sample\nPLACEHOLDER common/src/main/java -- The same again\n");
+        Report r = f.review();
+        assertEquals(2, r.accepted(), r.toText());
+        assertEquals("Sample", first(r, "PLACEHOLDER").accepted());
+        assertEquals(Outcome.PASS, first(r, "STALE-ACCEPT").outcome());
+    }
+
+    @Test
+    void anOldNameIsRemovedOnlyWhereTheNewOneSaysTheSame() throws IOException {
+        Fixture f = new Fixture(dir).hint("and.captureRecord", "enabled");
+        assertNull(first(f.review(), "HINT-DEPRECATED").fix());
+        assertEquals("and.captureRecord", first(f.hint("android.captureRecord", "enabled").review(), "HINT-DEPRECATED")
+                .fix().hint());
+        Report differ = f.hint("android.captureRecord", "disabled").review();
+        assertNull(first(differ, "HINT-DEPRECATED").fix());
+        assertNull(first(differ, "HINT-CONFLICT").fix());
+    }
+
+    @Test
+    void settingsAreReadAndWrittenAsABuildReadsThem() throws IOException {
+        AdvisorSession s = AdvisorSession.open(new Fixture(dir).write());
+        byte[] before = ("codename1.displayName=Caf\u00e9\rcodename1.packageName=com.acme\r"
+                + "codename1.arg.x=1\\\r  2\rcodename1.arg." + R8 + "=true\r").getBytes(StandardCharsets.ISO_8859_1);
+        Files.write(settings().toPath(), before);
+        assertTrue(s.report().contains("Caf\u00e9") || s.report().contains("Caf\\u00e9"), s.report());
+        assertFalse(s.apply(R8, "false").contains("error"));
+        String after = new String(Files.readAllBytes(settings().toPath()), StandardCharsets.ISO_8859_1);
+        assertEquals(new String(before, StandardCharsets.ISO_8859_1).replace("=true", "=false"), after);
+        assertEquals(2, SettingsFile.parse("a=1\r\na=2\r\n").lineOf("a"));
+        assertFalse(s.source("common/codenameone_settings.properties:1").contains("error"));
+    }
+
+    @Test
+    void codeThatEncryptsGetsNoAnswerSuggested() throws IOException {
+        Fixture f = new Fixture(dir).call("com/codename1/security/Cipher#encrypt");
+        f.write();
+        Files.write(settings().toPath(), read(settings()).replaceAll("codename1.arg.ios.appUses.*\n", "")
+                .getBytes(StandardCharsets.UTF_8));
+        Options o = Options.parse("--project", dir.getPath());
+        Check c = first(Advisor.review(o.project(), false, o.urls(), Options.quiet()), "EXPORT-COMPLIANCE");
+        assertEquals(Outcome.NOTE, c.outcome());
+        assertNull(c.fix());
+    }
+
+    @Test
+    void aProjectWithoutSourcesIsNotPassed() throws IOException {
+        String[] args = new Fixture(dir).write();
+        Files.delete(new File(dir, "common/src/main/java/com/acme/fixture/Main.java").toPath());
+        Options o = Options.parse(args);
+        Report r = Advisor.review(o.project(), false, o.urls(), Options.quiet());
+        for (String id : StoreRules.TEXT_RULES) {
+            assertEquals(Collections.singletonList(Outcome.NOT_CHECKED), Fixture.outcomes(r, id), id);
+        }
+    }
+
+    @Test
+    void aBranchOfTheApplicationsOwnIsNoTracker() throws IOException {
+        Fixture f = new Fixture(dir).call("com/acme/bank/Branch#getName");
+        assertEquals(Outcome.BLOCKER, first(f.review(), "ATT-MISSING").outcome());
+        org.objectweb.asm.ClassWriter w = new org.objectweb.asm.ClassWriter(0);
+        w.visit(org.objectweb.asm.Opcodes.V1_8, 0, "com/acme/bank/Branch", null, "java/lang/Object", null);
+        w.visitEnd();
+        File cls = new File(dir, "common/target/classes/com/acme/bank/Branch.class");
+        Files.createDirectories(cls.getParentFile().toPath());
+        Files.write(cls.toPath(), w.toByteArray());
+        assertEquals(Outcome.NOT_APPLICABLE, first(f.review(), "ATT-MISSING").outcome());
+    }
+
+    @Test
+    void whatIsAppendedComesBeforeWhatIsRequired() throws IOException {
+        Fixture f = new Fixture(dir);
+        String meta = "/META-INF/codenameone/com.acme/";
+        f.file("a" + meta + "a/codenameone_library_required.properties", "codename1.arg.ios.add_libs=X\n");
+        f.file("b" + meta + "b/codenameone_library_appended.properties", "codename1.arg.ios.add_libs=Y\n");
+        f.argument("--libraries", new File(dir, "a") + File.pathSeparator + new File(dir, "b"));
+        Report r = f.review();
+        assertEquals(Outcome.BLOCKER, first(r, "BUILD-REFUSES").outcome(), r.toText());
+    }
+
+    @Test
+    void whatIsNotAnArchiveIsNoLibrary() throws IOException {
+        Fixture f = new Fixture(dir).file("libx.so", "ELF").file("x.properties", "a=b");
+        f.argument("--libraries", new File(dir, "libx.so") + File.pathSeparator + new File(dir, "x.properties"));
+        assertTrue(Options.parse(f.write()).project().libraries().isEmpty());
+    }
+
+    @Test
+    void aReleaseIsToldByItsVariantAndNotByTheProjectsPath() throws IOException {
+        File root = new File(dir, "release-1");
+        Fixture f = new Fixture(root);
+        String path = "android/target/merged_manifests/";
+        f.file(path + "release/AndroidManifest.xml", "<manifest/>").file(path + "debug/AndroidManifest.xml", "<manifest/>");
+        assertTrue(new File(root, path + "release/AndroidManifest.xml").setLastModified(1000000L));
+        assertTrue(Options.parse(f.write()).project().mergedManifest().getPath().contains("release" + File.separator + "And"));
+    }
+
+    @Test
+    void anAddressThatCannotBeFetchedIsAFindingAndNoFailure() {
+        for (String url : new String[] {"https:///privacy", "file:/etc/hosts", "nonsense"}) {
+            assertEquals(Outcome.BLOCKER, network("URL-UNREACHABLE", url, "example.com"), url);
+        }
     }
 
     @Test

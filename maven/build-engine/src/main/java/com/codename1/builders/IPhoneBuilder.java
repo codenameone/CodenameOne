@@ -2813,13 +2813,11 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
         if (xcodeVersion >= 9) {
             try {
                 for (String privacyKey : privacyUsageDescriptions.keySet()) {
-                    String defKey = "INCLUDE_" + privacyKey.replace("UsageDescription", "_USAGE").substring(2).toUpperCase();
+                    String defKey = usageDefine(privacyKey);
                     replaceInFile(new File(buildinRes, "CodenameOne_GLViewController.h"), "//#define " + defKey, "#define " + defKey);
 
                 }
-                if (locationText(request) != null) {
-                    replaceInFile(new File(buildinRes, "CodenameOne_GLViewController.h"), "//#define INCLUDE_LOCATION_USAGE", "#define INCLUDE_LOCATION_USAGE");
-                }
+                includeLocation(request, buildinRes);
             } catch (IOException ex) {
                 throw new BuildException("Failed to add privacy usage descriptions", ex);
             }
@@ -2916,6 +2914,7 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
             }
             request.putArgument("ios.add_libs", libs.toString());
             mapsPurposeString(request);
+            includeLocation(request, buildinRes);
         }
         // Captured BEFORE generateUnitTestFiles, which replaces the main class with
         // CodenameOneUnitTestExecutor. Anything downstream that needs the lifecycle the developer
@@ -3967,6 +3966,7 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
                     addLibs = addLibs + ";" + coreNfc;
                 }
                 nfcDeclarations(request);
+                includeUsage(buildinRes, "INCLUDE_NFCREADER_USAGE");
                 // Uncomment CN1_INCLUDE_NFC in CodenameOne_GLViewController.h
                 // so the NFC native block in IOSNative.m compiles in. Apps
                 // that do NOT reference com.codename1.nfc leave the define
@@ -4693,6 +4693,7 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
             // build hint.
             if (usesWifiInfo) {
                 wifiInfoDeclarations(request);
+                includeLocation(request, buildinRes);
                 // Light up the CaptiveNetwork SSID/BSSID code path. Apps
                 // that don't reference com.codename1.io.wifi.WiFi ship
                 // without any CaptiveNetwork symbols.
@@ -15937,4 +15938,21 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
         return false;
     }
 
+
+    /// Compiles the location code in when there is a text for it. Asked again after each step that
+    /// brings a text of its own, or the plist would carry one for code that is not there.
+    private void includeLocation(BuildRequest request, File buildinRes) throws BuildException {
+        if (locationText(request) != null) {
+            includeUsage(buildinRes, "INCLUDE_LOCATION_USAGE");
+        }
+    }
+
+    private void includeUsage(File buildinRes, String define) throws BuildException {
+        try {
+            replaceInFile(new File(buildinRes, "CodenameOne_GLViewController.h"), "//#define " + define,
+                    "#define " + define);
+        } catch (IOException ex) {
+            throw new BuildException("Failed to turn on " + define, ex);
+        }
+    }
 }

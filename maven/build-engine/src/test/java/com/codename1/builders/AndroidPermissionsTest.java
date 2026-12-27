@@ -156,6 +156,45 @@ class AndroidPermissionsTest {
     }
 
     @Test
+    void theForegroundServiceHelperBringsBothPermissions() throws IOException {
+        call("com/example/Main", "com/codename1/background/ForegroundService", "start");
+        AndroidPermissions.Result r = analyze();
+        for (String p : new String[] {"FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC"}) {
+            assertNotNull(find(r, p), p);
+            assertFalse(find(r, p).causes().isEmpty(), p);
+        }
+    }
+
+    @Test
+    void liveActivitiesAskForNotifications() throws IOException {
+        call("com/example/Main", "com/codename1/surfaces/Surfaces", "publish");
+        assertTrue(analyze().problems().toString().contains("surfaces.json"));
+        File json = new File(classes.toFile(), "surfaces.json");
+        Files.write(json.toPath(), "{\"kinds\":[]}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertNull(find(analyze(), "POST_NOTIFICATIONS"));
+        Files.write(json.toPath(), "{\"liveActivities\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertTrue(analyze().problems().isEmpty());
+        assertFalse(find(analyze(), "POST_NOTIFICATIONS").causes().isEmpty());
+    }
+
+    @Test
+    void aFragmentIsReadAsXml() throws IOException {
+        hints.put("android.xpermissions", "<!-- <uses-permission android:name=\"android.permission.SEND_SMS\"/> -->"
+                + "<uses-permission android:name='android.permission.NFC'/>");
+        assertNull(find(analyze(), "SEND_SMS"));
+        assertNotNull(find(analyze(), "NFC"));
+    }
+
+    @Test
+    void theHintThatHidesOverlaysIsTheOneNamed() throws IOException {
+        hints.put("android.tapjackingGuard", "true");
+        assertEquals("android.tapjackingGuard", find(analyze(), "HIDE_OVERLAY_WINDOWS").causes().get(0).hint());
+        hints.put("android.tapjackingGuard.hideOverlays", "false");
+        hints.put("android.hideOverlayWindows", "true");
+        assertEquals("android.hideOverlayWindows", find(analyze(), "HIDE_OVERLAY_WINDOWS").causes().get(0).hint());
+    }
+
+    @Test
     void aForegroundServiceTypeNamesThePermissionAndroidHas() {
         assertEquals(java.util.Arrays.asList("android.permission.FOREGROUND_SERVICE_DATA_SYNC"),
                 AndroidPermissionDecisions.foregroundServicePermissions("dataSync"));

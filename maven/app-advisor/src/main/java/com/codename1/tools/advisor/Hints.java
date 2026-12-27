@@ -32,9 +32,9 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
@@ -48,6 +48,8 @@ import java.util.zip.ZipFile;
 /// file, the annotations on the main class, and the cn1libs, merged by the code the build uses.
 final class Hints {
     private static final String ANNOTATIONS = "META-INF/codenameone/build-hints.properties";
+    private static final String APPENDED = "codenameone_library_appended.properties";
+    private static final String REQUIRED = "codenameone_library_required.properties";
     private static final String ORIGIN = "cn1.buildHints.origin.";
 
     /// Where a value was set.
@@ -89,9 +91,11 @@ final class Hints {
             h.origin(key, "settings", settingsPath + ':' + file.lineOf(key));
         }
         h.annotations(project, merged, log);
-        for (File lib : project.libraries()) {
-            if (lib.isFile()) {
-                merged = h.library(lib, merged);
+        // Everything that is appended comes before everything that is required, as in a build: the
+        // order decides whether two libraries conflict.
+        for (String name : new String[] {APPENDED, REQUIRED}) {
+            for (File lib : project.libraries()) {
+                merged = h.library(lib, name, merged);
             }
         }
         for (String key : merged.stringPropertyNames()) {
@@ -105,7 +109,7 @@ final class Hints {
     static Properties load(File f) throws IOException {
         Properties p = new Properties();
         if (f.isFile()) {
-            try (Reader r = new InputStreamReader(Files.newInputStream(f.toPath()), StandardCharsets.UTF_8)) {
+            try (Reader r = new InputStreamReader(Files.newInputStream(f.toPath()), SettingsFile.CHARSET)) {
                 p.load(r);
             }
         }
@@ -144,34 +148,54 @@ final class Hints {
         }
     }
 
-    private Properties library(File lib, Properties merged) throws IOException {
-        Properties out = merged;
-        try (ZipFile zip = new ZipFile(lib)) {
-            for (Enumeration<? extends ZipEntry> e = zip.entries(); e.hasMoreElements();) {
-                ZipEntry entry = e.nextElement();
-                String name = entry.getName();
-                boolean appended = name.endsWith("/codenameone_library_appended.properties");
-                if (!name.startsWith("META-INF/codenameone/")
-                        || !appended && !name.endsWith("/codenameone_library_required.properties")) {
-                    continue;
-                }
-                Properties p = new Properties();
-                p.load(zip.getInputStream(entry));
-                Properties before = new Properties();
-                before.putAll(out);
-                if (appended) {
-                    LibraryHintMerger.mergeAppended(out, p);
-                } else {
-                    try {
-                        out = LibraryHintMerger.mergeRequired(lib.getName(), p, out);
-                    } catch (BuildFailureException x) {
-                        conflicts.add(x.getMessage());
+    private Properties library(File lib, String file, Properties merged) throws IOException {
+        List<Properties> found = new ArrayList<Properties>();
+        if (lib.isDirectory()) {
+            inDirectory(new File(lib, "META-INF/codenameone"), file, found);
+        } else {
+            try (ZipFile zip = new ZipFile(lib)) {
+                for (Enumeration<? extends ZipEntry> e = zip.entries(); e.hasMoreElements();) {
+                    ZipEntry entry = e.nextElement();
+                    String name = entry.getName();
+                    if (name.startsWith("META-INF/codenameone/") && name.endsWith('/' + file)) {
+                        Properties p = new Properties();
+                        p.load(zip.getInputStream(entry));
+                        found.add(p);
                     }
                 }
-                attribute(lib.getName(), before, out);
             }
         }
+        Properties out = merged;
+        for (Properties p : found) {
+            Properties before = new Properties();
+            before.putAll(out);
+            if (APPENDED.equals(file)) {
+                LibraryHintMerger.mergeAppended(out, p);
+            } else {
+                try {
+                    out = LibraryHintMerger.mergeRequired(lib.getName(), p, out);
+                } catch (BuildFailureException x) {
+                    conflicts.add(x.getMessage());
+                }
+            }
+            attribute(lib.getName(), before, out);
+        }
         return out;
+    }
+
+    private static void inDirectory(File dir, String file, List<Properties> found) throws IOException {
+        File[] children = dir.listFiles();
+        if (children == null) {
+            return;
+        }
+        Arrays.sort(children);
+        for (File f : children) {
+            if (f.isDirectory()) {
+                inDirectory(f, file, found);
+            } else if (f.getName().equals(file)) {
+                found.add(load(f));
+            }
+        }
     }
 
     private void attribute(String library, Properties before, Properties after) {
@@ -189,6 +213,12 @@ final class Hints {
     /// The value a build reads, or null.
     String get(String name) {
         return values.get(name);
+    }
+
+    /// The text a hint gives a prompt, or null: a blank one is none, and `false` leaves it out.
+    String text(String name) {
+        String v = values.get(name);
+        return v == null || v.trim().isEmpty() || "false".equals(v.trim()) ? null : v;
     }
 
     /// The value, or `def`.

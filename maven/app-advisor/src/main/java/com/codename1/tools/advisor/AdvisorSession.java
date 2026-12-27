@@ -23,7 +23,6 @@
 package com.codename1.tools.advisor;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
 
@@ -84,7 +83,7 @@ public final class AdvisorSession {
     public synchronized String apply(String hint, String value) {
         try {
             SettingsFile.Edit e = edit(hint, value);
-            Files.write(options.project().settings().toPath(), e.text.getBytes(StandardCharsets.UTF_8));
+            Files.write(options.project().settings().toPath(), e.text.getBytes(SettingsFile.CHARSET));
             report = null;
             return json(e);
         } catch (IOException | RuntimeException e) {
@@ -93,6 +92,8 @@ public final class AdvisorSession {
     }
 
     /// Accepts a finding, and answers `{file, line}`.
+    ///
+    /// @param where the finding's `subject`, or its `where` when it has none
     public synchronized String accept(String id, String where, String reason) {
         try {
             RuleCatalog.get(id);
@@ -117,7 +118,7 @@ public final class AdvisorSession {
             int line = colon < 0 ? 1 : Integer.parseInt(where.substring(colon + 1));
             List<String> lines = sources.lines(path);
             if (lines.isEmpty() && path.equals(options.project().path(options.project().settings()))) {
-                lines = Files.readAllLines(options.project().settings().toPath(), StandardCharsets.UTF_8);
+                lines = Files.readAllLines(options.project().settings().toPath(), SettingsFile.CHARSET);
             }
             if (lines.isEmpty()) {
                 throw new IllegalArgumentException("There is no source for " + where);

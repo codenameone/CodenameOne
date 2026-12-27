@@ -60,8 +60,7 @@ public @interface OnDeviceDebug {
     /// proxy can serve the running app to any JDWP-speaking debugger. Has no
     /// effect on release builds. See the On-Device Debugging (iOS) chapter for the
     /// full flow.
-    @Hint(name = "ios.onDeviceDebug", platform = "ios", riskWhen = "true", riskBlocksRelease = true,
-            risk = "A debugger listener is linked into the application. Remove it before the store build.")
+    @Hint(name = "ios.onDeviceDebug", platform = "ios")
     Toggle ios() default Toggle.DEFAULT;
 
     /// Hostname or IP address the device-side listener dials to reach the desktop
