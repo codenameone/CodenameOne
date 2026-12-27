@@ -25,6 +25,7 @@ package com.codename1.impl.orm.sync;
 import com.codename1.impl.backend.StrictBase64;
 import com.codename1.impl.orm.Attribute;
 import com.codename1.impl.orm.EntityModel;
+import com.codename1.security.Hash;
 import com.codename1.impl.orm.Values;
 import com.codename1.orm.session.Identifier;
 
@@ -241,6 +242,33 @@ public final class SyncCodec {
             }
         }
         return null;
+    }
+
+    /// What refers to a file: the SHA-256 of its content and its size.
+    public static String fileReference(byte[] content) {
+        if (content.length == 0) {
+            throw new IllegalArgumentException("The file is empty");
+        }
+        return Hash.toHex(Hash.sha256(content)) + "." + content.length;
+    }
+
+    /// The size a reference tells, or -1 for a text that is none.
+    public static long fileSize(String ref) {
+        if (ref == null || ref.length() < 66 || ref.length() > 75 || ref.charAt(64) != '.' || ref.charAt(65) == '0') {
+            return -1;
+        }
+        long size = 0;
+        for (int i = 0; i < ref.length(); i++) {
+            char c = ref.charAt(i);
+            boolean digit = c >= '0' && c <= '9';
+            if (i != 64 && !digit && (i > 64 || c < 'a' || c > 'f')) {
+                return -1;
+            }
+            if (i > 64) {
+                size = size * 10 + (c - '0');
+            }
+        }
+        return size > Integer.MAX_VALUE ? -1 : size;
     }
 
     /// Names the fields of every synced entity. A device whose build has other

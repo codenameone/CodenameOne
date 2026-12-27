@@ -26,6 +26,7 @@ import com.codename1.db.Database;
 import com.codename1.impl.orm.EntityModel;
 import com.codename1.impl.orm.Models;
 import com.codename1.impl.orm.SessionSqlAccess;
+import com.codename1.impl.orm.sync.FileStore;
 import com.codename1.impl.orm.sync.SyncJournal;
 import com.codename1.impl.orm.sync.SyncStore;
 import com.codename1.io.ConnectionRequest;
@@ -74,12 +75,14 @@ public final class EntitySync {
     private static final int TRANSACTIONS = 50;
     private static final int BUSY_DELAY = 30;
     private static final int EDIT_DELAY = 300;
+    private static final int FILE_RETRY = 30000;
     private static final int MIN_BACKOFF = 1000;
     private static final int MAX_BACKOFF = 300000;
 
     private final Database database;
     private final SyncStore store;
     private final String url;
+    private SyncFiles files;
     private final List<EntitySyncListener> listeners = new ArrayList<EntitySyncListener>();
     private final Runnable edited = new Runnable() {
         @Override
@@ -126,7 +129,15 @@ public final class EntitySync {
         }
         SyncStore store = new SyncStore(new SessionSqlAccess(entities.database()), Models.snapshot());
         store.open(user);
-        return new EntitySync(entities.database(), store, url);
+        EntitySync sync = new EntitySync(entities.database(), store, url);
+        sync.files = new SyncFiles(sync, entities.database(),
+                new FileStore(new SessionSqlAccess(entities.database()), Models.snapshot()), url);
+        return sync;
+    }
+
+    /// The files that `@SyncedFile` fields refer to.
+    public SyncFiles files() {
+        return files;
     }
 
     /// Syncs now and from here on, until [#stop()].
@@ -179,7 +190,7 @@ public final class EntitySync {
 
     /// Sends and fetches everything there is, started or not.
     ///
-    /// - `done`: told true when nothing was left to exchange, false when the
+    /// - `done`: told true when nothing was left to exchange, rows or files, false when the
     ///   server could not be reached or did not take part; null for nobody
     public void syncNow(SuccessCallback<Boolean> done) {
         if (done != null) {
@@ -282,9 +293,7 @@ public final class EntitySync {
     private void settled() {
         rowsChanged();
         statusChanged();
-        if (started) {
-            syncNow();
-        }
+        nudge();
     }
 
     // ------------------------------------------------------------ the rounds
@@ -391,10 +400,28 @@ public final class EntitySync {
         }
         List<SuccessCallback<Boolean>> told = waiting;
         waiting = new ArrayList<SuccessCallback<Boolean>>();
-        for (SuccessCallback<Boolean> callback : told) {
-            callback.onSucess(Boolean.valueOf(failure == null));
+        if (failure == null) {
+            files.run(told);
+        } else {
+            for (SuccessCallback<Boolean> callback : told) {
+                callback.onSucess(Boolean.FALSE);
+            }
         }
         statusChanged();
+    }
+
+    /// A file could not be moved; the next sync goes on with it.
+    void filesFailed() {
+        if (failures == 0) {
+            schedule(pollInterval > 0 && pollInterval < FILE_RETRY ? pollInterval : FILE_RETRY);
+        }
+    }
+
+    /// There is something to do now, if it is running.
+    void nudge() {
+        if (started) {
+            syncNow();
+        }
     }
 
     /// Syncs after `millis`, instead of when it was going to.
@@ -433,7 +460,7 @@ public final class EntitySync {
         }
     }
 
-    private void statusChanged() {
+    void statusChanged() {
         for (EntitySyncListener listener : new ArrayList<EntitySyncListener>(listeners)) {
             listener.statusChanged(this);
         }

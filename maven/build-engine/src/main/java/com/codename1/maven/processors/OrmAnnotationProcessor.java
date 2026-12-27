@@ -557,6 +557,7 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
             pf.tenant = f.getAnnotation("Lcom/codename1/backend/annotations/TenantId;") != null;
             pf.sortKey = f.getAnnotation("Lcom/codename1/backend/annotations/SortKey;") != null;
             pf.searchField = f.getAnnotation("Lcom/codename1/backend/annotations/SearchField;") != null;
+            pf.syncFile = f.getAnnotation("Lcom/codename1/annotations/db/SyncedFile;") != null;
             pf.kind = PropertyTypeKind.of(f);
             pf.record = ec.record;
             if(f.isFinal() && !ec.record && pf.kind.kind!=PropertyTypeKind.Kind.PROPERTY) ctx.error(cls,"Persistent fields must be writable: "+pf.fieldName);
@@ -1800,6 +1801,11 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
     /// first tries to send one.
     private static void checkSynced(ProcessorContext ctx, AnnotatedClass cls, EntityClass ec) {
         AnnotationValues synced = cls.getClassAnnotation("Lcom/codename1/annotations/db/Synced;");
+        for (PersistedField file : ec.fields) if (file.syncFile && (synced == null || file.isId || file.converter != null
+                || !"java.lang.String".equals(file.javaType))) {
+            ctx.error(cls, "@SyncedFile applies to a String field of a @Synced entity that holds the reference SyncFiles.add answers: "
+                    + ec.binaryName + "." + file.fieldName);
+        }
         if (synced == null) return;
         ec.syncName = ec.simpleName;
         // The scanner hands an enum value over as {descriptor, constant name}.
@@ -2141,6 +2147,9 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         if(ec.syncName!=null) {
             sb.append("public String syncName() { return \"").append(escape(ec.syncName)).append("\"; }\n");
             if(ec.syncClientWins) sb.append("public boolean syncClientWins() { return true; }\n");
+            StringBuilder files=new StringBuilder();
+            for(int i=0;i<ec.fields.size();i++) if(ec.fields.get(i).syncFile) files.append(" case ").append(i).append(':');
+            if(files.length()>0) sb.append("public boolean syncFile(int index) { switch(index) {").append(files).append(" return true; default: return false; } }\n");
             if(!ec.syncCounters.isEmpty()) {
                 sb.append("public boolean syncCounter(int index) { switch(index) {");
                 for(int i=0;i<ec.fields.size();i++) if(ec.syncCounters.contains(ec.fields.get(i).fieldName)) sb.append(" case ").append(i).append(':');
@@ -3897,6 +3906,8 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         boolean sortKey;
         /// @SearchField: indexed in the search document.
         boolean searchField;
+        /// @SyncedFile: refers to a file that syncs beside the rows.
+        boolean syncFile;
         boolean unique;
         /// @Column(insertable/updatable); both true unless the developer said otherwise.
         boolean insertable = true, updatable = true;

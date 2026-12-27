@@ -54,13 +54,19 @@ class EntitySyncTest extends UITestBase {
     static class Note {
         String id;
         String text;
+        String photo;
     }
 
     static class NoteModel extends EntityModel<Note> {
         private final Attribute[] attrs = {
             new Attribute("id", "id", Attribute.TEXT, true, false, false, false),
-            new Attribute("text", "text", Attribute.TEXT, false, false, true, false)
+            new Attribute("text", "text", Attribute.TEXT, false, false, true, false),
+            new Attribute("photo", "photo", Attribute.TEXT, false, false, true, false)
         };
+        @Override
+        public boolean syncFile(int index) {
+            return index == 2;
+        }
         @Override
         public Class<Note> type() {
             return Note.class;
@@ -83,14 +89,16 @@ class EntitySyncTest extends UITestBase {
         }
         @Override
         public Object get(Note n, int i) {
-            return i == 0 ? n.id : n.text;
+            return i == 0 ? n.id : i == 1 ? n.text : n.photo;
         }
         @Override
         public void set(Note n, int i, Object value) {
             if (i == 0) {
                 n.id = (String) value;
-            } else {
+            } else if (i == 1) {
                 n.text = (String) value;
+            } else {
+                n.photo = (String) value;
             }
         }
     }
@@ -119,6 +127,10 @@ class EntitySyncTest extends UITestBase {
         implementation.setNetworkMockHandler(new TestCodenameOneImplementation.NetworkMockHandler() {
             @Override
             public void handle(TestCodenameOneImplementation.TestConnection connection) {
+                if (connection.getUrl().startsWith(URL + "/file?ref=")) {
+                    file(connection);
+                    return;
+                }
                 if (!URL.equals(connection.getUrl())) {
                     return;
                 }
@@ -142,6 +154,131 @@ class EntitySyncTest extends UITestBase {
         });
     }
 
+    /// The files of the server: what it has of each, and what it answers instead.
+    private final Map<String, byte[]> files = new java.util.concurrent.ConcurrentHashMap<String, byte[]>();
+    private int fileStatus = 200;
+    private int fileRequests;
+
+    private void file(TestCodenameOneImplementation.TestConnection connection) {
+        fileRequests++;
+        byte[] sent = connection.getOutputData();
+        // The next request to this address would add to it.
+        connection.clearRequest();
+        if (fileStatus != 200) {
+            connection.respond(fileStatus, "no", new byte[0]);
+            return;
+        }
+        String query = connection.getUrl().substring((URL + "/file?ref=").length());
+        String ref = query.substring(0, query.indexOf('&'));
+        int at = Integer.parseInt(query.substring(query.lastIndexOf('=') + 1));
+        byte[] there = files.containsKey(ref) ? files.get(ref) : new byte[0];
+        if (sent == null || sent.length == 0) {
+            if (at >= there.length) {
+                connection.respond(404, "no", new byte[0]);
+            } else {
+                connection.respond(200, "OK", java.util.Arrays.copyOfRange(there, at, Math.min(there.length, at + 100000)));
+            }
+            return;
+        }
+        if (at == there.length) {
+            byte[] now = java.util.Arrays.copyOf(there, at + sent.length);
+            System.arraycopy(sent, 0, now, at, sent.length);
+            files.put(ref, now);
+        }
+        connection.respond(200, "OK", String.valueOf(files.get(ref).length).getBytes());
+    }
+
+    private static byte[] photo(int seed, int size) {
+        byte[] result = new byte[size];
+        new java.util.Random(seed).nextBytes(result);
+        return result;
+    }
+
+    private void attach(String id, String ref) {
+        Session s = entities.openSession();
+        s.beginTransaction();
+        s.find(Note.class, id).photo = ref;
+        s.commitTransaction();
+        s.close();
+    }
+
+    @FormTest
+    void aPhotoGoesOutAfterItsRow() throws Exception {
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return accept(request);
+            }
+        });
+        fileStatus = 503;
+        byte[] content = photo(1, 300000);
+        String ref = sync.files().add(content);
+        save("n1", "x");
+        attach("n1", ref);
+        final List<Boolean> done = new ArrayList<Boolean>();
+        sync.syncNow(done::add);
+        await("not told", () -> done.size() == 1);
+        assertFalse(done.get(0).booleanValue(), "the photo is still here");
+        assertEquals(0, sync.getPendingCount());
+        assertEquals(1, sync.files().getPendingCount());
+        fileStatus = 200;
+        sync.syncNow(done::add);
+        await("not told", () -> done.size() == 2);
+        assertTrue(done.get(1).booleanValue());
+        assertEquals(0, sync.files().getPendingCount());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(content, files.get(ref));
+
+        fileStatus = 413;
+        String large = sync.files().add(photo(2, 10));
+        attach("n1", large);
+        sync.syncNow(done::add);
+        await("not told", () -> done.size() == 3);
+        assertTrue(sync.files().getRefusal(large).contains("413"));
+        assertNull(sync.files().getRefusal(ref));
+    }
+
+    @FormTest
+    void aPhotoOfAnotherDeviceIsFetched() throws Exception {
+        byte[] content = photo(3, 250000);
+        final String ref = com.codename1.impl.orm.sync.SyncCodec.fileReference(content);
+        final String missing = com.codename1.impl.orm.sync.SyncCodec.fileReference(photo(4, 10));
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return accept(request);
+            }
+        });
+        files.put(ref, content);
+        final List<byte[]> got = new ArrayList<byte[]>();
+        sync.files().fetch(ref, got::add);
+        sync.files().fetch(ref, got::add);
+        sync.files().fetch(missing, got::add);
+        sync.files().fetch("nonsense", got::add);
+        await("not answered", () -> got.size() == 4);
+        int full = 0;
+        for (byte[] one : got) {
+            full += java.util.Arrays.equals(content, one) ? 1 : one == null ? 0 : 100;
+        }
+        assertEquals(2, full);
+        int asked = fileRequests;
+        sync.files().fetch(ref, got::add);
+        await("not answered", () -> got.size() == 5);
+        assertEquals(asked, fileRequests, "it is here already");
+
+        byte[] other = photo(5, 1000);
+        final String ahead = com.codename1.impl.orm.sync.SyncCodec.fileReference(other);
+        files.put(ahead, other);
+        save("n1", "x");
+        attach("n1", ahead);
+        save("n2", "x");
+        attach("n2", missing);
+        sync.start();
+        sync.files().setDownloadAll(true);
+        await("not read ahead", () -> sync.files().isHere(ahead));
+        await("never at rest", () -> !sync.isSyncing());
+        assertFalse(sync.files().isHere(missing));
+    }
+
     @AfterEach
     void close() throws Exception {
         implementation.clearNetworkMocks();
@@ -154,6 +291,9 @@ class EntitySyncTest extends UITestBase {
             entities.close();
         }
         requests.clear();
+        files.clear();
+        fileStatus = 200;
+        fileRequests = 0;
     }
 
     private void save(String id, String text) {

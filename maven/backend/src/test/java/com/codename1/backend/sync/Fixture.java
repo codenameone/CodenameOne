@@ -52,6 +52,7 @@ final class Fixture {
         String id;
         String job;
         boolean done;
+        String photo;
     }
 
     static class JobModel extends EntityModel<Job> {
@@ -119,8 +120,13 @@ final class Fixture {
         private final Attribute[] attrs = {
             new Attribute("id", "id", Attribute.TEXT, true, false, false, false),
             new Attribute("job", "job", Attribute.TEXT, false, false, true, false),
-            new Attribute("done", "done", Attribute.BOOLEAN, false, false, false, false)
+            new Attribute("done", "done", Attribute.BOOLEAN, false, false, false, false),
+            new Attribute("photo", "photo", Attribute.TEXT, false, false, true, false)
         };
+        @Override
+        public boolean syncFile(int index) {
+            return index == 3;
+        }
         @Override
         public Class<Check> type() {
             return Check.class;
@@ -143,7 +149,7 @@ final class Fixture {
         }
         @Override
         public Object get(Check c, int i) {
-            return i == 0 ? c.id : i == 1 ? c.job : (Object) Long.valueOf(c.done ? 1 : 0);
+            return i == 0 ? c.id : i == 1 ? c.job : i == 3 ? c.photo : (Object) Long.valueOf(c.done ? 1 : 0);
         }
         @Override
         public void set(Check c, int i, Object value) {
@@ -151,6 +157,8 @@ final class Fixture {
                 c.id = (String) value;
             } else if (i == 1) {
                 c.job = (String) value;
+            } else if (i == 3) {
+                c.photo = (String) value;
             } else {
                 c.done = ((Number) value).longValue() != 0;
             }
@@ -175,7 +183,7 @@ final class Fixture {
         }
         @Override
         public String refuse(SyncWrite write, Session session) {
-            if (!write.isInsert() && !write.isDelete() && !write.changesOnly("status", "title", "used", "done")) {
+            if (!write.isInsert() && !write.isDelete() && !write.changesOnly("status", "title", "used", "done", "photo")) {
                 return "Only the office may do that.";
             }
             return super.refuse(write, session);
@@ -203,7 +211,7 @@ final class Fixture {
         entities = EntityManager.open(pool);
         Session s = entities.openSession();
         List<String> tables = new ArrayList<String>(Arrays.asList("sync_job", "sync_check", SyncLog.CHANGES,
-                SyncLog.SCOPES, SyncLog.APPLIED));
+                SyncLog.SCOPES, SyncLog.APPLIED, SyncFiles.FILES, SyncFiles.PARTS, SyncFiles.REFERENCES));
         for (String table : tables) {
             com.codename1.impl.orm.SqlAccess sql = ((com.codename1.impl.orm.SessionImpl) s).sqlAccess();
             if (!sql.describe(table).isEmpty()) {

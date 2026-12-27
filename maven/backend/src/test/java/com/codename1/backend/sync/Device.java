@@ -30,6 +30,7 @@ import com.codename1.impl.orm.RowChange;
 import com.codename1.impl.orm.RowObserver;
 import com.codename1.impl.orm.SessionImpl;
 import com.codename1.impl.orm.SqlAccess;
+import com.codename1.impl.orm.sync.FileStore;
 import com.codename1.impl.orm.sync.SyncStore;
 import java.io.IOException;
 import java.lang.reflect.InvocationHandler;
@@ -124,6 +125,21 @@ final class Device {
         SessionImpl session = session();
         try {
             return use.with(new SyncStore(session.sqlAccess(), Models.snapshot()));
+        } finally {
+            session.close();
+        }
+    }
+
+    interface FileUse<T> {
+        T with(FileStore files) throws IOException;
+    }
+
+    <T> T files(FileUse<T> use) throws IOException {
+        SessionImpl session = session();
+        try {
+            FileStore files = new FileStore(session.sqlAccess(), Models.snapshot());
+            files.open();
+            return use.with(files);
         } finally {
             session.close();
         }

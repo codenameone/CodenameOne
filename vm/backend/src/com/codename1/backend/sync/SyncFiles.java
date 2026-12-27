@@ -1,0 +1,343 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.backend.sync;
+
+import com.codename1.backend.ConcurrencyFailureException;
+import com.codename1.backend.DataIntegrityViolationException;
+import com.codename1.backend.orm.EntityManager;
+import com.codename1.impl.orm.Attribute;
+import com.codename1.impl.orm.EntityModel;
+import com.codename1.impl.orm.SessionImpl;
+import com.codename1.impl.orm.SqlAccess;
+import com.codename1.impl.orm.sync.SyncCodec;
+import com.codename1.orm.session.PersistenceException;
+import com.codename1.security.Hash;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/// The content of the files that `@SyncedFile` fields refer to, as the devices
+/// sent it and as they will read it. It is kept in the application's database,
+/// in parts, so every server of a cluster has it.
+///
+/// Who may send or read a file follows from the rows: a user who reads a row
+/// reads its files. A file no row refers to any more goes with the daily
+/// clean-up, see [SyncServer#prune(long)].
+public final class SyncFiles {
+    static final String FILES = "cn1_sync_file";
+    static final String PARTS = "cn1_sync_part";
+    static final String REFERENCES = "cn1_sync_ref";
+
+    /// Answers to a part a device sent, other than how much there is now.
+    static final long NOT_READABLE = -1;
+    static final long TOO_LARGE = -2;
+    static final long DAMAGED = -3;
+
+    static final int MAX_PART = 1024 * 1024;
+    private static final int PART = 128 * 1024;
+    private static final int ATTEMPTS = 4;
+    private static final int[] TEXT = {Attribute.TEXT};
+    private static final int[] NUMBER = {Attribute.BIGINT};
+
+    private final EntityManager entities;
+
+    /// The files in the database of `entities`.
+    public SyncFiles(EntityManager entities) throws IOException {
+        this.entities = entities;
+        SessionImpl session = session();
+        try {
+            createTables(session.sqlAccess());
+        } finally {
+            session.close();
+        }
+    }
+
+    static void createTables(SqlAccess sql) throws IOException {
+        String number = " " + sql.columnType(Attribute.BIGINT) + " NOT NULL";
+        String name = " " + SyncLog.keyType(sql) + " NOT NULL";
+        SyncLog.create(sql, FILES, "(" + sql.quote("ref") + " " + sql.assignedKeyColumn(Attribute.TEXT) + ", "
+                + sql.quote("received") + number + ", " + sql.quote("created") + number + ")");
+        if (SyncLog.create(sql, PARTS, "(" + sql.quote("ref") + name + ", " + sql.quote("start_at") + number + ", "
+                + sql.quote("content") + " " + sql.columnType(Attribute.BLOB) + " NOT NULL)")) {
+            SyncLog.index(sql, "UNIQUE ", "cn1_sync_part_at", PARTS, "ref", "start_at");
+        }
+        if (SyncLog.create(sql, REFERENCES, "(" + sql.quote("ref") + name + ", " + sql.quote("entity") + name + ", "
+                + sql.quote("row_key") + name + ")")) {
+            SyncLog.index(sql, "", "cn1_sync_ref_file", REFERENCES, "ref", "entity");
+            SyncLog.index(sql, "", "cn1_sync_ref_row", REFERENCES, "entity", "row_key");
+        }
+    }
+
+    private SessionImpl session() {
+        return (SessionImpl) entities.openSession();
+    }
+
+    /// The content of a file, or null when a device has yet to send it.
+    public byte[] read(String reference) throws IOException {
+        int size = (int) SyncCodec.fileSize(reference);
+        if (size < 1) {
+            return null;
+        }
+        SessionImpl session = session();
+        try {
+            SqlAccess sql = session.sqlAccess();
+            if (received(sql, reference) != size) {
+                return null;
+            }
+            byte[] result = new byte[size];
+            for (long start : starts(sql, reference)) {
+                byte[] part = part(sql, reference, start);
+                System.arraycopy(part, 0, result, (int) start, part.length);
+            }
+            return result;
+        } finally {
+            session.close();
+        }
+    }
+
+    /// Stores a file and answers the reference to put into a row. The devices
+    /// that read the row can then fetch it.
+    public String store(byte[] content) throws IOException {
+        String reference = SyncCodec.fileReference(content);
+        long at = 0;
+        while (at < content.length) {
+            byte[] part = new byte[(int) Math.min(PART, content.length - at)];
+            System.arraycopy(content, (int) at, part, 0, part.length);
+            long now = append(reference, at, part);
+            if (now < 0) {
+                throw new IOException("The file could not be stored");
+            }
+            at = now;
+        }
+        return reference;
+    }
+
+    // ------------------------------------------------------------- devices
+
+    /// Takes a part from a device. Answers how much of the file there is, which
+    /// is where the device goes on, or one of the constants above.
+    long put(String user, SyncRules rules, String reference, long at, byte[] content, long maxSize)
+            throws IOException {
+        long size = SyncCodec.fileSize(reference);
+        if (size < 1 || !isReadable(user, rules, reference)) {
+            return NOT_READABLE;
+        }
+        if (size > maxSize || content.length > MAX_PART) {
+            return TOO_LARGE;
+        }
+        return append(reference, at, content);
+    }
+
+    /// The part from `at` on, or null when there is none for this user.
+    byte[] get(String user, SyncRules rules, String reference, long at) throws IOException {
+        long size = SyncCodec.fileSize(reference);
+        if (at < 0 || at >= size || !isReadable(user, rules, reference)) {
+            return null;
+        }
+        SessionImpl session = session();
+        try {
+            SqlAccess sql = session.sqlAccess();
+            if (received(sql, reference) != size) {
+                return null;
+            }
+            List<Object[]> rows = sql.query("SELECT MAX(" + sql.quote("start_at") + ") FROM " + sql.quote(PARTS)
+                    + " WHERE " + sql.quote("ref") + " = ? AND " + sql.quote("start_at") + " <= ?",
+                    new Object[] {reference, Long.valueOf(at)}, NUMBER);
+            long start = SyncLog.number(rows.get(0)[0]);
+            byte[] part = part(sql, reference, start);
+            byte[] result = new byte[(int) (start + part.length - at)];
+            System.arraycopy(part, (int) (at - start), result, 0, result.length);
+            return result;
+        } finally {
+            session.close();
+        }
+    }
+
+    /// The rows that refer to a file are in the log, and so are their scopes.
+    @SuppressWarnings("rawtypes")
+    private boolean isReadable(String user, SyncRules rules, String reference) throws IOException {
+        SessionImpl session = session();
+        try {
+            SqlAccess sql = session.sqlAccess();
+            Set<String> mine = new LinkedHashSet<String>(rules.scopesFor(user, session));
+            for (Object[] row : sql.query("SELECT " + sql.quote("entity") + ", " + sql.quote("row_key") + " FROM "
+                    + sql.quote(REFERENCES) + " WHERE " + sql.quote("ref") + " = ?", new Object[] {reference},
+                    new int[] {Attribute.TEXT, Attribute.TEXT})) {
+                EntityModel model = SyncCodec.named(session.models(), (String) row[0]);
+                if (model == null) {
+                    continue;
+                }
+                for (String scope : SyncLog.scopes(session, model, (String) row[1])) {
+                    if (mine.contains(scope)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        } finally {
+            session.close();
+        }
+    }
+
+    // ------------------------------------------------------------- content
+
+    private long append(String reference, long at, byte[] content) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            SessionImpl session = session();
+            try {
+                session.beginTransaction();
+                long result = append(session.sqlAccess(), reference, at, content);
+                session.commitTransaction();
+                return result;
+            } catch (IOException error) {
+                if (attempt >= ATTEMPTS || !again(error)) {
+                    throw error;
+                }
+            } catch (PersistenceException error) {
+                if (attempt >= ATTEMPTS || !again(error)) {
+                    throw error;
+                }
+            } finally {
+                // Rolls back what was not committed.
+                session.close();
+            }
+        }
+    }
+
+    /// Two requests may bring the first part of one file at once; the second
+    /// then finds it there.
+    private static boolean again(Exception error) {
+        return ConcurrencyFailureException.isCauseOf(error) || DataIntegrityViolationException.isCauseOf(error);
+    }
+
+    private static long append(SqlAccess sql, String reference, long at, byte[] content) throws IOException {
+        long size = SyncCodec.fileSize(reference);
+        long received = received(sql, reference);
+        if (received < 0) {
+            sql.execute("INSERT INTO " + sql.quote(FILES) + " (" + sql.quote("ref") + ", " + sql.quote("received")
+                    + ", " + sql.quote("created") + ") VALUES (?, 0, ?)",
+                    new Object[] {reference, Long.valueOf(System.currentTimeMillis())});
+            received = 0;
+        }
+        if (at != received || content.length == 0) {
+            return received;
+        }
+        long now = at + content.length;
+        if (now > size) {
+            return DAMAGED;
+        }
+        // The row is locked from here on, and a part that arrived twice at once
+        // finds the number moved.
+        if (sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("received") + " = ? WHERE "
+                + sql.quote("ref") + " = ? AND " + sql.quote("received") + " = ?",
+                new Object[] {Long.valueOf(now), reference, Long.valueOf(at)}) != 1) {
+            return Math.max(0, received(sql, reference));
+        }
+        sql.execute("INSERT INTO " + sql.quote(PARTS) + " (" + sql.quote("ref") + ", " + sql.quote("start_at") + ", "
+                + sql.quote("content") + ") VALUES (?, ?, ?)", new Object[] {reference, Long.valueOf(at), content});
+        if (now == size) {
+            Hash hash = Hash.create(Hash.SHA256);
+            for (long start : starts(sql, reference)) {
+                hash.update(part(sql, reference, start));
+            }
+            if (!reference.startsWith(Hash.toHex(hash.digest()))) {
+                sql.execute("DELETE FROM " + sql.quote(PARTS) + " WHERE " + sql.quote("ref") + " = ?",
+                        new Object[] {reference});
+                sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("received") + " = 0 WHERE "
+                        + sql.quote("ref") + " = ?", new Object[] {reference});
+                return DAMAGED;
+            }
+        }
+        return now;
+    }
+
+    private static long received(SqlAccess sql, String reference) throws IOException {
+        List<Object[]> rows = sql.query("SELECT " + sql.quote("received") + " FROM " + sql.quote(FILES) + " WHERE "
+                + sql.quote("ref") + " = ?", new Object[] {reference}, NUMBER);
+        return rows.isEmpty() ? -1 : SyncLog.number(rows.get(0)[0]);
+    }
+
+    private static List<Long> starts(SqlAccess sql, String reference) throws IOException {
+        List<Long> result = new ArrayList<Long>();
+        for (Object[] row : sql.query("SELECT " + sql.quote("start_at") + " FROM " + sql.quote(PARTS) + " WHERE "
+                + sql.quote("ref") + " = ? ORDER BY " + sql.quote("start_at"), new Object[] {reference}, NUMBER)) {
+            result.add(Long.valueOf(SyncLog.number(row[0])));
+        }
+        return result;
+    }
+
+    private static byte[] part(SqlAccess sql, String reference, long start) throws IOException {
+        List<Object[]> rows = sql.query("SELECT " + sql.quote("content") + " FROM " + sql.quote(PARTS) + " WHERE "
+                + sql.quote("ref") + " = ? AND " + sql.quote("start_at") + " = ?",
+                new Object[] {reference, Long.valueOf(start)}, new int[] {Attribute.BLOB});
+        if (rows.isEmpty()) {
+            throw new IOException("A part of the file " + reference + " is missing");
+        }
+        return (byte[]) rows.get(0)[0];
+    }
+
+    // ---------------------------------------------------------- references
+
+    /// Notes which files a row refers to now; none for a deleted one.
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static void refer(SqlAccess sql, EntityModel model, String key, Object row) throws IOException {
+        Collection<String> references = new LinkedHashSet<String>();
+        boolean files = false;
+        for (int i = 0; i < model.attributes().length; i++) {
+            if (model.syncFile(i)) {
+                files = true;
+                Object value = row == null ? null : model.get(row, i);
+                if (value instanceof String && SyncCodec.fileSize((String) value) > 0) {
+                    references.add((String) value);
+                }
+            }
+        }
+        if (!files) {
+            return;
+        }
+        sql.execute("DELETE FROM " + sql.quote(REFERENCES) + " WHERE " + sql.quote("entity") + " = ? AND "
+                + sql.quote("row_key") + " = ?", new Object[] {model.syncName(), key});
+        for (String reference : references) {
+            sql.execute("INSERT INTO " + sql.quote(REFERENCES) + " (" + sql.quote("ref") + ", " + sql.quote("entity")
+                    + ", " + sql.quote("row_key") + ") VALUES (?, ?, ?)",
+                    new Object[] {reference, model.syncName(), key});
+        }
+    }
+
+    /// Deletes the files stored before `time` that no row refers to.
+    static void prune(SqlAccess sql, long time) throws IOException {
+        String free = " NOT EXISTS (SELECT 1 FROM " + sql.quote(REFERENCES) + " WHERE " + sql.quote(REFERENCES) + "."
+                + sql.quote("ref") + " = " + sql.quote(FILES) + "." + sql.quote("ref") + ")";
+        for (Object[] row : sql.query("SELECT " + sql.quote("ref") + " FROM " + sql.quote(FILES) + " WHERE "
+                + sql.quote("created") + " < ? AND" + free, new Object[] {Long.valueOf(time)}, TEXT)) {
+            if (sql.execute("DELETE FROM " + sql.quote(FILES) + " WHERE " + sql.quote("ref") + " = ? AND" + free,
+                    row) == 1) {
+                sql.execute("DELETE FROM " + sql.quote(PARTS) + " WHERE " + sql.quote("ref") + " = ?", row);
+            }
+        }
+    }
+}

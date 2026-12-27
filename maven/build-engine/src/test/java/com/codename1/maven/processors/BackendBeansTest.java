@@ -5693,7 +5693,7 @@ public class BackendBeansTest {
     public void syncRulesMakeASyncServer() throws Exception {
         Map<String, String> s = new LinkedHashMap<String, String>();
         s.put("com.example.SecurityConfig", secured().get("com.example.SecurityConfig")
-                .replace("/api/**", "/sync"));
+                .replace("/api/**", "/sync/**"));
         s.put("com.example.Job", "package com.example; import com.codename1.annotations.*;"
                 + " import com.codename1.annotations.db.*;"
                 + " @Entity(table = \"jobs\") @Synced public class Job {"

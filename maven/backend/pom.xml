@@ -219,7 +219,7 @@
                                      tests that run both halves against each other. -->
                                 <delete dir="${project.build.directory}/generated-test-sources/device-sync"/>
                                 <copy todir="${project.build.directory}/generated-test-sources/device-sync">
-                                    <fileset dir="${core.src.dir}" includes="com/codename1/impl/orm/sync/SyncStore.java"/>
+                                    <fileset dir="${core.src.dir}" includes="com/codename1/impl/orm/sync/SyncStore.java,com/codename1/impl/orm/sync/FileStore.java"/>
                                 </copy>
                                 <fail message="No core source is marked @com.codename1.impl.SharedWithBackend; the backend cannot compile without the shared ORM classes.">
                                     <condition>

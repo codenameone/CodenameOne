@@ -123,6 +123,11 @@ public abstract class EntityModel<T> {
         return false;
     }
 
+    /// Whether an attribute refers to a file that syncs beside the rows.
+    public boolean syncFile(int index) {
+        return false;
+    }
+
     public String generator() {
         return table() + "_id";
     }

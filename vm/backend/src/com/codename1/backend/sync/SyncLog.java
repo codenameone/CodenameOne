@@ -90,11 +90,12 @@ final class SyncLog implements RowObserver {
         create(sql, APPLIED, "(" + sql.quote("uid") + " " + sql.assignedKeyColumn(Attribute.TEXT) + ", "
                 + sql.quote("who") + name + ", " + sql.quote("applied") + number + ", " + sql.quote("confirmed") + number + ", "
                 + sql.quote("outcome") + " " + sql.columnType(Attribute.BLOB) + ")");
+        SyncFiles.createTables(sql);
     }
 
     /// The type of an identifier column, with the collation that tells `a`
     /// from `A`, which is what a key column has on every engine.
-    private static String keyType(SqlAccess sql) {
+    static String keyType(SqlAccess sql) {
         String type = sql.assignedKeyColumn(Attribute.TEXT);
         int cut = type.length();
         for (String suffix : new String[] {" NOT NULL", " PRIMARY KEY"}) {
@@ -105,7 +106,7 @@ final class SyncLog implements RowObserver {
     }
 
     /// Creates a table that is missing; false when it was there.
-    private static boolean create(SqlAccess sql, String table, String columns) throws IOException {
+    static boolean create(SqlAccess sql, String table, String columns) throws IOException {
         if (!sql.describe(table).isEmpty()) {
             return false;
         }
@@ -121,7 +122,7 @@ final class SyncLog implements RowObserver {
         }
     }
 
-    private static void index(SqlAccess sql, String unique, String name, String table, String first, String second)
+    static void index(SqlAccess sql, String unique, String name, String table, String first, String second)
             throws IOException {
         sql.execute("CREATE " + unique + "INDEX " + sql.quote(name) + " ON " + sql.quote(table) + " ("
                 + sql.quote(first) + ", " + sql.quote(second) + ")", new Object[0]);
@@ -222,6 +223,9 @@ final class SyncLog implements RowObserver {
             return null;
         }
         Object row = deleted ? null : session.find(model.type(), id);
+        if (contentChanged) {
+            SyncFiles.refer(session.sqlAccess(), model, key, row);
+        }
         Collection<String> before = scopes(session, model, key);
         Collection<String> now = row == null ? new ArrayList<String>() : rules.scopesOf(row, session);
         if (now == null) {
@@ -366,6 +370,7 @@ final class SyncLog implements RowObserver {
         sql.execute("DELETE FROM " + sql.quote(APPLIED) + " WHERE " + sql.quote("confirmed") + " = 1 AND "
                 + sql.quote("applied") + " < ?",
                 new Object[] {Long.valueOf(time)});
+        SyncFiles.prune(sql, time);
     }
 
     static long number(Object value) {

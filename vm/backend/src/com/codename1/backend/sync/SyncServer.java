@@ -76,7 +76,7 @@ public final class SyncServer {
         this.log = new SyncLog(rules);
     }
 
-    /// Opens sync over the entities of `entities`: creates its three tables
+    /// Opens sync over the entities of `entities`: creates its tables
     /// when they are missing, starts recording the writes of every session, and
     /// records the rows that were there before.
     public static SyncServer open(EntityManager entities, SyncRules rules) throws IOException {
@@ -182,7 +182,8 @@ public final class SyncServer {
         return Long.valueOf(rows.isEmpty() ? 0 : SyncLog.number(rows.get(0)[0]));
     }
 
-    /// Forgets deletions and removals older than `keepMillis`, and the record of
+    /// Forgets deletions and removals older than `keepMillis`, files as old that
+    /// no row refers to, and the record of
     /// transactions applied before then whose outcome reached the device. A
     /// device that was away longer reads its scopes from the start; what it wrote
     /// meanwhile is still applied. [SyncEndpoint] does this daily.

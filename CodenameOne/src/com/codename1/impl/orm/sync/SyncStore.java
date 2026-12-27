@@ -200,6 +200,22 @@ public final class SyncStore {
             }
             edit.trim();
             add(tx, edit);
+            files(edit);
+        }
+    }
+
+    /// A file an edit refers to is offered to the server again.
+    private void files(Edit edit) throws IOException {
+        FileStore files = null;
+        for (int i = 0; edit.now != null && i < edit.model.attributes().length; i++) {
+            String ref = edit.model.syncFile(i) ? edit.now.get(edit.model.attributes()[i].field) : null;
+            if (ref != null) {
+                if (files == null) {
+                    files = new FileStore(sql, models);
+                    files.open();
+                }
+                files.referred(ref);
+            }
         }
     }
 

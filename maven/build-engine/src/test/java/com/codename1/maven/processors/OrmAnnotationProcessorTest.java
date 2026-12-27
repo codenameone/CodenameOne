@@ -184,7 +184,7 @@ public class OrmAnnotationProcessorTest {
             Map<String, String> sources = new java.util.LinkedHashMap<String, String>();
             sources.put("sync.Visit", "package sync; import com.codename1.annotations.*; import com.codename1.annotations.db.*;"
                     + " @Entity(table=\"visits\") @Synced(conflict=SyncConflict.CLIENT_WINS, counters={\"hits\"}) public class Visit {"
-                    + " @Id(autoIncrement=false) public String id; public int hits; public int other; }");
+                    + " @Id(autoIncrement=false) public String id; public int hits; public int other; @SyncedFile public String photo; }");
             sources.put("sync.Plain", "package sync; import com.codename1.annotations.*; @Entity public class Plain { @Id public long id; }");
             JavaSourceCompiler.compile(sources, classes, Arrays.asList(testClassesDir()));
             ProcessorContext ctx = runProcessor(classes, flavour == 0 ? Collections.<String>emptyList() : backendClasspath());
@@ -198,6 +198,8 @@ public class OrmAnnotationProcessorTest {
             assertTrue(visit.requiresSession());
             assertTrue(visit.syncCounter(visit.index("hits")));
             assertFalse(visit.syncCounter(visit.index("other")));
+            assertTrue(visit.syncFile(visit.index("photo")));
+            assertFalse(visit.syncFile(visit.index("other")));
             com.codename1.impl.orm.EntityModel plain = (com.codename1.impl.orm.EntityModel)
                     loader.loadClass("sync.Plain" + suffix).newInstance();
             assertEquals(null, plain.syncName());
@@ -220,6 +222,7 @@ public class OrmAnnotationProcessorTest {
             {"@Id(autoIncrement=false) public String id; @ElementCollection public java.util.List<String> tags;", "", "table of its own"},
             {"@Id(autoIncrement=false) public String id; public String hits;", "(counters=\"hits\")", "not an integral field"},
             {"@Id(autoIncrement=false) public String id;", "(counters=\"nosuch\")", "not an integral field"},
+            {"@Id(autoIncrement=false) public String id; @SyncedFile public int photo;", "", "@SyncedFile applies to a String field"},
         };
         for (String[] c : cases) {
             File classes = tmp.newFolder();

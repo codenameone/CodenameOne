@@ -38,11 +38,14 @@ import java.util.concurrent.atomic.AtomicLong;
 /// [SyncRules] bean.
 ///
 /// It answers a signed-in user only, so the application's `SecurityFilterChain`
-/// has to cover its path. The user of [SyncRules] is `Authentication.getName()`.
+/// has to cover its path, `/sync` and `/sync/**`. The user of [SyncRules] is `Authentication.getName()`.
 ///
 /// The settings:
 ///
-/// - `cn1.sync.path`: the path, `/sync` by default
+/// - `cn1.sync.path`: the path, `/sync` by default. The files of
+///   `@SyncedFile` fields are below it, at `/sync/file`.
+/// - `cn1.sync.maxFileMegabytes`: the largest file taken from a device, 25 by
+///   default
 /// - `cn1.sync.keepDays`: how long deletions are remembered, 90 by default. A
 ///   device that was away longer reads all its rows again; its own edits are
 ///   applied all the same.
@@ -52,17 +55,29 @@ public final class SyncEndpoint implements HttpServer.Handler {
     /// The setting for how many days deletions are remembered.
     public static final String KEEP_DAYS = "cn1.sync.keepDays";
 
+    /// The setting for the largest file, in megabytes.
+    public static final String MAX_FILE = "cn1.sync.maxFileMegabytes";
+
     private static final Logger LOG = Logger.getLogger(SyncEndpoint.class);
     private static final long DAY = 24L * 60 * 60 * 1000;
 
     private final SyncServer server;
+    private final SyncRules rules;
+    private final SyncFiles files;
     private final byte[] path;
+    private final byte[] filePath;
+    private final long maxFile;
     private final long keep;
     private final AtomicLong pruned = new AtomicLong();
 
-    private SyncEndpoint(SyncServer server, String path, long keep) throws IOException {
-        this.server = server;
+    private SyncEndpoint(EntityManager entities, SyncRules rules, String path, long keep, long maxFile)
+            throws IOException {
+        this.server = SyncServer.open(entities, rules);
+        this.rules = rules;
+        this.files = new SyncFiles(entities);
         this.path = path.getBytes("UTF-8");
+        this.filePath = (path + "/file").getBytes("UTF-8");
+        this.maxFile = maxFile;
         this.keep = keep;
     }
 
@@ -71,10 +86,11 @@ public final class SyncEndpoint implements HttpServer.Handler {
             throws IOException {
         String path = config.getRoutePath(PATH, "/sync");
         int days = config.getInt(KEEP_DAYS, 90);
-        if (!path.startsWith("/") || days < 1) {
-            throw new IOException(PATH + " must start with / and " + KEEP_DAYS + " be at least 1");
+        int megabytes = config.getInt(MAX_FILE, 25);
+        if (!path.startsWith("/") || days < 1 || megabytes < 1) {
+            throw new IOException(PATH + " must start with /, " + KEEP_DAYS + " and " + MAX_FILE + " be at least 1");
         }
-        return new SyncEndpoint(SyncServer.open(entities, rules), path, days * DAY);
+        return new SyncEndpoint(entities, rules, path, days * DAY, megabytes * 1024L * 1024);
     }
 
     /// The server behind this address.
@@ -84,15 +100,19 @@ public final class SyncEndpoint implements HttpServer.Handler {
 
     @Override
     public HttpServer.Response handle(HttpServer.Request request) throws Exception {
-        if (!request.pathIs(path)) {
+        boolean file = request.pathIs(filePath);
+        if (!file && !request.pathIs(path)) {
             return null;
         }
-        if (!"POST".equals(request.getMethod())) {
+        if (!file && !"POST".equals(request.getMethod())) {
             return HttpServer.Response.text(405, "Sync takes POST");
         }
         Authentication who = SecurityContextHolder.getContext().getAuthentication();
         if (who == null || !who.isAuthenticated() || who.getName() == null) {
             return HttpServer.Response.text(401, "Sign in to sync");
+        }
+        if (file) {
+            return file(who.getName(), request);
         }
         Object body;
         try {
@@ -108,6 +128,37 @@ public final class SyncEndpoint implements HttpServer.Handler {
         String answer = Json.write(server.sync(who.getName(), (Map<?, ?>) body));
         prune();
         return HttpServer.Response.json(200, answer);
+    }
+
+    /// `GET ?ref=&at=` answers the part of a file from `at` on, `PUT` stores one
+    /// and answers how much there is.
+    private HttpServer.Response file(String user, HttpServer.Request request) throws IOException {
+        String ref = request.queryParam("ref");
+        long at;
+        try {
+            at = Long.parseLong(String.valueOf(request.queryParam("at")));
+        } catch (NumberFormatException error) {
+            return HttpServer.Response.text(400, "No position");
+        }
+        if ("GET".equals(request.getMethod())) {
+            byte[] part = files.get(user, rules, ref, at);
+            return part == null ? HttpServer.Response.text(404, "No such file")
+                    : new HttpServer.Response(200, "application/octet-stream", part);
+        }
+        if (!"PUT".equals(request.getMethod())) {
+            return HttpServer.Response.text(405, "Files take GET and PUT");
+        }
+        long received = files.put(user, rules, ref, at, request.getBodyBytes(), maxFile);
+        if (received == SyncFiles.NOT_READABLE) {
+            return HttpServer.Response.text(404, "No row of yours refers to this file");
+        }
+        if (received == SyncFiles.TOO_LARGE) {
+            return HttpServer.Response.text(413, "The file is larger than this server takes");
+        }
+        if (received == SyncFiles.DAMAGED) {
+            return HttpServer.Response.text(422, "The file is not what its reference says");
+        }
+        return HttpServer.Response.text(200, String.valueOf(received));
     }
 
     /// Once a day, after some request.
