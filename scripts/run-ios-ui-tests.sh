@@ -780,30 +780,6 @@ ri_stop_host_load() {
   kill "$HOST_LOAD_PID" >/dev/null 2>&1 || true
   wait "$HOST_LOAD_PID" 2>/dev/null || true
 }
-# Waits for the simulator to finish starting. bootstatus returns once the home
-# screen is up, and a new iOS 27 device then goes on for minutes: 600 to 780
-# seconds of CPU in 300 processes (widgets, wallpapers, indexing), measured on a
-# developer's Mac. A runner has three cores, so the suite used to start in the
-# middle of that at a load of 500. Idle is half the CPU in two samples running,
-# and the wait is capped: a simulator that never settles still runs the suite.
-ri_settle_simulator() {
-  local start quiet=0 idle waited limit="${CN1SS_SIM_SETTLE_SECONDS:-600}"
-  start="$(date +%s)"
-  while :; do
-    waited=$(( $(date +%s) - start ))
-    if [ "$waited" -ge "$limit" ]; then
-      ri_log "The simulator has not settled in ${waited}s; starting the suite anyway"
-      return 0
-    fi
-    idle="$(iostat -C -d -w 5 -c 2 2>/dev/null | awk 'END { print $NF + 0 }')" || true
-    if [ "${idle:-0}" -ge 50 ]; then quiet=$(( quiet + 1 )); else quiet=0; fi
-    if [ "$quiet" -ge 2 ]; then
-      ri_log "The simulator settled in $(( $(date +%s) - start ))s"
-      return 0
-    fi
-    sleep 1
-  done
-}
 # Until cleanup() below takes over: a failed build exits before that.
 trap ri_stop_host_load EXIT
 
@@ -928,13 +904,6 @@ fi
 COMPILE_END=$(date +%s)
 COMPILATION_TIME=$((COMPILE_END - COMPILE_START))
 ri_log "Compilation time: ${COMPILATION_TIME}s"
-# The scheme embeds the watch app, so this build compiled it too. Hand the
-# products directory to the workflow; the watch suite runs that app instead of
-# compiling the same target a second time (CN1_WATCH_PREBUILT_PRODUCTS in
-# run-watch-ui-tests.sh).
-if [ -n "${GITHUB_OUTPUT:-}" ]; then
-  echo "products_dir=$DERIVED_DATA_DIR/Build/Products" >> "$GITHUB_OUTPUT"
-fi
 
 # Attribute this build's warnings to whoever owns the code and hold the result
 # against the leg's baseline. A new warning kind fails here; so does a baselined
@@ -1049,13 +1018,16 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
   if [ -n "$SIM_DEVICE_ID" ]; then
     ri_log "Booting simulator $SIM_DEVICE_ID"
     BOOT_START=$(date +%s)
+    # A runner's device only: a developer's own may be in use, and stays as it is.
+    if [ "${GITHUB_ACTIONS:-false}" = "true" ]; then
+      "$REPO_ROOT/scripts/ci/quiet-ios-simulator.sh" "$SIM_DEVICE_ID"
+    fi
     xcrun simctl boot "$SIM_DEVICE_ID" >/dev/null 2>&1 || true
     xcrun simctl bootstatus "$SIM_DEVICE_ID" -b
     # Looked up now: on a starved host pgrep can take minutes (ri_end_simulator).
     SIM_ROOT_PID="$(pgrep -f "^launchd_sim .*/Devices/${SIM_DEVICE_ID}/" | head -n 1)" || true
     BOOT_END=$(date +%s)
     echo "Simulator Boot (Run) : $(( (BOOT_END - BOOT_START) * 1000 )) ms" >> "$ARTIFACTS_DIR/ios-test-stats.txt"
-    ri_settle_simulator
   else
     ri_log "Warning: simulator UDID not resolved; relying on default booted device"
     xcrun simctl bootstatus booted -b || true

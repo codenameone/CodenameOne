@@ -224,7 +224,12 @@ jobs:
         if: ${{ success() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
-          IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
+          # Without the watch app: the scheme embeds it, so the suite below compiled
+          # the whole application a second time (8754 files on 2026-12-26) for a
+          # watch it never starts. The watch suite builds its own, and
+          # ios-packaging.yml still builds the phone app with the watch app in it.
+          # Not on the nightly, whose warning census covers the watch slice.
+          IOS_DEPENDENCY_ARGS: "-Dcodename1.arg.ios.themeGeneration=27 ${{ github.event_name != 'schedule' && '-Dcodename1.watchMain=' || '' }}"
         id: build-metal
         run: ./scripts/build-ios-app.sh -q -DskipTests
         # 21-22 minutes on green runs; the same build timed out at 30 in packaging when
@@ -449,8 +454,7 @@ jobs:
         # Match the GL envelope; run-ios-ui-tests.sh still fails a stalled
         # DeviceRunner after 12 minutes without CN1SS progress. The Swing and
         # JavaFX compatibility runtimes took the step past 76 minutes.
-        # and up to ten minutes for the simulator to settle before the suite.
-        timeout-minutes: 125
+        timeout-minutes: 110
 
       - name: Upload iOS Metal port status
         if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && (steps.build-metal.outcome == 'failure' || steps.metal-tests.outcome == 'success' || steps.metal-tests.outcome == 'failure') }}
