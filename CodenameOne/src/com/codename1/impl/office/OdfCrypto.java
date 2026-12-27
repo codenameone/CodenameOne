@@ -98,9 +98,18 @@ public final class OdfCrypto {
     private static final int MAX_ARGON_KIB = 131072;
     private static final long MAX_ARGON_WORK_KIB = 12L * 65536;
     private static final int MAX_ITERATIONS = 500000;
-    private static final int MAX_DERIVATIONS = 256;
+    // what 256 keys at LibreOffice's default of 100000 iterations take, and 16 costly Argon2 keys
+    private static final long MAX_PBKDF2_WORK_TOTAL = 256L * 100000;
+    private static final long MAX_ARGON_WORK_TOTAL = 16 * MAX_ARGON_WORK_KIB;
 
     private OdfCrypto() {
+    }
+
+    /// The keys one package derived, by their parameters, and the work spent deriving them.
+    private static final class DerivedKeys {
+        final Map<String, byte[]> map = new HashMap<String, byte[]>();
+        long pbkdf2Work;
+        long argonWork;
     }
 
     /// True when `data` is an OpenDocument package whose manifest describes encrypted parts.
@@ -186,12 +195,14 @@ public final class OdfCrypto {
     }
 
     /// Encrypts part by part with AES-256-CBC and PBKDF2, the ODF 1.2 scheme LibreOffice wrote
-    /// before 24.2, with a fixed salt and iteration count; the IVs are random.
+    /// before 24.2, with a fixed iteration count and random IVs. A null `salt` salts every part
+    /// apart, as older packages do, so each part has a key of its own.
     static byte[] encrypt(byte[] pkg, String password, byte[] salt, int iterations) throws IOException {
         Map<String, byte[]> parts = ZipParts.read(new ByteArrayInputStream(pkg), "OpenDocument package");
         Map<String, String> types = mediaTypes(parts.get(MANIFEST));
         byte[] mime = parts.get("mimetype");
-        byte[] key = Pbkdf2.hmacSha1(Hash.sha256(StringUtil.getBytes(password)), salt, iterations, 32);
+        byte[] start = Hash.sha256(StringUtil.getBytes(password));
+        byte[] key = salt == null ? null : Pbkdf2.hmacSha1(start, salt, iterations, 32);
         StringBuilder manifest = new StringBuilder();
         manifest.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=")
                 .append("\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.2\">\n")
@@ -212,7 +223,9 @@ public final class OdfCrypto {
             byte[] plain = parts.get(name);
             byte[] deflated = deflate(plain);
             byte[] iv = SecureRandom.bytes(16);
-            byte[] enc = Aes.cbcEncrypt(key, iv, pad(deflated));
+            byte[] partSalt = salt == null ? SecureRandom.bytes(16) : salt;
+            byte[] partKey = key == null ? Pbkdf2.hmacSha1(start, partSalt, iterations, 32) : key;
+            byte[] enc = Aes.cbcEncrypt(partKey, iv, pad(deflated));
             stored(zip, name, enc);
             String type = types.get(name);
             manifest.append(" <manifest:file-entry manifest:full-path=\"").append(xml(name))
@@ -226,7 +239,7 @@ public final class OdfCrypto {
                     .append(SHA256_START).append("\" manifest:key-size=\"32\"/>\n")
                     .append("   <manifest:key-derivation manifest:key-derivation-name=\"PBKDF2\"")
                     .append(" manifest:key-size=\"32\" manifest:iteration-count=\"").append(iterations)
-                    .append("\" manifest:salt=\"").append(b64(salt)).append("\"/>\n")
+                    .append("\" manifest:salt=\"").append(b64(partSalt)).append("\"/>\n")
                     .append("  </manifest:encryption-data>\n </manifest:file-entry>\n");
         }
         manifest.append("</manifest:manifest>\n");
@@ -264,7 +277,7 @@ public final class OdfCrypto {
             throw new EncryptedFileException("This document is password protected", false);
         }
         String m = StringUtil.newString(manifest);
-        Map<String, byte[]> keys = new HashMap<String, byte[]>();
+        DerivedKeys keys = new DerivedKeys();
         // each part is decrypted once: a manifest naming one part many times, with a new salt
         // each time, would otherwise derive a key per repeat
         Map<String, Boolean> done = new HashMap<String, Boolean>();
@@ -391,7 +404,7 @@ public final class OdfCrypto {
             blocks.add(new String[] {path, entry, data, algorithm, OoxmlCrypto.element(block, "start-key-generation"),
                     OoxmlCrypto.element(block, "key-derivation")});
         }
-        Map<String, byte[]> keys = new HashMap<String, byte[]>();
+        DerivedKeys keys = new DerivedKeys();
         Map<String, byte[]> plain = new HashMap<String, byte[]>();
         for (String[] b : blocks) {
             byte[] enc = parts.get(b[0]);
@@ -610,7 +623,7 @@ public final class OdfCrypto {
     }
 
     private static byte[] decryptPart(byte[] enc, String password, String data, String algorithm,
-            String startKey, String derivation, Map<String, byte[]> keys, boolean corruptSha1) throws IOException {
+            String startKey, String derivation, DerivedKeys keys, boolean corruptSha1) throws IOException {
         String alg = OoxmlCrypto.attr(algorithm, "algorithm-name");
         int keySize;
         int mode;
@@ -692,7 +705,7 @@ public final class OdfCrypto {
     // the key a part is encrypted with, derived once per salt and parameters
     @SuppressWarnings("PMD.ExcessiveParameterList")
     private static byte[] deriveKey(String password, int mode, int size, String startKey, String derivation,
-            Map<String, byte[]> keys, boolean corruptSha1) throws IOException {
+            DerivedKeys keys, boolean corruptSha1) throws IOException {
         int keySize = size;
         String kdf = OoxmlCrypto.attr(derivation, "key-derivation-name");
         boolean argon = ARGON2ID_LO.equals(kdf) || ARGON2ID.equals(kdf);
@@ -738,11 +751,17 @@ public final class OdfCrypto {
             }
             cacheKey = saltText + "/" + iterations + "/" + keySize + "/" + start + (corruptSha1 ? "/c" : "");
         }
-        byte[] key = keys.get(cacheKey);
+        byte[] key = keys.map.get(cacheKey);
         if (key == null) {
-            // Older packages salt every part apart, so a key per part is normal; a package
-            // asking for more than this many is built to keep the reader busy
-            if (keys.size() >= MAX_DERIVATIONS) {
+            // Older packages salt every part apart, so a key per part is normal. What is capped
+            // is the work all of them take together: a package of many images at LibreOffice's
+            // 1024 iterations opens, one asking for hundreds of costly keys is refused.
+            if (argon) {
+                keys.argonWork += (long) iterations * memory;
+            } else {
+                keys.pbkdf2Work += iterations;
+            }
+            if (keys.argonWork > MAX_ARGON_WORK_TOTAL || keys.pbkdf2Work > MAX_PBKDF2_WORK_TOTAL) {
                 throw new IOException("The document asks for too many encryption keys");
             }
             byte[] salt = unb64(saltText);
@@ -754,7 +773,7 @@ public final class OdfCrypto {
             } else {
                 key = Pbkdf2.hmacSha1(startHash, salt, iterations, keySize);
             }
-            keys.put(cacheKey, key);
+            keys.map.put(cacheKey, key);
         }
         return key;
     }
@@ -1003,10 +1022,18 @@ public final class OdfCrypto {
 
     /// Opens AES-GCM cipher text through the platform's cipher, or answers null when the tag
     /// does not verify: a wrong password, or a body read at the wrong offset.
+    ///
+    /// #### Throws
+    ///
+    /// - `CryptoException`: when the platform has no AES-GCM at all, which must not read as a
+    ///   wrong password
     private static byte[] gcmOpen(byte[] key, byte[] iv, byte[] sealed) {
+        SecretKey k = new SecretKey("AES", key);
         try {
-            return Cipher.aesDecrypt(Cipher.AES_GCM, new SecretKey("AES", key), iv, null, sealed);
-        } catch (CryptoException wrongKey) {
+            return Cipher.aesDecrypt(Cipher.AES_GCM, k, iv, null, sealed);
+        } catch (CryptoException failed) {
+            // a platform that cannot seal cannot open either; the output is discarded
+            Cipher.aesEncrypt(Cipher.AES_GCM, k, iv, null, new byte[1]);
             return null;
         }
     }

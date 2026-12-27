@@ -112,6 +112,33 @@ class LegacyOfficeCryptoTest extends UITestBase {
                 .indexOf("Wholesome AES-GCM text") >= 0);
     }
 
+    // Older packages salt every part apart, so one with many pictures asks for a key per
+    // picture. A cap of 256 keys refused such a document outright; the cap is on the work now.
+    @Test
+    void opensAPackageWithAKeyForEachOfManyParts() throws IOException {
+        Map<String, byte[]> parts = ZipParts.read(new ByteArrayInputStream(
+                OdfCrypto.decrypt(fixture("wholesome.odt"), PW)), "t");
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        com.codename1.io.zip.ZipArchiveOutputStream zip = new com.codename1.io.zip.ZipArchiveOutputStream(out);
+        for (Map.Entry<String, byte[]> e : parts.entrySet()) {
+            zip.putNextEntry(new java.util.zip.ZipEntry(e.getKey()));
+            zip.write(e.getValue(), 0, e.getValue().length);
+            zip.closeEntry();
+        }
+        for (int i = 0; i < 300; i++) {
+            byte[] b = ("picture " + i).getBytes(StandardCharsets.UTF_8);
+            zip.putNextEntry(new java.util.zip.ZipEntry("Pictures/p" + i + ".png"));
+            zip.write(b, 0, b.length);
+            zip.closeEntry();
+        }
+        zip.close();
+        byte[] enc = OdfCrypto.encrypt(out.toByteArray(), PW, null, 1024);
+        Map<String, byte[]> opened = ZipParts.read(new ByteArrayInputStream(OdfCrypto.decrypt(enc, PW)), "t");
+        assertEquals("picture 299", new String(opened.get("Pictures/p299.png"), StandardCharsets.UTF_8));
+        assertTrue(Document.read(new ByteArrayInputStream(enc), Document.Format.ODT, PW).plainText()
+                .indexOf("Wholesome AES-GCM text") >= 0);
+    }
+
     private static final String LONG_PW = "1012345678901234567890123456789012345678901234567890";
 
     @Test
