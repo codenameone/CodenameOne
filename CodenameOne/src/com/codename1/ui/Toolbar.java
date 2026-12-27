@@ -825,7 +825,8 @@ public class Toolbar extends Container {
         if (cmd != null && back != null && back.getAccessibilityText() == null && isEmptyText(back.getText())) {
             back.setAccessibilityText(UIManager.getInstance().localize("back", "Back"));
             Object name = cmd.getClientProperty(BACK_NAME);
-            if (name instanceof String && ((String) name).length() > 0) {
+            if (name instanceof String && ((String) name).length() > 0
+                    && back.getSemantics().getHint() == null) {
                 back.getSemantics().setHint((String) name);
             }
         }
