@@ -2008,11 +2008,16 @@ JAVA_OBJECT com_codename1_impl_mac_MacNative_macMonitorName___int_R_java_lang_St
 /// (not premultiplied) ARGB. NSWorkspace answers for any path; a missing file is refused
 /// here so a caller can draw its own instead of the generic document icon.
 JAVA_BOOLEAN com_codename1_impl_mac_MacNative_macFileIcon___java_lang_String_int_int_1ARRAY_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject, JAVA_OBJECT pathObj, JAVA_INT size, JAVA_OBJECT argbArr) {
-    if (pathObj == JAVA_NULL || argbArr == JAVA_NULL || size <= 0) {
+    // size is bounded before it is squared: above 46340, size * size overflows a 32-bit
+    // int, wraps (possibly negative) and passes the length check, and the bitmap below
+    // would then be written past the end of the array. No Finder icon is larger than
+    // 1024 points, so 4096 leaves room for any backing scale; the product is also taken
+    // in 64 bits.
+    if (pathObj == JAVA_NULL || argbArr == JAVA_NULL || size <= 0 || size > 4096) {
         return JAVA_FALSE;
     }
     JAVA_ARRAY arr = (JAVA_ARRAY)argbArr;
-    if (arr->length < size * size) {
+    if ((long long)arr->length < (long long)size * (long long)size) {
         return JAVA_FALSE;
     }
     NSString *path = toNSString(CN1_THREAD_GET_STATE_PASS_ARG pathObj);

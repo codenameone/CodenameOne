@@ -3676,7 +3676,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDefaultHandlerSupported___R_bool
     return JAVA_FALSE;
 }
 
-JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDefaultHandlerFor___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT uti) {
+static JAVA_BOOLEAN cn1IsDefaultHandlerFor(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT uti) {
 #if TARGET_OS_OSX
     if (@available(macOS 12.0, *)) {
         NSString *identifier = toNSString(CN1_THREAD_STATE_PASS_ARG uti);
@@ -3703,7 +3703,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDefaultHandlerFor___java_lang_St
     return JAVA_FALSE;
 }
 
-JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_setDefaultHandlerFor___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT uti) {
+static JAVA_BOOLEAN cn1SetDefaultHandlerFor(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT uti) {
 #if TARGET_OS_OSX
     if (@available(macOS 12.0, *)) {
         NSString *identifier = toNSString(CN1_THREAD_STATE_PASS_ARG uti);
@@ -3750,6 +3750,23 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_setDefaultHandlerFor___java_lang_S
     }
 #endif
     return JAVA_FALSE;
+}
+
+/* The two bodies above return from many places, so the pool is drained in these
+ * wrappers: they are called on a VM thread, which has no autorelease pool of its own,
+ * and the bodies create autoreleased NSString/NSURL/NSBundle objects. */
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDefaultHandlerFor___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT uti) {
+    POOL_BEGIN();
+    JAVA_BOOLEAN result = cn1IsDefaultHandlerFor(CN1_THREAD_STATE_PASS_ARG uti);
+    POOL_END();
+    return result;
+}
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_setDefaultHandlerFor___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT uti) {
+    POOL_BEGIN();
+    JAVA_BOOLEAN result = cn1SetDefaultHandlerFor(CN1_THREAD_STATE_PASS_ARG uti);
+    POOL_END();
+    return result;
 }
 
 /* ---- Mac Catalyst desktop windows (CN1MacWindows.m) --------------------- */
@@ -16224,16 +16241,34 @@ static void cn1RequestDownloadableFont(NSString *name) {
     CTFontDescriptorMatchFontDescriptorsWithProgressHandler((BRIDGE_CAST CFArrayRef)descs, NULL,
         ^bool(CTFontDescriptorMatchingState state, CFDictionaryRef progress) {
             if (state == kCTFontDescriptorMatchingDidFinish) {
+                // Only the family is asked for (loadInstalledFont never sends its probed
+                // variant names), and a family name need not resolve through
+                // fontWithName: itself, so a match that produced any face counts too --
+                // the repeated lookup then finds the variant it wanted.
+                CFArrayRef matched = progress == NULL ? NULL
+                    : (CFArrayRef)CFDictionaryGetValue(progress, kCTFontDescriptorMatchingResult);
+                BOOL anyMatched = matched != NULL && CFArrayGetCount(matched) > 0;
                 // Java is entered from the main thread, as every other callback of
                 // this port is; the matching queue is not a thread the VM knows.
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    if ([CN1Font fontWithName:asked size:12] != nil) {
+                    if (anyMatched || [CN1Font fontWithName:asked size:12] != nil) {
                         com_codename1_impl_ios_IOSImplementation_installedFontsChangedCallback__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
                     }
                 });
             }
             return true;
         });
+}
+
+void com_codename1_impl_ios_IOSNative_requestDownloadableFont___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT name) {
+    POOL_BEGIN();
+    NSString *str = toNSString(CN1_THREAD_STATE_PASS_ARG name);
+    // A name that already resolves needs no match; cn1RequestDownloadableFont
+    // remembers every name it was given, so each is requested once per process.
+    if (str != nil && [CN1Font fontWithName:str size:12] == nil) {
+        cn1RequestDownloadableFont(str);
+    }
+    POOL_END();
 }
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_createTruetypeFont___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT name) {
@@ -16302,9 +16337,9 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createTruetypeFont___java_lang_String
         cn1RegisterBundledFontsOnce();
         fnt = [CN1Font fontWithName:str size:pSize];
     }
-    if(fnt == nil) {
-        cn1RequestDownloadableFont(str);
-    }
+    // No downloadable-font request here: createTruetypeFont is also called with the
+    // variant names loadInstalledFont probes, and those must never reach the network.
+    // loadInstalledFont asks for the family alone, through requestDownloadableFont.
 
 #ifndef CN1_USE_ARC
     [fnt retain];

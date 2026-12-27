@@ -15698,6 +15698,14 @@ public class JavaSEPort extends CodenameOneImplementation {
                 }
             }
         };
+        // Waiting on AWT from the Codename One EDT is the port's standing pattern, not a new
+        // risk: every frame is presented the same way (see BLIT_TRACE), as are the menu
+        // composite and the synthetic mouse events. The AWT thread does not block on the
+        // Codename One EDT while an edit is live -- drawNativePeer refuses to from the AWT
+        // thread; deinitializeSync, at shutdown, would meet a frame present just the same --
+        // or the simulator would already hang on its next frame. Waiting, rather than reading a
+        // value cached by a caret listener, also keeps the answer in order with a
+        // selectAllNativeEditorText this thread queued just before it.
         if (EventQueue.isDispatchThread()) {
             r.run();
         } else {
