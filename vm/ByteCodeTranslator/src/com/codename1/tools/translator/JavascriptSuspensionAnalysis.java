@@ -181,6 +181,15 @@ final class JavascriptSuspensionAnalysis {
             if (m.isAbstract() || m.isEliminated() || m.isStatic()) {
                 return null;
             }
+            if (JavascriptOpenWorld.isEnabled() && !m.isFinal() && !m.isPrivate()) {
+                // One body so far. A class that is loaded into this bundle later may override it:
+                // Graphics.drawImage() went to the one DynamicImage the bundle itself had, whatever
+                // image an application had drawn.
+                ByteCodeClass c = analysis.byName.get(JavascriptNameUtil.sanitizeClassName(owner));
+                if (c == null || !c.isFinalClass()) {
+                    return null;
+                }
+            }
             if (isDrivenSignature(sig) && m.isJavascriptSuspending()) {
                 // Classified synchronous at the site, so a generator body must be
                 // driven (_w* / _dw*) rather than called directly.
