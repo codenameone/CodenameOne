@@ -50,7 +50,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// zip's checksum. A file from a stranger is untrusted input; whatever it holds, a read either
 /// succeeds or throws IOException, and does so in bounded time. Anything else -- a runtime
 /// exception, an OutOfMemoryError, a stack overflow, a read that never returns -- is a document
-/// that crashes or hangs the application that opens it.
+/// that crashes or hangs the application that opens it. A zip package that reads is also saved
+/// back over itself, through `PackagePassthrough`, which reads the source's markup a second time.
 ///
 /// The mutations are seeded, so a failure names the fixture and the mutation that reproduce it.
 class OfficeReaderFuzzTest extends UITestBase {
@@ -93,10 +94,26 @@ class OfficeReaderFuzzTest extends UITestBase {
         }
     }
 
+    private static boolean isZip(byte[] data) {
+        return data.length > 4 && data[0] == 'P' && data[1] == 'K';
+    }
+
+    // What saving over the opened file does after the writer: the parts the model does not
+    // hold are carried from the source, which is the damaged file itself.
+    private static void saveOver(byte[] source, byte[] written) throws IOException {
+        PackagePassthrough.carry(source, written);
+        PackagePassthrough.losses(source, written);
+    }
+
     private static Reader doc(final Document.Format f) {
         return new Reader() {
             public void read(byte[] data) throws IOException {
-                Document.read(new ByteArrayInputStream(data), f);
+                Document m = Document.read(new ByteArrayInputStream(data), f);
+                if (isZip(data)) {
+                    ByteArrayOutputStream b = new ByteArrayOutputStream();
+                    m.write(b, f);
+                    saveOver(data, b.toByteArray());
+                }
             }
         };
     }
@@ -104,7 +121,12 @@ class OfficeReaderFuzzTest extends UITestBase {
     private static Reader book(final Workbook.Format f) {
         return new Reader() {
             public void read(byte[] data) throws IOException {
-                Workbook.read(new ByteArrayInputStream(data), f);
+                Workbook m = Workbook.read(new ByteArrayInputStream(data), f);
+                if (isZip(data)) {
+                    ByteArrayOutputStream b = new ByteArrayOutputStream();
+                    m.write(b, f);
+                    saveOver(data, b.toByteArray());
+                }
             }
         };
     }
@@ -112,7 +134,12 @@ class OfficeReaderFuzzTest extends UITestBase {
     private static Reader deck(final Presentation.Format f) {
         return new Reader() {
             public void read(byte[] data) throws IOException {
-                Presentation.read(new ByteArrayInputStream(data), f);
+                Presentation m = Presentation.read(new ByteArrayInputStream(data), f);
+                if (isZip(data)) {
+                    ByteArrayOutputStream b = new ByteArrayOutputStream();
+                    m.write(b, f);
+                    saveOver(data, b.toByteArray());
+                }
             }
         };
     }
@@ -358,7 +385,7 @@ class OfficeReaderFuzzTest extends UITestBase {
         for (Fixture f : fixtures()) {
             assertTrue(attempt(f.reader, f.data) == null, f.name + " must read undamaged: "
                     + attempt(f.reader, f.data));
-            boolean isZip = f.data.length > 4 && f.data[0] == 'P' && f.data[1] == 'K';
+            boolean isZip = isZip(f.data);
             Map<String, byte[]> parts = isZip ? unzip(f.data) : null;
             for (int i = 0; i < RAW_MUTANTS + (isZip ? PART_MUTANTS : 0); i++) {
                 StringBuilder how = new StringBuilder();
