@@ -83,6 +83,9 @@ public final class XorObfuscation {
             throw new EncryptedFileException("This document is password protected", false);
         }
         byte[] pw = passwordBytes(password);
+        // a plain compare, not a constant time one: the verifier is 16 bits in the file
+        // itself, so anyone holding the file finds a matching password in microseconds and
+        // a timing difference reveals nothing more
         if (pw.length == 0 || verifier(pw) != (verifier & 0xFFFF)) {
             throw new EncryptedFileException("The password is wrong", true);
         }

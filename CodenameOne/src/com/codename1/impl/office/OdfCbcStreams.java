@@ -214,10 +214,30 @@ final class OdfCbcStreams { //NOPMD MissingStaticMethodInNonInstantiatableClass 
                 System.arraycopy(dec, 0, out, lead, n - 16);
                 held = new byte[16];
                 System.arraycopy(dec, n - 16, held, 0, 16);
+                if (n < chunk.length) {
+                    // the source ended inside this chunk: finish here, so that an entry
+                    // shorter than the checked KiB is compared with its checksum before any
+                    // of it is handed out, rather than on the read after
+                    out = withLastBlock(out);
+                }
             }
             check(out);
             ready = out;
             pos = 0;
+        }
+
+        // appends the held last block without its padding and marks the end of the entry
+        private byte[] withLastBlock(byte[] out) throws IOException {
+            int pad = held[15] & 0xff;
+            if (pad < 1 || pad > 16) {
+                throw new EncryptedFileException("The password is incorrect", true);
+            }
+            byte[] all = new byte[out.length + 16 - pad];
+            System.arraycopy(out, 0, all, 0, out.length);
+            System.arraycopy(held, 0, all, out.length, 16 - pad);
+            held = null;
+            eof = true;
+            return all;
         }
 
         private void check(byte[] out) throws IOException {

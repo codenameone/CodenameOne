@@ -648,7 +648,10 @@ public final class OdfCrypto {
         byte[] key = deriveKey(password, mode, keySize, startKey, derivation, keys, corruptSha1);
         byte[] iv = unb64(OoxmlCrypto.attr(algorithm, "initialisation-vector"));
         if (mode == MODE_GCM) {
-            if (iv.length < 1) {
+            // XML Encryption 1.1 gives AES-GCM a 96 bit IV and LibreOffice writes one. The iOS
+            // GCM refuses any other length for sealing too, so gcmOpen's probe would throw a
+            // CryptoException out of the reader instead of reporting damage.
+            if (iv.length != 12) {
                 throw new IOException("The encrypted document is damaged");
             }
             // The cipher text starts with the IV (XML Encryption 1.1), as LibreOffice writes
@@ -679,6 +682,8 @@ public final class OdfCrypto {
             }
             byte[] padded = Aes.cbcDecrypt(key, iv, enc);
             int padLen = padded[padded.length - 1] & 0xff;
+            // checked before the checksum, which is no padding oracle: the file is offline,
+            // and both failures report the same wrong password
             if (padLen < 1 || padLen > 16) {
                 throw new EncryptedFileException("The password is incorrect", true);
             }
