@@ -3935,7 +3935,9 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     @Override
     public InputStream openInputStream(Object connection) {
         if (connection instanceof TestConnection) {
-            return ((TestConnection) connection).openInputStream();
+            InputStream in = ((TestConnection) connection).openInputStream();
+            // as every port does: the progress a ConnectionRequest reports comes from this class
+            return in == null ? null : new com.codename1.io.BufferedInputStream(in);
         }
         return null;
     }

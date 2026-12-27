@@ -518,14 +518,6 @@
         <Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT" />
     </Match>
     <!--
-    ModelManager's download is a one-shot ConnectionRequest subclass; identity
-    equality from the superclass is what the network queue needs.
-    -->
-    <Match>
-        <Class name="com.codename1.ai.ModelManager$Fetch" />
-        <Bug pattern="EQ_DOESNT_OVERRIDE_EQUALS" />
-    </Match>
-    <!--
     ScriptException carries the thrown script value, which need not be
     serializable; an exception crossing a serialization boundary drops it.
     -->
