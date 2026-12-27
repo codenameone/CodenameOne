@@ -211,4 +211,12 @@
         <Class name="com.codename1.backend.ByteSink" />
         <Bug pattern="NM_SAME_SIMPLE_NAME_AS_SUPERCLASS" />
     </Match>
+    <!--
+    TextAnalyzer is shared with the client, whose search index reads a token's
+    fields; the backend shares it for the stemmer alone and never tokenizes.
+    -->
+    <Match>
+        <Class name="com.codename1.search.TextAnalyzer$Token" />
+        <Bug pattern="URF_UNREAD_PUBLIC_OR_PROTECTED_FIELD" />
+    </Match>
 </FindBugsFilter>
