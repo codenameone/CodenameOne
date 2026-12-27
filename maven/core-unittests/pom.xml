@@ -278,6 +278,12 @@
             <artifactId>codenameone-factory</artifactId>
             <scope>provided</scope>
         </dependency>
+        <!-- A real SQLite for EntitySyncTest, whose subject is SQL. -->
+        <dependency>
+            <groupId>com.codenameone</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>
