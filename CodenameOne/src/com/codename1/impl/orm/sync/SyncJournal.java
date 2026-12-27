@@ -25,16 +25,38 @@ package com.codename1.impl.orm.sync;
 import com.codename1.impl.orm.RowChange;
 import com.codename1.impl.orm.RowObserver;
 import com.codename1.impl.orm.SessionImpl;
+import com.codename1.ui.CN;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
-/// Writes down what a device changed, in the transaction that changes it.
+/// Writes down what a device changed, in the transaction that changes it. The
+/// generated registration of a `@Synced` entity installs it.
 ///
 /// @hidden
 public final class SyncJournal implements RowObserver {
+    private static final List<Runnable> LISTENERS = new ArrayList<Runnable>();
+
+    /// Calls `listener` on the EDT after a transaction that may have edits.
+    public static void addListener(Runnable listener) {
+        LISTENERS.add(listener);
+    }
+
+    public static void removeListener(Runnable listener) {
+        LISTENERS.remove(listener);
+    }
+
     @Override
-    public void beforeCommit(SessionImpl session, List<RowChange> changes) throws IOException {
+    public Object beforeCommit(SessionImpl session, List<RowChange> changes) throws IOException {
         new SyncStore(session.sqlAccess(), session.models()).journal(changes);
+        return null;
+    }
+
+    @Override
+    public void committed(Object note) {
+        for (Runnable listener : LISTENERS) {
+            CN.callSerially(listener);
+        }
     }
 }

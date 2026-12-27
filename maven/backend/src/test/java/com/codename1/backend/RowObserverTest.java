@@ -103,6 +103,7 @@ class RowObserverTest {
 
     private final List<RowChange> seen = new ArrayList<RowChange>();
     private boolean fail;
+    private int committed;
     private DataSource pool;
     private EntityManager entities;
 
@@ -111,12 +112,17 @@ class RowObserverTest {
         Models.register(new VisitModel());
         Models.observeRows(new RowObserver() {
             @Override
-            public void beforeCommit(SessionImpl session, List<RowChange> changes) throws IOException {
+            public Object beforeCommit(SessionImpl session, List<RowChange> changes) throws IOException {
                 assertTrue(session.isTransactionActive(), "told outside the transaction");
                 if (fail) {
                     throw new IOException("no room");
                 }
                 seen.addAll(changes);
+                return Integer.valueOf(changes.size());
+            }
+            @Override
+            public void committed(Object note) {
+                committed += ((Integer) note).intValue();
             }
         });
         pool = DataSource.open(":memory:", 1);
@@ -160,6 +166,7 @@ class RowObserverTest {
         assertEquals(1, seen.size());
         assertNull(seen.get(0).before);
         assertArrayEquals(new Object[] {"a", "one", 0L}, seen.get(0).after);
+        assertEquals(1, committed);
         seen.clear();
 
         s.beginTransaction();
@@ -241,6 +248,7 @@ class RowObserverTest {
             s.rollbackTransaction();
         }
         fail = false;
+        assertEquals(0, committed, "told of a commit that did not happen");
         assertNull(s.find(Visit.class, "b"), "a row was kept although its change could not be recorded");
         s.close();
     }

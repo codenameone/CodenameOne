@@ -958,6 +958,20 @@ final class BackendBeans {
         return false;
     }
 
+    /// The supertype of the bean that says who syncs what.
+    static final String SYNC_RULES = "com/codename1/backend/sync/SyncRules";
+
+    /// The `SyncRules` beans, which make the application a sync server.
+    List<Bean> syncRules() {
+        List<Bean> found = new ArrayList<Bean>();
+        for (Bean b : beans) {
+            if (b.types.contains(SYNC_RULES)) {
+                found.add(b);
+            }
+        }
+        return found;
+    }
+
     boolean hasGrpc() {
         for (Bean b : beans) {
             if (!b.grpc.isEmpty()) {

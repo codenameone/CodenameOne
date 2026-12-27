@@ -1832,10 +1832,17 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
             } else ec.syncCounters.add((String) name);
         }
     }
+    /// Has a device write down the edits of a synced entity. Named here and
+    /// nowhere else, so an app with none carries nothing of sync. A server
+    /// records its own once it has the rules, see SyncServer.open.
+    private static String observeRows(EntityClass entity, boolean backend) {
+        return entity.syncName == null || backend ? "" : "        com.codename1.impl.orm.Models.observeRows("
+                + "new com.codename1.impl.orm.sync.SyncJournal());\n";
+    }
     private static String generateHierarchyRegistration(EntityClass entity,boolean backend) {
         return (entity.packageName.length()==0?"":"package "+entity.packageName+";\n")
             +(backend?"@com.codename1.backend.annotations.Generated\n":"")
-            +"public final class "+entity.daoSimpleName+" { public static void register() { com.codename1.impl.orm.Models.register(new "+entity.simpleName+(backend?"Cn1BackendModel":"Cn1Model")+"()); }}\n";
+            +"public final class "+entity.daoSimpleName+" { public static void register() { com.codename1.impl.orm.Models.register(new "+entity.simpleName+(backend?"Cn1BackendModel":"Cn1Model")+"());\n"+observeRows(entity,backend)+"    }}\n";
     }
     private static String storageConversion(String type,String value) {
         String method="java.lang.Integer".equals(type)?"asIntObject":"java.lang.Long".equals(type)?"asLongObject":
@@ -2234,6 +2241,7 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         sb.append("    public static void register() {\n");
         sb.append("        com.codename1.impl.orm.Models.register(new ").append(ec.simpleName)
           .append(ec.daoSimpleName.endsWith(BACKEND_DAO_SUFFIX) ? "Cn1BackendModel" : "Cn1Model").append("());\n");
+        sb.append(observeRows(ec, ec.daoSimpleName.endsWith(BACKEND_DAO_SUFFIX)));
         sb.append("        com.codename1.impl.orm.DaoRegistry.registerFactory(").append(ec.binaryName)
           .append(".class, new com.codename1.impl.orm.DaoFactory<").append(ec.binaryName).append(">() {\n")
           .append("            public com.codename1.orm.Dao<").append(ec.binaryName).append("> create() { return new ")
@@ -2824,6 +2832,7 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         sb.append("    public static void register() {\n");
         sb.append("        com.codename1.impl.orm.Models.register(new ").append(ec.simpleName)
           .append(ec.daoSimpleName.endsWith(BACKEND_DAO_SUFFIX) ? "Cn1BackendModel" : "Cn1Model").append("());\n");
+        sb.append(observeRows(ec, ec.daoSimpleName.endsWith(BACKEND_DAO_SUFFIX)));
         sb.append("        ").append(ORM).append("EntityManager.register(new ")
           .append(ec.daoSimpleName).append("());\n");
         sb.append("    }\n\n");

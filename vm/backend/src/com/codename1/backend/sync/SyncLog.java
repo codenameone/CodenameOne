@@ -22,6 +22,7 @@
  */
 package com.codename1.backend.sync;
 
+import com.codename1.backend.log.Logger;
 import com.codename1.impl.orm.Attribute;
 import com.codename1.impl.orm.EntityModel;
 import com.codename1.impl.orm.RowChange;
@@ -63,6 +64,8 @@ final class SyncLog implements RowObserver {
 
     private static final int[] TEXT = {Attribute.TEXT};
     private static final int[] NUMBER = {Attribute.BIGINT};
+
+    private static final Logger LOG = Logger.getLogger(SyncLog.class);
 
     private final SyncRules rules;
 
@@ -125,7 +128,7 @@ final class SyncLog implements RowObserver {
     }
 
     @Override
-    public void beforeCommit(SessionImpl session, List<RowChange> changes) throws IOException {
+    public Object beforeCommit(SessionImpl session, List<RowChange> changes) throws IOException {
         // Several writes to one row are one change: the row as it ends up.
         Map<String, RowChange> rows = new LinkedHashMap<String, RowChange>();
         for (RowChange change : changes) {
@@ -145,13 +148,60 @@ final class SyncLog implements RowObserver {
             dependents(session, row[0], entries);
         }
         write(session, entries);
+        return new ArrayList<String>(entries.byScope.keySet());
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public void committed(Object note) {
+        List<String> scopes = (List<String>) note;
+        if (scopes.isEmpty()) {
+            return;
+        }
+        try {
+            rules.changed(scopes);
+        } catch (RuntimeException error) {
+            LOG.error("sync: SyncRules.changed failed for {}", scopes, error);
+        }
+    }
+
+    /// Remembers what is written before the rules are there to say who sees it:
+    /// beans may store rows while the server starts.
+    static final class Early implements RowObserver {
+        private final Map<String, Object[]> rows = new LinkedHashMap<String, Object[]>();
+
+        @Override
+        public Object beforeCommit(SessionImpl session, List<RowChange> changes) throws IOException {
+            synchronized (rows) {
+                for (RowChange change : changes) {
+                    rows.put(name(change.model, change.key()), new Object[] {change.model, change.key()});
+                }
+            }
+            return null;
+        }
+
+        @Override
+        public void committed(Object note) {
+            // Nobody can be told yet.
+        }
+
+        List<Object[]> take() {
+            synchronized (rows) {
+                List<Object[]> result = new ArrayList<Object[]>(rows.values());
+                rows.clear();
+                return result;
+            }
+        }
     }
 
     /// Records a row as changed although nothing wrote it: rows that were there
     /// before sync was, and rows changed by SQL the session did not see.
     void touch(SessionImpl session, EntityModel model, Object id) throws IOException {
         Entries entries = new Entries();
-        record(session, model, id, false, true, entries);
+        Object row = record(session, model, id, false, true, entries);
+        if (row != null) {
+            dependents(session, row, entries);
+        }
         write(session, entries);
     }
 

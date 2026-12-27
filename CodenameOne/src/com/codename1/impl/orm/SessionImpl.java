@@ -585,9 +585,10 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         if (rollbackOnly) {
             throw new PersistenceException("Transaction requires rollback");
         }
+        Object[] recorded;
         try {
             flush();
-            recordRows();
+            recorded = recordRows();
             sql.commit();
             transaction = false;
             pruneForwards();
@@ -601,6 +602,9 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         // Outside the try: the transaction is durable now, so nothing an
         // observer does may be treated as a failed commit and clear the session.
         deliverCommitted();
+        if (recorded != null) {
+            rowObserver.committed(recorded[0]);
+        }
     }
     @Override
     public void rollbackTransaction() {
@@ -655,13 +659,14 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         }
     }
 
-    private void recordRows() throws IOException {
+    /// Has the observer record the changes; null when there were none.
+    private Object[] recordRows() throws IOException {
         if (rowChanges.isEmpty()) {
-            return;
+            return null;
         }
         List<RowChange> changes = new ArrayList<RowChange>(rowChanges);
         rowChanges.clear();
-        rowObserver.beforeCommit(this, changes);
+        return new Object[] {rowObserver.beforeCommit(this, changes)};
     }
 
     /// Records a statement that wrote rows without going through their

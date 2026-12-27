@@ -26,9 +26,10 @@ import com.codename1.backend.DataSource;
 import com.codename1.backend.Json;
 import com.codename1.backend.orm.EntityManager;
 import com.codename1.impl.orm.Models;
+import com.codename1.impl.orm.RowChange;
+import com.codename1.impl.orm.RowObserver;
 import com.codename1.impl.orm.SessionImpl;
 import com.codename1.impl.orm.SqlAccess;
-import com.codename1.impl.orm.sync.SyncJournal;
 import com.codename1.impl.orm.sync.SyncStore;
 import java.io.IOException;
 import java.lang.reflect.InvocationHandler;
@@ -81,7 +82,16 @@ final class Device {
                     }
                 });
         SessionImpl session = new SessionImpl(device);
-        session.setRowObserver(new SyncJournal());
+        session.setRowObserver(new RowObserver() {
+            @Override
+            public Object beforeCommit(SessionImpl s, List<RowChange> changes) throws IOException {
+                new SyncStore(s.sqlAccess(), s.models()).journal(changes);
+                return null;
+            }
+            @Override
+            public void committed(Object note) {
+            }
+        });
         return session;
     }
 
@@ -121,6 +131,15 @@ final class Device {
 
     Map<?, ?> request(final int transactions, final int rows) throws IOException {
         return (Map<?, ?>) Json.parse(Json.write(store(store -> store.request(transactions, rows))));
+    }
+
+    void execute(String statement) throws IOException {
+        SessionImpl session = session();
+        try {
+            session.sqlAccess().execute(statement, new Object[0]);
+        } finally {
+            session.close();
+        }
     }
 
     /// The queued edits to one row, as text.

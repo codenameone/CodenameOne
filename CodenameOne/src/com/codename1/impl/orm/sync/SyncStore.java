@@ -162,7 +162,7 @@ public final class SyncStore {
     // ------------------------------------------------------------- journal
 
     /// Records one local transaction. Called inside it.
-    void journal(List<RowChange> changes) throws IOException {
+    public void journal(List<RowChange> changes) throws IOException {
         Map<String, Edit> edits = new LinkedHashMap<String, Edit>();
         for (RowChange change : changes) {
             String key = SyncCodec.key(change.model, change.key());
@@ -449,11 +449,22 @@ public final class SyncStore {
         seen(result);
         for (Object item : list(result.get("conflicts"))) {
             Map<?, ?> conflict = map(item);
+            Map<String, String> content = row(conflict.get("row"));
+            EntityModel<?> model = SyncCodec.named(models, text(conflict.get("e")));
+            if (content != null && model != null) {
+                // The server knows the fields that were sent. Here the row is
+                // still whole, until the step after this one removes it.
+                Map<String, String> whole = read(model, text(conflict.get("k")));
+                if (whole != null) {
+                    whole.putAll(content);
+                    content = whole;
+                }
+            }
             sql.execute("INSERT INTO cn1_sync_conflict (entity, row_key, kind, field, base, device, server, won,"
                     + " content, found) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     new Object[] {text(conflict.get("e")), text(conflict.get("k")), text(conflict.get("kind")),
                         text(conflict.get("f")), text(conflict.get("base")), text(conflict.get("device")),
-                        text(conflict.get("server")), text(conflict.get("won")), pack(row(conflict.get("row"))),
+                        text(conflict.get("server")), text(conflict.get("won")), pack(content),
                         Long.valueOf(System.currentTimeMillis())});
         }
         int rows = 0;
@@ -570,6 +581,9 @@ public final class SyncStore {
     /// server has not confirmed.
     private void serverRow(EntityModel<?> model, String key, Map<String, String> row) throws IOException {
         List<Edit> edits = edits("entity = ? AND row_key = ?", model.syncName(), key);
+        if (row == null && !edits.isEmpty()) {
+            keepWhole(model, key, edits.get(0));
+        }
         Map<String, String> view = row;
         for (Edit edit : edits) {
             view = edit.over(view);
@@ -583,9 +597,23 @@ public final class SyncStore {
         }
     }
 
+    /// The server has no such row any more, and it is about to go from here. The
+    /// first edit to it takes the whole row along, which will be in the conflict.
+    private void keepWhole(EntityModel<?> model, String key, Edit first) throws IOException {
+        List<Object[]> rows = sql.query("SELECT content FROM cn1_sync_shadow WHERE entity = ? AND row_key = ?",
+                new Object[] {model.syncName(), key}, TEXT);
+        Map<String, String> last = rows.isEmpty() ? null : unpack((String) rows.get(0)[0]);
+        if (last != null && first.was != null && first.now != null) {
+            last.putAll(first.was);
+            sql.execute("UPDATE cn1_sync_op SET was = ? WHERE id = ?",
+                    new Object[] {pack(last), Long.valueOf(first.id)});
+        }
+    }
+
     /// Writes a row, or removes it for null. False when a unique index of this
-    /// device's table does not allow it yet, because of a row that arrives later
-    /// or of an edit that is still to be refused; it is asked for again.
+    /// device's table does not allow it: two rows traded a value and the other is
+    /// still to come, or an edit made here has taken it. The old version then
+    /// goes, which lets the other row in, and this one is asked for again.
     private boolean store(EntityModel<?> model, String key, Map<String, String> row) throws IOException {
         Attribute[] attributes = model.attributes();
         StringBuilder where = new StringBuilder(" WHERE ");
@@ -642,6 +670,7 @@ public final class SyncStore {
             if (!sql.isTransactionActive() || !isConstraint(error)) {
                 throw error;
             }
+            sql.execute("DELETE FROM " + table + where, id);
             return false;
         }
     }
@@ -706,6 +735,11 @@ public final class SyncStore {
             }
         }
         return false;
+    }
+
+    /// How many rows are to be asked for again.
+    public int wanted() throws IOException {
+        return (int) count("COUNT(*) FROM cn1_sync_shadow WHERE want = 1");
     }
 
     /// The transactions the server refused, oldest first, with their edits.

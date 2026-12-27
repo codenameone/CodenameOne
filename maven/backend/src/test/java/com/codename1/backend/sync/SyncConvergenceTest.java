@@ -90,13 +90,22 @@ class SyncConvergenceTest {
             db = new Fixture(engine);
             server = SyncServer.open(db.entities, new Fixture.Rules());
             final com.codename1.impl.orm.RowObserver log = com.codename1.impl.orm.Models.rowObserver();
-            com.codename1.impl.orm.Models.observeRows((session, changes) -> {
-                log.beforeCommit(session, changes);
-                for (com.codename1.impl.orm.RowChange change : changes) {
-                    if (change.after != null && change.model.type() == Job.class) {
-                        stored.add((String) change.after[1]);
-                        stored.add((String) change.after[2]);
+            com.codename1.impl.orm.Models.observeRows(new com.codename1.impl.orm.RowObserver() {
+                @Override
+                public Object beforeCommit(SessionImpl session, List<com.codename1.impl.orm.RowChange> changes)
+                        throws java.io.IOException {
+                    Object note = log.beforeCommit(session, changes);
+                    for (com.codename1.impl.orm.RowChange change : changes) {
+                        if (change.after != null && change.model.type() == Job.class) {
+                            stored.add((String) change.after[1]);
+                            stored.add((String) change.after[2]);
+                        }
                     }
+                    return note;
+                }
+                @Override
+                public void committed(Object note) {
+                    log.committed(note);
                 }
             });
             for (int i = 0; i < 6; i++) {
@@ -338,12 +347,18 @@ class SyncConvergenceTest {
         }
 
         void finish() throws Exception {
-            for (int round = 0; round < 3; round++) {
+            // What waited behind a refused edit may be refused in its turn.
+            boolean refused = true;
+            for (int round = 0; round < 200 && refused; round++) {
+                refused = false;
                 for (Device device : devices) {
                     device.settle(server);
+                    refused |= !device.store(store -> store.refused()).isEmpty();
                     repair(device);
-                    device.settle(server);
                 }
+            }
+            for (Device device : devices) {
+                device.settle(server);
             }
             Set<String> lost = new HashSet<String>(written.keySet());
             lost.removeAll(stored);

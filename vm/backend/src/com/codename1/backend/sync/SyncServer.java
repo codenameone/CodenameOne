@@ -31,6 +31,7 @@ import com.codename1.impl.orm.Attribute;
 import com.codename1.impl.orm.EntityModel;
 import com.codename1.impl.orm.Models;
 import com.codename1.impl.orm.Relationship;
+import com.codename1.impl.orm.RowObserver;
 import com.codename1.impl.orm.SessionImpl;
 import com.codename1.impl.orm.SqlAccess;
 import com.codename1.impl.orm.sync.SyncCodec;
@@ -43,10 +44,12 @@ import com.codename1.orm.session.Session;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
 /// Applies what devices changed offline and tells them what changed here.
@@ -87,13 +90,36 @@ public final class SyncServer {
         } finally {
             session.close();
         }
+        RowObserver before = Models.rowObserver();
         Models.observeRows(server.log);
         for (EntityModel<?> model : Models.snapshot().values()) {
             if (model.syncName() != null) {
                 server.index(model);
             }
         }
+        if (before instanceof SyncLog.Early) {
+            server.touch(((SyncLog.Early) before).take());
+        }
         return server;
+    }
+
+    /// Collects what sessions write from here on until [#open], which records it.
+    /// The generated wiring calls it before it creates the first bean.
+    public static void prepare() {
+        Models.observeRows(new SyncLog.Early());
+    }
+
+    private void touch(List<Object[]> rows) throws IOException {
+        SessionImpl session = session();
+        try {
+            for (Object[] row : rows) {
+                session.beginTransaction();
+                log.touch(session, (EntityModel<?>) row[0], row[1]);
+                session.commitTransaction();
+            }
+        } finally {
+            session.close();
+        }
     }
 
     private SessionImpl session() {
@@ -157,9 +183,9 @@ public final class SyncServer {
     }
 
     /// Forgets deletions and removals older than `keepMillis`, and the record of
-    /// transactions applied before then whose outcome reached the device. A device that was away longer reads its
-    /// scopes from the start; what it wrote meanwhile is still applied. Run it
-    /// from a daily `@Scheduled` method, with weeks to spare.
+    /// transactions applied before then whose outcome reached the device. A
+    /// device that was away longer reads its scopes from the start; what it wrote
+    /// meanwhile is still applied. [SyncEndpoint] does this daily.
     public void prune(long keepMillis) throws IOException {
         SessionImpl session = session();
         try {
@@ -178,9 +204,27 @@ public final class SyncServer {
             throw new IllegalArgumentException("Sync needs a signed-in user");
         }
         List<Object> results = new ArrayList<Object>();
+        Set<String> refused = new HashSet<String>();
         for (Object transaction : list(request.get("push"))) {
+            Set<String> rows = new HashSet<String>();
+            boolean waits = false;
+            for (Object op : list(map(transaction).get("ops"))) {
+                String row = map(op).get("e") + "|" + map(op).get("k");
+                waits |= refused.contains(row);
+                rows.add(row);
+            }
+            if (waits) {
+                // It was made on top of the refused change, which the user is
+                // to settle first. The device holds it back from now on.
+                refused.addAll(rows);
+                results.add(result(text(map(transaction).get("id")), "waits", null));
+                continue;
+            }
             Map<String, Object> result = push(user, map(transaction));
             results.add(result);
+            if ("refused".equals(result.get("status"))) {
+                refused.addAll(rows);
+            }
             if ("retry".equals(result.get("status"))) {
                 // Later ones may build on it, so they wait with it.
                 break;

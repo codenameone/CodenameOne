@@ -41,5 +41,11 @@ public interface RowObserver {
     /// @param changes the writes in the order they were made; a row written
     ///        twice is there twice
     /// @throws IOException when the changes cannot be recorded
-    void beforeCommit(SessionImpl session, List<RowChange> changes) throws IOException;
+    ///
+    /// What it answers is handed to [#committed(Object)].
+    Object beforeCommit(SessionImpl session, List<RowChange> changes) throws IOException;
+
+    /// Called once the transaction is committed, with what [#beforeCommit]
+    /// answered. It must not throw: the rows are stored whatever it does.
+    void committed(Object note);
 }

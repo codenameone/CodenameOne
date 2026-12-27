@@ -2157,6 +2157,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         if (controllers.isEmpty() && webSockets.isEmpty() && !beans.hasJobs()
                 && !beans.hasListeners() && !beans.hasTools() && !beans.hasManaged()
                 && !beans.hasGraphQL() && !beans.hasGrpc() && !beans.hasRouterFunctions()
+                && beans.syncRules().isEmpty()
                 && !settings.management
                 && !settings.corsProxy && !staticFiles) {
             // NOTHING LEFT, so a marker from an earlier build has to go. Maven

@@ -58,6 +58,13 @@ public abstract class SyncRules {
         return write.isInUserScope() ? null : "You no longer have access to this item.";
     }
 
+    /// Called after each commit that changed something in `scopes`, on the thread
+    /// that committed. Devices ask by themselves from time to time; a push or
+    /// WebSocket message sent from here makes them ask at once. Do nothing slow.
+    public void changed(Collection<String> scopes) {
+        // Nobody is told unless the application does.
+    }
+
     /// Whether the device's value is stored when the server's value of `field`
     /// changed as well. `entityDefault` is what the entity's
     /// `@Synced(conflict)` says.
