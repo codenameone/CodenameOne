@@ -198,6 +198,22 @@ class ChatInputTest extends UITestBase {
     }
 
     @FormTest
+    void theSameWordsTypedInANewEditorAreADraft() {
+        ChatInput in = sending(new AtomicInteger());
+        in.setText("k");
+        in.getSendButton().pressed();
+        in.getSendButton().released();
+        flushSerialCalls();
+        // What a port calls as it opens an editor. Its last text and its end come together,
+        // with nothing of the EDT in between.
+        in.getField().registerAsInputDevice();
+        in.getField().setText("k");
+        com.codename1.ui.Display.getInstance().onEditingComplete(in.getField(), "k");
+        flushSerialCalls();
+        assertEquals("k", in.getText());
+    }
+
+    @FormTest
     void attachButtonFiresAttachListener() {
         ChatInput in = new ChatInput();
         final AtomicInteger fired = new AtomicInteger();

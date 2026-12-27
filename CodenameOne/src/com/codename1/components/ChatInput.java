@@ -64,13 +64,21 @@ public class ChatInput extends Container {
     private ActionListener onAttach;
     private ActionListener onVoice;
 
-    /// What [#clear()] removed, until editing ends or the user types again.
+    /// What [#clear()] removed, until editing ends, starts anew or the user types again.
     private String cleared;
 
     public ChatInput() {
         super(new BorderLayout());
         setUIID("ChatInput");
-        field = new TextField();
+        field = new TextField() {
+            // Every port calls this as an editor opens. The one that was open on the text
+            // sent is gone by then, so what this one reports was typed in it.
+            @Override
+            public void registerAsInputDevice() {
+                cleared = null;
+                super.registerAsInputDevice();
+            }
+        };
         field.setUIID("ChatInputField");
         field.setSingleLineTextArea(false);
         field.setHint("Message");

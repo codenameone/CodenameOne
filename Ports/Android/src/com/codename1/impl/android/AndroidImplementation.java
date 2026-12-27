@@ -1023,6 +1023,10 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
 
     /// The managed envelope whose notification was tapped, in the intent the tap sends.
     private static final String PUSH_OPENED_EXTRA = "cn1PushOpened";
+    /// Which notification that was. Two can carry the same envelope.
+    private static final String PUSH_OPENED_ID_EXTRA = "cn1PushOpenedId";
+    /// Room for the ids of some two hundred taps.
+    private static final int MAX_OPENED_IDS_LENGTH = 4000;
 
     /** Receives the managed typed envelope from FCM without applying legacy push decoding. */
     public static void handleV3Push(final String envelope, Context context,
@@ -1056,10 +1060,15 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             }
             Intent intent = new Intent(context, appStubClass);
             // Names the message, which waits in the pending file with any others that arrived.
-            // The request code keeps notifications apart: extras do not, and one immutable
-            // intent for all would name the first message forever.
+            // The category keeps notifications apart: extras do not, and one immutable intent
+            // for all would name the first message forever. Not the data or the action, which
+            // the application is told of.
+            String notificationId = System.currentTimeMillis() + ":"
+                    + V3_NOTIFICATION_SEQUENCE.incrementAndGet();
             intent.putExtra(PUSH_OPENED_EXTRA, envelope);
-            PendingIntent contentIntent = createPendingIntent(context, envelope.hashCode(), intent);
+            intent.putExtra(PUSH_OPENED_ID_EXTRA, notificationId);
+            intent.addCategory(PUSH_OPENED_EXTRA + ":" + notificationId);
+            PendingIntent contentIntent = createPendingIntent(context, 0, intent);
             int smallIcon = context.getResources().getIdentifier("ic_stat_notify", "drawable",
                     context.getPackageName());
             if (smallIcon == 0) {
@@ -1083,8 +1092,7 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             } else if (messageId != null && messageId.length() > 0) {
                 notificationTag = v3NotificationTag("CN1_PUSH_V3_MESSAGE:", messageId);
             } else {
-                notificationTag = "CN1_PUSH_V3_EPHEMERAL:" + System.currentTimeMillis()
-                        + ":" + V3_NOTIFICATION_SEQUENCE.incrementAndGet();
+                notificationTag = "CN1_PUSH_V3_EPHEMERAL:" + notificationId;
             }
             manager.notify(notificationTag, 0, builder.build());
         } catch (Exception error) {
@@ -1201,16 +1209,34 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     }
 
     /// Takes the message whose notification was tapped out of the activity's intent, so a tap is
-    /// reported once.
+    /// reported once. Returns the envelope, or null.
+    ///
+    /// Once, also when the system ends the process and recreates the activity later. It does so
+    /// with the intent that first created the activity, which need not be that of the last tap,
+    /// so every tap of late is remembered.
     private static String takeOpenedPush(Context context) {
         if (!(context instanceof Activity)) {
             return null;
         }
         Intent intent = ((Activity) context).getIntent();
         String envelope = intent == null ? null : intent.getStringExtra(PUSH_OPENED_EXTRA);
-        if (envelope != null) {
-            intent.removeExtra(PUSH_OPENED_EXTRA);
+        if (envelope == null) {
+            return null;
         }
+        String id = intent.getStringExtra(PUSH_OPENED_ID_EXTRA);
+        intent.removeExtra(PUSH_OPENED_EXTRA);
+        intent.removeExtra(PUSH_OPENED_ID_EXTRA);
+        android.content.SharedPreferences reported = context.getSharedPreferences(PUSH_OPENED_EXTRA,
+                Context.MODE_PRIVATE);
+        String ids = reported.getString(PUSH_OPENED_ID_EXTRA, ",");
+        if (ids.contains("," + id + ",")) {
+            return null;
+        }
+        ids += id + ",";
+        if (ids.length() > MAX_OPENED_IDS_LENGTH) {
+            ids = ids.substring(ids.indexOf(',', ids.length() - MAX_OPENED_IDS_LENGTH));
+        }
+        reported.edit().putString(PUSH_OPENED_ID_EXTRA, ids).apply();
         return envelope;
     }
 
@@ -1592,8 +1618,6 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             com.codename1.impl.PushDispatcher.dispatch(delivery);
             return;
         }
-        a.getSharedPreferences(PUSH_OPENED_EXTRA, Context.MODE_PRIVATE).edit()
-                .putString(PUSH_OPENED_EXTRA, b).apply();
         // The generated onResume() replays pushes before it queues start(), which replaced the
         // page the application showed for the tapped one. Posted to this looper, the delivery
         // follows the whole of onResume().
@@ -1650,10 +1674,8 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         } catch(IOException err) {
         }
         // Opening the application delivers every waiting push and leaves their notifications in
-        // the shade, so one tapped later is waiting no more. A system that recreates the activity
-        // hands it the intent of the last tap again, and that tap has been reported.
-        if (opened != null && !opened.equals(a.getSharedPreferences(PUSH_OPENED_EXTRA,
-                Context.MODE_PRIVATE).getString(PUSH_OPENED_EXTRA, null))) {
+        // the shade, so one tapped later is waiting no more.
+        if (opened != null) {
             deliverPendingPush(c, a, null, opened, null, null, true);
         }
     }

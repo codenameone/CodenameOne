@@ -248,6 +248,20 @@ class PushClientTransportTest extends UITestBase {
     }
 
     @FormTest
+    void aReplayedTapDoesNotMarkTheNextMessage() {
+        PushContent.reset();
+        PushContent.setOpened(true);
+        PushClient.dispatch("{\"schema\":3,\"id\":\"tapped\",\"silent\":true}");
+        PushClient client = track(PushClient.builder("custom-app").listener(new RecordingListener())
+                .registrationSink(new RecordingSink()).transport(new FakeTransport()).build());
+
+        client.register();
+
+        // The listener never asked for the content.
+        assertNull(PushContent.get());
+    }
+
+    @FormTest
     void repeatedLifecycleStartDoesNotRegisterTwice() {
         FakeTransport transport = new FakeTransport();
         PushClient client = track(PushClient.builder("custom-app")

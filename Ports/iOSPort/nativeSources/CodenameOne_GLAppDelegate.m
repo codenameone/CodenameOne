@@ -1034,9 +1034,12 @@ extern void CN1PushCompletionFinishRouting(long long cid);
     // What the user did with the notification comes first: it belongs to the notification and not
     // to the shape of its payload, and a managed push leaves this method just below.
     com_codename1_push_PushContent_reset__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+    BOOL cn1Opened = NO;
 #if !TARGET_OS_TV
-    BOOL cn1Opened = [actionId isEqualToString:UNNotificationDefaultActionIdentifier];
+    cn1Opened = [actionId isEqualToString:UNNotificationDefaultActionIdentifier];
+#endif
     com_codename1_impl_ios_IOSImplementation_pushRouting___boolean(CN1_THREAD_GET_STATE_PASS_ARG cn1Opened ? JAVA_TRUE : JAVA_FALSE);
+#if !TARGET_OS_TV
     // UNTextInputNotificationResponse (text-input notification actions) is unavailable on tvOS.
     if (actionId != nil && currentNotificationResponse != nil && [currentNotificationResponse isKindOfClass:[UNTextInputNotificationResponse class]]) {
         UNTextInputNotificationResponse* textResponse = (UNTextInputNotificationResponse*)currentNotificationResponse;

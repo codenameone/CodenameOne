@@ -276,6 +276,10 @@ public final class PushContent {
     /// response is not replaced by the one `start()` shows. A message that already arrived is
     /// delivered again when its notification is tapped, this time as opened.
     ///
+    /// Two things deliver it while `start()` is still running: a `start()` that waits inside a
+    /// blocking call, such as a modal dialog, for more than 15 seconds, and
+    /// `Push#setDeliveryDeferred(boolean)` with false. See `Lifecycle#onReady(boolean)`.
+    ///
     /// Reported on iOS and on the Mac, and on Android for messages received through
     /// `PushClient`. Elsewhere this is false. Choosing an action button of the notification is
     /// not a tap on it: see `#getActionId()`.

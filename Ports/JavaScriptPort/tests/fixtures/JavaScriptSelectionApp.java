@@ -247,6 +247,10 @@ public class JavaScriptSelectionApp extends Lifecycle {
             final TextArea lines = new TextArea("", 3, 20);
             lines.setHint("Lines");
             lines.setName("editLines");
+            final TextArea linesDone = new TextArea("", 2, 20);
+            linesDone.setHint("Lines done");
+            linesDone.setName("editLinesDone");
+            linesDone.setDoneListener(e -> status.setText("Lines done " + linesDone.getText()));
             Button report = new Button("Report fields");
             report.addActionListener(e -> status.setText("First=" + first.getText() + " upper=" + upper.getText()
                     + " lines=" + lines.getText() + " ended=" + ended[0]));
@@ -259,7 +263,7 @@ public class JavaScriptSelectionApp extends Lifecycle {
                             () -> status.setText("Stopped editing=" + first.isEditing() + " ended=" + ended[0]));
                 });
             });
-            form.addAll(new Button("Initial focus"), first, upper, lines, report, soon, status);
+            form.addAll(new Button("Initial focus"), first, upper, lines, report, soon, linesDone, status);
         } else if (query.indexOf("review=multitouch") >= 0) {
             Label label = new Label("Pinch promoted label");
             TextArea area = new TextArea("Pinch native editor", 2, 24);

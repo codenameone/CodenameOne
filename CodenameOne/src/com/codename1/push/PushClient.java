@@ -301,8 +301,15 @@ public final class PushClient {
             });
             return;
         }
+        PushContent waiting = PushContent.get();
         PushDispatcher.restoreContent(message.content);
-        receive(message.envelope);
+        try {
+            receive(message.envelope);
+        } finally {
+            // A listener that did not ask for the content leaves it behind, and the next
+            // message would be taken for a tapped one.
+            PushDispatcher.restoreContent(waiting);
+        }
     }
 
     private static void applySurface(PushMessage message) {

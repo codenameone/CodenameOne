@@ -7414,6 +7414,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
      */
     private HTMLInputElement textField, textArea;
     private boolean isEditingSingleLine;
+    /** Of the field being edited: the editor and its listeners serve one field after another. */
+    private boolean editingHasDoneListener;
     private boolean doneEventFired;
 
     // An Enter the legacy editor's keydown handled (it ends the edit and fires done). Its keyup
@@ -8100,7 +8102,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             
             inputEl = ta.isSingleLineTextArea() ? textField : textArea;
             isEditingSingleLine = ta.isSingleLineTextArea();
-            final boolean hasDoneListener = ta.getDoneListener() != null;
+            editingHasDoneListener = ta.getDoneListener() != null;
             if (inputEl == null) {
                 if (!ta.isSingleLineTextArea()){
                     inputEl = textArea = (HTMLInputElement)doc().createElement("textarea");
@@ -8120,7 +8122,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                             case 11 :
                             case 10 :
                             case 13 :
-                                if (isEditingSingleLine || hasDoneListener || kevt.getKeyCode() == 9 || kevt.getKeyCode() == 11) {
+                                if (isEditingSingleLine || editingHasDoneListener || kevt.getKeyCode() == 9 || kevt.getKeyCode() == 11) {
                                     evt.preventDefault();
                                     evt.stopPropagation();
                                     if (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13) {
@@ -8146,7 +8148,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                                     case 10 : // lf
                                     case 13 : // cr
                                     {
-                                        if (!(isEditingSingleLine || hasDoneListener) && kevt.getKeyCode() != 9 && kevt.getKeyCode() != 11) {
+                                        if (!(isEditingSingleLine || editingHasDoneListener) && kevt.getKeyCode() != 9 && kevt.getKeyCode() != 11) {
                                             // We don't do any special handling for multiline text fields.
                                             return;
                                         }

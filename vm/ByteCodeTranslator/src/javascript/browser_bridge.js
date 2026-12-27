@@ -2241,8 +2241,23 @@
   }
 
   function holdForNextField(event) {
+    takeKeeperText();
     fieldSwitch.pressed = fieldSwitch.pressed || event.type === 'pointerdown';
     fieldSwitch.held.push(event);
+  }
+
+  // An input method writes into the keeper without keys that could be held. Its text waits
+  // among the keys, in the place where it was written.
+  function takeKeeperText() {
+    var keeper = fieldSwitch.keeper;
+    if (keeper && keeper.value) {
+      holdText(keeper.value);
+      keeper.value = '';
+    }
+  }
+
+  function holdText(text) {
+    fieldSwitch.held.push({ type: 'cn1-text', text: text });
   }
 
   // Safari on an iPhone or iPad shows the keyboard only for an element focused while the finger
@@ -2269,6 +2284,14 @@
     // 16px: Safari zooms the page in on a field with smaller letters.
     el.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;margin:0;padding:0;border:0;'
         + 'opacity:0.001;pointer-events:none;font-size:16px;';
+    // The keeper has one line, and the field may take the text with its line breaks.
+    el.addEventListener('paste', function(event) {
+      var text = event.clipboardData && event.clipboardData.getData('text/plain');
+      if (!fieldSwitch || !text) return;
+      event.preventDefault();
+      takeKeeperText();
+      holdText(text);
+    });
     global.document.body.appendChild(el);
     return el;
   }
@@ -2399,6 +2422,12 @@
   }
 
   function replayForNextField(event, editor) {
+    if (event.type === 'cn1-text') {
+      var text = editor && editor.getAttribute('data-cn1-numeric') === 'true'
+          ? numberText(editor, event.text) : event.text;
+      if (editor && text) global.document.execCommand('insertText', false, text);
+      return;
+    }
     var canvas = global.document.getElementById('codenameone-canvas');
     var isKey = event.type.indexOf('key') === 0;
     var target = isKey ? editor || canvas : canvas;
@@ -2418,20 +2447,16 @@
 
   function endFieldSwitch(editor) {
     if (!fieldSwitch) return;
+    takeKeeperText();
     var held = fieldSwitch.held, keeper = fieldSwitch.keeper;
     global.clearTimeout(fieldSwitch.timer);
     fieldSwitch = null;
     if (editor) editor.focus({ preventScroll: true });
-    if (keeper) {
-      // No editor opened, so the keyboard goes.
-      if (!editor && global.document.activeElement === keeper) keeper.blur();
-      // An input method writes without keys that could be held.
-      if (editor && keeper.value) global.document.execCommand('insertText', false, keeper.value);
-      keeper.value = '';
-    }
+    // No editor opened, so the keyboard goes.
+    if (keeper && !editor && global.document.activeElement === keeper) keeper.blur();
     // A Tab or a press among them leaves the new field as well. What follows it waits again.
     held.forEach(function(event) {
-      if (fieldSwitch && belongsToNextField(event)) {
+      if (fieldSwitch && (event.type === 'cn1-text' || belongsToNextField(event))) {
         holdForNextField(event);
       } else {
         replayForNextField(event, editor);

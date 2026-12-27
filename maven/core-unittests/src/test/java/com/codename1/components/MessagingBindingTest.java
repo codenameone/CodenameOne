@@ -269,6 +269,61 @@ class MessagingBindingTest extends UITestBase {
     }
 
     @FormTest
+    void anAnnouncedMessageGetsItsContentFromThePage() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        a.gate = new java.util.concurrent.CountDownLatch(1);
+        final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
+        a.push(a.msg("h4", ""));
+        until(() -> v.getEntries().size() == 1);
+        a.gate.countDown();
+        until(() -> v.getEntries().size() >= 3);
+        assertEquals(3, v.getEntries().size());
+        assertEquals("old 4", v.getEntries().get(2).getText());
+        // Announced once the page is shown, it takes nothing away.
+        a.push(a.msg("h4", ""));
+        flushSerialCalls();
+        assertEquals(3, v.getEntries().size());
+        assertEquals("old 4", v.getEntries().get(2).getText());
+        b.unbind();
+    }
+
+    @FormTest
+    void whatWasSentWhileTheHistoryLoadsIsShownOnce() {
+        for (int withClientId = 0; withClientId < 2; withClientId++) {
+            final ChatView v = new ChatView();
+            final FakeAccount a = new FakeAccount();
+            a.gate = new java.util.concurrent.CountDownLatch(1);
+            final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
+            v.getInput().setText("on my way");
+            v.getInput().getSendButton().pressed();
+            v.getInput().getSendButton().released();
+            String clientId = v.getEntries().get(0).getId();
+            // The service has it before it confirms it: in the page, then as an echo.
+            ConversationMessage stored = a.msg("s0", "on my way");
+            if (withClientId == 1) {
+                stored.setClientId(clientId);
+            }
+            a.stored.add(stored);
+            a.gate.countDown();
+            until(() -> v.getEntries().size() >= 3);
+            ConversationMessage echo = a.msg("s0", "on my way");
+            echo.setClientId(clientId);
+            a.push(echo);
+            flushSerialCalls();
+            until(() -> v.getEntries().size() == 3);
+            int shown = 0;
+            for (int i = 0; i < v.getEntries().size(); i++) {
+                if ("on my way".equals(v.getEntries().get(i).getText())) {
+                    shown++;
+                }
+            }
+            assertEquals(1, shown);
+            b.unbind();
+        }
+    }
+
+    @FormTest
     void eventsAfterUnbindNeverReachTheView() {
         final ChatView v = new ChatView();
         final FakeAccount a = new FakeAccount();

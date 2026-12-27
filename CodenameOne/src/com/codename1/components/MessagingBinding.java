@@ -42,9 +42,9 @@ import com.codename1.util.AsyncResource;
 import com.codename1.util.SuccessCallback;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /// Wires a [ChatView] to one conversation of a
 /// `com.codename1.messaging.MessagingAccount`: it loads the newest history,
@@ -201,21 +201,46 @@ public final class MessagingBinding {
 
     /// A message that arrives while its page is being loaded is in both, and the
     /// listener has shown it already. What is shown stays: an edit may have reached it
-    /// after the page was read.
+    /// after the page was read. Unless it is only the announcement of a message, as mail
+    /// sends one with no body: then the page has the message itself.
     private List<ConversationMessage> notShown(List<ConversationMessage> page) {
-        Set<String> shown = new HashSet<String>();
+        Map<String, ChatEntry> shown = new HashMap<String, ChatEntry>();
         for (ChatEntry e : view.getEntries()) {
             if (e.getId() != null) {
-                shown.add(e.getId());
+                shown.put(e.getId(), e);
             }
         }
         List<ConversationMessage> out = new ArrayList<ConversationMessage>(page.size());
         for (ConversationMessage m : page) {
-            if (!shown.contains(m.getId())) {
+            ChatEntry e = shown.get(m.getId());
+            if (e == null && m.getClientId() != null && shown.containsKey(m.getClientId())) {
+                // Sent from here, and in the page before the service confirmed it.
+                view.replaceMessage(m.getClientId(), m);
+            } else if (e == null) {
                 out.add(m);
+            } else if (!hasContent(e) && hasContent(m)) {
+                view.replaceMessage(m.getId(), m);
             }
         }
         return out;
+    }
+
+    private static boolean hasContent(ChatEntry e) {
+        return e.getText() != null && e.getText().length() > 0 || !e.getAttachments().isEmpty()
+                || e instanceof ConversationMessage && ((ConversationMessage) e).getHtml() != null;
+    }
+
+    /// Whether `m` only announces a message that is shown whole, because the page that has
+    /// it was loaded first.
+    private boolean isShownWhole(ConversationMessage m) {
+        if (!hasContent(m)) {
+            for (ChatEntry e : view.getEntries()) {
+                if (m.getId() != null && m.getId().equals(e.getId())) {
+                    return hasContent(e);
+                }
+            }
+        }
+        return false;
     }
 
     /// True if older history can be loaded.
@@ -368,11 +393,16 @@ public final class MessagingBinding {
         }
         switch (e.getType()) {
             case MESSAGE_RECEIVED:
-                // An echo of what this binding sent replaces its pending bubble.
-                if (m.getClientId() != null && view.replaceMessage(m.getClientId(), m)) {
+                if (isShownWhole(m)) {
                     break;
                 }
-                if (!view.updateMessage(m)) {
+                // An echo of what this binding sent replaces its pending bubble, unless the
+                // history already brought the message.
+                if (view.updateMessage(m)) {
+                    if (m.getClientId() != null && !m.getClientId().equals(m.getId())) {
+                        view.removeMessage(m.getClientId());
+                    }
+                } else if (m.getClientId() == null || !view.replaceMessage(m.getClientId(), m)) {
                     view.addMessage(m);
                 }
                 break;

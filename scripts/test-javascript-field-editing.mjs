@@ -78,7 +78,7 @@ const boxOf = (page, role, index) => page.evaluate(([role, index]) => {
   const r = el.getBoundingClientRect();
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
 }, [role, index]);
-const FIRST = 0, UPPER = 1, LINES = 2;
+const FIRST = 0, UPPER = 1, LINES = 2, LINES_DONE = 3;
 const active = page => page.evaluate(() => {
   const el = document.activeElement;
   return el && el.classList.contains('cn1-edit-string') ? { value: el.value, tag: el.tagName } : null;
@@ -139,6 +139,26 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
       await status(page, 'Stopped editing=false ended=1');
       assert.equal(await active(page), null);
     }],
+    ['Enter follows the field being edited, not the first one the editor served', async page => {
+      await click(page, LINES);
+      await editorOpen(page);
+      await page.keyboard.type('ab');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('c');
+      assert.equal((await active(page)).value, 'ab\nc');
+      await click(page, LINES_DONE);
+      await page.waitForFunction(() => document.activeElement.tagName === 'TEXTAREA'
+        && document.activeElement.value === '');
+      await page.keyboard.type('def');
+      await page.keyboard.press('Enter');
+      await status(page, 'Lines done def');
+      await click(page, LINES);
+      await page.waitForFunction(() => document.activeElement.value === 'ab\nc');
+      await page.keyboard.press('End');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(500);
+      assert.equal((await active(page))?.value.split('\n').length, 3);
+    }],
     ['a click on a button right after the field opened leaves it, with its text', async page => {
       await click(page, FIRST);
       await editorOpen(page);
@@ -175,6 +195,26 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
             await editorOpen(page);
             await page.waitForTimeout(1500);
             assert.deepEqual(await active(page), { value: 'early', tag: 'INPUT' });
+          }],
+          ['a paste before the editor is open keeps its lines and its place', async page => {
+            await page.evaluate(() => { window.__lag = 15; });
+            await tap(page, LINES);
+            await page.waitForFunction(() => document.activeElement.className === 'cn1-keyboard-keeper');
+            await page.keyboard.type('a');
+            await page.evaluate(() => {
+              const keeper = document.activeElement;
+              if (keeper.className !== 'cn1-keyboard-keeper') throw new Error('the editor was open already');
+              const data = new DataTransfer();
+              data.setData('text/plain', 'b\nc');
+              const paste = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+              if (!paste.clipboardData) Object.defineProperty(paste, 'clipboardData', { value: data });
+              keeper.dispatchEvent(paste);
+              keeper.value = 'd'; // an input method
+            });
+            await page.keyboard.type('e');
+            await editorOpen(page);
+            await page.waitForTimeout(1500);
+            assert.deepEqual(await active(page), { value: 'ab\ncde', tag: 'TEXTAREA' });
           }],
           ['the arrows over the keyboard go from field to field', async page => {
             await tap(page, FIRST);
