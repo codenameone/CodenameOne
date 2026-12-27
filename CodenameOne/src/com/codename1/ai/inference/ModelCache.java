@@ -190,7 +190,7 @@ public final class ModelCache {
                     @Override
                     public void actionPerformed(NetworkEvent event) {
                         // the response coming in, not the request going out
-                        if (event.getConnectionRequest() == request
+                        if (event.getConnectionRequest() == request //NOPMD CompareObjectsWithEquals - this download, not an equal one
                                 && event.getProgressType() == NetworkEvent.PROGRESS_TYPE_INPUT) {
                             progress.actionPerformed(event);
                         }
