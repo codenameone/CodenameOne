@@ -1,0 +1,497 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+/*
+ * The window sits on the platform's own desktop theme (desktop.themeMode=native), as the
+ * Code Visualizer does, and shares its look with DB Studio. Only what the platform has no UIID for is styled here: the pane
+ * titles, the rows of the lists, the marks and the status bar.
+ */
+#Constants {
+    includeNativeBool: true;
+    defaultSourceDPIInt: "0";
+    fadeScrollBarBool: false;
+}
+
+Container {
+    --window-bg-color: #F3F3F3;
+    --window-bg-color-dark: #202020;
+    --view-bg-color: #FFFFFF;
+    --view-bg-color-dark: #1C1C1E;
+    --card-bg-color: #FFFFFF;
+    --card-bg-color-dark: #2A2A2C;
+    --control-bg-color: #FBFBFB;
+    --control-bg-color-dark: #2C2C2C;
+    --text-color: #1A1A1A;
+    --text-color-dark: #F2F2F2;
+    --text-secondary-color: #6B6B70;
+    --text-secondary-color-dark: #A0A0A5;
+    --separator-color: #E3E3E6;
+    --separator-color-dark: #3A3A3C;
+    --accent-color: #2F6BFF;
+    --accent-color-dark: #4D86FF;
+}
+
+/* Window frame: a source-list sidebar, a content pane with a header, a status bar. */
+StudioPane {
+    background-color: var(--window-bg-color);
+    padding: 0;
+    margin: 0;
+}
+StudioSidebar {
+    background-color: var(--window-bg-color);
+    border-right: 1px solid var(--separator-color);
+    padding: 1.5mm 0 1.5mm 0;
+}
+StudioContent {
+    background-color: var(--view-bg-color);
+    padding: 0;
+}
+StudioBrand {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    font-size: 3.6mm;
+    color: var(--text-color);
+    padding: 1.5mm 3mm 2mm 3mm;
+}
+StudioNav {
+    color: var(--text-color);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.8mm;
+    text-align: left;
+    border-radius: 1.2mm;
+    padding: 1.1mm 2mm 1.1mm 2mm;
+    margin: 0 1.6mm 0 1.6mm;
+}
+StudioNav.pressed {
+    background-color: var(--separator-color);
+}
+StudioNavOn {
+    color: #FFFFFF;
+    background-color: var(--accent-color);
+    font-family: "native:MainRegular";
+    font-size: 2.8mm;
+    text-align: left;
+    border-radius: 1.2mm;
+    padding: 1.1mm 2mm 1.1mm 2mm;
+    margin: 0 1.6mm 0 1.6mm;
+}
+StudioHeader {
+    background-color: var(--view-bg-color);
+    border-bottom: 1px solid var(--separator-color);
+    padding: 2mm 3mm 2mm 3mm;
+}
+StudioTitle {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    color: var(--text-color);
+    font-size: 3.8mm;
+    padding: 0;
+    margin: 0;
+}
+StudioHeading {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    color: var(--text-color);
+    font-size: 3mm;
+    padding: 3mm 0 1.2mm 0;
+    margin: 0;
+}
+StudioSubtle {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-size: 2.5mm;
+    padding: 0.4mm 0 0 0;
+    margin: 0;
+}
+StudioBody {
+    background-color: var(--view-bg-color);
+    padding: 1mm 3mm 3mm 3mm;
+}
+StudioTool {
+    color: var(--text-color);
+    background-color: transparent;
+    border: 1px solid var(--separator-color);
+    border-radius: 1.2mm;
+    font-size: 2.6mm;
+    padding: 0.9mm 2.2mm 0.9mm 2.2mm;
+    margin: 0 0 0 1mm;
+}
+StudioTool.pressed {
+    background-color: var(--separator-color);
+}
+StudioToolOn {
+    color: #FFFFFF;
+    background-color: var(--accent-color);
+    border: 1px solid var(--accent-color);
+    border-radius: 1.2mm;
+    font-size: 2.6mm;
+    padding: 0.9mm 2.2mm 0.9mm 2.2mm;
+    margin: 0 0 0 1mm;
+}
+/* The window's default action is the platform's default button, face and accent included. */
+StudioPrimary {
+    cn1-derive: RaisedButton;
+    margin: 0 1mm 0 0;
+    text-align: center;
+}
+StudioPrimary.disabled {
+    color: #FFFFFF;
+    background-color: #A9BDF0;
+}
+
+/* Summary cards. */
+StudioCard {
+    background-color: var(--card-bg-color);
+    border: 1px solid var(--separator-color);
+    border-radius: 2mm;
+    padding: 2.4mm;
+    margin: 1mm;
+}
+StudioCard.pressed {
+    background-color: var(--control-bg-color);
+}
+StudioStatValue {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    font-size: 7mm;
+    color: var(--text-color);
+    padding: 0;
+    margin: 0;
+}
+
+/* Findings. */
+StudioRow {
+    background-color: var(--card-bg-color);
+    border: 1px solid var(--separator-color);
+    border-radius: 1.6mm;
+    padding: 1.8mm 2.2mm 1.8mm 2.2mm;
+    margin: 0 0 1.2mm 0;
+}
+StudioRule {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    color: var(--text-color);
+    font-size: 2.6mm;
+    padding: 0;
+    margin: 0 1.4mm 0 0;
+}
+StudioSubject {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-size: 2.5mm;
+    padding: 0;
+    margin: 0;
+}
+StudioMessage {
+    cn1-derive: Label;
+    color: var(--text-color);
+    font-size: 2.8mm;
+    padding: 0.8mm 0 0 0;
+    margin: 0;
+}
+StudioHint {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-size: 2.5mm;
+    padding: 0.4mm 0 0 0;
+    margin: 0;
+}
+StudioLink {
+    border: none;
+    color: var(--accent-color);
+    background-color: transparent;
+    font-size: 2.5mm;
+    padding: 0.4mm 0 0 0;
+    margin: 0 2mm 0 0;
+}
+
+StudioStatusBar {
+    background-color: var(--window-bg-color);
+    border-top: 1px solid var(--separator-color);
+    padding: 0.6mm 3mm 0.6mm 3mm;
+}
+StudioStatusText {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-size: 2.2mm;
+    padding: 0;
+    margin: 0;
+}
+StudioStatusLink {
+    border: none;
+    color: var(--accent-color);
+    background-color: transparent;
+    font-size: 2.2mm;
+    padding: 0 0 0 2mm;
+    margin: 0;
+}
+
+/* The marks: one UIID for each outcome, as the code names them. */
+AdvisorIconBLOCKER {
+    cn1-derive: Label;
+    color: #C42B1C;
+    padding: 0;
+    margin: 0 2mm 0 0;
+}
+
+AdvisorIconWARNING {
+    cn1-derive: Label;
+    color: #B25E00;
+    padding: 0;
+    margin: 0 2mm 0 0;
+}
+
+AdvisorIconNOTE {
+    cn1-derive: Label;
+    color: #2F6BFF;
+    padding: 0;
+    margin: 0 2mm 0 0;
+}
+
+AdvisorIconNOT_CHECKED {
+    cn1-derive: Label;
+    color: #6B6B70;
+    padding: 0;
+    margin: 0 2mm 0 0;
+}
+
+AdvisorIconPASS {
+    cn1-derive: Label;
+    color: #1E7F3C;
+    padding: 0;
+    margin: 0 2mm 0 0;
+}
+
+AdvisorIconNOT_APPLICABLE {
+    cn1-derive: Label;
+    color: #A5A5AA;
+    padding: 0;
+    margin: 0 2mm 0 0;
+}
+
+/* How a permission is granted. */
+AdvisorLevelRESTRICTED {
+    cn1-derive: Label;
+    background-color: #FDE7E9;
+    color: #8E1B10;
+    font-family: "native:MainBold";
+    font-size: 2.3mm;
+    border-radius: 1mm;
+    padding: 0.5mm 1.5mm 0.5mm 1.5mm;
+    margin: 0 1.6mm 0 0;
+}
+
+AdvisorLevelPROMPT {
+    cn1-derive: Label;
+    background-color: #FFF1DD;
+    color: #7A4100;
+    font-family: "native:MainBold";
+    font-size: 2.3mm;
+    border-radius: 1mm;
+    padding: 0.5mm 1.5mm 0.5mm 1.5mm;
+    margin: 0 1.6mm 0 0;
+}
+
+AdvisorLevelUNKNOWN {
+    cn1-derive: Label;
+    background-color: #EDEDF0;
+    color: #4A4A4F;
+    font-family: "native:MainBold";
+    font-size: 2.3mm;
+    border-radius: 1mm;
+    padding: 0.5mm 1.5mm 0.5mm 1.5mm;
+    margin: 0 1.6mm 0 0;
+}
+
+AdvisorLevelNORMAL {
+    cn1-derive: Label;
+    background-color: #E4F3E8;
+    color: #14602C;
+    font-family: "native:MainBold";
+    font-size: 2.3mm;
+    border-radius: 1mm;
+    padding: 0.5mm 1.5mm 0.5mm 1.5mm;
+    margin: 0 1.6mm 0 0;
+}
+
+AdvisorTitle {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    color: var(--text-color);
+    font-size: 2.9mm;
+    padding: 0;
+    margin: 0;
+}
+
+AdvisorId, AdvisorWhy {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-size: 2.3mm;
+    padding: 0.4mm 0 0 0;
+    margin: 0 2mm 0 0;
+}
+
+AdvisorValue {
+    cn1-derive: Label;
+    font-family: "native:MainRegular";
+    color: var(--text-color);
+    font-size: 2.7mm;
+    padding: 0.6mm 0 0 0;
+    margin: 0;
+}
+
+AdvisorAction {
+    color: var(--text-color);
+    background-color: transparent;
+    border: 1px solid var(--separator-color);
+    border-radius: 1.2mm;
+    font-size: 2.5mm;
+    padding: 0.7mm 1.8mm 0.7mm 1.8mm;
+    margin: 1mm 1.4mm 0 0;
+}
+
+AdvisorAction.pressed {
+    background-color: var(--separator-color);
+}
+
+/* The lines a change removes and adds, and the code around a place. */
+AdvisorRemoved {
+    cn1-derive: Label;
+    background-color: #FDE7E9;
+    color: #8E1B10;
+    font-size: 2.6mm;
+    padding: 1mm 2mm 1mm 2mm;
+    margin: 0;
+}
+
+AdvisorAdded {
+    cn1-derive: Label;
+    background-color: #E4F3E8;
+    color: #14602C;
+    font-size: 2.6mm;
+    padding: 1mm 2mm 1mm 2mm;
+    margin: 0;
+}
+
+AdvisorCode {
+    cn1-derive: Label;
+    color: var(--text-color);
+    font-size: 2.5mm;
+    padding: 0.2mm 2mm 0.2mm 2mm;
+    margin: 0;
+}
+
+AdvisorCodeOn {
+    cn1-derive: Label;
+    background-color: #FFF1DD;
+    color: #7A4100;
+    font-size: 2.5mm;
+    padding: 0.2mm 2mm 0.2mm 2mm;
+    margin: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+    StudioPane, StudioSidebar, StudioStatusBar { background-color: var(--window-bg-color-dark); }
+    StudioSidebar { border-right: 1px solid var(--separator-color-dark); }
+    StudioStatusBar { border-top: 1px solid var(--separator-color-dark); }
+    StudioContent, StudioBody { background-color: var(--view-bg-color-dark); }
+    StudioHeader { background-color: var(--view-bg-color-dark); border-bottom: 1px solid var(--separator-color-dark); }
+    StudioBrand, StudioTitle, StudioHeading, StudioStatValue, StudioRule, StudioMessage, StudioNav, StudioTool { color: var(--text-color-dark); }
+    StudioSubtle, StudioStatusText, StudioSubject, StudioHint { color: var(--text-secondary-color-dark); }
+    StudioCard, StudioRow { background-color: var(--card-bg-color-dark); border: 1px solid var(--separator-color-dark); }
+    StudioTool { border: 1px solid var(--separator-color-dark); }
+    StudioNavOn, StudioToolOn { background-color: var(--accent-color-dark); }
+    StudioLink, StudioStatusLink { color: var(--accent-color-dark); }
+
+    AdvisorIconBLOCKER {
+        color: #FF7B72;
+    }
+
+    AdvisorIconWARNING {
+        color: #F0A33A;
+    }
+
+    AdvisorIconNOTE {
+        color: #6EA0FF;
+    }
+
+    AdvisorIconNOT_CHECKED {
+        color: #A0A0A5;
+    }
+
+    AdvisorIconPASS {
+        color: #4CC26B;
+    }
+
+    AdvisorIconNOT_APPLICABLE {
+        color: #6B6B70;
+    }
+
+    AdvisorLevelRESTRICTED {
+        background-color: #4A1D1A;
+        color: #FFB4AB;
+    }
+
+    AdvisorLevelPROMPT {
+        background-color: #43300F;
+        color: #F7C88A;
+    }
+
+    AdvisorLevelUNKNOWN {
+        background-color: #3A3A3C;
+        color: #D0D0D5;
+    }
+
+    AdvisorLevelNORMAL {
+        background-color: #1C3A25;
+        color: #9BDDAE;
+    }
+
+    AdvisorTitle, AdvisorValue, AdvisorCode, AdvisorAction {
+        color: var(--text-color-dark);
+    }
+
+    AdvisorId, AdvisorWhy {
+        color: var(--text-secondary-color-dark);
+    }
+
+    AdvisorAction {
+        border: 1px solid var(--separator-color-dark);
+    }
+
+    AdvisorRemoved {
+        background-color: #4A1D1A;
+        color: #FFB4AB;
+    }
+
+    AdvisorAdded {
+        background-color: #1C3A25;
+        color: #9BDDAE;
+    }
+
+    AdvisorCodeOn {
+        background-color: #43300F;
+        color: #F7C88A;
+    }
+}

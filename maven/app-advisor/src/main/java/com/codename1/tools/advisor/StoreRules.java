@@ -279,7 +279,9 @@ final class StoreRules {
             out.notApplicable("WEB-WRAPPER", "No class shows a web page.");
         } else {
             out.feature("web");
-            int forms = index.find("com/codename1/ui/Form(#<init>)?").size();
+            // The index has one use for each class, and one class can make every screen.
+            int forms = Math.max(index.find("com/codename1/ui/Form#<init>").size(),
+                    sources.grep("(\\bForm\\s*\\(|(extends|:)\\s+Form\\b)").size());
             if (forms <= 2) {
                 out.warning("WEB-WRAPPER", at(web.get(0)), "A web page, and hardly a screen beside it.",
                         "Build the main screens in the application, and keep the browser for links and documents.");

@@ -22,6 +22,8 @@
  */
 package com.codename1.tools.advisor;
 
+import com.sun.net.httpserver.HttpServer;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -29,13 +31,15 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The review as a whole: what the table of rules cannot say, the command line and the session.
@@ -190,11 +194,60 @@ class AdvisorTest {
     }
 
     @Test
-    void theNetworkRulesAnswerWhenAsked() {
+    void theNetworkRulesAnswerWhenAsked() throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", e -> {
+            e.sendResponseHeaders("/privacy".equals(e.getRequestURI().getPath()) ? 200 : 404, -1);
+            e.close();
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            assertEquals(Outcome.PASS, network("URL-UNREACHABLE", base + "/privacy", "::1"));
+            assertEquals(Outcome.BLOCKER, network("URL-UNREACHABLE", base + "/gone", "::1"));
+            assertEquals(Outcome.PASS, network("HOST-UNRESOLVED", base + "/privacy", "::1"));
+            assertEquals(Outcome.WARNING, network("HOST-UNRESOLVED", base + "/privacy", "nowhere.invalid"));
+            assertEquals(Outcome.PASS, network("NO-IPV6", base + "/privacy", "::1"));
+            assertEquals(Outcome.NOTE, network("NO-IPV6", base + "/privacy", "127.0.0.1"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private static Outcome network(String rule, String url, String host) {
         Findings out = new Findings();
-        NetworkRules.run(out, Collections.singletonList("http://127.0.0.1:1/"), Collections.singletonList("nowhere.invalid"));
-        assertNotNull(out.sorted());
-        assertTrue(out.hasRow("URL-UNREACHABLE") && out.hasRow("HOST-UNRESOLVED") && out.hasRow("NO-IPV6"));
-        assertEquals(Outcome.BLOCKER, out.sorted().get(0).outcome());
+        NetworkRules.run(out, Collections.singletonList(url), Collections.singletonList(host));
+        for (Check c : out.sorted()) {
+            if (c.rule().id().equals(rule)) {
+                return c.outcome();
+            }
+        }
+        throw new AssertionError(rule + " gave no answer");
+    }
+
+    @Test
+    void theIconOfTheArchetypeIsRecognized() throws IOException {
+        Fixture f = new Fixture(dir);
+        File stock = new File("../cn1app-archetype/src/main/resources/archetype-resources/common/icon.png");
+        Files.copy(stock.toPath(), new File(dir, "common/icon.png").toPath(), StandardCopyOption.REPLACE_EXISTING);
+        assertEquals(Outcome.BLOCKER, first(f.review(), "DEFAULT-ICON").outcome());
+    }
+
+    @Test
+    void aHintShowsWhatAnyRuleFoundAboutIt() throws IOException {
+        Fixture f = new Fixture(dir).hint("android.targetSDKVersion", "34");
+        assertEquals(Outcome.WARNING, target(f.review()).outcome());
+        f.file("store-audit-accepted.txt", "PLAY-TARGET-PINNED -- Another store takes it\n");
+        assertEquals(Outcome.PASS, target(f.review()).outcome());
+        assertEquals("Accepted: Another store takes it", target(f.review()).message());
+    }
+
+    private static HintRow target(Report r) {
+        for (HintRow h : r.hints()) {
+            if ("android.targetSDKVersion".equals(h.name())) {
+                return h;
+            }
+        }
+        throw new AssertionError("no row");
     }
 }

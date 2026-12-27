@@ -36,16 +36,65 @@ import java.util.regex.Pattern;
 final class HintRules {
     private final Findings out;
     private final Hints hints;
-    private final List<HintRow> rows = new ArrayList<HintRow>();
+    /// What was found about each hint, in the order it was found.
+    private final Map<String, List<Finding>> found = new LinkedHashMap<String, List<Finding>>();
 
     HintRules(Findings out, Hints hints) {
         this.out = out;
         this.hints = hints;
     }
 
-    /// Every hint in effect, sorted by name.
-    List<HintRow> rows() {
+    /// Every hint in effect, sorted by name, with the worst open finding about it. Asked for when
+    /// every rule has run and the accepted findings are known: another area's rule can be about a
+    /// hint too, and then its fix names the hint.
+    List<HintRow> rows(List<Check> checks) {
+        List<HintRow> rows = new ArrayList<HintRow>();
+        for (Map.Entry<String, String> e : hints.all().entrySet()) {
+            String name = e.getKey();
+            BuildHints.Hint h = BuildHints.byName(name);
+            List<Finding> about = new ArrayList<Finding>();
+            if (found.containsKey(name)) {
+                about.addAll(found.get(name));
+            }
+            for (Check c : checks) {
+                if (c.fix() != null && name.equals(c.fix().hint())) {
+                    about.add(new Finding(c, c.message()));
+                }
+            }
+            Outcome worst = Outcome.PASS;
+            String message = "";
+            for (Finding f : about) {
+                if (f.check.isOpen() && f.check.outcome().compareTo(worst) < 0) {
+                    worst = f.check.outcome();
+                    message = f.message;
+                } else if (message.isEmpty() && f.check.accepted() != null) {
+                    message = "Accepted: " + f.check.accepted();
+                }
+            }
+            rows.add(new HintRow(name, hints.originOf(name), shown(h, e.getValue()), h == null || h.doc() == null ? ""
+                    : h.doc(), h == null || h.platform() == null ? "general" : h.platform(), worst, message));
+        }
         return Collections.unmodifiableList(rows);
+    }
+
+    private void about(String name, Check c, String message) {
+        List<Finding> l = found.get(name);
+        if (l == null) {
+            l = new ArrayList<Finding>();
+            found.put(name, l);
+        }
+        l.add(new Finding(c, message));
+    }
+
+    /// A finding with what its hint's own row says about it, where the name need not be repeated.
+    private static final class Finding {
+        private final Check check;
+        private final String message;
+
+        Finding(Check check, String message) {
+            this.check = check;
+            this.message = message;
+        }
     }
 
     void run() {
@@ -66,47 +115,38 @@ final class HintRules {
     private void hint(String name, String value) {
         BuildHints.Hint h = BuildHints.byName(name);
         String where = hints.where(name);
-        Outcome worst = Outcome.PASS;
-        String message = "";
         if (!BuildHints.isKnown(name)) {
             String advice = BuildHints.unknownHintAdvice(name);
-            worst = Outcome.WARNING;
-            message = "No build reads this hint.";
-            out.warning("HINT-UNKNOWN", where, "No build reads " + name + ", so it does nothing.", advice == null
-                    ? "Check the spelling, or remove it." : advice).with(Fix.remove(name));
+            about(name, out.warning("HINT-UNKNOWN", where, "No build reads " + name + ", so it does nothing.",
+                    advice == null ? "Check the spelling, or remove it." : advice).with(Fix.remove(name)),
+                    "No build reads this hint.");
         } else if (h != null) {
             if (h.deprecated() != null || h.aliasOf() != null) {
-                worst = Outcome.NOTE;
-                message = h.deprecated() == null ? "Use " + h.aliasOf() + " instead." : h.deprecated();
+                String message = h.deprecated() == null ? "Use " + h.aliasOf() + " instead." : h.deprecated();
                 Check c = out.note("HINT-DEPRECATED", where, name + " is an old spelling.", message);
+                about(name, c, message);
                 if (h.aliasOf() != null && hints.get(h.aliasOf()) == null) {
                     c.with(Fix.remove(name));
                 }
             }
             String bad = problem(h, value);
             if (bad != null) {
-                worst = Outcome.WARNING;
-                message = bad;
-                out.warning("HINT-VALUE", where, name + '=' + shown(h, value) + ": " + bad, "Use a value the build knows.");
+                about(name, out.warning("HINT-VALUE", where, name + '=' + shown(h, value) + ": " + bad,
+                        "Use a value the build knows."), bad);
             }
             String risk = h.riskOf(value);
             if (risk != null && !"android.targetSDKVersion".equals(name)) {
                 boolean blocks = h.riskBlocksRelease();
-                worst = blocks ? Outcome.BLOCKER : worst == Outcome.WARNING || h.riskWhen().length() > 0
+                Outcome worst = blocks ? Outcome.BLOCKER : bad != null || h.riskWhen().length() > 0
                         ? Outcome.WARNING : Outcome.NOTE;
-                message = risk;
                 Check c = out.add("HINT-RISK", worst, where, name + ": " + risk, "Remove it, or accept this finding and "
                         + "say why the application needs it.");
+                about(name, c, risk);
                 if (h.type() == HintType.BOOLEAN || h.type() == HintType.ENUM) {
                     c.with(Fix.remove(name));
                 }
-            } else if (risk != null) {
-                worst = Outcome.WARNING;
-                message = risk;
             }
         }
-        rows.add(new HintRow(name, hints.originOf(name), shown(h, value), h == null || h.doc() == null ? "" : h.doc(),
-                h == null || h.platform() == null ? "general" : h.platform(), worst, message));
     }
 
     /// The value, unless it is one nobody should read over a shoulder.

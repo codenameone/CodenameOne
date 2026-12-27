@@ -208,7 +208,7 @@ final class CapabilityRules {
         return false;
     }
 
-    private static String names() {
+    static String names() {
         StringBuilder sb = new StringBuilder();
         for (String[] c : AREAS) {
             sb.append(sb.length() == 0 ? "" : ", ").append(c[0]);

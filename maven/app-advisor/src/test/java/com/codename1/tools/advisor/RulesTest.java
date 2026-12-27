@@ -154,6 +154,12 @@ class RulesTest {
         {"REMOTE-FLAGS", "PASS"},
         {"WEB-WRAPPER", "WARNING", "call com/codename1/ui/BrowserComponent#setURL"},
         {"WEB-WRAPPER", "NOT_APPLICABLE"},
+        {"WEB-WRAPPER", "PASS", "call com/codename1/ui/BrowserComponent#setURL", "src Object a = new Form();",
+            "src Object b = new Form();", "src Object c = new Form();"},
+        {"HINT-DEPRECATED", "NOTE", "hint and.captureRecord=enabled"},
+        {"HINT-DEPRECATED", "PASS"},
+        {"HINT-CONFLICT", "WARNING", "hint android.disableR8=true", "hint harden.level=standard"},
+        {"HINT-CONFLICT", "PASS", "hint android.disableR8=true"},
         {"DYNAMIC-CODE", "WARNING", "call bsh/Interpreter#eval"},
         {"DYNAMIC-CODE", "PASS"},
         {"REVIEW-VIDEO", "WARNING", "call com/codename1/nfc/Nfc#getInstance"},
@@ -213,6 +219,7 @@ class RulesTest {
         {"LISTING-INVALID", "WARNING",
             "file common/cn1-metadata/apple/en-US/name.txt|A name that is much longer than thirty characters"},
         {"LISTING-URLS", "WARNING", "file common/cn1-metadata/apple/en-US/name.txt|Fixture"},
+        {"LISTING-INVALID", "PASS", "file common/cn1-metadata/apple/en-US/name.txt|Fixture"},
         {"LISTING-URLS", "PASS", "file common/cn1-metadata/apple/en-US/privacy_url.txt|https://acme.com/p",
             "file common/cn1-metadata/apple/en-US/support_url.txt|https://acme.com/s"},
         {"LISTING-URLS", "NOT_APPLICABLE"},
@@ -232,6 +239,7 @@ class RulesTest {
         {"CAPABILITY-UNKNOWN", "NOT_APPLICABLE"},
         {"CAPABILITY-UNDECIDED", "BLOCKER", BASIC},
         {"CAPABILITY-UNDECIDED", "NOT_APPLICABLE"},
+        {"CAPABILITY-UNDECIDED", "PASS", BASIC + decided()},
         {"CAPABILITY-UNDECLARED", "BLOCKER", BASIC + "camera declare -- scans"},
         {"CAPABILITY-UNDECLARED", "PASS", BASIC + "camera simulate -- a picture"},
         {"CAPABILITY-UNDECLARED", "NOT_APPLICABLE"},
@@ -249,10 +257,18 @@ class RulesTest {
 
     /// Rules whose finding or pass has a test of its own, below or in another class.
     private static final Set<String> ELSEWHERE = new HashSet<String>(Arrays.asList("NO-PRIVACY-LINK BLOCKER",
-            "NO-VERSION BLOCKER", "EXPORT-COMPLIANCE BLOCKER", "DEFAULT-ICON BLOCKER", "HINT-DEPRECATED BLOCKER",
-            "HINT-DEPRECATED PASS", "HINT-CONFLICT BLOCKER", "HINT-CONFLICT PASS", "WEB-WRAPPER PASS",
-            "LISTING-INVALID PASS", "CAPABILITY-UNDECIDED PASS", "URL-UNREACHABLE BLOCKER", "URL-UNREACHABLE PASS",
-            "HOST-UNRESOLVED BLOCKER", "HOST-UNRESOLVED PASS", "NO-IPV6 BLOCKER", "NO-IPV6 PASS"));
+            "NO-VERSION BLOCKER", "EXPORT-COMPLIANCE BLOCKER", "DEFAULT-ICON BLOCKER", "URL-UNREACHABLE BLOCKER",
+            "URL-UNREACHABLE PASS", "HOST-UNRESOLVED BLOCKER", "HOST-UNRESOLVED PASS", "NO-IPV6 BLOCKER",
+            "NO-IPV6 PASS"));
+
+    /// A decision for every area.
+    private static String decided() {
+        StringBuilder sb = new StringBuilder();
+        for (String n : CapabilityRules.names().split(", ")) {
+            sb.append(n).append(" simulate -- not on this device\n");
+        }
+        return sb.toString();
+    }
 
     @TempDir
     File dir;

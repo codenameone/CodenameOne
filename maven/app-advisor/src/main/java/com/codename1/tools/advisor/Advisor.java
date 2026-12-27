@@ -86,7 +86,7 @@ public final class Advisor {
         String name = hints.setting("codename1.displayName");
         String pkg = hints.setting("codename1.packageName");
         return new Report(name == null ? project.root().getName() : name, pkg == null ? "" : pkg, out.features(),
-                out.sorted(), permissions.all(), hintRules.rows(), Manual.items(out), targets(hints, permissions));
+                out.sorted(), permissions.all(), hintRules.rows(out.all()), Manual.items(out), targets(hints, permissions));
     }
 
     private static void libraries(Findings out, Permissions permissions) {

@@ -30,6 +30,22 @@ import java.util.regex.Pattern;
 
 /// The rules on what the application asks the user and the platform for.
 final class PermissionRules {
+    /// `{part of the key, text}`; the first match counts.
+    private static final String[][] EXAMPLES = {
+        {"Camera", "Scan a receipt to add an expense"},
+        {"Contacts", "Find friends who already walk with us"},
+        {"ocation", "Show the trails near you"},
+        {"Microphone", "Record a voice note for the trip"},
+        {"PhotoLibraryAdd", "Save the edited picture to your photos"},
+        {"PhotoLibrary", "Choose a picture for your profile"},
+        {"Calendar", "Add the classes you book to your calendar"},
+        {"Bluetooth", "Connect to your heart rate strap"},
+        {"FaceID", "Unlock your notes with Face ID"},
+        {"Motion", "Count the steps of your walk"},
+        {"LocalNetwork", "Find the speakers in your home"},
+        {"Tracking", "Show ads for things you like instead of random ones"},
+    };
+
     static final String SETTINGS = "codenameone_settings.properties";
 
     /// `{area, API that uses it, hint with the text, the text's Info.plist key}`.
@@ -125,7 +141,7 @@ final class PermissionRules {
                             "The application uses the " + p[0] + ", and " + p[2] + " is not set."
                             + (written == null ? "" : " The build would write \"" + written.text() + "\"."),
                             "Set it to what this application does with the " + p[0] + '.')
-                            .with(Fix.write(p[2], "Scan a receipt to add an expense"));
+                            .with(Fix.write(p[2], example(p[2])));
                 }
             } else if (text != null) {
                 out.note("PURPOSE-UNUSED", hints.where(p[2]), p[2] + " is set, and no class uses the " + p[0] + '.',
@@ -141,7 +157,7 @@ final class PermissionRules {
                     out.warning("PURPOSE-VAGUE", hints.where(h.getKey()),
                             h.getKey() + " says \"" + h.getValue() + "\", which fits any application.",
                             "Say what this application does with the access.")
-                            .with(Fix.write(h.getKey(), "Scan a receipt to add an expense"));
+                            .with(Fix.write(h.getKey(), example(h.getKey())));
                 }
             }
         }
@@ -172,7 +188,7 @@ final class PermissionRules {
                     out.blocker("PURPOSE-MISSING", place(p), p.reasons().get(0).text() + " makes the build ask the user, and ios."
                             + s.key() + " is not set. The build would write \"" + s.text() + "\".",
                             "Set it to what this application does with the access.")
-                            .with(Fix.write("ios." + s.key(), "Scan a receipt to add an expense"));
+                            .with(Fix.write("ios." + s.key(), example(s.key())));
                 }
             }
         }
@@ -324,5 +340,15 @@ final class PermissionRules {
                     "The location mode is on, and no class uses location.", "Remove the mode.");
         }
         out.settle("UNUSED-ENTITLEMENT", "Compared ios.background_modes (" + modes + ") with the classes.");
+    }
+
+    /// A text of the kind a prompt should have, for the permission a hint or a plist key names.
+    static String example(String key) {
+        for (String[] e : EXAMPLES) {
+            if (key.contains(e[0])) {
+                return e[1];
+            }
+        }
+        return "Remind you of the class you booked";
     }
 }
