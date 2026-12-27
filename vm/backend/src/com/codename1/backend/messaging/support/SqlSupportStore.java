@@ -72,60 +72,57 @@ public final class SqlSupportStore implements SupportStore {
     ///
     /// Not synchronized: a monitor held across database I/O can wedge a host
     /// thread under virtual threads. Two first requests racing here both try
-    /// to create a table; the loser's CREATE fails and is forgiven once the
-    /// tables are there.
+    /// to create a table; the loser's CREATE fails and is forgiven, since the
+    /// table is there.
     public void createTables() {
         if (ready.get()) {
             return;
         }
         try {
-            if (!exists(CONVERSATIONS)) {
-                Dialect d = db.dialect();
-                String id = d.varchar(64) + " NOT NULL PRIMARY KEY";
-                String text = d.columnType(Dialect.TEXT);
-                String big = d.columnType(Dialect.BIGINT);
-                String num = d.columnType(Dialect.INTEGER);
-                db.execute("CREATE TABLE " + CONVERSATIONS + " (id " + id + ", visitor_id "
-                        + d.varchar(200) + ", channel " + d.varchar(16) + ", created_at " + big
-                        + ", visitor_name " + text + ", email " + text + ", status " + d.varchar(16)
-                        + ", human_mode " + num + ", assigned_agent " + text + ", updated_at " + big
-                        + ", push_target " + text + ", unread " + num + ", visitor_seen_at " + big
-                        + ", last_preview " + text + ", extras " + text + ")", new Object[0]);
-                db.execute("CREATE INDEX " + CONVERSATIONS + "_upd ON " + CONVERSATIONS
-                        + " (updated_at)", new Object[0]);
-            }
-            if (!exists(MESSAGES)) {
-                Dialect d = db.dialect();
-                String text = d.columnType(Dialect.TEXT);
-                db.execute("CREATE TABLE " + MESSAGES + " (id "
-                        + d.generatedKeyColumn(Dialect.BIGINT, "id") + ", conversation_id "
-                        + d.varchar(64) + " NOT NULL, author " + d.varchar(16) + ", author_name "
-                        + text + ", text " + text + ", created_at " + d.columnType(Dialect.BIGINT)
-                        + ", guard_note " + text + ", payload " + text + ")", new Object[0]);
-                db.execute("CREATE INDEX " + MESSAGES + "_conv ON " + MESSAGES
-                        + " (conversation_id, id)", new Object[0]);
-            }
-            if (!exists(FILES)) {
-                Dialect d = db.dialect();
-                db.execute("CREATE TABLE " + FILES + " (id " + d.varchar(64)
-                        + " NOT NULL PRIMARY KEY, conversation_id " + d.varchar(64) + ", name "
-                        + d.columnType(Dialect.TEXT) + ", mime " + d.varchar(64) + ", data "
-                        + d.columnType(Dialect.BLOB) + ", created_at "
-                        + d.columnType(Dialect.BIGINT) + ")", new Object[0]);
-            }
-            if (!exists(SETTINGS)) {
-                Dialect d = db.dialect();
-                db.execute("CREATE TABLE " + SETTINGS + " (k " + d.varchar(200)
-                        + " NOT NULL PRIMARY KEY, v " + d.columnType(Dialect.TEXT) + ")",
-                        new Object[0]);
-            }
+            Dialect d = db.dialect();
+            String text = d.columnType(Dialect.TEXT);
+            String big = d.columnType(Dialect.BIGINT);
+            String num = d.columnType(Dialect.INTEGER);
+            create(CONVERSATIONS, "id " + d.varchar(64) + " NOT NULL PRIMARY KEY, visitor_id "
+                    + d.varchar(200) + ", channel " + d.varchar(16) + ", created_at " + big
+                    + ", visitor_name " + text + ", email " + text + ", status " + d.varchar(16)
+                    + ", human_mode " + num + ", assigned_agent " + text + ", updated_at " + big
+                    + ", push_target " + text + ", unread " + num + ", visitor_seen_at " + big
+                    + ", last_preview " + text + ", extras " + text, "_upd", "updated_at");
+            create(MESSAGES, "id " + d.generatedKeyColumn(Dialect.BIGINT, "id")
+                    + ", conversation_id " + d.varchar(64) + " NOT NULL, author " + d.varchar(16)
+                    + ", author_name " + text + ", text " + text + ", created_at " + big
+                    + ", guard_note " + text + ", payload " + text, "_conv", "conversation_id, id");
+            create(FILES, "id " + d.varchar(64) + " NOT NULL PRIMARY KEY, conversation_id "
+                    + d.varchar(64) + ", name " + text + ", mime " + d.varchar(64) + ", data "
+                    + d.columnType(Dialect.BLOB) + ", created_at " + big, null, null);
+            create(SETTINGS, "k " + d.varchar(200) + " NOT NULL PRIMARY KEY, v " + text, null, null);
             ready.set(true);
         } catch (IOException e) {
-            if (exists(CONVERSATIONS) && exists(MESSAGES) && exists(FILES) && exists(SETTINGS)) {
-                ready.set(true);
+            throw new IllegalStateException("support tables could not be created: " + e.getMessage(), e);
+        }
+    }
+
+    /// Creates one table and its index unless it is there. Each table is
+    /// forgiven by itself: whoever lost the race for this one may be first at
+    /// the next, and looking for all of them at once found the ones nobody had
+    /// come to yet missing.
+    private void create(String table, String columns, String index, String over)
+            throws IOException {
+        if (exists(table)) {
+            return;
+        }
+        try {
+            db.execute("CREATE TABLE " + table + " (" + columns + ")", new Object[0]);
+        } catch (IOException e) {
+            if (exists(table)) {
                 return;
             }
-            throw new IllegalStateException("support tables could not be created: " + e.getMessage(), e);
+            throw e;
+        }
+        if (index != null) {
+            db.execute("CREATE INDEX " + table + index + " ON " + table + " (" + over + ")",
+                    new Object[0]);
         }
     }
 
