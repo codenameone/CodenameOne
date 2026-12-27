@@ -119,4 +119,29 @@ class SearchIndexTest extends UITestBase {
         assertEquals(1, hits.size());
         assertEquals("none", hits.get(0).getDocumentId());
     }
+
+    // A platform without AES-GCM failed to open an index as if the key were wrong, and an app
+    // that recovers from a wrong key by rebuilding would have thrown its index away for it.
+    @EdtTest
+    void aPlatformWithoutTheCipherIsNotAWrongKey() throws Exception {
+        SearchIndex ix = new SearchIndex();
+        ix.put(new SearchDocument("d", "Notes").add(SearchDocument.FIELD_BODY, "p1", "Bread and soup"));
+        byte[] key = new byte[32];
+        byte[] sealed = ix.toEncryptedBytes(key);
+        com.codename1.testing.TestCodenameOneImplementation impl =
+                com.codename1.testing.TestCodenameOneImplementation.getInstance();
+        impl.setAesUnsupported(true);
+        try {
+            assertThrows(com.codename1.security.CryptoException.class,
+                    () -> SearchIndex.fromEncryptedBytes(sealed, key));
+        } finally {
+            impl.setAesUnsupported(false);
+        }
+        byte[] other = new byte[32];
+        other[0] = 1;
+        java.io.IOException wrong = assertThrows(java.io.IOException.class,
+                () -> SearchIndex.fromEncryptedBytes(sealed, other));
+        assertTrue(wrong.getMessage().indexOf("this key") > 0, wrong.getMessage());
+        assertEquals(1, SearchIndex.fromEncryptedBytes(sealed, key).search("soup", 10).size());
+    }
 }

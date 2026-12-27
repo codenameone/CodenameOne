@@ -1762,6 +1762,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         fileGrantsSandboxed = false;
         fileGrantResolutions.clear();
         dipScale = 1f;
+        aesUnsupported = false;
         setFold(com.codename1.ui.DevicePosture.POSTURE_UNKNOWN,
                 com.codename1.ui.DevicePosture.FOLD_ORIENTATION_NONE, null);
         shapeSupported = false;
@@ -5308,7 +5309,17 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
     private Runnable duringAes;
 
+    private boolean aesUnsupported;
+
+    /// Makes AES fail as a port without it does, every call until reset.
+    public void setAesUnsupported(boolean unsupported) {
+        aesUnsupported = unsupported;
+    }
+
     private void fireDuringAes() {
+        if (aesUnsupported) {
+            throw new RuntimeException("Crypto operation aes is not supported on this platform.");
+        }
         if (duringAes != null) {
             Runnable once = duringAes;
             duringAes = null;
