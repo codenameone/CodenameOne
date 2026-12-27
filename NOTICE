@@ -584,7 +584,8 @@ and/or its affiliates, dual-licensed under the Universal Permissive License
 1.0 and the Apache License 2.0. The file keeps that notice verbatim.
 
 vm/ByteCodeTranslator/src/rpmalloc.c and rpmalloc.h are rpmalloc 1.4.5 by
-Mattias Jansson (https://github.com/mjansson/rpmalloc), unmodified, and
+Mattias Jansson (https://github.com/mjansson/rpmalloc), modified for
+ParparVM as the head of rpmalloc.c describes, and
 vm/ByteCodeTranslator/src/malloc.c is derived from its malloc.c. rpmalloc is
 released into the public domain, with the MIT license offered as an
 alternative where public domain dedications are not recognized. The files

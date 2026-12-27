@@ -730,6 +730,37 @@ public class HTML5Implementation extends CodenameOneImplementation {
     static native void nativeReadImagePixels(JSObject image, int x, int y, int w, int h, int[] dest);
 
     /**
+     * Fill the texture bound to TEXTURE_2D from a loaded image, or from a
+     * surface when {@code image} is null, on the host. The pixels stay there:
+     * reading them back to upload them again moves every one across the worker
+     * boundary twice, seconds for the backdrops of a game. Answers 1, or 0 when
+     * the host does not have the picture.
+     */
+    @JSBody(params={"gl", "image", "surfaceId", "w", "h"}, script="")
+    static native int nativeTexImage(JSObject gl, JSObject image, int surfaceId, int w, int h);
+
+    /**
+     * Fills the bound texture with a picture this port holds.
+     *
+     * @return false when the picture is not one, or not of this size, and its
+     *         pixels have to be asked for
+     */
+    static boolean texImage(JSObject gl, Object nativeImage, int w, int h) {
+        if (!(nativeImage instanceof NativeImage)) {
+            return false;
+        }
+        NativeImage im = (NativeImage) nativeImage;
+        if (im.getWidth() != w || im.getHeight() != h) {
+            return false;
+        }
+        if (im.mutableGraphics != null) {
+            im.mutableGraphics.flush();
+            return nativeTexImage(gl, null, im.mutableGraphics.getSurfaceId(), w, h) == 1;
+        }
+        return im.img != null && nativeTexImage(gl, im.img, -1, w, h) == 1;
+    }
+
+    /**
      * Append a surface's backing canvas into a host DOM element and style it to
      * the given CSS width/height (native widgets that embed a CN1-rendered image
      * directly in the DOM). The worker holds no canvas, so the host resolves it

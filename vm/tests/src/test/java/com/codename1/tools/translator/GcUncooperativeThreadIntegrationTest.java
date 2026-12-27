@@ -248,7 +248,7 @@ class GcUncooperativeThreadIntegrationTest {
         // (LoopParking: it allocates, calls and loads no reference), so the collector
         // signal-stops it for its roots instead of waiting, and the stall is the baseline
         // GC pause. The app requests a collection at the start of every call (and of
-        // every baseline window), so every call holds one, and sizes the calls to
+        // every baseline window), so every call holds one, and hashes enough bytes to
         // outlive the forced-stop bound, so an unparked call is force-stopped every time.
         // The hash phase runs in a process of its own (the app's "hash" argument), so the
         // collector's count of forced stops starts from zero there. It prints a marker only
@@ -391,8 +391,9 @@ class GcUncooperativeThreadIntegrationTest {
      * Shortest call either arm may have: CN1_GC_SAFEPOINT_WAIT_MAX_US (250ms, the
      * runtime's own bound) plus 100ms for the collection requested at the call's start
      * to reach the hasher -- a cycle already running when it is requested delays it. At
-     * 257-316ms calls one unparked run saw no forced stop at all; at 405ms+ every run did. The app sizes its calls for this; a runner on which it could not is
-     * reported here rather than letting the forced-stop assertions pass vacuously.
+     * 257-316ms calls one unparked run saw no forced stop at all; at 405ms+ every run did.
+     * The app hashes enough bytes for this; a machine fast enough to beat it is reported
+     * here rather than letting the forced-stop assertions pass vacuously.
      */
     private static final long MIN_HASH_CALL_MS = 350;
 

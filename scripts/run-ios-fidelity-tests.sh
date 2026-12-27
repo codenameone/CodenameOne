@@ -101,7 +101,8 @@ TEST_LOG="$ARTIFACTS_DIR/simctl-log.txt"
 # then outlives the kill and keeps writing to the log.
 SIMCTL="$(xcrun -f simctl 2>/dev/null || true)"
 if [ -z "$SIMCTL" ] || [ ! -x "$SIMCTL" ]; then rf_log "xcrun could not resolve simctl" >&2; exit 3; fi
-"$SIMCTL" spawn "$SIM_UDID" log stream --level debug --predicate 'eventMessage CONTAINS "CN1SS"' > "$TEST_LOG" 2>&1 &
+# Not --level debug: see run-ios-ui-tests.sh.
+"$SIMCTL" spawn "$SIM_UDID" log stream --predicate 'eventMessage CONTAINS "CN1SS"' > "$TEST_LOG" 2>&1 &
 LOG_PID=$!
 sleep 1
 
