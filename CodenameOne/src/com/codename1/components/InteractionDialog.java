@@ -196,8 +196,22 @@ public class InteractionDialog extends Container implements AbstractDialog {
     /// - `disposeWhenPointerOutOfBounds`
     public void setDisposeWhenPointerOutOfBounds(boolean disposeWhenPointerOutOfBounds) {
         this.disposeWhenPointerOutOfBounds = disposeWhenPointerOutOfBounds;
-        getSemantics().setModal(disposeWhenPointerOutOfBounds);
+        // only what this flag turned on is turned off with it: a dialog the application made
+        // modal itself stays modal
+        if (disposeWhenPointerOutOfBounds) {
+            if (!getSemantics().isModal()) {
+                getSemantics().setModal(true);
+                modalForDispose = true;
+            }
+        } else if (modalForDispose) {
+            getSemantics().setModal(false);
+            modalForDispose = false;
+        }
     }
+
+    /// True when the screen-reader modality was turned on by
+    /// [#setDisposeWhenPointerOutOfBounds(boolean)] rather than by the application.
+    private boolean modalForDispose;
 
     /// Returns the body of the interaction dialog
     ///

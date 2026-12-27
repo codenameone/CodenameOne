@@ -1231,7 +1231,8 @@ class ToolbarTest extends UITestBase {
         Button arrow = toolbar.findCommandComponent(back);
         assertNotNull(arrow, "the back arrow is in the title bar");
         assertEquals("", back.getCommandName(), "only the arrow is drawn");
-        assertEquals("Inbox", arrow.getAccessibilityText());
+        assertEquals("Back", arrow.getAccessibilityText(), "a back arrow is announced as going back");
+        assertEquals("Inbox", arrow.getSemantics().getHint(), "and where it goes is the hint read after it");
 
         Form unnamed = new Form("Details", new BorderLayout());
         Toolbar other = new Toolbar();

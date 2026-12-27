@@ -39,6 +39,21 @@ import static org.junit.jupiter.api.Assertions.*;
 class DialogTest extends UITestBase {
 
     @FormTest
+    void turningOffPointerDismissalKeepsAModalTheApplicationSet() {
+        com.codename1.components.InteractionDialog d = new com.codename1.components.InteractionDialog("t");
+        d.getSemantics().setModal(true);
+        d.setDisposeWhenPointerOutOfBounds(true);
+        d.setDisposeWhenPointerOutOfBounds(false);
+        assertTrue(d.getSemantics().isModal(), "the application made it modal, not the flag");
+
+        com.codename1.components.InteractionDialog e = new com.codename1.components.InteractionDialog("u");
+        e.setDisposeWhenPointerOutOfBounds(true);
+        assertTrue(e.getSemantics().isModal(), "a dialog a tap outside dismisses is modal to a screen reader");
+        e.setDisposeWhenPointerOutOfBounds(false);
+        assertFalse(e.getSemantics().isModal(), "and stops being so with the flag");
+    }
+
+    @FormTest
     void centeredTitleSupportsThemeDefaultAndRuntimeToggle() {
         Hashtable<String, Object> theme = new Hashtable<String, Object>();
         theme.put("@dialogTitleCenterBool", "true");
