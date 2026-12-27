@@ -850,13 +850,15 @@ public final class StdModules {
             // A server's answer is a wait, and maybe one for a row lock that another
             // Python thread has to run to give up. SQLite answers from this process,
             // and may call back into Python.
-            int saved = server ? Gil.release() : 0;
             try {
-                r = c.run(text, params, query);
+                int saved = server ? Gil.release() : 0;
+                try {
+                    r = c.run(text, params, query);
+                } finally {
+                    Gil.restore(saved);
+                }
             } catch (java.io.IOException e) {
                 throw Py.error(Py.OS_ERROR, String.valueOf(e.getMessage())); //NOPMD PreserveStackTrace - a Python exception has no Java cause
-            } finally {
-                Gil.restore(saved);
             }
             Object[] cols = sqlColumns(r);
             Object[] rows = sqlRows(r);
@@ -1393,21 +1395,23 @@ public final class StdModules {
             if (op == 3) {
                 SQL.remove(Py.asLong(a[0]));
             }
-            int saved = server ? Gil.release() : 0;
             try {
-                if (op == 0) {
-                    c.begin();
-                } else if (op == 1) {
-                    c.commit();
-                } else if (op == 2) {
-                    c.rollback();
-                } else {
-                    c.close();
+                int saved = server ? Gil.release() : 0;
+                try {
+                    if (op == 0) {
+                        c.begin();
+                    } else if (op == 1) {
+                        c.commit();
+                    } else if (op == 2) {
+                        c.rollback();
+                    } else {
+                        c.close();
+                    }
+                } finally {
+                    Gil.restore(saved);
                 }
             } catch (java.io.IOException e) {
                 throw Py.error(Py.OS_ERROR, String.valueOf(e.getMessage())); //NOPMD PreserveStackTrace - a Python exception has no Java cause
-            } finally {
-                Gil.restore(saved);
             }
             return Py.NONE;
         }));

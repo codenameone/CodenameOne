@@ -1,0 +1,132 @@
+"""How the bundled SQLAlchemy hands out connections when something fails; run by
+Cn1DbApiTest under CPython, with _cn1db.py as the server."""
+import sqlite3
+import sys
+import threading
+
+sys.path.insert(0, sys.argv[1] + "/..")
+sys.path.insert(0, sys.argv[2])
+import _cn1db as server  # noqa: E402
+import sqlalchemy as sa  # noqa: E402
+from sqlalchemy import exc  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
+from sqlalchemy.pool import StaticPool  # noqa: E402
+
+# The engine passes no check_same_thread: on the device there is no such check.
+_connect = sqlite3.connect
+sqlite3.connect = lambda *a: _connect(*a, check_same_thread=False)
+
+failures = []
+ONE = sa.text("select 1")
+PUT = sa.text("insert into x values (1)")
+
+
+def check(label, got, want):
+    if got != want:
+        failures.append("%s: got %r, want %r" % (label, got, want))
+
+
+def attempt(f):
+    try:
+        return f()
+    except BaseException as e:
+        return ("exc." if isinstance(e, exc.DBAPIError) else "") + type(e).__name__
+
+
+def elsewhere(f):
+    """What f answers, or the name of what it raises, on another thread."""
+    out = []
+    t = threading.Thread(target=lambda: out.append(attempt(f)))
+    t.start()
+    t.join(20)
+    return out[0] if out else "still waiting"
+
+
+def pg(**kw):
+    return sa.create_engine("postgresql://h/d", pool_timeout=0.2, **kw)
+
+
+def one(engine):
+    with engine.connect() as c:
+        return c.execute(ONE).scalar()
+
+
+def failing(op, f):
+    server.fail.add(op)
+    try:
+        return attempt(f)
+    finally:
+        server.fail.clear()
+
+
+# A connection whose commit or rollback failed is closed, not handed on, and
+# its place in the pool is free again.
+for op in ("commit", "rollback"):
+    e = pg(pool_size=1, max_overflow=0)
+
+    def use():
+        with Session(e) as s:
+            s.execute(PUT)
+            getattr(s, op)()
+
+    check(op + " failing", failing(op, use), "exc.OperationalError")
+    check("after a failed " + op, elsewhere(lambda: one(e)), 1)
+
+e = pg(pool_size=1, max_overflow=0)
+
+
+def block():
+    with e.begin() as c:
+        c.execute(PUT)
+
+
+for i in range(3):
+    check("begin() with a failing commit", failing("commit", block), "exc.OperationalError")
+check("after begin()", elsewhere(lambda: one(e)), 1)
+check("refused", failing("open", lambda: pg().connect()), "exc.OperationalError")
+
+# The limit, and a place coming free.
+held = e.connect()
+check("limit", elsewhere(lambda: one(e)), "TimeoutError")
+held.close()
+check("free again", elsewhere(lambda: one(e)), 1)
+
+# Connections idle over a server restart are replaced where they are used.
+for kw in ({}, {"poolclass": StaticPool}):
+    e = pg(**kw)
+    one(e)
+    for db in server.opened:
+        db.dead = True
+    check("after a restart", one(e), 1)
+
+# SQLite: a session goes on with its own transaction on another thread.
+e = sa.create_engine("sqlite://", pool_timeout=0.3)
+with e.begin() as c:
+    c.execute(sa.text("create table x (a int)"))
+c = e.connect()
+c.execute(PUT)
+check("moved", elsewhere(lambda: c.execute(sa.text("select count(*) from x")).scalar()), 1)
+check("not moved", elsewhere(lambda: one(e)), "TimeoutError")
+
+# raw_connection() waits for the transaction, and does not end it.
+check("raw waits", elsewhere(lambda: e.raw_connection().close()), "TimeoutError")
+c.commit()
+check("kept", c.execute(sa.text("select count(*) from x")).scalar(), 1)
+raw = e.raw_connection()
+check("driver's own API", raw.execute("select count(*) from x").fetchone(), (1,))
+check("inner", one(e), 1)
+check("raw holds", elsewhere(lambda: one(e)), "TimeoutError")
+raw.close()
+check("raw closed", elsewhere(lambda: one(e)), 1)
+
+# dispose() under a connection that is still open holds up nobody.
+c.execute(ONE)
+e.dispose()
+check("disposed", attempt(lambda: c.execute(ONE)) != 1, True)
+c.close()
+check("after dispose", elsewhere(lambda: one(e)), 1)
+
+if failures:
+    print("\n".join(failures))
+    sys.exit(1)
+print("ok")

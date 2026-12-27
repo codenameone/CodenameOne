@@ -2101,18 +2101,17 @@ class Connection:
             log = _logging.getLogger("sqlalchemy.engine.Engine")
             log.info("%s", sql)
             log.info("%r", tuple(params) if isinstance(params, list) and not many else params)
-        self._turn = self.engine._take_turn()
-        cur = self._dbapi.cursor()
+        self._turn = self.engine._take_turn(self._turn)
         try:
+            cur = self._dbapi.cursor()
             if many:
                 cur.executemany(sql, params)
             else:
                 cur.execute(sql, params)
         except _sqlite3.Error as e:
-            d = self.engine.dialect
-            raise exc._wrap(e, sql, params, _DBAPI_MODULES.get(d.driver) or _DBAPI_MODULES.get(d.name, "sqlite3"))
+            raise self.engine._wrapped(e, sql, params)
         finally:
-            self.engine._end_turn(self._turn)
+            self.engine._end_turn(self._turn, self._dbapi)
         return cur
 
     def execute(self, statement, parameters=None, execution_options=None):
@@ -2137,15 +2136,19 @@ class Connection:
         if not self.closed and self.engine._has_turn(self._turn):
             try:
                 self._dbapi.commit()
+            except _sqlite3.Error as e:
+                raise self.engine._wrapped(e)
             finally:
-                self.engine._end_turn(self._turn)
+                self.engine._end_turn(self._turn, self._dbapi)
 
     def rollback(self):
         if not self.closed and self.engine._has_turn(self._turn):
             try:
                 self._dbapi.rollback()
+            except _sqlite3.Error as e:
+                raise self.engine._wrapped(e)
             finally:
-                self.engine._end_turn(self._turn)
+                self.engine._end_turn(self._turn, self._dbapi)
 
     def begin(self):
         return _Tx(self, False)
@@ -2180,16 +2183,22 @@ class _Tx:
         return self.conn
 
     def __exit__(self, t, v, tb):
-        if t is None:
-            self.conn.commit()
-        else:
-            self.conn.rollback()
-        if self.close_after:
-            self.conn.close()
+        try:
+            if t is None:
+                self.commit()
+            else:
+                self.conn.rollback()
+        finally:
+            if self.close_after:
+                self.conn.close()
         return False
 
     def commit(self):
-        self.conn.commit()
+        try:
+            self.conn.commit()
+        except BaseException:
+            self.conn.rollback()
+            raise
 
     def rollback(self):
         self.conn.rollback()
@@ -2522,11 +2531,18 @@ def make_url(s):
 
 
 class _RawConnection:
-    """``Engine.raw_connection()``: a DB-API connection that ``close`` returns to the engine."""
+    """``Engine.raw_connection()``: the DB-API connection, which ``close`` returns to
+    the engine. SQLite's one connection is this thread's alone until then. The
+    ``sqlite3`` methods are passed on by name; ``driver_connection`` has the rest."""
 
     def __init__(self, engine):
         self._engine = engine
-        self.driver_connection = engine._checkout()
+        self._held = engine._hold_turn()
+        try:
+            self.driver_connection = engine._checkout()
+        except BaseException:
+            engine._drop_turn(self._held, None)
+            raise
 
     def cursor(self):
         return self.driver_connection.cursor()
@@ -2537,6 +2553,30 @@ class _RawConnection:
     def rollback(self):
         self.driver_connection.rollback()
 
+    @property
+    def in_transaction(self):
+        return self.driver_connection.in_transaction
+
+    def execute(self, sql, parameters=()):
+        return self.driver_connection.execute(sql, parameters)
+
+    def executemany(self, sql, parameters):
+        return self.driver_connection.executemany(sql, parameters)
+
+    def executescript(self, script):
+        return self.driver_connection.executescript(script)
+
+    def create_function(self, name, narg, func, deterministic=False):
+        self.driver_connection.create_function(name, narg, func, deterministic=deterministic)
+
+    @property
+    def row_factory(self):
+        return self.driver_connection.row_factory
+
+    @row_factory.setter
+    def row_factory(self, factory):
+        self.driver_connection.row_factory = factory
+
     def close(self):
         dbapi = self.driver_connection
         if dbapi is not None:
@@ -2544,6 +2584,7 @@ class _RawConnection:
             try:
                 dbapi.rollback()
             finally:
+                self._engine._drop_turn(self._held, dbapi)
                 self._engine._checkin(dbapi)
 
 
@@ -2581,14 +2622,23 @@ class Engine:
         self._dbapi = None
         self._owner = None
         self._turn = 0
+        self._holds = 0
         self._idle = []
         self._open = 0
 
+    def _wrapped(self, e, sql=None, params=None):
+        """A driver's error as SQLAlchemy raises it."""
+        d = self.dialect
+        return exc._wrap(e, sql, params, _DBAPI_MODULES.get(d.driver) or _DBAPI_MODULES.get(d.name, "sqlite3"))
+
     def _new_dbapi(self):
-        if self.dialect.name == "sqlite":
-            return _sqlite3.connect(self.url.database or ":memory:")
-        from . import _cn1dbapi
-        dbapi = _cn1dbapi.connect(self.url._backend_url())
+        try:
+            if self.dialect.name == "sqlite":
+                return _sqlite3.connect(self.url.database or ":memory:")
+            from . import _cn1dbapi
+            dbapi = _cn1dbapi.connect(self.url._backend_url())
+        except _sqlite3.Error as e:
+            raise self._wrapped(e)
         if dbapi.server_dialect == "mariadb" and self.dialect.name == "mysql":
             # The server says which it is, whatever the URL scheme claimed.
             self.dialect = MariaDBDialect()
@@ -2602,17 +2652,19 @@ class Engine:
         while not ready():
             left = end - _time.monotonic()
             if left <= 0:
-                raise exc.TimeoutError("connection pool limit reached, connection timed out, timeout %.2f"
-                                       % self._timeout)
+                raise exc.TimeoutError("no database connection came free in %.2f seconds; a Session or "
+                                       "Connection that is not closed keeps its own" % self._timeout)
             self._free.wait(left)
 
-    def _take_turn(self):
-        """Starts a statement; answers the turn it runs in, for ``_has_turn``."""
+    def _take_turn(self, mine):
+        """Starts a statement; answers the turn it runs in, for ``_has_turn``. ``mine``
+        is the caller's last one: if that is still open it goes on, whichever thread
+        the session has moved to."""
         if not self._in_turn:
             return 0
         me = _threading.get_ident()
         with self._free:
-            self._wait(lambda: self._owner is None or self._owner == me)
+            self._wait(lambda: self._owner is None or self._owner == me or self._turn == mine)
             if self._owner is None:
                 self._owner = me
                 self._turn += 1
@@ -2622,14 +2674,33 @@ class Engine:
         """Whether what the connection has open is that turn's, not a later one's."""
         return not self._in_turn or (self._owner is not None and self._turn == turn)
 
-    def _end_turn(self, turn):
+    def _end_turn(self, turn, dbapi):
         """After a statement, commit or rollback: the next thread's turn, unless a
         transaction is open."""
         if self._in_turn:
             with self._free:
-                if self._has_turn(turn) and not self._dbapi.in_transaction:
+                if self._has_turn(turn) and self._holds == 0 and not self._transaction_open(dbapi):
                     self._owner = None
                     self._free.notify()
+
+    def _transaction_open(self, dbapi):
+        try:
+            return dbapi is not None and dbapi.in_transaction
+        except _sqlite3.Error:
+            # Closed under its user, by dispose().
+            return False
+
+    def _hold_turn(self):
+        """A turn that lasts until ``_drop_turn``, transaction or not."""
+        turn = self._take_turn(0)
+        with self._free:
+            self._holds += 1
+        return turn
+
+    def _drop_turn(self, turn, dbapi):
+        with self._free:
+            self._holds -= 1
+        self._end_turn(turn, dbapi)
 
     def _checkout(self):
         if self._shared or self._in_turn:
@@ -2657,6 +2728,11 @@ class Engine:
     def _checkin(self, dbapi):
         """Takes back a connection with no transaction open."""
         if self._shared or self._in_turn:
+            if self.dialect.name != "sqlite" and dbapi.broken:
+                with self._free:
+                    if self._dbapi is dbapi:
+                        self._dbapi = None
+                dbapi.close()
             return
         with self._free:
             if not dbapi.broken and len(self._idle) < self._keep:
@@ -2682,9 +2758,10 @@ class Engine:
             idle = self._idle
             self._idle = []
             self._open -= len(idle)
-            if self._dbapi is not None and self._owner is None:
+            if self._dbapi is not None:
                 idle.append(self._dbapi)
                 self._dbapi = None
+                self._owner = None
             self._free.notify_all()
         for dbapi in idle:
             dbapi.close()

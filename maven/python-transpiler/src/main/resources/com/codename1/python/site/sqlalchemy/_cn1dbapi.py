@@ -264,12 +264,7 @@ class Cursor:
         head = words[0][0] if words else ""
         query = _query_words(words)
         if not c._in_tx and head != "CREATE" and head != "DROP":
-            try:
-                _cn1db.begin(c._handle)
-            except OSError as e:
-                c.broken = True
-                raise _error(e)
-            c._in_tx = True
+            c._begin()
         try:
             cols, rows, changes, rowid, kinds = _cn1db.run(c._handle, sql, tuple(params or ()), query)
         except OSError as e:
@@ -316,6 +311,7 @@ class Cursor:
 
 class Connection:
     def __init__(self, url):
+        self._url = url
         try:
             self._handle = _cn1db.open(url)
         except OSError as e:
@@ -333,10 +329,37 @@ class Connection:
     def cursor(self):
         return Cursor(self)
 
+    def _begin(self):
+        try:
+            _cn1db.begin(self._handle)
+        except OSError:
+            # A connection that was idle while the server restarted. Nothing of
+            # this transaction has run, so it can start on a new one.
+            old = self._handle
+            try:
+                self._handle = _cn1db.open(self._url)
+                _cn1db.begin(self._handle)
+            except OSError as e:
+                self.broken = True
+                raise _error(e)
+            finally:
+                if self._handle != old:
+                    try:
+                        _cn1db.close(old)
+                    except OSError:
+                        pass
+        self._in_tx = True
+
     def commit(self):
         if self._in_tx:
             self._in_tx = False
-            _cn1db.commit(self._handle)
+            try:
+                _cn1db.commit(self._handle)
+            except OSError as e:
+                # The driver still has the transaction, and would make whoever
+                # used the connection next wait for it to end.
+                self.broken = True
+                raise _error(e)
 
     def rollback(self):
         if self._in_tx:
