@@ -166,6 +166,14 @@ public final class Transactions {
         return required().resources.remove(key);
     }
 
+    static com.codename1.impl.backend.BackendAccess.CommitStep commitStep() {
+        return required().commitStep;
+    }
+
+    static void atCommit(com.codename1.impl.backend.BackendAccess.CommitStep step) {
+        required().commitStep = step;
+    }
+
     private static Physical required() {
         Physical p = used ? (Physical) CURRENT.get() : null;
         if (p == null) {
@@ -212,6 +220,7 @@ public final class Transactions {
         /// changes nothing.
         java.util.List pendingSavepoints;
         com.codename1.orm.session.Session session;
+        com.codename1.impl.backend.BackendAccess.CommitStep commitStep;
         /// Read-write calls currently joined to this read-only transaction. While
         /// one runs, its queries flush first as they would in a read-write
         /// transaction, so it reads its own saves; the read-only skip resumes when
@@ -642,6 +651,9 @@ public final class Transactions {
             if (p.session != null) {
                 p.session.commitTransaction();
             }
+            if (p.commitStep != null) {
+                p.commitStep.record();
+            }
             if (p.db != null) {
                 commitAttempted = true;
                 p.db.commitTransaction();
@@ -716,6 +728,9 @@ public final class Transactions {
             closeSession(p);
             release(p);
             if (outcome == Outcome.COMMITTED) {
+                if (p.commitStep != null) {
+                    p.commitStep.committed();
+                }
                 for (int i = 0; i < p.synchronizations.size(); i++) {
                     Registration r = (Registration) p.synchronizations.get(i);
                     if (r.commitEligible) {
@@ -829,7 +844,8 @@ public final class Transactions {
                 // the only place SQLite honours it: inside one it is ignored.
                 db.execute("PRAGMA foreign_keys = ON", null);
             }
-            db.beginTransaction(p.readOnly, p.isolation);
+            db.beginTransaction(p.readOnly, p.isolation == Isolation.DEFAULT && p.pool.isReadCommitted()
+                    ? Isolation.READ_COMMITTED : p.isolation);
             if (p.pendingSavepoints != null) {
                 for (int iter = 0 ; iter < p.pendingSavepoints.size() ; iter++) {
                     db.savepoint((String) p.pendingSavepoints.get(iter));

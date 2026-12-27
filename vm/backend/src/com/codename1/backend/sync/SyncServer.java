@@ -25,9 +25,14 @@ package com.codename1.backend.sync;
 import com.codename1.backend.ConcurrencyFailureException;
 import com.codename1.backend.DataIntegrityViolationException;
 import com.codename1.backend.Json;
+import com.codename1.backend.ResponseStatusException;
+import com.codename1.backend.Transactions;
+import com.codename1.backend.annotations.Isolation;
+import com.codename1.backend.annotations.Propagation;
 import com.codename1.backend.log.Logger;
 import com.codename1.backend.orm.EntityManager;
 import com.codename1.impl.orm.Attribute;
+import com.codename1.impl.orm.BackendSqlAccess;
 import com.codename1.impl.orm.EntityModel;
 import com.codename1.impl.orm.Models;
 import com.codename1.impl.orm.Relationship;
@@ -65,6 +70,11 @@ public final class SyncServer {
     private static final Logger LOG = Logger.getLogger(SyncServer.class);
     private static final int ATTEMPTS = 5;
     private static final int MAX_PAGE = 1000;
+    /// About how many characters of rows go into one answer. A row that is
+    /// longer goes alone.
+    private static final int MAX_ANSWER = 2 * 1024 * 1024;
+    private static final int BATCH = 200;
+    private static final String GONE = "You no longer have access to this item.";
 
     private final EntityManager entities;
     private final SyncRules rules;
@@ -83,22 +93,45 @@ public final class SyncServer {
         if (entities == null || rules == null) {
             throw new IllegalArgumentException("entities/rules is null");
         }
-        SyncServer server = new SyncServer(entities, rules);
+        final SyncServer server = new SyncServer(entities, rules);
         SessionImpl session = server.session();
         try {
+            ((BackendSqlAccess) session.sqlAccess()).readCommitted();
             SyncLog.createTables(session);
         } finally {
             session.close();
         }
-        RowObserver before = Models.rowObserver();
-        Models.observeRows(server.log);
-        for (EntityModel<?> model : Models.snapshot().values()) {
-            if (model.syncName() != null) {
-                server.index(model);
+        RowObserver installed = Models.rowObserver();
+        SyncObserver observer = installed instanceof SyncObserver ? (SyncObserver) installed : new SyncObserver();
+        SyncObserver.Recorder before = observer.serve(new SyncObserver.Recorder() {
+            @Override
+            public SyncLog log() {
+                return server.log;
             }
-        }
-        if (before instanceof SyncLog.Early) {
-            server.touch(((SyncLog.Early) before).take());
+
+            @Override
+            public void late(Collection<SyncLog.Row> rows) {
+                server.late(rows);
+            }
+        });
+        Models.observeRows(observer);
+        Collection<SyncLog.Row> early = observer.take();
+        boolean done = false;
+        try {
+            for (EntityModel<?> model : Models.snapshot().values()) {
+                if (model.syncName() != null) {
+                    server.index(model);
+                }
+            }
+            server.record(early);
+            done = true;
+        } finally {
+            if (!done) {
+                // As if it had not been tried: the next attempt finds the rows.
+                observer.serve(before);
+                Models.observeRows(installed);
+                observer.keep(early);
+            }
         }
         return server;
     }
@@ -106,20 +139,63 @@ public final class SyncServer {
     /// Collects what sessions write from here on until [#open], which records it.
     /// The generated wiring calls it before it creates the first bean.
     public static void prepare() {
-        Models.observeRows(new SyncLog.Early());
+        Models.observeRows(new SyncObserver());
     }
 
-    private void touch(List<Object[]> rows) throws IOException {
-        SessionImpl session = session();
-        try {
-            for (Object[] row : rows) {
-                session.beginTransaction();
-                log.touch(session, (EntityModel<?>) row[0], row[1]);
-                session.commitTransaction();
+    /// Records rows in transactions of its own, and answers the scopes.
+    private Collection<String> record(Collection<SyncLog.Row> rows) throws IOException {
+        Set<String> scopes = new LinkedHashSet<String>();
+        List<SyncLog.Row> all = new ArrayList<SyncLog.Row>(rows);
+        for (int start = 0; start < all.size(); start += BATCH) {
+            List<SyncLog.Row> some = all.subList(start, Math.min(all.size(), start + BATCH));
+            for (int attempt = 1; ; attempt++) {
+                SessionImpl session = session();
+                try {
+                    session.beginTransaction();
+                    Collection<String> changed = log.record(((BackendSqlAccess) session.sqlAccess()).reading(),
+                            session.models(), some);
+                    session.commitTransaction();
+                    scopes.addAll(changed);
+                    break;
+                } catch (IOException error) {
+                    if (attempt >= ATTEMPTS || !again(error)) {
+                        throw error;
+                    }
+                } catch (PersistenceException error) {
+                    if (attempt >= ATTEMPTS || !again(error)) {
+                        throw error;
+                    }
+                } finally {
+                    session.close();
+                }
             }
-        } finally {
-            session.close();
         }
+        return scopes;
+    }
+
+    /// Records rows that were stored while the server was starting. It runs
+    /// after their commit, where the thread's transaction is over.
+    private void late(final Collection<SyncLog.Row> rows) {
+        try {
+            Object scopes = Transactions.execute(Propagation.REQUIRES_NEW, false, -1, Isolation.DEFAULT,
+                    new Transactions.Work() {
+                        @Override
+                        public Object run() throws Exception {
+                            return record(rows);
+                        }
+                    });
+            log.changed(strings(scopes));
+        } catch (Exception error) {
+            LOG.error("sync: rows stored while the server started were not recorded", error);
+        }
+    }
+
+    private static Collection<String> strings(Object values) {
+        List<String> result = new ArrayList<String>();
+        for (Object value : (Collection<?>) values) {
+            result.add(String.valueOf(value));
+        }
+        return result;
     }
 
     private SessionImpl session() {
@@ -134,46 +210,60 @@ public final class SyncServer {
         if (model == null || model.syncName() == null) {
             throw new IllegalArgumentException("Not a @Synced entity: " + entity.getName());
         }
-        touchRows(model, false);
-    }
-
-    private void index(EntityModel<?> model) throws IOException {
-        touchRows(model, true);
-    }
-
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private void touchRows(EntityModel model, boolean onlyUnknown) throws IOException {
         SessionImpl session = session();
         try {
-            if (onlyUnknown && !number(session, "SELECT COUNT(*) FROM "
-                    + session.sqlAccess().quote(SyncLog.CHANGES) + " WHERE " + session.sqlAccess().quote("entity")
-                    + " = ?", model.syncName()).equals(Long.valueOf(0))) {
-                return;
-            }
-            List<Object> keys = new ArrayList<Object>();
-            SqlAccess sql = session.sqlAccess();
-            StringBuilder columns = new StringBuilder();
-            int[] ids = model.idIndexes();
-            int[] kinds = new int[ids.length];
-            for (int i = 0; i < ids.length; i++) {
-                columns.append(i == 0 ? "" : ", ").append(sql.quote(model.attributes()[ids[i]].column));
-                kinds[i] = model.attributes()[ids[i]].kind;
-            }
-            for (Object[] row : sql.query("SELECT " + columns + " FROM " + sql.quote(model.table()), new Object[0],
-                    kinds)) {
-                keys.add(row.length == 1 ? row[0] : Identifier.of(row));
-            }
-            for (int start = 0; start < keys.size(); start += 200) {
+            List<SyncLog.Row> rows = rows(session, model);
+            for (int start = 0; start < rows.size(); start += BATCH) {
+                // As a write of the session would be: inside the caller's
+                // transaction it is recorded, and told, when that one commits.
                 session.beginTransaction();
-                for (int i = start; i < keys.size() && i < start + 200; i++) {
-                    log.touch(session, model, keys.get(i));
-                }
+                SyncObserver observer = (SyncObserver) Models.rowObserver();
+                Object note = observer.touched(session, rows.subList(start, Math.min(rows.size(), start + BATCH)));
                 session.commitTransaction();
-                session.clear();
+                observer.committed(note);
             }
         } finally {
             session.close();
         }
+    }
+
+    /// Records the rows an entity had before it was synced. That it was done is
+    /// noted at the end, so a start that was stopped halfway does it again.
+    private void index(EntityModel<?> model) throws IOException {
+        String mark = SyncLog.OWN + "indexed:" + model.syncName();
+        SessionImpl session = session();
+        try {
+            SqlAccess sql = session.sqlAccess();
+            if (number(session, "SELECT COUNT(*) FROM " + sql.quote(SyncLog.SCOPES) + " WHERE " + sql.quote("scope")
+                    + " = ?", mark).longValue() != 0) {
+                return;
+            }
+            record(rows(session, model));
+            session.beginTransaction();
+            SyncLog.reserve(sql, mark, 1);
+            session.commitTransaction();
+        } finally {
+            session.close();
+        }
+    }
+
+    /// Every stored row of an entity, of every tenant.
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static List<SyncLog.Row> rows(SessionImpl session, EntityModel model) throws IOException {
+        SqlAccess sql = session.sqlAccess();
+        StringBuilder columns = new StringBuilder();
+        int[] ids = model.idIndexes();
+        int[] kinds = new int[ids.length];
+        for (int i = 0; i < ids.length; i++) {
+            columns.append(i == 0 ? "" : ", ").append(sql.quote(model.attributes()[ids[i]].column));
+            kinds[i] = model.attributes()[ids[i]].kind;
+        }
+        List<SyncLog.Row> result = new ArrayList<SyncLog.Row>();
+        for (Object[] row : sql.query("SELECT " + columns + " FROM " + sql.quote(model.table()), new Object[0],
+                kinds)) {
+            result.add(new SyncLog.Row(model, row.length == 1 ? row[0] : Identifier.of(row), null, false));
+        }
+        return result;
     }
 
     private static Long number(SessionImpl session, String statement, Object parameter) throws IOException {
@@ -203,6 +293,10 @@ public final class SyncServer {
     public Map<String, Object> sync(String user, Map<?, ?> request) throws IOException {
         if (user == null || user.length() == 0) {
             throw new IllegalArgumentException("Sync needs a signed-in user");
+        }
+        if (user.length() > SyncLog.MAX_NAME) {
+            throw new IllegalArgumentException("The name of a user who syncs is limited to " + SyncLog.MAX_NAME
+                    + " characters");
         }
         List<Object> results = new ArrayList<Object>();
         Set<String> refused = new HashSet<String>();
@@ -292,7 +386,7 @@ public final class SyncServer {
                 if (known != null) {
                     Map<String, Object> result = stringKeys(Json.parseObject(new String(known, "UTF-8")));
                     if ("ok".equals(result.get("status"))) {
-                        rows(session, new LinkedHashSet<String>(rules.scopesFor(user, session)), transaction, result);
+                        rows(session, SyncLog.scopesFor(rules, user, session), transaction, result);
                     }
                     return result;
                 }
@@ -352,13 +446,36 @@ public final class SyncServer {
         return result(uid, "retry", "The server could not store this change.");
     }
 
+    /// A database that cannot be reached, or that another transaction kept busy
+    /// all along, may take the change later. Anything else would fail again, and
+    /// since a device sends its changes in order, nothing after this one would
+    /// ever arrive. So it is refused, and the user can try it again.
     private static Map<String, Object> failed(SessionImpl session, String user, String uid, Exception error) {
         if (DataIntegrityViolationException.isCauseOf(error)) {
             LOG.warn("sync: refused {}", uid, error);
             return refused(session, user, uid, "The server's database does not accept this change.", false);
         }
+        if (error instanceof ResponseStatusException) {
+            LOG.warn("sync: refused {}", uid, error);
+            return refused(session, user, uid, "Some information is missing or not valid.", false);
+        }
         LOG.error("sync: could not apply {}", uid, error);
-        return result(uid, "retry", "The server could not store this change.");
+        if (again(error) || error instanceof IOException
+                || error instanceof PersistenceException && hasIOCause(error)) {
+            return result(uid, "retry", "The server could not store this change.");
+        }
+        return refused(session, user, uid, "The server could not process this change.", false);
+    }
+
+    private static boolean hasIOCause(Throwable error) {
+        Throwable cause = error.getCause();
+        for (int depth = 0; cause != null && depth < 20; depth++) {
+            if (cause instanceof IOException) {
+                return true;
+            }
+            cause = cause.getCause();
+        }
+        return false;
     }
 
     private static byte[] outcome(SessionImpl session, String user, String uid) throws IOException {
@@ -392,7 +509,7 @@ public final class SyncServer {
             }
             throw error;
         }
-        Collection<String> scopes = new LinkedHashSet<String>(rules.scopesFor(user, session));
+        Collection<String> scopes = SyncLog.scopesFor(rules, user, session);
         List<Object> conflicts = new ArrayList<Object>();
         for (Object item : list(transaction.get("ops"))) {
             Map<?, ?> op = map(item);
@@ -453,7 +570,7 @@ public final class SyncServer {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void write(SessionImpl session, String user, Collection<String> scopes, EntityModel model, String key,
                        Map<?, ?> op, List<Object> conflicts) throws IOException {
-        Object id = SyncCodec.id(model, key);
+        Object id = identifier(model, key);
         Map<String, String> base = fields(model, op.get("b"));
         Map<String, String> wanted = fields(model, op.get("a"));
         Object entity = lock(session, model, id);
@@ -461,11 +578,14 @@ public final class SyncServer {
         if (op.get("a") == null) {
             if (entity != null) {
                 delete(session, user, scopes, before, model, key, entity, base, conflicts);
+            } else {
+                requireKnown(session, scopes, model, key);
             }
             return;
         }
         if (entity == null) {
             if (op.get("b") != null) {
+                requireKnown(session, scopes, model, key);
                 // Deleted here while the device edited it. Its values are in the
                 // conflict, and the row in the answer says it is gone.
                 conflicts.add(conflict(model, key, null, base, wanted, null, false));
@@ -492,7 +612,7 @@ public final class SyncServer {
                 throw new Refusal("The identifier of an item cannot change.");
             }
             if (model.syncCounter(index)) {
-                target.put(field, SyncCodec.add(current.get(field), base.get(field), wanted.get(field)));
+                target.put(field, count(current.get(field), base.get(field), wanted.get(field)));
             } else {
                 target.put(field, wanted.get(field));
                 if (!SyncCodec.same(attribute, current.get(field), base.get(field))) {
@@ -501,27 +621,79 @@ public final class SyncServer {
             }
             assigned.add(field);
         }
-        if (assigned.isEmpty()) {
-            return;
+        // Asked with the device's values in place. What it loses goes back before
+        // the rules see the row that will really be stored.
+        List<Object> found = new ArrayList<Object>();
+        if (!contested.isEmpty()) {
+            Object proposed = assign(session, model, model.hydrate(stored.clone()), target);
+            SyncWrite proposal = new SyncWrite(user, model.hydrate(stored.clone()), proposed,
+                    new ArrayList<String>(assigned), scopes, before, SyncLog.scopesOf(rules, proposed, session));
+            for (String field : contested) {
+                boolean device = rules.deviceWins(proposal, field, model.syncClientWins());
+                found.add(conflict(model, key, field, base, wanted, current.get(field), device));
+                if (!device) {
+                    target.remove(field);
+                    assigned.remove(field);
+                }
+            }
         }
         Object copy = model.hydrate(stored.clone());
         Object after = assign(session, model, entity, target);
-        SyncWrite write = new SyncWrite(user, copy, after, assigned, scopes, before, rules.scopesOf(after, session));
-        refuse(write, session);
-        for (String field : contested) {
-            boolean device = rules.deviceWins(write, field, model.syncClientWins());
-            conflicts.add(conflict(model, key, field, base, wanted, current.get(field), device));
-            if (!device) {
-                Map<String, String> back = new LinkedHashMap<String, String>();
-                back.put(field, current.get(field));
-                after = assign(session, model, after, back);
-            }
-        }
-        if (model.immutable()) {
+        // Also when nothing is left to store: an answer that tells a right guess
+        // from a wrong one would let anybody find out what a row holds.
+        refuse(new SyncWrite(user, copy, after, assigned, scopes, before, SyncLog.scopesOf(rules, after, session)),
+                session);
+        conflicts.addAll(found);
+        if (!assigned.isEmpty() && model.immutable()) {
             session.merge(after);
         }
     }
 
+    /// A row that is not there is only spoken of to users who had it: for others
+    /// the answer is the one for a row they may not see.
+    private static void requireKnown(SessionImpl session, Collection<String> scopes, EntityModel<?> model, String key)
+            throws IOException {
+        SqlAccess sql = session.sqlAccess();
+        for (Object[] row : sql.query("SELECT " + sql.quote("scope") + " FROM " + sql.quote(SyncLog.CHANGES)
+                + " WHERE " + sql.quote("entity") + " = ? AND " + sql.quote("row_key") + " = ?",
+                new Object[] {model.syncName(), key}, new int[] {Attribute.TEXT})) {
+            if (scopes.contains((String) row[0])) {
+                return;
+            }
+        }
+        throw new Refusal(GONE);
+    }
+
+    private static Object identifier(EntityModel<?> model, String key) {
+        try {
+            return SyncCodec.id(model, key);
+        } catch (IOException error) {
+            throw new Refusal("The item has no usable identifier.", error);
+        }
+    }
+
+    private static String count(String current, String before, String after) {
+        try {
+            return SyncCodec.add(current, before, after);
+        } catch (IOException error) {
+            throw new Refusal("A value of this item is not valid.", error);
+        }
+    }
+
+    /// The value of a text a device sent.
+    private static Object value(EntityModel<?> model, int index, String text) {
+        try {
+            Object value = SyncCodec.decode(model.attributes()[index], text);
+            if (value == null && model.primitive(index)) {
+                throw new Refusal("Some required information is missing or not valid.");
+            }
+            return value;
+        } catch (IOException error) {
+            throw new Refusal("A value of this item is not valid.", error);
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
     private void delete(SessionImpl session, String user, Collection<String> scopes, Collection<String> before,
                         EntityModel<?> model, String key, Object entity, Map<String, String> base,
                         List<Object> conflicts) throws IOException {
@@ -532,10 +704,12 @@ public final class SyncServer {
         refuse(write, session);
         // Only what the device knew: an older app does not have every field.
         List<String> changed = SyncCodec.changed(model, current, base);
-        if (!changed.isEmpty() && !rules.deviceWins(write, changed.get(0), model.syncClientWins())) {
-            // Somebody worked on what the device deleted without having seen it.
-            conflicts.add(conflict(model, key, null, base, null, "", false));
-            return;
+        for (String field : changed) {
+            if (!rules.deviceWins(write, field, model.syncClientWins())) {
+                // Somebody worked on what the device deleted without having seen it.
+                conflicts.add(conflict(model, key, null, base, null, "", false));
+                return;
+            }
         }
         session.remove(entity);
     }
@@ -543,6 +717,7 @@ public final class SyncServer {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void insert(SessionImpl session, String user, Collection<String> scopes, EntityModel model, String key,
                         Map<String, String> wanted) throws IOException {
+        identifier(model, key);
         Object[] id = SyncCodec.keyValues(model, key);
         Attribute[] attributes = model.attributes();
         Object entity;
@@ -551,7 +726,7 @@ public final class SyncServer {
             for (int i = 0; i < values.length; i++) {
                 values[i] = model.primitive(i) ? Long.valueOf(0) : null;
                 if (wanted.containsKey(attributes[i].field)) {
-                    values[i] = SyncCodec.decode(attributes[i], wanted.get(attributes[i].field));
+                    values[i] = value(model, i, wanted.get(attributes[i].field));
                 }
             }
             int[] ids = model.idIndexes();
@@ -572,7 +747,7 @@ public final class SyncServer {
         }
         entity = assign(session, model, entity, fields);
         refuse(new SyncWrite(user, null, entity, new ArrayList<String>(wanted.keySet()), scopes,
-                new ArrayList<String>(), rules.scopesOf(entity, session)), session);
+                new ArrayList<String>(), SyncLog.scopesOf(rules, entity, session)), session);
         session.persist(entity);
     }
 
@@ -585,7 +760,7 @@ public final class SyncServer {
         for (Map.Entry<String, String> field : fields.entrySet()) {
             int index = model.index(field.getKey());
             if (relation(session, relations, index) < 0) {
-                result = model.with(result, index, SyncCodec.decode(model.attributes()[index], field.getValue()));
+                result = model.with(result, index, value(model, index, field.getValue()));
             }
         }
         for (int i = 0; i < relations.length; i++) {
@@ -597,7 +772,7 @@ public final class SyncServer {
             boolean empty = false;
             for (int part = 0; part < key.length; part++) {
                 Attribute column = model.attributes()[relations[i].column + part];
-                key[part] = SyncCodec.decode(column, fields.get(column.field));
+                key[part] = value(model, relations[i].column + part, fields.get(column.field));
                 empty |= key[part] == null;
             }
             Object other = empty ? null
@@ -695,8 +870,10 @@ public final class SyncServer {
             Map<String, Object> scopes = new LinkedHashMap<String, Object>();
             List<Object> rows = new ArrayList<Object>();
             int room = limit;
+            int size = 0;
             boolean more = false;
-            for (String scope : new TreeSet<String>(rules.scopesFor(user, session))) {
+            Collection<String> mine = SyncLog.scopesFor(rules, user, session);
+            for (String scope : new TreeSet<String>(mine)) {
                 List<Object[]> state = sql.query("SELECT " + sql.quote("seq") + ", " + sql.quote("pruned") + " FROM "
                         + sql.quote(SyncLog.SCOPES) + " WHERE " + sql.quote("scope") + " = ?", new Object[] {scope},
                         new int[] {Attribute.BIGINT, Attribute.BIGINT});
@@ -716,25 +893,58 @@ public final class SyncServer {
                 if (room == 0) {
                     behind = read < head;
                 } else if (read < head) {
-                    List<Object[]> page = sql.query("SELECT " + sql.quote("seq") + ", " + sql.quote("entity") + ", "
-                            + sql.quote("row_key") + ", " + sql.quote("gone") + " FROM " + sql.quote(SyncLog.CHANGES)
-                            + " WHERE " + sql.quote("scope") + " = ? AND " + sql.quote("seq") + " > ? ORDER BY "
-                            + sql.quote("seq") + sql.limit(room + 1, 0), new Object[] {scope, Long.valueOf(read)},
-                            new int[] {Attribute.BIGINT, Attribute.TEXT, Attribute.TEXT, Attribute.BIGINT});
+                    long start = read;
+                    List<Object[]> page = page(sql, scope, start, room + 1);
+                    int count = Math.min(room, page.size());
                     behind = page.size() > room;
-                    for (int i = 0; i < page.size() && i < room; i++) {
+                    List<Map<String, Object>> found = new ArrayList<Map<String, Object>>();
+                    for (int i = 0; i < count; i++) {
                         Object[] entry = page.get(i);
-                        read = SyncLog.number(entry[0]);
+                        EntityModel<?> model = SyncCodec.named(session.models(), (String) entry[1]);
                         Map<String, Object> row = SyncLog.number(entry[3]) != 0
                                 ? gone((String) entry[1], (String) entry[2])
-                                : row(session, SyncCodec.named(session.models(), (String) entry[1]),
-                                        (String) entry[2]);
-                        if (row != null) {
-                            row.put("s", scope);
-                            rows.add(row);
+                                : row(session, model, (String) entry[2]);
+                        found.add(row);
+                        size += size(row);
+                        if (size > MAX_ANSWER && i + 1 < page.size()) {
+                            count = i + 1;
+                            behind = true;
                         }
                     }
-                    room -= Math.min(room, page.size());
+                    // What a row holds was read after its entry. If the entry is
+                    // still the same one, nothing changed in between; if not,
+                    // the row may have become somebody else's, and what is to
+                    // be known about it here comes with a later number.
+                    Set<String> same = new HashSet<String>();
+                    for (Object[] entry : page(sql, scope, start, count)) {
+                        same.add(name(entry));
+                    }
+                    for (int i = 0; i < count; i++) {
+                        Object[] entry = page.get(i);
+                        read = SyncLog.number(entry[0]);
+                        Map<String, Object> row = found.get(i);
+                        if (row == null || !same.contains(name(entry))) {
+                            continue;
+                        }
+                        if (SyncLog.number(entry[3]) != 0) {
+                            // Moved between two scopes of this user: it comes
+                            // along, so that the device does not lose it until
+                            // it has read the other scope.
+                            Map<String, Object> elsewhere = moved(session, mine, (String) entry[1],
+                                    (String) entry[2]);
+                            if (elsewhere != null) {
+                                rows.add(elsewhere);
+                                size += size(elsewhere);
+                            }
+                        }
+                        row.put("s", scope);
+                        rows.add(row);
+                    }
+                    room = size > MAX_ANSWER ? 0 : room - count;
+                    if (!behind) {
+                        // Some numbers have no row of their own.
+                        read = head > read ? head : read;
+                    }
                 }
                 more |= behind;
                 Map<String, Object> next = new LinkedHashMap<String, Object>();
@@ -758,6 +968,40 @@ public final class SyncServer {
         }
     }
 
+    private static List<Object[]> page(SqlAccess sql, String scope, long after, int limit) throws IOException {
+        return sql.query("SELECT " + sql.quote("seq") + ", " + sql.quote("entity") + ", " + sql.quote("row_key")
+                + ", " + sql.quote("gone") + " FROM " + sql.quote(SyncLog.CHANGES) + " WHERE " + sql.quote("scope")
+                + " = ? AND " + sql.quote("seq") + " > ? ORDER BY " + sql.quote("seq") + sql.limit(limit, 0),
+                new Object[] {scope, Long.valueOf(after)},
+                new int[] {Attribute.BIGINT, Attribute.TEXT, Attribute.TEXT, Attribute.BIGINT});
+    }
+
+    private static String name(Object[] entry) {
+        return entry[0] + "|" + entry[3] + "|" + entry[1] + "|" + entry[2];
+    }
+
+    private static int size(Map<String, Object> row) {
+        int size = 0;
+        Object fields = row == null ? null : row.get("r");
+        if (fields instanceof Map) {
+            for (Map.Entry<?, ?> field : ((Map<?, ?>) fields).entrySet()) {
+                size += 16 + (field.getValue() == null ? 0 : String.valueOf(field.getValue()).length());
+            }
+        }
+        return size + 64;
+    }
+
+    /// A row that left one scope, when the user reads it through another.
+    private Map<String, Object> moved(SessionImpl session, Collection<String> mine, String entity, String key)
+            throws IOException {
+        EntityModel<?> model = SyncCodec.named(session.models(), entity);
+        if (model == null) {
+            return null;
+        }
+        Map<String, Object> row = visible(session, mine, model, key);
+        return row.get("r") == null ? null : row;
+    }
+
     /// Rows a device asks for by name, because it gave up an edit to them.
     private void wanted(String user, List<?> want, Map<String, Object> answer) throws IOException {
         if (want.isEmpty()) {
@@ -765,15 +1009,21 @@ public final class SyncServer {
         }
         SessionImpl session = session();
         try {
-            Collection<String> scopes = new LinkedHashSet<String>(rules.scopesFor(user, session));
+            Collection<String> scopes = SyncLog.scopesFor(rules, user, session);
             List<Object> rows = new ArrayList<Object>();
             for (int i = 0; i < want.size() && i < MAX_PAGE; i++) {
                 Map<?, ?> item = map(want.get(i));
                 EntityModel<?> model = SyncCodec.named(session.models(), text(item.get("e")));
                 String key = text(item.get("k"));
-                if (model != null && key != null) {
-                    rows.add(visible(session, scopes, model, key));
+                boolean usable = model != null && key != null;
+                try {
+                    usable = usable && SyncCodec.id(model, key) != null;
+                } catch (IOException error) {
+                    usable = false;
                 }
+                // Also for what this server does not know there is an answer, or
+                // the device would ask for ever.
+                rows.add(usable ? visible(session, scopes, model, key) : gone(text(item.get("e")), key));
             }
             answer.put("wanted", rows);
         } finally {
@@ -788,7 +1038,7 @@ public final class SyncServer {
         Object entity = session.find(model.type(), SyncCodec.id(model, key));
         List<Object> through = new ArrayList<Object>();
         if (entity != null) {
-            for (String scope : rules.scopesOf(entity, session)) {
+            for (String scope : SyncLog.scopesOf(rules, entity, session)) {
                 if (scopes.contains(scope)) {
                     through.add(scope);
                 }
@@ -887,6 +1137,11 @@ public final class SyncServer {
         Refusal(String message, boolean recorded) {
             super(message);
             this.recorded = recorded;
+        }
+
+        Refusal(String message, Throwable cause) {
+            super(message, cause);
+            this.recorded = false;
         }
     }
 

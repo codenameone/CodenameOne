@@ -45,6 +45,8 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
     /// session's own. Then the session neither sends BEGIN nor COMMIT: the
     /// method's transaction decides, and a rollback here only marks it.
     private boolean joinedTransaction;
+    /// Whether every tenant's rows are read, see [#reading()].
+    private boolean unscoped;
 
     public BackendSqlAccess(DataSource pool, Database supplied, Dialect dialect) {
         this.pool = pool;
@@ -61,7 +63,7 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
 
     @Override
     public boolean isUnscoped() {
-        return com.codename1.backend.tenancy.TenantContext.isUnscoped();
+        return unscoped || com.codename1.backend.tenancy.TenantContext.isUnscoped();
     }
 
     @Override
@@ -487,7 +489,11 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
             if ("sqlite".equals(dialect())) {
                 db.execute("PRAGMA foreign_keys = ON", new Object[0]);
             }
-            db.beginExclusiveTransaction();
+            if (pool != null && com.codename1.impl.backend.BackendAccess.get().isReadCommitted(pool)) {
+                db.beginTransaction(false, com.codename1.backend.annotations.Isolation.READ_COMMITTED);
+            } else {
+                db.beginExclusiveTransaction();
+            }
             transaction = db;
         } finally {
             release(db);
@@ -497,6 +503,31 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
     @Override
     public boolean isTransactionActive() {
         return transaction != null && transaction.isInTransaction();
+    }
+
+    /// Whether the open transaction belongs to a `@Transactional` method or to
+    /// [DataSource#inTransaction], which commit it later than this session does.
+    public boolean isJoined() {
+        return joinedTransaction;
+    }
+
+    /// Another adapter on the connection of the open transaction, for a session
+    /// that sees the rows as they are now, of every tenant. It is good until the
+    /// transaction ends, and is not to be closed: the transaction is not its own.
+    public BackendSqlAccess reading() {
+        BackendSqlAccess result = new BackendSqlAccess(pool, supplied, dialect);
+        result.transaction = transaction;
+        result.joinedTransaction = true;
+        result.unscoped = true;
+        return result;
+    }
+
+    /// Has transactions of this pool that ask for no isolation read what is
+    /// committed, also on an engine that would show them a snapshot.
+    public void readCommitted() {
+        if (pool != null) {
+            com.codename1.impl.backend.BackendAccess.get().readCommitted(pool);
+        }
     }
 
     @Override

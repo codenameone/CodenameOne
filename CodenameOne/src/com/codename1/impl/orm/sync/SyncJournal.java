@@ -55,8 +55,14 @@ public final class SyncJournal implements RowObserver {
 
     @Override
     public void committed(Object note) {
-        for (Runnable listener : LISTENERS) {
-            CN.callSerially(listener);
-        }
+        // The list belongs to the EDT, and a commit may be on any thread.
+        CN.callSerially(new Runnable() {
+            @Override
+            public void run() {
+                for (Runnable listener : new ArrayList<Runnable>(LISTENERS)) {
+                    listener.run();
+                }
+            }
+        });
     }
 }

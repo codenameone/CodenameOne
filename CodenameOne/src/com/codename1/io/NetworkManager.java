@@ -1908,13 +1908,9 @@ public final class NetworkManager {
                         req.handleIOException(e);
                     }
                 } else {
-                    // Silent towards the user and the listeners of every
-                    // request, not towards whoever made this one: its own
-                    // handler or exception listener still hears of it, or a
-                    // caller waiting for either answer would wait for good.
-                    // The default handler shows nothing for a silent request.
+                    // for the record
                     Log.e(e);
-                    req.handleIOException(e);
+                    req.failedSilently(e);
                 }
             } catch (RuntimeException er) {
                 failure = er;
@@ -1924,9 +1920,9 @@ public final class NetworkManager {
                         req.handleRuntimeException(er);
                     }
                 } else {
-                    // As above.
+                    // for the record
                     Log.e(er);
-                    req.handleRuntimeException(er);
+                    req.failedSilently(er);
                 }
             } finally {
                 Thread.currentThread().setPriority(Thread.NORM_PRIORITY);

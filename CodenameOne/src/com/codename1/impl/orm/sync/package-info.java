@@ -20,7 +20,9 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-/// The parts of entity sync that the device and the server share.
+/// What a device keeps for entity sync: the edits the server has not confirmed,
+/// how far each scope was read, conflicts and files. How a row travels,
+/// [SyncCodec][com.codename1.impl.orm.sync.SyncCodec], is shared with the server.
 ///
 /// Internal ORM runtime; not an application API.
 package com.codename1.impl.orm.sync;

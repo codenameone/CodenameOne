@@ -113,6 +113,9 @@ public final class SyncEndpoint implements HttpServer.Handler {
         if (who == null || !who.isAuthenticated() || who.getName() == null) {
             return HttpServer.Response.text(401, "Sign in to sync");
         }
+        if (who.getName().length() > SyncLog.MAX_NAME) {
+            return HttpServer.Response.text(400, "The user name is too long to sync");
+        }
         if (file) {
             return file(who.getName(), request);
         }

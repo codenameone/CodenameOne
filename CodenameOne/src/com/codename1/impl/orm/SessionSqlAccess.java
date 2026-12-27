@@ -38,6 +38,8 @@ public final class SessionSqlAccess implements SqlAccess {
     private final Database db;
     private final boolean joins;
     private boolean ownsTransaction;
+    /// Whether foreign keys are off until its end, see [#beginReplica()].
+    private boolean replica;
     private void checkOwner() throws IOException {
         if (db.isInTransaction() && !ownsTransaction && !joins) {
             throw new IOException("Database is in another transaction");
@@ -317,6 +319,7 @@ public final class SessionSqlAccess implements SqlAccess {
     public void beginReplica() throws IOException {
         // Every other transaction switches them on again before it begins.
         begin("OFF");
+        replica = true;
     }
     private void begin(String foreignKeys) throws IOException {
         synchronized (db) {
@@ -345,6 +348,7 @@ public final class SessionSqlAccess implements SqlAccess {
             } finally {
                 ownsTransaction = db.isInTransaction();
             }
+            endReplica();
         }
     }
     @Override
@@ -358,6 +362,14 @@ public final class SessionSqlAccess implements SqlAccess {
             } finally {
                 ownsTransaction = db.isInTransaction();
             }
+            endReplica();
+        }
+    }
+    /// SQL the application runs on this connection by itself has them again too.
+    private void endReplica() throws IOException {
+        if (replica && !ownsTransaction) {
+            replica = false;
+            db.execute("PRAGMA foreign_keys = ON");
         }
     }
     @Override

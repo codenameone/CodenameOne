@@ -85,6 +85,7 @@ public final class DataSource {
     private final int busyTimeoutMillis;
     private final long borrowTimeoutMillis;
     private final Dialect dialect;
+    private final java.util.concurrent.atomic.AtomicBoolean readCommitted = new java.util.concurrent.atomic.AtomicBoolean();
     /// A statement run on every connection as it opens, or null. How a pool is
     /// pinned to one schema (`SET search_path`, `USE`) for a schema per tenant.
     private final String connectionInit;
@@ -471,6 +472,17 @@ public final class DataSource {
         } finally {
             release(db);
         }
+    }
+
+    /// Whether transactions that ask for no isolation read what is committed.
+    boolean isReadCommitted() {
+        return readCommitted.get();
+    }
+
+    /// The other engines do already: PostgreSQL, SQL Server and Oracle by
+    /// default, and SQLite lets one transaction write at a time.
+    void readCommitted() {
+        readCommitted.set("mysql".equals(dialect.getName()));
     }
 
     /// One transaction on one borrowed connection.

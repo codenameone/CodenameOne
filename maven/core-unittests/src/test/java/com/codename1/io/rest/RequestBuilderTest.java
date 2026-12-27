@@ -102,7 +102,7 @@ class RequestBuilderTest extends UITestBase {
     /// to hear that there was no connection, or its caller waits for good.
     @EdtTest
     void aLostConnectionReachesOnErrorBesideAnErrorCodeHandler() {
-        refuseConnections();
+        refuseConnections(new IOException("Connection refused"));
         final List<Throwable> heard = new ArrayList<Throwable>();
         RequestBuilder builder = new RequestBuilder("GET", BASE_URL);
         builder.onErrorCodeString(response -> fail("there was no response"));
@@ -117,9 +117,15 @@ class RequestBuilderTest extends UITestBase {
     }
 
     @EdtTest
-    void aSilentRequestTellsItsOwnHandlerAndNobodyElse() {
-        refuseConnections();
-        final List<Exception> own = new ArrayList<Exception>();
+    void aSilentRequestTellsItsOwnListenersAndNobodyElse() {
+        refuseConnections(new IOException("Connection refused"));
+        silentRequestTellsItsOwnListeners(IOException.class);
+        refuseConnections(new IllegalStateException("Connection refused"));
+        silentRequestTellsItsOwnListeners(IllegalStateException.class);
+    }
+
+    private void silentRequestTellsItsOwnListeners(Class<? extends Exception> kind) {
+        final List<Throwable> own = new ArrayList<Throwable>();
         final List<NetworkEvent> everybody = new ArrayList<NetworkEvent>();
         ActionListener<NetworkEvent> global = everybody::add;
         NetworkManager.getInstance().addErrorListener(global);
@@ -127,9 +133,10 @@ class RequestBuilderTest extends UITestBase {
             ConnectionRequest request = new ConnectionRequest(BASE_URL, false) {
                 @Override
                 protected void handleException(Exception err) {
-                    own.add(err);
+                    fail("a silent request leaves this to its listeners");
                 }
             };
+            request.addExceptionListener(evt -> own.add(evt.getError()));
             request.setFailSilently(true);
             NetworkManager.getInstance().addToQueueAndWait(request);
         } finally {
@@ -137,19 +144,20 @@ class RequestBuilderTest extends UITestBase {
         }
         flushSerialCalls();
         assertEquals(1, own.size());
+        assertTrue(kind.isInstance(own.get(0)));
         assertTrue(everybody.isEmpty());
     }
 
     @EdtTest
     void fetchJsonSaysWhatWentWrong() {
-        refuseConnections();
+        refuseConnections(new IOException("Connection refused"));
         IOException thrown = assertThrows(IOException.class, () -> ConnectionRequest.fetchJSON(BASE_URL));
         assertTrue(thrown.getMessage().contains("refused"), thrown.getMessage());
     }
 
-    private void refuseConnections() {
+    private void refuseConnections(Exception why) {
         implementation.setConnectionResponseProvider(url -> {
-            throw RequestBuilderTest.<RuntimeException>unchecked(new IOException("Connection refused"));
+            throw RequestBuilderTest.<RuntimeException>unchecked(why);
         });
     }
 

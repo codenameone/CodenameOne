@@ -388,6 +388,26 @@ final class Access extends BackendAccess {
     }
 
     @Override
+    public CommitStep commitStep() {
+        return Transactions.commitStep();
+    }
+
+    @Override
+    public void atCommit(CommitStep step) {
+        Transactions.atCommit(step);
+    }
+
+    @Override
+    public boolean isReadCommitted(DataSource pool) {
+        return pool.isReadCommitted();
+    }
+
+    @Override
+    public void readCommitted(DataSource pool) {
+        pool.readCommitted();
+    }
+
+    @Override
     public void markRollbackOnly() {
         Transactions.markRollbackOnly();
     }

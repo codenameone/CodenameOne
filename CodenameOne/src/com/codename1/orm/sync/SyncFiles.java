@@ -28,9 +28,11 @@ import com.codename1.impl.orm.sync.SyncCodec;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.Data;
 import com.codename1.io.Log;
+import com.codename1.io.NetworkEvent;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.Util;
 import com.codename1.ui.CN;
+import com.codename1.ui.events.ActionListener;
 import com.codename1.util.SuccessCallback;
 
 import java.io.IOException;
@@ -336,6 +338,12 @@ public final class SyncFiles {
             setReadResponseForErrors(false);
             setFailSilently(true);
             setPriority(PRIORITY_LOW);
+            addExceptionListener(new ActionListener<NetworkEvent>() {
+                @Override
+                public void actionPerformed(NetworkEvent event) {
+                    failed(0, "No connection: " + event.getError().getMessage());
+                }
+            });
             if (content != null) {
                 setContentType("application/octet-stream");
                 setRequestBody(new Data() {
@@ -367,11 +375,6 @@ public final class SyncFiles {
         @Override
         protected void handleErrorResponseCode(int code, String message) {
             failed(code, "The server answered " + code + (message == null ? "" : " " + message));
-        }
-
-        @Override
-        protected void handleException(Exception failure) {
-            failed(0, "No connection: " + failure.getMessage());
         }
 
         private void failed(int status, String message) {

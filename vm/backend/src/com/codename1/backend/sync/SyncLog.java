@@ -24,13 +24,11 @@ package com.codename1.backend.sync;
 
 import com.codename1.backend.log.Logger;
 import com.codename1.impl.orm.Attribute;
+import com.codename1.impl.orm.BackendSqlAccess;
 import com.codename1.impl.orm.EntityModel;
-import com.codename1.impl.orm.RowChange;
-import com.codename1.impl.orm.RowObserver;
 import com.codename1.impl.orm.SessionImpl;
 import com.codename1.impl.orm.SqlAccess;
 import com.codename1.impl.orm.sync.SyncCodec;
-import com.codename1.orm.session.LockMode;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -41,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /// The change log: for each scope, which row changed at which number.
 ///
@@ -53,14 +52,20 @@ import java.util.TreeMap;
 /// transaction that writes the change and so locked until it commits. That is
 /// what makes a number visible only after every smaller one: with a sequence, a
 /// slow transaction would commit number 5 after a device had already read 6, and
-/// the device would never see it. Scopes are locked in sorted order, last thing
-/// before the commit.
-final class SyncLog implements RowObserver {
+/// the device would never see it. [SyncObserver] has it written as the last
+/// thing before the database commits, whatever session made the change, with
+/// the scopes locked in sorted order.
+final class SyncLog {
     static final String CHANGES = "cn1_sync_change";
     static final String SCOPES = "cn1_sync_scope";
     static final String APPLIED = "cn1_sync_applied";
     /// What an identifier column of these tables holds on every engine.
     static final int MAX_NAME = 190;
+    /// What the names of our own rows in the table of scopes begin with.
+    static final String OWN = "cn1:";
+    /// Locked for rows that are in no scope, see [#record].
+    private static final String NONE = OWN + "none";
+    private static final int ROUNDS = 20;
 
     private static final int[] TEXT = {Attribute.TEXT};
     private static final int[] NUMBER = {Attribute.BIGINT};
@@ -80,13 +85,12 @@ final class SyncLog implements RowObserver {
         String name = " " + key + " NOT NULL";
         create(sql, SCOPES, "(" + sql.quote("scope") + " " + sql.assignedKeyColumn(Attribute.TEXT) + ", "
                 + sql.quote("seq") + number + ", " + sql.quote("pruned") + number + ")");
-        boolean fresh = create(sql, CHANGES, "(" + sql.quote("scope") + name + ", " + sql.quote("seq") + number + ", "
+        // Constraints and not indexes made afterwards: a start that is stopped
+        // between two statements would leave the table without them.
+        create(sql, CHANGES, "(" + sql.quote("scope") + name + ", " + sql.quote("seq") + number + ", "
                 + sql.quote("entity") + name + ", " + sql.quote("row_key") + name + ", "
-                + sql.quote("gone") + number + ", " + sql.quote("changed") + number + ")");
-        if (fresh) {
-            index(sql, "UNIQUE ", "cn1_sync_change_seq", CHANGES, "scope", "seq");
-            index(sql, "", "cn1_sync_change_row", CHANGES, "entity", "row_key");
-        }
+                + sql.quote("gone") + number + ", " + sql.quote("changed") + number + ", "
+                + unique(sql, "scope", "seq") + ", " + unique(sql, "entity", "row_key", "scope") + ")");
         create(sql, APPLIED, "(" + sql.quote("uid") + " " + sql.assignedKeyColumn(Attribute.TEXT) + ", "
                 + sql.quote("who") + name + ", " + sql.quote("applied") + number + ", " + sql.quote("confirmed") + number + ", "
                 + sql.quote("outcome") + " " + sql.columnType(Attribute.BLOB) + ")");
@@ -122,40 +126,16 @@ final class SyncLog implements RowObserver {
         }
     }
 
-    static void index(SqlAccess sql, String unique, String name, String table, String first, String second)
-            throws IOException {
-        sql.execute("CREATE " + unique + "INDEX " + sql.quote(name) + " ON " + sql.quote(table) + " ("
-                + sql.quote(first) + ", " + sql.quote(second) + ")", new Object[0]);
+    static String unique(SqlAccess sql, String... columns) {
+        StringBuilder result = new StringBuilder("UNIQUE (");
+        for (int i = 0; i < columns.length; i++) {
+            result.append(i == 0 ? "" : ", ").append(sql.quote(columns[i]));
+        }
+        return result.append(')').toString();
     }
 
-    @Override
-    public Object beforeCommit(SessionImpl session, List<RowChange> changes) throws IOException {
-        // Several writes to one row are one change: the row as it ends up.
-        Map<String, RowChange> rows = new LinkedHashMap<String, RowChange>();
-        for (RowChange change : changes) {
-            rows.put(name(change.model, change.key()), change);
-        }
-        Entries entries = new Entries();
-        // Every written row first: one met as a dependent of another would
-        // otherwise be taken for a row that only moved.
-        List<Object[]> stored = new ArrayList<Object[]>();
-        for (RowChange change : rows.values()) {
-            Object row = record(session, change.model, change.key(), change.after == null, true, entries);
-            if (row != null) {
-                stored.add(new Object[] {row});
-            }
-        }
-        for (Object[] row : stored) {
-            dependents(session, row[0], entries);
-        }
-        write(session, entries);
-        return new ArrayList<String>(entries.byScope.keySet());
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public void committed(Object note) {
-        List<String> scopes = (List<String>) note;
+    /// Tells the application that the rows of `scopes` changed.
+    void changed(Collection<String> scopes) {
         if (scopes.isEmpty()) {
             return;
         }
@@ -166,47 +146,78 @@ final class SyncLog implements RowObserver {
         }
     }
 
-    /// Remembers what is written before the rules are there to say who sees it:
-    /// beans may store rows while the server starts.
-    static final class Early implements RowObserver {
-        private final Map<String, Object[]> rows = new LinkedHashMap<String, Object[]>();
+    /// A row a transaction wrote, and what it was before.
+    static final class Row {
+        final EntityModel model;
+        final Object id;
+        /// Null for a row that is new, or when nobody knows.
+        final Object[] before;
+        /// Whether the transaction created it, so that nobody else can have
+        /// seen it.
+        final boolean fresh;
 
-        @Override
-        public Object beforeCommit(SessionImpl session, List<RowChange> changes) throws IOException {
-            synchronized (rows) {
-                for (RowChange change : changes) {
-                    rows.put(name(change.model, change.key()), new Object[] {change.model, change.key()});
-                }
-            }
-            return null;
-        }
-
-        @Override
-        public void committed(Object note) {
-            // Nobody can be told yet.
-        }
-
-        List<Object[]> take() {
-            synchronized (rows) {
-                List<Object[]> result = new ArrayList<Object[]>(rows.values());
-                rows.clear();
-                return result;
-            }
+        Row(EntityModel model, Object id, Object[] before, boolean fresh) {
+            this.model = model;
+            this.id = id;
+            this.before = before;
+            this.fresh = fresh;
         }
     }
 
-    /// Records a row as changed although nothing wrote it: rows that were there
-    /// before sync was, and rows changed by SQL the session did not see.
-    void touch(SessionImpl session, EntityModel model, Object id) throws IOException {
+    /// Adds rows to the log inside the transaction that wrote them, and answers
+    /// the scopes that changed.
+    ///
+    /// Which scopes a row is in can follow from another row: a checklist goes
+    /// where its job goes. One transaction may give the job away while another
+    /// adds a line to it, neither sees what the other did, and the line would
+    /// stay with the wrong person for good. So the scopes are worked out, locked,
+    /// and worked out again: whoever comes second sees the first one's rows. Rows
+    /// that are in no scope meet at a lock of their own.
+    Collection<String> record(BackendSqlAccess sql, Map<String, EntityModel<?>> models, Collection<Row> rows)
+            throws IOException {
+        Set<String> locked = new TreeSet<String>();
+        for (int round = 0; round < ROUNDS; round++) {
+            // A session of its own each time: the one that wrote the rows may
+            // hold them as they were before a bulk update, and the one of the
+            // last round as they were before the lock.
+            Entries entries = entries(new SessionImpl(sql, models), rows);
+            Set<String> missing = new TreeSet<String>(entries.locks);
+            missing.removeAll(locked);
+            if (missing.isEmpty() || "sqlite".equals(sql.dialect())) {
+                write(sql, entries);
+                return new ArrayList<String>(entries.byScope.keySet());
+            }
+            for (String scope : missing) {
+                reserve(sql, scope, 1);
+            }
+            locked.addAll(missing);
+        }
+        throw new IOException("The scopes of the changed rows did not settle");
+    }
+
+    private Entries entries(SessionImpl session, Collection<Row> rows) throws IOException {
         Entries entries = new Entries();
-        Object row = record(session, model, id, false, true, entries);
-        if (row != null) {
-            dependents(session, row, entries);
+        // Every written row first: one met as a dependent of another would
+        // otherwise be taken for a row that only moved.
+        List<Object[]> stored = new ArrayList<Object[]>();
+        for (Row row : rows) {
+            stored.add(new Object[] {entry(session, row.model, row.id, true, row.fresh, entries), row});
         }
-        write(session, entries);
+        for (Object[] pair : stored) {
+            if (pair[0] != null) {
+                dependents(session, pair[0], entries);
+            }
+            Row row = (Row) pair[1];
+            if (row.before != null) {
+                // What followed from the row as it was: everything of a deleted
+                // one, and what it no longer points to.
+                dependents(session, row.model.hydrate(row.before.clone()), entries);
+            }
+        }
+        return entries;
     }
 
-    private static String name(EntityModel model, Object id) throws IOException {
+    static String name(EntityModel model, Object id) throws IOException {
         String key = SyncCodec.key(model, id);
         if (key.length() > MAX_NAME) {
             throw new IOException("The identifier of a synced row is limited to " + MAX_NAME + " characters: "
@@ -215,27 +226,38 @@ final class SyncLog implements RowObserver {
         return model.syncName() + "|" + key;
     }
 
+    /// The scopes the rules give a row; none for null.
+    static Collection<String> scopesOf(SyncRules rules, Object row, SessionImpl session) {
+        Collection<String> scopes = rules.scopesOf(row, session);
+        return scopes == null ? new ArrayList<String>() : scopes;
+    }
+
+    /// The scopes the rules let a user read; none for null.
+    static Collection<String> scopesFor(SyncRules rules, String user, SessionImpl session) {
+        Collection<String> scopes = rules.scopesFor(user, session);
+        return scopes == null ? new LinkedHashSet<String>() : new LinkedHashSet<String>(scopes);
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private Object record(SessionImpl session, EntityModel model, Object id, boolean deleted, boolean contentChanged,
-                          Entries entries) throws IOException {
-        String key = SyncCodec.key(model, id);
-        if (!entries.seen.add(model.syncName() + "|" + key)) {
+    private Object entry(SessionImpl session, EntityModel model, Object id, boolean written, boolean fresh,
+                         Entries entries) throws IOException {
+        String name = name(model, id);
+        if (!entries.seen.add(name)) {
             return null;
         }
-        Object row = deleted ? null : session.find(model.type(), id);
-        if (contentChanged) {
-            SyncFiles.refer(session.sqlAccess(), model, key, row);
+        String key = SyncCodec.key(model, id);
+        Object row = session.find(model.type(), id);
+        if (written) {
+            entries.files.add(new Object[] {model, key, row});
         }
         Collection<String> before = scopes(session, model, key);
-        Collection<String> now = row == null ? new ArrayList<String>() : rules.scopesOf(row, session);
-        if (now == null) {
-            now = new ArrayList<String>();
-        }
+        Collection<String> now = row == null ? new ArrayList<String>() : scopesOf(rules, row, session);
         for (String scope : now) {
-            if (scope == null || scope.length() == 0 || scope.length() > MAX_NAME) {
-                throw new IOException("A sync scope is 1 to " + MAX_NAME + " characters: " + scope);
+            if (scope == null || scope.length() == 0 || scope.length() > MAX_NAME || scope.startsWith(OWN)) {
+                throw new IOException("A sync scope is 1 to " + MAX_NAME + " characters and does not begin with "
+                        + OWN + ": " + scope);
             }
-            if (contentChanged || !before.contains(scope)) {
+            if (written || !before.contains(scope)) {
                 entries.add(scope, model.syncName(), key, false);
             }
         }
@@ -243,6 +265,11 @@ final class SyncLog implements RowObserver {
             if (!now.contains(scope)) {
                 entries.add(scope, model.syncName(), key, true);
             }
+        }
+        entries.locks.addAll(now);
+        entries.locks.addAll(before);
+        if (now.isEmpty() || before.isEmpty() && !fresh) {
+            entries.locks.add(NONE);
         }
         return row;
     }
@@ -260,7 +287,7 @@ final class SyncLog implements RowObserver {
                         + ", which is not a @Synced entity");
             }
             // Its own content did not change, so it is only logged when it moved.
-            Object moved = record(session, other, other.identifier(dependent), false, false, entries);
+            Object moved = entry(session, other, other.identifier(dependent), false, false, entries);
             if (moved != null) {
                 dependents(session, moved, entries);
             }
@@ -270,13 +297,9 @@ final class SyncLog implements RowObserver {
     /// The scopes the log has a row in.
     static Collection<String> scopes(SessionImpl session, EntityModel model, String key) throws IOException {
         SqlAccess sql = session.sqlAccess();
-        // MySQL answers a plain read from the snapshot its transaction began
-        // with, which can be older than the lock on the row.
-        String lock = "mysql".equals(sql.dialect()) && session.isTransactionActive()
-                ? sql.lockClause(LockMode.PESSIMISTIC_WRITE) : "";
         List<Object[]> rows = sql.query("SELECT " + sql.quote("scope") + " FROM " + sql.quote(CHANGES) + " WHERE "
-                + sql.quote("entity") + " = ? AND " + sql.quote("row_key") + " = ? AND " + sql.quote("gone") + " = 0"
-                + lock, new Object[] {model.syncName(), key}, TEXT);
+                + sql.quote("entity") + " = ? AND " + sql.quote("row_key") + " = ? AND " + sql.quote("gone") + " = 0",
+                new Object[] {model.syncName(), key}, TEXT);
         List<String> result = new ArrayList<String>();
         for (Object[] row : rows) {
             result.add((String) row[0]);
@@ -284,8 +307,10 @@ final class SyncLog implements RowObserver {
         return result;
     }
 
-    private static void write(SessionImpl session, Entries entries) throws IOException {
-        SqlAccess sql = session.sqlAccess();
+    private static void write(SqlAccess sql, Entries entries) throws IOException {
+        for (Object[] file : entries.files) {
+            SyncFiles.refer(sql, (EntityModel) file[0], (String) file[1], file[2]);
+        }
         Long now = Long.valueOf(System.currentTimeMillis());
         for (Map.Entry<String, List<String[]>> scope : entries.byScope.entrySet()) {
             long seq = reserve(sql, scope.getKey(), scope.getValue().size());
@@ -304,7 +329,7 @@ final class SyncLog implements RowObserver {
 
     /// Takes `count` numbers of a scope, locking it until the transaction ends;
     /// answers the first.
-    private static long reserve(SqlAccess sql, String scope, int count) throws IOException {
+    static long reserve(SqlAccess sql, String scope, int count) throws IOException {
         if (!advance(sql, scope, count)) {
             createScope(sql, scope);
             if (!advance(sql, scope, count)) {
@@ -365,9 +390,16 @@ final class SyncLog implements RowObserver {
         SqlAccess sql = session.sqlAccess();
         List<Object[]> scopes = sql.query("SELECT " + sql.quote("scope") + ", MAX(" + sql.quote("seq") + ") FROM "
                 + sql.quote(CHANGES) + " WHERE " + sql.quote("gone") + " = 1 AND " + sql.quote("changed")
-                + " < ? GROUP BY " + sql.quote("scope") + " ORDER BY " + sql.quote("scope"),
+                + " < ? GROUP BY " + sql.quote("scope"),
                 new Object[] {Long.valueOf(time)}, new int[] {Attribute.TEXT, Attribute.BIGINT});
+        // In the order in which [#record] locks them, which is not the
+        // database's order of texts.
+        Map<String, Object> last = new TreeMap<String, Object>();
         for (Object[] scope : scopes) {
+            last.put((String) scope[0], scope[1]);
+        }
+        for (Map.Entry<String, Object> entry : last.entrySet()) {
+            Object[] scope = {entry.getKey(), entry.getValue()};
             sql.execute("UPDATE " + sql.quote(SCOPES) + " SET " + sql.quote("pruned") + " = ? WHERE "
                     + sql.quote("scope") + " = ? AND " + sql.quote("pruned") + " < ?",
                     new Object[] {scope[1], scope[0], scope[1]});
@@ -390,6 +422,11 @@ final class SyncLog implements RowObserver {
     private static final class Entries {
         final Map<String, List<String[]>> byScope = new TreeMap<String, List<String[]>>();
         final Set<String> seen = new LinkedHashSet<String>();
+        /// The scopes the rows are in or were in, changed or not.
+        final Set<String> locks = new LinkedHashSet<String>();
+        /// The model, key and stored row of each row written, whose files are
+        /// to be noted.
+        final List<Object[]> files = new ArrayList<Object[]>();
 
         void add(String scope, String entity, String key, boolean gone) {
             List<String[]> list = byScope.get(scope);

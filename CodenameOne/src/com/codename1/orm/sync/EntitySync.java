@@ -33,10 +33,12 @@ import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
 import com.codename1.io.JSONWriter;
 import com.codename1.io.Log;
+import com.codename1.io.NetworkEvent;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.NetworkTypeListener;
 import com.codename1.orm.EntityManager;
 import com.codename1.ui.CN;
+import com.codename1.ui.events.ActionListener;
 import com.codename1.util.SuccessCallback;
 
 import java.io.IOException;
@@ -105,6 +107,8 @@ public final class EntitySync {
     private int pollInterval = 60000;
     private boolean started;
     private boolean syncing;
+    /// How many go into one request.
+    private int transactions = TRANSACTIONS;
     private boolean again;
     private int failures;
     private int wanted;
@@ -321,14 +325,34 @@ public final class EntitySync {
         again = false;
         Map<String, Object> request;
         try {
-            request = store.request(TRANSACTIONS, PAGE_ROWS);
+            request = store.request(transactions, PAGE_ROWS);
         } catch (IOException failure) {
             Log.e(failure);
             finish(failure.getMessage(), 0);
             return;
         }
         List<?> push = (List<?>) request.get("push");
-        NetworkManager.getInstance().addToQueue(new Post(JSONWriter.toJson(request), !push.isEmpty()));
+        NetworkManager.getInstance().addToQueue(new Post(JSONWriter.toJson(request), push));
+    }
+
+    /// A server, or one in front of it, takes no request of this size. Edits then
+    /// go one transaction at a time, and one that is too large alone is handed
+    /// back to the user. False when it was not about edits.
+    private boolean cut(List<?> push) {
+        if (push.isEmpty()) {
+            return false;
+        }
+        if (push.size() == 1) {
+            try {
+                store.tooLarge(String.valueOf(((Map<?, ?>) push.get(0)).get("id")));
+            } catch (IOException failure) {
+                Log.e(failure);
+                return false;
+            }
+        }
+        transactions = 1;
+        round();
+        return true;
     }
 
     private static void later(int millis, Runnable what) {
@@ -403,6 +427,7 @@ public final class EntitySync {
 
     private void finish(String failure, int code) {
         syncing = false;
+        transactions = TRANSACTIONS;
         error = failure;
         errorCode = failure == null ? 0 : code;
         if (failure == null) {
@@ -475,26 +500,35 @@ public final class EntitySync {
             classes.add(models.get(name).type());
         }
         for (EntitySyncListener listener : new ArrayList<EntitySyncListener>(listeners)) {
-            listener.rowsChanged(classes);
+            try {
+                listener.rowsChanged(classes);
+            } catch (RuntimeException failure) {
+                // Not the end of a sync that is in the middle of its work.
+                Log.e(failure);
+            }
         }
     }
 
     void statusChanged() {
         for (EntitySyncListener listener : new ArrayList<EntitySyncListener>(listeners)) {
-            listener.statusChanged(this);
+            try {
+                listener.statusChanged(this);
+            } catch (RuntimeException failure) {
+                Log.e(failure);
+            }
         }
     }
 
     /// The request. A reply can hold hundreds of rows, so it is parsed on the
     /// network thread.
     private final class Post extends ConnectionRequest {
-        private final boolean pushed;
+        private final List<?> push;
         private final int asked = stops;
         private Map<?, ?> answer;
         private boolean failed;
 
-        Post(String body, boolean pushed) {
-            this.pushed = pushed;
+        Post(String body, List<?> push) {
+            this.push = push;
             setUrl(url);
             setPost(true);
             setHttpMethod("POST");
@@ -505,6 +539,12 @@ public final class EntitySync {
             // Being offline is ordinary here: nothing for the application's
             // network error dialog. This class reports it in getError().
             setFailSilently(true);
+            addExceptionListener(new ActionListener<NetworkEvent>() {
+                @Override
+                public void actionPerformed(NetworkEvent event) {
+                    failed("No connection: " + event.getError().getMessage(), 0);
+                }
+            });
         }
 
         @Override
@@ -524,7 +564,7 @@ public final class EntitySync {
             if (answer == null) {
                 finish("The server sent nothing", getResponseCode());
             } else {
-                answered(answer, pushed, asked);
+                answered(answer, !push.isEmpty(), asked);
             }
         }
 
@@ -533,17 +573,14 @@ public final class EntitySync {
             failed("The server answered " + code + (message == null ? "" : " " + message), code);
         }
 
-        @Override
-        protected void handleException(Exception failure) {
-            failed("No connection: " + failure.getMessage(), 0);
-        }
-
         private void failed(final String message, final int code) {
             failed = true;
             CN.callSerially(new Runnable() {
                 @Override
                 public void run() {
-                    finish(message, code);
+                    if (code != 413 || !cut(push)) {
+                        finish(message, code);
+                    }
                 }
             });
         }

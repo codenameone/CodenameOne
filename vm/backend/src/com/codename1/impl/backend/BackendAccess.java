@@ -270,6 +270,28 @@ public abstract class BackendAccess {
     /// Whether `db` is the connection a transaction holds on `pool`.
     public abstract boolean isJoined(DataSource pool, Database db);
 
+    /// What [#atCommit] runs: `record` as the last thing before the database
+    /// commits, on its connection, and `committed` once it has.
+    public interface CommitStep {
+        void record() throws IOException;
+
+        void committed();
+    }
+
+    /// The step of the calling thread's transaction, or null.
+    public abstract CommitStep commitStep();
+
+    /// Sets the step of the calling thread's transaction. Unlike a
+    /// synchronization it can still be set while the transaction completes, and
+    /// it is kept when a nested scope rolls back.
+    public abstract void atCommit(CommitStep step);
+
+    /// Whether transactions on `pool` that ask for no isolation get READ COMMITTED.
+    public abstract boolean isReadCommitted(DataSource pool);
+
+    /// Gives transactions on `pool` that ask for no isolation READ COMMITTED.
+    public abstract void readCommitted(DataSource pool);
+
     /// Whether a transaction is active on `pool`.
     public abstract boolean isActiveOn(DataSource pool);
 

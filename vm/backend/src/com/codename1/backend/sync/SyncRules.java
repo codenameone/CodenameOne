@@ -33,8 +33,23 @@ import java.util.Collections;
 /// together: `tech/42` for one technician's work, `catalog` for what everybody
 /// reads. A row can be in several. Declare one bean that extends this class.
 ///
-/// The session passed in is the one of the transaction at hand. Read from it;
-/// do not write to it.
+/// Read from the session passed in; do not write to it, and do not lock rows
+/// with it, since it may have no transaction of its own. It sees what the
+/// transaction at hand has written, when there is one. For
+/// [#scopesOf(Object, Session)] and [#dependentsOf(Object, Session)] it can see
+/// the rows of every tenant when a write is recorded.
+///
+/// A user may by default write whatever is in a scope they read, so a scope that
+/// everybody reads is one that everybody can change and delete. Override
+/// [#refuse(SyncWrite, Session)] for rows that only some may write:
+///
+/// ```java
+/// public String refuse(SyncWrite write, Session session) {
+///     Object row = write.isDelete() ? write.getBefore() : write.getAfter();
+///     return row instanceof Product ? "Only the office changes the catalog."
+///             : super.refuse(write, session);
+/// }
+/// ```
 public abstract class SyncRules {
     /// The scopes `user` reads. Asked on every sync, so taking a scope away
     /// removes its rows from the user's devices.
@@ -46,20 +61,25 @@ public abstract class SyncRules {
     public abstract Collection<String> scopesOf(Object row, Session session);
 
     /// The rows whose own scopes follow from `row`, asked each time `row` is
-    /// written: the checklist of a job, when the job is given to somebody else.
+    /// written or deleted: the checklist of a job, when the job is given to
+    /// somebody else. When it changed it is asked twice, for the row as it is and
+    /// as it was, so that rows it no longer points to are looked at as well.
     public Collection<?> dependentsOf(Object row, Session session) {
         return Collections.emptyList();
     }
 
     /// Why a write is not allowed, in words the user can read, or null to allow
-    /// it. By default a user may write what is in a scope they read, before and
-    /// after the change.
+    /// it. By default a user may write, and delete, what is in a scope they read,
+    /// before and after the change.
+    ///
+    /// It is also asked for a write that turns out to change nothing.
     public String refuse(SyncWrite write, Session session) {
         return write.isInUserScope() ? null : "You no longer have access to this item.";
     }
 
     /// Called after each commit that changed something in `scopes`, on the thread
-    /// that committed. Devices ask by themselves from time to time; a push or
+    /// that committed. Its transaction is over: work on the database from here
+    /// takes one of its own, `REQUIRES_NEW` when it is a `@Transactional` method. Devices ask by themselves from time to time; a push or
     /// WebSocket message sent from here makes them ask at once. Do nothing slow.
     public void changed(Collection<String> scopes) {
         // Nobody is told unless the application does.
@@ -77,7 +97,11 @@ public abstract class SyncRules {
 
     /// Whether the device's value is stored when the server's value of `field`
     /// changed as well. `entityDefault` is what the entity's
-    /// `@Synced(conflict)` says.
+    /// `@Synced(conflict)` says. The write is the one the device asked for, and
+    /// [#refuse(SyncWrite, Session)] is asked afterwards about what is left of it.
+    ///
+    /// For a delete it is asked about each field that changed on the server, and
+    /// the row is only deleted when the device wins them all.
     public boolean deviceWins(SyncWrite write, String field, boolean entityDefault) {
         return entityDefault;
     }

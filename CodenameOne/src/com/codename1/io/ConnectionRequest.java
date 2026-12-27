@@ -3227,6 +3227,18 @@ public class ConnectionRequest implements IOProgressListener {
         }
     }
 
+    /// The network thread's word that a request that fails silently got no answer.
+    /// Silence is about the user and the error listeners of every request. A
+    /// listener added to this very request asked to be told, and may be all
+    /// that somebody is waiting for.
+    void failedSilently(Exception err) {
+        if (exceptionListeners == null) {
+            failureException = err;
+        } else if (!isKilled()) {
+            exceptionListeners.fireActionEvent(new NetworkEvent(this, err));
+        }
+    }
+
     /// Returns true if someone is listening to action response events, this is useful
     /// so we can decide whether to bother collecting data for an event in some cases
     /// since building the event object might be memory/CPU intensive.
@@ -3399,7 +3411,10 @@ public class ConnectionRequest implements IOProgressListener {
         return failSilently;
     }
 
-    /// Indicates that we are uninterested in error handling
+    /// Indicates that we are uninterested in error handling: no dialog appears,
+    /// and neither [#handleException] nor the error listeners of the
+    /// [NetworkManager] are called when there is no connection. A listener added to
+    /// this request with [#addExceptionListener] still is.
     ///
     /// #### Parameters
     ///

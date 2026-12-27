@@ -60,6 +60,8 @@ public final class SyncFiles {
     static final int MAX_PART = 1024 * 1024;
     private static final int PART = 128 * 1024;
     private static final int ATTEMPTS = 4;
+    /// The sender of a file whose parts came from several, or from the server.
+    private static final String MANY = "|";
     private static final int[] TEXT = {Attribute.TEXT};
     private static final int[] NUMBER = {Attribute.BIGINT};
 
@@ -79,17 +81,16 @@ public final class SyncFiles {
     static void createTables(SqlAccess sql) throws IOException {
         String number = " " + sql.columnType(Attribute.BIGINT) + " NOT NULL";
         String name = " " + SyncLog.keyType(sql) + " NOT NULL";
+        // sender is who sent the parts there are, or MANY.
         SyncLog.create(sql, FILES, "(" + sql.quote("ref") + " " + sql.assignedKeyColumn(Attribute.TEXT) + ", "
-                + sql.quote("received") + number + ", " + sql.quote("created") + number + ")");
-        if (SyncLog.create(sql, PARTS, "(" + sql.quote("ref") + name + ", " + sql.quote("start_at") + number + ", "
-                + sql.quote("content") + " " + sql.columnType(Attribute.BLOB) + " NOT NULL)")) {
-            SyncLog.index(sql, "UNIQUE ", "cn1_sync_part_at", PARTS, "ref", "start_at");
-        }
-        if (SyncLog.create(sql, REFERENCES, "(" + sql.quote("ref") + name + ", " + sql.quote("entity") + name + ", "
-                + sql.quote("row_key") + name + ")")) {
-            SyncLog.index(sql, "", "cn1_sync_ref_file", REFERENCES, "ref", "entity");
-            SyncLog.index(sql, "", "cn1_sync_ref_row", REFERENCES, "entity", "row_key");
-        }
+                + sql.quote("received") + number + ", " + sql.quote("created") + number + ", " + sql.quote("sender")
+                + name + ")");
+        SyncLog.create(sql, PARTS, "(" + sql.quote("ref") + name + ", " + sql.quote("start_at") + number + ", "
+                + sql.quote("content") + " " + sql.columnType(Attribute.BLOB) + " NOT NULL, "
+                + SyncLog.unique(sql, "ref", "start_at") + ")");
+        SyncLog.create(sql, REFERENCES, "(" + sql.quote("ref") + name + ", " + sql.quote("entity") + name + ", "
+                + sql.quote("row_key") + name + ", " + SyncLog.unique(sql, "ref", "entity", "row_key") + ", "
+                + SyncLog.unique(sql, "entity", "row_key", "ref") + ")");
     }
 
     private SessionImpl session() {
@@ -127,7 +128,7 @@ public final class SyncFiles {
         while (at < content.length) {
             byte[] part = new byte[(int) Math.min(PART, content.length - at)];
             System.arraycopy(content, (int) at, part, 0, part.length);
-            long now = append(reference, at, part);
+            long now = append(MANY, reference, at, part);
             if (now < 0) {
                 throw new IOException("The file could not be stored");
             }
@@ -149,7 +150,7 @@ public final class SyncFiles {
         if (size > maxSize || content.length > MAX_PART) {
             return TOO_LARGE;
         }
-        long received = append(reference, at, content);
+        long received = append(user, reference, at, content);
         if (received == size) {
             rules.fileArrived(user, reference);
         }
@@ -187,7 +188,7 @@ public final class SyncFiles {
         SessionImpl session = session();
         try {
             SqlAccess sql = session.sqlAccess();
-            Set<String> mine = new LinkedHashSet<String>(rules.scopesFor(user, session));
+            Set<String> mine = new LinkedHashSet<String>(SyncLog.scopesFor(rules, user, session));
             for (Object[] row : sql.query("SELECT " + sql.quote("entity") + ", " + sql.quote("row_key") + " FROM "
                     + sql.quote(REFERENCES) + " WHERE " + sql.quote("ref") + " = ?", new Object[] {reference},
                     new int[] {Attribute.TEXT, Attribute.TEXT})) {
@@ -209,12 +210,12 @@ public final class SyncFiles {
 
     // ------------------------------------------------------------- content
 
-    private long append(String reference, long at, byte[] content) throws IOException {
+    private long append(String sender, String reference, long at, byte[] content) throws IOException {
         for (int attempt = 1; ; attempt++) {
             SessionImpl session = session();
             try {
                 session.beginTransaction();
-                long result = append(session.sqlAccess(), reference, at, content);
+                long result = append(session.sqlAccess(), sender, reference, at, content);
                 session.commitTransaction();
                 return result;
             } catch (IOException error) {
@@ -238,16 +239,23 @@ public final class SyncFiles {
         return ConcurrencyFailureException.isCauseOf(error) || DataIntegrityViolationException.isCauseOf(error);
     }
 
-    private static long append(SqlAccess sql, String reference, long at, byte[] content) throws IOException {
+    private static long append(SqlAccess sql, String sender, String reference, long at, byte[] content)
+            throws IOException {
         long size = SyncCodec.fileSize(reference);
         long received = received(sql, reference);
         if (received < 0) {
             sql.execute("INSERT INTO " + sql.quote(FILES) + " (" + sql.quote("ref") + ", " + sql.quote("received")
-                    + ", " + sql.quote("created") + ") VALUES (?, 0, ?)",
-                    new Object[] {reference, Long.valueOf(System.currentTimeMillis())});
+                    + ", " + sql.quote("created") + ", " + sql.quote("sender") + ") VALUES (?, 0, ?, ?)",
+                    new Object[] {reference, Long.valueOf(System.currentTimeMillis()), sender});
             received = 0;
         }
         if (at != received || content.length == 0) {
+            if (received == size) {
+                // Somebody is about to refer to it, so it counts as new again
+                // for the clean-up of files no row refers to.
+                sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("created") + " = ? WHERE "
+                        + sql.quote("ref") + " = ?", new Object[] {Long.valueOf(System.currentTimeMillis()), reference});
+            }
             return received;
         }
         long now = at + content.length;
@@ -261,6 +269,14 @@ public final class SyncFiles {
                 new Object[] {Long.valueOf(now), reference, Long.valueOf(at)}) != 1) {
             return Math.max(0, received(sql, reference));
         }
+        if (at == 0) {
+            sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("sender") + " = ? WHERE "
+                    + sql.quote("ref") + " = ?", new Object[] {sender, reference});
+        } else {
+            sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("sender") + " = ? WHERE "
+                    + sql.quote("ref") + " = ? AND " + sql.quote("sender") + " <> ?",
+                    new Object[] {MANY, reference, sender});
+        }
         sql.execute("INSERT INTO " + sql.quote(PARTS) + " (" + sql.quote("ref") + ", " + sql.quote("start_at") + ", "
                 + sql.quote("content") + ") VALUES (?, ?, ?)", new Object[] {reference, Long.valueOf(at), content});
         if (now == size) {
@@ -273,7 +289,11 @@ public final class SyncFiles {
                         new Object[] {reference});
                 sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("received") + " = 0 WHERE "
                         + sql.quote("ref") + " = ?", new Object[] {reference});
-                return DAMAGED;
+                // Whose part was wrong is only known when all were one user's.
+                // Otherwise this one sends the whole file, which settles it.
+                List<Object[]> senders = sql.query("SELECT " + sql.quote("sender") + " FROM " + sql.quote(FILES)
+                        + " WHERE " + sql.quote("ref") + " = ?", new Object[] {reference}, TEXT);
+                return sender.equals(senders.get(0)[0]) ? DAMAGED : 0;
             }
         }
         return now;
