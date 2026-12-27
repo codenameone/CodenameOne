@@ -687,9 +687,13 @@ public final class SearchIndex {
         byte[] ct = new byte[sealed.length - head];
         System.arraycopy(sealed, head, ct, 0, ct.length);
         byte[] plain;
+        SecretKey sk = new SecretKey("AES", key);
         try {
-            plain = Cipher.aesDecrypt(Cipher.AES_GCM, new SecretKey("AES", key), iv, AAD, ct);
+            plain = Cipher.aesDecrypt(Cipher.AES_GCM, sk, iv, AAD, ct);
         } catch (CryptoException wrongKey) {
+            // a platform without AES-GCM fails here too, and that is not a wrong key: one that
+            // cannot seal throws its own error from this, whose output is discarded
+            Cipher.aesEncrypt(Cipher.AES_GCM, sk, iv, AAD, new byte[1]);
             // the tag did not match: a different key, or bytes changed since they were sealed
             throw new IOException("The search index cannot be opened with this key"); //NOPMD PreserveStackTrace - CLDC has no cause constructor
         }

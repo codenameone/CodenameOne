@@ -189,7 +189,9 @@ public final class ModelCache {
                 : new ActionListener<NetworkEvent>() {
                     @Override
                     public void actionPerformed(NetworkEvent event) {
-                        if (event.getConnectionRequest() == request) {
+                        // the response coming in, not the request going out
+                        if (event.getConnectionRequest() == request
+                                && event.getProgressType() == NetworkEvent.PROGRESS_TYPE_INPUT) {
                             progress.actionPerformed(event);
                         }
                     }
