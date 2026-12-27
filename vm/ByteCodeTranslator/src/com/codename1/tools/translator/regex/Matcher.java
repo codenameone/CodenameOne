@@ -116,6 +116,8 @@ public final class Matcher {
 
     private boolean search(int start) {
         String prefix = pattern.prefix;
+        String required = pattern.required;
+        int ahead = -1;
         for (int i = start; i <= to; i++) {
             if (prefix != null) {
                 int found = indexOf(prefix, i);
@@ -123,6 +125,12 @@ public final class Matcher {
                     break;
                 }
                 i = found;
+            }
+            if (required != null && ahead < i) {
+                ahead = indexOf(required, i);
+                if (ahead < 0) {
+                    break;
+                }
             }
             if (matchAt(i, false)) {
                 return true;
