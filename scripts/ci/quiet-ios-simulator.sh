@@ -19,6 +19,8 @@ set -euo pipefail
 #
 # Measure an addition: with some services off (nanoregistryd, mediaanalysisd and
 # a dozen others, tried together) `simctl bootstatus` never returned.
+# Run the whole screenshot suite as well: with eligibilityd, familycircled and
+# financed off, PKPaymentAuthorizationController's canMakePayments never returned.
 udid="${1:?usage: quiet-ios-simulator.sh <udid>}"
 file="/private/var/tmp/com.apple.CoreSimulator.SimDevice.$udid/disabled.plist"
 mkdir -p "$(dirname "$file")"
@@ -50,10 +52,7 @@ com.apple.contextstored
 com.apple.coreduetd
 com.apple.donotdisturbd
 com.apple.duetexpertd
-com.apple.eligibilityd
 com.apple.email.maild
-com.apple.familycircled
-com.apple.financed
 com.apple.fitcored
 com.apple.fitnesscoachingd
 com.apple.followupd
