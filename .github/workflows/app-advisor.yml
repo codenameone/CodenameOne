@@ -31,6 +31,7 @@ on:
       - 'maven/build-engine/src/main/java/com/codename1/maven/AnnotationBuildHints.java'
       - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/AdvisorMojo.java'
       - 'maven/build-engine/src/main/java/com/codename1/maven/AdvisorSupport.java'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/UiDiffSupport.java'
       - 'maven/build-engine/src/main/java/com/codename1/maven/DesktopTool.java'
       - 'maven/codenameone-gradle-plugin/src/main/java/com/codename1/gradle/ToolSupport.java'
 
@@ -93,7 +94,7 @@ jobs:
           export PATH="${JAVA_HOME}/bin:${PATH}"
           cd maven
           mvn -B -pl app-advisor test
-          mvn -B -pl build-engine test -Dtest='AdvisorSupportTest,*Permission*' -Dsurefire.failIfNoSpecifiedTests=false
+          mvn -B -pl build-engine test -Dtest='AdvisorSupportTest,UiDiffSupportTest,*Permission*'
 
       # JDK 17: the app tests run on the JavaSE port at the runtime level it ships with.
       - name: Run App Advisor tests (JDK 17)

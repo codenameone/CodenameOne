@@ -67,8 +67,12 @@ import com.codename1.contacts.ContactsManager
 
 class Friends {
     fun all(): Array<String> = ContactsManager.getAllContacts()
+    fun walk(): Boolean = com.codename1.surfaces.LiveActivity.isSupported()
 }
 EOF
+  # The builders read it from the resources, which Gradle keeps apart from the classes too.
+  mkdir -p "$src/resources"
+  echo '{"liveActivities": true, "kinds": []}' > "$src/resources/surfaces.json"
 done
 { echo 'plugins { kotlin("jvm") version "2.2.10" }'; cat toolsapp-gradle/build.gradle.kts; } > with-kotlin.kts
 mv with-kotlin.kts toolsapp-gradle/build.gradle.kts
@@ -104,6 +108,8 @@ if len(a["check"]) < 40:
     sys.exit("only %d checks in the report" % len(a["check"]))
 if not any("Friends.kt" in p[3] for p in a["permission"]):
     sys.exit("the Kotlin class asks for the contacts, and no permission names it")
+if not any(p[1].endswith("POST_NOTIFICATIONS") for p in a["permission"]):
+    sys.exit("surfaces.json turns live activities on, and no permission says so")
 if ("android.disableR8", "true") not in [h[:2] for h in a["hint"]]:
     sys.exit("the hint of the command line and the build script is not in the report")
 print("   %d checks, %d permissions and %d hints, the same from both"

@@ -233,6 +233,68 @@ class AdvisorTest {
     }
 
     @Test
+    void textIsReadInEveryLanguageOfAProject() throws IOException {
+        String key = "\"sk-ant-" + "abcdefghijklmnopqrstuv\"";
+        for (String path : new String[] {"unity/Assets/Net.cs", "python/net.py", "flutter/lib/net.dart"}) {
+            File root = new File(dir, path.substring(0, path.indexOf('/')));
+            Report r = new Fixture(root).file("common/src/main/" + path, "key = " + key + "\n").review();
+            assertEquals("common/src/main/" + path + ":1", first(r, "SECRET-IN-CLIENT").where());
+        }
+        Report r = new Fixture(new File(dir, "res")).file("common/src/main/android/res/values/strings.xml",
+                "<string name=\"a\">Coming soon</string>\n").review();
+        assertEquals(Outcome.BLOCKER, first(r, "PLACEHOLDER").outcome());
+    }
+
+    @Test
+    void reviewingAgainSeesWhatWasBuiltSince() throws IOException {
+        String[] args = new Fixture(dir).write();
+        File kotlin = new File(dir, "build/kotlin");
+        AdvisorSession s = AdvisorSession.open(with(args, "--classes", new File(dir, "common/target/classes").getPath()
+                + File.pathSeparator + kotlin.getPath()));
+        assertFalse(s.report().contains("RECORD_AUDIO"));
+        File made = new File(dir, "made");
+        new Fixture(made).call("com/codename1/capture/Capture#capturePhoto").write();
+        Files.createDirectories(kotlin.toPath());
+        Files.copy(new File(made, "common/target/classes/com/acme/fixture/Main.class").toPath(),
+                new File(kotlin, "Photo.class").toPath());
+        assertTrue(s.reload().contains("RECORD_AUDIO"));
+    }
+
+    @Test
+    void bothNamesOfAConflictShowIt() throws IOException {
+        Report r = new Fixture(dir).hint("and.captureRecord", "enabled").hint("android.captureRecord", "disabled").review();
+        assertEquals(Outcome.WARNING, hint(r, "and.captureRecord").outcome());
+        assertEquals(Outcome.WARNING, hint(r, "android.captureRecord").outcome());
+    }
+
+    @Test
+    void acceptingOneModeAcceptsNoOther() throws IOException {
+        Fixture f = new Fixture(dir).hint("ios.background_modes", "location,remote-notification");
+        String[] args = f.write();
+        assertFalse(AdvisorSession.open(args).accept("UNUSED-ENTITLEMENT", "location", "A test").contains("error"));
+        int open = 0;
+        for (Check c : f.review().checks()) {
+            open += "UNUSED-ENTITLEMENT".equals(c.rule().id()) && c.isOpen() ? 1 : 0;
+        }
+        assertEquals(1, open);
+    }
+
+    @Test
+    void aSubjectWithTheSeparatorIsWrittenAndMatched() {
+        Check c = new Check(RuleCatalog.get("BUILD-REFUSES"), Outcome.BLOCKER, "iOS build", "m", "").about("a -- b\n c:12 d");
+        String line = Accepted.line("BUILD-REFUSES", c.subject(), "why");
+        assertEquals("BUILD-REFUSES a - b c d -- why", line);
+        assertTrue(Accepted.matches(c, "a - b c d"));
+        assertFalse(Accepted.matches(new Check(c.rule(), Outcome.BLOCKER, "iOS build", "m", "").about("other"), "a - b c d"));
+    }
+
+    @Test
+    void aTextThatIsTurnedOffIsMissing() throws IOException {
+        Fixture f = new Fixture(dir).call("com/codename1/nfc/Nfc#getInstance").hint("ios.NFCReaderUsageDescription", "false");
+        assertEquals(Outcome.BLOCKER, first(f.review(), "PURPOSE-MISSING").outcome());
+    }
+
+    @Test
     void aLibraryThatIsNotThereIsAMistake() throws IOException {
         String[] args = new Fixture(dir).write();
         assertEquals(2, run(with(args, "--libraries", new File(dir, "gone.jar").getPath())));

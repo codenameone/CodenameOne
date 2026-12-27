@@ -58,7 +58,12 @@ final class Sources {
     private final Map<String, List<String>> files = new LinkedHashMap<String, List<String>>();
     private final Map<String, String> paths = new HashMap<String, String>();
 
-    /// Reads the `.java`, `.kt` and `.properties` files under `dirs`.
+    /// What an application's text can be in: every language a project can be written in, Android's
+    /// `res` and the layouts of JavaFX and the GUI Builder.
+    private static final List<String> TYPES = Collections.unmodifiableList(Arrays.asList(
+            "java", "kt", "cs", "py", "dart", "properties", "xml", "fxml", "gui"));
+
+    /// Reads the files of [#TYPES] under `dirs`.
     static Sources read(File root, List<File> dirs) throws IOException {
         Sources s = new Sources();
         for (File dir : dirs) {
@@ -77,11 +82,15 @@ final class Sources {
             String n = f.getName();
             if (f.isDirectory()) {
                 collect(root, f);
-            } else if (n.endsWith(".java") || n.endsWith(".kt") || n.endsWith(".properties")) {
+            } else if (TYPES.contains(type(n))) {
                 String text = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
                 files.put(relative(root, f), Arrays.asList(text.split("\\r?\\n", -1)));
             }
         }
+    }
+
+    private static String type(String path) {
+        return path.substring(path.lastIndexOf('.') + 1);
     }
 
     /// `f` as a path from `root` with forward slashes.
@@ -127,8 +136,8 @@ final class Sources {
             if (path.endsWith(tail)) {
                 return path;
             }
-            // Kotlin does not make a file follow its package.
-            if (loose == null && sourceFile.endsWith(".kt") && path.endsWith('/' + sourceFile)) {
+            // Only Java makes a file follow its package.
+            if (loose == null && !sourceFile.endsWith(".java") && path.endsWith('/' + sourceFile)) {
                 loose = path;
             }
         }
@@ -141,15 +150,16 @@ final class Sources {
         List<Hit> out = new ArrayList<Hit>();
         for (Map.Entry<String, List<String>> e : files.entrySet()) {
             boolean bundle = e.getKey().endsWith(".properties");
+            boolean markup = Arrays.asList("xml", "fxml", "gui").contains(type(e.getKey()));
             int number = 0;
             for (String line : e.getValue()) {
                 number++;
                 String t = line.trim();
-                if (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*") || t.startsWith("import ")
+                if (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*") || t.startsWith("<!--") || t.startsWith("import ")
                         || t.startsWith("#") || bundle && t.startsWith("!")) {
                     continue;
                 }
-                if (p.matcher(bundle ? quoted(line) : line).find()) {
+                if (p.matcher(bundle ? quoted(line) : markup ? line.replaceAll(">([^<>]+)<", ">\"$1\"<") : line).find()) {
                     out.add(new Hit(e.getKey(), number, t));
                 }
             }

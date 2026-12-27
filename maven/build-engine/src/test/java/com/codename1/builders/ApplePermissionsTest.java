@@ -273,6 +273,16 @@ class ApplePermissionsTest {
     }
 
     @Test
+    void aGeneralTextThatIsTurnedOffIsNotWrittenAsTheBackgroundOne() throws IOException {
+        for (String off : new String[] {"false", " "}) {
+            ApplePermissions.Result r = ios("ios.locationUsageDescription", off,
+                    "ios.NSLocationWhenInUseUsageDescription", "Shows trails near you", "ios.background_modes", "location");
+            assertSupplied(r, "NSLocationAlwaysUsageDescription", "Shows trails near you");
+            assertSupplied(r, "NSLocationAlwaysAndWhenInUseUsageDescription", "Shows trails near you");
+        }
+    }
+
+    @Test
     void theHintNamedAfterTheLocationKeyIsWritten() throws IOException {
         String key = "NSLocationWhenInUseUsageDescription";
         assertSupplied(ios("ios." + key, "Find shops"), key, "Find shops");

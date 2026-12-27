@@ -23,6 +23,7 @@
 package com.codename1.tools.advisor;
 
 import com.codename1.builders.ApplePermissions;
+import com.codename1.builders.PermissionTrace;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -113,18 +114,18 @@ final class PermissionRules {
 
     private void build() {
         for (String m : permissions.androidProblems()) {
-            out.blocker("BUILD-REFUSES", "Android build", m, "Fix it as the message says; the build stops there.");
+            out.blocker("BUILD-REFUSES", "Android build", m, "Fix it as the message says; the build stops there.").about(m);
         }
         for (String m : permissions.iosProblems()) {
-            out.blocker("BUILD-REFUSES", "iOS build", m, "Fix it as the message says; the build stops there.");
+            out.blocker("BUILD-REFUSES", "iOS build", m, "Fix it as the message says; the build stops there.").about(m);
         }
         for (String m : permissions.macProblems()) {
             if (!permissions.iosProblems().contains(m)) {
-                out.warning("BUILD-REFUSES", "Mac build", m, "Fix it before building for the Mac.");
+                out.warning("BUILD-REFUSES", "Mac build", m, "Fix it before building for the Mac.").about(m);
             }
         }
         for (String m : hints.conflicts()) {
-            out.blocker("BUILD-REFUSES", SETTINGS, m, "Fix it as the message says; the build stops there.");
+            out.blocker("BUILD-REFUSES", SETTINGS, m, "Fix it as the message says; the build stops there.").about(m);
         }
         out.settle("BUILD-REFUSES", "Ran the permission decisions of the Android, iOS and Mac builds.");
     }
@@ -216,7 +217,7 @@ final class PermissionRules {
 
     /// The prompts the build adds for classes the table above does not name, with a text of its own.
     private int defaults() {
-        int used = 0;
+        int used = turnedOff();
         for (ApplePermissions.PurposeString s : permissions.ios().purposeStrings().values()) {
             if (!s.isBuilderDefault() || inTable(s.key())
                     // Read by iOS 12 and older alone; the text that replaced it is there.
@@ -235,6 +236,32 @@ final class PermissionRules {
             }
         }
         return used;
+    }
+
+    /// The texts a hint leaves out although a class needs them.
+    private int turnedOff() {
+        int found = 0;
+        for (Map.Entry<String, String> h : hints.all().entrySet()) {
+            String name = h.getKey();
+            if (!name.matches("ios\\.(NS|NFC)\\w+UsageDescription") || hints.text(name) != null
+                    || name.startsWith("ios.NSLocation")) {
+                continue;
+            }
+            String key = name.substring("ios.".length());
+            if (inTable(key) || permissions.ios().purposeStrings().containsKey(key)) {
+                continue;
+            }
+            for (PermissionTrace.Cause c : permissions.ios().trace().causesOfEntry(key)) {
+                if (c.api() != null) {
+                    found++;
+                    out.blocker("PURPOSE-MISSING", hints.where(name), name + " leaves the text out, and "
+                            + c.api().replace('/', '.') + " asks the user. iOS ends an application that asks without one.",
+                            "Set it to what this application does with the access.").with(Fix.write(name, example(key)));
+                    break;
+                }
+            }
+        }
+        return found;
     }
 
     /// Whether a row of the table answers for this text. The calendar has one for each kind of access.
@@ -316,7 +343,8 @@ final class PermissionRules {
         String extra = "android.xpermissions";
         if (hints.get(extra, "").contains("android.permission.READ_EXTERNAL_STORAGE")) {
             out.warning("PHOTOS-BROAD-ANDROID", hints.where(extra), "READ_EXTERNAL_STORAGE is declared, and the gallery "
-                    + "does not need it.", "Take it out of " + extra + " unless the application reads shared storage itself.");
+                    + "does not need it.", "Take it out of " + extra + " unless the application reads shared storage itself.")
+                    .about(extra);
         }
         String blocked = "android.blockExternalStoragePermission";
         if (hints.on(blocked)) {
@@ -380,11 +408,12 @@ final class PermissionRules {
         }
         if (modes.contains("remote-notification") && !push) {
             out.warning("UNUSED-ENTITLEMENT", hints.where("ios.background_modes"),
-                    "The remote-notification mode is on, and no class registers for push.", "Remove the mode.");
+                    "The remote-notification mode is on, and no class registers for push.", "Remove the mode.")
+                    .about("remote-notification");
         }
         if (modes.contains("location") && !out.has("location")) {
             out.warning("UNUSED-ENTITLEMENT", hints.where("ios.background_modes"),
-                    "The location mode is on, and no class uses location.", "Remove the mode.");
+                    "The location mode is on, and no class uses location.", "Remove the mode.").about("location");
         }
         out.settle("UNUSED-ENTITLEMENT", "Compared ios.background_modes (" + modes + ") with the classes.");
     }

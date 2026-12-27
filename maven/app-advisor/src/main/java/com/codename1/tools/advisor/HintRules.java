@@ -64,7 +64,7 @@ final class HintRules {
                 about.addAll(found.get(name));
             }
             for (Check c : checks) {
-                if (c.fix() != null && name.equals(c.fix().hint())) {
+                if (name.equals(c.subject()) || c.fix() != null && name.equals(c.fix().hint())) {
                     about.add(new Finding(c, c.message()));
                 }
             }
@@ -191,8 +191,10 @@ final class HintRules {
             if (other == null) {
                 canonical.put(name, e.getKey());
             } else if (!hints.get(other).equals(e.getValue())) {
-                out.warning("HINT-CONFLICT", hints.where(e.getKey()), other + '=' + hints.get(other) + " and " + e.getKey()
+                Check c = out.warning("HINT-CONFLICT", hints.where(e.getKey()), other + '=' + hints.get(other) + " and " + e.getKey()
                         + '=' + e.getValue() + " are one setting with two values.", "Keep the one with the value you mean.").about(name);
+                about(other, c, c.message());
+                about(e.getKey(), c, c.message());
             }
         }
         if (hints.on("android.disableR8") && hints.get("harden.level") != null && !"off".equals(hints.get("harden.level"))

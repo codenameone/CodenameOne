@@ -32,6 +32,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.jar.JarEntry;
@@ -133,9 +134,14 @@ public final class DesktopTool {
         return dir;
     }
 
-    /// Writes `content` to a fresh binding file in [runtimeDir()].
+    /// Writes `content` to a fresh binding file in [runtimeDir()]. Only its owner can read it where the
+    /// file system knows owners: a setting of the build can be a password, and it is in here.
     public File writeBinding(String content) throws IOException {
         File input = new File(runtimeDir(), propertyPrefix + "-" + java.util.UUID.randomUUID() + ".input");
+        if (Files.getFileStore(input.getParentFile().toPath()).supportsFileAttributeView("posix")) {
+            Files.createFile(input.toPath(), PosixFilePermissions.asFileAttribute(
+                    PosixFilePermissions.fromString("rw-------")));
+        }
         Files.write(input.toPath(), content.getBytes(StandardCharsets.UTF_8));
         return input;
     }
@@ -254,7 +260,12 @@ public final class DesktopTool {
     /// `<runtimeDir>/<prefix>.log`; attached waits for the window to close.
     public void launch(List<File> classpath, File primaryJar, File input, File workingDir, boolean detached,
                        List<String> extraJvmArgs, Log log) throws BuildExecutionException {
-        requireCompatibleRuntime(primaryJar);
+        try {
+            requireCompatibleRuntime(primaryJar);
+        } catch (BuildExecutionException ex) {
+            discard(input);
+            throw ex;
+        }
         List<String> command = command(classpath, primaryJar, input, extraJvmArgs, log);
         ProcessBuilder pb = new ProcessBuilder(command);
         pb.directory(workingDir);
@@ -276,10 +287,18 @@ public final class DesktopTool {
                 throw new BuildExecutionException(displayName + " exited with status " + status);
             }
         } catch (IOException ex) {
+            discard(input);
             throw new BuildExecutionException("Failed to launch " + displayName, ex);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new BuildExecutionException("Interrupted while running " + displayName, ex);
+        }
+    }
+
+    /// The tool deletes its binding when it has read it. One that never started cannot.
+    private static void discard(File input) {
+        if (input != null && !input.delete()) {
+            input.deleteOnExit();
         }
     }
 

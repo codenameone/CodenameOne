@@ -35,16 +35,18 @@ import java.util.List;
 public final class AdvisorSession {
     private static final int CONTEXT = 12;
 
-    private final Options options;
+    private final String[] args;
+    private Options options;
     private Report report;
 
-    private AdvisorSession(Options options) {
-        this.options = options;
+    private AdvisorSession(String... args) {
+        this.args = args.clone();
+        this.options = Options.parse(args);
     }
 
     /// Opens a session with the arguments of [AdvisorCLI].
     public static AdvisorSession open(String... args) {
-        return new AdvisorSession(Options.parse(args));
+        return new AdvisorSession(args);
     }
 
     /// The report, reviewed on the first call.
@@ -59,9 +61,15 @@ public final class AdvisorSession {
         }
     }
 
-    /// Reads the project again.
+    /// Reads the project again, with what a build made since: classes of another language, or an
+    /// Android project with its manifest.
     public synchronized String reload() {
         report = null;
+        try {
+            options = Options.parse(args);
+        } catch (IllegalArgumentException e) {
+            return error(e);
+        }
         return report();
     }
 

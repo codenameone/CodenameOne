@@ -3098,7 +3098,7 @@ abstract class ApplePermissionDecisions extends Executor {
         if (background) {
             // The general text is the older of the two, and the one written for the background.
             text = hintOr(request, "NSLocationAlwaysUsageDescription",
-                    request.getArg("ios.locationUsageDescription", text));
+                    hintOr(request, "locationUsageDescription", text));
             inject = withKey(inject, "NSLocationAlwaysUsageDescription", text);
             inject = withKey(inject, "NSLocationAlwaysAndWhenInUseUsageDescription",
                     hintOr(request, "NSLocationAlwaysAndWhenInUseUsageDescription", text));

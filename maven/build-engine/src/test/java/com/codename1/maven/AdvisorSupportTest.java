@@ -91,6 +91,41 @@ class AdvisorSupportTest {
         assertTrue(e.getMessage().contains("advisor.policy"), e.getMessage());
     }
 
+    /// A tool that answers how much it was given, or ends without reading any of it.
+    public static final class Echo {
+        private Echo() {
+        }
+
+        public static void main(String[] args) throws IOException {
+            int n = 0;
+            if (args.length == 0) {
+                while (System.in.read() >= 0) {
+                    n++;
+                }
+            }
+            System.out.println("read " + n);
+        }
+    }
+
+    private static List<String> drain(String input, String... args) throws Exception {
+        List<String> command = new java.util.ArrayList<String>(java.util.Arrays.asList(
+                new File(System.getProperty("java.home"), "bin/java").getPath(), "-cp",
+                new File(Echo.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getPath(),
+                Echo.class.getName()));
+        command.addAll(java.util.Arrays.asList(args));
+        List<String> lines = new java.util.ArrayList<String>();
+        assertEquals(0, UiDiffSupport.drain(new ProcessBuilder(command).redirectErrorStream(true), input, lines::add));
+        return lines;
+    }
+
+    @Test
+    void aToolGetsAllOfItsInputOrNone() throws Exception {
+        char[] big = new char[2000000];
+        java.util.Arrays.fill(big, 'x');
+        assertTrue(drain(new String(big)).contains("read 2000000"));
+        assertTrue(drain(new String(big), "leave").contains("read 0"), "a tool that does not read still ends the wait");
+    }
+
     @Test
     void aBindingIsOneLineForEachArgument() {
         String binding = AdvisorSupport.binding(java.util.Arrays.asList("C:\\new", "a\nb\rc"));

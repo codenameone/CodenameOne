@@ -86,10 +86,10 @@ final class Accepted {
         out.settle("STALE-ACCEPT", "Read " + path + '.');
     }
 
-    private static boolean matches(Check c, String place) {
-        String p = withoutLines(place.replace('\\', '/'));
+    static boolean matches(Check c, String place) {
+        String p = written(place.replace('\\', '/'));
         String where = withoutLines(c.where());
-        return p.equals(c.subject()) || where.startsWith(p)
+        return p.equals(written(c.subject().replace('\\', '/'))) || where.startsWith(p)
                 // The older checks named the settings file without its directory.
                 || p.equals(PermissionRules.SETTINGS) && where.contains('/' + p);
     }
@@ -99,15 +99,19 @@ final class Accepted {
         return where.replaceAll(":[0-9]+(?= |$)", "").trim();
     }
 
+    /// A place as a line of the file can have it: on one line, and without what separates the reason.
+    private static String written(String place) {
+        return withoutLines(place).replaceAll("\\s+", " ").replace(SEPARATOR, " - ");
+    }
+
     /// The line that accepts a finding. `where` is its subject, or its place when it has none.
     static String line(String id, String where, String reason) {
         String r = reason == null ? "" : reason.replaceAll("\\s+", " ").trim();
         if (r.isEmpty()) {
             throw new IllegalArgumentException("A finding is accepted with a reason, written for the reviewer.");
         }
-        String place = where == null ? "" : withoutLines(where);
-        // The file is split at the first separator, and a place with one in it cannot be written.
-        return id + (place.isEmpty() || place.contains(SEPARATOR) ? "" : ' ' + place) + SEPARATOR + r;
+        String place = where == null ? "" : written(where);
+        return id + (place.isEmpty() ? "" : ' ' + place) + SEPARATOR + r;
     }
 
     /// Adds a line to the project's file, which is made when there is none.

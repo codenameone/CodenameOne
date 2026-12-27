@@ -27,6 +27,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -50,7 +51,11 @@ public final class AdvisorCLI {
     }
 
     /// Runs the review and exits.
-    public static void main(String[] args) {
+    ///
+    /// It prints UTF-8, which the build tools read, whatever the language of the system is.
+    public static void main(String[] args) throws UnsupportedEncodingException {
+        PrintStream out = new PrintStream(System.out, true, "UTF-8");
+        PrintStream err = new PrintStream(System.err, true, "UTF-8");
         int status;
         if (args.length == 1 && "-".equals(args[0])) {
             List<String> lines = new ArrayList<String>();
@@ -59,14 +64,14 @@ public final class AdvisorCLI {
                     lines.add(line);
                 }
             } catch (IOException e) {
-                System.err.println("App Advisor: " + e.getMessage());
+                err.println("App Advisor: " + e.getMessage());
                 System.exit(3);
             }
-            status = run(System.out, System.err, arguments(lines).toArray(new String[0]));
+            status = run(out, err, arguments(lines).toArray(new String[0]));
         } else {
-            status = run(System.out, System.err, args);
+            status = run(out, err, args);
         }
-        System.out.flush();
+        out.flush();
         System.exit(status);
     }
 

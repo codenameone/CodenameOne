@@ -296,11 +296,11 @@ final class ToolSupport {
     }
 
     /// The jars of the runtime class path a build puts into the application. The provider carries the
-    /// tasks that build the jars of this build's own projects.
+    /// tasks that build the jars of this build's own projects. Not lenient: a library that cannot be
+    /// resolved would be left out of the review without a word.
     private static Provider<List<File>> mergedLibraries(Project project, SourceSet main) {
         return project.getConfigurations().getByName(main.getRuntimeClasspathConfigurationName()).getIncoming()
-                .artifactView(v -> v.setLenient(true)).getArtifacts().getResolvedArtifacts()
-                .map(ToolSupport::merged);
+                .getArtifacts().getResolvedArtifacts().map(ToolSupport::merged);
     }
 
     private static List<File> merged(java.util.Set<org.gradle.api.artifacts.result.ResolvedArtifactResult> artifacts) {
@@ -321,7 +321,9 @@ final class ToolSupport {
     /// resolved, so a CI job downloads no desktop runtime.
     private static void configureAdvisor(Project project, SourceSet main, ToolTask t) {
         t.dependsOn(main.getClassesTaskName());
-        t.getClassDirs().from(main.getOutput().getClassesDirs());
+        // The whole output and not only the classes: the builders read surfaces.json, and a Unity
+        // project's translated scripts are in a directory of their own beside the classes.
+        t.getClassDirs().from(main.getOutput());
         t.getCompileClasspath().from(mergedLibraries(project, main));
         java.util.Map<String, String> options = new java.util.HashMap<String, String>();
         for (String name : com.codename1.maven.AdvisorSupport.NAMES) {
