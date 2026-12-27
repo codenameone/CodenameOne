@@ -95,20 +95,13 @@ public final class JavaScriptInputCoordinator {
         return touchIsDown;
     }
 
-    public static TouchStartDecision resolveTouchStart(boolean mouseIsDown, boolean touchIsDown, boolean textInputTarget, boolean editingStartingUp) {
-        if (touchIsDown || textInputTarget || editingStartingUp) {
+    public static TouchStartDecision resolveTouchStart(boolean mouseIsDown, boolean touchIsDown, boolean textInputTarget) {
+        if (touchIsDown || textInputTarget) {
             return new TouchStartDecision(false, false, true);
         }
         if (mouseIsDown) {
             return new TouchStartDecision(false, true, false);
         }
         return new TouchStartDecision(true, false, false);
-    }
-
-    public static boolean shouldCreatePreemptiveTextField(boolean enabled, long touchStartTime, long currentTime, int touchStartX, int touchStartY, int x, int y) {
-        return enabled
-                && touchStartTime > currentTime - 200
-                && Math.abs(touchStartX - x) < 10
-                && Math.abs(touchStartY - y) < 10;
     }
 }

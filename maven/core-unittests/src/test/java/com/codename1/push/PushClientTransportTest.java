@@ -223,6 +223,31 @@ class PushClientTransportTest extends UITestBase {
     }
 
     @FormTest
+    void aTapIsReportedWithItsOwnMessageAfterALateRegistration() {
+        PushContent.reset();
+        PushClient.dispatch("{\"schema\":3,\"id\":\"arrived\",\"silent\":true}");
+        PushContent.setOpened(true);
+        PushClient.dispatch("{\"schema\":3,\"id\":\"tapped\",\"silent\":true}");
+        final StringBuilder log = new StringBuilder();
+        PushClient client = track(PushClient.builder("custom-app").listener(new PushListener() {
+            public void onRegistration(PushSubscription value) {
+            }
+
+            public void onMessage(PushMessage value) {
+                PushContent content = PushContent.get();
+                log.append(value.getId()).append(content != null && content.isOpened()).append(' ');
+            }
+
+            public void onError(PushError value) {
+            }
+        }).registrationSink(new RecordingSink()).transport(new FakeTransport()).build());
+
+        client.register();
+
+        assertEquals("arrivedfalse tappedtrue ", log.toString());
+    }
+
+    @FormTest
     void repeatedLifecycleStartDoesNotRegisterTwice() {
         FakeTransport transport = new FakeTransport();
         PushClient client = track(PushClient.builder("custom-app")

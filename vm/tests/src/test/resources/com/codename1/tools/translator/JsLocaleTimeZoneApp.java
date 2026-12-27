@@ -21,6 +21,7 @@
  * need additional information or have any questions.
  */
 import java.text.DateFormat;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -91,6 +92,22 @@ public class JsLocaleTimeZoneApp {
             score |= 2048;
         }
 
+        // An instant with a fraction of a second, as every real one has: the fraction
+        // was counted into the zone's offset, and winter read as daylight saving time.
+        if (hourIn("Europe/London", 1704067200123L) == 0
+                && hourIn("America/New_York", -31536000000L + 877) == 19) {
+            score |= 4096;
+        }
+        if (hourIn("Europe/London", 1720000000123L) == 10) {
+            score |= 8192;
+        }
+
         result = score;
+    }
+
+    private static int hourIn(String zone, long time) {
+        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone(zone));
+        calendar.setTime(new Date(time));
+        return calendar.get(Calendar.HOUR_OF_DAY);
     }
 }

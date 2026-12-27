@@ -30,12 +30,18 @@ import com.codename1.ui.Form;
 import com.codename1.ui.TextField;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.DataChangedListener;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 
 /// The input strip at the bottom of a [ChatView]. Contains an
-/// optional attach button, a single-line text field, an optional
-/// voice button, and a send button.
+/// optional attach button, a text field that grows with its content, an
+/// optional voice button, and a send button.
+///
+/// The message is sent by the send button, and by the key that finishes
+/// editing where the platform's keyboard has one for a field of several
+/// lines. Leaving the field, or closing the keyboard, never sends: the text
+/// stays as a draft. On iOS the keyboard's Return key starts a new line.
 ///
 /// Each button is exposed via a setter ([#setOnAttach],
 /// [#setOnVoice], [#setOnSend]) and visible only when its listener
@@ -58,6 +64,9 @@ public class ChatInput extends Container {
     private ActionListener onAttach;
     private ActionListener onVoice;
 
+    /// What [#clear()] removed, until editing ends or the user types again.
+    private String cleared;
+
     public ChatInput() {
         super(new BorderLayout());
         setUIID("ChatInput");
@@ -75,12 +84,45 @@ public class ChatInput extends Container {
         voice.setUIID("ChatVoiceButton");
         voice.setVisible(false);
 
-        // Pressing Enter (or "Done" on a mobile soft keyboard) acts
-        // like tapping Send.
-        field.addActionListener(new ActionListener() {
+        // A Done listener and not an action listener: the action event of a text
+        // field says that editing ended, for whatever reason, so an action listener
+        // sent the half-written message of a user who tapped anything else.
+        field.setDoneListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 fireSendIfNonEmpty();
+            }
+        });
+        // The bar iOS puts above the keyboard holds only Done and Next, and it covers
+        // this strip, the send button included, wherever the form is not resized for it.
+        field.putClientProperty("iosHideToolbar", Boolean.TRUE);
+        // The native editor writes its text back when it closes, and it can close after
+        // the message was sent and the field cleared: tapping Send is what closes it.
+        // The text that comes back is the message just sent, not a new draft.
+        field.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                String sent = cleared;
+                cleared = null;
+                if (sent != null && sent.equals(getText())) {
+                    field.setText("");
+                }
+            }
+        });
+        // A change that editing does not end on is the user typing, and may well be the
+        // same words again. Later, because the closing editor changes the text first and
+        // reports the end of editing after that, in one go.
+        field.addDataChangedListener(new DataChangedListener() {
+            @Override
+            public void dataChanged(int type, int index) {
+                if (cleared != null && getText().length() > 0) {
+                    Display.getInstance().callSerially(new Runnable() {
+                        @Override
+                        public void run() {
+                            cleared = null;
+                        }
+                    });
+                }
             }
         });
         send.addActionListener(new ActionListener() {
@@ -141,8 +183,14 @@ public class ChatInput extends Container {
         field.setText(text);
     }
 
+    /// Empties the field, for good: a native editor still open on the old text
+    /// does not bring it back when it closes.
     public void clear() {
+        String text = getText();
         field.setText("");
+        if (text.length() > 0) {
+            cleared = text;
+        }
     }
 
     public ChatInput setOnSend(ActionListener listener) {

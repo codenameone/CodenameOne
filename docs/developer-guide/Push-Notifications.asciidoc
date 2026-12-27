@@ -102,6 +102,8 @@ Every `PushListener` and `PushRegistrationSink` callback runs on the Codename On
 
 * `onRegistration()` runs after initial native registration and can run again when a provider rotates its token. Replace the previous server-side token for that installation.
 * `onMessage()` receives one parsed schema-3 envelope. A foreground notification can arrive immediately. A visible background notification normally arrives after the user opens it.
++
+A message the user tapped is delivered after `start()` returns, so a form shown for it isn't replaced by the one `start()` shows. Call `PushContent.get()` inside `onMessage()` and check `isOpened()` to tell a tap, which should move to the page the message is about, from a message that arrived while the application was in use. `get()` returns null when there is nothing to report. A message that already arrived is delivered again when the user taps its notification, this time as opened, so use `PushMessage.getId()` to avoid counting it twice. `isOpened()` is available on iOS, macOS, and Android, and is false elsewhere.
 * `onError()` reports registration and envelope errors. Use `PushError.getCode()` for decisions; diagnostic text isn't a stable contract.
 
 A message that arrives while the application is inside a blocking call on the EDT, such as a modal `Dialog` or `invokeAndBlock()`, is held until that call returns, so a notification tap that launches the app can't run its listener in the middle of startup code. `Push.setDeliveryDeferred(false)` turns this off; see <<LifecycleNoBlocking>>.

@@ -134,6 +134,69 @@ class ChatInputTest extends UITestBase {
         assertEquals(0, fired.get());
     }
 
+    private static ChatInput sending(final AtomicInteger sent) {
+        final ChatInput in = new ChatInput();
+        in.setOnSend(new ActionListener() {
+            public void actionPerformed(ActionEvent evt) {
+                sent.incrementAndGet();
+                in.clear();
+            }
+        });
+        return in;
+    }
+
+    @FormTest
+    void leavingTheFieldKeepsTheDraft() {
+        AtomicInteger sent = new AtomicInteger();
+        ChatInput in = sending(sent);
+        in.setText("half a mess");
+        com.codename1.ui.Display.getInstance().onEditingComplete(in.getField(), "half a mess");
+        flushSerialCalls();
+        assertEquals(0, sent.get());
+        assertEquals("half a mess", in.getText());
+    }
+
+    @FormTest
+    void theKeyboardsDoneKeySends() {
+        AtomicInteger sent = new AtomicInteger();
+        ChatInput in = sending(sent);
+        in.setText("hello");
+        in.getField().fireDoneEvent();
+        flushSerialCalls();
+        assertEquals(1, sent.get());
+        assertEquals("", in.getText());
+    }
+
+    @FormTest
+    void anEditorThatClosesAfterSendingDoesNotBringTheTextBack() {
+        AtomicInteger sent = new AtomicInteger();
+        ChatInput in = sending(sent);
+        in.setText("hello");
+        in.getSendButton().pressed();
+        in.getSendButton().released();
+        flushSerialCalls();
+        assertEquals("", in.getText());
+        com.codename1.ui.Display.getInstance().onEditingComplete(in.getField(), "hello");
+        flushSerialCalls();
+        assertEquals(1, sent.get());
+        assertEquals("", in.getText());
+    }
+
+    @FormTest
+    void theSameWordsTypedAgainAreADraft() {
+        AtomicInteger sent = new AtomicInteger();
+        ChatInput in = sending(sent);
+        in.setText("k");
+        in.getSendButton().pressed();
+        in.getSendButton().released();
+        flushSerialCalls();
+        in.getField().setText("k");
+        flushSerialCalls();
+        com.codename1.ui.Display.getInstance().onEditingComplete(in.getField(), "k");
+        flushSerialCalls();
+        assertEquals("k", in.getText());
+    }
+
     @FormTest
     void attachButtonFiresAttachListener() {
         ChatInput in = new ChatInput();

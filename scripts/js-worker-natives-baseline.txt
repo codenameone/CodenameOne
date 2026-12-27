@@ -22,7 +22,6 @@ com.codename1.impl.html5.HTML5BrowserComponent.supportsSrcdocAttribute() | globa
 com.codename1.impl.html5.HTML5BrowserWindow.isClosed(Window) | member win.closed (Window)
 com.codename1.impl.html5.HTML5Implementation._debug(String) | global cn1Debug
 com.codename1.impl.html5.HTML5Implementation._debugObj(JSObject) | global cn1Debug
-com.codename1.impl.html5.HTML5Implementation._logBounds(HTMLInputElement) | member el.getBoundingClientRect (HTMLInputElement)
 com.codename1.impl.html5.HTML5Implementation.copyEventsToNativePeers(Event) | global cn1CopyEventToNativePeers
 com.codename1.impl.html5.HTML5Implementation.createBlankIFrame() | global jQuery
 com.codename1.impl.html5.HTML5Implementation.execCommand(String) | global document
@@ -40,7 +39,6 @@ com.codename1.impl.html5.HTML5Implementation.scrollToY(int) | global jQuery
 com.codename1.impl.html5.HTML5Implementation.scroll_() | global jQuery
 com.codename1.impl.html5.HTML5Implementation.selectTextAreaIOS(HTMLTextAreaElement,String) | global document; global getSelection; member textArea.setSelectionRange (HTMLTextAreaElement)
 com.codename1.impl.html5.HTML5Implementation.supportsScreenOrientation_() | global screen
-com.codename1.impl.html5.HTML5Implementation.triggerFocusIOS(JSObject) | global jQuery
 com.codename1.impl.html5.HTML5Implementation.useBaselineTextRendering() | global cn1_use_baseline_text_rendering
 com.codename1.impl.html5.HTML5Implementation.wheelMultiplier() | global cn1WheelMultiplier
 com.codename1.impl.html5.HTML5Keyboard.initVirtualKeyboardDetector_(VirtualKeyboardVisibleHandler,VirtualKeyboardHiddenHandler) | global virtualKeyboardDetector
@@ -105,10 +103,6 @@ com.codename1.teavm.ext.usermedia.PhotoCapture.supportsUserMedia_() | global nav
 com.codename1.teavm.io.BlobUtil.base64ToBlob_(String) | global Base64ToBlob
 com.codename1.teavm.io.BlobUtil.blobToBase64Native(Blob,DataURLCallback) | global BlobToBase64
 com.codename1.teavm.io.BlobUtil.createObjectURLNative(Blob) | global webkitURL
-com.codename1.teavm.jso.util.EventUtil._addEventListener(JSObject,String,JSFunction) | member target.addEventListener (JSObject)
-com.codename1.teavm.jso.util.EventUtil._addEventListener(JSObject,String,JSFunction,boolean) | member target.addEventListener (JSObject)
-com.codename1.teavm.jso.util.EventUtil._removeEventListener(JSObject,String,JSFunction) | member target.removeEventListener (JSObject)
-com.codename1.teavm.jso.util.EventUtil._removeEventListener(JSObject,String,JSFunction,boolean) | member target.removeEventListener (JSObject)
 com.codename1.teavm.jso.util.JS.isArray(JSObject) | member o.constructor (JSObject)
 com.codename1.teavm.jso.util.JS.isTypedArray(JSObject) | global TypedArray
 com.codename1.teavm.jso.util.JSDateFormat._toLocaleDateString(JSObject) | member d.toLocaleDateString (JSObject)

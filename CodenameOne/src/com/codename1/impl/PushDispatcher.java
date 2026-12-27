@@ -193,6 +193,16 @@ public final class PushDispatcher {
         // Null as well: getProperty reads a null value as absent, and a held push must not see
         // the pushType a later push wrote during the hold.
         Display.getInstance().setProperty("pushType", pushType);
+        restoreContent(c);
+    }
+
+    /// Puts a push's content back where `PushContent#get()` looks, for a delivery that was put off
+    /// while other pushes wrote theirs.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the content the push came with, or null if it had none
+    public static void restoreContent(PushContent c) {
         PushContent.reset();
         if (c == null) {
             return;
@@ -205,6 +215,7 @@ public final class PushDispatcher {
         PushContent.setActionId(c.getActionId());
         PushContent.setActionTitle(c.getActionTitle());
         PushContent.setTextResponse(c.getTextResponse());
+        PushContent.setOpened(c.isOpened());
         if (c.getType() != 0) {
             PushContent.setType(c.getType());
         }

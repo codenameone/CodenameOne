@@ -73,7 +73,6 @@ import com.codename1.teavm.io.BlobUtil;
 import com.codename1.teavm.jso.io.Blob;
 import com.codename1.teavm.jso.io.FileList;
 import com.codename1.html5.js.browser.MediaQueryList;
-import com.codename1.teavm.jso.util.EventUtil;
 import com.codename1.teavm.jso.util.JSDateFormat;
 import com.codename1.teavm.jso.util.JSNumberFormat;
 import com.codename1.ui.Accessor;
@@ -163,7 +162,6 @@ import com.codename1.html5.js.canvas.CanvasPattern;
 import com.codename1.html5.js.canvas.CanvasRenderingContext2D;
 import com.codename1.html5.js.canvas.ImageData;
 import com.codename1.html5.js.core.JSArray;
-import com.codename1.html5.js.core.JSFunction;
 import com.codename1.html5.js.core.JSNumber;
 import com.codename1.html5.js.core.JSString;
 import com.codename1.html5.js.dom.CSSStyleDeclaration;
@@ -246,7 +244,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private boolean lightweightTextInputComposing;
     private final List<Runnable> lightweightTextInputQueue = new ArrayList<Runnable>();
     private boolean lightweightTextInputDrainScheduled;
-    private boolean editingStartingUp;
     private static double devicePixelRatio=-1;
     private EasyThread nativeEdt;
     
@@ -3153,37 +3150,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         }
                     }
                 };
-                if (sessionAtPress == -1) {
-                    nativeCallSerially(dispatchPress);
-                } else {
-                    // The edit ends before the framework hears of the press. The press moves the
-                    // focus, and a field that is still edited then fires its action event with the
-                    // text from before the edit, and once more when the edit does end.
-                    callSerially(new Runnable() {
-                        @Override
-                        public void run() {
-                            final Form pressed = getCurrentForm();
-                            if (isEditing && editingSessionCount == sessionAtPress) {
-                                finishTextEditing();
-                            }
-                            // Behind the end of the edit, which is a serial call as well. It is not
-                            // run right here: the keys typed last are still on their way to the
-                            // framework, and would open the editor again once the edit is over.
-                            callSerially(new Runnable() {
-                                @Override
-                                public void run() {
-                                    if (getCurrentForm() == pressed) {
-                                        nativeCallSerially(dispatchPress);
-                                    } else {
-                                        // The end of the edit opened a dialog, say about the text.
-                                        // This press was not meant for a button of it.
-                                        completePressInFlight(press);
-                                    }
-                                }
-                            });
-                        }
-                    });
-                }
+                dispatchPress(sessionAtPress, press, dispatchPress);
                 // No context menu from here: the browser raises contextmenu for the same click
                 // (and for Ctrl+click on a Mac), and contextListener answers that. Calling it here
                 // too showed the menu twice, and the second showing tore down the first's pane.
@@ -3289,6 +3256,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 // slot this handler completes at once, running them ahead of a first press that
                 // may still be crossing the bridge.
                 final PressSlot press = touchAlreadyDown ? null : beginPressInFlight();
+                // The edit this touch ends is the one open now, as in onMouseDown: by the time
+                // the runnable below runs, the release of this same tap may have opened a field.
+                final int sessionAtPress = isEditing ? editingSessionCount : -1;
                 if (nativeEventListener != null) {
                     CancelableEvent cevt = (CancelableEvent)evt;
                     nativeEventListener.handleEvent(evt);
@@ -3324,7 +3294,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     evt.stopPropagation();
                 }
                 JavaScriptInputCoordinator.TouchStartDecision touchDecision = JavaScriptInputCoordinator.resolveTouchStart(
-                        pointerState.isMouseDown(), touchAlreadyDown, evt.getTarget() == textField || evt.getTarget() == textArea, isEditing && editingStartingUp);
+                        pointerState.isMouseDown(), touchAlreadyDown, evt.getTarget() == textField || evt.getTarget() == textArea);
                 if (touchDecision.shouldIgnoreEvent()) {
                     if (!touchAlreadyDown) {
                         pointerState.setTouchDown(false);
@@ -3352,26 +3322,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     press.touchY = y;
                 }
 
-                callSerially(new Runnable() {
-
-                    @Override
-                    public void run() {
-                        if (isEditing){
-                            if (currentEditingField != null) {
-                                pendingTextChanges = currentEditingField.getText();
-                            }
-                            if (!editingStartingUp) {
-                                finishTextEditing();
-                            } else {
-                                editingStartingUp = false;
-                            }
-                        }
-                    }
-                });
                 if (touchDecision.shouldFirePointerPressed()) {
                     installBacksideHooksInUserInteraction();
                     applyTouchMetadata();
-                    nativeCallSerially(new Runnable() {
+                    dispatchPress(sessionAtPress, press, new Runnable() {
 
                         @Override
                         public void run() {
@@ -3411,6 +3365,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     CancelableEvent cevt = (CancelableEvent)evt;
                     nativeEventListener.handleEvent(evt);
                     if (cevt.isDefaultPrevented()) {
+                        releaseHeldKeys(editingSessionCount);
                         return;
                     }
                 }
@@ -3419,6 +3374,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 // Prevent from firing if touch was not down already.
                 if (JavaScriptInputCoordinator.shouldIgnoreTouchRelease(pointerState.isMouseDown(), touchWasDown)) {
                     debugLog("[touchEnd] mouseIsDown");
+                    releaseHeldKeys(editingSessionCount);
                     return;
                 }
                 //if (evt.getTarget() == textField || evt.getTarget() == textArea) {
@@ -3444,7 +3400,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
                                 int[] rx = press != null && press.touchX != null ? press.touchX : pointerState.getTouchesX();
                                 int[] ry = press != null && press.touchY != null ? press.touchY : pointerState.getTouchesY();
                                 pointerState.setLastTouchUpPosition(rx[0], ry[0]);
+                                int session = editingSessionCount;
                                 HTML5Implementation.this.pointerReleased(rx, ry);
+                                // browser_bridge.js holds the keys from a tap on a field of a phone.
+                                releaseHeldKeys(session);
                             }
                         });
                     }
@@ -3453,10 +3412,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 // host call and has not pressed yet. Releasing first would leave the press
                 // without its release, so the release waits for the press, as onMouseUp does.
                 dispatchRelease(press, releaseDispatch);
-                if (JavaScriptInputCoordinator.shouldCreatePreemptiveTextField(usePreemptiveNativeTextFieldApproach(), pointerState.getTouchStartTime(), currentTimeMillisecondsJS(), pointerState.getTouchStartX(), pointerState.getTouchStartY(), pointerState.getTouchesX()[0], pointerState.getTouchesY()[0])) {
-                    // Hack for iOS only to anticipate clicking on a text field
-                    createAndFocusTextFieldPreemptively(pointerState.getTouchesX()[0], pointerState.getTouchesY()[0]);
-                }
                 callSerially(new Runnable() {
                     @Override
                     public void run() {
@@ -3784,8 +3739,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
         // onTouchMove gate on pointerState.isMouseDown()/isTouchDown(), so they
         // are no-ops outside an active press (e.g. plain hover).
         //
-        // Registered through the element, like the press listeners above, and not through
-        // EventUtil: EventUtil hands the browser a raw functor from inside the worker, which the
+        // Registered through the element, like the press listeners above, and not by an
+        // @JSBody script: that hands the browser a raw functor from inside the worker, which the
         // worker-callback bridge never sees, so the listener was added and never called. Every
         // move of every drag was lost -- a finger could not scroll, and a mouse drag could not
         // either -- while the press and the release still arrived (issue #5912).
@@ -7542,6 +7497,45 @@ public class HTML5Implementation extends CodenameOneImplementation {
         });
     }
 
+    /**
+     * Hands a press to the framework, once the edit it ends has ended.
+     *
+     * @param session the editing session open when the press was made, -1 for none
+     */
+    private void dispatchPress(final int session, final PressSlot press, final Runnable dispatch) {
+        if (session == -1) {
+            nativeCallSerially(dispatch);
+            return;
+        }
+        // The edit ends before the framework hears of the press. The press moves the
+        // focus, and a field that is still edited then fires its action event with the
+        // text from before the edit, and once more when the edit does end.
+        callSerially(new Runnable() {
+            @Override
+            public void run() {
+                final Form pressed = getCurrentForm();
+                if (isEditing && editingSessionCount == session) {
+                    finishTextEditing();
+                }
+                // Behind the end of the edit, which is a serial call as well. It is not
+                // run right here: the keys typed last are still on their way to the
+                // framework, and would open the editor again once the edit is over.
+                callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (getCurrentForm() == pressed) {
+                            nativeCallSerially(dispatch);
+                        } else {
+                            // The end of the edit opened a dialog, say about the text.
+                            // This press was not meant for a button of it.
+                            completePressInFlight(press);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
     private SelectionTextOverlay currentSelectionEditor() {
         Object overlay = currentEditingField == null ? null : currentEditingField.getNativeOverlay();
         if (overlay instanceof SelectionTextOverlay && currentInputField == ((SelectionTextOverlay) overlay).el) {
@@ -7735,307 +7729,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
         };
     }
         
-    /**
-     * Flag to indicate whether we use the preemptive native text field 
-     * approach for text editing.  With this approach we create the native 
-     * text field and focus is as soon as a native touch event occurs over a text
-     * field - ON THE NATIVE THREAD - rather than waiting for the editString() method
-     * which is triggered too late, and thus prevented (by iOS) from focusing any
-     * text fields programmatically.  This approach is a hack for iOS only.
-     * @return 
-     */
-    private static boolean usePreemptiveNativeTextFieldApproach() {
-        return isIOS();
-    }
-    
-    // For iOS it will only show the "next" button if there is a tabbable
-    // native text field that can be focused next.
-    // This will be used to place such a field as a dummy
-    private HTMLInputElement dummyNextTextField, dummyPrevTextField;
-    
-    // On iOS, we can only focus a text field in an event that was triggered
-    // by the user... this can't happen on the EDT so by the time a tapped text field
-    // event on the EDT is processed, it's too late to do any focusing.
-    // So we create a native text field preemptively and focus it - this will
-    // be used and resized appropriately by editString() on the EDT
-    private HTMLInputElement preemptiveFocusTextField;
-     
-    @JSBody(params={"el"}, script="jQuery(el).on('touchstart.preemptiveFocus', "
-            + "    function() { this.focus();}"
-            + "); "
-            + "jQuery(el).trigger('touchstart'); "
-            + "jQuery(el).off('.preemptiveFocus')")
-    native static void triggerFocusIOS(JSObject el);
-    
-    private void triggerFocusIOSTextField(final Component target, final Component cmp, final Component nextFocus) {
-        
-    }
-    
-    
-    
-    /**
-     * On iOS we can only trigger a text field to focus programmatically inside a limited set of event
-     * handlers.  We can't initiate this from the EDT because it is too far removed from the original
-     * touch event that triggered the "TextArea.startEditing()" call.  To work around this,
-     * we intercept all touchend events, and see if their (x,y) coordinates are over a text area.
-     * 
-     * We then immediately create a native text field and focus it (for the keyboard).  Then when the editString()
-     * method is called later from the EDT, it looks for this text field and works with that, rather than trying
-     * to create a new one at that time.
-     * 
-     * NOTE: We can't use any synchronous stuff for this because it runs directly on Javascript native.  This will
-     * cause warnings during compilation because there are many java classes that *could* use synchronous stuff
-     * but we just have to be sure that they don't.   E.g. TeaVM may think that any use of java.util.List is synchronous
-     * because of the Vector class, but we just have to ensure that there isn't actually any synchronized, locking, etc..
-     * going on.
-     * @param cmp 
-     */
-    // This is run on the native thread.  
-    private void triggerFocusIOSCmp(final Component target) {
-        final Component cmp;
-        Component nextFocus = (Component)target.getClientProperty("$$focus");
-        cmp = nextFocus == null ? target : nextFocus;
-        
-        if (cmp instanceof TextArea && cmp.isEnabled() && cmp.isEditable() && cmp.getComponentForm() != null) {
-            TextArea ta = (TextArea)cmp;
-            final Form.TabIterator tabber = cmp.getComponentForm().getTabIterator(cmp);
-            if (!ta.isSingleLineTextArea()){
-                preemptiveFocusTextField = (HTMLInputElement)doc().createElement("textarea");
-
-
-            } else {
-                preemptiveFocusTextField = (HTMLInputElement)doc().createElement("input");
-                preemptiveFocusTextField.setType("text");
-
-            }
-            preemptiveFocusTextField.setAttribute("class", "cn1-edit-string preemptive");
-            preemptiveFocusTextField.setTabIndex(2);
-            
-            doc().getBody().appendChild(preemptiveFocusTextField);
-
-            if (dummyNextTextField != null) {
-                doc().getBody().removeChild(dummyNextTextField);
-                dummyNextTextField = null;
-            }
-            if (tabber.hasNext()) {
-                Component next = tabber.getNext();
-                dummyNextTextField = (HTMLInputElement)doc().createElement("input");
-                dummyNextTextField.setAttribute("class", "cn1-edit-string dummy-next");
-                dummyNextTextField.getStyle().setProperty("pointer-events", "none");
-                dummyNextTextField.getStyle().setProperty("opacity", "0");
-                CSSStyleDeclaration s = dummyNextTextField.getStyle();
-
-                s.setProperty("top", scaleCoord(next.getAbsoluteY()+next.getScrollY())+"px");
-                s.setProperty("left", scaleCoord(next.getAbsoluteX()+next.getScrollX())+"px");
-                s.setProperty("width", scaleCoord(next.getWidth())+"px");
-                s.setProperty("height", scaleCoord(next.getHeight())+"px");
-                s.setProperty("border", "none");
-                s.setProperty("margin", "0");
-                s.setProperty("outline", "none");  // for chrome
-                dummyNextTextField.setType("text");
-                
-                dummyNextTextField.setTabIndex(3);
-                dummyNextTextField.addEventListener("focus", new EventListener() {
-
-                    @SuppressSyncErrors
-                    @Override
-                    public void handleEvent(Event evt) {
-                        nextEditPending = false;
-                        Form f = _getCurrent();
-                        if (f != null) {
-                            final Component next = tabber.getNext();
-                            nextEditPending = next instanceof TextArea;
-                            if (next != null) {
-                                triggerFocusIOSCmp(next);
-                                
-                                callSerially(new Runnable() {
-
-                                    @Override
-                                    public void run() {
-                                        
-                                        next.requestFocus();
-                                        next.startEditingAsync();
-                                    }
-
-                                });
-                            }
-                        }
-                        if (!nextEditPending) {
-                            outputCanvas.focus();
-                            doc().getBody().removeChild(dummyNextTextField);
-                            dummyNextTextField = null;
-                        }
-                    }
-
-                });
-                
-                preemptiveFocusTextField.addEventListener("focus", new EventListener() {
-                    @SuppressSyncErrors
-                    @Override
-                    public void handleEvent(Event evt) {
-                        if (isIOS()) {
-                            new Thread(new Runnable() {
-                                    public void run() {
-                                        Display.getInstance().fireVirtualKeyboardEvent(true);
-                                    }
-                            }).start();
-                            
-                        }
-                    }
-                });
-                
-                preemptiveFocusTextField.addEventListener("blur", new EventListener() {
-                    @SuppressSyncErrors
-                    @Override
-                    public void handleEvent(Event evt) {
-                        if (isIOS()) {
-                            new Thread(new Runnable() {
-                                    public void run() {
-                                        Display.getInstance().fireVirtualKeyboardEvent(false);
-                                    }
-                            }).start();
-                            
-                        }
-                        if (dummyNextTextField != null) {
-                            Form f = _getCurrent();
-                            if (f != null) {
-                                final Component next = tabber.getNext();
-                                if (next != null) {
-                                    CSSStyleDeclaration s = dummyNextTextField.getStyle();
-
-                                    s.setProperty("top", scaleCoord(next.getAbsoluteY()+next.getScrollY())+"px");
-                                    s.setProperty("left", scaleCoord(next.getAbsoluteX()+next.getScrollX())+"px");
-                                    s.setProperty("width", scaleCoord(next.getWidth())+"px");
-                                    s.setProperty("height", scaleCoord(next.getHeight())+"px");
-                                    s.setProperty("border", "none");
-                                    s.setProperty("margin", "0");
-                                    s.setProperty("outline", "none");  // for chrome
-                                    _logBounds(dummyNextTextField);
-
-                                }
-
-                            }
-                        }
-                    }
-
-                });
-                doc().getBody().appendChild(dummyNextTextField);
-            }
-            
-            //----- prev start
-            
-            if (dummyPrevTextField != null) {
-                doc().getBody().removeChild(dummyPrevTextField);
-                dummyPrevTextField = null;
-            }
-            if (tabber.hasPrevious()) {
-                Component prev = tabber.getPrevious();
-                dummyPrevTextField = (HTMLInputElement)doc().createElement("input");
-                dummyPrevTextField.setAttribute("class", "cn1-edit-string dummy-prev");
-                dummyPrevTextField.getStyle().setProperty("pointer-events", "none");
-                dummyPrevTextField.getStyle().setProperty("opacity", "0");
-                CSSStyleDeclaration s = dummyPrevTextField.getStyle();
-
-                s.setProperty("top", scaleCoord(prev.getAbsoluteY()+prev.getScrollY())+"px");
-                s.setProperty("left", scaleCoord(prev.getAbsoluteX()+prev.getScrollX())+"px");
-                s.setProperty("width", scaleCoord(prev.getWidth())+"px");
-                s.setProperty("height", scaleCoord(prev.getHeight())+"px");
-                s.setProperty("border", "none");
-                s.setProperty("margin", "0");
-                s.setProperty("outline", "none");  // for chrome
-                dummyPrevTextField.setType("text");
-                
-                dummyPrevTextField.setTabIndex(1);
-                dummyPrevTextField.addEventListener("focus", new EventListener() {
-
-                    @SuppressSyncErrors
-                    @Override
-                    public void handleEvent(Event evt) {
-                        prevEditPending = false;
-                        Form f = _getCurrent();
-                        if (f != null) {
-                            final Component prev = tabber.getPrevious();
-                            prevEditPending = prev instanceof TextArea;
-                            if (prev != null) {
-                                triggerFocusIOSCmp(prev);
-                                
-                                callSerially(new Runnable() {
-
-                                    @Override
-                                    public void run() {
-                                        
-                                        prev.requestFocus();
-                                        prev.startEditingAsync();
-                                    }
-
-                                });
-                            }
-                        }
-                        if (!prevEditPending) {
-                            outputCanvas.focus();
-                            doc().getBody().removeChild(dummyPrevTextField);
-                            dummyPrevTextField = null;
-                        }
-                    }
-
-                });
-                preemptiveFocusTextField.addEventListener("blur", new EventListener() {
-                    @SuppressSyncErrors
-                    @Override
-                    public void handleEvent(Event evt) {
-                        if (dummyPrevTextField != null) {
-                            Form f = _getCurrent();
-                            if (f != null) {
-                                final Component prev = tabber.getPrevious();
-                                if (prev != null) {
-                                    CSSStyleDeclaration s = dummyPrevTextField.getStyle();
-
-                                    s.setProperty("top", scaleCoord(prev.getAbsoluteY()+prev.getScrollY())+"px");
-                                    s.setProperty("left", scaleCoord(prev.getAbsoluteX()+prev.getScrollX())+"px");
-                                    s.setProperty("width", scaleCoord(prev.getWidth())+"px");
-                                    s.setProperty("height", scaleCoord(prev.getHeight())+"px");
-                                    s.setProperty("border", "none");
-                                    s.setProperty("margin", "0");
-                                    s.setProperty("outline", "none");  // for chrome
-
-                                }
-
-                            }
-                        }
-                    }
-
-                });
-                doc().getBody().appendChild(dummyPrevTextField);
-            }
-            
-            //----- prev end
-            
-            
-            CSSStyleDeclaration st = preemptiveFocusTextField.getStyle();
-
-            st.setProperty("top", scaleCoord(cmp.getAbsoluteY()+cmp.getScrollY())+"px");
-            st.setProperty("left", scaleCoord(cmp.getAbsoluteX()+cmp.getScrollX())+"px");
-            st.setProperty("width", scaleCoord(cmp.getWidth())+"px");
-            st.setProperty("height", scaleCoord(cmp.getHeight())+"px");
-            _logBounds(preemptiveFocusTextField);
-            triggerFocusIOS(preemptiveFocusTextField);
-        }
-    }
-    
-    @JSBody(params={"el"}, script="console.log(el.getBoundingClientRect());")
-    native static void _logBounds(HTMLInputElement el);
-    
-    // This is run on the native thread
-    private void createAndFocusTextFieldPreemptively(int x, int y) {
-        if (usePreemptiveNativeTextFieldApproach()) {
-            Form f = _getCurrent();
-            if (f != null) {
-                triggerFocusIOSCmp(f.getComponentAt(x, y));
-            }
-            
-        }
-    }
-
     @Override
     public void stopTextEditing(Runnable onFinish) {
         SelectionTextOverlay editor = currentSelectionEditor();
@@ -8057,11 +7750,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             if (currentEditingField != null) {
                 pendingTextChanges = currentEditingField.getText();
             }
-            if (!editingStartingUp) {
-                finishTextEditing();
-            } else {
-                editingStartingUp = false;
-            }
+            finishTextEditing();
         }
     }
 
@@ -8129,9 +7818,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
             form.forceRevalidate();
         }
     }
-    private boolean nextEditPending, prevEditPending;
-    
-    
     /**
      * Configures the native editing element from a text component's constraint.
      *
@@ -8301,11 +7987,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
             _fieldSwitched(overlayEl.el);
             return;
         }
-        if (usePreemptiveNativeTextFieldApproach() && preemptiveFocusTextField == null) {
-            // On iOS we depend on the text field to have been set up in the touchend native
-            // event.  If it isn't set up, then we won't proceed.
-            return;
-        }
         Form shown = getCurrentForm();
         // Both sessions may use the same native field: the old one has to read it and let go of
         // it before this one writes to it.
@@ -8316,21 +7997,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
         text = completed && cmp instanceof TextArea ? ((TextArea) cmp).getText() : origText;
         isEditing=true;
         editingSessionCount++;
-        
-        // This Hack is specifically to work around an issue on iOS Safari
-        // where the "touch" event circumvents the editing process, causing
-        // the user to tap 3 times to edit a text field.  With this hack
-        // we have it down to 2 taps.
-        editingStartingUp = true;
-        
-        Window.setTimeout(new TimerHandler() {
-
-            @Override
-            public void onTimer() {
-                editingStartingUp = false;
-            }
-            
-        }, 3000);
         inputEl = null;
         
         final Runnable cleanup = new Runnable() {
@@ -8435,29 +8101,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
             inputEl = ta.isSingleLineTextArea() ? textField : textArea;
             isEditingSingleLine = ta.isSingleLineTextArea();
             final boolean hasDoneListener = ta.getDoneListener() != null;
-            if (inputEl == null || preemptiveFocusTextField != null) {
-                if (preemptiveFocusTextField != null && inputEl != null) {
-                    doc().getBody().removeChild(inputEl);
-                }
+            if (inputEl == null) {
                 if (!ta.isSingleLineTextArea()){
-                    if (preemptiveFocusTextField != null) {
-                        inputEl = textArea = preemptiveFocusTextField;
-                    } else {
-                        inputEl = textArea = (HTMLInputElement)doc().createElement("textarea");
-                    }
-                    
-
+                    inputEl = textArea = (HTMLInputElement)doc().createElement("textarea");
                 } else {
-                    if (preemptiveFocusTextField != null) {
-                        inputEl = textField = preemptiveFocusTextField;
-                    } else {
-                        inputEl = textField = (HTMLInputElement)doc().createElement("input");
-                        inputEl.setType("text");
-                    }
-                    
+                    inputEl = textField = (HTMLInputElement)doc().createElement("input");
+                    inputEl.setType("text");
                 }
-                
-                
                 inputEl.setAttribute("class", "cn1-edit-string");
                 
                 inputEl.addEventListener("keydown", new EventListener() {
@@ -8530,11 +8180,22 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     
                 });
                 
-                if (preemptiveFocusTextField == null) {
-                    doc().getBody().appendChild(inputEl);
-                } else {
-                    preemptiveFocusTextField = null;
+                if (isIOS()) {
+                    // The keyboard of a phone comes and goes with the focus of its editor.
+                    inputEl.addEventListener("focus", new EventListener() {
+                        @Override
+                        public void handleEvent(Event evt) {
+                            fireVirtualKeyboard(true);
+                        }
+                    });
+                    inputEl.addEventListener("blur", new EventListener() {
+                        @Override
+                        public void handleEvent(Event evt) {
+                            fireVirtualKeyboard(false);
+                        }
+                    });
                 }
+                doc().getBody().appendChild(inputEl);
             }
             currentInputField = inputEl;
             currentEditingField = ta;
@@ -8644,7 +8305,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             // After the focus change: a floating label takes the hint over with it.
             updateLegacyHint(inputEl, ta);
             
-            final HTMLInputElement focusedInputEl = inputEl;
+            final EditingText editing = new EditingText(ta, inputEl, text);
             final FocusListener focusListener = new FocusListener() {
 
                 @Override
@@ -8659,10 +8320,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     // same click; the callback is queued, and a button whose action reads the
                     // field (a sign-in form's "Sign in") could fire first and read the model
                     // as it was before anything was typed.
-                    String value = typedText(focusedInputEl, focusedInputEl.getValue());
-                    if (value != null && !value.equals(ta.getText())) {
-                        ta.setText(value);
-                    }
+                    editing.commit();
                     finishTextEditing();
                 }
                 
@@ -8670,19 +8328,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             
             
             
-            final HTMLInputElement el = inputEl;
-            final DataChangedListener sessionDataChangedListener = new DataChangedListener() {
-
-                @Override
-                public void dataChanged(int i, int i1) {
-                    String val = ta.getText();
-                    if (val != null && !val.equals(typedText(el, el.getValue()))) {
-                        //lastCN1InputTime = System.currentTimeMillis();
-                        el.setValue(val);
-                        finishTextEditing();
-                    }
-                }
-            };
+            final DataChangedListener sessionDataChangedListener = editing;
             ta.addDataChangedListener(sessionDataChangedListener);
             
             
@@ -8748,13 +8394,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
             };
         
             // A handler for the input into the text field to fire data change listeners etc..
-            EditingInputHandler inputHandler = new EditingInputHandler(ta, inputEl, layoutForm);
+            final EditingInputHandler inputHandler = new EditingInputHandler(ta, editing);
             
-            final JSFunction inputHandle = EventUtil.addEventListener(inputEl, "input", inputHandler);
+            inputEl.addEventListener("input", inputHandler);
             
             // We need to listen for resize events because some platforms (e.g. MS Surface)
             // will resize the window to show the VKB.
-            final JSFunction resizeHandle = EventUtil.addEventListener(window, "resize", new EventListener() {
+            final EventListener resizeListener = new EventListener() {
 
                 @Override
                 public void handleEvent(Event evt) {
@@ -8766,7 +8412,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     });
                 }
                 
-            });
+            };
+            window.addEventListener("resize", resizeListener);
             
             // On some platforms (Android and iOS) it can be very hard to 
             // track down the final scroll position of the page as a result
@@ -8808,11 +8455,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
             
             // In order to force the VKB to appear on touch devices we'll force
             // the input field to focus.
-            // THIS DOESN' WORK ON IOS SAFARI since you can only programmatically
-            // focus a field as a result of a user event....  But it does work
-            // in every other browser/platform.
-            // On iOS the user has to click the field twice for now.... once
-            // to make it visible, and a second time to focus it.
+            // iOS Safari opens the keyboard only for a field focused while the finger
+            // lifts, which is over by now. browser_bridge.js has the keyboard up already
+            // (see beginKeyboardSwitch) and it stays when the focus moves here.
             inputEl.focus();
             _fieldSwitched(inputEl);
             
@@ -8827,11 +8472,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         // Remove all of the event listeners that we added to the input field
                         // and text field before blocking.
                         
-                        EventUtil.removeEventListener(finalInputEl, "input", inputHandle);
-                        //EventUtil.removeEventListener(finalInputEl, "blur", blurHandle);
-                        //EventUtil.removeEventListener(finalInputEl, "focus", focusHandle);
-                        //EventUtil.removeEventListener(finalInputEl, "click", clickHandle);
-                        EventUtil.removeEventListener(window, "resize", resizeHandle);
+                        finalInputEl.removeEventListener("input", inputHandler);
+                        window.removeEventListener("resize", resizeListener);
                         if (!intervalCleared[0]) {
                             intervalCleared[0] = true;
                             Window.clearInterval(intervalHandle);
@@ -8857,14 +8499,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         // Fix for https://github.com/shannah/cn1-teavm-port/issues/48
                         // on iPad the invisible input field may retain focus and we can't
                         // seem to return focus to the canvas.
-                        if (!usePreemptiveNativeTextFieldApproach() || (!nextEditPending && !prevEditPending)) {
-
-                            finalInputEl.blur();
-                            outputCanvas.focus();
-                        } else {
-                            nextEditPending = false;
-                            prevEditPending = false;
-                        }
+                        finalInputEl.blur();
+                        outputCanvas.focus();
 
                         //if (lastHTMLInputTime > lastCN1InputTime) {
                             text = typedText(finalInputEl, finalInputEl.getValue());
@@ -8912,7 +8548,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
         
     }
     
-    private int inputIdCounter=0;
+    private static void fireVirtualKeyboard(final boolean shown) {
+        callSerially(new Runnable() {
+            @Override
+            public void run() {
+                Display.getInstance().fireVirtualKeyboardEvent(shown);
+            }
+        });
+    }
+
     
     public static HTML5Implementation getInstance() {
         return instance;
@@ -8967,18 +8611,67 @@ public class HTML5Implementation extends CodenameOneImplementation {
     
     
     
+    /**
+     * The text of one editing session, in the editor of the page and in the component.
+     *
+     * <p>Every question to the editor takes a while, and the user goes on typing meanwhile. What
+     * differs between the two is therefore no sign of a change by the application: taking it for
+     * one put the older text back in the editor and closed the field.</p>
+     */
+    private static final class EditingText implements DataChangedListener {
+        private final TextArea ta;
+        private final HTMLInputElement el;
+        // The value this side last read from the editor or wrote to it.
+        private String known;
+        // The user's text while the component takes it in, otherwise null.
+        private String incoming;
+
+        EditingText(TextArea ta, HTMLInputElement el, String known) {
+            this.ta = ta;
+            this.el = el;
+            this.known = known;
+        }
+
+        /** Hands the text of the editor to the component. */
+        void commit() {
+            String value = el.getValue();
+            if (value == null) {
+                return;
+            }
+            known = value;
+            String text = typedText(el, value);
+            if (!text.equals(ta.getText())) {
+                incoming = text;
+                try {
+                    ta.setText(text);
+                } finally {
+                    incoming = null;
+                }
+            }
+        }
+
+        @Override
+        public void dataChanged(int type, int index) {
+            String text = ta.getText();
+            if (text == null || text.equals(incoming)
+                    || incoming == null && text.equals(typedText(el, el.getValue()))) {
+                return;
+            }
+            // The application's own text, which may be another form of what was just typed. The
+            // editor stays open, as on every other platform.
+            el.cn1ReplaceValue(known, text, incoming != null);
+            known = text;
+        }
+    }
+
     private static class EditingInputHandler implements EventListener {
         
         private final TextArea ta;
-        private final HTMLInputElement el;
-        private final int id;
-        private Runnable layoutForm;
+        private final EditingText editing;
         
-        EditingInputHandler(TextArea ta, HTMLInputElement el, Runnable layoutForm) {
+        EditingInputHandler(TextArea ta, EditingText editing) {
             this.ta = ta;
-            this.el = el;
-            this.id = instance.inputIdCounter++;
-            this.layoutForm = layoutForm;
+            this.editing = editing;
         }
         
         @Override
@@ -8991,17 +8684,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         // The CN1 text field should have focus.
                         ta.requestFocus();
                     }
-                    String val = typedText(el, el.getValue());
-                    if (val != null && !val.equals(ta.getText())) {
-                        ta.setText(val);
-                    }
+                    editing.commit();
                 }
             });
-            /*
-            if (getScrollY_() > 1) {
-                callSerially(layoutForm);
-            }
-            */
         }
         
     }

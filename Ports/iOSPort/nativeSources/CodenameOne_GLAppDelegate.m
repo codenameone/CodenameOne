@@ -934,8 +934,10 @@ CN1BackgroundFetchBlockType cn1UIBackgroundFetchResultCompletionHandler = 0;
     NSDictionary *userInfo = notification.request.content.userInfo;
     [self cn1RoutePush:userInfo];
 #endif
-
-
+    // The system waits for this answer. Nothing is shown: the application has the message.
+    if (completionHandler != nil) {
+        completionHandler(UNNotificationPresentationOptionNone);
+    }
 }
 #endif // !TARGET_OS_TV (willPresentNotification)
 
@@ -1029,6 +1031,20 @@ extern void CN1PushCompletionFinishRouting(long long cid);
         CN1PushCompletionFinishRouting(cn1PushCid);
         return;
     }
+    // What the user did with the notification comes first: it belongs to the notification and not
+    // to the shape of its payload, and a managed push leaves this method just below.
+    com_codename1_push_PushContent_reset__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+#if !TARGET_OS_TV
+    BOOL cn1Opened = [actionId isEqualToString:UNNotificationDefaultActionIdentifier];
+    com_codename1_impl_ios_IOSImplementation_pushRouting___boolean(CN1_THREAD_GET_STATE_PASS_ARG cn1Opened ? JAVA_TRUE : JAVA_FALSE);
+    // UNTextInputNotificationResponse (text-input notification actions) is unavailable on tvOS.
+    if (actionId != nil && currentNotificationResponse != nil && [currentNotificationResponse isKindOfClass:[UNTextInputNotificationResponse class]]) {
+        UNTextInputNotificationResponse* textResponse = (UNTextInputNotificationResponse*)currentNotificationResponse;
+        if (textResponse.userText != nil) {
+            com_codename1_push_PushContent_setTextResponse___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG textResponse.userText));
+        }
+    }
+#endif
     // Managed push carries the canonical typed envelope as a JSON object. Route it
     // intact before the historical aps/message-type decoder can split or rewrite it.
     id cn1Envelope = [userInfo objectForKey:@"cn1"];
@@ -1036,6 +1052,13 @@ extern void CN1PushCompletionFinishRouting(long long cid);
         NSError *jsonError = nil;
         NSData *jsonData = [NSJSONSerialization dataWithJSONObject:cn1Envelope options:0 error:&jsonError];
         if (jsonData != nil && jsonError == nil) {
+#if !TARGET_OS_TV
+            // Only an action the application declared: the system's own identifiers for "opened"
+            // and "dismissed" are not among them. Legacy pushes report them, and keep doing so.
+            if (actionId != nil && !cn1Opened && ![actionId isEqualToString:UNNotificationDismissActionIdentifier]) {
+                com_codename1_push_PushContent_setActionId___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG actionId));
+            }
+#endif
             NSString *jsonString = [[[NSString alloc] initWithData:jsonData encoding:NSUTF8StringEncoding] autorelease];
             CN1PushCompletionRetain(cn1PushCid);
             com_codename1_impl_ios_IOSImplementation_pushReceived___java_lang_String_java_lang_String_long(
@@ -1044,7 +1067,6 @@ extern void CN1PushCompletionFinishRouting(long long cid);
             return;
         }
     }
-    com_codename1_push_PushContent_reset__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
     
     BOOL pushIncludedBody = NO;
     if ([userInfo valueForKey:@"media-url"] != NULL) {
@@ -1058,15 +1080,6 @@ extern void CN1PushCompletionFinishRouting(long long cid);
     }
     if (actionId != nil) {
         com_codename1_push_PushContent_setActionId___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG actionId));
-#if !TARGET_OS_TV
-        // UNTextInputNotificationResponse (text-input notification actions) is unavailable on tvOS.
-        if (currentNotificationResponse != nil && [currentNotificationResponse isKindOfClass:[UNTextInputNotificationResponse class]]) {
-            UNTextInputNotificationResponse* textResponse = (UNTextInputNotificationResponse*)currentNotificationResponse;
-            if (textResponse.userText != nil) {
-                com_codename1_push_PushContent_setTextResponse___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG textResponse.userText));
-            }
-        }
-#endif
     }
     if( [apsInfo valueForKey:@"alert"] != NULL)
     {

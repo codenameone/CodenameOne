@@ -37,6 +37,7 @@ public final class PushContent {
     private final String actionId;
     private final String actionTitle;
     private final String textResponse;
+    private final boolean opened;
     private int type;
 
     private PushContent() {
@@ -48,6 +49,7 @@ public final class PushContent {
         actionId = p("actionId", null);
         actionTitle = p("actionTitle", null);
         textResponse = p("textResponse", null);
+        opened = "true".equals(p("opened", null));
         String typeVal = p("type", null);
         if (typeVal != null) {
             try {
@@ -59,7 +61,7 @@ public final class PushContent {
     }
 
     private static String[] keys() {
-        return new String[]{"title", "body", "imageUrl", "category", "metaData", "actionId", "actionTitle", "textResponse"};
+        return new String[]{"title", "body", "imageUrl", "category", "metaData", "actionId", "actionTitle", "textResponse", "opened"};
     }
 
     /// Checks if there is pending push content to retrieve.
@@ -257,8 +259,53 @@ public final class PushContent {
         setProperty("type", "" + type);
     }
 
+    /// Whether the user opened the application by tapping this notification, as opposed to the
+    /// message having simply arrived. Use it to decide whether to move to the page the message is
+    /// about:
+    ///
+    /// ```java
+    /// public void onMessage(PushMessage message) {
+    ///     PushContent content = PushContent.get();
+    ///     if (content != null && content.isOpened()) {
+    ///         new Form(message.getTitle()).show();
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// A message that was opened is delivered after `start()` has returned, so a form shown in
+    /// response is not replaced by the one `start()` shows. A message that already arrived is
+    /// delivered again when its notification is tapped, this time as opened.
+    ///
+    /// Reported on iOS and on the Mac, and on Android for messages received through
+    /// `PushClient`. Elsewhere this is false. Choosing an action button of the notification is
+    /// not a tap on it: see `#getActionId()`.
+    ///
+    /// #### Returns
+    ///
+    /// true if the user tapped the notification
+    public boolean isOpened() {
+        return opened;
+    }
+
+    /// Marks the pending push content as opened by the user.
+    ///
+    /// #### Parameters
+    ///
+    /// - `opened`: true if the user tapped the notification
+    ///
+    /// #### Deprecated
+    ///
+    /// For internal use only.
+    public static void setOpened(boolean opened) {
+        setProperty("opened", opened ? "true" : null);
+    }
+
     /// If the user selected an action on the push notification, then the ID of the selected action will be stored in the PushContent's
     /// actionId.  If the user did not tap an action, then this will be null.
+    ///
+    /// A push sent without `PushClient` is an exception on iOS: tapping the notification itself
+    /// reports the system's own `com.apple.UNNotificationDefaultActionIdentifier` here. Use
+    /// `#isOpened()` to learn of a tap.
     ///
     /// #### Returns
     ///

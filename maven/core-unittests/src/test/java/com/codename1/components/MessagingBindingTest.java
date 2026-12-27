@@ -160,6 +160,42 @@ class MessagingBindingTest extends UITestBase {
     }
 
     @FormTest
+    void aMessageThatArrivesWhileItsPageLoadsIsShownOnce() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        a.gate = new java.util.concurrent.CountDownLatch(1);
+        final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
+        ConversationMessage edited = a.msg("h4", "edited since");
+        a.push(edited);
+        until(() -> v.getEntries().size() == 1);
+        a.gate.countDown();
+        until(() -> v.getEntries().size() >= 3);
+        assertEquals(3, v.getEntries().size());
+        assertEquals("h2", v.getEntries().get(0).getId());
+        assertEquals("h4", v.getEntries().get(2).getId());
+        assertEquals("edited since", v.getEntries().get(2).getText());
+        assertTrue(b.hasOlder());
+        b.unbind();
+    }
+
+    @FormTest
+    void aPageThatIsAllShownStillLeavesOlderHistory() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        a.gate = new java.util.concurrent.CountDownLatch(1);
+        final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 1);
+        a.push(a.stored.get(4));
+        until(() -> v.getEntries().size() == 1);
+        a.gate.countDown();
+        until(b::hasOlder);
+        assertEquals(1, v.getEntries().size());
+        v.reachedTop();
+        until(() -> v.getEntries().size() == 2);
+        assertEquals("h3", v.getEntries().get(0).getId());
+        b.unbind();
+    }
+
+    @FormTest
     void scrollingToTheTopLoadsOlderHistory() {
         final ChatView v = new ChatView();
         final FakeAccount a = new FakeAccount();

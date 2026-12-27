@@ -14094,36 +14094,17 @@ public class IOSImplementation extends CodenameOneImplementation {
         /// category and action, and the second saw nothing at all, because
         /// PushContent.get() clears as it reads.
         final PushContent content;
+        /// Whether the user opened it, which decides when it is delivered.
+        final boolean opened;
 
         PendingPush(String message, String type, long completionId,
-                PushContent content) {
+                PushContent content, boolean opened) {
+            this.opened = opened;
             this.message = message;
             this.type = type;
             this.completionId = completionId;
             this.content = content;
         }
-    }
-
-    /// Puts a held notification's content back where PushContent.get() looks.
-    ///
-    /// Only the fields the native layer sets are restored, and only when the
-    /// notification had content: a push that carried none must leave
-    /// PushContent.exists() answering false rather than resurrect the previous
-    /// one's fields as empty strings.
-    private static void restorePushContent(PushContent c) {
-        PushContent.reset();
-        if (c == null) {
-            return;
-        }
-        PushContent.setTitle(c.getTitle());
-        PushContent.setBody(c.getBody());
-        PushContent.setImageUrl(c.getImageUrl());
-        PushContent.setCategory(c.getCategory());
-        PushContent.setMetaData(c.getMetaData());
-        PushContent.setActionId(c.getActionId());
-        PushContent.setActionTitle(c.getActionTitle());
-        PushContent.setTextResponse(c.getTextResponse());
-        PushContent.setType(c.getType());
     }
 
     private static final java.util.ArrayList<PendingPush> pendingPushes =
@@ -14154,13 +14135,60 @@ public class IOSImplementation extends CodenameOneImplementation {
             // The content travels WITH the delivery and is restored inside it.
             // Restoring here instead would restore every snapshot before the
             // first queued callback ran.
-            pushReceived(p.message, p.type, p.completionId, true, p.content);
+            pushReceived(p.message, p.type, p.completionId, true, p.content, p.opened);
         }
     }
 
     public static void pushReceived(final String message, final String type,
             final long completionId) {
-        pushReceived(message, type, completionId, false, null);
+        boolean opened = routingOpened;
+        PushContent content = null;
+        if (routingOpenedContent) {
+            routingOpenedContent = false;
+            PushContent.setOpened(true);
+            // Taken now and carried along: an opened push is delivered later than the ones around
+            // it, which must neither overwrite its content nor be mistaken for it.
+            content = PushContent.get();
+        }
+        pushReceived(message, type, completionId, content != null, content, opened);
+    }
+
+    /// Called by the native router before it hands over a notification, which can be two messages:
+    /// a legacy payload with an alert and metadata sends both, and both wait when it was opened.
+    /// Told here and not through PushContent, which the EDT may be clearing at that moment.
+    ///
+    /// Everything below is touched by the router's thread only.
+    public static void pushRouting(boolean opened) {
+        routingOpened = opened;
+        routingOpenedContent = opened;
+    }
+
+    private static boolean routingOpened;
+    /// Whether the content of the opened notification is still to be taken, by its first message.
+    private static boolean routingOpenedContent;
+
+    /// Runs the delivery of a push the user opened, after the application has resumed.
+    ///
+    /// The tap that opens a push is also what brings the application forward, and the system
+    /// reports the tap first. Delivered at once, the application's callback showed the page the
+    /// push is about and start() then replaced it. By the time the application is active the
+    /// call to start() is queued on the EDT, and one further serial call is behind it.
+    private static void deliverOpened(final Runnable delivery) {
+        if (instance == null) {
+            com.codename1.impl.PushDispatcher.dispatch(delivery);
+            return;
+        }
+        instance.callOnActive(new Runnable() {
+            @Override
+            public void run() {
+                Display.getInstance().callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        com.codename1.impl.PushDispatcher.dispatch(delivery);
+                    }
+                });
+            }
+        });
     }
 
     /// Delivers one push, optionally restoring the PushContent it arrived with.
@@ -14176,15 +14204,18 @@ public class IOSImplementation extends CodenameOneImplementation {
     /// written the singleton and rewriting it here would be wrong.
     private static void pushReceived(final String message, final String type,
             final long completionId, final boolean restore,
-            final PushContent content) {
+            final PushContent content, boolean opened) {
         if(pushCallback != null) {
             // PushDispatcher, not callSerially: it marshals to the EDT the same way, and holds
             // the delivery while a blocking call (a modal Dialog in start()) is in progress.
-            com.codename1.impl.PushDispatcher.dispatch(new Runnable() {
+            Runnable delivery = new Runnable() {
                 public void run() {
+                    // A push that arrived since this one was put off has written its own content,
+                    // and its delivery is still to come.
+                    PushContent waiting = content != null ? PushContent.get() : null;
                     try {
                         if (restore) {
-                            restorePushContent(content);
+                            com.codename1.impl.PushDispatcher.restoreContent(content);
                         }
                         if(type != null) {
                             Display.getInstance().setProperty("pushType", type);
@@ -14193,13 +14224,21 @@ public class IOSImplementation extends CodenameOneImplementation {
 
                         pushCallback.push(message);
                     } finally {
+                        if (waiting != null) {
+                            com.codename1.impl.PushDispatcher.restoreContent(waiting);
+                        }
                         if (!"true".equals(Display.getInstance().getProperty("delayPushCompletion", "false")) &&
                             !"true".equals(Display.getInstance().getProperty("ios.delayPushCompletion", "false"))) {
                             nativeInstance.firePushCompletionHandler(completionId);
                         }
                     }
                 }
-            });
+            };
+            if (opened) {
+                deliverOpened(delivery);
+            } else {
+                com.codename1.impl.PushDispatcher.dispatch(delivery);
+            }
         } else {
             // Held rather than dropped: registration is imminent on a cold
             // launch, and firing the completion handler here told the system the
@@ -14242,11 +14281,11 @@ public class IOSImplementation extends CodenameOneImplementation {
                     // now happens inside the delivery, so the singleton does
                     // not describe this push at this point.
                     pendingPushes.add(new PendingPush(message, type, completionId,
-                            restore ? content : PushContent.get()));
+                            restore ? content : PushContent.get(), opened));
                 }
             }
             if (deliverNow) {
-                pushReceived(message, type, completionId);
+                pushReceived(message, type, completionId, restore, content, opened);
                 return;
             }
             if (evicted) {
@@ -14455,7 +14494,7 @@ public class IOSImplementation extends CodenameOneImplementation {
                             }
                         }
                     }
-                    restorePushContent(next.content);
+                    com.codename1.impl.PushDispatcher.restoreContent(next.content);
                     try {
                         localNotificationReceived(next.notificationId);
                     } finally {

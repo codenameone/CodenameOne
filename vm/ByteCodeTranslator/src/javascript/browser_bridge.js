@@ -2211,13 +2211,12 @@
   // further press, so that everything arrives in the order it was made.
   var fieldSwitch = null;
 
-  // Not the "preemptive" editors of iOS, where the browser itself moves from field to field.
   function isFieldEditor(el) {
-    return !!(el && el.classList && el.classList.contains('cn1-edit-string') && !el.classList.contains('preemptive'));
+    return !!(el && el.classList && el.classList.contains('cn1-edit-string'));
   }
 
-  function beginFieldSwitch(editor) {
-    fieldSwitch = { held: [], pressed: false,
+  function beginFieldSwitch(editor, keeper) {
+    fieldSwitch = { held: [], pressed: false, keeper: keeper || null,
       // Never leave the keyboard dead, whatever happened to the answer of the worker.
       timer: global.setTimeout(function() { endFieldSwitch(null); }, 10000) };
     // An input method writes to the focused element without keys that could be held.
@@ -2230,6 +2229,8 @@
   }
 
   function belongsToNextField(event) {
+    // A touch reaches the canvas by its touch events, which nobody holds.
+    if (event.type.indexOf('pointer') === 0 && fieldSwitch.keeper) return false;
     if (event.type.indexOf('pointer') === 0) return fieldSwitch.pressed || event.type === 'pointerdown';
     if (event.type === 'keyup') {
       return fieldSwitch.held.some(function(held) { return held.type === 'keydown' && held.code === event.code; });
@@ -2242,6 +2243,110 @@
   function holdForNextField(event) {
     fieldSwitch.pressed = fieldSwitch.pressed || event.type === 'pointerdown';
     fieldSwitch.held.push(event);
+  }
+
+  // Safari on an iPhone or iPad shows the keyboard only for an element focused while the finger
+  // is lifting, and keeps it when the focus moves on to another. The worker opens the editor
+  // later than that, so without help the first tap opened a field with no keyboard and a second
+  // tap was needed. An invisible input, the keeper, takes the focus in the tap itself. What is
+  // typed until the worker has the editor open is held for it as for any other field switch.
+  var keyboardKeepers = null;
+
+  function opensKeyboardInGestureOnly() {
+    var nav = global.navigator || {};
+    // An iPad calls itself a Mac, which has no touch points.
+    return /iP(hone|ad|od)/.test(nav.userAgent || '')
+        || /Macintosh/.test(nav.userAgent || '') && nav.maxTouchPoints > 1;
+  }
+
+  function createKeyboardKeeper() {
+    var el = global.document.createElement('input');
+    el.type = 'text';
+    el.className = 'cn1-keyboard-keeper';
+    el.autocomplete = 'off';
+    el.tabIndex = -1;
+    el.setAttribute('aria-hidden', 'true');
+    // 16px: Safari zooms the page in on a field with smaller letters.
+    el.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;margin:0;padding:0;border:0;'
+        + 'opacity:0.001;pointer-events:none;font-size:16px;';
+    global.document.body.appendChild(el);
+    return el;
+  }
+
+  // The text field at a point of the screen, as the page describes the application to a screen
+  // reader. Asking the worker would take longer than the gesture lasts.
+  function editableFieldAt(x, y) {
+    var fields = global.document.querySelectorAll('#cn1-accessibility-tree [role="textbox"]');
+    for (var i = fields.length - 1; i >= 0; i--) {
+      var box = fields[i].getBoundingClientRect();
+      if (x >= box.left && x < box.right && y >= box.top && y < box.bottom) {
+        return fields[i].getAttribute('aria-readonly') === 'true'
+            || fields[i].getAttribute('aria-disabled') === 'true' ? null : fields[i];
+      }
+    }
+    return null;
+  }
+
+  function beginKeyboardSwitch(keeper) {
+    beginFieldSwitch(null, keeper);
+    keeper.value = '';
+    keeper.focus({ preventScroll: true });
+  }
+
+  function installKeyboardKeeper() {
+    var doc = global.document;
+    if (!doc || !global.addEventListener || !opensKeyboardInGestureOnly() || keyboardKeepers) return;
+    keyboardKeepers = [createKeyboardKeeper(), createKeyboardKeeper()];
+    var tap = null;
+    global.addEventListener('touchstart', function(event) {
+      var touch = event.touches.length === 1 ? event.touches[0] : null;
+      tap = touch && event.target && event.target.id === 'codenameone-canvas'
+          ? { x: touch.clientX, y: touch.clientY, time: Date.now() } : null;
+    }, { capture: true, passive: true });
+    global.addEventListener('touchend', function(event) {
+      var start = tap, touch = event.changedTouches[0];
+      tap = null;
+      // Not a scroll, and not a long press, which selects or opens a menu.
+      if (!start || !touch || fieldSwitch || Date.now() - start.time > 500
+          || Math.abs(touch.clientX - start.x) > 10 || Math.abs(touch.clientY - start.y) > 10) return;
+      var field = editableFieldAt(touch.clientX, touch.clientY);
+      if (!field) return;
+      var control = field.id && doc.querySelector('#cn1-accessibility-tree input[aria-controls="' + field.id + '"]');
+      var keeper = keyboardKeepers[1];
+      // The keyboard of the field from the start, not letters that turn into digits.
+      keeper.inputMode = control && control.inputMode || '';
+      // Safari scrolls to what it focuses, wherever that is.
+      keeper.style.left = touch.clientX + 'px';
+      keeper.style.top = touch.clientY + 'px';
+      beginKeyboardSwitch(keeper);
+    }, { capture: true, passive: true });
+    global.addEventListener('mousedown', function(event) {
+      // The mouse press that follows every tap. On a canvas it takes the focus away.
+      if (fieldSwitch && fieldSwitch.keeper && event.target
+          && event.target.id === 'codenameone-canvas') event.preventDefault();
+    }, true);
+    // The arrows over the keyboard go to the element before or after the editor. The keepers
+    // stand there and pass the step on as the Tab it is: the worker knows the next field.
+    doc.addEventListener('focusin', function(event) {
+      var el = event.target, step = keyboardKeepers.indexOf(el);
+      if (isFieldEditor(el)) {
+        // The hint of an editor is styled as its next sibling.
+        var hint = el.nextElementSibling, after = hint && hint.classList.contains('cn1-editor-hint') ? hint : el;
+        if (el.previousElementSibling !== keyboardKeepers[0]) el.parentNode.insertBefore(keyboardKeepers[0], el);
+        if (after.nextElementSibling !== keyboardKeepers[1]) {
+          el.parentNode.insertBefore(keyboardKeepers[1], after.nextSibling);
+        }
+        keyboardKeepers.forEach(function(keeper) { keeper.tabIndex = 0; });
+      } else if (step < 0) {
+        keyboardKeepers.forEach(function(keeper) { keeper.tabIndex = -1; });
+      } else if (!fieldSwitch && isFieldEditor(event.relatedTarget)) {
+        beginKeyboardSwitch(el);
+        var tab = new global.KeyboardEvent('keydown', { key: 'Tab', code: 'Tab',
+          keyCode: 9, which: 9, shiftKey: step === 0, bubbles: true, cancelable: true });
+        tab.__cn1Replayed = tab.__cn1FieldTab = true;
+        event.relatedTarget.dispatchEvent(tab);
+      }
+    }, true);
   }
 
   function installFieldSwitch() {
@@ -2313,10 +2418,17 @@
 
   function endFieldSwitch(editor) {
     if (!fieldSwitch) return;
-    var held = fieldSwitch.held;
+    var held = fieldSwitch.held, keeper = fieldSwitch.keeper;
     global.clearTimeout(fieldSwitch.timer);
     fieldSwitch = null;
     if (editor) editor.focus({ preventScroll: true });
+    if (keeper) {
+      // No editor opened, so the keyboard goes.
+      if (!editor && global.document.activeElement === keeper) keeper.blur();
+      // An input method writes without keys that could be held.
+      if (editor && keeper.value) global.document.execCommand('insertText', false, keeper.value);
+      keeper.value = '';
+    }
     // A Tab or a press among them leaves the new field as well. What follows it waits again.
     held.forEach(function(event) {
       if (fieldSwitch && belongsToNextField(event)) {
@@ -2861,6 +2973,11 @@
         return null;
       }
     }
+    // The keyboard of a phone hangs on the keeper until the editor is open. An input of another
+    // kind that the application opens for the tap takes the keyboard over from it.
+    if (member === 'focus' && kind !== 'getter' && kind !== 'setter' && fieldSwitch && fieldSwitch.keeper
+        && (isFieldEditor(receiver)
+            || !(/^(INPUT|TEXTAREA|IFRAME)$/.test(receiver.tagName) || receiver.isContentEditable))) return null;
     // A semantic snapshot may have been queued before the user's native focus
     // gesture. Do not let its late focus request steal the editor's first input
     // or selection. An intentional CN1 focus change blurs the editor first via
@@ -8417,6 +8534,7 @@
     installNativeTextInteractions();
     installNumericFields();
     installFieldSwitch();
+    installKeyboardKeeper();
     log('worker-mode');
     diag('BOOT', 'bridgeMode', 'worker');
     // The build stamps a hash of the whole bundle on <html data-cn1-app-version>, and

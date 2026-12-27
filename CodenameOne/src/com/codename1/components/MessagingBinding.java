@@ -42,7 +42,9 @@ import com.codename1.util.AsyncResource;
 import com.codename1.util.SuccessCallback;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /// Wires a [ChatView] to one conversation of a
 /// `com.codename1.messaging.MessagingAccount`: it loads the newest history,
@@ -188,13 +190,32 @@ public final class MessagingBinding {
                 }
                 firstPageLoaded = true;
                 olderCursor = page.getOlderCursor();
-                view.prependMessages(page.getMessages());
+                view.prependMessages(notShown(page.getMessages()));
                 view.setHasMoreHistory(olderCursor != null);
                 if (first && !page.getMessages().isEmpty()) {
                     account.markRead(conversation, null);
                 }
             }
         });
+    }
+
+    /// A message that arrives while its page is being loaded is in both, and the
+    /// listener has shown it already. What is shown stays: an edit may have reached it
+    /// after the page was read.
+    private List<ConversationMessage> notShown(List<ConversationMessage> page) {
+        Set<String> shown = new HashSet<String>();
+        for (ChatEntry e : view.getEntries()) {
+            if (e.getId() != null) {
+                shown.add(e.getId());
+            }
+        }
+        List<ConversationMessage> out = new ArrayList<ConversationMessage>(page.size());
+        for (ConversationMessage m : page) {
+            if (!shown.contains(m.getId())) {
+                out.add(m);
+            }
+        }
+        return out;
     }
 
     /// True if older history can be loaded.

@@ -29,7 +29,6 @@ import com.codename1.impl.html5.HTML5Implementation.NativeImage;
 import static com.codename1.impl.html5.HTML5Implementation.scaleCoord;
 
 import com.codename1.io.Log;
-import com.codename1.teavm.jso.util.EventUtil;
 import com.codename1.ui.Button;
 import com.codename1.ui.Command;
 import com.codename1.ui.Component;
@@ -52,7 +51,6 @@ import com.codename1.html5.js.JSFunctor;
 import com.codename1.html5.js.JSObject;
 import com.codename1.html5.js.JSProperty;
 import com.codename1.html5.js.browser.TimerHandler;
-import com.codename1.html5.js.core.JSFunction;
 import com.codename1.html5.js.dom.Event;
 import com.codename1.html5.js.dom.EventListener;
 import com.codename1.html5.js.dom.HTMLCanvasElement;
@@ -177,7 +175,7 @@ public class PhotoCapture {
         if (video.getVideoHeight() == 0 || video.getVideoWidth() == 0) {
             final Object lock = new Object();
             
-            JSFunction handle = EventUtil.addEventListener(video, "playing", new EventListener() {
+            final EventListener playing = new EventListener() {
 
                 @Override
                 public void handleEvent(Event evt) {
@@ -195,7 +193,8 @@ public class PhotoCapture {
                     }
                 }
                 
-            });
+            };
+            video.addEventListener("playing", playing);
             
             int retryCount = 0;
             
@@ -211,7 +210,7 @@ public class PhotoCapture {
                 }
             }
             
-            EventUtil.removeEventListener(video, "playing", handle);
+            video.removeEventListener("playing", playing);
             
             if (video.getVideoHeight() == 0) {
                 throw new IOException("Failed to find video size");

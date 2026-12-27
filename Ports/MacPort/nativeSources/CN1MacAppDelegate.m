@@ -115,6 +115,7 @@ static NSString * const CN1MacDeliveryPayload = @"cn1Payload";
 static NSString * const CN1MacDeliveryPush = @"push";
 static NSString * const CN1MacDeliveryActionId = @"cn1ActionId";
 static NSString * const CN1MacDeliveryText = @"cn1TextResponse";
+static NSString * const CN1MacDeliveryOpened = @"cn1Opened";
 
 /// macOS grants no background execution time for a push, so there is no
 /// completion handler to release and no id naming one. application:didReceiveRemoteNotification:
@@ -163,7 +164,8 @@ static NSString *cn1AlertString(NSDictionary *alert, NSString *literalKey,
                                                               ? (NSArray *)args : nil];
 }
 
-static void cn1MacDeliverPush(NSDictionary *userInfo, NSString *actionId, NSString *textResponse) {
+static void cn1MacDeliverPush(NSDictionary *userInfo, NSString *actionId, NSString *textResponse,
+                              BOOL opened) {
     if (userInfo == nil) {
         return;
     }
@@ -175,6 +177,7 @@ static void cn1MacDeliverPush(NSDictionary *userInfo, NSString *actionId, NSStri
     // push, even though the callback itself arrived -- and a managed push, which
     // returns from that branch without reaching the decoder, saw exactly that.
     com_codename1_push_PushContent_reset__(threadStateData);
+    com_codename1_impl_ios_IOSImplementation_pushRouting___boolean(threadStateData, opened ? JAVA_TRUE : JAVA_FALSE);
     // What the user did with the notification, when this push arrived because
     // they did something. Carried from the response rather than read off the
     // payload: only the delegate callback has it, and by the time the pacing
@@ -311,7 +314,8 @@ static void cn1MacPumpDeliveryQueue(void) {
             cn1MacPushInFlight = YES;
             cn1MacDeliverPush(payload,
                               [entry objectForKey:CN1MacDeliveryActionId],
-                              [entry objectForKey:CN1MacDeliveryText]);
+                              [entry objectForKey:CN1MacDeliveryText],
+                              [entry objectForKey:CN1MacDeliveryOpened] != nil);
             struct ThreadLocalData* threadStateData = getThreadLocalData();
             com_codename1_impl_ios_IOSImplementation_macDeliverAfterEdt__(threadStateData);
         } else {
@@ -338,7 +342,7 @@ static void cn1MacPumpDeliveryQueue(void) {
 /// are what the user did with a notification, and are nil for one that simply
 /// arrived.
 static void cn1MacEnqueueDelivery(NSString *kind, NSDictionary *payload,
-                                  NSString *actionId, NSString *textResponse) {
+                                  NSString *actionId, NSString *textResponse, BOOL opened) {
     if (payload == nil) {
         return;
     }
@@ -353,6 +357,9 @@ static void cn1MacEnqueueDelivery(NSString *kind, NSDictionary *payload,
     }
     if (textResponse != nil) {
         [entry setObject:textResponse forKey:CN1MacDeliveryText];
+    }
+    if (opened) {
+        [entry setObject:@YES forKey:CN1MacDeliveryOpened];
     }
     [cn1MacPendingDeliveries addObject:entry];
     cn1MacPumpDeliveryQueue();
@@ -372,7 +379,7 @@ static void cn1MacEnqueueDelivery(NSString *kind, NSDictionary *payload,
 /// Shared by the remote-notification hook and by both notification-center
 /// delegate methods, so none of them can be the one that forgets to wait.
 static void cn1MacQueueOrDeliverPush(NSDictionary *userInfo, NSString *actionId,
-                                     NSString *textResponse) {
+                                     NSString *textResponse, BOOL opened) {
     if (userInfo == nil) {
         return;
     }
@@ -380,7 +387,7 @@ static void cn1MacQueueOrDeliverPush(NSDictionary *userInfo, NSString *actionId,
     // as a replayed one because the operating system can deliver two in quick
     // succession just as a launch can accumulate two, and the PushContent race
     // does not care which produced them.
-    cn1MacEnqueueDelivery(CN1MacDeliveryPush, userInfo, actionId, textResponse);
+    cn1MacEnqueueDelivery(CN1MacDeliveryPush, userInfo, actionId, textResponse, opened);
 }
 
 /// Reports a local notification, filling in what the user did with it.
@@ -437,7 +444,7 @@ static void cn1MacQueueOrDeliverLocalNotification(NSDictionary *delivery) {
     if (delivery == nil) {
         return;
     }
-    cn1MacEnqueueDelivery(@"local", delivery, nil, nil);
+    cn1MacEnqueueDelivery(@"local", delivery, nil, nil, NO);
 }
 
 static void cn1MacDeliverURL(NSString *url) {
@@ -707,7 +714,7 @@ extern void CN1MacInstallStoreKitObserver(void);
         }
         return;
     }
-    cn1MacQueueOrDeliverPush(info, nil, nil);
+    cn1MacQueueOrDeliverPush(info, nil, nil, NO);
     if (completionHandler != nil) {
         completionHandler(UNNotificationPresentationOptionAlert);
     }
@@ -720,7 +727,8 @@ extern void CN1MacInstallStoreKitObserver(void);
 /// getActionId() would otherwise answer a UN* constant that no
 /// LocalNotification.addAction or push category ever named. The UIKit router
 /// passes them through; an application asking "did the user choose an action"
-/// gets the honest answer here.
+/// gets the honest answer here. That the notification was opened is reported
+/// separately, by PushContent.isOpened().
 static NSString *cn1MacChosenAction(UNNotificationResponse *response) {
     NSString *actionId = response.actionIdentifier;
     if (actionId == nil
@@ -770,7 +778,8 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
         // chosen and what was typed into it, and dropping them here left every
         // actionable push looking like a plain open.
         cn1MacQueueOrDeliverPush(info, cn1MacChosenAction(response),
-                                 cn1MacResponseText(response));
+                                 cn1MacResponseText(response),
+                                 [response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier]);
     }
     if (completionHandler != nil) {
         completionHandler();
@@ -982,7 +991,7 @@ extern void CN1MacRefreshModifiers(void);
 
 - (void)application:(NSApplication *)application
         didReceiveRemoteNotification:(NSDictionary *)userInfo {
-    cn1MacQueueOrDeliverPush(userInfo, nil, nil);
+    cn1MacQueueOrDeliverPush(userInfo, nil, nil, NO);
 }
 
 @end
