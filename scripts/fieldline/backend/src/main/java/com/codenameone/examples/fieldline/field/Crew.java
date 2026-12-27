@@ -9,6 +9,7 @@ import com.codenameone.examples.fieldline.api.CrewMemberDto;
 import com.codenameone.examples.fieldline.api.TechnicianDto;
 import com.codenameone.examples.fieldline.api.TimeOffDto;
 import com.codenameone.examples.fieldline.api.WindowDto;
+import com.codenameone.examples.fieldline.domain.Catalog;
 import com.codenameone.examples.fieldline.domain.Technician;
 import com.codenameone.examples.fieldline.domain.TimeOff;
 import com.codenameone.examples.fieldline.domain.WorkWindow;
@@ -32,8 +33,8 @@ import java.util.List;
 @Component
 public class Crew {
     /// Where a technician without a home of their own starts the day.
-    public static final double DEPOT_LAT = 45.5231;
-    public static final double DEPOT_LNG = -122.6765;
+    public static final double DEPOT_LAT = Catalog.DEPOT_LAT;
+    public static final double DEPOT_LNG = Catalog.DEPOT_LNG;
     public static final String DEPOT_LABEL = "Fieldline depot, 1200 NW Front Ave";
 
     /// One color per technician on the board and the map, picked in order.

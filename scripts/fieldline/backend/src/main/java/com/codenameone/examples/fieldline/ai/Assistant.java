@@ -13,7 +13,7 @@ import com.codenameone.examples.fieldline.api.UserDto;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.Site;
 import com.codenameone.examples.fieldline.domain.Technician;
-import com.codenameone.examples.fieldline.field.Catalog;
+import com.codenameone.examples.fieldline.domain.Catalog;
 import com.codenameone.examples.fieldline.field.Horizon;
 import com.codenameone.examples.fieldline.field.Planner;
 import com.codenameone.examples.fieldline.repository.JobRepository;

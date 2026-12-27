@@ -21,6 +21,7 @@ package com.codenameone.examples.fieldline.field;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
 import com.codenameone.examples.fieldline.ai.Manuals;
+import com.codenameone.examples.fieldline.domain.Catalog;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.Site;
 import com.codenameone.examples.fieldline.domain.Technician;

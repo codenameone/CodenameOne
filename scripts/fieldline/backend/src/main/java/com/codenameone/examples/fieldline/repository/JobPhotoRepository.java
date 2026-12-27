@@ -32,5 +32,8 @@ public interface JobPhotoRepository extends CrudRepository<JobPhoto, String> {
     @Query("select p from JobPhoto p where p.jobId = :job order by p.takenAt asc")
     List<JobPhoto> ofJob(@Param("job") String jobId);
 
+    /// The photos that refer to one picture.
+    List<JobPhoto> findByData(String reference);
+
     long countByJobId(String jobId);
 }

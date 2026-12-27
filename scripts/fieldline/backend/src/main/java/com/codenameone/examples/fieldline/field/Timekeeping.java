@@ -26,10 +26,12 @@ import com.codenameone.examples.fieldline.api.RateDto;
 import com.codenameone.examples.fieldline.api.TimeEntryDto;
 import com.codenameone.examples.fieldline.api.TimesheetDto;
 import com.codenameone.examples.fieldline.api.TimesheetRowDto;
+import com.codenameone.examples.fieldline.domain.Catalog;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.LabourRate;
 import com.codenameone.examples.fieldline.domain.PlannerPolicy;
 import com.codenameone.examples.fieldline.domain.Technician;
+import com.codenameone.examples.fieldline.domain.TimeClock;
 import com.codenameone.examples.fieldline.domain.TimeEntry;
 import com.codenameone.examples.fieldline.domain.WorkWindow;
 import com.codenameone.examples.fieldline.repository.JobRepository;
@@ -51,19 +53,13 @@ import java.util.Random;
 
 /// Labour rates, the clock and timesheets.
 ///
-/// A technician clocks a SHIFT in and out; the job flow records the rest
-/// without being asked: setting off opens a TRAVEL span, arriving closes it
-/// and opens a JOB span, finishing closes that. Setting off while off the
-/// clock clocks the technician in, since they are plainly working.
-///
-/// Times are rounded to the company's increment when they are written, and a
-/// shift left open longer than the company allows is read as ending there --
-/// the forgotten clock-out every timesheet system has to answer for.
+/// How a technician's time is recorded is in [TimeClock]; this is where it is
+/// kept, and what the office makes of it.
 @Component
 public class Timekeeping {
-    public static final String SHIFT = "SHIFT";
-    public static final String TRAVEL = "TRAVEL";
-    public static final String JOB = "JOB";
+    private static final String SHIFT = TimeClock.SHIFT;
+    private static final String TRAVEL = TimeClock.TRAVEL;
+    private static final String JOB = TimeClock.JOB;
 
     private final LabourRateRepository rates;
     private final TimeEntryRepository entries;
@@ -169,105 +165,49 @@ public class Timekeeping {
 
     // ------------------------------------------------------------ the clock
 
+    /// The rules are in [TimeClock], which the phones run as well. A phone with
+    /// a copy of its technician's work sends the entries it made itself, so
+    /// these calls are for the others.
+    private TimeClock clock() throws IOException {
+        return new TimeClock(new TimeClock.Entries() {
+            @Override
+            public List<TimeEntry> open(String techId) throws IOException {
+                return entries.open(techId);
+            }
+
+            @Override
+            public void insert(TimeEntry entry) throws IOException {
+                entries.insert(entry);
+            }
+
+            @Override
+            public void save(TimeEntry entry) throws IOException {
+                entries.save(entry);
+            }
+
+            @Override
+            public String nextId() throws IOException {
+                return "te" + Ids.next().substring(0, 14);
+            }
+        }, planner.policy(), System.currentTimeMillis());
+    }
+
     /// When the technician's open shift began, or 0 when they are off the
     /// clock. A shift past the automatic clock-out is closed here.
     @Transactional(rollbackFor = IOException.class)
     public long clockedInAt(String techId) throws IOException {
-        TimeEntry shift = openShift(techId, planner.policy());
-        return shift == null ? 0 : shift.getStartAt();
+        return clock().clockedInAt(techId);
     }
 
     @Transactional(rollbackFor = IOException.class)
     public void clock(String techId, boolean in) throws IOException {
-        PlannerPolicy p = planner.policy();
-        long now = System.currentTimeMillis();
-        TimeEntry shift = openShift(techId, p);
-        if (in) {
-            if (shift == null) {
-                open(techId, SHIFT, "", round(now, p));
-            }
-            return;
-        }
-        if (shift != null) {
-            closeAll(techId, Math.max(shift.getStartAt(), round(now, p)));
-        }
+        clock().clock(techId, in);
     }
 
     /// Records what a status change means for the clock.
     @Transactional(rollbackFor = IOException.class)
     public void jobStatus(String techId, String jobId, String status) throws IOException {
-        if (techId == null || techId.length() == 0) {
-            return;
-        }
-        PlannerPolicy p = planner.policy();
-        long now = round(System.currentTimeMillis(), p);
-        if (Catalog.EN_ROUTE.equals(status)) {
-            if (openShift(techId, p) == null) {
-                open(techId, SHIFT, "", now);
-            }
-            closeWork(techId, now);
-            open(techId, TRAVEL, jobId, now);
-        } else if (Catalog.ON_SITE.equals(status)) {
-            if (openShift(techId, p) == null) {
-                open(techId, SHIFT, "", now);
-            }
-            closeWork(techId, now);
-            open(techId, JOB, jobId, now);
-        } else if (Catalog.COMPLETED.equals(status)) {
-            closeWork(techId, now);
-        }
-    }
-
-    private TimeEntry openShift(String techId, PlannerPolicy p) throws IOException {
-        // Entries come oldest first. Two racing clock-ins can open two
-        // shifts; the earliest stands and any later one closes empty.
-        TimeEntry shift = null;
-        for (TimeEntry e : entries.open(techId)) {
-            if (!SHIFT.equals(e.getKind())) {
-                continue;
-            }
-            if (shift == null) {
-                shift = e;
-            } else {
-                e.setEndAt(e.getStartAt());
-                entries.save(e);
-            }
-        }
-        if (shift == null) {
-            return null;
-        }
-        long limit = shift.getStartAt() + p.getAutoClockOutHours() * 3600000L;
-        if (System.currentTimeMillis() > limit) {
-            closeAll(techId, limit);
-            return null;
-        }
-        return shift;
-    }
-
-    private void open(String techId, String kind, String jobId, long at) throws IOException {
-        TimeEntry e = new TimeEntry();
-        e.setId("te" + Ids.next().substring(0, 14));
-        e.setTechId(techId);
-        e.setKind(kind);
-        e.setJobId(jobId == null ? "" : jobId);
-        e.setStartAt(at);
-        entries.insert(e);
-    }
-
-    private void closeWork(String techId, long at) throws IOException {
-        for (TimeEntry e : entries.open(techId)) {
-            if (!SHIFT.equals(e.getKind())) {
-                e.setEndAt(Math.max(e.getStartAt(), at));
-                entries.save(e);
-            }
-        }
-    }
-
-    private void closeAll(String techId, long at) throws IOException {
-        for (TimeEntry e : entries.open(techId)) {
-            e.setEndAt(Math.max(e.getStartAt(), at));
-            entries.save(e);
-        }
+        clock().jobStatus(techId, jobId, status);
     }
 
     /// The Monday on or before `day`. Spelled out because the server's
@@ -301,11 +241,6 @@ public class Timekeeping {
             at = next;
         }
         return total;
-    }
-
-    static long round(long millis, PlannerPolicy p) {
-        long step = Math.max(1, p.getTimeRoundingMinutes()) * 60000L;
-        return (millis + step / 2) / step * step;
     }
 
     // ------------------------------------------------------------ timesheets

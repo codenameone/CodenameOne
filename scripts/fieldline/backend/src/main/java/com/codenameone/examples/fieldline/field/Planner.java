@@ -16,6 +16,7 @@ import com.codenameone.examples.fieldline.api.ReasonCountDto;
 import com.codenameone.examples.fieldline.api.SkillLoadDto;
 import com.codenameone.examples.fieldline.api.StaffingDto;
 import com.codenameone.examples.fieldline.api.TechLoadDto;
+import com.codenameone.examples.fieldline.domain.Catalog;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.LabourRate;
 import com.codenameone.examples.fieldline.domain.PlannedBreak;

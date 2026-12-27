@@ -1,0 +1,200 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to
+ * deal in the Software without restriction, including without limitation the
+ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+ * sell copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+ * IN THE SOFTWARE.
+ */
+package com.codenameone.examples.fieldline;
+
+import com.codename1.backend.Json;
+import com.codename1.backend.annotations.Autowired;
+import com.codename1.backend.test.BackendTest;
+import com.codename1.backend.test.MockMvc;
+import com.codename1.backend.test.MockRequestBuilder;
+import com.codename1.impl.orm.sync.SyncCodec;
+import com.codenameone.examples.fieldline.account.DemoAccounts;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static com.codename1.backend.test.MockMvcRequestBuilders.get;
+import static com.codename1.backend.test.MockMvcRequestBuilders.post;
+import static com.codename1.backend.test.MockMvcRequestBuilders.put;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// What a technician's phone may read and write through sync: their own work,
+/// under the same rules as the REST calls.
+@BackendTest
+class FieldSyncTest {
+    private static final String ME = DemoAccounts.TECHNICIAN;
+
+    @Autowired
+    private MockMvc mvc;
+
+    private static Map<String, Object> map(Object... pairs) {
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        for (int iter = 0; iter < pairs.length; iter += 2) {
+            out.put((String) pairs[iter], pairs[iter + 1]);
+        }
+        return out;
+    }
+
+    private Map sync(String user, Object... operations) throws Exception {
+        List<Object> push = new ArrayList<Object>();
+        if (operations.length > 0) {
+            push.add(map("id", "t" + System.nanoTime(), "ops", Arrays.asList(operations)));
+        }
+        return Http.json(mvc, People.asTechnician(Http.body(post("/api/sync"),
+                Json.write(map("scopes", map(), "push", push))), user));
+    }
+
+    private static Map<String, Object> change(String entity, String key, Object before, Object after) {
+        return map("e", entity, "k", key, "b", before, "a", after);
+    }
+
+    /// The rows of an entity a phone without any receives, by key.
+    private Map<String, Map> rows(String user, String entity) throws Exception {
+        Map<String, Map> out = new LinkedHashMap<String, Map>();
+        for (Object o : (List) sync(user).get("rows")) {
+            Map row = (Map) o;
+            if (entity.equals(row.get("e")) && row.get("r") != null) {
+                out.put((String) row.get("k"), (Map) row.get("r"));
+            }
+        }
+        return out;
+    }
+
+    private static Map result(Map answer) {
+        return (Map) ((List) answer.get("results")).get(0);
+    }
+
+    private void refused(String user, Map<String, Object> operation) throws Exception {
+        Map result = result(sync(user, operation));
+        assertEquals("refused", result.get("status"), String.valueOf(operation));
+        assertTrue(((String) result.get("reason")).length() > 0);
+    }
+
+    private static MockRequestBuilder send(byte[] file, String ref) {
+        return People.asTechnician(put("/api/sync/file").queryParam("ref", ref).queryParam("at", "0")
+                .contentType("application/octet-stream").content(file), ME);
+    }
+
+    private Map scheduled(String user) throws Exception {
+        for (Map job : rows(user, "Job").values()) {
+            if ("SCHEDULED".equals(job.get("status"))) {
+                return job;
+            }
+        }
+        throw new AssertionError(user + " has no work");
+    }
+
+    @Test
+    void aPhoneHoldsItsTechniciansWorkAndNobodyElses() throws Exception {
+        Map<String, Map> mine = rows(ME, "Job");
+        assertFalse(mine.isEmpty());
+        String me = (String) mine.values().iterator().next().get("techId");
+        for (Map job : mine.values()) {
+            assertEquals(me, job.get("techId"));
+            assertNotNull(rows(ME, "Site").get(job.get("siteId")));
+        }
+        for (Map check : rows(ME, "JobCheck").values()) {
+            assertTrue(mine.containsKey(check.get("jobId")));
+        }
+        // The office has no jobs of its own to carry around.
+        Map office = Http.json(mvc, People.asDispatcher(Http.body(post("/api/sync"), "{}"),
+                DemoAccounts.DISPATCHER));
+        assertTrue(((List) office.get("rows")).isEmpty());
+        assertEquals(401, Http.statusOf(mvc, Http.body(post("/api/sync"), "{}")));
+    }
+
+    @Test
+    void whatWasDoneOfflineIsHeldToTheRules() throws Exception {
+        Map job = scheduled(ME);
+        String id = (String) job.get("id");
+        Map result = result(sync(ME, change("Job", id, map("status", "SCHEDULED"), map("status", "EN_ROUTE"))));
+        assertEquals("ok", result.get("status"), String.valueOf(result));
+        assertEquals("EN_ROUTE", Http.json(mvc, People.asTechnician(get("/api/jobs/" + id), ME)).get("status"));
+
+        refused(ME, change("Job", id, map("status", "EN_ROUTE"), map("status", "SCHEDULED")));
+        refused(ME, change("Job", id, map("status", "EN_ROUTE"), map("status", "COMPLETED")));
+        refused(ME, change("Job", id, map("techId", job.get("techId")), map("techId", "t104")));
+        refused(ME, change("Job", id, map("id", id), null));
+        refused(ME, change("Site", (String) job.get("siteId"), map("name", "x"), map("name", "y")));
+        Map check = null;
+        for (Map c : rows(ME, "JobCheck").values()) {
+            check = id.equals(c.get("jobId")) ? c : check;
+        }
+        refused(ME, change("JobCheck", (String) check.get("id"), map("result", ""), map("result", "MAYBE")));
+        refused(ME, change("JobCheck", (String) check.get("id"), map("label", check.get("label")),
+                map("label", "Nothing to do")));
+
+        // Somebody else's.
+        for (Map other : rows(DemoAccounts.SECOND_TECHNICIAN, "Job").values()) {
+            refused(ME, change("Job", (String) other.get("id"), map("notes", ""), map("notes", "Mine now")));
+        }
+    }
+
+    @Test
+    void onlyOwnAndPlausibleTime() throws Exception {
+        String me = (String) scheduled(ME).get("techId");
+        long now = System.currentTimeMillis();
+        Map<String, Object> span = map("id", "te-sync-1", "techId", me, "kind", "SHIFT", "jobId", "",
+                "startAt", String.valueOf(now - 3600000), "endAt", "0");
+        assertEquals("ok", result(sync(ME, change("TimeEntry", "te-sync-1", null, span))).get("status"));
+        assertEquals("ok", result(sync(ME, change("TimeEntry", "te-sync-1", map("endAt", "0"),
+                map("endAt", String.valueOf(now))))).get("status"));
+        refused(ME, change("TimeEntry", "te-sync-1", map("startAt", span.get("startAt")),
+                map("startAt", String.valueOf(now - 9 * 3600000L))));
+        Map<String, Object> other = map("id", "te-sync-2", "techId", "t104", "kind", "SHIFT", "jobId", "",
+                "startAt", String.valueOf(now), "endAt", "0");
+        refused(ME, change("TimeEntry", "te-sync-2", null, other));
+        other.put("techId", me);
+        other.put("startAt", String.valueOf(now + 86400000L));
+        refused(ME, change("TimeEntry", "te-sync-2", null, other));
+    }
+
+    @Test
+    void aPhotoIsLookedAtOnceItHasArrived() throws Exception {
+        String id = (String) scheduled(ME).get("id");
+        byte[] picture = java.util.Base64.getDecoder().decode(FieldTest.PIXEL);
+        String ref = SyncCodec.fileReference(picture);
+        Map<String, Object> photo = map("id", "p-sync-1", "jobId", id, "takenAt",
+                String.valueOf(System.currentTimeMillis()), "note", "", "mime", "image/png", "data", ref,
+                "diagnosis", "");
+        assertEquals(404, Http.statusOf(mvc, send(picture, ref)));
+        assertEquals("ok", result(sync(ME, change("JobPhoto", "p-sync-1", null, photo))).get("status"));
+        List before = Http.list(mvc, People.asTechnician(get("/api/jobs/" + id + "/photos"), ME));
+        assertEquals(null, ((Map) before.get(0)).get("data"));
+        assertEquals(200, Http.statusOf(mvc, send(picture, ref)));
+
+        String diagnosis = "";
+        for (int iter = 0; iter < 100 && diagnosis.length() == 0; iter++) {
+            Thread.sleep(50);
+            diagnosis = (String) rows(ME, "JobPhoto").get("p-sync-1").get("diagnosis");
+        }
+        assertTrue(diagnosis.length() > 0);
+        List after = Http.list(mvc, People.asTechnician(get("/api/jobs/" + id + "/photos"), ME));
+        assertEquals(FieldTest.PIXEL, ((Map) after.get(0)).get("data"));
+        assertEquals(Collections.emptyList(), sync(ME).get("results"));
+    }
+}

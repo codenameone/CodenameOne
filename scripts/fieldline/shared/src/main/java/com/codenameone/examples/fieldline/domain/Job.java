@@ -21,11 +21,13 @@ package com.codenameone.examples.fieldline.domain;
 import com.codename1.annotations.Column;
 import com.codename1.annotations.Entity;
 import com.codename1.annotations.Id;
+import com.codename1.annotations.db.Synced;
 
 /// A visit to a site. Its plan -- technician, start, the drive before it, its
 /// place in the day -- is written by the scheduler; its progress by the
 /// technician. Times are epoch milliseconds, 0 for none.
 @Entity
+@Synced
 public class Job {
     @Id(autoIncrement = false)
     @Column(nullable = false, type = "VARCHAR(40)")

@@ -24,6 +24,8 @@ import com.codename1.backend.test.MockMvc;
 import com.codenameone.examples.fieldline.account.DemoAccounts;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -45,6 +47,9 @@ class FieldTest {
     /// A 1x1 PNG, standing in for a photograph and a signature.
     static final String PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
             + "YPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    /// The same with a comment after it, since no real signature is as small.
+    private static final String DRAWING = Base64.getEncoder().encodeToString(
+            Arrays.copyOf(Base64.getDecoder().decode(PIXEL), 200));
 
     @Autowired
     private MockMvc mvc;
@@ -141,7 +146,7 @@ class FieldTest {
         assertTrue(((String) report.get("summary")).length() > 0);
 
         Map signed = Http.json(mvc, People.asTechnician(Http.body(post(path + "/signature"),
-                "{\"signerName\":\"Chris Customer\",\"png\":\"" + PIXEL + PIXEL
+                "{\"signerName\":\"Chris Customer\",\"png\":\"" + DRAWING
                         + "\",\"lat\":45.5,\"lng\":-122.6}"), me));
         assertEquals(64, ((String) signed.get("reportHash")).length());
         mvc.perform(People.asTechnician(get(path + "/signature"), me))

@@ -1,0 +1,267 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to
+ * deal in the Software without restriction, including without limitation the
+ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+ * sell copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+ * IN THE SOFTWARE.
+ */
+package com.codenameone.examples.fieldline.domain;
+
+import com.codename1.security.Hash;
+import com.codenameone.examples.fieldline.api.CheckDto;
+import com.codenameone.examples.fieldline.api.JobDto;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+/// The rules of the work in the field, once for the phone and the server.
+///
+/// A technician's phone works on its own copy of their jobs, with or without a
+/// network, so it applies these rules itself: it says at once that a checklist
+/// is not finished. The server applies them again to whatever a phone sends,
+/// because it cannot know what the phone's program is. Being the same code,
+/// the two never disagree about anything but the facts.
+///
+/// The `refuse` methods answer what stands in the way, in words the user can
+/// read, or null when nothing does.
+public final class Work {
+    public static final int MAX_PHOTOS = 24;
+    /// The largest photo and the largest signature, in bytes.
+    public static final int MAX_PHOTO = 1500000;
+    public static final int MAX_SIGNATURE = 300000;
+    public static final int MAX_NOTE = 500;
+    private static final int MAX_NOTES = 2000;
+    private static final String[] FLOW = {Catalog.UNASSIGNED, Catalog.SCHEDULED, Catalog.EN_ROUTE,
+        Catalog.ON_SITE, Catalog.COMPLETED};
+
+    private Work() {
+    }
+
+    // ----------------------------------------------------------- the status
+
+    /// A job moves forward only, and is finished with every line answered and,
+    /// for an inspection, the customer's signature.
+    public static String refuseStatus(Job job, String to, List<JobCheck> checks, boolean signed) {
+        String from = job.getStatus();
+        if (Catalog.isHeld(from)) {
+            return "That job is on hold";
+        }
+        int target = order(to);
+        if (target < 0 || target <= order(from) || Catalog.CANCELLED.equals(from)) {
+            return "A " + from + " job cannot become " + to;
+        }
+        if (job.getTechId().length() == 0) {
+            return "Assign the job first";
+        }
+        if (Catalog.COMPLETED.equals(to)) {
+            for (JobCheck check : checks) {
+                if (check.getResult().length() == 0) {
+                    return "Answer every checklist line first: " + check.getLabel();
+                }
+            }
+            if (Catalog.INSPECTION.equals(job.getKind()) && !signed) {
+                return "An inspection needs the customer's signature";
+            }
+        }
+        return null;
+    }
+
+    private static int order(String status) {
+        for (int iter = 0; iter < FLOW.length; iter++) {
+            if (FLOW[iter].equals(status)) {
+                return iter;
+            }
+        }
+        return -1;
+    }
+
+    /// Moves a job to a status [#refuseStatus] has allowed. Arriving records
+    /// the time, and a check-in far from the site goes into the notes: it is
+    /// not refused -- GPS indoors is poor -- but it is on the record.
+    public static void move(Job job, Site site, String to, double lat, double lng, long now) {
+        if (Catalog.ON_SITE.equals(to) || Catalog.COMPLETED.equals(to) && job.getActualStart() == 0) {
+            job.setActualStart(now);
+            if (site != null && (lat != 0 || lng != 0)) {
+                double km = distanceKm(lat, lng, site.getLat(), site.getLng());
+                if (km > 0.5) {
+                    String line = "Checked in " + Math.round(km * 10) / 10.0 + " km from the site.";
+                    String notes = job.getNotes().length() == 0 ? line : job.getNotes() + "\n" + line;
+                    job.setNotes(notes.length() > MAX_NOTES
+                            ? notes.substring(notes.length() - MAX_NOTES) : notes);
+                }
+            }
+        }
+        if (Catalog.COMPLETED.equals(to)) {
+            job.setActualEnd(now);
+        }
+        job.setStatus(to);
+    }
+
+    public static double distanceKm(double lat1, double lng1, double lat2, double lng2) {
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLng = Math.toRadians(lng2 - lng1) * Math.cos(Math.toRadians((lat1 + lat2) / 2));
+        return 6371.0 * Math.sqrt(dLat * dLat + dLng * dLng);
+    }
+
+    // ----------------------------------------------------------- the record
+
+    /// A signed or completed job's record is closed: a change would break the
+    /// signature.
+    public static String refuseChange(Job job, boolean signed) {
+        return signed || Catalog.COMPLETED.equals(job.getStatus())
+                ? "This job is signed off; its record is closed" : null;
+    }
+
+    public static String refuseAnswer(String result) {
+        return result.length() == 0 || Catalog.PASS.equals(result) || Catalog.FAIL.equals(result)
+                || Catalog.NA.equals(result) ? null : "A result is PASS, FAIL or NA";
+    }
+
+    public static String notes(String text) {
+        return cut(text, MAX_NOTES);
+    }
+
+    public static String note(String text) {
+        return cut(text, MAX_NOTE);
+    }
+
+    private static String cut(String text, int length) {
+        String out = text == null ? "" : text.trim();
+        return out.length() > length ? out.substring(0, length) : out;
+    }
+
+    /// @param count how many photos the job has already
+    public static String refusePhoto(Job job, boolean signed, long count, int size) {
+        String closed = refuseChange(job, signed);
+        if (closed != null) {
+            return closed;
+        }
+        if (count >= MAX_PHOTOS) {
+            return "A job keeps at most " + MAX_PHOTOS + " photos";
+        }
+        if (size <= 0) {
+            return "No photo";
+        }
+        return size > MAX_PHOTO ? "That photo is too large; send it at most 1.5 MB" : null;
+    }
+
+    public static String refuseSignature(Job job, boolean signed, String signer, int size) {
+        if (size <= 0) {
+            return "No signature";
+        }
+        if (size > MAX_SIGNATURE) {
+            return "That signature is too large";
+        }
+        if (signer == null || signer.trim().length() == 0 || signer.length() > 120) {
+            return "Who is signing?";
+        }
+        if (signed) {
+            return "This job is already signed";
+        }
+        return Catalog.ON_SITE.equals(job.getStatus()) ? null : "The customer signs while you are on site";
+    }
+
+    /// Whether `data` refers to a file, as opposed to being one in Base64,
+    /// which has no dot in it.
+    public static boolean isReference(String data) {
+        return data != null && data.indexOf('.') > 0;
+    }
+
+    /// The size a reference tells.
+    public static int sizeOf(String reference) {
+        int dot = reference == null ? -1 : reference.indexOf('.');
+        int size = 0;
+        for (int iter = dot + 1; dot > 0 && iter < reference.length(); iter++) {
+            char c = reference.charAt(iter);
+            if (c < '0' || c > '9' || size > 100000000) {
+                return 0;
+            }
+            size = size * 10 + c - '0';
+        }
+        return size;
+    }
+
+    /// The hash that seals a signed record: of one fact a line, in a fixed
+    /// order, so the same record always reads the same. The notes are taken as
+    /// they were at the signing.
+    public static String seal(Job job, List<JobCheck> checks, List<JobPhoto> photos, Signature s)
+            throws IOException {
+        StringBuilder out = new StringBuilder("fieldline-report-v1\n");
+        out.append("job=").append(job.getId()).append('\n');
+        out.append("title=").append(job.getTitle()).append('\n');
+        out.append("site=").append(job.getSiteId()).append('\n');
+        out.append("tech=").append(job.getTechId()).append('\n');
+        out.append("arrived=").append(job.getActualStart()).append('\n');
+        for (JobCheck c : checks) {
+            out.append("check.").append(c.getOrdinal()).append('=').append(c.getResult()).append('|')
+                    .append(c.getNote()).append('\n');
+        }
+        for (JobPhoto p : photos) {
+            out.append("photo=").append(p.getId()).append('\n');
+        }
+        out.append("notes=").append(job.getNotes().replace('\n', ' ')).append('\n');
+        out.append("signer=").append(s.getSignerName()).append('\n');
+        out.append("at=").append(s.getSignedAt()).append('\n');
+        out.append("where=").append(Math.round(s.getLat() * 100000)).append(',')
+                .append(Math.round(s.getLng() * 100000)).append('\n');
+        out.append("png=");
+        if (isReference(s.getPng())) {
+            // It is a hash of the picture already.
+            out.append(s.getPng());
+        } else {
+            out.append(s.getPng().length()).append(':').append(s.getPng().hashCode());
+        }
+        return Hash.toHex(Hash.sha256(out.toString().getBytes("UTF-8")));
+    }
+
+    // ------------------------------------------------------------- a screen
+
+    /// A job as the screens and the REST contract show it.
+    ///
+    /// @param checks null for a list of jobs, which has no room for them
+    public static JobDto describe(Job job, Site site, String techName, List<JobCheck> checks, int photos,
+            boolean signed) {
+        List<CheckDto> list = new ArrayList<CheckDto>();
+        if (checks != null) {
+            for (JobCheck c : checks) {
+                list.add(new CheckDto(c.getOrdinal(), c.getLabel(), c.getResult(), c.getNote()));
+            }
+        }
+        Site at = site == null ? new Site() : site;
+        return new JobDto(job.getId(), job.getTitle(), job.getKind(), job.getStatus(), job.getPriority(),
+                job.getSiteId(), at.getName(), at.getAddress(), at.getLat(), at.getLng(), at.getCustomer(),
+                at.getContactPhone(), at.getAssetType(), at.getAssetModel(), job.getDescription(),
+                job.getDurationMinutes(), Catalog.split(job.getSkills()), job.getWindowStart(),
+                job.getWindowEnd(), job.getTechId(), techName == null ? "" : techName,
+                job.getPlannedStart(), job.getPlannedEnd(), job.getTravelBefore(), job.getSequence(),
+                job.getActualStart(), job.getActualEnd(), list, photos, signed, job.getNotes(),
+                job.getDueAt(), Catalog.split(job.getCertifications()), job.getAfterJobId(),
+                Catalog.split(job.getExcludedTechs()),
+                site == null ? "" : Catalog.territoryOf(site.getLat(), site.getLng()),
+                job.getUnassignedReason());
+    }
+
+    /// Whether a day is worth showing: any live job makes it so, and today
+    /// also finished work, so the technician sees what they did.
+    public static boolean hasWork(List<Job> day, boolean today) {
+        for (Job job : day) {
+            if (!Catalog.CANCELLED.equals(job.getStatus())
+                    && (today || !Catalog.COMPLETED.equals(job.getStatus()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
