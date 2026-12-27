@@ -154,4 +154,14 @@ class AndroidPermissionsTest {
         assertFalse(find(r, "android.hardware.telephony").isRequired());
         assertEquals("android.wear", find(r, "android.hardware.type.watch").causes().get(0).hint());
     }
+
+    @Test
+    void aForegroundServiceTypeNamesThePermissionAndroidHas() {
+        assertEquals(java.util.Arrays.asList("android.permission.FOREGROUND_SERVICE_DATA_SYNC"),
+                AndroidPermissionDecisions.foregroundServicePermissions("dataSync"));
+        assertEquals(java.util.Arrays.asList("android.permission.FOREGROUND_SERVICE_LOCATION",
+                "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"),
+                AndroidPermissionDecisions.foregroundServicePermissions("location|connectedDevice"));
+        assertTrue(AndroidPermissionDecisions.foregroundServicePermissions("shortService").isEmpty());
+    }
 }

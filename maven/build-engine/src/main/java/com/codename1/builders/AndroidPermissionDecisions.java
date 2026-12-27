@@ -2178,9 +2178,10 @@ abstract class AndroidPermissionDecisions extends Executor {
         // it is not a restricted permission.
         if (usesForegroundService) {
             String fgType = request.getArg("android.foregroundServiceType", "dataSync");
-            String fgPerm = "android.permission.FOREGROUND_SERVICE_" + fgType.toUpperCase();
-            permissions += permissionAdd(request, "\"" + fgPerm + "\"",
-                    "    <uses-permission android:name=\"" + fgPerm + "\" />\n");
+            for (String fgPerm : foregroundServicePermissions(fgType)) {
+                permissions += permissionAdd(request, "\"" + fgPerm + "\"",
+                        "    <uses-permission android:name=\"" + fgPerm + "\" />\n");
+            }
         }
         traced("usesForegroundService", permissions);
 
@@ -2575,6 +2576,21 @@ abstract class AndroidPermissionDecisions extends Executor {
                         "android.health.history", "false")),
                 targetSDKVersionInt);
         traced("usesHealthStore|usesHealthRead|usesHealthWrite|usesHealthData", xPermissions);
+    }
+
+    /// The permissions of an `android:foregroundServiceType`, which may join several with `|`.
+    /// Android spells the type `dataSync` and its permission `DATA_SYNC`: upper-casing alone gave
+    /// `DATASYNC`, a permission that does not exist, and starting the service then threw on Android 14.
+    static List<String> foregroundServicePermissions(String type) {
+        List<String> out = new ArrayList<String>();
+        for (String t : type.split("\\|")) {
+            // A short service is the one type with no permission.
+            if (!t.trim().isEmpty() && !"shortService".equals(t.trim())) {
+                out.add("android.permission.FOREGROUND_SERVICE_"
+                        + t.trim().replaceAll("([a-z])([A-Z])", "$1_$2").toUpperCase(java.util.Locale.ROOT));
+            }
+        }
+        return out;
     }
 
     /// The feature that keeps an application built only for the watch off phones.

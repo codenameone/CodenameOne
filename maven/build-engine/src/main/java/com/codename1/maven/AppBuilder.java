@@ -2148,21 +2148,7 @@ public class AppBuilder {
                         appendedProps.load(appendedPropsIn);
                     }
 
-                    for (String propName : appendedProps.stringPropertyNames()) {
-                        String propVal = appendedProps.getProperty(propName);
-                        if (!cn1SettingsProps.containsKey(propName)) {
-                            cn1SettingsProps.put(propName, propVal);
-                        } else {
-                            String existing = cn1SettingsProps.getProperty(propName);
-                            // Separator decided by the hint rather than by whatever the library
-                            // baked into its own value -- see LibraryHintMerger for why a bare
-                            // concatenation welds two Gradle statements into one.
-                            if (!LibraryHintMerger.alreadyContains(propName, existing, propVal)) {
-                                cn1SettingsProps.setProperty(propName,
-                                        LibraryHintMerger.append(propName, existing, propVal));
-                            }
-                        }
-                    }
+                    LibraryHintMerger.mergeAppended(cn1SettingsProps, appendedProps);
                 }
             }
             FileObject[] requiredPropsFiles = jarFile.findFiles(new PatternFileSelector(".*\\/codenameone_library_required.properties"));
