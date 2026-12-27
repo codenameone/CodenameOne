@@ -18,7 +18,6 @@
  */
 package com.codenameone.examples.fieldline.field;
 
-import com.codename1.appkit.Net;
 import com.codename1.maps.LatLng;
 import com.codename1.maps.MapView;
 import com.codename1.maps.Marker;
@@ -37,7 +36,6 @@ import com.codenameone.examples.fieldline.api.JobDto;
 import com.codenameone.examples.fieldline.api.TodayDto;
 import com.codenameone.examples.fieldline.live.LiveChannel;
 import com.codenameone.examples.fieldline.map.Maps;
-import com.codenameone.examples.fieldline.net.Api;
 import com.codenameone.examples.fieldline.ui.Lang;
 import com.codenameone.examples.fieldline.ui.Layouts;
 import com.codenameone.examples.fieldline.ui.Menu;
@@ -102,6 +100,7 @@ public final class TodaySplit implements Nav.Home {
                 () -> AvailabilityForm.show(form));
         menu.item(FontImage.MATERIAL_BEACH_ACCESS, "Time off", "timeOff",
                 () -> TimeOffForm.show(form));
+        menu.item(FontImage.MATERIAL_SYNC, "Sync", "sync", () -> SyncForm.show(form));
 
         Container bar = new Container(new BorderLayout());
         bar.setUIID("FlBoardTop");
@@ -185,6 +184,13 @@ public final class TodaySplit implements Nav.Home {
             }
 
             @Override
+            public void workChanged() {
+                if (Nav.isHome(form)) {
+                    load();
+                }
+            }
+
+            @Override
             public void scheduleChanged(String runId, String summary) {
                 if (Nav.isHome(form)) {
                     if (summary != null && summary.length() > 0) {
@@ -223,7 +229,7 @@ public final class TodaySplit implements Nav.Home {
     }
 
     void load() {
-        Api.field().today(Net.to(this::fill, Ui::fail));
+        FieldWork.today(this::fill, Ui::fail);
     }
 
     private void fill(TodayDto today) {
@@ -254,6 +260,7 @@ public final class TodaySplit implements Nav.Home {
         top.add(BorderLayout.EAST, ring);
         header.add(top);
         header.add(TodayForm.clockRow(today, this::fill));
+        header.add(new SyncRow(form));
 
         if (picked == null || find(today, picked) == null) {
             JobDto next = TodayForm.next(today);

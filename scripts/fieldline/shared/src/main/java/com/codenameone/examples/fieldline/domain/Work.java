@@ -253,6 +253,17 @@ public final class Work {
                 job.getUnassignedReason());
     }
 
+    /// The id of one line of a job's checklist.
+    public static String checkId(String jobId, int ordinal) {
+        return jobId + ":" + ordinal;
+    }
+
+    /// The job a line of a checklist belongs to, from the id of the line.
+    public static String jobOfCheck(String checkId) {
+        int end = checkId.lastIndexOf(':');
+        return end < 0 ? checkId : checkId.substring(0, end);
+    }
+
     /// Whether a day is worth showing: any live job makes it so, and today
     /// also finished work, so the technician sees what they did.
     public static boolean hasWork(List<Job> day, boolean today) {

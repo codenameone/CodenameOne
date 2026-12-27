@@ -127,11 +127,11 @@ public final class EntitySync {
         if (entities == null || url == null || user == null || user.length() == 0) {
             throw new IllegalArgumentException("entities/url/user is missing");
         }
-        SyncStore store = new SyncStore(new SessionSqlAccess(entities.database()), Models.snapshot());
+        SyncStore store = new SyncStore(new SessionSqlAccess(entities.database(), true), Models.snapshot());
         store.open(user);
         EntitySync sync = new EntitySync(entities.database(), store, url);
         sync.files = new SyncFiles(sync, entities.database(),
-                new FileStore(new SessionSqlAccess(entities.database()), Models.snapshot()), url);
+                new FileStore(new SessionSqlAccess(entities.database(), true), Models.snapshot()), url);
         return sync;
     }
 
@@ -482,6 +482,9 @@ public final class EntitySync {
             setRequestBody(body);
             setDuplicateSupported(true);
             setReadResponseForErrors(false);
+            // Being offline is ordinary here: nothing for the application's
+            // network error dialog. This class reports it in getError().
+            setFailSilently(true);
         }
 
         @Override

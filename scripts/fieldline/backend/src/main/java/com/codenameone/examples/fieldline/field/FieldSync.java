@@ -177,7 +177,10 @@ public class FieldSync extends SyncRules {
         }
         Job job = row instanceof Job ? (Job) write.getBefore() : session.find(Job.class, jobOf(row));
         if (job == null || !me.getId().equals(job.getTechId())) {
-            return "That job is not assigned to you any more";
+            // It has left the phone, so the phone cannot say which one it was.
+            // Its name is only for the technician who had it.
+            return "That job is not assigned to you any more"
+                    + (job != null && me.getId().equals(job.getPreviousTechId()) ? ": " + job.getTitle() : "");
         }
         boolean signed = !(row instanceof Signature) && session.find(Signature.class, job.getId()) != null;
         if (row instanceof Job) {

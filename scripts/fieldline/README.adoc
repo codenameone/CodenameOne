@@ -54,7 +54,8 @@ To see it running first, the two commands under <<Running it>> are all it takes.
   jobs, checklists, photos and signatures, the planner's runs, time tracking and
   timesheets, the assistant behind the server's own key, push notifications, and
   a WebSocket that pushes changes as they happen.
-  The data is entity classes in `domain`, read and written by the repository
+  The data is entity classes in `domain` (the ones a phone works on without a
+  signal are in `shared`), read and written by the repository
   beside each service. The schema is the migration scripts in
   `src/main/resources/db/migration`, and the same server runs on SQLite,
   PostgreSQL, MySQL and MariaDB.

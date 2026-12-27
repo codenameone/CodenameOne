@@ -323,6 +323,7 @@ public final class SyncFiles {
             setHttpMethod(content == null ? "GET" : "PUT");
             setDuplicateSupported(true);
             setReadResponseForErrors(false);
+            setFailSilently(true);
             setPriority(PRIORITY_LOW);
             if (content != null) {
                 setContentType("application/octet-stream");

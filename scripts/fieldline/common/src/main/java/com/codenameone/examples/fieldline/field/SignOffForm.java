@@ -1,6 +1,5 @@
 package com.codenameone.examples.fieldline.field;
 
-import com.codename1.appkit.Net;
 import com.codename1.components.SignatureComponent;
 import com.codename1.components.SpanLabel;
 import com.codename1.io.Log;
@@ -19,7 +18,6 @@ import com.codenameone.examples.fieldline.api.CheckDto;
 import com.codenameone.examples.fieldline.api.JobDto;
 import com.codenameone.examples.fieldline.api.SignatureDto;
 import com.codenameone.examples.fieldline.map.Locator;
-import com.codenameone.examples.fieldline.net.Api;
 import com.codenameone.examples.fieldline.ui.Lang;
 import com.codenameone.examples.fieldline.ui.Ui;
 import java.io.ByteArrayOutputStream;
@@ -114,16 +112,16 @@ public final class SignOffForm {
             submit.setEnabled(false);
             error.setText("");
             JobForm.touched();
-            Api.field().sign(job.id(), request, Net.to(sealed -> {
+            FieldWork.sign(job.id(), request, sealed -> {
                 Telemetry.signed();
                 Ui.say("Signed and sealed");
                 previous.showBack();
                 signed.run();
             }, (status, message) -> {
                 submit.setEnabled(true);
-                error.setText(message);
+                error.setText(Lang.tr(message));
                 Ui.refresh(form);
-            }));
+            });
         });
         page.add(error).add(submit);
         form.add(BorderLayout.CENTER, page);

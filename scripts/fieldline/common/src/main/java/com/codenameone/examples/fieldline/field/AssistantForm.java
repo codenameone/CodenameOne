@@ -2,7 +2,6 @@ package com.codenameone.examples.fieldline.field;
 
 import com.codename1.appkit.Net;
 import com.codename1.ui.Button;
-import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
@@ -150,11 +149,11 @@ public final class AssistantForm {
         AssistantRequestDto request = new AssistantRequestDto(message,
                 new ArrayList<ChatTurnDto>(history), jobId);
         history.add(new ChatTurnDto("user", message));
-        Api.field().ask(request, Net.to(this::answered, (status, message2) -> {
+        FieldWork.afterSending(() -> Api.field().ask(request, Net.to(this::answered, (status, message2) -> {
             dropTyping();
             thread.add(bubble(Lang.tr("I could not answer that: {0}", message2), false));
             scrollToEnd();
-        }));
+        })));
     }
 
     private void answered(AssistantReplyDto reply) {

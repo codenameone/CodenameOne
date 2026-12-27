@@ -43,27 +43,64 @@ if [ "$BUILD" = 1 ]; then
   "$HERE/backend/server.sh" build "$MODE"
 fi
 
-echo "[fieldline-e2e] starting the server on port $PORT"
-CN1_PROFILE=test "$HERE/backend/server.sh" run "$MODE" --prebuilt --port "$PORT" >"$LOG" 2>&1 &
-SERVER_PID=$!
-cleanup() {
+# The server keeps its data in a file for the length of the run, because
+# OfflineDayTest has it go away and come back: the test asks by putting a file
+# called "down" in CONTROL, and "is-down" says that it is.
+CONTROL="$HERE/target/e2e-control"
+DATA="$HERE/target/e2e.db"
+rm -rf "$CONTROL"
+rm -f "$DATA" "$DATA-wal" "$DATA-shm" "$DATA-journal"
+mkdir -p "$CONTROL"
+: >"$LOG"
+
+serve() {
+  CN1_DATASOURCE_URL="$DATA" CN1_PROFILE=test "$HERE/backend/server.sh" run "$MODE" --prebuilt \
+    --port "$PORT" >>"$LOG" 2>&1 &
+  SERVER_PID=$!
+  for _ in $(seq 1 450); do
+    if curl -fs -o /dev/null "http://localhost:$PORT/oauth2/jwks" 2>/dev/null; then
+      return 0
+    fi
+    kill -0 "$SERVER_PID" 2>/dev/null || return 1
+    sleep 0.2
+  done
+  return 1
+}
+
+stop_server() {
   kill "$SERVER_PID" >/dev/null 2>&1 || true
   wait "$SERVER_PID" 2>/dev/null || true
 }
+
+supervise() {
+  trap 'stop_server; exit 0' TERM
+  serve || { touch "$CONTROL/failed"; exit 1; }
+  touch "$CONTROL/ready"
+  while :; do
+    if [ -e "$CONTROL/down" ] && [ ! -e "$CONTROL/is-down" ]; then
+      stop_server
+      touch "$CONTROL/is-down"
+    elif [ ! -e "$CONTROL/down" ] && [ -e "$CONTROL/is-down" ]; then
+      serve || { touch "$CONTROL/failed"; exit 1; }
+      rm -f "$CONTROL/is-down"
+    fi
+    sleep 0.2
+  done
+}
+
+echo "[fieldline-e2e] starting the server on port $PORT"
+supervise &
+SUPERVISOR=$!
+cleanup() {
+  kill "$SUPERVISOR" >/dev/null 2>&1 || true
+  wait "$SUPERVISOR" 2>/dev/null || true
+}
 trap cleanup EXIT
 
-ready=0
-for _ in $(seq 1 90); do
-  if curl -fs -o /dev/null "http://localhost:$PORT/oauth2/jwks" 2>/dev/null; then
-    ready=1
-    break
-  fi
-  if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-    break
-  fi
-  sleep 1
+while [ ! -e "$CONTROL/ready" ] && [ ! -e "$CONTROL/failed" ]; do
+  sleep 0.2
 done
-if [ "$ready" != "1" ]; then
+if [ -e "$CONTROL/failed" ]; then
   echo "[fieldline-e2e] the server did not start; its log:" >&2
   cat "$LOG" >&2 || true
   exit 1
@@ -79,7 +116,7 @@ fi
 # The heap is given a ceiling too. Left alone a JVM takes a quarter of the
 # machine's memory before it collects anything, which on a shared runner is
 # enough to have the kernel end it between two tests.
-export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Xmx768m -Dfieldline.server.url=http://localhost:$PORT -Dfieldline.shots.dir=$SHOTS -Dfieldline.goldens.dir=$HERE/screenshots"
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Xmx768m -Dfieldline.server.url=http://localhost:$PORT -Dfieldline.control.dir=$CONTROL -Dfieldline.shots.dir=$SHOTS -Dfieldline.goldens.dir=$HERE/screenshots"
 
 set +e
 ${RUNNER[@]+"${RUNNER[@]}"} "$MVN" -B -f "$HERE/pom.xml" -Dcodename1.platform=javase -Ptest verify

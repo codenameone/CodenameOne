@@ -1,6 +1,5 @@
 package com.codenameone.examples.fieldline.field;
 
-import com.codename1.appkit.Net;
 import com.codename1.maps.LatLng;
 import com.codename1.maps.Marker;
 import com.codename1.ui.Button;
@@ -16,12 +15,10 @@ import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
 import com.codenameone.examples.fieldline.api.JobDto;
 import com.codenameone.examples.fieldline.api.TechnicianDto;
-import com.codenameone.examples.fieldline.api.ClockDto;
 import com.codenameone.examples.fieldline.api.TodayDto;
 import com.codenameone.examples.fieldline.live.LiveChannel;
 import com.codenameone.examples.fieldline.map.MapStage;
 import com.codenameone.examples.fieldline.map.Maps;
-import com.codenameone.examples.fieldline.net.Api;
 import com.codenameone.examples.fieldline.ui.Lang;
 import com.codenameone.examples.fieldline.ui.Layouts;
 import com.codenameone.examples.fieldline.ui.Menu;
@@ -65,6 +62,7 @@ public final class TodayForm implements Nav.Home {
                 () -> AvailabilityForm.show(form));
         menu.item(FontImage.MATERIAL_BEACH_ACCESS, "Time off", "timeOff",
                 () -> TimeOffForm.show(form));
+        menu.item(FontImage.MATERIAL_SYNC, "Sync", "sync", () -> SyncForm.show(form));
         stage = new MapStage(CITY, Maps.CITY_ZOOM, menu.button());
         form.add(stage.layers());
         menu.install();
@@ -76,6 +74,13 @@ public final class TodayForm implements Nav.Home {
             @Override
             public void jobChanged(String id, String status) {
                 if (mine(id)) {
+                    load();
+                }
+            }
+
+            @Override
+            public void workChanged() {
+                if (Nav.isHome(form)) {
                     load();
                 }
             }
@@ -102,7 +107,7 @@ public final class TodayForm implements Nav.Home {
     }
 
     void load() {
-        Api.field().today(Net.to(this::show, Ui::fail));
+        FieldWork.today(this::show, Ui::fail);
     }
 
     private void show(TodayDto today) {
@@ -186,6 +191,7 @@ public final class TodayForm implements Nav.Home {
         top.add(BorderLayout.EAST, ring);
         peek.add(top);
         peek.add(clockRow(today, this::show));
+        peek.add(new SyncRow(form));
 
         JobDto next = next(today);
         if (next == null) {
@@ -304,10 +310,10 @@ public final class TodayForm implements Nav.Home {
                 Lang.tr(in ? "On the clock" : "Off the clock"),
                 in ? Lang.tr("Since {0}", Ui.clock(today.clockedInAt()))
                         : Lang.tr("Clock in when your day starts"),
-                Ui.toggle("clock", in, on -> Api.field().clock(new ClockDto(on), Net.to(day -> {
+                Ui.toggle("clock", in, on -> FieldWork.clock(on, day -> {
                     Ui.say(Lang.tr(on ? "Clocked in" : "Clocked out"));
                     redraw.show(day);
-                }, Ui::fail))));
+                }, Ui::fail)));
         row.setName("clockRow");
         return row;
     }

@@ -413,6 +413,39 @@ The connections are those of one process. Running more than one server instance
 needs a channel between them, such as a database's `LISTEN` and `NOTIFY` or a
 message broker, feeding the same three methods.
 
+[only=jvm]
+--
+=== Working without a signal
+
+The technician's side runs on the phone's own database. The entities it needs,
+`Job`, `JobCheck`, `JobPhoto`, `Signature`, `TimeEntry`, `Site` and
+`PlannerPolicy`, are in the `shared` module's `domain` package and marked
+`@Synced`, and <<offline-sync>> keeps the phone and the server in step.
+
+`FieldWork`, in the app's `field` package, is where the screens get their data. Once
+the phone has a copy, it reads and writes that and never waits for the server.
+Before the first copy, in a browser that can't keep one, and against a server
+without `/api/sync`, it calls the REST API. Each account has a database of its own, so
+two technicians can share a phone.
+
+`FieldSync`, in the server's `field` package, has the rules. A technician's phone holds
+their jobs of the previous, the current and the next month. It may change a job's
+status and notes, answer the checklist, and add photos, a signature and clocked
+time. When the dispatcher gives a job to somebody else, it leaves the phone.
+
+The rules both sides apply are in `Work` and `TimeClock`, also in `domain`: the order of the
+statuses, what a job needs before it's completed, what a signature seals, and how
+the clock runs. The phone applies them right away, and the server applies them again to
+what arrives.
+
+Photos and signatures are `@SyncedFile` references, so a job's status reaches the
+dispatcher before its pictures do. The server diagnoses a photo when it has
+arrived.
+
+The *Sync* screen, `SyncForm`, lists edits that the server refused, and fields
+that both sides changed. The line on the day opens it.
+--
+
 === Settings and services
 
 The server reads `backend/application.properties`, then
@@ -531,7 +564,9 @@ include::../demos/common/src/main/snippets/developer-guide/fieldline.sh[tag=fiel
 `run-e2e.sh` starts the server on the `test` profile and runs the app's tests in
 the simulator against it. They sign in as a technician and a dispatcher, register
 and change settings while a second user acts through the API, and hold a few
-captured screens against `screenshots/`. `run-web-e2e.sh` builds the browser
+captured screens against `screenshots/`. `OfflineDayTest` stops the server, starts
+the app again, works through a whole day, and compares both databases after the
+server is back. `run-web-e2e.sh` builds the browser
 version, serves it from the server and drives it in a headless browser through
 sign-in to the technician's day, with the live channel open. It needs Node with
 Playwright. `check-template.sh` generates a project from the Initializr template

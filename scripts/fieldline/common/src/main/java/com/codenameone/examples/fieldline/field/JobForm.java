@@ -71,7 +71,7 @@ public final class JobForm {
     /// @param twoColumns whether there is room for the cards side by side
     public static Container pane(Form on, String jobId, Runnable changed, boolean twoColumns) {
         final JobForm pane = new JobForm(on, changed, twoColumns);
-        Api.field().job(jobId, Net.to(pane::fill, Ui::fail));
+        FieldWork.job(jobId, pane::fill, Ui::fail);
         return pane.root;
     }
 
@@ -128,6 +128,16 @@ public final class JobForm {
             }
 
             @Override
+            public void workChanged() {
+                if (job != null) {
+                    check(owner);
+                    if (owner == form ? CN.getCurrentForm() == form : owner.getComponentForm() != null) {
+                        loadPhotos();
+                    }
+                }
+            }
+
+            @Override
             public void scheduleChanged(String runId, String summary) {
                 if (job != null) {
                     check(owner);
@@ -172,14 +182,14 @@ public final class JobForm {
             return;
         }
         final JobDto before = job;
-        Api.field().job(before.id(), Net.to(now -> {
+        FieldWork.job(before.id(), now -> {
             if (moved(before, now)) {
                 fill(now);
                 if (System.currentTimeMillis() - localChangeAt > 8000L) {
                     Ui.say(Lang.tr("This job was updated"));
                 }
             }
-        }, (status, message) -> { }));
+        }, (status, message) -> { });
     }
 
     /// Whether the job changed in a way the screen shows: who, when, status.
@@ -196,7 +206,7 @@ public final class JobForm {
     public static void show(Form previous, String jobId) {
         final JobForm screen = new JobForm(previous);
         screen.form.show();
-        Api.field().job(jobId, Net.to(screen::fill, Ui::fail));
+        FieldWork.job(jobId, screen::fill, Ui::fail);
     }
 
     private void fill(JobDto loaded) {
@@ -424,7 +434,7 @@ public final class JobForm {
 
     private void refill() {
         stale = false;
-        Api.field().job(job.id(), Net.to(this::fill, Ui::fail));
+        FieldWork.job(job.id(), this::fill, Ui::fail);
     }
 
     private void saveChecklist(final Runnable done) {
@@ -433,7 +443,7 @@ public final class JobForm {
         }
         String text = notes == null ? job.notes() : notes.getText();
         touched();
-        Api.field().saveChecklist(job.id(), new ChecklistDto(checks, text), Net.to(saved -> {
+        FieldWork.saveChecklist(job.id(), new ChecklistDto(checks, text), saved -> {
             job = saved;
             if (done != null) {
                 done.run();
@@ -442,11 +452,11 @@ public final class JobForm {
             if (status != 409) {
                 Ui.fail(status, message);
             }
-        }));
+        });
     }
 
     private void loadPhotos() {
-        Api.field().photos(job.id(), Net.to(list -> {
+        FieldWork.photos(job.id(), list -> {
             photoGrid.removeAll();
             findings.removeAll();
             int shown = 0;
@@ -461,7 +471,7 @@ public final class JobForm {
             }
             photoGrid.setLayout(new GridLayout(Math.max(1, (shown + 2) / 3), 3));
             form.revalidate();
-        }, Ui::fail));
+        }, Ui::fail);
     }
 
     private Component thumb(PhotoDto p) {
@@ -496,9 +506,14 @@ public final class JobForm {
         form.revalidate();
         String data = Base64.encodeNoNewline(jpeg);
         touched();
-        Api.field().addPhoto(job.id(), new PhotoUploadDto(data, "image/jpeg", ""),
-                Net.to(photo -> {
-                    thinking.remove();
+        FieldWork.addPhoto(job.id(), new PhotoUploadDto(data, "image/jpeg", ""),
+                photo -> {
+                    // On the phone's own copy the photo goes to the server in
+                    // its own time, and the diagnosis comes back like any
+                    // other change: see workChanged().
+                    if (photo.diagnosis() != null || !FieldWork.isLocal()) {
+                        thinking.remove();
+                    }
                     Telemetry.photoTaken(photo.diagnosis() != null);
                     if (photo.diagnosis() != null) {
                         Component card = diagnosis(photo.diagnosis());
@@ -511,7 +526,7 @@ public final class JobForm {
                     pending.remove();
                     form.revalidate();
                     Ui.fail(status, message);
-                }));
+                });
     }
 
     /// What the assistant saw in a photo: the issue in large type, a severity
@@ -610,7 +625,14 @@ public final class JobForm {
         report.removeAll();
         report.add(Ui.label("Drafting...", "WlMuted"));
         form.revalidate();
-        Api.field().draftReport(job.id(), Net.to(this::showReport, Ui::fail));
+        FieldWork.afterSending(
+                () -> Api.field().draftReport(job.id(), Net.to(this::showReport, this::noReport)));
+    }
+
+    private void noReport(int status, String message) {
+        report.removeAll();
+        form.revalidate();
+        Ui.fail(status, message);
     }
 
     private void showReport(ReportDto r) {
@@ -649,7 +671,7 @@ public final class JobForm {
 
     private void showSignature() {
         if (job.signed()) {
-            Api.field().signature(job.id(), Net.to(this::signed, Ui::fail));
+            FieldWork.signature(job.id(), this::signed, Ui::fail);
             return;
         }
         Container card = Ui.card();

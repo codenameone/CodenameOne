@@ -28,6 +28,8 @@ import com.codenameone.examples.fieldline.Telemetry;
 import com.codenameone.examples.fieldline.api.UserDto;
 import com.codenameone.examples.fieldline.dispatch.BoardForm;
 import com.codenameone.examples.fieldline.dispatch.Console;
+import com.codenameone.examples.fieldline.field.FieldWork;
+import com.codenameone.examples.fieldline.field.SyncForm;
 import com.codenameone.examples.fieldline.field.TodayForm;
 import com.codenameone.examples.fieldline.field.TodaySplit;
 import com.codenameone.examples.fieldline.field.Tracker;
@@ -76,6 +78,7 @@ public final class Nav {
         Session.onSignedOut(() -> {
             Tracker.stop();
             LiveChannel.stop();
+            FieldWork.stop();
             Telemetry.signedOut("expired");
             WelcomeForm.show();
         });
@@ -133,6 +136,7 @@ public final class Nav {
             return null;
         }
         LiveChannel.start();
+        FieldWork.start();
         String mode = mode(user);
         Telemetry.role(mode);
         if (!FIELD.equals(mode)) {
@@ -186,13 +190,22 @@ public final class Nav {
     }
 
     public static void signOut() {
-        leave("user", true);
+        final Form from = CN.getCurrentForm();
+        FieldWork.afterSending(() -> {
+            int pending = FieldWork.pending();
+            if (pending == 0) {
+                leave("user", true);
+            } else {
+                SyncForm.beforeLeaving(from, pending, () -> leave("user", true));
+            }
+        });
     }
 
     /// The account was closed: signed out, and what the device kept for the
     /// usage reports forgotten with it.
     public static void deleted() {
         // Closing the account already made the server forget its devices.
+        FieldWork.forget();
         leave("deleted", false);
         Telemetry.forget();
         // Nobody is coming back for where that account went.
@@ -203,6 +216,7 @@ public final class Nav {
         Account.flush();
         Tracker.stop();
         LiveChannel.stop();
+        FieldWork.stop();
         homeForm = null;
         homeMode = "";
         // The server forgets this phone for the account first, while there is
@@ -227,6 +241,7 @@ public final class Nav {
         };
         if (AppConfig.sameServer(url, Session.serverUrl()) || Session.user() == null) {
             LiveChannel.stop();
+            FieldWork.stop();
             switchOver.run();
             return;
         }
@@ -238,6 +253,7 @@ public final class Nav {
         Account.flush();
         Tracker.stop();
         LiveChannel.stop();
+        FieldWork.stop();
         homeForm = null;
         homeMode = "";
         Notifications.signingOut(() -> {
@@ -246,8 +262,23 @@ public final class Nav {
         });
     }
 
-    /// There is a session, and no server to use it with.
+    /// The app was started without a server and has now reached it: what
+    /// signing in fetches is fetched, behind whatever is on the screen.
+    public static void reconnected() {
+        Notifications.signedIn();
+        Session.refreshUser(() -> Account.load(Nav::refreshed), (status, message) -> { });
+    }
+
+    /// There is a session, and no server to use it with. A technician goes on
+    /// with the copy of their work on this phone; everyone else has to wait.
     private static void unreachable() {
+        UserDto known = Session.remembered();
+        if (FieldWork.hasCopy(known)) {
+            Session.setUser(known);
+            home();
+            FieldWork.startedOffline();
+            return;
+        }
         Form form = Ui.form("Fieldline", "Unreachable");
         Container page = Ui.page();
         page.add(Ui.label("No connection", "WlTitle"));

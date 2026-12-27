@@ -267,6 +267,13 @@ public final class BoardForm implements Nav.Home {
             }
 
             @Override
+            public void workChanged() {
+                if (Nav.isHome(form) && !busy) {
+                    load();
+                }
+            }
+
+            @Override
             public void scheduleChanged(String runId, String summary) {
                 if (Nav.isHome(form) && !busy) {
                     load();

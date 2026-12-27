@@ -23,6 +23,7 @@ import com.codename1.io.JSONParser;
 import com.codename1.io.WebSocket;
 import com.codename1.io.WebSocketState;
 import com.codename1.ui.CN;
+import com.codenameone.examples.fieldline.field.FieldWork;
 import com.codenameone.examples.fieldline.net.Api;
 import com.codename1.appkit.Net;
 import com.codenameone.examples.fieldline.net.Session;
@@ -56,6 +57,10 @@ public final class LiveChannel {
         /// The scheduler published a new plan.
         void scheduleChanged(String runId, String summary);
 
+        /// The phone's copy of the work changed, or, for a dispatcher, work
+        /// done on a phone arrived at the server.
+        void workChanged();
+
         /// A technician reported where they are. Dispatchers only.
         void technicianMoved(String techId, double lat, double lng);
     }
@@ -68,6 +73,10 @@ public final class LiveChannel {
 
         @Override
         public void scheduleChanged(String runId, String summary) {
+        }
+
+        @Override
+        public void workChanged() {
         }
 
         @Override
@@ -91,6 +100,7 @@ public final class LiveChannel {
     /// recognised as stale and dropped.
     private static int generation;
     private static Timer pinger;
+    private static boolean telling;
 
     private LiveChannel() {
     }
@@ -227,6 +237,26 @@ public final class LiveChannel {
         }));
     }
 
+    /// Tells every screen that the work changed.
+    public static void workChanged() {
+        for (Listener listener : new ArrayList<Listener>(LISTENERS.values())) {
+            listener.workChanged();
+        }
+    }
+
+    /// The same a second from now, once for all that arrives until then: a
+    /// phone back from a day without a network sends many changes.
+    private static void soon() {
+        if (telling) {
+            return;
+        }
+        telling = true;
+        CN.setTimeout(1000, () -> CN.callSerially(() -> {
+            telling = false;
+            workChanged();
+        }));
+    }
+
     private static void frame(String text, int mine) {
         if (mine != generation || LISTENERS.isEmpty()) {
             return;
@@ -238,6 +268,23 @@ public final class LiveChannel {
             return;
         }
         Object type = json.get("type");
+        if ("sync".equals(type)) {
+            if (FieldWork.isLocal()) {
+                FieldWork.nudge();
+            } else {
+                soon();
+            }
+            return;
+        }
+        if (FieldWork.isLocal() && "job".equals(type)) {
+            // The screens show the phone's copy, so the job comes there first
+            // and they are told when it has.
+            FieldWork.nudge();
+            return;
+        }
+        if (FieldWork.isLocal() && "schedule".equals(type)) {
+            FieldWork.nudge();
+        }
         // A copy: a listener may stop listening, or open a screen that starts.
         List<Listener> all = new ArrayList<Listener>(LISTENERS.values());
         for (Listener listener : all) {

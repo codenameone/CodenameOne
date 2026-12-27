@@ -63,3 +63,7 @@ provisioning profile -> mcp:codenameone-cloud
 Google Play upload -> mcp:codenameone-cloud
 build failed -> mcp:codenameone-cloud/get_build_log
 drive the app -> mcp:cn1-<app>
+offline first -> com.codename1.orm.sync.EntitySync
+write queue -> com.codename1.orm.sync.EntitySync
+conflict resolution -> com.codename1.annotations.db.Synced
+resumable upload -> com.codename1.orm.sync.SyncFiles

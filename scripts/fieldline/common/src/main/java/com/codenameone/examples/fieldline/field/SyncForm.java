@@ -1,0 +1,223 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to
+ * deal in the Software without restriction, including without limitation the
+ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+ * sell copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+ * IN THE SOFTWARE.
+ */
+package com.codenameone.examples.fieldline.field;
+
+import com.codename1.io.Log;
+import com.codename1.orm.sync.EditConflict;
+import com.codename1.orm.sync.EditedRow;
+import com.codename1.orm.sync.EntitySync;
+import com.codename1.orm.sync.EntitySyncListener;
+import com.codename1.orm.sync.RefusedEdit;
+import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Form;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codenameone.examples.fieldline.domain.Job;
+import com.codenameone.examples.fieldline.domain.JobCheck;
+import com.codenameone.examples.fieldline.domain.JobPhoto;
+import com.codenameone.examples.fieldline.domain.Signature;
+import com.codenameone.examples.fieldline.domain.TimeEntry;
+import com.codenameone.examples.fieldline.domain.Work;
+import com.codenameone.examples.fieldline.ui.Lang;
+import com.codenameone.examples.fieldline.ui.Ui;
+
+import java.io.IOException;
+import java.util.List;
+
+/// What the phone and the server still have to settle.
+///
+/// Work done offline can meet a plan that changed meanwhile. What the server
+/// refused stays on the phone with the reason, to send again or to take back;
+/// where both sides wrote the same thing, the office's stands and the
+/// technician's is kept here until they have looked at it.
+public final class SyncForm implements EntitySyncListener {
+    private interface Step {
+        void run() throws IOException;
+    }
+
+    private final Form form = Ui.form("Sync", "Sync");
+    private final Container page = Ui.page();
+    private final EntitySync sync;
+
+    private SyncForm(final Form previous, EntitySync sync) {
+        this.sync = sync;
+        Ui.back(form, () -> {
+            sync.removeListener(this);
+            previous.showBack();
+        });
+        form.add(BorderLayout.CENTER, page);
+    }
+
+    public static void show(Form previous) {
+        EntitySync sync = FieldWork.sync();
+        if (sync == null) {
+            Ui.say("There is nothing to sync here");
+            return;
+        }
+        SyncForm screen = new SyncForm(previous, sync);
+        sync.addListener(screen);
+        screen.fill();
+        screen.form.show();
+    }
+
+    @Override
+    public void rowsChanged(List<Class<?>> entities) {
+    }
+
+    @Override
+    public void statusChanged(EntitySync source) {
+        fill();
+        Ui.refresh(form);
+    }
+
+    private void fill() {
+        page.removeAll();
+        int pending = FieldWork.pending();
+        String state = FieldWork.isOffline() ? "Working offline"
+                : sync.isSyncing() ? "Syncing..." : sync.getError() != null ? "The last sync failed"
+                : "Connected";
+        page.add(Ui.row(FontImage.MATERIAL_SYNC, state, pending == 0 ? Lang.tr("Everything you did is sent")
+                : Lang.count(pending, "1 change to send", "{0} changes to send"), null));
+        page.add(Ui.primary("Sync now", "syncNow", e -> sync.syncNow()));
+        try {
+            List<RefusedEdit> refused = sync.getRefused();
+            if (!refused.isEmpty()) {
+                Ui.section(page, "Not accepted");
+            }
+            for (int iter = 0; iter < refused.size(); iter++) {
+                page.add(refused(refused.get(iter), iter));
+            }
+            List<EditConflict> conflicts = sync.getConflicts();
+            if (!conflicts.isEmpty()) {
+                Ui.section(page, "Changed by the office too");
+            }
+            for (int iter = 0; iter < conflicts.size(); iter++) {
+                page.add(conflict(conflicts.get(iter), iter));
+            }
+        } catch (IOException failed) {
+            Log.e(failed);
+            page.add(Ui.text("This phone's copy could not be read.", "WlError"));
+        }
+    }
+
+    private Container refused(final RefusedEdit edit, int index) throws IOException {
+        Container card = Ui.card();
+        card.setName("refused-" + index);
+        StringBuilder what = new StringBuilder();
+        for (EditedRow row : edit.getRows()) {
+            String line = describe(row.getEntity(), row.getIdentifier(),
+                    row.getEntity() == JobPhoto.class && row.isInsert() ? row.getNewValue("jobId") : null);
+            if (what.indexOf(line) < 0) {
+                what.append(what.length() == 0 ? "" : ", ").append(line);
+            }
+        }
+        card.add(Ui.text(what.toString(), "FlCardText"));
+        card.add(Ui.label(Ui.when(edit.getTime().getTime()), "FlCardDetail"));
+        card.add(Ui.text(reason(edit.getReason()), "WlError"));
+        card.add(Ui.primary("Send again", "retry-" + index, e -> act(() -> sync.retry(edit))));
+        card.add(Ui.link("Take it back", "discard-" + index, e -> act(() -> sync.discard(edit))));
+        return card;
+    }
+
+    private Container conflict(final EditConflict conflict, int index) throws IOException {
+        Container card = Ui.card();
+        card.setName("conflict-" + index);
+        String field = conflict.getField();
+        card.add(Ui.text(describe(conflict.getEntity(), conflict.getIdentifier(), null) + (field == null ? "" : Ui.DOT + Lang.tr(name(field))),
+                "FlCardText"));
+        card.add(Ui.label(Ui.when(conflict.getTime().getTime()), "FlCardDetail"));
+        if (field == null) {
+            card.add(Ui.text("The office removed this while you were changing it.", "WlText"));
+        } else {
+            card.add(Ui.fact("Yours", value(field, conflict.getDeviceValue())));
+            card.add(Ui.fact("The office's", value(field, conflict.getServerValue())));
+        }
+        if (!conflict.isDeviceKept()) {
+            card.add(Ui.secondary("Use mine", "keepMine-" + index, e -> act(() -> sync.keepDevice(conflict))));
+        }
+        card.add(Ui.link("Leave it as it is", "dismiss-" + index, e -> act(() -> sync.dismiss(conflict))));
+        return card;
+    }
+
+    private void act(Step step) {
+        try {
+            step.run();
+        } catch (IOException failed) {
+            Log.e(failed);
+            Ui.say("This phone could not store that.");
+        }
+        // What is on the day may have changed with it.
+        com.codenameone.examples.fieldline.live.LiveChannel.workChanged();
+        fill();
+        Ui.refresh(form);
+        sync.syncNow();
+    }
+
+    /// The server's words, which may end in a name that is not translated.
+    private static String reason(String words) {
+        int name = words.indexOf(": ");
+        return name < 0 ? Lang.tr(words) : Lang.tr(words.substring(0, name)) + words.substring(name);
+    }
+
+    /// What was edited, and the job it belongs to while that is on this phone.
+    private static String describe(Class<?> entity, Object id, Object jobId) {
+        String job = entity == Job.class || entity == Signature.class ? String.valueOf(id)
+                : entity == JobCheck.class ? Work.jobOfCheck(String.valueOf(id))
+                : jobId == null ? null : String.valueOf(jobId);
+        String title = job == null ? null : FieldWork.titleOf(job);
+        String what = kind(entity);
+        return title == null ? what : what + Ui.DOT + title;
+    }
+
+    private static String kind(Class<?> entity) {
+        return Lang.tr(entity == Job.class ? "Job" : entity == JobCheck.class ? "Checklist"
+                : entity == JobPhoto.class ? "Photo" : entity == Signature.class ? "Customer signature"
+                : entity == TimeEntry.class ? "Clocked time" : "Company settings");
+    }
+
+    private static String name(String field) {
+        return "status".equals(field) ? "Status" : "notes".equals(field) ? "Notes"
+                : "result".equals(field) ? "Result" : "note".equals(field) ? "Note"
+                : "endAt".equals(field) || "actualEnd".equals(field) ? "End" : "Start";
+    }
+
+    private static String value(String field, Object value) {
+        if (value instanceof Number) {
+            long number = ((Number) value).longValue();
+            return number == 0 ? "-" : Ui.when(number);
+        }
+        String text = value == null ? "" : String.valueOf(value);
+        return text.length() == 0 ? "-" : "status".equals(field) ? Lang.tr(Ui.status(text)) : text;
+    }
+
+    /// Asked before signing out of a phone that has work the server does not:
+    /// nothing is lost, but it waits until the same account signs in here.
+    public static void beforeLeaving(final Form previous, int pending, final Runnable leave) {
+        Form form = Ui.form("Work not sent", "Unsent");
+        Ui.back(form, previous);
+        Container page = Ui.page();
+        page.add(Ui.banner(FontImage.MATERIAL_SYNC_PROBLEM,
+                Lang.count(pending, "1 change to send", "{0} changes to send"),
+                "It stays on this phone and is sent when you sign in here again.", "WlBannerIcon"));
+        page.add(Ui.primary("Stay signed in", "stay", e -> previous.showBack()));
+        page.add(Ui.danger("Sign out anyway", "leaveUnsent", e -> leave.run()));
+        form.add(BorderLayout.CENTER, page);
+        form.show();
+    }
+}

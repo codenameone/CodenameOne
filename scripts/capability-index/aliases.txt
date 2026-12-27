@@ -202,6 +202,11 @@ com.codename1.io.File | java.io.File replacement, File object
 com.codename1.io.Log | logging, Log.d, NSLog, console.log, print, logger, slf4j, log to file, send crash log
 com.codename1.db.Database | SQLite, SQL database, Room (raw), sqflite, Core Data (raw), local database, JDBC
 com.codename1.orm.EntityManager | ORM, JPA, Hibernate, Room, Core Data, entity persistence, EntityManager
+com.codename1.orm.sync.EntitySync | offline first, offline sync, data sync, sync engine, replication, delta sync, write queue, outbox, mutation queue, WatermelonDB, PowerSync, Realm Sync, Couchbase Lite, Firestore offline, NSPersistentCloudKitContainer, Room sync adapter, SyncAdapter, sync local database with server | references/offline-sync.md
+com.codename1.annotations.db.Synced | offline entity, replicated entity, syncable table, conflict resolution, last write wins, field level merge | references/offline-sync.md
+com.codename1.orm.sync.EditConflict | merge conflict, sync conflict, concurrent edit | references/offline-sync.md
+com.codename1.orm.sync.RefusedEdit | rejected edit, rejected mutation, failed upload, sync error queue | references/offline-sync.md
+com.codename1.orm.sync.SyncFiles | offline photo upload, resumable upload, attachment sync, background file upload queue | references/offline-sync.md
 com.codename1.orm.repository.CrudRepository | Spring Data repository, CrudRepository, DAO, repository pattern
 com.codename1.annotations.Entity | @Entity, database entity, table mapping
 com.codename1.migration.Migrator | database migration, Flyway, Liquibase, schema migration

@@ -1,0 +1,103 @@
+# Working Offline: Syncing Entities
+
+Read this when an app has to keep working without a network and its data lives
+on a Codename One backend: field service, delivery, inspections, sales visits.
+
+Do **not** write your own write queue, "dirty" flag, `updated_at` polling or
+last-write-wins merge. `@Synced` does all of it, in the transaction that makes
+the edit.
+
+| Need | Use |
+|---|---|
+| Rows edited offline, shared with a server and other users | `@Synced` + `EntitySync` (this file) |
+| One user's settings on their own devices | `com.codename1.continuity.sync.SyncedStore` |
+| A calendar account | `com.codename1.calendar` sync |
+
+## 1. The entity, in the module both sides share
+
+```java
+@Entity
+@Synced(counters = "visits")            // counters add up instead of competing
+public class WorkOrder {
+    @Id(autoIncrement = false)          // the app assigns it: Util.getUUID()
+    public String id;
+    public String technician;
+    public String status;
+    public String notes;
+    public int visits;
+    @SyncedFile @Column(type = "VARCHAR(80)")    // a reference; the bytes travel apart
+    public String photo;
+}
+```
+
+## 2. The app: one database per user
+
+```java
+EntityManager entities = EntityManager.open("work-" + userId);
+Session session = entities.openSession();
+session.createTables();
+session.close();
+EntitySync sync = EntitySync.open(entities, serverUrl + "/sync", userId);
+sync.addListener(listener);             // rowsChanged: read the screen again
+sync.start();
+```
+
+Screens read and write the local database through `Session` and never call the
+server. Write in a transaction (`beginTransaction` ... `commitTransaction`).
+Everything is on the EDT.
+
+- `sync.getPendingCount()`: edits the server doesn't have. Warn before sign-out.
+- `sync.getRefused()`: edits the server turned down, with the reason. Offer
+  `retry` and `discard`. Later edits to that row wait until one is chosen.
+- `sync.getConflicts()`: both sides changed one field. The server's value
+  stands; offer `keepDevice` and `dismiss`.
+- `sync.syncNow()`: call it when a push or a WebSocket says something changed.
+- `sync.files()`: `add(bytes)` answers the reference to store, `read(reference)`
+  the content or null, `setDownloadAll(true)` brings all files in advance.
+
+Always give the user a screen for refused edits and conflicts. Without one, an
+edit that the server refused blocks its row and nobody knows why.
+
+## 3. The server: who sees and changes what
+
+One `@Component` extends `com.codename1.backend.sync.SyncRules`. The build fails
+without it.
+
+```java
+@Component
+public class WorkOrderSync extends SyncRules {
+    @Override
+    public Collection<String> scopesFor(String user, Session session) {
+        return Collections.singletonList("tech/" + user);
+    }
+
+    @Override
+    public Collection<String> scopesOf(Object row, Session session) {
+        return Collections.singletonList("tech/" + ((WorkOrder) row).technician);
+    }
+
+    @Override
+    public String refuse(SyncWrite write, Session session) {
+        if (!write.isInUserScope()) {
+            return "This order is no longer yours";
+        }
+        return write.changesOnly("status", "notes", "visits", "photo") ? null
+                : "Only the office can change that";
+    }
+}
+```
+
+`refuse` is the access check for every device write: treat what arrives as
+untrusted. Put rules that the app also applies in the shared module and call
+them from both. Protect `cn1.sync.path` (default `/sync`) like any other path.
+
+The server's own writes through a session or a repository are sent to the
+devices with no extra code. A plain `Dao` and native SQL updates of a synced
+entity are refused. SQL databases only.
+
+## 4. Prove it
+
+Stop the server, restart the app, do the work, start the server, and compare the
+rows on both sides. A test that only mocks a failing request misses what
+matters: the restart, and the first screen without a network. The Fieldline
+sample's `OfflineDayTest` and `SyncTroubleTest` do this.

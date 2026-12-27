@@ -1,13 +1,11 @@
 package com.codenameone.examples.fieldline.field;
 
-import com.codename1.appkit.Net;
 import com.codename1.maps.LatLng;
 import com.codename1.ui.Form;
 import com.codenameone.examples.fieldline.Telemetry;
 import com.codenameone.examples.fieldline.api.JobDto;
 import com.codenameone.examples.fieldline.api.StatusDto;
 import com.codenameone.examples.fieldline.map.Locator;
-import com.codenameone.examples.fieldline.net.Api;
 import com.codenameone.examples.fieldline.ui.Ui;
 
 /// Moving a job along: leave for it, arrive at it, finish it. The position
@@ -37,7 +35,7 @@ public final class JobActions {
         double lat = here == null ? 0 : here.getLatitude();
         double lng = here == null ? 0 : here.getLongitude();
         JobForm.touched();
-        Api.field().setStatus(jobId, new StatusDto(status, lat, lng), Net.to(job -> {
+        FieldWork.setStatus(jobId, new StatusDto(status, lat, lng), job -> {
             Telemetry.jobStatus(status);
             if ("ON_SITE".equals(status)) {
                 Ui.say("Checked in at " + job.siteName());
@@ -46,6 +44,6 @@ public final class JobActions {
             }
             Tracker.start(!"COMPLETED".equals(status));
             updated.updated(job);
-        }, Ui::fail));
+        }, Ui::fail);
     }
 }

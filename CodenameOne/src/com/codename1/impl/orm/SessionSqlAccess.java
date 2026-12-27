@@ -36,9 +36,10 @@ import java.util.Map;
 /// @hidden
 public final class SessionSqlAccess implements SqlAccess {
     private final Database db;
+    private final boolean joins;
     private boolean ownsTransaction;
     private void checkOwner() throws IOException {
-        if (db.isInTransaction() && !ownsTransaction) {
+        if (db.isInTransaction() && !ownsTransaction && !joins) {
             throw new IOException("Database is in another transaction");
         }
         if (!db.isInTransaction()) {
@@ -46,7 +47,14 @@ public final class SessionSqlAccess implements SqlAccess {
         }
     }
     public SessionSqlAccess(Database db) {
+        this(db, false);
+    }
+    /// With `joins`, statements also run in a transaction that somebody else
+    /// opened on this database, as part of it. Starting one of its own then
+    /// still fails.
+    public SessionSqlAccess(Database db, boolean joins) {
         this.db = db;
+        this.joins = joins;
     }
     @Override
     public String dialect() {
@@ -323,7 +331,7 @@ public final class SessionSqlAccess implements SqlAccess {
     @Override
     public boolean isTransactionActive() {
         synchronized (db) {
-            return ownsTransaction && db.isInTransaction();
+            return (ownsTransaction || joins) && db.isInTransaction();
         }
     }
     @Override

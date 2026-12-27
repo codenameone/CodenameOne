@@ -1311,6 +1311,14 @@ FlBanner {
     margin: 1.4mm 3.6mm 0 3.6mm;
 }
 FlBanner.pressed { background-color: var(--surface-press); }
+/* What the server does not know yet, on the technician's day. */
+FlSyncRow {
+    background-color: var(--warning-tint);
+    border-radius: var(--radius);
+    padding: 2mm 3mm 2mm 3mm;
+    margin: 1.4mm 0 1.4mm 0;
+}
+FlSyncRow.pressed { background-color: var(--surface-press); }
 FlBannerIcon { cn1-derive: WlBannerIcon; }
 FlBannerIconGood { cn1-derive: WlBannerIconGood; }
 

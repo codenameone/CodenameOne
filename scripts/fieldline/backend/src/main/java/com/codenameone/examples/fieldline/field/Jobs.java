@@ -380,7 +380,7 @@ public class Jobs {
         List<String> lines = Catalog.checklist(kind, site.getAssetType());
         for (int iter = 0; iter < lines.size(); iter++) {
             JobCheck c = new JobCheck();
-            c.setId(id + ":" + iter);
+            c.setId(Work.checkId(id, iter));
             c.setJobId(id);
             c.setOrdinal(iter);
             c.setLabel(lines.get(iter));

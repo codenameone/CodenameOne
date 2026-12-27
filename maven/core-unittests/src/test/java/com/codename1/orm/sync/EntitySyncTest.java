@@ -22,6 +22,7 @@
  */
 package com.codename1.orm.sync;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -33,6 +34,10 @@ import com.codename1.impl.orm.EntityModel;
 import com.codename1.impl.orm.Models;
 import com.codename1.impl.orm.sync.SyncJournal;
 import com.codename1.io.JSONParser;
+import java.io.IOException;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.io.NetworkManager;
+import com.codename1.io.NetworkEvent;
 import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.orm.EntityManager;
@@ -237,6 +242,32 @@ class EntitySyncTest extends UITestBase {
         assertNull(sync.files().getRefusal(ref));
     }
 
+    /// A screen reads a row and its photo together, and saves them together.
+    @FormTest
+    void filesAndCountsWorkInsideATransaction() throws Exception {
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return accept(request);
+            }
+        });
+        save("n1", "before");
+        Session s = entities.openSession();
+        s.beginTransaction();
+        String kept = sync.files().add(new byte[] {1, 2, 3});
+        assertArrayEquals(new byte[] {1, 2, 3}, sync.files().read(kept));
+        assertEquals(1, sync.getPendingCount());
+        assertTrue(sync.getRefused().isEmpty());
+        assertTrue(sync.getConflicts().isEmpty());
+        s.commitTransaction();
+        s.beginTransaction();
+        String lost = sync.files().add(new byte[] {4, 5});
+        s.rollbackTransaction();
+        s.close();
+        assertTrue(sync.files().isHere(kept));
+        assertFalse(sync.files().isHere(lost));
+    }
+
     @FormTest
     void aPhotoOfAnotherDeviceIsFetched() throws Exception {
         byte[] content = photo(3, 250000);
@@ -371,6 +402,44 @@ class EntitySyncTest extends UITestBase {
                 .get("push")).get(0)).get("ops")).get(0);
         assertNull(op.get("b"));
         assertEquals("written in a basement", ((Map<?, ?>) op.get("a")).get("text"));
+    }
+
+    /// With no connection at all the application's network error handler, which
+    /// shows a dialog, hears nothing: being offline is how this is used.
+    @FormTest
+    void aLostConnectionIsNoErrorOfTheApplication() throws Exception {
+        final List<NetworkEvent> alarms = Collections.synchronizedList(new ArrayList<NetworkEvent>());
+        ActionListener<NetworkEvent> handler = alarms::add;
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return accept(request);
+            }
+        });
+        implementation.setConnectionResponseProvider(url -> {
+            throw EntitySyncTest.<RuntimeException>unchecked(new IOException("Connection refused"));
+        });
+        NetworkManager.getInstance().addErrorListener(handler);
+        try {
+            sync.start();
+            await("the failure was not noticed", () -> !sync.isSyncing() && sync.getError() != null);
+            assertEquals(0, sync.getErrorCode());
+            save("n1", "written in a tunnel");
+            assertEquals(1, sync.getPendingCount());
+            implementation.setConnectionResponseProvider(null);
+            await("never sent", () -> sync.getPendingCount() == 0 && !sync.isSyncing());
+            assertNull(sync.getError());
+        } finally {
+            implementation.setConnectionResponseProvider(null);
+            NetworkManager.getInstance().removeErrorListener(handler);
+        }
+        TestUtils.waitFor(50);
+        assertTrue(alarms.isEmpty());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> T unchecked(Throwable any) throws T {
+        throw (T) any;
     }
 
     @FormTest

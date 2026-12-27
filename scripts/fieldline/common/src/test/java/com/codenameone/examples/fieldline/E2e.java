@@ -42,6 +42,7 @@ import com.codename1.ui.TextArea;
 import com.codename1.ui.spinner.Picker;
 import com.codename1.ui.util.ImageIO;
 import com.codename1.util.AsyncResource;
+import com.codenameone.examples.fieldline.field.FieldWork;
 import com.codenameone.examples.fieldline.live.LiveChannel;
 import com.codenameone.examples.fieldline.map.Locator;
 import com.codenameone.examples.fieldline.map.Maps;
@@ -160,6 +161,7 @@ public abstract class E2e extends AbstractTest {
         }
         onEdt(() -> {
             LiveChannel.stop();
+            FieldWork.stop();
             Session.start(AppConfig.serverUrl());
         });
     }
@@ -333,6 +335,27 @@ public abstract class E2e extends AbstractTest {
         return picture;
     }
 
+    /// Has `run-e2e.sh` take the server away, or bring it back, and waits
+    /// until it has.
+    protected void server(final boolean up) throws java.io.IOException {
+        String control = fileUrl(System.getProperty("fieldline.control.dir"));
+        final FileSystemStorage files = FileSystemStorage.getInstance();
+        final String down = control + "/down";
+        final String isDown = control + "/is-down";
+        if (up) {
+            files.delete(down);
+        } else {
+            OutputStream out = files.openOutputStream(down);
+            out.close();
+        }
+        until(() -> files.exists(isDown) != up, 100000, "the server to " + (up ? "start" : "stop"));
+    }
+
+    /// Whether there is a script to do that; a run from an IDE has none.
+    protected static boolean controlsServer() {
+        return System.getProperty("fieldline.control.dir") != null;
+    }
+
     // -------------------------------------------------------- screenshots
 
     /// Captures the screen as `name`.png and holds it against the golden of
@@ -396,7 +419,7 @@ public abstract class E2e extends AbstractTest {
 
     /// A directory the build names as an ordinary path, in the form
     /// `FileSystemStorage` takes one; null when it names none.
-    private static String fileUrl(String path) {
+    static String fileUrl(String path) {
         if (path == null || path.length() == 0) {
             return null;
         }

@@ -144,8 +144,8 @@ moves to on site.
 
 The checklist comes from the kind of job: a quarterly HVAC service checks
 different things than a fire alarm test. Every item is a pass, a fail or not
-applicable, and each answer is saved the moment it's given, so a phone that loses
-signal or runs out of battery loses nothing. The job can't be completed while
+applicable, and each answer is saved on the phone the moment it's given, so a phone
+that loses signal or runs out of battery loses nothing. The job can't be completed while
 an item is unanswered, and the button says how many are left.
 
 image::img/fieldline-checklist.png["The checklist: each item answered pass, fail or not applicable, with the count still to answer",scaledwidth=40%]
@@ -153,6 +153,22 @@ image::img/fieldline-checklist.png["The checklist: each item answered pass, fail
 A photo taken from the job goes to the assistant, which says what it sees: the
 likely issue, its severity, the probable cause, what to do and the parts
 it needs. The diagnosis shows as a card on the job.
+
+[only=jvm]
+--
+==== Without a signal
+
+The whole day works without a network: the route, the checklists, photos, the
+customer's signature and the clock. A line on the day says so, and counts the
+changes that wait. They're sent on their own when the phone is back online, also
+after it was switched off in between. The assistant and photo diagnosis need the
+server.
+
+Tap the line, or *Sync* in the menu, to see what's waiting. If the dispatcher gave
+a job to somebody else in the meantime, the screen says that the work on it wasn't
+accepted. If the same notes were changed in two places, it shows both and
+asks which to keep.
+--
 
 ==== The assistant
 

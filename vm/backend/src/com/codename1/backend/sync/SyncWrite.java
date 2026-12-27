@@ -78,8 +78,13 @@ public final class SyncWrite {
         return Collections.unmodifiableList(changed);
     }
 
-    /// Whether every field that changes is one of `fields`.
+    /// Whether every field that changes is one of `fields`. False for a delete,
+    /// which takes the whole row, so rules that allow edits to some fields do
+    /// not allow deleting as well.
     public boolean changesOnly(String... fields) {
+        if (after == null) {
+            return false;
+        }
         for (String field : changed) {
             boolean found = false;
             for (String allowed : fields) {

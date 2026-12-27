@@ -23,6 +23,7 @@ import com.codename1.appkit.Net;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
 import com.codename1.io.NetworkManager;
+import com.codename1.io.Preferences;
 import com.codename1.io.RequestAuthorizer;
 import com.codename1.io.Util;
 import com.codename1.io.oidc.OidcClient;
@@ -32,6 +33,7 @@ import com.codename1.io.oidc.OidcTokens;
 import com.codename1.io.oidc.PkceChallenge;
 import com.codename1.io.oidc.SecureStorageTokenStore;
 import com.codename1.io.oidc.TokenStore;
+import com.codename1.mapping.Mappers;
 import com.codename1.ui.CN;
 import com.codename1.util.SuccessCallback;
 import com.codenameone.examples.fieldline.AppConfig;
@@ -60,6 +62,7 @@ import java.util.Map;
 /// app goes back to the welcome screen.
 public final class Session {
     private static final String STORE_PREFIX = "fieldline";
+    private static final String REMEMBERED = "fieldline.user.";
     private static final String SESSION_COOKIE = "CN1SESSION";
 
     private static String base;
@@ -92,6 +95,7 @@ public final class Session {
                 // Changing the server ends the session with the old one, and
                 // its tokens go with it.
                 store.clear(storeKey(base));
+                Preferences.delete(REMEMBERED + storeKey(base));
             }
         }
         base = baseUrl;
@@ -117,6 +121,7 @@ public final class Session {
         // switch that already asked for one, and nothing of either account is
         // exposed by it.
         authorizer.addSignInRequiredListener((source, reason) -> {
+            Preferences.delete(REMEMBERED + storeKey(base));
             user = null;
             session++;
             if (onSignedOut != null) {
@@ -174,7 +179,17 @@ public final class Session {
         if (described != null && described.username() != null) {
             // What the device keeps about one person is not the next one's.
             Prefs.ownedBy(owner(described.username()));
+            Preferences.set(REMEMBERED + storeKey(base), Mappers.toJson(described));
         }
+    }
+
+    /// Who was signed in when this phone last reached the server, or null: a
+    /// technician starts the app in a basement and goes on with their work.
+    /// Their account may have changed since; the server decides about that,
+    /// as about everything else, once it is asked.
+    public static UserDto remembered() {
+        String kept = Preferences.get(REMEMBERED + storeKey(base), null);
+        return kept == null ? null : Mappers.fromJson(kept, UserDto.class);
     }
 
     /// Who what the device keeps belongs to: the signed-in account, or null.
@@ -409,6 +424,7 @@ public final class Session {
         }
         user = null;
         session++;
+        Preferences.delete(REMEMBERED + storeKey(base));
         authorizer.signOut().ready(new SuccessCallback<Boolean>() {
             @Override
             public void onSucess(Boolean cleared) {
