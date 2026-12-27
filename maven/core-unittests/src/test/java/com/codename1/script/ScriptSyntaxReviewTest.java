@@ -148,6 +148,21 @@ class ScriptSyntaxReviewTest {
     }
 
     @Test
+    void caseConversionDoesNotFollowTheDeviceLocale() {
+        java.util.Locale was = java.util.Locale.getDefault();
+        java.util.Locale.setDefault(new java.util.Locale("tr", "TR"));
+        try {
+            assertEquals("ITEM", js("'item'.toUpperCase()"));
+            assertEquals("item", js("'ITEM'.toLowerCase()"));
+            assertEquals("ITEM", py("'item'.upper()"));
+            assertEquals("item", py("'ITEM'.lower()"));
+            assertEquals("FF", py("'{:X}'.format(255)"));
+        } finally {
+            java.util.Locale.setDefault(was);
+        }
+    }
+
+    @Test
     void aBreakpointInASwitchCaseOrUnbracedBodyStops() {
         final List<Integer> stops = new ArrayList<Integer>();
         ScriptDebugger d = new ScriptDebugger();
