@@ -352,6 +352,19 @@ class PqcTest extends UITestBase {
         assertThrows(IllegalArgumentException.class, () -> MlKem768.encapsulate(badEk));
     }
 
+    private static byte[] seal(byte[] key, byte[] nonce, byte[] aad, byte[] data) {
+        return Cipher.aesEncrypt(Cipher.AES_GCM, new SecretKey("AES", key), nonce, aad, data);
+    }
+
+    // what a caller sees: the plain text, or null when the tag does not verify
+    private static byte[] open(byte[] key, byte[] nonce, byte[] aad, byte[] sealed) {
+        try {
+            return Cipher.aesDecrypt(Cipher.AES_GCM, new SecretKey("AES", key), nonce, aad, sealed);
+        } catch (CryptoException tagMismatch) {
+            return null;
+        }
+    }
+
     @Test
     void hybridRoundTripAndAeadRejectsTamper() {
         byte[][] kp = HybridKem.generateKeyPair();
@@ -362,10 +375,10 @@ class PqcTest extends UITestBase {
 
         byte[] nonce = SecureRandom.bytes(12);
         byte[] aad = {1, 2, 3};
-        byte[] sealed = Aes.gcmEncrypt(key, nonce, aad, new byte[] {10, 20, 30, 40});
+        byte[] sealed = seal(key, nonce, aad, new byte[] {10, 20, 30, 40});
         byte[] tampered = sealed.clone();
         tampered[1] ^= 0x40;
-        assertNull(Aes.gcmDecrypt(key, nonce, aad, tampered));
+        assertNull(open(key, nonce, aad, tampered));
 
         // a damaged ML-KEM or X25519 half derives a different key
         for (int pos : new int[] {3, MlKem768.CIPHERTEXT_BYTES + 3}) {
@@ -373,7 +386,7 @@ class PqcTest extends UITestBase {
             badCt[pos] ^= 1;
             byte[] other = HybridKem.decapsulate(kp[1], badCt);
             assertFalse(Hmac.constantTimeEquals(key, other));
-            assertNull(Aes.gcmDecrypt(other, nonce, aad, sealed));
+            assertNull(open(other, nonce, aad, sealed));
         }
         // a low-order X25519 half (u = 0) is forged input like any other: an unrelated key,
         // not an exception the caller was told it would not get
@@ -381,7 +394,7 @@ class PqcTest extends UITestBase {
         java.util.Arrays.fill(lowOrder, MlKem768.CIPHERTEXT_BYTES, lowOrder.length, (byte) 0);
         byte[] forged = HybridKem.decapsulate(kp[1], lowOrder);
         assertFalse(Hmac.constantTimeEquals(key, forged));
-        assertNull(Aes.gcmDecrypt(forged, nonce, aad, sealed));
+        assertNull(open(forged, nonce, aad, sealed));
     }
 
     @Test
