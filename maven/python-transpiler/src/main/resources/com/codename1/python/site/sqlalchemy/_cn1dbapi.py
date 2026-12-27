@@ -258,16 +258,23 @@ class Cursor:
         backslash = c.server_dialect in ("mysql", "mariadb")
         if isinstance(params, dict):
             sql, params = _named(sql, params, backslash)
-        if c._handle is None:
+        if c._closed:
             raise OperationalError("Cannot operate on a closed database.")
         words = _words(_code(sql, backslash))
         head = words[0][0] if words else ""
         query = _query_words(words)
-        if not c._in_tx and head != "CREATE" and head != "DROP":
-            c._begin()
+        if not c._in_tx:
+            if head != "CREATE" and head != "DROP":
+                c._begin()
+            elif c._handle is None:
+                c._open()
         try:
             cols, rows, changes, rowid, kinds = _cn1db.run(c._handle, sql, tuple(params or ()), query)
         except OSError as e:
+            if not c._in_tx:
+                # Perhaps because the connection is gone, which no begin or
+                # rollback is there to find out.
+                c._drop()
             raise _error(e)
         self._rows = _typed(rows, kinds) if query else list(rows)
         self._at = 0
@@ -310,16 +317,15 @@ class Cursor:
 
 
 class Connection:
+    """The driver's connection may be replaced between transactions: ``_handle`` is
+    None after one failed, until the next statement opens another."""
+
     def __init__(self, url):
         self._url = url
-        try:
-            self._handle = _cn1db.open(url)
-        except OSError as e:
-            raise _error(e)
+        self._handle = None
         self._in_tx = False
-        # Set when the server could not be told to end a transaction: what the
-        # connection would do next is unknown, so the engine closes it.
-        self.broken = False
+        self._closed = False
+        self._open()
         self.server_dialect = _cn1db.dialect(self._handle)
 
     @property
@@ -329,52 +335,68 @@ class Connection:
     def cursor(self):
         return Cursor(self)
 
+    def _open(self):
+        try:
+            self._handle = _cn1db.open(self._url)
+        except OSError as e:
+            raise _error(e)
+
+    def _drop(self):
+        """Closes a connection in an unknown state. The driver still has the failed
+        transaction, which is this thread's: another would wait for its end."""
+        handle = self._handle
+        self._handle = None
+        if handle is not None:
+            try:
+                _cn1db.close(handle)
+            except OSError:
+                pass
+
     def _begin(self):
+        if self._handle is not None:
+            try:
+                _cn1db.begin(self._handle)
+                self._in_tx = True
+                return
+            except OSError:
+                # It was idle while the server restarted. Nothing of this
+                # transaction has run, so it can start on a new one.
+                self._drop()
+        self._open()
         try:
             _cn1db.begin(self._handle)
-        except OSError:
-            # A connection that was idle while the server restarted. Nothing of
-            # this transaction has run, so it can start on a new one.
-            old = self._handle
-            try:
-                self._handle = _cn1db.open(self._url)
-                _cn1db.begin(self._handle)
-            except OSError as e:
-                self.broken = True
-                raise _error(e)
-            finally:
-                if self._handle != old:
-                    try:
-                        _cn1db.close(old)
-                    except OSError:
-                        pass
+        except OSError as e:
+            self._drop()
+            raise _error(e)
         self._in_tx = True
 
     def commit(self):
         if self._in_tx:
-            self._in_tx = False
             try:
                 _cn1db.commit(self._handle)
             except OSError as e:
-                # The driver still has the transaction, and would make whoever
-                # used the connection next wait for it to end.
-                self.broken = True
+                self._drop()
                 raise _error(e)
+            finally:
+                self._in_tx = False
 
     def rollback(self):
         if self._in_tx:
-            self._in_tx = False
             try:
                 _cn1db.rollback(self._handle)
             except OSError as e:
-                self.broken = True
+                self._drop()
                 raise _error(e)
+            finally:
+                self._in_tx = False
 
     def close(self):
-        if self._handle is not None:
-            self.rollback()
-            _cn1db.close(self._handle)
-            self._handle = None
+        if not self._closed:
+            self._closed = True
+            try:
+                self.rollback()
+            finally:
+                self._drop()
 
 
 def connect(url):

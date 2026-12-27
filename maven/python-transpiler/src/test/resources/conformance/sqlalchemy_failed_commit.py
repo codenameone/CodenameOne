@@ -52,3 +52,22 @@ cursor = raw.cursor()
 cursor.execute("SELECT owner_id FROM pet")
 print("raw", [tuple(r) for r in cursor.fetchall()])
 raw.close()
+
+
+def cut_off():
+    # What a server restart does to an idle connection.
+    if sqlite:
+        return
+    pg = engine.dialect.name == "postgresql"
+    with Session(engine) as s:
+        pid = s.execute(text("SELECT pg_backend_pid()" if pg else "SELECT CONNECTION_ID()")).scalar()
+    other = create_engine(url)
+    with other.connect() as c:
+        c.execute(text("SELECT pg_terminate_backend(%d)" % pid if pg else "KILL %d" % pid))
+    other.dispose()
+
+
+# SQLAlchemy itself needs pool_pre_ping for this, so CPython runs it on SQLite alone.
+cut_off()
+with Session(engine) as s:
+    print("after losing the connection", s.execute(text("SELECT COUNT(*) FROM pet")).scalar())

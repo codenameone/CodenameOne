@@ -2,6 +2,7 @@
 Cn1DbApiTest under CPython, with _cn1db.py as the server."""
 import sqlite3
 import sys
+import tempfile
 import threading
 
 sys.path.insert(0, sys.argv[1] + "/..")
@@ -46,9 +47,22 @@ def pg(**kw):
     return sa.create_engine("postgresql://h/d", pool_timeout=0.2, **kw)
 
 
-def one(engine):
+def moves_on(engine, op):
+    """A connection whose commit or rollback failed goes on, on another thread."""
+    c = engine.connect()
+    c.execute(PUT)
+    check(op, failing(op, getattr(c, op)), "exc.OperationalError")
+    check(op + ", another's", elsewhere(lambda: one(engine)), 1)
+    check(op + ", its own", elsewhere(lambda: c.execute(ONE).scalar()), 1)
+
+
+def one_of(engine, sql):
     with engine.connect() as c:
-        return c.execute(ONE).scalar()
+        return c.execute(sa.text(sql)).scalar()
+
+
+def one(engine):
+    return one_of(engine, "select 1")
 
 
 def failing(op, f):
@@ -91,6 +105,10 @@ check("limit", elsewhere(lambda: one(e)), "TimeoutError")
 held.close()
 check("free again", elsewhere(lambda: one(e)), 1)
 
+for op in ("commit", "rollback"):
+    moves_on(pg(), op)
+    moves_on(pg(poolclass=StaticPool), op)
+
 # Connections idle over a server restart are replaced where they are used.
 for kw in ({}, {"poolclass": StaticPool}):
     e = pg(**kw)
@@ -98,6 +116,21 @@ for kw in ({}, {"poolclass": StaticPool}):
     for db in server.opened:
         db.dead = True
     check("after a restart", one(e), 1)
+    for db in server.opened:
+        db.dead = True
+
+    def create():
+        with e.begin() as c:
+            c.execute(sa.text("create table y (a int)"))
+
+    check("create on a dead one", attempt(create), "exc.OperationalError")
+    check("create again", attempt(create), None)
+
+# The server being away while a connection reopens is not the end of it.
+for db in server.opened:
+    db.dead = True
+check("still away", failing("open", lambda: one(e)), "exc.OperationalError")
+check("back", one(e), 1)
 
 # SQLite: a session goes on with its own transaction on another thread.
 e = sa.create_engine("sqlite://", pool_timeout=0.3)
@@ -119,12 +152,33 @@ check("raw holds", elsewhere(lambda: one(e)), "TimeoutError")
 raw.close()
 check("raw closed", elsewhere(lambda: one(e)), 1)
 
-# dispose() under a connection that is still open holds up nobody.
+# dispose() leaves a connection to whoever has it, and holds up nobody.
 c.execute(ONE)
 e.dispose()
-check("disposed", attempt(lambda: c.execute(ONE)) != 1, True)
+check("reader after dispose", c.execute(sa.text("select count(*) from x")).scalar(), 1)
+driver = c._slot.dbapi
 c.close()
+check("the last user closes", attempt(lambda: driver.execute("select 1")), "ProgrammingError")
 check("after dispose", elsewhere(lambda: one(e)), 1)
+
+with tempfile.TemporaryDirectory() as tmp:
+    e = sa.create_engine("sqlite:///" + tmp + "/x.db", pool_timeout=0.3)
+    with e.begin() as c:
+        c.execute(sa.text("create table x (a int)"))
+    s = Session(e)
+    s.execute(PUT)
+    elsewhere(e.dispose)
+    s.commit()
+    s.close()
+    check("commit after dispose", one_of(e, "select count(*) from x"), 1)
+
+    raw = e.raw_connection()
+    e.dispose()
+    check("beside a raw one", elsewhere(lambda: one(e)), 1)
+    raw.close()
+    check("after the raw one", elsewhere(lambda: one(e)), 1)
+    check("and here", one(e), 1)
+    e.dispose()
 
 if failures:
     print("\n".join(failures))
