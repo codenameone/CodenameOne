@@ -64,7 +64,7 @@ public final class PlaygroundColdStartHarness {
         report("3. first compile (no run)", t4, t5);
 
         long t6 = nanoTime();
-        Display.init(null);
+        HarnessSupport.initDisplay();
         HarnessSupport.install();
         Form host = new Form("Host", new BorderLayout());
         Container preview = new Container(new BorderLayout());

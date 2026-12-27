@@ -283,6 +283,7 @@ const HOST_CALL_WATCHDOG_MS = {
   // toDataURL, so a healthy channel resolves in well under a second.
   "__cn1_surface_read__": 4000,
   "__cn1_image_read__": 4000,
+  "__cn1_tex_image__": 4000,
   "__cn1_surface_to_dataurl__": 6000
 };
 // Retryable reads that can NEVER legitimately return null/undefined: for these
@@ -1697,14 +1698,19 @@ const jvm = {
     if (!arrayObject || !arrayObject.__array) {
       return null;
     }
-    const className = String(arrayObject.__class || "");
-    let componentClass = "java_lang_Object";
-    if (className.endsWith("[]")) {
-      componentClass = className.substring(0, className.length - 2);
-    } else if (arrayObject.__classDef && arrayObject.__classDef.componentClass) {
-      componentClass = arrayObject.__classDef.componentClass;
+    // The component class is the innermost one, as newArray takes it: a copy of
+    // an int[][] whose component was "int[]" came out as an int[][][], and the
+    // cast that follows every clone() of an array failed.
+    let componentClass = String(arrayObject.__class || "");
+    let dimensions = 0;
+    while (componentClass.endsWith("[]")) {
+      componentClass = componentClass.substring(0, componentClass.length - 2);
+      dimensions++;
     }
-    const dimensions = arrayObject.__dimensions > 0 ? (arrayObject.__dimensions | 0) : 1;
+    if (dimensions === 0) {
+      componentClass = (arrayObject.__classDef && arrayObject.__classDef.componentClass) || "java_lang_Object";
+      dimensions = arrayObject.__dimensions > 0 ? (arrayObject.__dimensions | 0) : 1;
+    }
     const clone = this.newArray(arrayObject.length | 0, componentClass, dimensions);
     for (let i = 0; i < arrayObject.length; i++) {
       clone[i] = arrayObject[i];
@@ -2289,19 +2295,25 @@ const jvm = {
     this.remappedMethodIdCache[cacheKey] = cached;
     return cached;
   },
+  // The definition of the class an object is an instance of. A Class object's own
+  // __classDef is the class it stands for: Button.class is no Button.
+  definitionOf(obj) {
+    return obj.__class === "java_lang_Class" ? this.classes["java_lang_Class"] : obj.__classDef;
+  },
   instanceOf(obj, className) {
-    if (!obj || !obj.__classDef || !obj.__classDef.assignableTo) {
-      return false;
+    const cd = obj ? this.definitionOf(obj) : null;
+    if (!cd || !cd.assignableTo) {
+      return !!obj && obj.__class === className;
     }
-    if (obj.__classDef.assignableTo[className]) {
+    if (cd.assignableTo[className]) {
       return true;
     }
     if (obj.__class && this.assignableViaAncestors(obj.__class, className)) {
-      obj.__classDef.assignableTo[className] = 1;
+      cd.assignableTo[className] = 1;
       return true;
     }
     if (obj.__array && obj.__class && jvm.arrayAssignable(obj.__class, className)) {
-      obj.__classDef.assignableTo[className] = 1;
+      cd.assignableTo[className] = 1;
       return true;
     }
     return false;
@@ -4049,7 +4061,7 @@ jvm.arrayAssignable = function(srcClass, targetClass) {
 };
 jvm.cC = function(value, className) {
   if (value == null) return;
-  const cd = value.__classDef;
+  const cd = jvm.definitionOf(value);
   if (value.__class === className || (cd && cd.assignableTo && cd.assignableTo[className])) return;
   if (value.__class && jvm.assignableViaAncestors(value.__class, className)) {
     if (cd && cd.assignableTo) cd.assignableTo[className] = 1;
@@ -4146,7 +4158,7 @@ jvm.fr = function(n) {
 jvm.iO = function(value, className) {
   if (value == null) return false;
   if (value.__class === className) return true;
-  const cd = value.__classDef;
+  const cd = jvm.definitionOf(value);
   if (cd && cd.assignableTo && cd.assignableTo[className]) return true;
   if (value.__class && jvm.assignableViaAncestors(value.__class, className)) {
     if (cd && cd.assignableTo) cd.assignableTo[className] = 1;

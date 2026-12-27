@@ -711,9 +711,67 @@ ri_host_load() {
         load, f[n - 2], f[n - 1], f[n], tps, mbs, free, s[6], count, simcount, simcpu, simmem,
         top(cpu, "%"), top(mem, "M") }'
 }
+# What the kernel is doing when it takes the whole CPU, once a run. On the
+# 2026-12-26 master run the machine went to "user 0% system 100%", memory 47%
+# free and the disk idle, seven minutes after the simulator booted, and stayed
+# there: no process is to blame for that, and only kernel stacks name what is.
+# spindump needs root, which a hosted runner grants without a password; anywhere
+# else this does nothing. The summary goes to the job log because the artifact
+# upload of a runner in this state stalls.
+# The marker directory makes it once a run: a stalled suite asks for the sample
+# too, since ps can keep the loop below from its next reading for 17 minutes.
+KERNEL_STACKS_MARKER="$ARTIFACTS_DIR/.kernel-stacks"
+rm -rf "$KERNEL_STACKS_MARKER"
+ri_kernel_stacks() {
+  mkdir "$KERNEL_STACKS_MARKER" 2>/dev/null || return 0
+  ri_sample_kernel || true
+  touch "$KERNEL_STACKS_MARKER/done"
+}
+ri_sample_kernel() {
+  local out="$ARTIFACTS_DIR/host-kernel-stacks.txt"
+  sudo -n true 2>/dev/null || return 0
+  ri_log "The kernel has the whole CPU; sampling it"
+  sudo -n nice -n -20 /usr/sbin/spindump -notarget 3 50 -onlyRunnable -noBinary \
+    -timelimit 180 -noFile >"$out" 2>/dev/null || true
+  if [ ! -s "$out" ]; then
+    ri_log "spindump wrote nothing"
+    return 0
+  fi
+  echo "::group::kernel by samples: system calls, then functions (callers included)"
+  uname -v
+  # "*<samples>  <symbol> + <offset> (<library> + <offset>) [<address>]" is a
+  # kernel frame, and the frame above the first one is the system call. The
+  # kernel's own functions print as "???", so those go by their offset.
+  awk '
+    function add(kind, count,   name, at) {
+      name = $0; sub(/^ *\*?[0-9]+ +/, "", name); sub(/ \[0x.*$/, "", name)
+      if (name ~ /^\?\?\?/) sub(/^\?\?\? /, "", name)
+      else { at = index(name, " + "); if (at) name = substr(name, 1, at - 1) }
+      total[kind " " name] += count
+    }
+    $1 ~ /^\*[0-9]+$/ { n = substr($1, 2)
+      if (user != "") { frame = $0; $0 = user; add("call", n); $0 = frame }
+      user = ""; add("kernel", n); next }
+    $1 ~ /^[0-9]+$/ && $2 !~ /^</ { user = $0; next }
+    { user = "" }
+    END { for (k in total) print total[k], k }' "$out" | sort -rn > "$out.summary" || true
+  grep ' call ' "$out.summary" | head -n 25 || true
+  grep ' kernel ' "$out.summary" | head -n 50 || true
+  echo "::endgroup::"
+}
 (
+  sampled=0
+  busy=0
   while kill -0 "$$" 2>/dev/null; do
-    ri_log "$(ri_host_load)"
+    line="$(ri_host_load)" || true
+    ri_log "$line"
+    # Two readings running: a spike while the simulator starts must not use up
+    # the one sample.
+    if [[ "$line" =~ system\ (9[0-9]|100)% ]]; then busy=$(( busy + 1 )); else busy=0; fi
+    if [ "$sampled" -eq 0 ] && [ "$busy" -ge 2 ]; then
+      sampled=1
+      ri_kernel_stacks
+    fi
     sleep 30 >/dev/null 2>&1
   done
 ) &
@@ -846,13 +904,6 @@ fi
 COMPILE_END=$(date +%s)
 COMPILATION_TIME=$((COMPILE_END - COMPILE_START))
 ri_log "Compilation time: ${COMPILATION_TIME}s"
-# The scheme embeds the watch app, so this build compiled it too. Hand the
-# products directory to the workflow; the watch suite runs that app instead of
-# compiling the same target a second time (CN1_WATCH_PREBUILT_PRODUCTS in
-# run-watch-ui-tests.sh).
-if [ -n "${GITHUB_OUTPUT:-}" ]; then
-  echo "products_dir=$DERIVED_DATA_DIR/Build/Products" >> "$GITHUB_OUTPUT"
-fi
 
 # Attribute this build's warnings to whoever owns the code and hold the result
 # against the leg's baseline. A new warning kind fails here; so does a baselined
@@ -967,8 +1018,18 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
   if [ -n "$SIM_DEVICE_ID" ]; then
     ri_log "Booting simulator $SIM_DEVICE_ID"
     BOOT_START=$(date +%s)
+    # A runner's device only: a developer's own may be in use, and stays as it is.
+    if [ "${GITHUB_ACTIONS:-false}" = "true" ]; then
+      "$REPO_ROOT/scripts/ci/quiet-ios-simulator.sh" "$SIM_DEVICE_ID"
+    fi
     xcrun simctl boot "$SIM_DEVICE_ID" >/dev/null 2>&1 || true
-    xcrun simctl bootstatus "$SIM_DEVICE_ID" -b
+    # On a deadline: a boot that never finishes has no output of its own.
+    if ! perl -e 'alarm shift; exec @ARGV' 600 "$SIMCTL" bootstatus "$SIM_DEVICE_ID" -b; then
+      ri_log "FATAL: simulator $SIM_DEVICE_ID did not finish booting in 600s"
+      exit 10
+    fi
+    # Looked up now: on a starved host pgrep can take minutes (ri_end_simulator).
+    SIM_ROOT_PID="$(pgrep -f "^launchd_sim .*/Devices/${SIM_DEVICE_ID}/" | head -n 1)" || true
     BOOT_END=$(date +%s)
     echo "Simulator Boot (Run) : $(( (BOOT_END - BOOT_START) * 1000 )) ms" >> "$ARTIFACTS_DIR/ios-test-stats.txt"
   else
@@ -976,6 +1037,7 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
     xcrun simctl bootstatus booted -b || true
   fi
 
+  SIM_ROOT_PID="${SIM_ROOT_PID:-}"
   LOG_STREAM_PID=0
   APP_CONSOLE_PID=0
   cleanup() {
@@ -1006,8 +1068,10 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
     xcrun simctl terminate "$SIM_DEVICE_ID" "$BUNDLE_IDENTIFIER" >/dev/null 2>&1 || true
     xcrun simctl uninstall "$SIM_DEVICE_ID" "$BUNDLE_IDENTIFIER" >/dev/null 2>&1 || true
 
+    # Not --level debug: every process of the simulator then logs at that level
+    # (8% more CPU while it starts), and CN1SS lines are at the default level.
     "$SIMCTL" spawn "$SIM_DEVICE_ID" \
-      log stream --style compact --level debug \
+      log stream --style compact \
       --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' \
       > "$TEST_LOG" 2>&1 &
     LOG_STREAM_PID=$!
@@ -1017,7 +1081,7 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
       > "$ARTIFACTS_DIR/app-console.log" 2>&1 &
     APP_CONSOLE_PID=$!
   else
-    "$SIMCTL" spawn booted log stream --style compact --level debug --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' > "$TEST_LOG" 2>&1 &
+    "$SIMCTL" spawn booted log stream --style compact --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' > "$TEST_LOG" 2>&1 &
     LOG_STREAM_PID=$!
     "$SIMCTL" spawn booted log stream --style compact --predicate 'processImagePath CONTAINS "'"$APP_PROC_NAME"'"' > "$ARTIFACTS_DIR/app-console.log" 2>&1 &
     APP_CONSOLE_PID=$!
@@ -1177,8 +1241,41 @@ ri_bounded() {
   return "$status"
 }
 
+# Ends the simulator without asking it. In the 2026-12-26 Metal runs the kernel
+# kept the whole CPU after the app was gone, and until the simulator was: simctl
+# shutdown took 20 minutes to get through (job 160747193197), and the machine was
+# well two seconds later. The processes go together with their launchd_sim: with
+# that one alone gone the device reads "Shutdown" and some 230 of them run on.
+ri_end_simulator() {
+  local root="$SIM_ROOT_PID" status attempt
+  SIM_ROOT_PID=""
+  [ -n "$root" ] || return 0
+  # The process id may have been reused since the boot.
+  case "$(ps -o command= -p "$root" 2>/dev/null)" in
+    launchd_sim*"/Devices/${SIM_DEVICE_ID}/"*) ;;
+    *) return 0 ;;
+  esac
+  ri_log "Ending the simulator (launchd_sim $root and its processes)"
+  # Stopped first, or it starts its processes again as they go.
+  kill -STOP "$root" 2>/dev/null || true
+  for attempt in 1 2; do
+    status=0
+    RI_DIAG_DEADLINE='' ri_bounded 120 "ending the simulator" /dev/null pkill -9 -P "$root" || status=$?
+    [ "$status" -eq 124 ] || break
+  done
+  if [ "$status" -eq 124 ]; then
+    # Some of its processes may not have been signalled, and without their parent
+    # nothing would find them again: it goes on, for the simctl shutdown at the end.
+    ri_log "The simulator's processes could not all be ended; leaving launchd_sim $root"
+    kill -CONT "$root" 2>/dev/null || true
+    SIM_ROOT_PID="$root"
+    return 0
+  fi
+  kill -9 "$root" 2>/dev/null || true
+}
+
 capture_hang_diagnostics() {
-  local pid spam idle
+  local pid spam idle system limit sampler=""
   # Everything after this point shares one budget (see ri_bounded).
   RI_DIAG_DEADLINE=$(( $(date +%s) + ${CN1SS_HANG_DIAG_BUDGET_SECONDS:-900} ))
   # Into the job log first, before anything that can stall: which test the
@@ -1188,9 +1285,10 @@ capture_hang_diagnostics() {
   ri_log "Last CN1SS progress (${idle}s ago): ${LAST_PROGRESS_LINE:-<none>}"
   # Every test logs "suite starting test=<name>" before it runs and "suite
   # finished test=<name>" after (run-macos-ui-tests.sh report_inflight_test).
+  # A stall before the first test has neither line: that must not end the script.
   local started finished
-  started="$(grep -oE 'suite starting test=[^ ]+' "$TEST_LOG" 2>/dev/null | sed -E 's/.*test=//' | tail -n 1)"
-  finished="$(grep -oE 'suite finished test=[^ ]+' "$TEST_LOG" 2>/dev/null | sed -E 's/.*test=//' | tail -n 1)"
+  started="$(grep -oE 'suite starting test=[^ ]+' "$TEST_LOG" 2>/dev/null | sed -E 's/.*test=//' | tail -n 1)" || true
+  finished="$(grep -oE 'suite finished test=[^ ]+' "$TEST_LOG" 2>/dev/null | sed -E 's/.*test=//' | tail -n 1)" || true
   ri_log "STAGE:HUNG_TEST -> in flight: '${started:-<none>}' (last completed: '${finished:-<none>}')"
   ri_log "Device log: $(du -h "$TEST_LOG" 2>/dev/null | cut -f1)"
   echo "::group::device-runner.log (last 60 lines)"
@@ -1234,6 +1332,20 @@ capture_hang_diagnostics() {
   else
     ri_log "No live ${APP_EXECUTABLE_NAME:-<unknown>} process found to sample"
   fi
+  # The kernel's stacks have to be taken before the simulator goes.
+  system="$(iostat -C -d -w 1 -c 2 2>/dev/null | awk 'END { print $(NF - 1) + 0 }')" || true
+  if [ "${system:-0}" -ge 90 ]; then ri_kernel_stacks & sampler=$!; fi
+  # Waited for within the shared budget, whoever started the sample.
+  limit=$(( $(date +%s) + 300 ))
+  if [ "$limit" -gt "$RI_DIAG_DEADLINE" ]; then limit="$RI_DIAG_DEADLINE"; fi
+  while [ "$(date +%s)" -lt "$limit" ]; do
+    if [ -n "$sampler" ] && kill -0 "$sampler" 2>/dev/null; then :
+    elif [ -d "$KERNEL_STACKS_MARKER" ] && [ ! -e "$KERNEL_STACKS_MARKER/done" ]; then :
+    else break
+    fi
+    sleep 2
+  done
+  ri_end_simulator
   # grep -c prints 0 AND exits 1 on no match, so "|| echo 0" made "0<newline>0"
   # and the test below failed with "integer expression expected".
   spam="$(grep -c 'We had a signal' "$TEST_LOG" 2>/dev/null || true)"
@@ -1317,9 +1429,13 @@ ri_stop_stream "$APP_CONSOLE_PID"
 APP_CONSOLE_PID=0
 
 FALLBACK_LOG="$ARTIFACTS_DIR/device-runner-fallback.log"
-ri_bounded 300 "log show (fallback log)" "$FALLBACK_LOG" "$SIMCTL" spawn "$SIM_DEVICE_ID" \
-  log show --style syslog --start "$RUN_LOG_START" \
-  --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' || true
+: > "$FALLBACK_LOG"
+# After a stall the simulator is gone, and its log with it.
+if [ -z "$SUITE_TIMEOUT_REASON" ]; then
+  ri_bounded 300 "log show (fallback log)" "$FALLBACK_LOG" "$SIMCTL" spawn "$SIM_DEVICE_ID" \
+    log show --style syslog --start "$RUN_LOG_START" \
+    --predicate '(composedMessage CONTAINS "CN1SS") OR (eventMessage CONTAINS "CN1SS")' || true
+fi
 ri_log "Artifacts so far: $(du -sh "$ARTIFACTS_DIR" 2>/dev/null | cut -f1); device log $(du -h "$TEST_LOG" 2>/dev/null | cut -f1)"
 
 # Collect any crash reports the OS wrote for the app during this run
@@ -1360,8 +1476,14 @@ else
   ri_log "STAGE:SWIFT_DIAG_MISSING -> No swift_diag_status marker found"
 fi
 
+# Nothing below needs the simulator, and a booted one can cost more than all of
+# it: on 2026-12-25 every screenshot had arrived (job 160272541405) and comparing
+# them was still going 40 minutes later when the step hit its limit. This ends
+# the app too, with a bound that `simctl terminate` did not have.
 if [ -n "$SIM_DEVICE_ID" ]; then
-  xcrun simctl terminate "$SIM_DEVICE_ID" "$BUNDLE_IDENTIFIER" >/dev/null 2>&1 || true
+  # Not on the post-hang budget: after a hang is when the runner needs it most.
+  RI_DIAG_DEADLINE='' ri_bounded 180 "simctl shutdown" /dev/null "$SIMCTL" shutdown "$SIM_DEVICE_ID" \
+    || ri_end_simulator
 fi
 
 # The app has exited; stop the WS server and adopt whatever it received. One

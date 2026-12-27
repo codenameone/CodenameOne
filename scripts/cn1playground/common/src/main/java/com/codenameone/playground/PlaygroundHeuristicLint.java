@@ -64,6 +64,7 @@ final class PlaygroundHeuristicLint {
         }
         PlaygroundCompletionModel model = PlaygroundCompletionModel.get();
         Map<String, String> visible = model.visibleTypes(text);
+        List<String> declared = declaredTypes(text);
         List<Brace> braceStack = new ArrayList<Brace>();
         String[] lines = split(text, '\n');
         boolean inBlockComment = false;
@@ -125,7 +126,7 @@ final class PlaygroundHeuristicLint {
                     }
                 }
             }
-            collectUnknownTypeMarkers(markers, codeLine.toString(), lineIndex + 1, model, visible);
+            collectUnknownTypeMarkers(markers, codeLine.toString(), lineIndex + 1, model, visible, declared);
         }
         for (Brace b : braceStack) {
             markers.add(error(b.line, b.column, b.line, b.column + 1, "Missing closing match for " + b.ch));
@@ -134,7 +135,7 @@ final class PlaygroundHeuristicLint {
     }
 
     private static void collectUnknownTypeMarkers(List<CodeDiagnostic> markers, String line, int lineNumber,
-            PlaygroundCompletionModel model, Map<String, String> visible) {
+            PlaygroundCompletionModel model, Map<String, String> visible, List<String> declared) {
         // Scan for capitalized identifiers ([A-Z][A-Za-z0-9_]*) manually -- java.util.regex is not
         // CN1-safe. Only whole tokens (not preceded/followed by an identifier char) count.
         int i = 0;
@@ -148,7 +149,7 @@ final class PlaygroundHeuristicLint {
                     i++;
                 }
                 String token = line.substring(start, i);
-                if (!isIgnoredTypeToken(line, token, start) && !model.isKnownType(token, visible)) {
+                if (!isIgnoredTypeToken(line, token, start, declared) && !model.isKnownType(token, visible)) {
                     markers.add(warning(lineNumber, start + 1, lineNumber, i + 1, "Unknown type " + token));
                 }
             } else {
@@ -161,15 +162,43 @@ final class PlaygroundHeuristicLint {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
     }
 
-    private static boolean isIgnoredTypeToken(String line, String token, int index) {
+    private static boolean isIgnoredTypeToken(String line, String token, int index, List<String> declared) {
         if (ALWAYS_CHECK.contains(token)) {
             return false;
         }
-        if (line.indexOf("class " + token) >= 0 || line.indexOf("interface " + token) >= 0
-                || line.indexOf("enum " + token) >= 0) {
-            return true;
+        // A constant or a type variable is no type to look for.
+        return declared.contains(token) || isUpperCase(token)
+                || index > 0 && line.charAt(index - 1) == '.';
+    }
+
+    private static boolean isUpperCase(String token) {
+        for (int i = 0; i < token.length(); i++) {
+            if (token.charAt(i) >= 'a' && token.charAt(i) <= 'z') {
+                return false;
+            }
         }
-        return index > 0 && line.charAt(index - 1) == '.';
+        return true;
+    }
+
+    /// The types the program itself declares, wherever it uses them.
+    private static List<String> declaredTypes(String source) {
+        String text = PlaygroundJavaProgram.code(source);
+        List<String> names = new ArrayList<String>();
+        for (String keyword : new String[] {"class", "interface", "enum", "record"}) {
+            for (int at = PlaygroundJavaProgram.indexOfWord(text, keyword, 0); at >= 0;
+                    at = PlaygroundJavaProgram.indexOfWord(text, keyword, at + 1)) {
+                int start = at + keyword.length();
+                while (start < text.length() && text.charAt(start) <= ' ') {
+                    start++;
+                }
+                int end = start;
+                while (end < text.length() && isTokenChar(text.charAt(end))) {
+                    end++;
+                }
+                names.add(text.substring(start, end));
+            }
+        }
+        return names;
     }
 
     private static boolean matchesBrace(char open, char close) {

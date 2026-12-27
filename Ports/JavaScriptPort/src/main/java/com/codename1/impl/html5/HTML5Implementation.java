@@ -648,6 +648,37 @@ public class HTML5Implementation extends CodenameOneImplementation {
     static native void nativeReadImagePixels(JSObject image, int x, int y, int w, int h, int[] dest);
 
     /**
+     * Fill the texture bound to TEXTURE_2D from a loaded image, or from a
+     * surface when {@code image} is null, on the host. The pixels stay there:
+     * reading them back to upload them again moves every one across the worker
+     * boundary twice, seconds for the backdrops of a game. Answers 1, or 0 when
+     * the host does not have the picture.
+     */
+    @JSBody(params={"gl", "image", "surfaceId", "w", "h"}, script="")
+    static native int nativeTexImage(JSObject gl, JSObject image, int surfaceId, int w, int h);
+
+    /**
+     * Fills the bound texture with a picture this port holds.
+     *
+     * @return false when the picture is not one, or not of this size, and its
+     *         pixels have to be asked for
+     */
+    static boolean texImage(JSObject gl, Object nativeImage, int w, int h) {
+        if (!(nativeImage instanceof NativeImage)) {
+            return false;
+        }
+        NativeImage im = (NativeImage) nativeImage;
+        if (im.getWidth() != w || im.getHeight() != h) {
+            return false;
+        }
+        if (im.mutableGraphics != null) {
+            im.mutableGraphics.flush();
+            return nativeTexImage(gl, null, im.mutableGraphics.getSurfaceId(), w, h) == 1;
+        }
+        return im.img != null && nativeTexImage(gl, im.img, -1, w, h) == 1;
+    }
+
+    /**
      * Append a surface's backing canvas into a host DOM element and style it to
      * the given CSS width/height (native widgets that embed a CN1-rendered image
      * directly in the DOM). The worker holds no canvas, so the host resolves it
@@ -2583,9 +2614,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
         Window.current().dispatchEvent(evt);
     }
     
+    // worker-safe: an event that reaches the worker carries clipboardDataByType, which is read first.
     @JSBody(params={"evt", "mimeType"}, script="try {var types=['text/plain','text/html','text/rtf','text/markdown','text/asciidoc']; var type=types[mimeType]; if (evt.clipboardDataByType) return evt.clipboardDataByType[type] || ''; return evt.clipboardData.getData(type)}catch(e){return ''}")
     private native static String getPasteEventData(Event evt, int mimeType);
     
+    // worker-safe: an event that reaches the worker carries clipboardFiles, which is read first.
     @JSBody(params={"evt"}, script="try {if (evt.clipboardFiles) return evt.clipboardFiles; return evt.clipboardData.files;} catch(e){return null}")
     private native static FileList getPasteEventFileList(Event evt);
 
@@ -9610,6 +9643,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
         "return null;")
     private static native void fireSaveBlobHandler();
 
+    private static String toDownloadUrl(byte[] bytes) {
+        return "data:application/octet-stream;base64," + com.codename1.util.Base64.encodeNoNewline(bytes);
+    }
+
     /**
      * JS-port-only fast path for "download these bytes as a file". Skips the
      * LocalForage/IndexedDB round-trip used by Display.execute(file:// URL)
@@ -9635,9 +9672,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             // serialization (toHostTransferArg has no Blob case), so
             // __cn1_register_save_blob__ never reaches the host. A plain string
             // data: URL marshals cleanly through invokeHostNative.
-            String dataUrl = "data:application/octet-stream;base64,"
-                    + com.codename1.util.Base64.encodeNoNewline(bytes);
-            registerSaveBlobHandlerDataUrl(fileName, dataUrl);
+            registerSaveBlobHandlerDataUrl(fileName, toDownloadUrl(bytes));
         } catch (Throwable t) {
             return false;
         }
@@ -10505,13 +10540,21 @@ public class HTML5Implementation extends CodenameOneImplementation {
         // browser.
         if (!hasScheme(url, "data") && exists(rawUrl)) {
             try {
-                Blob blob = openFileAsBlob(rawUrl);
                 char sep = getFileSystemSeparator();
                 fileName = rawUrl;
                 if (fileName.indexOf(sep) >= 0) {
                     fileName = fileName.substring(fileName.lastIndexOf(sep) + 1);
                 }
-                registerSaveBlobHandler(fileName, blob);
+                if (isTempFile(rawUrl)) {
+                    // The page made this Blob (a camera capture, a picked file), so
+                    // what crosses to it is a reference to its own object.
+                    registerSaveBlobHandler(fileName, openFileAsBlob(rawUrl));
+                } else {
+                    // One made here from the stored bytes does not survive the
+                    // crossing; see downloadBytesAsFile.
+                    registerSaveBlobHandlerDataUrl(fileName, toDownloadUrl(
+                            com.codename1.io.Util.readInputStream(openFileInputStream(rawUrl))));
+                }
                 useBlobHandler = true;
             } catch (Throwable ex) {
                 // openFileAsBlob failed -- fall through to the no-blob-handler
@@ -10543,7 +10586,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
             return;
         } else {
             // A local/storage path we could not turn into a Blob: exists() said
-            // no, or openFileAsBlob() threw (see downloadBytesAsFile above on
+            // no, or reading it threw (see downloadBytesAsFile above on
             // how readily the storage round trip fails on this port). Keep it
             // off the external-link target policy -- under auto or _self that
             // would point the page at a path the server does not serve and
@@ -15856,12 +15899,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
       + "  } catch (e) {}"
       + "}";
 
+    // worker-safe: navigator.share is tested for first, and without it the helper posts to the page
     @JSBody(params={"url"}, script=SHARE_POST_HELPER + " __cn1Share('', url);")
     private native static void shareURL_(String url);
 
+    // worker-safe: navigator.share is tested for first, and without it the helper posts to the page
     @JSBody(params={"text"}, script=SHARE_POST_HELPER + " __cn1Share(text, '');")
     private native static void shareText_(String text);
 
+    // worker-safe: navigator.share is tested for first, and without it the helper posts to the page
     @JSBody(params={"text", "link"}, script=SHARE_POST_HELPER + " __cn1Share(text, link);")
     private native static void shareTextAndLink_(String text, String link);
     

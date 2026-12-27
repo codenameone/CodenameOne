@@ -942,6 +942,7 @@ public class BufferedGraphics extends HTML5Graphics {
     /// frame is drawn onto the display surface in flushGraphics(), layering with
     /// the rest of the UI -- unlike {@link #drawImage} this takes a live canvas,
     /// not a NativeImage.
+    @Override
     public void drawCanvas(com.codename1.html5.js.dom.HTMLCanvasElement canvas, int x, int y, int w, int h) {
         if (canvas == null || w <= 0 || h <= 0) {
             return;

@@ -174,6 +174,10 @@ attempt_boot() {
   fi
   log "udid=${udid}"
 
+  if [ "${GITHUB_ACTIONS:-false}" = "true" ]; then
+    "$(dirname "$0")/quiet-ios-simulator.sh" "$udid" || return 1
+  fi
+
   # `boot` on an already-booted device is an error, not a no-op, and a retry
   # after a killed boot can land on one that came up anyway.
   run_bounded "$BOOT_TIMEOUT" "simctl boot" "$SIMCTL" boot "$udid"

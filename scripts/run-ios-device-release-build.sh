@@ -134,6 +134,11 @@ XCODE_BUILD_CMD=(
   "CLANG_MODULE_CACHE_PATH=$DERIVED_DATA_DIR/ModuleCache.noindex"
   "SHARED_PRECOMPS_DIR=$DERIVED_DATA_DIR/PrecompiledHeaders"
   "COMPILER_INDEX_STORE_ENABLE=NO"
+  # What is checked is that the Release configuration builds and what it imports.
+  # -O3 and ThinLTO, for the phone and the embedded watch app, took this step to
+  # 160 minutes and change neither.
+  "GCC_OPTIMIZATION_LEVEL=0"
+  "LLVM_LTO=NO"
   build
 )
 

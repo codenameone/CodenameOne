@@ -206,14 +206,22 @@ class HTML5GraphicsDevice extends GraphicsDevice {
         }
         int w = image.getWidth();
         int h = image.getHeight();
-        int[] argb = image.getRGB();
-        return createTexture(w, h, argb);
+        WebGLTexture handle = gl.createTexture();
+        gl.bindTexture(TEXTURE_2D, handle);
+        if (!HTML5Implementation.texImage(gl, image.getImage(), w, h)) {
+            upload(w, h, image.getRGB());
+        }
+        return finishTexture(w, h, handle);
     }
 
     public Texture createTexture(int width, int height, int[] argb) {
-        Texture texture = new Texture(width, height);
         WebGLTexture handle = gl.createTexture();
         gl.bindTexture(TEXTURE_2D, handle);
+        upload(width, height, argb);
+        return finishTexture(width, height, handle);
+    }
+
+    private void upload(int width, int height, int[] argb) {
         byte[] rgba = new byte[width * height * 4];
         for (int i = 0; i < width * height; i++) {
             int c = argb[i];
@@ -224,6 +232,10 @@ class HTML5GraphicsDevice extends GraphicsDevice {
             rgba[o + 3] = (byte) ((c >>> 24) & 0xff);
         }
         gl.texImage2D(TEXTURE_2D, 0, RGBA, width, height, 0, RGBA, UNSIGNED_BYTE, rgba);
+    }
+
+    private Texture finishTexture(int width, int height, WebGLTexture handle) {
+        Texture texture = new Texture(width, height);
         boolean linear = texture.getFilter() == Texture.Filter.LINEAR;
         boolean repeat = texture.getWrap() == Texture.Wrap.REPEAT;
         int f = linear ? LINEAR : NEAREST;

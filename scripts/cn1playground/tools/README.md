@@ -2,15 +2,23 @@
 
 Helpers for building and checking the Playground.
 
+Besides the framework (`scripts/setup-workspace.sh`), the Playground is built from the
+Python runtime, which compiles at release 17 and is installed on its own with JDK 17:
+
+```bash
+cd maven && mvn install -pl python-runtime -DskipTests
+```
+
 `run-playground-smoke-tests.sh` builds the `common` module against the locally
 installed framework SNAPSHOT and runs the JavaSE harnesses: the smoke checks
 (including the API stub library the build generates), the syntax matrix, the
-layout, preview-resolution and samples harnesses. CI runs it under `xvfb-run`.
+layout, preview-resolution, samples and Python harnesses. CI runs it under `xvfb-run`.
 
 `run-playground-browser-tests.sh` builds the JavaScript bundle, serves it locally
 and runs three Playwright checks in headless browsers:
 
-- `verify-playground-browser.mjs` runs every bundled sample and one editing session:
+- `verify-playground-browser.mjs` runs every bundled sample in Java and in Python, and
+  an editing session in each language:
   a compile error is reported with its line, typed code runs, a re-run redefines
   classes of the same name, a listener's exception is reported and a listener can
   show a second form. Screenshots go to `PLAYGROUND_BROWSER_ARTIFACT_DIR` when set.

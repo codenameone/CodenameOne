@@ -396,6 +396,16 @@ public class HTML5Graphics {
         letGoOfLarger((NativeImage)img);
     }
 
+    /// Draws what a live canvas shows now, such as the frame of a 3D view. It is sent at
+    /// once: the canvas shows another frame by the time a recorded draw would be.
+    public void drawCanvas(HTMLCanvasElement canvas, int x, int y, int w, int h) {
+        if (clipEmpty || canvas == null || w <= 0 || h <= 0) {
+            return;
+        }
+        dispatchOp(new com.codename1.impl.html5.graphics.DrawCanvas(canvas, x, y, w, h, 255));
+        flush();
+    }
+
     
     public void drawLine(int x1, int y1, int x2, int y2) {
         primitiveRenderAdapter.drawLine(x1, y1, x2, y2);
