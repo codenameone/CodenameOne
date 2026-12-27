@@ -2147,6 +2147,8 @@
     }
     doc.addEventListener('touchend', finishTouch, { passive: false, capture: true });
     doc.addEventListener('touchcancel', finishTouch, { passive: false, capture: true });
+    // Set by an Escape keydown, consumed by the next key: see the Tab handling below.
+    var tabReleased = false;
     doc.addEventListener('keydown', function(event) {
       var el = nativeSelectionElement(event.target);
       if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && event.key === 'Tab') {
@@ -2155,7 +2157,16 @@
         event.preventDefault();
       }
       var at = event.target;
-      if (event.key === 'Tab' && (!at || at === doc.body || at === doc.documentElement
+      // Escape and then Tab leaves the app: the browser's own Tab order takes over from
+      // there, out of the canvas and into the rest of the page. Without it, a keyboard user
+      // whose focus sits on the canvas could never Tab out (a WCAG 2.1.2 keyboard trap),
+      // because the line below hands every such Tab to the app, and this thread cannot
+      // know synchronously whether the app's focus order has anywhere left to go -- the
+      // worker answers that asynchronously, after the browser would have moved focus.
+      var leaving = event.key === 'Tab' && tabReleased;
+      // A modifier's own keydown (the Shift of Shift+Tab) keeps the release armed.
+      if (!/^(Shift|Control|Alt|Meta)$/.test(event.key)) tabReleased = event.key === 'Escape';
+      if (event.key === 'Tab' && !leaving && (!at || at === doc.body || at === doc.documentElement
           || at.tagName === 'CANVAS')) {
         // Nothing on the page has the focus, so the app's focused component does: Tab is
         // its to take (a grid moves to the next cell) or the app's order to follow. The
