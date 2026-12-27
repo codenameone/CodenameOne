@@ -324,18 +324,27 @@ final class SyncLog implements RowObserver {
     /// Adds the counter of a scope nobody wrote to yet. Two transactions may do
     /// it at once, and a duplicate key would end the second one on PostgreSQL,
     /// so each engine is asked to skip a row that is there.
+    ///
+    /// It starts at the time, in microseconds, with everything below counted as
+    /// pruned. A device that read this scope from a database since replaced holds
+    /// a smaller number, and so reads the scope again; counting from zero, the
+    /// new log would pass that number and the device would mix the two.
     private static void createScope(SqlAccess sql, String scope) throws IOException {
+        Long start = Long.valueOf(System.currentTimeMillis() * 1000);
         String table = sql.quote(SCOPES);
         String columns = " (" + sql.quote("scope") + ", " + sql.quote("seq") + ", " + sql.quote("pruned") + ") ";
         String dialect = sql.dialect();
         if ("mysql".equals(dialect)) {
-            sql.execute("INSERT IGNORE INTO " + table + columns + "VALUES (?, 0, 0)", new Object[] {scope});
+            sql.execute("INSERT IGNORE INTO " + table + columns + "VALUES (?, ?, ?)",
+                    new Object[] {scope, start, start});
         } else if ("sqlserver".equals(dialect)) {
-            sql.execute("INSERT INTO " + table + columns + "SELECT ?, 0, 0 WHERE NOT EXISTS (SELECT 1 FROM " + table
-                    + " WITH (UPDLOCK, HOLDLOCK) WHERE " + sql.quote("scope") + " = ?)", new Object[] {scope, scope});
+            sql.execute("INSERT INTO " + table + columns + "SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM " + table
+                    + " WITH (UPDLOCK, HOLDLOCK) WHERE " + sql.quote("scope") + " = ?)",
+                    new Object[] {scope, start, start, scope});
         } else if ("oracle".equals(dialect)) {
             try {
-                sql.execute("INSERT INTO " + table + columns + "VALUES (?, 0, 0)", new Object[] {scope});
+                sql.execute("INSERT INTO " + table + columns + "VALUES (?, ?, ?)",
+                        new Object[] {scope, start, start});
             } catch (IOException error) {
                 // Oracle undoes the statement and keeps the transaction. The
                 // caller's update finds the row, or reports that it cannot.
@@ -344,8 +353,8 @@ final class SyncLog implements RowObserver {
                 }
             }
         } else {
-            sql.execute("INSERT INTO " + table + columns + "VALUES (?, 0, 0) ON CONFLICT DO NOTHING",
-                    new Object[] {scope});
+            sql.execute("INSERT INTO " + table + columns + "VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                    new Object[] {scope, start, start});
         }
     }
 

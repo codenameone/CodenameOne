@@ -149,7 +149,11 @@ public final class SyncFiles {
         if (size > maxSize || content.length > MAX_PART) {
             return TOO_LARGE;
         }
-        return append(reference, at, content);
+        long received = append(reference, at, content);
+        if (received == size) {
+            rules.fileArrived(user, reference);
+        }
+        return received;
     }
 
     /// The part from `at` on, or null when there is none for this user.

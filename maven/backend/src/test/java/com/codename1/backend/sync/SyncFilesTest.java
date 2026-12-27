@@ -154,7 +154,9 @@ class SyncFilesTest {
             assertNull(files.read(ref));
             tablet.settle(server);
             assertFalse(download(tablet, ref));
+            assertEquals(Collections.<String>emptyList(), rules.arrived);
             assertEquals(content.length, upload(ann, 100));
+            assertEquals(Collections.singletonList("ann " + ref), rules.arrived);
             assertEquals(0, ann.files(f -> f.pending()).intValue());
             assertArrayEquals(content, files.read(ref));
 

@@ -166,6 +166,12 @@ final class Fixture {
     }
 
     static class Rules extends SyncRules {
+        final List<String> arrived = new ArrayList<String>();
+
+        @Override
+        public void fileArrived(String user, String reference) {
+            arrived.add(user + " " + reference);
+        }
         @Override
         public Collection<String> scopesFor(String user, Session session) {
             return Arrays.asList("tech/" + user);

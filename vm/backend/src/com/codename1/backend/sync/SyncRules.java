@@ -65,6 +65,16 @@ public abstract class SyncRules {
         // Nobody is told unless the application does.
     }
 
+    /// Called when a device has sent the last part of a file, so that its content
+    /// can be read with [SyncFiles#read(String)]. The rows that refer to it came
+    /// before it. It runs on the thread of the request: hand slow work to another.
+    ///
+    /// It can be called again for a file that was here already, when another row
+    /// comes to refer to it or an answer was lost on its way.
+    public void fileArrived(String user, String reference) {
+        // Nothing to do unless the application wants to know.
+    }
+
     /// Whether the device's value is stored when the server's value of `field`
     /// changed as well. `entityDefault` is what the entity's
     /// `@Synced(conflict)` says.

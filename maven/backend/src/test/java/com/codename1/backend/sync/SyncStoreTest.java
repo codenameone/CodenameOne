@@ -253,4 +253,21 @@ class SyncStoreTest {
         assertEquals("Pump/open/0", device());
         assertEquals("Boiler", ann.all(Job.class).get(1).title);
     }
+
+    /// A server that keeps its data in memory starts over with another history,
+    /// which soon holds more changes than the device had read of the first.
+    @Test
+    void anotherServerDatabaseIsReadFromTheStart() throws Exception {
+        office("j2", "Pump", "open");
+        ann.settle(server);
+        db.close();
+        db = new Fixture("SQLITE");
+        server = SyncServer.open(db.entities, new Fixture.Rules());
+        for (int i = 0; i < 9; i++) {
+            office("n" + i, "New " + i, "open");
+        }
+        ann.settle(server);
+        assertEquals(9, ann.all(Job.class).size());
+        assertEquals("New 0", ann.all(Job.class).get(0).title);
+    }
 }
