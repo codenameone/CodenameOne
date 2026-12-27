@@ -2436,10 +2436,9 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
     /// Reads the compile classpath for `@Entity` classes and processes them as
     /// though they were this module's own.
     ///
-    /// Only in the backend flavour. A client module's classpath is the whole
-    /// Codename One core and then some, and its entities are its own; a backend
-    /// module's is the runtime plus whatever the application shares between its
-    /// halves, which is measured in hundreds of classes.
+    /// For the server and for the app alike: the entities both have a table for
+    /// live in the module they share, so neither finds them in its own classes.
+    /// Only the JDK's packages are skipped, see [#skipPackage(String)].
     ///
     /// The dao is generated into THIS module either way. The jar it was read
     /// from is somebody else's build output and is not written to.

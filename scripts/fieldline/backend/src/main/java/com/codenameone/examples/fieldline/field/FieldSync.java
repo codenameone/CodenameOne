@@ -98,7 +98,7 @@ public class FieldSync extends SyncRules {
     }
 
     private YearMonth month(long millis) {
-        return YearMonth.from(Instant.ofEpochMilli(millis).atZone(planner.zone()));
+        return YearMonth.from(Instant.ofEpochMilli(millis).atZone(planner.zone()).toLocalDate());
     }
 
     private Collection<String> of(String techId, long when) {
