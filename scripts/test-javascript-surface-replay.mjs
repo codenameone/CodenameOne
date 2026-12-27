@@ -235,6 +235,20 @@ const textCtx = { font: '', fillText(...args) { this.drew = [this.direction, ...
 sandbox.replaySurfaceCommands(textCtx, [SURF.SET_DIRECTION, SURF.FILL_TEXT], 2, [3, 4, -1], ['rtl', 'text']);
 check('direction replay', textCtx.drew.join() === 'rtl,text,3,4', JSON.stringify(textCtx.drew));
 
+// The worker side: a surface message must not overtake the setters and void calls that were
+// issued before it and wait in a batch. The draws of a 3D view did arrive after the flush that
+// blits its canvas, so a view that was resized stayed blank.
+const port = readFileSync(join(here, '..', 'Ports', 'JavaScriptPort', 'src', 'main', 'webapp', 'port.js'), 'utf8');
+const from = port.indexOf('function cn1SurfacePost(');
+const sent = [];
+const worker = { jvm: { pending: ['drawElements'], flushPendingFireAndForget() { sent.push(...this.pending.splice(0)); } } };
+worker.self = { emitVmMessage(m) { sent.push(m.symbol); } };
+vm.createContext(worker);
+vm.runInContext(port.slice(from, port.indexOf('\n}\n', from) + 3), worker);
+worker.cn1SurfacePost('__cn1_surface_flush__', {});
+worker.cn1SurfacePost('__cn1_surface_dispose__', {});
+check('a surface message follows what was issued before it', sent.join() === 'drawElements,__cn1_surface_flush__,__cn1_surface_dispose__', sent.join());
+
 if (failures.length) {
   console.error('\nFAILED: ' + failures.length + ' assertion(s)');
   process.exit(1);
