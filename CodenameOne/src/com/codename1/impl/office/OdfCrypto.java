@@ -29,9 +29,12 @@ import com.codename1.io.gzip.InflaterInputStream;
 import com.codename1.io.zip.ZipArchiveOutputStream;
 import com.codename1.security.Aes;
 import com.codename1.security.Argon2;
+import com.codename1.security.Cipher;
+import com.codename1.security.CryptoException;
 import com.codename1.security.Hash;
 import com.codename1.security.Hmac;
 import com.codename1.security.Pbkdf2;
+import com.codename1.security.SecretKey;
 import com.codename1.security.SecureRandom;
 import com.codename1.util.Base64;
 import com.codename1.util.StringUtil;
@@ -139,7 +142,7 @@ public final class OdfCrypto {
         byte[] key = Argon2.argon2id(Hash.sha256(StringUtil.getBytes(password)), salt, passes, memoryKiB,
                 lanes, 32);
         byte[] iv = SecureRandom.bytes(12);
-        byte[] sealed = Aes.gcmEncrypt(key, iv, null, deflate(pkg));
+        byte[] sealed = Cipher.aesEncrypt(Cipher.AES_GCM, new SecretKey("AES", key), iv, null, deflate(pkg));
         // XML Encryption 1.1, which defines the aes-gcm algorithm URIs, puts the IV in front
         // of the cipher text, and LibreOffice reads and writes it there (it also repeats it
         // in the manifest). Without the prefix LibreOffice cannot open the file.
@@ -641,10 +644,10 @@ public final class OdfCrypto {
             if (enc.length >= iv.length + 16 && startsWith(enc, iv)) {
                 byte[] body = new byte[enc.length - iv.length];
                 System.arraycopy(enc, iv.length, body, 0, body.length);
-                plain = Aes.gcmDecrypt(key, iv, null, body);
+                plain = gcmOpen(key, iv, body);
             }
             if (plain == null) {
-                plain = Aes.gcmDecrypt(key, iv, null, enc);
+                plain = gcmOpen(key, iv, enc);
             }
             if (plain == null) {
                 throw new EncryptedFileException("The password is incorrect", true);
@@ -996,5 +999,15 @@ public final class OdfCrypto {
             }
         }
         return true;
+    }
+
+    /// Opens AES-GCM cipher text through the platform's cipher, or answers null when the tag
+    /// does not verify: a wrong password, or a body read at the wrong offset.
+    private static byte[] gcmOpen(byte[] key, byte[] iv, byte[] sealed) {
+        try {
+            return Cipher.aesDecrypt(Cipher.AES_GCM, new SecretKey("AES", key), iv, null, sealed);
+        } catch (CryptoException wrongKey) {
+            return null;
+        }
     }
 }
