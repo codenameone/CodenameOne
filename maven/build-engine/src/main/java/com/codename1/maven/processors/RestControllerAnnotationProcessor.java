@@ -2182,6 +2182,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             }
             return;
         }
+        checkSyncRules(ctx);
         resolveTelemetry(ctx);
         resolveVirtualThreadStack(ctx);
         if (ctx.hasErrors()) {
@@ -3229,6 +3230,28 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     }
 
     /** The index first, then the compile classpath -- the same order as the caller. */
+    /// A server that stores a synced entity has to say who gets it. Without the
+    /// rules none of its writes would be recorded, and devices would show old
+    /// rows for good, with nothing failing anywhere.
+    private void checkSyncRules(ProcessorContext ctx) {
+        int rules = beans.syncRules().size();
+        for (Map<String, AnnotatedClass> index : java.util.Arrays.asList(ctx.getClassIndex(),
+                ctx.getDependencyIndex())) {
+            if (index == null) {
+                continue;
+            }
+            for (AnnotatedClass cls : index.values()) {
+                if (cls.getClassAnnotation("Lcom/codename1/annotations/db/Synced;") == null || rules == 1) {
+                    continue;
+                }
+                ctx.error(cls, rules == 0 ? cls.getBinaryName() + " is @Synced, so this server needs a bean that"
+                        + " extends com.codename1.backend.sync.SyncRules to say which rows each user gets"
+                        : "Several beans extend com.codename1.backend.sync.SyncRules. Declare one");
+                return;
+            }
+        }
+    }
+
     static AnnotatedClass resolveClass(ProcessorContext ctx, String internalName) {
         return resolve(ctx, internalName);
     }

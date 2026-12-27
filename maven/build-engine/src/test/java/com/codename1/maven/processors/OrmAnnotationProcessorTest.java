@@ -201,6 +201,13 @@ public class OrmAnnotationProcessorTest {
             com.codename1.impl.orm.EntityModel plain = (com.codename1.impl.orm.EntityModel)
                     loader.loadClass("sync.Plain" + suffix).newInstance();
             assertEquals(null, plain.syncName());
+            // Only the synced entity's own registration names the journal, and
+            // only on a device: an app without one carries nothing of sync.
+            for (File generated : new File(classes, "sync").listFiles()) {
+                String code = new String(java.nio.file.Files.readAllBytes(generated.toPath()), "ISO-8859-1");
+                assertEquals(generated.getName(), generated.getName().equals("VisitCn1Dao.class"),
+                        code.contains("SyncJournal"));
+            }
             loader.close();
         }
     }
