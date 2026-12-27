@@ -25,6 +25,7 @@ threads must take it in turn, or one's rollback undoes the other's work: a
 pool of one says both.
 """
 import sys
+import threading
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -80,3 +81,24 @@ def reset_for_tests():
 
 def session():
     return Session(engine())
+
+
+# SQLite here is one connection. A request that has it and then waits for the
+# planner's lock would hold up the request that has the lock and needs the
+# connection, so each takes this before either. PostgreSQL and MySQL have a
+# connection for each.
+_sqlite = threading.Lock()
+
+
+def begin_exclusive():
+    """Takes the request's turn on SQLite; answers whether one was taken, to
+    hand to ``end_exclusive``."""
+    if engine().url.get_backend_name() != "sqlite":
+        return False
+    _sqlite.acquire()
+    return True
+
+
+def end_exclusive(taken):
+    if taken:
+        _sqlite.release()
