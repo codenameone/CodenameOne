@@ -505,8 +505,8 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
         return transaction != null && transaction.isInTransaction();
     }
 
-    /// Whether the open transaction belongs to a `@Transactional` method or to
-    /// [DataSource#inTransaction], which commit it later than this session does.
+    /// Whether the open transaction is the thread's, that of a `@Transactional`
+    /// method for one, which commits it later than this session does.
     public boolean isJoined() {
         return joinedTransaction;
     }

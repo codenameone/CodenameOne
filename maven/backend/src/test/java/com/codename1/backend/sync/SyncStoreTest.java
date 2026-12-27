@@ -270,4 +270,246 @@ class SyncStoreTest {
         assertEquals(9, ann.all(Job.class).size());
         assertEquals("New 0", ann.all(Job.class).get(0).title);
     }
+
+    /// Told twice, by an impatient finger, it is still sent once.
+    @Test
+    void retryingTwiceSendsOnce() throws Exception {
+        set("", null, 2);
+        ann.settle(server);
+        long id = refused().get(0).id;
+        set("Fixed", null, 0);
+        for (int i = 0; i < 2; i++) {
+            ann.store(store -> {
+                store.retry(id);
+                return null;
+            });
+            if (i == 0) {
+                ann.request(20, 100);
+            }
+        }
+        Object uid = ((Map<?, ?>) ((List<?>) ann.request(20, 100).get("push")).get(0)).get("id");
+        long later = ann.store(store -> store.refused()).size();
+        assertEquals(0, later);
+        ann.store(store -> {
+            store.retry(id);
+            return null;
+        });
+        assertEquals(uid, ((Map<?, ?>) ((List<?>) ann.request(20, 100).get("push")).get(0)).get("id"),
+                "what is under way got another name");
+        ann.settle(server);
+        assertEquals("Fixed/open/2", server());
+    }
+
+    /// The delete names the row as the device had it, the increments included.
+    @Test
+    void aDroppedIncrementIsNotInALaterDelete() throws Exception {
+        set("", null, 5);
+        set(null, null, 1);
+        ann.edit(s -> s.remove(s.find(Job.class, "j1")));
+        ann.settle(server);
+        long id = refused().get(0).id;
+        ann.store(store -> {
+            store.discard(id);
+            return null;
+        });
+        ann.settle(server);
+        assertEquals(0, ann.store(store -> store.conflicts()).size());
+        assertNull(server());
+        assertNull(device());
+    }
+
+    @Test
+    void everyEditOfADeletedRowKeepsTheWholeRow() throws Exception {
+        set(null, "busy", 0);
+        set(null, "done", 0);
+        set("Boiler room", null, 0);
+        Session s = db.entities.openSession();
+        s.beginTransaction();
+        s.remove(s.find(Job.class, "j1"));
+        s.commitTransaction();
+        s.close();
+        ann.settle(server);
+        List<SyncStore.Conflict> conflicts = ann.store(store -> store.conflicts());
+        assertEquals(3, conflicts.size());
+        for (SyncStore.Conflict conflict : conflicts) {
+            assertEquals("ann", conflict.row.get("tech"), "the row in the conflict is not whole");
+        }
+        assertEquals("Boiler room/done", conflicts.get(2).row.get("title") + "/" + conflicts.get(2).row.get("status"));
+    }
+
+    /// The repair of one refused edit was made on top of another one.
+    @Test
+    void aRetriedEditStaysBehindWhatItBuildsOn() throws Exception {
+        office("j2", "Pump", "open");
+        ann.settle(server);
+        set("", null, 0);
+        ann.edit(s -> {
+            Job job = s.find(Job.class, "j2");
+            job.title = "";
+            job.status = "busy";
+        });
+        ann.edit(s -> {
+            s.find(Job.class, "j1").title = "Boiler 2";
+            s.find(Job.class, "j2").title = "Pump 2";
+            s.find(Job.class, "j2").status = "done";
+        });
+        ann.settle(server);
+        assertEquals(2, refused().size());
+        long first = refused().get(0).id;
+        ann.store(store -> {
+            store.retry(first);
+            return null;
+        });
+        ann.settle(server);
+        assertEquals("Pump 2", ann.all(Job.class).get(1).title);
+        assertEquals("Boiler/open/0", server(), "it went ahead of what it builds on");
+        long second = refused().get(0).id;
+        ann.store(store -> {
+            store.retry(second);
+            return null;
+        });
+        ann.settle(server);
+        assertTrue(refused().isEmpty());
+        assertEquals("Boiler 2/open/0", server());
+        Session s = db.entities.openSession();
+        assertEquals("Pump 2/done", s.find(Job.class, "j2").title + "/" + s.find(Job.class, "j2").status);
+        s.close();
+        assertEquals(0, ann.store(store -> store.conflicts()).size());
+    }
+
+    /// An update of the app may drop an entity that still has edits.
+    @Test
+    void editsOfAnEntityThisBuildDoesNotHave() throws Exception {
+        set("", null, 0);
+        ann.settle(server);
+        ann.execute("UPDATE cn1_sync_op SET entity = 'Former'");
+        long id = refused().get(0).id;
+        ann.store(store -> {
+            store.retry(id);
+            return null;
+        });
+        ann.settle(server);
+        assertEquals("The server does not know Former.", refused().get(0).reason);
+        ann.store(store -> {
+            store.discard(id);
+            return null;
+        });
+        ann.settle(server);
+        assertTrue(refused().isEmpty());
+        assertEquals(0, ann.store(store -> store.pending()).intValue());
+    }
+
+    /// The value the user takes back has been given to another row meanwhile.
+    @Test
+    void keepingAValueThatIsTaken() throws Exception {
+        ann.execute("CREATE UNIQUE INDEX one_title ON sync_job (title)");
+        office("j1", "Office", "open");
+        set("Mine", null, 0);
+        ann.settle(server);
+        SyncStore.Conflict conflict = ann.store(store -> store.conflicts()).get(0);
+        office("j2", "Mine", "open");
+        ann.settle(server);
+        ann.store(store -> {
+            store.keepDevice(conflict);
+            return null;
+        });
+        assertEquals(1, ann.store(store -> store.wanted()).intValue());
+        office("j2", "Other", "open");
+        ann.settle(server);
+        ann.settle(server);
+        assertEquals(2, ann.all(Job.class).size());
+        assertEquals("Mine/open/0", device());
+        assertEquals("Mine/open/0", server());
+    }
+
+    @Test
+    void rowsStoredBeforeTheyWereSyncedAreSent() throws Exception {
+        ann.execute("INSERT INTO sync_job (id, title, status, tech, used_parts, version) VALUES"
+                + " ('mine', 'Written before', 'open', 'ann', 3, 0)");
+        ann.store(store -> {
+            store.open("ann");
+            return null;
+        });
+        assertEquals(0, ann.store(store -> store.pending()).intValue(), "that is only done once");
+        ann.execute("DELETE FROM cn1_sync_state WHERE name = 'synced Job'");
+        ann.store(store -> {
+            store.open("ann");
+            return null;
+        });
+        assertEquals(1, ann.store(store -> store.pending()).intValue(), "only what the server cannot know");
+        ann.settle(server);
+        Session s = db.entities.openSession();
+        assertEquals(3, s.find(Job.class, "mine").used);
+        s.close();
+        assertEquals(2, ann.all(Job.class).size());
+    }
+
+    /// Whatever stands between may answer something else, and the sync has to
+    /// end in a failure it can report.
+    @Test
+    void anAnswerThatMakesNoSenseIsAnError() throws Exception {
+        for (String answer : new String[] {
+            "{\"results\":[],\"rows\":[],\"scopes\":{\"tech/ann\":{\"seq\":\"x\",\"from\":\"1\"}}}",
+            "{\"results\":[],\"rows\":[{\"e\":\"Job\",\"r\":{\"title\":\"x\"}}],\"scopes\":{}}",
+            "{\"results\":[],\"rows\":[{\"e\":\"Job\",\"k\":\"j1\",\"r\":{\"used\":\"x\"}}],\"scopes\":{}}"}) {
+            assertThrows(IOException.class, () -> ann.apply((Map<?, ?>) com.codename1.backend.Json.parse(answer), 50,
+                    100), answer);
+        }
+        assertEquals("Boiler/open/0", device());
+    }
+
+    @Test
+    void anEditNoRequestCanHoldIsHandedBack() throws Exception {
+        char[] much = new char[7 * 1024 * 1024];
+        java.util.Arrays.fill(much, 'x');
+        set(new String(much), null, 0);
+        ann.edit(s -> {
+            Job job = new Job();
+            job.id = "j9";
+            job.title = "Small";
+            job.tech = "ann";
+            s.persist(job);
+        });
+        assertEquals(1, ((List<?>) ann.request(20, 100).get("push")).size());
+        ann.settle(server);
+        assertEquals(1, refused().size());
+        assertTrue(refused().get(0).reason.contains("too large"));
+        Session s = db.entities.openSession();
+        assertEquals("Small", s.find(Job.class, "j9").title);
+        s.close();
+    }
+
+    /// A build may have a field its server does not send yet.
+    @Test
+    void aValueTheServerDoesNotSendIsWhatANewObjectHas() throws Exception {
+        final String[] initial = {"fresh"};
+        com.codename1.impl.orm.Models.register(new Fixture.JobModel() {
+            @Override
+            public com.codename1.impl.orm.Attribute[] attributes() {
+                com.codename1.impl.orm.Attribute[] all = super.attributes().clone();
+                all[2] = new com.codename1.impl.orm.Attribute("status", "status",
+                        com.codename1.impl.orm.Attribute.TEXT, false, false, false, false);
+                return all;
+            }
+            @Override
+            public String mapping(int index) {
+                return index == 2 ? "enum:Status" : "";
+            }
+            @Override
+            public Job create() {
+                Job job = new Job();
+                job.status = initial[0];
+                return job;
+            }
+        });
+        String reply = "{\"results\":[],\"wanted\":[{\"e\":\"Job\",\"k\":\"KEY\",\"in\":[\"tech/ann\"],"
+                + "\"r\":{\"id\":\"KEY\",\"title\":\"New\",\"tech\":\"ann\"}}]}";
+        ann.apply((Map<?, ?>) com.codename1.backend.Json.parse(reply.replace("KEY", "a1")), 50, 100);
+        assertEquals("New/fresh/0", device());
+        // Without one the row would be there and no screen could read it.
+        initial[0] = null;
+        ann.apply((Map<?, ?>) com.codename1.backend.Json.parse(reply.replace("KEY", "a2")), 50, 100);
+        assertEquals(2, ann.all(Job.class).size());
+        assertEquals(1, ann.store(store -> store.wanted()).intValue());
+    }
 }

@@ -305,4 +305,53 @@ class SyncFilesTest {
             fixture.close();
         }
     }
+
+    /// Two devices of different users send one file, and one of them is broken.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void anotherUsersBadPartIsNotHeldAgainstThisOne(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        Device bob = new Device("bob");
+        try {
+            ann.settle(server);
+            bob.settle(server);
+            byte[] content = photo(6, 2000);
+            String ref = ann.files(f -> f.add(content));
+            check(ann, "c1", ref);
+            check(bob, "c2", ref);
+            ann.settle(server);
+            bob.settle(server);
+            byte[] wrong = photo(7, 1000);
+            assertEquals(1000, files.put("bob", rules, ref, 0, wrong, MAX));
+            byte[] rest = Arrays.copyOfRange(content, 1000, 2000);
+            assertEquals(0, files.put("ann", rules, ref, 1000, rest, MAX), "ann is to start over");
+            assertEquals(1000, files.put("ann", rules, ref, 0, Arrays.copyOf(content, 1000), MAX));
+            assertEquals(2000, files.put("ann", rules, ref, 1000, rest, MAX));
+            assertArrayEquals(content, files.read(ref));
+        } finally {
+            ann.close();
+            bob.close();
+            fixture.close();
+        }
+    }
+
+    /// Stored again it is about to be used, however long it has been there.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aFileStoredAgainIsNew(String engine) throws Exception {
+        open(engine);
+        try {
+            String made = files.store(photo(8, 3000));
+            Thread.sleep(1100);
+            assertEquals(made, files.store(photo(8, 3000)));
+            server.prune(600);
+            assertNotNull(files.read(made));
+            Thread.sleep(700);
+            server.prune(600);
+            assertNull(files.read(made));
+        } finally {
+            fixture.close();
+        }
+    }
 }

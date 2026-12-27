@@ -88,12 +88,16 @@ public class WorkOrderSync extends SyncRules {
 ```
 
 `refuse` is the access check for every device write: treat what arrives as
-untrusted. Put rules that the app also applies in the shared module and call
+untrusted. The default lets everyone who can read a row change and delete it, so a
+scope that many users read needs a `refuse`. Put rules that the app also applies in the shared module and call
 them from both. Protect `cn1.sync.path` (default `/sync`) like any other path.
 
 The server's own writes through a session or a repository are sent to the
 devices with no extra code. A plain `Dao` and native SQL updates of a synced
 entity are refused. SQL databases only.
+
+On the device, raw SQL on `EntityManager.database()` is not recorded and never
+reaches the server: write synced rows through a `Session`.
 
 ## 4. Prove it
 

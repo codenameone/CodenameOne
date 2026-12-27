@@ -22,6 +22,9 @@
  */
 package com.codename1.backend.sync;
 
+import com.codename1.backend.Transactions;
+import com.codename1.backend.annotations.Isolation;
+import com.codename1.backend.annotations.Propagation;
 import com.codename1.backend.log.Logger;
 import com.codename1.impl.orm.Attribute;
 import com.codename1.impl.orm.BackendSqlAccess;
@@ -134,14 +137,22 @@ final class SyncLog {
         return result.append(')').toString();
     }
 
-    /// Tells the application that the rows of `scopes` changed.
-    void changed(Collection<String> scopes) {
+    /// Tells the application that the rows of `scopes` changed. The transaction
+    /// that changed them has committed but is still the thread's, and refuses
+    /// further work, so it is put aside meanwhile.
+    void changed(final Collection<String> scopes) {
         if (scopes.isEmpty()) {
             return;
         }
         try {
-            rules.changed(scopes);
-        } catch (RuntimeException error) {
+            Transactions.execute(Propagation.NOT_SUPPORTED, false, -1, Isolation.DEFAULT, new Transactions.Work() {
+                @Override
+                public Object run() {
+                    rules.changed(scopes);
+                    return null;
+                }
+            });
+        } catch (Exception error) {
             LOG.error("sync: SyncRules.changed failed for {}", scopes, error);
         }
     }

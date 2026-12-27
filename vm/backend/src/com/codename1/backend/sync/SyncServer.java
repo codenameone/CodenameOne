@@ -379,6 +379,7 @@ public final class SyncServer {
         if (uid == null || uid.length() == 0 || uid.length() > SyncLog.MAX_NAME) {
             return result(String.valueOf(uid), "refused", "The change has no usable id.");
         }
+        Ops ops = new Ops(list(transaction.get("ops")));
         for (int attempt = 1; ; attempt++) {
             SessionImpl session = session();
             try {
@@ -390,20 +391,51 @@ public final class SyncServer {
                     }
                     return result;
                 }
-                return apply(session, user, uid, transaction);
+                return apply(session, user, uid, transaction, ops);
             } catch (Refusal refusal) {
                 return refused(session, user, uid, refusal.getMessage(), refusal.recorded);
             } catch (IOException error) {
-                if (attempt >= ATTEMPTS || !again(error)) {
+                if (!ops.isWorthAnother(error, attempt)) {
                     return failed(session, user, uid, error);
                 }
             } catch (RuntimeException error) {
-                if (attempt >= ATTEMPTS || !again(error)) {
+                if (!ops.isWorthAnother(error, attempt)) {
                     return failed(session, user, uid, error);
                 }
             } finally {
                 session.close();
             }
+        }
+    }
+
+    /// The changes of a transaction in the order they are made. The device made
+    /// them in one it does not tell, since it sends one change per row: one row may
+    /// take a unique value that another only gives up afterwards. So one the
+    /// database does not accept is made last, and all of them are tried again.
+    private static final class Ops {
+        final List<Object> all;
+        /// Which one is being made.
+        int at;
+        private int moves;
+
+        Ops(List<?> all) {
+            this.all = new ArrayList<Object>(all);
+        }
+
+        boolean isWorthAnother(Exception error, int attempt) {
+            if (again(error)) {
+                return attempt - moves < ATTEMPTS;
+            }
+            if (DataIntegrityViolationException.isCauseOf(error)) {
+                if (at >= all.size() - 1 || moves >= all.size()) {
+                    return false;
+                }
+                all.add(all.remove(at));
+                moves++;
+                return true;
+            }
+            // A connection that was lost, say. The same again is for good.
+            return !(error instanceof ResponseStatusException) && attempt - moves < 2;
         }
     }
 
@@ -446,11 +478,16 @@ public final class SyncServer {
         return result(uid, "retry", "The server could not store this change.");
     }
 
-    /// A database that cannot be reached, or that another transaction kept busy
-    /// all along, may take the change later. Anything else would fail again, and
-    /// since a device sends its changes in order, nothing after this one would
-    /// ever arrive. So it is refused, and the user can try it again.
+    /// A change that other transactions kept in the way of may succeed later, and
+    /// so may any while the database takes nothing, which [#refused] finds out.
+    /// Anything else would fail again, and since a device sends its changes in
+    /// order, nothing after this one would ever arrive. So it is refused, and the
+    /// user can try it again.
     private static Map<String, Object> failed(SessionImpl session, String user, String uid, Exception error) {
+        if (again(error)) {
+            LOG.error("sync: could not apply {}", uid, error);
+            return result(uid, "retry", "The server could not store this change.");
+        }
         if (DataIntegrityViolationException.isCauseOf(error)) {
             LOG.warn("sync: refused {}", uid, error);
             return refused(session, user, uid, "The server's database does not accept this change.", false);
@@ -460,22 +497,7 @@ public final class SyncServer {
             return refused(session, user, uid, "Some information is missing or not valid.", false);
         }
         LOG.error("sync: could not apply {}", uid, error);
-        if (again(error) || error instanceof IOException
-                || error instanceof PersistenceException && hasIOCause(error)) {
-            return result(uid, "retry", "The server could not store this change.");
-        }
         return refused(session, user, uid, "The server could not process this change.", false);
-    }
-
-    private static boolean hasIOCause(Throwable error) {
-        Throwable cause = error.getCause();
-        for (int depth = 0; cause != null && depth < 20; depth++) {
-            if (cause instanceof IOException) {
-                return true;
-            }
-            cause = cause.getCause();
-        }
-        return false;
     }
 
     private static byte[] outcome(SessionImpl session, String user, String uid) throws IOException {
@@ -492,7 +514,7 @@ public final class SyncServer {
         return (byte[]) rows.get(0)[1];
     }
 
-    private Map<String, Object> apply(SessionImpl session, String user, String uid, Map<?, ?> transaction)
+    private Map<String, Object> apply(SessionImpl session, String user, String uid, Map<?, ?> transaction, Ops ops)
             throws IOException {
         session.beginTransaction();
         SqlAccess sql = session.sqlAccess();
@@ -511,8 +533,8 @@ public final class SyncServer {
         }
         Collection<String> scopes = SyncLog.scopesFor(rules, user, session);
         List<Object> conflicts = new ArrayList<Object>();
-        for (Object item : list(transaction.get("ops"))) {
-            Map<?, ?> op = map(item);
+        for (ops.at = 0; ops.at < ops.all.size(); ops.at++) {
+            Map<?, ?> op = map(ops.all.get(ops.at));
             String name = text(op.get("e"));
             String key = text(op.get("k"));
             EntityModel<?> model = SyncCodec.named(session.models(), name);
@@ -1011,7 +1033,9 @@ public final class SyncServer {
         try {
             Collection<String> scopes = SyncLog.scopesFor(rules, user, session);
             List<Object> rows = new ArrayList<Object>();
-            for (int i = 0; i < want.size() && i < MAX_PAGE; i++) {
+            int size = 0;
+            // What there is no room for is asked for again.
+            for (int i = 0; i < want.size() && i < MAX_PAGE && size < MAX_ANSWER; i++) {
                 Map<?, ?> item = map(want.get(i));
                 EntityModel<?> model = SyncCodec.named(session.models(), text(item.get("e")));
                 String key = text(item.get("k"));
@@ -1023,7 +1047,10 @@ public final class SyncServer {
                 }
                 // Also for what this server does not know there is an answer, or
                 // the device would ask for ever.
-                rows.add(usable ? visible(session, scopes, model, key) : gone(text(item.get("e")), key));
+                Map<String, Object> row = usable ? visible(session, scopes, model, key)
+                        : gone(text(item.get("e")), key);
+                rows.add(row);
+                size += size(row);
             }
             answer.put("wanted", rows);
         } finally {

@@ -78,8 +78,8 @@ public abstract class SyncRules {
     }
 
     /// Called after each commit that changed something in `scopes`, on the thread
-    /// that committed. Its transaction is over: work on the database from here
-    /// takes one of its own, `REQUIRES_NEW` when it is a `@Transactional` method. Devices ask by themselves from time to time; a push or
+    /// that committed. Its transaction is over, and what is done here is not part
+    /// of it. Devices ask by themselves from time to time; a push or
     /// WebSocket message sent from here makes them ask at once. Do nothing slow.
     public void changed(Collection<String> scopes) {
         // Nobody is told unless the application does.

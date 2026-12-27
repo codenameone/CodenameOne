@@ -601,4 +601,71 @@ class EntitySyncTest extends UITestBase {
         TestUtils.waitFor(600);
         assertEquals(sent, requests.size(), "it was never started");
     }
+
+    /// Something in front of the server takes only small requests. The edits it
+    /// lets through go, and the one it never will is the user's to settle.
+    @FormTest
+    void anEditNobodyTakesDoesNotHoldUpTheOthers() throws Exception {
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return ((List<?>) request.get("push")).size() > 1 || request.toString().contains("huge") ? "413"
+                        : accept(request);
+            }
+        });
+        save("n1", "one");
+        save("n2", "huge");
+        save("n3", "three");
+        final List<Boolean> done = new ArrayList<Boolean>();
+        sync.syncNow(done::add);
+        await("not told", () -> done.size() == 1);
+        assertTrue(done.get(0).booleanValue());
+        assertEquals(0, sync.getPendingCount());
+        assertEquals(1, sync.getRefused().size());
+        assertEquals("n2", sync.getRefused().get(0).getRows().get(0).getIdentifier());
+    }
+
+    @FormTest
+    void aListenerThatFailsDoesNotEndSyncingForGood() throws Exception {
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return requests.size() > 1 ? accept(request) : "{\"results\":[],\"scopes\":{\"s\":{\"seq\":\"1\","
+                        + "\"from\":\"1\"}},\"rows\":[{\"e\":\"Note\",\"k\":\"r\",\"s\":\"s\",\"r\":{\"id\":\"r\","
+                        + "\"text\":\"t\"}}]}";
+            }
+        });
+        final int[] calls = new int[1];
+        sync.addListener(new EntitySyncListener() {
+            @Override
+            public void rowsChanged(List<Class<?>> classes) {
+                calls[0]++;
+                throw new IllegalStateException("a screen that is gone");
+            }
+            @Override
+            public void statusChanged(EntitySync source) {
+                throw new IllegalStateException("a screen that is gone");
+            }
+        });
+        sync.syncNow();
+        await("still syncing", () -> !sync.isSyncing() && calls[0] == 1);
+        assertNull(sync.getError());
+        assertEquals("t", text("r"));
+    }
+
+    /// The rows of a synced table are written with the foreign keys off, and SQL
+    /// of the application must have them on again right away.
+    @FormTest
+    void foreignKeysComeBack() throws Exception {
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return accept(request);
+            }
+        });
+        com.codename1.db.Cursor cursor = entities.database().executeQuery("PRAGMA foreign_keys");
+        assertTrue(cursor.next());
+        assertEquals(1, cursor.getRow().getInteger(0));
+        cursor.close();
+    }
 }

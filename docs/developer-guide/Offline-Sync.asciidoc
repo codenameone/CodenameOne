@@ -69,6 +69,10 @@ A _scope_ is a name you make up for a set of rows that are read together, such a
 the work of one technician. When an order moves to a colleague, its scope
 changes, and the row leaves the first phone and arrives on the second.
 
+By default a user can change and delete every row they can see. When several
+people read the same rows, such as a price list, override `refuse` to say who can
+write them.
+
 Override `dependentsOf` when the scope of one row follows another's, as a
 checklist line follows its order. Override `changed` to notify the devices of a
 scope.
@@ -134,6 +138,19 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
 * Signing out doesn't delete the local database. Unsent work is sent when the
   same user signs in on that device again, so warn the user when
   `getPendingCount()` isn't zero.
+* Rows that a table held on a device before its entity became `@Synced` are sent
+  as new rows.
+* Rows that you write with raw SQL on the device's `Database` aren't recorded, and
+  so aren't sent.
+* An edit that's too large for one request is handed back with the refused edits.
+  Keep pictures and documents in `@SyncedFile` fields.
+* To swap a unique value between two rows on a device, commit each step in a
+  transaction of its own. The server can't store both changes at once.
+* On MySQL, transactions of the server's connection pool read committed data
+  instead of a snapshot while sync is open, unless they ask for another isolation.
+* On SQL Server, turn on `READ_COMMITTED_SNAPSHOT` for the database. Without it,
+  transactions that change related rows at the same time can block each other, and
+  one of them fails and has to be repeated.
 * An older version of the app can go on syncing after you add a field or an
   entity to the server.
 * After you restore the server's database from a backup, delete the

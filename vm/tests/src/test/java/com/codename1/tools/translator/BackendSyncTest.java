@@ -25,6 +25,7 @@ package com.codename1.tools.translator;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
@@ -50,7 +51,7 @@ class BackendSyncTest {
 
     @Test
     @DisplayName("translated devices and a translated server converge")
-    void translatedCopiesConverge() throws Exception {
+    void translatedCopiesConverge(@TempDir Path work) throws Exception {
         if (CompilerHelper.isWindows()) {
             Assumptions.abort("the server-side backend is POSIX-only for now");
         }
@@ -60,7 +61,6 @@ class BackendSyncTest {
         BackendTestSupport.require(jdk8 != null, "no JDK 8 available to build the backend");
 
         Path root = backend.resolve("../..").normalize();
-        Path work = Files.createTempDirectory("backend-sync");
         Path demo = work.resolve("demo");
         Path tests = root.resolve("maven/backend/src/test/java").resolve(PACKAGE);
         for (String name : new String[] {"Convergence", "Device", "Fixture"}) {
