@@ -15,7 +15,16 @@ from sqlalchemy.pool import NullPool, StaticPool  # noqa: E402
 
 # The engine passes no check_same_thread: on the device there is no such check.
 _connect = sqlite3.connect
-sqlite3.connect = lambda *a: _connect(*a, check_same_thread=False)
+MODES = hasattr(sqlite3, "LEGACY_TRANSACTION_CONTROL")
+
+
+class Before312(sqlite3.Connection):
+    """The device's sqlite3 has autocommit, CPython's only from 3.12."""
+    autocommit = -1
+
+
+sqlite3.connect = lambda *a: _connect(*a, check_same_thread=False,
+                                      factory=sqlite3.Connection if MODES else Before312)
 
 failures = []
 ONE = sa.text("select 1")
@@ -185,6 +194,41 @@ check("inner", one(e), 1)
 check("raw holds", elsewhere(lambda: one(e)), "TimeoutError")
 raw.close()
 check("raw closed", elsewhere(lambda: one(e)), 1)
+
+
+def raw_mode(name, mode, *sql):
+    """Rows of x that a raw connection in this mode keeps without a commit, and
+    then a session that rolls back."""
+    kept = []
+    e = sa.create_engine("sqlite://", pool_timeout=0.3)
+    with e.begin() as c:
+        c.execute(sa.text("create table x (a int)"))
+    raw = e.raw_connection()
+    setattr(raw, name, mode)
+    check(name + " reads back", getattr(raw, name), mode)
+    for q in sql:
+        raw.execute(q)
+    raw.close()
+    kept.append(elsewhere(lambda: one_of(e, "select count(*) from x")))
+    with e.connect() as other:
+        other.execute(PUT)
+        other.rollback()
+    kept.append(elsewhere(lambda: one_of(e, "select count(*) from x")))
+    return kept
+
+
+WRITE = "insert into x values (7)"
+check("isolation_level None", raw_mode("isolation_level", None, WRITE), [1, 1])
+check("isolation_level None, own begin", raw_mode("isolation_level", None, "begin", WRITE), [0, 0])
+if MODES:
+    check("autocommit True", raw_mode("autocommit", True, WRITE), [1, 1])
+    check("autocommit True, own begin", raw_mode("autocommit", True, "begin", WRITE), [0, 0])
+    check("autocommit False", raw_mode("autocommit", False, WRITE), [0, 0])
+served = pg()
+raw = served.raw_connection()
+check("a server has no autocommit", attempt(lambda: setattr(raw, "autocommit", True)), "AttributeError")
+check("nor isolation_level", attempt(lambda: setattr(raw, "isolation_level", None)), "AttributeError")
+raw.close()
 
 # dispose() leaves a connection to whoever has it, and holds up nobody.
 c.execute(ONE)

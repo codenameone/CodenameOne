@@ -2569,6 +2569,12 @@ class _RawConnection:
             engine._checkin(self._slot)
             raise
         self.driver_connection = self._slot.dbapi
+        # The next session gets this connection too. Left without implicit
+        # transactions it would lose its rollback, and with one always open
+        # the connection's turn would never end.
+        self._modes = None
+        if engine.dialect.name == "sqlite":
+            self._modes = (self.driver_connection.isolation_level, self.driver_connection.autocommit)
 
     def cursor(self):
         return self.driver_connection.cursor()
@@ -2603,12 +2609,47 @@ class _RawConnection:
     def row_factory(self, factory):
         self.driver_connection.row_factory = factory
 
+    # How sqlite3 opens transactions. A server's driver has neither, and says so
+    # when one is set: writes it did not commit would be lost without a word.
+    @property
+    def isolation_level(self):
+        return self.driver_connection.isolation_level
+
+    @isolation_level.setter
+    def isolation_level(self, level):
+        self._sqlite_only("isolation_level")
+        self.driver_connection.isolation_level = level
+
+    @property
+    def autocommit(self):
+        return self.driver_connection.autocommit
+
+    @autocommit.setter
+    def autocommit(self, mode):
+        self._sqlite_only("autocommit")
+        self.driver_connection.autocommit = mode
+
+    def _sqlite_only(self, name):
+        if self._modes is None:
+            raise AttributeError("a server's connection has no " + name + "; call commit()")
+
+    def _restore(self, dbapi):
+        level, mode = self._modes
+        if dbapi.isolation_level != level or dbapi.autocommit != mode:
+            dbapi.isolation_level = level
+            dbapi.autocommit = mode
+            # The other mode may have had a transaction open that its own
+            # rollback() leaves open.
+            dbapi.rollback()
+
     def close(self):
         dbapi = self.driver_connection
         if dbapi is not None:
             self.driver_connection = None
             try:
                 dbapi.rollback()
+                if self._modes is not None:
+                    self._restore(dbapi)
             finally:
                 self._slot.unhold(self._turn)
                 self._engine._checkin(self._slot)
