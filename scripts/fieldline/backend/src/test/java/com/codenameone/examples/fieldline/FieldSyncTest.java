@@ -37,6 +37,7 @@ import java.util.Map;
 import static com.codename1.backend.test.MockMvcRequestBuilders.get;
 import static com.codename1.backend.test.MockMvcRequestBuilders.post;
 import static com.codename1.backend.test.MockMvcRequestBuilders.put;
+import static com.codename1.backend.test.MockMvcResultMatchers.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -106,6 +107,15 @@ class FieldSyncTest {
             }
         }
         throw new AssertionError(user + " has no work");
+    }
+
+    /// A request that waited on a phone while somebody else signed in there.
+    @Test
+    void editsOfOneTechnicianAreNotTakenFromAnother() throws Exception {
+        assertEquals(ME, sync(ME).get("user"));
+        mvc.perform(People.asTechnician(Http.body(post("/api/sync"),
+                Json.write(map("user", "somebody@fieldline.example", "scopes", map()))), ME))
+                .andExpect(status().isConflict());
     }
 
     @Test

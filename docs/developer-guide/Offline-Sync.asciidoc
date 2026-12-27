@@ -1,5 +1,5 @@
 [[offline-sync,Offline sync]]
-== Working offline: syncing entities
+== Working offline and syncing entities
 
 A technician in a basement, a driver in a tunnel, or a nurse in a lift can't
 wait for a server. With `@Synced` on an entity, the app works on its own
@@ -15,7 +15,7 @@ PostgreSQL, MySQL, SQL Server, or Oracle.
 
 Put the entity in the module that the app and the server share:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/sync/WorkOrder.java[tag=offline-sync-entity,indent=0]
 ----
@@ -24,7 +24,7 @@ A device creates rows while it can't ask the server for a key, so the
 application assigns the identifier, normally a UUID. The build fails for a
 synced entity whose key the database generates.
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/sync/OfflineSyncSnippets.java[tag=offline-sync-create,indent=0]
 ----
@@ -33,7 +33,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/s
 
 Open one database for each user, create the tables, and start:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/sync/OfflineSyncSnippets.java[tag=offline-sync-open,indent=0]
 ----
@@ -41,7 +41,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/s
 From then on, screens read and write the local database and never call the
 server:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/sync/OfflineSyncSnippets.java[tag=offline-sync-edit,indent=0]
 ----
@@ -60,7 +60,7 @@ in a new session when `rowsChanged` is called.
 A server with synced entities needs one component that extends `SyncRules`. It
 says who may see which rows, and what a device may change:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/sync/WorkOrderSync.java[tag=offline-sync-rules,indent=0]
 ----
@@ -94,7 +94,7 @@ Edits merge field by field. If the office moves an appointment while the
 technician writes a note, both changes stand. When both changed the _same_ field:
 
 * The server's value stands, and the device's value goes to the list of
-  conflicts, so that nothing is lost silently.
+  conflicts, so that nothing is lost.
 * `@Synced(conflict = SyncConflict.CLIENT_WINS)` turns that around for an entity,
   and `SyncRules.deviceWins` decides it for one field.
 * Fields named in `counters` are added up instead.
@@ -103,7 +103,7 @@ An edit that `refuse` turned down stays on the device with the reason. Later
 edits to the same row wait behind it until the user has corrected or discarded
 it, and everything else goes on. Show both lists to the user:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/sync/OfflineSyncSnippets.java[tag=offline-sync-settle,indent=0]
 ----
@@ -113,7 +113,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/s
 A picture in a row would hold up every row after it on a slow connection. A
 `@SyncedFile` field holds a reference instead:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/sync/OfflineSyncSnippets.java[tag=offline-sync-file,indent=0]
 ----
@@ -127,6 +127,8 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
 
 === Things to know
 
+* The user is `Authentication.getName()` on the server. Use a name that an account
+  keeps: a device remembers it, and the server refuses its edits under another.
 * Users, not devices, have scopes. A user with two phones sees the same rows on
   both.
 * Signing out doesn't delete the local database. Unsent work is sent when the

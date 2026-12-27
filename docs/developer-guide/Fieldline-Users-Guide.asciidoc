@@ -161,7 +161,7 @@ it needs. The diagnosis shows as a card on the job.
 The whole day works without a network: the route, the checklists, photos, the
 customer's signature and the clock. A line on the day says so, and counts the
 changes that wait. They're sent on their own when the phone is back online, also
-after it was switched off in between. The assistant and photo diagnosis need the
+after it was switched off for a while. The assistant and photo diagnosis need the
 server.
 
 Tap the line, or *Sync* in the menu, to see what's waiting. If the dispatcher gave

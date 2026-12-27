@@ -48,8 +48,17 @@ import java.util.Set;
 /// Store the content, and the reference in a `@SyncedFile` field:
 ///
 /// ```java
-/// photo.image = sync.files().add(jpeg);
-/// session.persist(photo);
+/// class Photo {
+///     String id;
+///     String image;   // @SyncedFile
+/// }
+///
+/// void store(EntitySync sync, Session session, byte[] jpeg) throws IOException {
+///     Photo photo = new Photo();
+///     photo.id = Util.getUUID();
+///     photo.image = sync.files().add(jpeg);
+///     session.persist(photo);
+/// }
 /// ```
 ///
 /// The row is sent first and the content after it, in parts, one file at a time

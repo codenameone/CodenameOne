@@ -29,17 +29,28 @@
 /// carries the changes both ways whenever there is a network.
 ///
 /// ```java
-/// EntityManager entities = EntityManager.open("work-" + userId);
-/// Session session = entities.openSession();
-/// session.createTables();
+/// class Job {   // @Entity @Synced
+///     String id;
+///     String status;
+/// }
 ///
-/// EntitySync sync = EntitySync.open(entities, "https://api.example.com/sync", userId);
-/// sync.start();
+/// EntitySync open(EntityManager entities, String userId) throws IOException {
+///     Session session = entities.openSession();
+///     session.createTables();
+///     session.close();
+///     EntitySync sync = EntitySync.open(entities, "https://api.example.com/sync", userId);
+///     sync.start();
+///     return sync;
+/// }
 ///
 /// // Works the same in a basement:
-/// session.beginTransaction();
-/// session.find(Job.class, jobId).setStatus("done");
-/// session.commitTransaction();
+/// void finish(EntityManager entities, String jobId) {
+///     Session session = entities.openSession();
+///     session.beginTransaction();
+///     session.find(Job.class, jobId).status = "done";
+///     session.commitTransaction();
+///     session.close();
+/// }
 /// ```
 ///
 /// Each local transaction reaches the server once and as a whole. Two people

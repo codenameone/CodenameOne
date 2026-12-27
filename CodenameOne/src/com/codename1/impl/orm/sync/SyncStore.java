@@ -108,6 +108,13 @@ public final class SyncStore {
         }
     }
 
+    /// Whether the server has said whose data this is. From then on every
+    /// request names that user, and the server refuses one that arrives with
+    /// the sign-in of somebody else.
+    public boolean isBound() throws IOException {
+        return state("user") != null;
+    }
+
     /// Prepares the database for `account`. A database belongs to one account:
     /// another one would send the first one's edits as its own.
     public void open(String account) throws IOException {
@@ -235,6 +242,10 @@ public final class SyncStore {
     /// far each scope was read.
     public Map<String, Object> request(int transactions, int rows) throws IOException {
         Map<String, Object> request = new LinkedHashMap<String, Object>();
+        String user = state("user");
+        if (user != null) {
+            request.put("user", user);
+        }
         Map<String, Object> scopes = new LinkedHashMap<String, Object>();
         for (Object[] row : sql.query("SELECT scope, seq, started FROM cn1_sync_cursor", NONE,
                 new int[] {Attribute.TEXT, Attribute.BIGINT, Attribute.BIGINT})) {
@@ -359,6 +370,9 @@ public final class SyncStore {
         /// Reads a reply. The steps of a scope come after all rows, so that a
         /// row that moved to another scope is not removed in between.
         public Reply(Map<?, ?> reply) {
+            if (reply.get("user") != null) {
+                steps.add(new Object[] {"user", reply});
+            }
             for (Object result : list(reply.get("results"))) {
                 steps.add(new Object[] {"result", map(result)});
                 retry |= "retry".equals(map(result).get("status"));
@@ -418,6 +432,8 @@ public final class SyncStore {
                 } else if ("row".equals(kind)) {
                     pulled(content);
                     left--;
+                } else if ("user".equals(kind)) {
+                    state("user", String.valueOf(content.get("user")));
                 } else if ("seen".equals(kind)) {
                     for (Object uid : list(content.get("seen"))) {
                         sql.execute("DELETE FROM cn1_sync_seen WHERE uid = ?", new Object[] {String.valueOf(uid)});

@@ -404,6 +404,50 @@ class EntitySyncTest extends UITestBase {
         assertEquals("written in a basement", ((Map<?, ?>) op.get("a")).get("text"));
     }
 
+    /// A request that waited while somebody else signed in must not store the
+    /// first user's edits as the second's, so each one says whose it is.
+    @FormTest
+    void aRequestNamesTheUserTheServerKnows() throws Exception {
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                if (request.get("user") != null) {
+                    return "409";
+                }
+                return "{\"user\":\"ann@example.com\"," + accept(request).substring(1);
+            }
+        });
+        save("n1", "one");
+        sync.syncNow();
+        await("no first sync", () -> !sync.isSyncing() && sync.getPendingCount() == 0);
+        assertFalse(requests.get(0).containsKey("user"));
+        save("n1", "two");
+        sync.syncNow();
+        await("no second sync", () -> !sync.isSyncing() && sync.getErrorCode() != 0);
+        assertEquals("ann@example.com", requests.get(requests.size() - 1).get("user"));
+        assertEquals(409, sync.getErrorCode());
+        assertEquals(1, sync.getPendingCount());
+    }
+
+    /// The first answer of all could be about whoever signed in after a stop.
+    @FormTest
+    void aFirstAnswerAfterAStopIsNotTaken() throws Exception {
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return "{\"user\":\"bob\"," + accept(request).substring(1);
+            }
+        });
+        save("n1", "one");
+        sync.start();
+        sync.stop();
+        await("still syncing", () -> !sync.isSyncing());
+        assertEquals(1, sync.getPendingCount());
+        sync.syncNow();
+        await("no sync", () -> !sync.isSyncing() && sync.getPendingCount() == 0);
+        assertFalse(requests.get(1).containsKey("user"));
+    }
+
     /// With no connection at all the application's network error handler, which
     /// shows a dialog, hears nothing: being offline is how this is used.
     @FormTest

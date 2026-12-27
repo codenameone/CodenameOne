@@ -232,6 +232,8 @@ public final class SyncServer {
             }
         }
         Map<String, Object> answer = new LinkedHashMap<String, Object>();
+        // The device names it in every request from now on.
+        answer.put("user", user);
         answer.put("results", results);
         confirm(user, list(request.get("seen")), answer);
         wanted(user, list(request.get("want")), answer);

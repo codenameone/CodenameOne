@@ -58,7 +58,9 @@ import java.util.Map;
 /// who the user is. Give the server's address an authorizer:
 ///
 /// ```java
-/// NetworkManager.getInstance().setAuthorizer("https://api.example.com", authorizer);
+/// void signedIn(RequestAuthorizer authorizer) {
+///     NetworkManager.getInstance().setAuthorizer("https://api.example.com", authorizer);
+/// }
 /// ```
 ///
 /// Use it on the EDT only. It needs one database per user: rows and unsent
@@ -106,6 +108,8 @@ public final class EntitySync {
     private boolean again;
     private int failures;
     private int wanted;
+    /// Counts the calls to [#stop()].
+    private int stops;
     private String error;
     private int errorCode;
     private Date lastSync;
@@ -154,6 +158,7 @@ public final class EntitySync {
     /// Stops syncing by itself. Edits go on being recorded and are sent after the
     /// next [#start()]. A request under way is finished.
     public void stop() {
+        stops++;
         if (started) {
             started = false;
             timer = null;
@@ -225,7 +230,8 @@ public final class EntitySync {
     }
 
     /// The HTTP status of the last failure, such as 401 for a user who has to
-    /// sign in again; 0 when there was no answer or no failure.
+    /// sign in again, or 409 when the sign-in is not that of the user this
+    /// database belongs to; 0 when there was no answer or no failure.
     public int getErrorCode() {
         return errorCode;
     }
@@ -329,7 +335,19 @@ public final class EntitySync {
         CN.setTimeout(millis, what);
     }
 
-    private void answered(Map<?, ?> answer, boolean pushed) {
+    private void answered(Map<?, ?> answer, boolean pushed, int asked) {
+        try {
+            if (asked != stops && !store.isBound()) {
+                // The first answer ever, after somebody may have signed out
+                // and somebody else in: it could be about that user.
+                finish("Stopped before the first sync was done", 0);
+                return;
+            }
+        } catch (IOException failure) {
+            Log.e(failure);
+            finish(failure.getMessage(), 0);
+            return;
+        }
         if (!(answer.get("scopes") instanceof Map) || !(answer.get("results") instanceof List)
                 || pushed && ((List<?>) answer.get("results")).isEmpty()) {
             finish("The address did not answer as a sync server: " + url, 200);
@@ -471,6 +489,7 @@ public final class EntitySync {
     /// network thread.
     private final class Post extends ConnectionRequest {
         private final boolean pushed;
+        private final int asked = stops;
         private Map<?, ?> answer;
         private boolean failed;
 
@@ -505,7 +524,7 @@ public final class EntitySync {
             if (answer == null) {
                 finish("The server sent nothing", getResponseCode());
             } else {
-                answered(answer, pushed);
+                answered(answer, pushed, asked);
             }
         }
 

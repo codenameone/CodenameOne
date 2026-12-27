@@ -38,7 +38,9 @@ import java.util.concurrent.atomic.AtomicLong;
 /// [SyncRules] bean.
 ///
 /// It answers a signed-in user only, so the application's `SecurityFilterChain`
-/// has to cover its path, `/sync` and `/sync/**`. The user of [SyncRules] is `Authentication.getName()`.
+/// has to cover its path, `/sync` and `/sync/**`. The user of [SyncRules] is
+/// `Authentication.getName()`. A device remembers it and is refused under
+/// another, so it has to be a name that an account keeps.
 ///
 /// The settings:
 ///
@@ -124,6 +126,11 @@ public final class SyncEndpoint implements HttpServer.Handler {
         }
         if (!(body instanceof Map)) {
             return HttpServer.Response.text(400, "Not a sync request");
+        }
+        Object owner = ((Map<?, ?>) body).get("user");
+        if (owner != null && !who.getName().equals(owner)) {
+            // Waited in the device's queue while somebody else signed in there.
+            return HttpServer.Response.text(409, "These changes belong to another user");
         }
         String answer = Json.write(server.sync(who.getName(), (Map<?, ?>) body));
         prune();
