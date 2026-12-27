@@ -53,13 +53,17 @@ class JavascriptOpenWorldDispatchTest {
             "    static class Square extends Shape {",
             "        int area(int by) { return by * by; }",
             "    }",
+            "    static class Row {",
+            "        int size(int by) { return by + 2; }",
+            "        int twice(int by) { return size(by) * 2; }",
+            "    }",
             "    static int measure(Shape s, int by) { return s.area(by); }",
             "    static int still(Shape s, int by) { return s.fixed(by); }",
             "    static Shape shape = new Square();",
             "    static int result;",
             "    public static void main(String[] args) {",
             "        for (int i = 0; i < 3; i++) {",
-            "            result += measure(shape, i) + still(shape, i);",
+            "            result += measure(shape, i) + still(shape, i) + new Row().twice(i);",
             "        }",
             "    }",
             "}",
@@ -70,6 +74,15 @@ class JavascriptOpenWorldDispatchTest {
         String js = translate("OpenWorldApp_Shape");
         assertFalse(calls(js, "measure", "cn1_OpenWorldApp_Square_area"), "the one body there is was called directly:\n" + body(js, "measure"));
         assertTrue(calls(js, "still", "cn1_OpenWorldApp_Shape_fixed"), "a final method has no other body:\n" + body(js, "still"));
+    }
+
+    /// `ConversationList` calls its own `createRow()`, and nothing in the bundle extends it.
+    /// A class like that was taken for a final one, so the rows of an application that
+    /// overrides the method were never asked for.
+    @Test
+    void aClassThatNothingExtendsYetIsNotFinal() throws Exception {
+        assertFalse(calls(translate("OpenWorldApp_Row"), "Row_twice", "cn1_OpenWorldApp_Row_size"), "an override that is loaded later would not be called");
+        assertTrue(calls(translate(null), "Row_twice", "cn1_OpenWorldApp_Row_size"), "nothing can be added to this bundle");
     }
 
     @Test

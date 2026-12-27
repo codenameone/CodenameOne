@@ -520,6 +520,11 @@ public class ByteCodeClass {
                 if(bc.isFinalClass() || bc.isInterface || bc.isIsAbstract()) {
                     continue;
                 }
+                if(JavascriptOpenWorld.keepsClass(bc.getClsName())) {
+                    // Code that is loaded into this bundle later may extend it, and calls
+                    // from inside of it have to reach what that code overrides.
+                    continue;
+                }
                 boolean found = false;
                 for(ByteCodeClass bk : lst) {
                     if(bk.baseClassObject == bc) {
