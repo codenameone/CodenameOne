@@ -281,6 +281,8 @@ class PluginHelpersTest {
                 ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.CODE_VISUALIZER));
         assertEquals("dbstudio.mcp.port",
                 ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.DB_STUDIO));
+        assertEquals("advisor.mcp.port",
+                ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.APP_ADVISOR));
         assertNull(ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.SETTINGS));
         assertNull(ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.GAME_BUILDER));
     }

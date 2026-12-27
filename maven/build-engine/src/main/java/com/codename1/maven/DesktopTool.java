@@ -75,6 +75,12 @@ public final class DesktopTool {
             "com.codename1.dbstudio.DbStudioLauncher", "Codename One DB Studio",
             "CodenameOneDbStudio", "dbstudio", ".codenameoneDbStudio", null, false, true);
 
+    /// `mvn cn1:advisor` / `./gradlew advisor`: the permissions, build hints and store rules
+    /// of the application, each with a check mark or a finding and what to do about it.
+    public static final DesktopTool APP_ADVISOR = new DesktopTool("codenameone-app-advisor-window",
+            "com.codename1.appadvisor.AppAdvisorLauncher", "Codename One App Advisor",
+            "CodenameOneAppAdvisor", "advisor", ".codenameoneAppAdvisor", null, false, true);
+
     private final String artifactId;
     private final String mainClass;
     private final String displayName;

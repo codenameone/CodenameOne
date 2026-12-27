@@ -208,6 +208,20 @@ final class ToolSupport {
             t.getDialects().set(project.getProviders().gradleProperty("dbstudio.dialects"));
             t.getToolClasspath().from(driver(project));
         });
+        register(project, layout, ext, userProperties, roots, javaRoot, encoding, "advisor",
+                DesktopTool.APP_ADVISOR,
+                "Opens the App Advisor: permissions, build hints and store rules; -Padvisor.headless=true prints the"
+                        + " review and fails at -Padvisor.failOn=blocker|warning|note|never");
+        project.getTasks().withType(ToolTask.class).named("advisor").configure(t -> {
+            t.dependsOn(main.getClassesTaskName());
+            t.getClassDirs().from(main.getOutput().getClassesDirs());
+            t.getCompileClasspath().from(mergedLibraries(project));
+            t.getHeadless().set(project.getProviders().gradleProperty("advisor.headless").map(Boolean::parseBoolean)
+                    .orElse(Boolean.FALSE));
+            for (String name : com.codename1.maven.AdvisorSupport.NAMES) {
+                t.getAdvisorOptions().put(name, project.getProviders().gradleProperty("advisor." + name).orElse(""));
+            }
+        });
         registerUiDiff(project, main);
         project.getTasks().register("cn1DbCheck", DbCheckTask.class, t -> {
             t.setGroup(AppSupport.GROUP);
@@ -289,6 +303,28 @@ final class ToolSupport {
         });
     }
 
+    /// The jars of the runtime class path a build puts into the application.
+    private static Provider<List<File>> mergedLibraries(Project project) {
+        return project.provider(() -> {
+            List<File> out = new ArrayList<File>();
+            Configuration cp = project.getConfigurations().findByName("runtimeClasspath");
+            if (cp == null) {
+                return out;
+            }
+            for (org.gradle.api.artifacts.result.ResolvedArtifactResult a
+                    : cp.getIncoming().artifactView(v -> v.setLenient(true)).getArtifacts().getArtifacts()) {
+                org.gradle.api.artifacts.component.ComponentIdentifier id = a.getId().getComponentIdentifier();
+                if (!(id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier)
+                        || com.codename1.maven.AdvisorSupport.isMerged(
+                                ((org.gradle.api.artifacts.component.ModuleComponentIdentifier) id).getGroup(),
+                                ((org.gradle.api.artifacts.component.ModuleComponentIdentifier) id).getModule())) {
+                    out.add(a.getFile());
+                }
+            }
+            return out;
+        });
+    }
+
     /// The JDBC drivers `-Pdbstudio.url` and the databases the application's own
     /// configuration names need, resolved only when a task that reads them runs.
     private static Provider<Object> driver(Project project) {
@@ -330,6 +366,9 @@ final class ToolSupport {
         }
         if (tool == DesktopTool.DB_STUDIO) {
             return "dbstudio.mcp.port";
+        }
+        if (tool == DesktopTool.APP_ADVISOR) {
+            return "advisor.mcp.port";
         }
         return null;
     }
@@ -454,6 +493,15 @@ final class ToolSupport {
         @Optional
         public abstract Property<String> getBase();
 
+        /// Whether the App Advisor prints its review instead of opening.
+        @Input
+        @Optional
+        public abstract Property<Boolean> getHeadless();
+
+        /// The App Advisor's `-Padvisor.*` properties.
+        @Input
+        public abstract org.gradle.api.provider.MapProperty<String, String> getAdvisorOptions();
+
         /// The port the tool's assistant tools are served on: `-Pcodevisualizer.mcp.port` for
         /// the Code Visualizer (8766, or a free one, when unset) and `-Pguibuilder.mcp.port`
         /// for the GUI Builder (no server when unset); see [ToolSupport#mcpPortProperty].
@@ -513,6 +561,10 @@ final class ToolSupport {
                 tool.requireCompatibleRuntime(primary);
             } catch (com.codename1.build.BuildExecutionException ex) {
                 throw new GradleException(ex.getMessage(), ex);
+            }
+            if (tool == DesktopTool.APP_ADVISOR) {
+                advise(tool, layout, classpath, primary);
+                return;
             }
             Properties effective = effectiveSettings();
             ProjectDescriptor binding = ProjectDescriptor.fromLayout(layout);
@@ -587,6 +639,29 @@ final class ToolSupport {
             }
         }
 
+        private void advise(DesktopTool tool, ProjectLayout layout, List<File> classpath, File primary) {
+            java.util.Map<String, String> options = getAdvisorOptions().get();
+            File base = layout.rootDir();
+            List<String> args = com.codename1.maven.AdvisorSupport.project(layout.projectDir(),
+                    new File(firstExisting(getClassDirs().getFiles())),
+                    new ArrayList<File>(getCompileClasspath().getFiles()), options, base);
+            try {
+                if (getHeadless().getOrElse(Boolean.FALSE)) {
+                    args.addAll(com.codename1.maven.AdvisorSupport.report(options, base, layout.buildDir()));
+                    com.codename1.maven.AdvisorSupport.run(classpath, args, layout.projectDir(), log());
+                    return;
+                }
+                File input = tool.writeBinding(com.codename1.maven.AdvisorSupport.binding(args));
+                tool.launch(classpath, primary, input, layout.projectDir(), getDetached().get(),
+                        getMcpPort().isPresent() ? java.util.Collections.singletonList(
+                                "-Dadvisor.mcp.port=" + getMcpPort().get()) : null, log());
+            } catch (IOException ex) {
+                throw new GradleException("Could not write the App Advisor's binding", ex);
+            } catch (BuildExecutionException ex) {
+                throw new GradleException(ex.getMessage(), ex);
+            }
+        }
+
         /// The Java output directory of a source set, the first that exists; Kotlin's comes after it.
         static String firstExisting(java.util.Set<File> dirs) {
             for (File d : dirs) {
@@ -615,6 +690,8 @@ final class ToolSupport {
                     return DesktopTool.CODE_VISUALIZER;
                 case "dbstudio":
                     return DesktopTool.DB_STUDIO;
+                case "advisor":
+                    return DesktopTool.APP_ADVISOR;
                 default:
                     return DesktopTool.CERTIFICATE_WIZARD;
             }
