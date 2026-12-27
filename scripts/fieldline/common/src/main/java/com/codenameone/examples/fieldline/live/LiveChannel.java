@@ -39,8 +39,9 @@ import java.util.Timer;
 /// The WebSocket the server pushes changes down: a job moved on, a new plan
 /// was published, a technician moved.
 ///
-/// It only ever says *that* something changed. What the job or the plan now is, the app
-/// asks for over the REST API, which stays the one source of truth -- so a
+/// It only ever says *that* something changed. What the job or the plan now is, a
+/// dispatcher's screen asks the REST API. A technician's phone syncs its copy of
+/// the work ([FieldWork]), and its screens are told when that has changed. So a
 /// frame that is lost, or a socket that is down, costs a few seconds and
 /// nothing else. Every screen that listens here also polls, slowly while the
 /// socket is up and faster while it is not ([#connected] says which).
@@ -51,7 +52,9 @@ import java.util.Timer;
 public final class LiveChannel {
     /// What a screen wants to hear about. All of it arrives on the EDT.
     public interface Listener {
-        /// A job changed: its status, or (`PHOTO`) its evidence.
+        /// A job changed: its status, or (`PHOTO`) its evidence. Not on a
+        /// technician's phone with a copy of the work, where [#workChanged]
+        /// follows once the copy has the change.
         void jobChanged(String id, String status);
 
         /// The scheduler published a new plan.
@@ -268,22 +271,23 @@ public final class LiveChannel {
             return;
         }
         Object type = json.get("type");
+        boolean work = "sync".equals(type) || "job".equals(type) || "schedule".equals(type);
+        // A dispatcher who is a technician too has a copy as well, but the board
+        // shows everybody's work and asks the server.
+        boolean local = FieldWork.isLocal() && Nav.isField();
+        if (work && FieldWork.isLocal()) {
+            FieldWork.nudge();
+        }
         if ("sync".equals(type)) {
-            if (FieldWork.isLocal()) {
-                FieldWork.nudge();
-            } else {
+            if (!local) {
                 soon();
             }
             return;
         }
-        if (FieldWork.isLocal() && "job".equals(type)) {
+        if (local && "job".equals(type)) {
             // The screens show the phone's copy, so the job comes there first
             // and they are told when it has.
-            FieldWork.nudge();
             return;
-        }
-        if (FieldWork.isLocal() && "schedule".equals(type)) {
-            FieldWork.nudge();
         }
         // A copy: a listener may stop listening, or open a screen that starts.
         List<Listener> all = new ArrayList<Listener>(LISTENERS.values());

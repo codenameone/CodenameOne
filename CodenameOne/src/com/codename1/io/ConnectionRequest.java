@@ -590,6 +590,15 @@ public class ConnectionRequest implements IOProgressListener {
                 out.complete(result);
             }
         });
+        cr.addResponseCodeListener(new ActionListener<NetworkEvent>() {
+            @Override
+            public void actionPerformed(NetworkEvent evt) {
+                // Otherwise the body is read, and answers.
+                if (!cr.isReadResponseForErrors() && !out.isDone()) {
+                    out.error(new IOException("Server returned error code: " + evt.getResponseCode()));
+                }
+            }
+        });
         cr.addExceptionListener(new ActionListener<NetworkEvent>() {
             @Override
             public void actionPerformed(NetworkEvent evt) {

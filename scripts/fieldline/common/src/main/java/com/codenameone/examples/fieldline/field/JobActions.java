@@ -9,8 +9,8 @@ import com.codenameone.examples.fieldline.map.Locator;
 import com.codenameone.examples.fieldline.ui.Ui;
 
 /// Moving a job along: leave for it, arrive at it, finish it. The position
-/// goes with every step, because the server notes a check-in made far from
-/// the site and the signed record carries where it was signed.
+/// goes with every step, because a check-in made far from the site is noted on
+/// the job and the signed record carries where it was signed.
 public final class JobActions {
     private JobActions() {
     }

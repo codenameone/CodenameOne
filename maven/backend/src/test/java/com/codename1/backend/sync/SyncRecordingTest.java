@@ -33,6 +33,7 @@ import com.codename1.backend.Json;
 import com.codename1.backend.Transactions;
 import com.codename1.backend.sync.Fixture.Check;
 import com.codename1.backend.sync.Fixture.Job;
+import com.codename1.backend.tenancy.TenantContext;
 import com.codename1.impl.orm.Models;
 import com.codename1.orm.session.Session;
 import java.util.ArrayList;
@@ -64,6 +65,8 @@ class SyncRecordingTest {
         final List<String> told = Collections.synchronizedList(new ArrayList<String>());
         RuntimeException failure;
         boolean nothing;
+        /// Runs once, when the rules are next asked what a user reads.
+        Work meanwhile;
         boolean everything;
         String losing;
 
@@ -77,6 +80,15 @@ class SyncRecordingTest {
 
         @Override
         public Collection<String> scopesFor(String user, Session session) {
+            if (meanwhile != null) {
+                Work work = meanwhile;
+                meanwhile = null;
+                try {
+                    work.run(session);
+                } catch (Exception error) {
+                    throw new IllegalStateException(error);
+                }
+            }
             Collection<String> all = everything ? Arrays.asList("tech/ann", "tech/bob") : super.scopesFor(user, session);
             return nothing ? null : all;
         }
@@ -91,6 +103,9 @@ class SyncRecordingTest {
 
         @Override
         public String refuse(SyncWrite write, Session session) {
+            if (write.getAfter() instanceof Job && "taken".equals(((Job) write.getAfter()).title)) {
+                throw new com.codename1.backend.ResponseStatusException(409, "That title is taken.");
+            }
             if (write.getAfter() instanceof Job && "explode".equals(((Job) write.getAfter()).title)) {
                 throw new IllegalStateException("a rule with a bug");
             }
@@ -316,15 +331,30 @@ class SyncRecordingTest {
         open("SQLITE");
         office(s -> s.persist(job("j1", "One", "ann")));
         rules.told.clear();
-        server.touchAll(Job.class);
+        SyncServer.touchAll(db.entities, Job.class);
         assertEquals(Arrays.asList("[tech/ann] One"), rules.told);
         rules.told.clear();
         Transactions.execute(() -> {
-            server.touchAll(Job.class);
+            SyncServer.touchAll(db.entities, Job.class);
             assertTrue(rules.told.isEmpty());
             return null;
         });
         assertEquals(1, rules.told.size());
+    }
+
+    /// Who had a row hears the rule's own reason after it left them, such as who
+    /// has the job now. Who never had it does not.
+    @Test
+    void whoHadARowIsToldWhyNotAnyMore() throws Exception {
+        open("SQLITE");
+        office(s -> s.persist(job("j1", "One", "bob")));
+        office(s -> s.persist(job("j2", "Two", "ann")));
+        office(s -> s.find(Job.class, "j1").tech = "ann");
+        String gone = "refused:You no longer have access to this item.";
+        assertEquals("refused:Not that title.", outcome("bob", op("Job", "j1",
+                SyncServerTest.map("title", "One"), SyncServerTest.map("title", "bad"))));
+        assertEquals(gone, outcome("bob", op("Job", "j2",
+                SyncServerTest.map("title", "Two"), SyncServerTest.map("title", "bad"))));
     }
 
     /// Guessing values, or which rows there are, gets the same answer each time.
@@ -341,6 +371,10 @@ class SyncRecordingTest {
                         SyncServerTest.map("title", guess))));
                 answers.add(outcome("bob", op("Job", key, SyncServerTest.map("title", guess), null)));
             }
+            answers.add(outcome("bob", op("Job", key, SyncServerTest.map("id", key),
+                    SyncServerTest.map("id", "other"))));
+            answers.add(outcome("bob", op("Job", key, SyncServerTest.map("used", "0"),
+                    SyncServerTest.map("used", "many"))));
         }
         assertEquals(1, answers.size(), answers.toString());
         assertTrue(answers.first().startsWith("refused:"), answers.toString());
@@ -492,5 +526,203 @@ class SyncRecordingTest {
         assertThrows(IllegalArgumentException.class, () -> server.sync(new String(much),
                 Collections.<String, Object>emptyMap()));
         assertNotNull(server.sync(new String(much, 0, 190), Collections.<String, Object>emptyMap()));
+    }
+
+    /// The rules may read a row themselves, and somebody may change it then.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void whatTheRulesReadIsReadAgainForTheDevice(String engine) throws Exception {
+        open(engine);
+        office(s -> s.persist(job("j1", "First", "ann")));
+        rules.meanwhile = session -> {
+            assertEquals("First", session.find(Job.class, "j1").title);
+            office(s -> s.find(Job.class, "j1").title = "Second");
+        };
+        Map<?, ?> answer = send("ann", null);
+        assertEquals(1, ((List<?>) answer.get("rows")).size());
+        assertEquals("Second", ((Map<?, ?>) ((Map<?, ?>) ((List<?>) answer.get("rows")).get(0)).get("r")).get("title"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void whatTheRulesReadIsNotWhatADeviceIsComparedWith(String engine) throws Exception {
+        open(engine);
+        office(s -> s.persist(job("j1", "First", "ann")));
+        office(s -> s.persist(check("c1", "j1")));
+        rules.meanwhile = session -> {
+            assertNull(session.find(Check.class, "c1").photo);
+            office(s -> s.find(Check.class, "c1").photo = "office");
+        };
+        Map<?, ?> answer = send("ann", null, tx("t1", op("Check", "c1", SyncServerTest.map("photo", null),
+                SyncServerTest.map("photo", "device"))));
+        Map<?, ?> result = (Map<?, ?>) ((List<?>) answer.get("results")).get(0);
+        assertEquals(1, ((List<?>) result.get("conflicts")).size(), result.toString());
+        office(s -> assertEquals("office", s.find(Check.class, "c1").photo));
+    }
+
+    @Test
+    void aTenantsScopeIsItsOwn() throws Exception {
+        db = new Fixture("SQLITE");
+        rules = new Told() {
+            @Override
+            public Collection<String> scopesFor(String user, Session session) {
+                return Arrays.asList("catalog");
+            }
+
+            @Override
+            public Collection<String> scopesOf(Object row, Session session) {
+                return Arrays.asList("catalog");
+            }
+        };
+        // The technician stands for the tenant.
+        Models.register(new Fixture.JobModel() {
+            @Override
+            public int tenantIndex() {
+                return 3;
+            }
+        });
+        server = SyncServer.open(db.entities, rules);
+        byte[] content = {1, 2, 3};
+        String ref = new SyncFiles(db.entities).store(content);
+        TenantContext.runAs("a", () -> {
+            office(s -> s.persist(job("j1", "Of a", null)));
+            office(s -> s.persist(job("j2", "Also of a", null)));
+            office(s -> s.remove(s.find(Job.class, "j2")));
+            return null;
+        });
+        assertTrue(rules.told.toString().contains("[catalog]"), rules.told.toString());
+        office(s -> {
+            Check check = check("c1", "none");
+            check.photo = ref;
+            s.persist(check);
+        });
+        assertEquals("[+j1, -j2, +c1]", TenantContext.runAs("a", () -> sorted(keys(send("ann", null)))));
+        assertEquals("[+c1]", TenantContext.runAs("b", () -> sorted(keys(send("ann", null)))));
+        // What no tenant owns is everybody's.
+        assertNotNull(TenantContext.runAs("b", () -> new SyncFiles(db.entities).get("bob", rules, ref, 0)));
+        assertEquals("refused:You no longer have access to this item.", TenantContext.runAs("b",
+                () -> outcome("bob", op("Job", "j1", SyncServerTest.map("title", "Of a"),
+                        SyncServerTest.map("title", "Mine")))));
+    }
+
+    private static String sorted(List<String> keys) {
+        List<String> result = new ArrayList<String>(keys);
+        Collections.sort(result, (a, b) -> a.substring(1).compareTo(b.substring(1)) * (a.endsWith("c1")
+                == b.endsWith("c1") ? 1 : -1));
+        return result.toString();
+    }
+
+    @Test
+    void rowsAnotherProgramDeletedAreTouchedToo() throws Exception {
+        open("SQLITE");
+        office(s -> s.persist(job("j1", "One", "ann")));
+        office(s -> s.persist(job("j2", "Two", "ann")));
+        db.pool.inTransaction(database -> {
+            database.execute("DELETE FROM sync_job WHERE id = 'j2'", null);
+            return null;
+        });
+        SyncServer.touchAll(db.entities, Job.class);
+        assertEquals(new TreeSet<String>(Arrays.asList("+j1", "-j2")), new TreeSet<String>(keys(send("ann", null))));
+    }
+
+    @Test
+    void aReasonGivenWithAStatusReachesTheUser() throws Exception {
+        open("SQLITE");
+        office(s -> s.persist(job("j1", "One", "ann")));
+        assertEquals("refused:That title is taken.", outcome("ann", op("Job", "j1",
+                SyncServerTest.map("title", "One"), SyncServerTest.map("title", "taken"))));
+    }
+
+    @Test
+    void aScopeWithoutANameIsReported() throws Exception {
+        open("SQLITE");
+        SyncServer other = SyncServer.open(db.entities, new Fixture.Rules() {
+            @Override
+            public Collection<String> scopesFor(String user, Session session) {
+                return Arrays.asList("tech/" + user, null);
+            }
+        });
+        java.io.IOException error = assertThrows(java.io.IOException.class,
+                () -> other.sync("ann", Collections.<String, Object>emptyMap()));
+        assertTrue(error.getMessage().contains("empty"), error.getMessage());
+    }
+
+    @Test
+    void theFirstStateOfARowIsKeptWhileNobodyRecords() throws Exception {
+        db = new Fixture("SQLITE");
+        SyncObserver observer = new SyncObserver();
+        Object source = new Object();
+        Fixture.JobModel model = new Fixture.JobModel();
+        for (String before : new String[] {"A", "B"}) {
+            observer.keepOrRecorder(source, Collections.singletonMap("Job|j1",
+                    new SyncLog.Row(model, "j1", new Object[] {before}, false)));
+        }
+        Collection<SyncLog.Row> rows = observer.take(source);
+        assertEquals(1, rows.size());
+        assertEquals("A", rows.iterator().next().before[0]);
+        observer.keep(source, rows);
+        assertEquals(1, observer.take(source).size());
+        assertTrue(observer.take(source).isEmpty());
+    }
+
+    /// An application may keep the same entities in a second database.
+    @Test
+    void anotherDatabaseIsNotRecorded(@org.junit.jupiter.api.io.TempDir java.nio.file.Path folder) throws Exception {
+        open("SQLITE");
+        com.codename1.backend.DataSource second = com.codename1.backend.DataSource.open(
+                folder.resolve("second.db").toString(), 2);
+        try {
+            com.codename1.backend.orm.EntityManager entities = com.codename1.backend.orm.EntityManager.open(second);
+            Session s = entities.openSession();
+            s.createTables();
+            s.beginTransaction();
+            s.persist(job("j9", "Elsewhere", "ann"));
+            s.commitTransaction();
+            s.close();
+            assertTrue(keys(send("ann", null)).isEmpty());
+            // With a server of its own it is, and the first goes on.
+            SyncServer other = SyncServer.open(entities, new Fixture.Rules());
+            office(session -> session.persist(job("j1", "Here", "ann")));
+            assertEquals(Arrays.asList("+j1"), keys(send("ann", null)));
+            assertEquals(Arrays.asList("+j9"), keys(other.sync("ann", Collections.<String, Object>emptyMap())));
+        } finally {
+            second.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void nothingIsLeftOfAUserWhoIsForgotten(String engine) throws Exception {
+        open(engine);
+        office(s -> s.persist(job("j1", "One", "ann")));
+        assertEquals("ok:null", outcome("ann", op("Job", "j1", SyncServerTest.map("status", "open"),
+                SyncServerTest.map("status", "done"))));
+        office(s -> s.remove(s.find(Job.class, "j1")));
+        assertEquals(1, count(SyncLog.APPLIED, "who", "ann"));
+        SyncServer.forgetUser(db.entities, "ann");
+        assertEquals(0, count(SyncLog.APPLIED, "who", "ann"));
+        assertEquals(1, count(SyncLog.SCOPES, "scope", "tech/ann"));
+        server.prune(-1000);
+        assertEquals(0, count(SyncLog.SCOPES, "scope", "tech/ann"));
+        assertEquals(0, count(SyncLog.CHANGES, "scope", "tech/ann"));
+        // A device that knew the scope reads it from the start again.
+        office(s -> s.persist(job("j2", "Two", "ann")));
+        assertEquals(Arrays.asList("+j2"), keys(send("ann", SyncServerTest.map("tech/ann",
+                SyncServerTest.map("seq", String.valueOf(System.currentTimeMillis() * 1000), "from", "0")))));
+        assertFalse(server.isPruneDue(1000 * 60));
+        assertFalse(server.isPruneDue(1000 * 60));
+        assertTrue(server.isPruneDue(-1000));
+    }
+
+    private int count(String table, String column, String value) throws Exception {
+        Session s = db.entities.openSession();
+        try {
+            com.codename1.impl.orm.SqlAccess sql = ((com.codename1.impl.orm.SessionImpl) s).sqlAccess();
+            return ((Number) sql.query("SELECT COUNT(*) FROM " + sql.quote(table) + " WHERE " + sql.quote(column)
+                    + " = ?", new Object[] {value}, new int[] {com.codename1.impl.orm.Attribute.BIGINT})
+                    .get(0)[0]).intValue();
+        } finally {
+            s.close();
+        }
     }
 }

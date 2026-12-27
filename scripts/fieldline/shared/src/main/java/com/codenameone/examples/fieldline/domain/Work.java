@@ -43,6 +43,8 @@ public final class Work {
     public static final int MAX_SIGNATURE = 300000;
     public static final int MAX_NOTE = 500;
     private static final int MAX_NOTES = 2000;
+    /// The length of a SHA-256 in hexadecimal digits.
+    private static final int HASH = 64;
     private static final String[] FLOW = {Catalog.UNASSIGNED, Catalog.SCHEDULED, Catalog.EN_ROUTE,
         Catalog.ON_SITE, Catalog.COMPLETED};
 
@@ -60,7 +62,7 @@ public final class Work {
         }
         int target = order(to);
         if (target < 0 || target <= order(from) || Catalog.CANCELLED.equals(from)) {
-            return "A " + from + " job cannot become " + to;
+            return "This job cannot go to that step any more";
         }
         if (job.getTechId().length() == 0) {
             return "Assign the job first";
@@ -173,22 +175,29 @@ public final class Work {
         return Catalog.ON_SITE.equals(job.getStatus()) ? null : "The customer signs while you are on site";
     }
 
-    /// Whether `data` refers to a file, as opposed to being one in Base64,
-    /// which has no dot in it.
+    /// Whether `data` refers to a file, as opposed to being one in Base64: the
+    /// SHA-256 of the content, a dot and its size.
     public static boolean isReference(String data) {
-        return data != null && data.indexOf('.') > 0;
+        if (data == null || data.length() < HASH + 2 || data.charAt(HASH) != '.') {
+            return false;
+        }
+        for (int iter = 0; iter < data.length(); iter++) {
+            char c = data.charAt(iter);
+            if (iter != HASH && (c < '0' || c > '9') && (iter > HASH || c < 'a' || c > 'f')) {
+                return false;
+            }
+        }
+        return true;
     }
 
-    /// The size a reference tells.
+    /// The size a reference tells, 0 for what is none.
     public static int sizeOf(String reference) {
-        int dot = reference == null ? -1 : reference.indexOf('.');
         int size = 0;
-        for (int iter = dot + 1; dot > 0 && iter < reference.length(); iter++) {
-            char c = reference.charAt(iter);
-            if (c < '0' || c > '9' || size > 100000000) {
+        for (int iter = HASH + 1; isReference(reference) && iter < reference.length(); iter++) {
+            if (size > 100000000) {
                 return 0;
             }
-            size = size * 10 + c - '0';
+            size = size * 10 + reference.charAt(iter) - '0';
         }
         return size;
     }

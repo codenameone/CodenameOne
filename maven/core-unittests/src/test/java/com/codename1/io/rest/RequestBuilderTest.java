@@ -176,6 +176,26 @@ class RequestBuilderTest extends UITestBase {
         assertTrue(heard.contains("grpc 0 Connection refused"), heard.toString());
     }
 
+    @EdtTest
+    void anErrorCodeReachesTheCallerOfFetchJsonAsync() throws Exception {
+        implementation.addNetworkMockResponse(BASE_URL, 404, "Not found", new byte[0]);
+        boolean before = ConnectionRequest.isReadResponseForErrorsDefault();
+        ConnectionRequest.setReadResponseForErrorsDefault(false);
+        final List<String> heard = new ArrayList<String>();
+        try {
+            ConnectionRequest.fetchJSONAsync(BASE_URL).ready(value -> heard.add("json"))
+                    .except(error -> heard.add(error.getMessage()));
+            for (int i = 0; i < 400 && heard.isEmpty(); i++) {
+                com.codename1.testing.TestUtils.waitFor(5);
+            }
+        } finally {
+            ConnectionRequest.setReadResponseForErrorsDefault(before);
+            implementation.clearNetworkMocks();
+        }
+        assertEquals(1, heard.size());
+        assertTrue(heard.get(0).contains("404"), heard.toString());
+    }
+
     private static final class NoCodec implements com.codename1.io.grpc.ProtoCodec<String> {
         @Override
         public void write(com.codename1.io.grpc.ProtoWriter writer, String value) {

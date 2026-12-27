@@ -5,6 +5,7 @@ import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Async;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.backend.log.Logger;
 import com.codenameone.examples.fieldline.Ids;
 import com.codenameone.examples.fieldline.ai.Diagnostician;
 import com.codenameone.examples.fieldline.ai.JobContext;
@@ -73,6 +74,7 @@ import java.util.Set;
 /// afterwards no longer hashes to the stored value, and [#signature] says so.
 @Component
 public class Jobs {
+    private static final Logger LOG = Logger.getLogger(Jobs.class);
     /// The caller the dispatch endpoint reads jobs as: the path's own role
     /// check has already admitted a dispatcher.
     static final UserDto DISPATCHER = new UserDto("", "", "", false, true, false, false, "", "en");
@@ -92,6 +94,8 @@ public class Jobs {
     private final PlannedBreakRepository breaks;
     private final Timekeeping clock;
     private final Evidence evidence;
+    /// The photos being looked at right now.
+    private final Set<String> examined = new HashSet<String>();
 
     public Jobs(JobRepository jobs, SiteRepository sites, TechnicianRepository technicians,
             JobCheckRepository checks, JobPhotoRepository photos, SignatureRepository signatures,
@@ -397,7 +401,6 @@ public class Jobs {
     public JobDto setStatus(UserDto user, String id, String status, double lat, double lng)
             throws IOException {
         JobDto out = advance(user, id, status, lat, lng);
-        clock.jobStatus(out.techId(), out.id(), out.status());
         live.jobChanged(out.id(), out.status(), usernameOf(out.techId()));
         return out;
     }
@@ -427,6 +430,7 @@ public class Jobs {
 
     @Transactional(rollbackFor = IOException.class)
     JobDto hold(String id, String status, String[] previousTech) throws IOException {
+        previousTech[0] = null;
         if (!Catalog.UNASSIGNED.equals(status) && !Catalog.isHeld(status)) {
             throw new ResponseStatusException(409, "Jobs are scheduled on the board, not here");
         }
@@ -478,6 +482,7 @@ public class Jobs {
         Work.move(job, site, status, lat, lng, now);
         job.setUpdatedAt(now);
         jobs.save(job);
+        clock.jobStatus(job.getTechId(), id, job.getStatus());
         return toDto(job, site, nameOf(job.getTechId()), true);
     }
 
@@ -537,6 +542,8 @@ public class Jobs {
             throw new ResponseStatusException(413, "That photo is too large; send it at most 1.5 MB");
         }
         String note = Work.note(upload.note());
+        // Before anything is stored, and again with the row.
+        checkPhoto(user, id, picture.length);
         JobPhoto photo = storePhoto(user, id, evidence.store(picture), mime, note);
         DiagnosisDto diagnosis = null;
         if (wantsAssist(user.username())) {
@@ -555,16 +562,49 @@ public class Jobs {
         }
     }
 
-    /// Looks at the photos a phone has sent: the rows came with its other work
-    /// while the picture was still on its way, and now it is here. On a thread
-    /// of its own, since a model takes seconds to answer.
+    /// Tells who shows a job that a picture of it has arrived, and looks at the
+    /// photos among them. The rows came with the phone's other work while the
+    /// picture was still on its way. On a thread of its own, since a model takes
+    /// seconds to answer.
+    ///
+    /// The diagnosis is advice, and one that fails or is cut short by a restart
+    /// is not made up for: the photo stands without it.
     @Async
-    public void examine(String username, String reference) throws IOException {
-        for (JobPhoto photo : photos.findByData(reference)) {
-            live.jobChanged(photo.getJobId(), "PHOTO", null);
-            if (photo.getDiagnosis().length() == 0 && wantsAssist(username)) {
-                keepDiagnosis(photo.getId(), diagnostician.diagnose(context(DISPATCHER, photo.getJobId()),
-                        evidence.base64(photo.getData()), photo.getMime(), photo.getNote()));
+    public void examine(String username, List<Object> rows) {
+        for (Object row : rows) {
+            try {
+                if (row instanceof Signature) {
+                    live.jobChanged(((Signature) row).getJobId(), "SIGNATURE", null);
+                } else if (row instanceof JobPhoto) {
+                    JobPhoto photo = (JobPhoto) row;
+                    live.jobChanged(photo.getJobId(), "PHOTO", null);
+                    examine(username, photo);
+                }
+            } catch (IOException error) {
+                LOG.warn("Could not look at a picture", error);
+            } catch (RuntimeException error) {
+                LOG.warn("Could not look at a picture", error);
+            }
+        }
+    }
+
+    private void examine(String username, JobPhoto photo) throws IOException {
+        // A phone that lost the answer sends the last part again, and each
+        // look at a photo is paid for.
+        synchronized (examined) {
+            if (!examined.add(photo.getId())) {
+                return;
+            }
+        }
+        try {
+            JobPhoto now = photos.findById(photo.getId());
+            if (now != null && now.getDiagnosis().length() == 0 && wantsAssist(username)) {
+                keepDiagnosis(now.getId(), diagnostician.diagnose(context(DISPATCHER, now.getJobId()),
+                        evidence.base64(now.getData()), now.getMime(), now.getNote()));
+            }
+        } finally {
+            synchronized (examined) {
+                examined.remove(photo.getId());
             }
         }
     }
@@ -575,15 +615,19 @@ public class Jobs {
         return p == null || p.isAiAssist();
     }
 
-    @Transactional(rollbackFor = IOException.class)
-    JobPhoto storePhoto(UserDto user, String id, String data, String mime, String note)
-            throws IOException {
-        Job job = reachable(user, id);
-        String refused = Work.refusePhoto(job, signatures.existsById(id), photos.countByJobId(id),
-                Work.sizeOf(data));
+    @Transactional(readOnly = true)
+    void checkPhoto(UserDto user, String id, int size) {
+        String refused = Work.refusePhoto(reachable(user, id), signatures.existsById(id), photos.countByJobId(id),
+                size);
         if (refused != null) {
             throw new ResponseStatusException(409, refused);
         }
+    }
+
+    @Transactional(rollbackFor = IOException.class)
+    JobPhoto storePhoto(UserDto user, String id, String data, String mime, String note)
+            throws IOException {
+        checkPhoto(user, id, Work.sizeOf(data));
         JobPhoto photo = new JobPhoto();
         photo.setId("p" + Ids.next().substring(0, 12));
         photo.setJobId(id);
@@ -709,7 +753,8 @@ public class Jobs {
         s.setSignedAt(System.currentTimeMillis());
         s.setLat(wanted.lat());
         s.setLng(wanted.lng());
-        reachable(user, id);
+        // Before anything is stored, and again with the row.
+        checkSignature(user, id, s.getSignerName(), png.length);
         s.setPng(evidence.store(png));
         storeSignature(user, id, s);
         return new SignatureDto(id, s.getSignerName(), wanted.png(), s.getSignedAt(), s.getLat(), s.getLng(),
@@ -718,14 +763,24 @@ public class Jobs {
 
     @Transactional(rollbackFor = IOException.class)
     void storeSignature(UserDto user, String id, Signature s) throws IOException {
+        Job job = checkSignature(user, id, s.getSignerName(), Work.sizeOf(s.getPng()));
+        s.setReportHash(seal(job, s));
+        signatures.insert(s);
+        // So that of two who sign and change the record at once, one is refused.
+        // A signature from a phone does not touch its job: there a change made
+        // here at the same moment shows, as the record then reads as altered.
+        job.setUpdatedAt(System.currentTimeMillis());
+        jobs.save(job);
+    }
+
+    @Transactional(readOnly = true)
+    Job checkSignature(UserDto user, String id, String signer, int size) {
         Job job = reachable(user, id);
-        String refused = Work.refuseSignature(job, signatures.existsById(id), s.getSignerName(),
-                Work.sizeOf(s.getPng()));
+        String refused = Work.refuseSignature(job, signatures.existsById(id), signer, size);
         if (refused != null) {
             throw new ResponseStatusException(409, refused);
         }
-        s.setReportHash(seal(job, s));
-        signatures.insert(s);
+        return job;
     }
 
     private String seal(Job job, Signature s) throws IOException {

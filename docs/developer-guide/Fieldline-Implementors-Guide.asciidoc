@@ -394,7 +394,7 @@ become zero.
 
 === The live channel
 
-The app keeps a WebSocket open, and `LiveHub` sends three kinds of frame down it,
+The app keeps a WebSocket open, and `LiveHub` sends four kinds of frame down it,
 each a small JSON object:
 
 * `job`, with the job's id and status, when a job changed. It goes to the job's
@@ -403,6 +403,8 @@ each a small JSON object:
   its next read.
 * `schedule`, when a new plan was published. It goes to everyone connected.
 * `tech`, with a position, when a technician moved. It goes to the dispatchers.
+* `sync`, when rows that phones keep a copy of changed. It goes to the technicians
+  whose rows they are, whose apps then sync, and to the dispatchers.
 
 A browser's WebSocket can't carry a bearer token, and a token in the address ends up
 in access logs. The app therefore asks for a ticket over the authenticated API and presents
@@ -411,7 +413,7 @@ connection and goes stale in half a minute.
 
 The connections are those of one process. Running more than one server instance
 needs a channel between them, such as a database's `LISTEN` and `NOTIFY` or a
-message broker, feeding the same three methods.
+message broker, feeding the same four methods.
 
 [only=jvm]
 --

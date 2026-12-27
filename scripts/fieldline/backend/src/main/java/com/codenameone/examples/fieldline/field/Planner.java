@@ -4,6 +4,7 @@ import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
 import com.codename1.backend.annotations.Value;
+import com.codename1.orm.session.OptimisticLockException;
 import com.codenameone.examples.fieldline.Ids;
 import com.codenameone.examples.fieldline.api.AbsenceDto;
 import com.codenameone.examples.fieldline.api.ChangeDto;
@@ -98,6 +99,7 @@ public class Planner {
     private final ZoneId zone;
     private final int iterations;
     private final Object lock = new Object();
+    private static final int ATTEMPTS = 4;
 
     public Planner(TechnicianRepository technicians, WorkWindowRepository windows,
             TimeOffRepository timeOff, JobRepository jobs, SiteRepository sites,
@@ -780,6 +782,22 @@ public class Planner {
         return o;
     }
 
+    /// What a plan says about a job.
+    private static String plan(Job job) {
+        return job.getStatus() + '|' + job.getTechId() + '|' + job.getPreviousTechId() + '|' + job.getPlannedStart()
+                + '|' + job.getPlannedEnd() + '|' + job.getTravelBefore() + '|' + job.getSequence() + '|'
+                + job.getUnassignedReason();
+    }
+
+    /// Saves a job the plan changed. Phones keep a copy of their jobs, and
+    /// would fetch one again that was saved as it is.
+    private void save(Job job, String was, long now) {
+        if (!was.equals(plan(job))) {
+            job.setUpdatedAt(now);
+            jobs.save(job);
+        }
+    }
+
     /// Writes a plan onto the jobs and records the run. The plan covers every
     /// open job in the horizon, so each one it does not place is unassigned.
     ScheduleRunDto write(Outcome o, String kind, String summary, String actor) throws IOException {
@@ -793,6 +811,7 @@ public class Planner {
                 continue;
             }
             placed.add(v.jobId);
+            String was = plan(job);
             if (!v.techId.equals(job.getTechId()) && job.getTechId().length() > 0) {
                 job.setPreviousTechId(job.getTechId());
             }
@@ -805,8 +824,7 @@ public class Planner {
             if (Catalog.UNASSIGNED.equals(job.getStatus())) {
                 job.setStatus(Catalog.SCHEDULED);
             }
-            job.setUpdatedAt(now);
-            jobs.save(job);
+            save(job, was, now);
         }
         Map<String, String> why = new HashMap<String, String>();
         for (Plan.Reason r : o.after.getReasons()) {
@@ -816,6 +834,7 @@ public class Planner {
             if (placed.contains(job.getId()) || Catalog.isUnderWay(job.getStatus())) {
                 continue;
             }
+            String was = plan(job);
             String reason = why.get(job.getId());
             job.setUnassignedReason(reason == null ? "" : reason.length() > 160 ? reason.substring(0, 160) : reason);
             if (job.getTechId().length() > 0) {
@@ -827,8 +846,7 @@ public class Planner {
             job.setTravelBefore(0);
             job.setSequence(0);
             job.setStatus(Catalog.UNASSIGNED);
-            job.setUpdatedAt(now);
-            jobs.save(job);
+            save(job, was, now);
         }
         // The breaks are the plan's too: they are replaced with it, and the
         // board draws them between the jobs.
@@ -937,13 +955,28 @@ public class Planner {
     ScheduleRunDto publish(Change body) throws IOException {
         ScheduleRunDto run;
         synchronized (lock) {
-            run = body.run();
+            run = attempt(body);
         }
         if (run != null && run.id() != null) {
             live.scheduleChanged(run.id(), run.summary());
             notices.scheduleChanged(run);
         }
         return run;
+    }
+
+    /// A plan is made from the jobs as they were when it began. When a phone or
+    /// a dispatcher changed one meanwhile, saving it fails on its version, and
+    /// the plan is made again from what is stored now.
+    private static ScheduleRunDto attempt(Change body) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return body.run();
+            } catch (OptimisticLockException stale) {
+                if (attempt == ATTEMPTS) {
+                    throw stale;
+                }
+            }
+        }
     }
 
     /// One transactional change to the plan.

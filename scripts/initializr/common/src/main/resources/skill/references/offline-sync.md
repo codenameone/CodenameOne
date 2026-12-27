@@ -51,6 +51,8 @@ Everything is on the EDT.
   `retry` and `discard`. Later edits to that row wait until one is chosen.
 - `sync.getConflicts()`: both sides changed one field. The server's value
   stands; offer `keepDevice` and `dismiss`.
+- `sync.getErrorCode()`: with `getError()` not null, 0 means no connection and
+  -1 a failure on the device itself. Only the first is "offline".
 - `sync.syncNow()`: call it when a push or a WebSocket says something changed.
 - `sync.files()`: `add(bytes)` answers the reference to store, `read(reference)`
   the content or null, `setDownloadAll(true)` brings all files in advance.
@@ -95,6 +97,12 @@ them from both. Protect `cn1.sync.path` (default `/sync`) like any other path.
 The server's own writes through a session or a repository are sent to the
 devices with no extra code. A plain `Dao` and native SQL updates of a synced
 entity are refused. SQL databases only.
+
+- `SyncServer.touchAll(entities, WorkOrder.class)`: after a release that changes
+  `scopesOf`, or after raw SQL or another program changed synced rows.
+- `SyncServer.forgetUser(entities, user)`: when an account is deleted.
+- `fileArrived(user, reference, rows)` in the rules: a file came, for these rows.
+- An edit can only refer to a synced row that its user reads.
 
 On the device, raw SQL on `EntityManager.database()` is not recorded and never
 reaches the server: write synced rows through a `Session`.

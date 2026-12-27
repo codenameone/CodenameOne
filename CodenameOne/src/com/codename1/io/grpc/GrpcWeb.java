@@ -319,21 +319,14 @@ public final class GrpcWeb {
             return result;
         }
 
-        GrpcConnection(ProtoCodec respCodec, final OnComplete callback) {
+        GrpcConnection(ProtoCodec respCodec, OnComplete callback) {
             this.respCodec = respCodec;
             this.callback = callback;
             // Disable framework's modal error dialog; we surface
             // failures via the callback.
             setFailSilently(true);
             // Without a connection there is no response to report it in.
-            addExceptionListener(new ActionListener<NetworkEvent>() {
-                @Override
-                @SuppressWarnings({"unchecked", "rawtypes"})
-                public void actionPerformed(NetworkEvent evt) {
-                    callback.completed(new GrpcResponse(GrpcResponse.STATUS_TRANSPORT_FAILURE, 0, null,
-                            evt.getError().getMessage()));
-                }
-            });
+            addExceptionListener(new LostConnection(callback));
         }
 
         @Override
@@ -361,4 +354,20 @@ public final class GrpcWeb {
         }
     }
 
+    /// Reports a call that got no response.
+    @SuppressWarnings("rawtypes")
+    private static final class LostConnection implements ActionListener<NetworkEvent> {
+        private final OnComplete callback;
+
+        LostConnection(OnComplete callback) {
+            this.callback = callback;
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public void actionPerformed(NetworkEvent evt) {
+            callback.completed(new GrpcResponse(GrpcResponse.STATUS_TRANSPORT_FAILURE, 0, null,
+                    evt.getError().getMessage()));
+        }
+    }
 }

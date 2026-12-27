@@ -136,6 +136,14 @@ public class SecurityConfig {
             .rateLimit("/api/jobs/*/photos",
                     RateLimitKeys.firstOf(RateLimitKeys.principal(), RateLimitKeys.clientAddress()),
                     new InMemoryRateLimiter(120, 3600))
+            // The same pictures from a phone's sync, in parts of 128 KB and with
+            // everything it did without a network at once.
+            .rateLimit("/api/sync/file",
+                    RateLimitKeys.firstOf(RateLimitKeys.principal(), RateLimitKeys.clientAddress()),
+                    new InMemoryRateLimiter(3000, 3600))
+            .rateLimit("/api/sync",
+                    RateLimitKeys.firstOf(RateLimitKeys.principal(), RateLimitKeys.clientAddress()),
+                    new InMemoryRateLimiter(1200, 3600))
             .rateLimit("/api/assistant",
                     RateLimitKeys.firstOf(RateLimitKeys.principal(), RateLimitKeys.clientAddress()),
                     new InMemoryRateLimiter(120, 3600))

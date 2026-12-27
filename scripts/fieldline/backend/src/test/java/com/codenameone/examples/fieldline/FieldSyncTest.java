@@ -188,6 +188,9 @@ class FieldSyncTest {
         String id = (String) scheduled(ME).get("id");
         byte[] picture = java.util.Base64.getDecoder().decode(FieldTest.PIXEL);
         String ref = SyncCodec.fileReference(picture);
+        Map<String, Object> none = map("id", "p-sync-0", "jobId", id, "takenAt", "1", "note", "", "mime", "image/png",
+                "data", "x.5", "diagnosis", "");
+        refused(ME, change("JobPhoto", "p-sync-0", null, none));
         Map<String, Object> photo = map("id", "p-sync-1", "jobId", id, "takenAt",
                 String.valueOf(System.currentTimeMillis()), "note", "", "mime", "image/png", "data", ref,
                 "diagnosis", "");

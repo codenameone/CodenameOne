@@ -29,6 +29,7 @@ import com.codename1.orm.session.Session;
 import com.codename1.orm.sync.EntitySync;
 import com.codename1.orm.sync.EntitySyncListener;
 import com.codename1.security.Hash;
+import com.codename1.ui.CN;
 import com.codename1.util.Base64;
 import com.codenameone.examples.fieldline.api.CheckDto;
 import com.codenameone.examples.fieldline.api.ChecklistDto;
@@ -59,9 +60,12 @@ import com.codenameone.examples.fieldline.ui.Nav;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /// The technician's work, on the phone.
 ///
@@ -80,6 +84,9 @@ public final class FieldWork {
     private static final int HORIZON_DAYS = 7;
     private static final String COPIED = "fieldline.work.copied.";
     private static final String ME = "fieldline.work.me.";
+    private static final String DAY = "fieldline.work.day.";
+    /// How often the server is asked who the technician is.
+    private static final long REFRESH = 3600000L;
 
     /// The open databases, by account. One stays open when its account signs
     /// out while a sync is under way.
@@ -94,6 +101,11 @@ public final class FieldWork {
     private final EntitySync sync;
     /// The server has no sync: an edition or a version without it.
     private boolean unsupported;
+    /// The account signed out, so the copy goes once everything is sent.
+    private boolean leaving;
+    private long refreshed;
+    /// The pictures a screen asked for before they were here.
+    private final Set<String> awaited = new HashSet<String>();
 
     private interface Task<T> {
         T run(Session session) throws IOException;
@@ -112,27 +124,45 @@ public final class FieldWork {
         this.name = name;
         techId = user.techId();
         entities = EntityManager.open(name);
-        Session session = entities.openSession();
+        boolean opened = false;
         try {
-            session.createTables();
+            Session session = entities.openSession();
+            try {
+                session.createTables();
+            } finally {
+                session.close();
+            }
+            sync = EntitySync.open(entities, base() + "/api/sync", user.username());
+            opened = true;
         } finally {
-            session.close();
+            if (!opened) {
+                entities.close();
+            }
         }
-        sync = EntitySync.open(entities, base() + "/api/sync", user.username());
         sync.files().setDownloadAll(isCopied());
         sync.addListener(new EntitySyncListener() {
             @Override
             public void rowsChanged(List<Class<?>> changed) {
-                if (current == FieldWork.this) {
+                // Not before the first copy is whole: the screens wait for that.
+                if (current == FieldWork.this && isReady()) {
                     LiveChannel.workChanged();
                 }
             }
 
             @Override
             public void statusChanged(EntitySync source) {
-                if (current == FieldWork.this && offline && source.getLastSync() != null) {
+                if (current != FieldWork.this) {
+                    // Signed out while this was under way. Not from in here: the
+                    // sync still has the database open.
+                    CN.callSerially(FieldWork.this::left);
+                    return;
+                }
+                if (offline && source.getLastSync() != null) {
                     offline = false;
                     Nav.reconnected();
+                }
+                if (hasAwaited()) {
+                    LiveChannel.workChanged();
                 }
             }
         });
@@ -155,7 +185,7 @@ public final class FieldWork {
     public static void start() {
         UserDto user = com.codenameone.examples.fieldline.net.Session.user();
         if (user == null || !user.technician() || user.techId() == null || user.techId().length() == 0) {
-            stop();
+            signedOut();
             return;
         }
         String name = databaseOf(user);
@@ -170,31 +200,61 @@ public final class FieldWork {
             }
             if (work == null) {
                 // The app then works as long as there is a network.
-                stop();
+                signedOut();
                 return;
             }
             OPENED.put(name, work);
         }
         if (current != work) {
-            stop();
+            signedOut();
             current = work;
         }
+        work.leaving = false;
         if (!work.unsupported) {
             work.sync.start();
         }
     }
 
-    /// Stops syncing: signed out. The copy, and what was not sent yet, stays.
+    /// Stops syncing. The copy stays for the next [#start].
     public static void stop() {
+        stop(false);
+    }
+
+    /// Stops syncing, as nobody is signed in any more. The copy has customers'
+    /// addresses and signatures in it, so it goes as well, unless there is
+    /// something in it that the server does not have.
+    public static void signedOut() {
+        stop(true);
+    }
+
+    private static void stop(boolean leaving) {
         final FieldWork work = current;
         current = null;
         offline = false;
         if (work == null) {
             return;
         }
+        work.leaving = leaving;
         work.sync.stop();
-        if (!work.sync.isSyncing()) {
-            work.close();
+        work.left();
+    }
+
+    /// Closes a database whose account is not the current one any more, once no
+    /// sync is using it.
+    private void left() {
+        if (current == this || sync.isSyncing() || OPENED.get(name) != this) {
+            return;
+        }
+        boolean settled = false;
+        try {
+            settled = leaving && sync.getPendingCount() == 0 && sync.files().getPendingCount() == 0
+                    && sync.getRefused().isEmpty() && sync.getConflicts().isEmpty();
+        } catch (IOException failed) {
+            Log.e(failed);
+        }
+        close();
+        if (settled) {
+            delete(name);
         }
     }
 
@@ -208,22 +268,48 @@ public final class FieldWork {
     }
 
     /// Deletes the account's copy from this phone: the account was closed.
-    public static void forget() {
-        FieldWork work = current;
+    public static void forget(UserDto user) {
         stop();
-        if (work == null) {
+        if (user == null) {
             return;
         }
-        if (OPENED.containsKey(work.name)) {
+        // Not only the open one: the copy of somebody who is no technician any
+        // more is still here if it had something unsent in it.
+        String name = databaseOf(user);
+        FieldWork work = OPENED.get(name);
+        if (work != null) {
             work.close();
         }
-        Preferences.delete(COPIED + work.name);
-        Preferences.delete(ME + work.name);
+        delete(name);
+    }
+
+    private static void delete(String name) {
+        Preferences.delete(COPIED + name);
+        Preferences.delete(ME + name);
+        Preferences.delete(DAY + name);
         try {
-            Database.delete(work.name);
+            if (Database.exists(name)) {
+                Database.delete(name);
+            }
         } catch (IOException failed) {
             Log.e(failed);
         }
+    }
+
+    /// Whether a picture that was asked for has come.
+    private boolean hasAwaited() {
+        boolean out = false;
+        try {
+            for (String reference : new ArrayList<String>(awaited)) {
+                if (sync.files().isHere(reference)) {
+                    awaited.remove(reference);
+                    out = true;
+                }
+            }
+        } catch (IOException failed) {
+            Log.e(failed);
+        }
+        return out;
     }
 
     /// Whether this phone has a copy of `user`'s work to go on with.
@@ -332,12 +418,24 @@ public final class FieldWork {
         try {
             Job job = session.find(Job.class, jobId);
             return job != null && techId.equals(job.getTechId());
+        } catch (RuntimeException broken) {
+            // The call itself will say so.
+            Log.e(broken);
+            return true;
         } finally {
             session.close();
         }
     }
 
     private static <T> void local(Net.Ok<T> ok, Net.Failed failed, Task<T> task) {
+        local(ok, failed, "This phone could not store that.", task);
+    }
+
+    private static <T> void read(Net.Ok<T> ok, Net.Failed failed, Task<T> task) {
+        local(ok, failed, "This phone's copy could not be read.", task);
+    }
+
+    private static <T> void local(Net.Ok<T> ok, Net.Failed failed, String trouble, Task<T> task) {
         T out;
         Session session = current.entities.openSession();
         try {
@@ -349,10 +447,10 @@ public final class FieldWork {
             failed.failed(409, refused.getMessage());
             return;
         } catch (IOException broken) {
-            broken(session, broken, failed);
+            broken(session, broken, trouble, failed);
             return;
         } catch (RuntimeException broken) {
-            broken(session, broken, failed);
+            broken(session, broken, trouble, failed);
             return;
         } finally {
             session.close();
@@ -360,12 +458,12 @@ public final class FieldWork {
         ok.got(out);
     }
 
-    private static void broken(Session session, Exception why, Net.Failed failed) {
+    private static void broken(Session session, Exception why, String trouble, Net.Failed failed) {
         Log.e(why);
         if (session.isTransactionActive()) {
             session.rollbackTransaction();
         }
-        failed.failed(0, "This phone could not store that.");
+        failed.failed(0, trouble);
     }
 
     private static void allow(String refusal) throws IOException {
@@ -377,35 +475,80 @@ public final class FieldWork {
     // ------------------------------------------------------------- the day
 
     public static void today(final Net.Ok<TodayDto> ok, final Net.Failed failed) {
-        choose(() -> local(ok, failed, session -> current.day(session)), () -> {
+        choose(() -> {
+            read(ok, failed, session -> current.day(session));
+            current.refresh();
+        }, () -> {
             final FieldWork asked = current;
             Api.field().today(Net.to(day -> {
                 if (asked != null && asked == current) {
-                    // Who the technician is does not travel with the jobs.
-                    Preferences.set(ME + asked.name, Mappers.toJson(day.me()));
+                    asked.remember(day);
                 }
                 ok.got(day);
             }, failed));
         });
     }
 
-    private TodayDto day(Session session) throws IOException {
-        Calendar c = Calendar.getInstance();
+    /// Who the technician is does not travel with the jobs, nor does when a day
+    /// begins where the company is. Returns whether it is news.
+    private boolean remember(TodayDto day) {
+        refreshed = System.currentTimeMillis();
+        String me = Mappers.toJson(day.me());
+        boolean news = !me.equals(Preferences.get(ME + name, null)) || day.day() != Preferences.get(DAY + name, 0L);
+        Preferences.set(ME + name, me);
+        Preferences.set(DAY + name, day.day());
+        return news;
+    }
+
+    /// Asks for the same again now and then, behind what is on the screen.
+    private void refresh() {
+        if (isOffline() || System.currentTimeMillis() - refreshed < REFRESH) {
+            return;
+        }
+        refreshed = System.currentTimeMillis();
+        Api.field().today(Net.to(day -> {
+            if (current == this && remember(day)) {
+                LiveChannel.workChanged();
+            }
+        }, (status, message) -> { }));
+    }
+
+    private static void toMidnight(Calendar c) {
         c.set(Calendar.HOUR_OF_DAY, 0);
         c.set(Calendar.MINUTE, 0);
         c.set(Calendar.SECOND, 0);
         c.set(Calendar.MILLISECOND, 0);
-        long first = c.getTime().getTime();
+    }
+
+    /// How much later than here a day begins where the company is: 0 unless the
+    /// phone is in another time zone.
+    private long daysBeginLater() {
+        long there = Preferences.get(DAY + name, 0L);
+        if (there == 0) {
+            return 0;
+        }
+        Calendar c = Calendar.getInstance();
+        c.setTime(new Date(there));
+        toMidnight(c);
+        return there - c.getTime().getTime();
+    }
+
+    private TodayDto day(Session session) throws IOException {
+        long later = daysBeginLater();
+        Calendar c = Calendar.getInstance();
+        c.setTime(new Date(System.currentTimeMillis() - later));
+        toMidnight(c);
+        long first = c.getTime().getTime() + later;
         // As the server does: with nothing left today, the next day with work.
         long start = first;
         List<Job> day = null;
         for (int iter = 0; iter < HORIZON_DAYS; iter++) {
-            long from = c.getTime().getTime();
+            long from = c.getTime().getTime() + later;
             c.add(Calendar.DAY_OF_MONTH, 1);
             List<Job> jobs = session.createQuery("select j from Job j where j.techId = :tech "
                     + "and j.plannedStart >= :from and j.plannedStart < :to order by j.plannedStart asc",
                     Job.class).setParameter("tech", techId).setParameter("from", Long.valueOf(from))
-                    .setParameter("to", Long.valueOf(c.getTime().getTime())).list();
+                    .setParameter("to", Long.valueOf(c.getTime().getTime() + later)).list();
             if (day == null) {
                 day = jobs;
             }
@@ -491,20 +634,33 @@ public final class FieldWork {
 
     /// What a job on this phone is called, or null when it is not here.
     static String titleOf(String id) {
+        Job job = find(Job.class, id);
+        return job == null ? null : job.getTitle();
+    }
+
+    /// What a line of a checklist asks, or null when it is not here.
+    static String questionOf(String id) {
+        JobCheck check = find(JobCheck.class, id);
+        return check == null ? null : check.getLabel();
+    }
+
+    private static <T> T find(Class<T> type, String id) {
         if (current == null) {
             return null;
         }
         Session session = current.entities.openSession();
         try {
-            Job job = session.find(Job.class, id);
-            return job == null ? null : job.getTitle();
+            return session.find(type, id);
+        } catch (RuntimeException broken) {
+            Log.e(broken);
+            return null;
         } finally {
             session.close();
         }
     }
 
     public static void job(final String id, final Net.Ok<JobDto> ok, final Net.Failed failed) {
-        choose(id, () -> local(ok, failed, session -> current.describe(session, session.find(Job.class, id))),
+        choose(id, () -> read(ok, failed, session -> current.describe(session, session.find(Job.class, id))),
                 () -> Api.field().job(id, Net.to(ok, failed)));
     }
 
@@ -520,7 +676,8 @@ public final class FieldWork {
     }
 
     private static List<JobPhoto> photos(Session session, String jobId) {
-        return session.createQuery("select p from JobPhoto p where p.jobId = :job order by p.takenAt asc",
+        return session.createQuery("select p from JobPhoto p where p.jobId = :job"
+                + " order by p.takenAt asc, p.id asc",
                 JobPhoto.class).setParameter("job", jobId).list();
     }
 
@@ -530,10 +687,16 @@ public final class FieldWork {
 
     public static void setStatus(final String id, final StatusDto wanted, final Net.Ok<JobDto> ok,
             final Net.Failed failed) {
-        choose(id, () -> local(ok, failed, session -> {
+        choose(id, () -> local(updated -> {
+            // A transaction of its own. The server may turn the job down, when
+            // the office gave it to somebody else, but not the hours.
+            local(clocked -> ok.got(updated), (status, message) -> ok.got(updated), session -> {
+                current.clock(session).jobStatus(current.techId, id, wanted.status());
+                return null;
+            });
+        }, failed, session -> {
             Job job = session.find(Job.class, id);
             allow(Work.refuseStatus(job, wanted.status(), checks(session, id), isSigned(session, job)));
-            current.clock(session).jobStatus(job.getTechId(), id, wanted.status());
             Work.move(job, session.find(Site.class, job.getSiteId()), wanted.status(), wanted.lat(),
                     wanted.lng(), System.currentTimeMillis());
             return current.describe(session, job);
@@ -564,11 +727,14 @@ public final class FieldWork {
 
     // -------------------------------------------------------- the pictures
 
-    public static void photos(final String id, final Net.Ok<List<PhotoDto>> ok, final Net.Failed failed) {
-        choose(id, () -> local(ok, failed, session -> {
+    /// The photos of a job, without the picture of one in `known`.
+    public static void photos(final String id, final Set<String> known, final Net.Ok<List<PhotoDto>> ok,
+            final Net.Failed failed) {
+        choose(id, () -> read(ok, failed, session -> {
             List<PhotoDto> out = new ArrayList<PhotoDto>();
             for (JobPhoto photo : photos(session, id)) {
-                out.add(describe(photo, out.size() < PICTURES ? current.picture(photo.getData()) : null));
+                out.add(describe(photo, out.size() < PICTURES && !known.contains(photo.getId())
+                        ? current.picture(photo.getData()) : null));
             }
             return out;
         }), () -> Api.field().photos(id, Net.to(ok, failed)));
@@ -586,7 +752,11 @@ public final class FieldWork {
             return data;
         }
         byte[] content = sync.files().read(data);
-        return content == null ? null : Base64.encodeNoNewline(content);
+        if (content == null) {
+            awaited.add(data);
+            return null;
+        }
+        return Base64.encodeNoNewline(content);
     }
 
     public static void addPhoto(final String id, final PhotoUploadDto wanted, final Net.Ok<PhotoDto> ok,
@@ -651,7 +821,7 @@ public final class FieldWork {
     }
 
     public static void signature(final String id, final Net.Ok<SignatureDto> ok, final Net.Failed failed) {
-        choose(id, () -> local(ok, failed, session -> {
+        choose(id, () -> read(ok, failed, session -> {
             Signature s = session.find(Signature.class, id);
             if (s == null) {
                 throw new Refusal("This job is not signed");

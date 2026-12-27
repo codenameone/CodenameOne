@@ -73,12 +73,17 @@ public final class Nav {
         return form != null && form == homeForm;
     }
 
+    /// Whether the screens are a technician's.
+    public static boolean isField() {
+        return FIELD.equals(homeMode);
+    }
+
     /// The first screen: wherever the stored session leads.
     public static void launch() {
         Session.onSignedOut(() -> {
             Tracker.stop();
             LiveChannel.stop();
-            FieldWork.stop();
+            FieldWork.signedOut();
             Telemetry.signedOut("expired");
             WelcomeForm.show();
         });
@@ -191,21 +196,28 @@ public final class Nav {
 
     public static void signOut() {
         final Form from = CN.getCurrentForm();
-        FieldWork.afterSending(() -> {
-            int pending = FieldWork.pending();
-            if (pending == 0) {
+        final boolean[] asked = new boolean[1];
+        Runnable go = () -> {
+            if (asked[0]) {
+                return;
+            }
+            asked[0] = true;
+            if (FieldWork.pending() == 0) {
                 leave("user", true);
             } else {
-                SyncForm.beforeLeaving(from, pending, () -> leave("user", true));
+                SyncForm.beforeLeaving(from, () -> leave("user", true));
             }
-        });
+        };
+        FieldWork.afterSending(go);
+        // Photos can take minutes, which the user should see and may not want.
+        CN.setTimeout(1500, go);
     }
 
     /// The account was closed: signed out, and what the device kept for the
     /// usage reports forgotten with it.
     public static void deleted() {
         // Closing the account already made the server forget its devices.
-        FieldWork.forget();
+        FieldWork.forget(Session.user());
         leave("deleted", false);
         Telemetry.forget();
         // Nobody is coming back for where that account went.
@@ -216,7 +228,7 @@ public final class Nav {
         Account.flush();
         Tracker.stop();
         LiveChannel.stop();
-        FieldWork.stop();
+        FieldWork.signedOut();
         homeForm = null;
         homeMode = "";
         // The server forgets this phone for the account first, while there is
@@ -253,7 +265,7 @@ public final class Nav {
         Account.flush();
         Tracker.stop();
         LiveChannel.stop();
-        FieldWork.stop();
+        FieldWork.signedOut();
         homeForm = null;
         homeMode = "";
         Notifications.signingOut(() -> {

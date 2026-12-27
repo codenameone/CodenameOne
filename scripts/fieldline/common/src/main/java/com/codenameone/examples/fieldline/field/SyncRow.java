@@ -21,6 +21,7 @@ package com.codenameone.examples.fieldline.field;
 import com.codename1.io.Log;
 import com.codename1.orm.sync.EntitySync;
 import com.codename1.orm.sync.EntitySyncListener;
+import com.codename1.ui.CN;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
@@ -33,9 +34,14 @@ import java.util.List;
 
 /// The line on the day that says what the server does not know yet, and opens
 /// [SyncForm]. There is none while everything is in step: working offline is
-/// the ordinary case and needs no announcement, waiting work does.
+/// the ordinary case and needs no announcement, waiting work does. What is on
+/// its way is not waiting: only after some seconds, or a failure.
 final class SyncRow extends Container implements EntitySyncListener {
+    private static final int PATIENCE = 5000;
+
     private final Form form;
+    /// Since when something is waiting to be sent, or 0.
+    private long since;
     private EntitySync heard;
     private String shown = "";
 
@@ -75,6 +81,23 @@ final class SyncRow extends Container implements EntitySyncListener {
         }
     }
 
+    private boolean isLate(int pending, EntitySync sync) {
+        if (pending == 0) {
+            since = 0;
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        if (since == 0) {
+            since = now;
+            CN.setTimeout(PATIENCE, () -> {
+                if (heard != null) {
+                    statusChanged(heard);
+                }
+            });
+        }
+        return sync.getError() != null || now - since >= PATIENCE;
+    }
+
     /// Returns whether it reads differently now.
     private boolean draw() {
         String title = "";
@@ -97,7 +120,7 @@ final class SyncRow extends Container implements EntitySyncListener {
                 detail = pending == 0 ? Lang.tr("Everything you did is sent")
                         : Lang.count(pending, "1 change will be sent when you are back online",
                                 "{0} changes will be sent when you are back online");
-            } else if (pending > 0 && !sync.isSyncing()) {
+            } else if (isLate(pending, sync)) {
                 title = Lang.count(pending, "1 change to send", "{0} changes to send");
                 detail = Lang.tr("Tap to see what happened");
             }

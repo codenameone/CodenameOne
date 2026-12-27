@@ -356,7 +356,7 @@ def advance(s, user, job_id, status, lat, lng):
     if catalog.is_held(frm):
         raise Status(409, "That job is on hold")
     if b < 0 or b <= a or frm == catalog.CANCELLED:
-        raise Status(409, "A %s job cannot become %s" % (frm, status))
+        raise Status(409, "This job cannot go to that step any more")
     if len(j.tech_id) == 0:
         raise Status(409, "Assign the job first")
     site = s.get(Site, j.site_id)

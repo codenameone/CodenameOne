@@ -287,7 +287,7 @@ class SyncServerTest {
         Object cursor = send("ann", null).get("scopes");
         server = SyncServer.open(db.entities, new Fixture.Rules());
         assertTrue(keys(send("ann", cursor)).isEmpty());
-        server.touchAll(Job.class);
+        SyncServer.touchAll(db.entities, Job.class);
         assertEquals(Arrays.asList("+j1"), keys(send("ann", cursor)));
     }
 

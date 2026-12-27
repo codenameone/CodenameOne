@@ -1,5 +1,6 @@
 package com.codenameone.examples.fieldline.field;
 
+import com.codename1.mapping.Mappers;
 import com.codename1.maps.LatLng;
 import com.codename1.maps.Marker;
 import com.codename1.ui.Button;
@@ -47,6 +48,8 @@ public final class TodayForm implements Nav.Home {
     private final List<Marker> markers = new ArrayList<Marker>();
     private Maps.Line route;
     private TodayDto day;
+    /// The day the screen was last filled with, as text.
+    private String shown;
 
     @Override
     public Form form() {
@@ -114,6 +117,14 @@ public final class TodayForm implements Nav.Home {
         if (!Nav.isHome(form) && form != CN.getCurrentForm()) {
             return;
         }
+        // A sync reports every row it wrote, this phone's own edits among them.
+        String now = Mappers.toJson(today);
+        if (now.equals(shown)) {
+            return;
+        }
+        shown = now;
+        String where = places(today);
+        boolean samePlaces = day != null && where.equals(places(day));
         day = today;
         boolean underWay = false;
         int done = 0;
@@ -127,7 +138,18 @@ public final class TodayForm implements Nav.Home {
         CalendarSync.sync(today.jobs());
         drawRoute(today);
         fillSheet(today, done);
-        frame();
+        if (!samePlaces) {
+            frame();
+        }
+    }
+
+    /// Where the day goes, which is what the map is moved to show.
+    private static String places(TodayDto today) {
+        StringBuilder out = new StringBuilder();
+        for (JobDto job : today.jobs()) {
+            out.append(job.id()).append(',').append(job.lat()).append(',').append(job.lng()).append(' ');
+        }
+        return out.toString();
     }
 
     private void drawRoute(TodayDto today) {
@@ -177,6 +199,7 @@ public final class TodayForm implements Nav.Home {
     private void fillSheet(TodayDto today, int done) {
         Container peek = stage.sheet().peek();
         Container more = stage.sheet().more();
+        boolean open = stage.sheet().isExpanded();
         stage.sheet().reset();
 
         Container top = new Container(new BorderLayout());
@@ -223,7 +246,7 @@ public final class TodayForm implements Nav.Home {
             timeline.add(stop(n, job, job == next));
         }
         more.add(timeline);
-        stage.sheet().ready(false);
+        stage.sheet().ready(open);
         Ui.relayout(form, null);
     }
 

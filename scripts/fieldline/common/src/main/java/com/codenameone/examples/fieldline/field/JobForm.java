@@ -2,6 +2,7 @@ package com.codenameone.examples.fieldline.field;
 
 import com.codename1.appkit.Net;
 import com.codename1.ui.Button;
+import com.codename1.appkit.Net;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
@@ -31,7 +32,10 @@ import com.codenameone.examples.fieldline.ui.Lang;
 import com.codenameone.examples.fieldline.ui.Photos;
 import com.codenameone.examples.fieldline.ui.Ui;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 
 /// One job, from the drive there to the customer's signature.
 ///
@@ -43,6 +47,7 @@ import java.util.List;
 public final class JobForm {
     private static final String[] RESULTS = {"PASS", "FAIL", "NA"};
     private static final String[] RESULT_NAMES = {"Pass", "Fail", "N/A"};
+    private static final int DIAGNOSIS_MILLIS = 90000;
 
     private final Form previous;
     private final Form form;
@@ -55,6 +60,11 @@ public final class JobForm {
     private final Container report = new Container(BoxLayout.y());
     private final Container signature = new Container(BoxLayout.y());
     private TextArea notes;
+    /// The small pictures of the photos, by identifier.
+    private final Map<String, Image> thumbs = new HashMap<String, Image>();
+    /// Until when a diagnosis of a photo taken here is expected.
+    private final Map<String, Long> expected = new HashMap<String, Long>();
+    private boolean waking;
     /// What a pane tells the screen it is on when the job changes; null on a
     /// screen of its own, which goes back to `previous` instead.
     private Runnable changed;
@@ -131,9 +141,6 @@ public final class JobForm {
             public void workChanged() {
                 if (job != null) {
                     check(owner);
-                    if (owner == form ? CN.getCurrentForm() == form : owner.getComponentForm() != null) {
-                        loadPhotos();
-                    }
                 }
             }
 
@@ -181,22 +188,53 @@ public final class JobForm {
             LiveChannel.unlisten(owner);
             return;
         }
-        final JobDto before = job;
-        FieldWork.job(before.id(), now -> {
-            if (moved(before, now)) {
-                fill(now);
+        FieldWork.job(job.id(), now -> {
+            if (moved(job, now)) {
+                update(now);
                 if (System.currentTimeMillis() - localChangeAt > 8000L) {
                     Ui.say(Lang.tr("This job was updated"));
                 }
+            } else {
+                // The photo was here already; now its picture may be, or what
+                // the assistant saw in it.
+                loadPhotos((status, message) -> { });
             }
         }, (status, message) -> { });
     }
 
-    /// Whether the job changed in a way the screen shows: who, when, status.
+    /// Whether the job changed in a way the screen shows: who, when, status, or
+    /// what was recorded.
     static boolean moved(JobDto a, JobDto b) {
-        return !eq(a.status(), b.status()) || !eq(a.techId(), b.techId())
+        if (!eq(a.status(), b.status()) || !eq(a.techId(), b.techId())
                 || a.plannedStart() != b.plannedStart() || a.plannedEnd() != b.plannedEnd()
-                || a.signed() != b.signed() || a.photos() != b.photos();
+                || a.signed() != b.signed() || a.photos() != b.photos() || !eq(a.notes(), b.notes())
+                || a.checklist().size() != b.checklist().size()) {
+            return true;
+        }
+        for (int i = 0; i < a.checklist().size(); i++) {
+            if (!same(a.checklist().get(i), b.checklist().get(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean same(CheckDto a, CheckDto b) {
+        return a.index() == b.index() && eq(a.label(), b.label()) && eq(a.result(), b.result())
+                && eq(a.note(), b.note());
+    }
+
+    /// Shows the job as it is now, keeping what the user typed since it was
+    /// last read: saving sends the whole record, and must not send old answers.
+    private void update(JobDto now) {
+        String typed = notes == null || eq(notes.getText(), job.notes()) ? null : notes.getText();
+        List<CheckDto> answered = new ArrayList<CheckDto>(now.checklist());
+        for (int i = 0; i < checks.size() && i < job.checklist().size() && i < answered.size(); i++) {
+            if (!same(checks.get(i), job.checklist().get(i))) {
+                answered.set(i, checks.get(i));
+            }
+        }
+        fill(now, answered, typed == null ? now.notes() : typed);
     }
 
     private static boolean eq(String a, String b) {
@@ -210,8 +248,12 @@ public final class JobForm {
     }
 
     private void fill(JobDto loaded) {
+        fill(loaded, new ArrayList<CheckDto>(loaded.checklist()), loaded.notes());
+    }
+
+    private void fill(JobDto loaded, List<CheckDto> answered, String written) {
         job = loaded;
-        checks = new ArrayList<CheckDto>(loaded.checklist());
+        checks = answered;
         if (changed == null) {
             form.setTitle(Lang.tr(TodayForm.kind(loaded.kind())));
         }
@@ -253,9 +295,7 @@ public final class JobForm {
 
         Ui.section(right, "Photos");
         Container photos = Ui.card();
-        photoGrid.removeAll();
         photos.add(photoGrid);
-        findings.removeAll();
         photos.add(findings);
         Container add = new Container(new GridLayout(1, 2));
         add.add(Ui.secondary("Take photo", "takePhoto", e -> Photos.camera(this::upload)));
@@ -266,10 +306,10 @@ public final class JobForm {
                     + "job but not looked at.", "WlMuted"));
         }
         right.add(photos);
-        loadPhotos();
+        loadPhotos(Ui::fail);
 
         Ui.section(left, "Notes");
-        notes = new TextArea(loaded.notes() == null ? "" : loaded.notes(), 3, 30);
+        notes = new TextArea(written == null ? "" : written, 3, 30);
         notes.setUIID("WlField");
         notes.setHint(Lang.tr("What you found and what you did"));
         notes.setName("notes");
@@ -455,8 +495,8 @@ public final class JobForm {
         });
     }
 
-    private void loadPhotos() {
-        FieldWork.photos(job.id(), list -> {
+    private void loadPhotos(Net.Failed failed) {
+        FieldWork.photos(job.id(), new HashSet<String>(thumbs.keySet()), list -> {
             photoGrid.removeAll();
             findings.removeAll();
             int shown = 0;
@@ -466,22 +506,67 @@ public final class JobForm {
                     shown++;
                 }
                 if (p.diagnosis() != null) {
+                    expected.remove(p.id());
                     findings.add(diagnosis(p.diagnosis()));
+                } else if (isExpected(p.id())) {
+                    findings.addComponent(0, thinking());
                 }
             }
             photoGrid.setLayout(new GridLayout(Math.max(1, (shown + 2) / 3), 3));
             form.revalidate();
-        }, Ui::fail);
+        }, failed);
+    }
+
+    /// Whether the assistant may still have something to say about a photo. It
+    /// says nothing when it is switched off on the server or fails.
+    private boolean isExpected(String photo) {
+        Long until = expected.get(photo);
+        long now = System.currentTimeMillis();
+        if (until == null) {
+            return false;
+        }
+        if (FieldWork.isOffline()) {
+            expected.put(photo, Long.valueOf(now + DIAGNOSIS_MILLIS));
+        } else if (now > until.longValue()) {
+            expected.remove(photo);
+            return false;
+        }
+        if (!waking) {
+            waking = true;
+            CN.setTimeout(DIAGNOSIS_MILLIS / 3, () -> {
+                waking = false;
+                if (page.getComponentForm() == CN.getCurrentForm()) {
+                    loadPhotos((status, message) -> { });
+                }
+            });
+        }
+        return true;
+    }
+
+    private static Container thinking() {
+        Container card = Ui.card();
+        card.setUIID("FlDiagnosisPending");
+        boolean offline = FieldWork.isOffline();
+        card.add(Ui.row(FontImage.MATERIAL_AUTO_AWESOME,
+                offline ? "Your photo is not sent yet" : "Looking at your photo...",
+                offline ? "The assistant looks at it once you are back online"
+                        : "The assistant checks it against the equipment and the checklist", null));
+        return card;
     }
 
     private Component thumb(PhotoDto p) {
         Label image = new Label("", "FlThumb");
-        if (p.data() != null && p.data().length() > 0) {
+        Image known = thumbs.get(p.id());
+        if (known != null) {
+            image.setIcon(known);
+        } else if (p.data() != null && p.data().length() > 0) {
             try {
                 byte[] bytes = Base64.decode(p.data().getBytes());
                 Image img = Image.createImage(bytes, 0, bytes.length);
                 int side = CN.convertToPixels(24f);
-                image.setIcon(img.fill(side, side));
+                Image small = img.fill(side, side);
+                thumbs.put(p.id(), small);
+                image.setIcon(small);
             } catch (RuntimeException bad) {
                 Ui.icon(image, FontImage.MATERIAL_BROKEN_IMAGE, 6f);
             }
@@ -494,12 +579,10 @@ public final class JobForm {
     private void upload(byte[] jpeg, Image picture) {
         final Label pending = new Label("", "FlThumb");
         int side = CN.convertToPixels(24f);
-        pending.setIcon(picture.fill(side, side));
+        final Image small = picture.fill(side, side);
+        pending.setIcon(small);
         photoGrid.add(pending);
-        final Container thinking = Ui.card();
-        thinking.setUIID("FlDiagnosisPending");
-        thinking.add(Ui.row(FontImage.MATERIAL_AUTO_AWESOME, "Looking at your photo...",
-                "The assistant checks it against the equipment and the checklist", null));
+        final Container thinking = thinking();
         if (Prefs.aiAssist()) {
             findings.addComponent(0, thinking);
         }
@@ -508,19 +591,19 @@ public final class JobForm {
         touched();
         FieldWork.addPhoto(job.id(), new PhotoUploadDto(data, "image/jpeg", ""),
                 photo -> {
-                    // On the phone's own copy the photo goes to the server in
-                    // its own time, and the diagnosis comes back like any
-                    // other change: see workChanged().
-                    if (photo.diagnosis() != null || !FieldWork.isLocal()) {
-                        thinking.remove();
+                    thumbs.put(photo.id(), small);
+                    if (photo.diagnosis() == null && FieldWork.isLocal() && Prefs.aiAssist()) {
+                        // On the phone's own copy the photo goes to the server
+                        // in its own time, and the diagnosis comes back like
+                        // any other change: see workChanged().
+                        expected.put(photo.id(), Long.valueOf(System.currentTimeMillis() + DIAGNOSIS_MILLIS));
                     }
                     Telemetry.photoTaken(photo.diagnosis() != null);
-                    if (photo.diagnosis() != null) {
-                        Component card = diagnosis(photo.diagnosis());
-                        findings.addComponent(0, card);
-                    }
-                    form.revalidate();
-                    updateBar();
+                    thinking.remove();
+                    // The job counts one photo more, and shows it with what was
+                    // seen in it.
+                    touched();
+                    check(changed == null ? form : root);
                 }, (status, message) -> {
                     thinking.remove();
                     pending.remove();
@@ -778,7 +861,7 @@ public final class JobForm {
         return null;
     }
 
-    private static String name(String result) {
+    static String name(String result) {
         for (int i = 0; i < RESULTS.length; i++) {
             if (RESULTS[i].equals(result)) {
                 return RESULT_NAMES[i];

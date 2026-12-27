@@ -29,6 +29,8 @@ import com.codename1.backend.log.Logger;
 import com.codename1.backend.orm.EntityManager;
 import com.codename1.backend.security.Authentication;
 import com.codename1.backend.security.SecurityContextHolder;
+import com.codename1.impl.backend.BackendAccess;
+import com.codename1.impl.backend.security.MethodSecurity;
 
 import java.io.IOException;
 import java.util.Map;
@@ -49,8 +51,9 @@ import java.util.concurrent.atomic.AtomicLong;
 /// - `cn1.sync.maxFileMegabytes`: the largest file taken from a device, 25 by
 ///   default
 /// - `cn1.sync.keepDays`: how long deletions are remembered, 90 by default. A
-///   device that was away longer reads all its rows again; its own edits are
-///   applied all the same.
+///   device that was away longer reads all its rows again. Its own edits are
+///   applied all the same, except to rows that were deleted on the server that
+///   long ago: those it gets back as refused.
 public final class SyncEndpoint implements HttpServer.Handler {
     /// The setting for the path.
     public static final String PATH = "cn1.sync.path";
@@ -61,7 +64,8 @@ public final class SyncEndpoint implements HttpServer.Handler {
     public static final String MAX_FILE = "cn1.sync.maxFileMegabytes";
 
     private static final Logger LOG = Logger.getLogger(SyncEndpoint.class);
-    private static final long DAY = 24L * 60 * 60 * 1000;
+    private static final long HOUR = 60L * 60 * 1000;
+    private static final long DAY = 24 * HOUR;
 
     private final SyncServer server;
     private final SyncRules rules;
@@ -110,7 +114,8 @@ public final class SyncEndpoint implements HttpServer.Handler {
             return HttpServer.Response.text(405, "Sync takes POST");
         }
         Authentication who = SecurityContextHolder.getContext().getAuthentication();
-        if (who == null || !who.isAuthenticated() || who.getName() == null) {
+        // One who is not signed in may have a token that says who they are not.
+        if (!MethodSecurity.isAuthenticated(who) || who.getName() == null || who.getName().length() == 0) {
             return HttpServer.Response.text(401, "Sign in to sync");
         }
         if (who.getName().length() > SyncLog.MAX_NAME) {
@@ -158,7 +163,9 @@ public final class SyncEndpoint implements HttpServer.Handler {
         if (!"PUT".equals(request.getMethod())) {
             return HttpServer.Response.text(405, "Files take GET and PUT");
         }
-        long received = files.put(user, rules, ref, at, request.getBodyBytes(), maxFile);
+        // None at all when the device only asks how much there is.
+        byte[] body = request.getBodyBytes();
+        long received = files.put(user, rules, ref, at, body == null ? new byte[0] : body, maxFile);
         if (received == SyncFiles.NOT_READABLE) {
             return HttpServer.Response.text(404, "No row of yours refers to this file");
         }
@@ -171,15 +178,29 @@ public final class SyncEndpoint implements HttpServer.Handler {
         return HttpServer.Response.text(200, String.valueOf(received));
     }
 
-    /// Once a day, after some request.
+    /// Starts the clean-up, which no device waits for. Each server asks once an
+    /// hour whether it is due, and one of them does it, once a day.
     private void prune() {
         long now = System.currentTimeMillis();
         long last = pruned.get();
-        if (now - last < DAY || !pruned.compareAndSet(last, now)) {
+        if (now - last < HOUR || !pruned.compareAndSet(last, now)) {
             return;
         }
+        Thread thread = new Thread(BackendAccess.get().inServer(new Runnable() {
+            @Override
+            public void run() {
+                pruneNow();
+            }
+        }), "cn1-sync-prune");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void pruneNow() {
         try {
-            server.prune(keep);
+            if (server.isPruneDue(DAY)) {
+                server.prune(keep);
+            }
         } catch (IOException error) {
             LOG.warn("sync: could not forget old deletions", error);
         } catch (RuntimeException error) {

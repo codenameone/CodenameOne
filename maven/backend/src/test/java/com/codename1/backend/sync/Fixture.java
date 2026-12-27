@@ -169,7 +169,15 @@ final class Fixture {
         final List<String> arrived = new ArrayList<String>();
 
         @Override
-        public void fileArrived(String user, String reference) {
+        public void fileArrived(String user, String reference, Collection<?> rows) {
+            for (Object row : rows) {
+                if (!reference.equals(((Check) row).photo)) {
+                    throw new IllegalStateException("not a row of " + reference);
+                }
+            }
+            if (rows.isEmpty()) {
+                throw new IllegalStateException("no row of " + reference);
+            }
             arrived.add(user + " " + reference);
         }
         @Override

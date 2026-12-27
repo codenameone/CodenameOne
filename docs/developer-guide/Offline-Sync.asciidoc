@@ -127,7 +127,7 @@ a connection is lost. Read one with `files().read(reference)`, which returns nul
 until the file is on the device, or with `fetch`, which gets it.
 `setDownloadAll(true)` brings every file of the user's rows in advance. On the
 server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
-`SyncRules.fileArrived` tells you when one is complete.
+`SyncRules.fileArrived` tells you when one is complete, and which rows refer to it.
 
 === Things to know
 
@@ -146,11 +146,20 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   Keep pictures and documents in `@SyncedFile` fields.
 * To swap a unique value between two rows on a device, commit each step in a
   transaction of its own. The server can't store both changes at once.
+* The scopes of an entity with a `@TenantId` belong to its tenant, so two tenants
+  can both have a `catalog`. An entity without one is shared by all tenants.
+* After a release that puts stored rows into other scopes, and after another
+  program or raw SQL changed synced rows on the server, call
+  `SyncServer.touchAll` for the entity.
+* The server keeps which changes a user sent until the user's device has the
+  answer. When you delete an account, call `SyncServer.forgetUser` as well.
+* An edit can only refer to a synced row that its user reads.
 * On MySQL, transactions of the server's connection pool read committed data
   instead of a snapshot while sync is open, unless they ask for another isolation.
 * On SQL Server, turn on `READ_COMMITTED_SNAPSHOT` for the database. Without it,
   transactions that change related rows at the same time can block each other, and
-  one of them fails and has to be repeated.
+  one of them fails and has to be repeated. That's rare on other databases, but
+  possible, so repeat a transaction that fails with a `ConcurrencyFailureException`.
 * An older version of the app can go on syncing after you add a field or an
   entity to the server.
 * After you restore the server's database from a backup, delete the

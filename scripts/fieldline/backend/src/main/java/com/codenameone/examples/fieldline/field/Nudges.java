@@ -27,7 +27,8 @@ import com.codenameone.examples.fieldline.repository.TechnicianRepository;
 import java.util.List;
 
 /// Tells the phones of technicians whose work changed to come and get it. On a
-/// thread of its own: it follows a commit, which should not wait for sockets.
+/// thread of its own: it follows a commit, which should not wait for sockets. The
+/// executor is its own too, or messages would wait behind photos being looked at.
 @Component
 public class Nudges {
     private final TechnicianRepository technicians;
@@ -38,14 +39,24 @@ public class Nudges {
         this.live = live;
     }
 
-    @Async
+    /// The dispatchers first, since a phone that hangs delays who comes after it.
+    @Async("nudges")
     public void send(List<String> techIds) {
+        live.workChanged(null);
         for (String id : techIds) {
             Technician tech = technicians.findById(id);
             if (tech != null) {
                 live.workChanged(tech.getUsername());
             }
         }
+    }
+
+    /// Tells the whole crew.
+    @Async("nudges")
+    public void everybody() {
         live.workChanged(null);
+        for (Technician tech : technicians.active()) {
+            live.workChanged(tech.getUsername());
+        }
     }
 }

@@ -74,6 +74,8 @@ import java.util.Map;
 /// [#syncNow(SuccessCallback)], whose callback is what completes the work.
 public final class EntitySync {
     /// Rows written in one go. A step has to fit between two frames.
+    /// The code of a failure the server has no part in.
+    private static final int ON_DEVICE = -1;
     private static final int STEP_ROWS = 25;
     private static final int PAGE_ROWS = 500;
     private static final int TRANSACTIONS = 50;
@@ -235,7 +237,8 @@ public final class EntitySync {
 
     /// The HTTP status of the last failure, such as 401 for a user who has to
     /// sign in again, or 409 when the sign-in is not that of the user this
-    /// database belongs to; 0 when there was no answer or no failure.
+    /// database belongs to; 0 when there was no answer or no failure, and -1 when
+    /// it was this device that failed, such as one without room.
     public int getErrorCode() {
         return errorCode;
     }
@@ -328,7 +331,7 @@ public final class EntitySync {
             request = store.request(transactions, PAGE_ROWS);
         } catch (IOException failure) {
             Log.e(failure);
-            finish(failure.getMessage(), 0);
+            finish(failure.getMessage(), ON_DEVICE);
             return;
         }
         List<?> push = (List<?>) request.get("push");
@@ -364,12 +367,12 @@ public final class EntitySync {
             if (asked != stops && !store.isBound()) {
                 // The first answer ever, after somebody may have signed out
                 // and somebody else in: it could be about that user.
-                finish("Stopped before the first sync was done", 0);
+                finish("Stopped before the first sync was done", ON_DEVICE);
                 return;
             }
         } catch (IOException failure) {
             Log.e(failure);
-            finish(failure.getMessage(), 0);
+            finish(failure.getMessage(), ON_DEVICE);
             return;
         }
         if (!(answer.get("scopes") instanceof Map) || !(answer.get("results") instanceof List)
@@ -412,7 +415,7 @@ public final class EntitySync {
             wanted = missing;
         } catch (IOException failure) {
             Log.e(failure);
-            finish(failure.getMessage(), 0);
+            finish(failure.getMessage(), ON_DEVICE);
             return;
         }
         statusChanged();

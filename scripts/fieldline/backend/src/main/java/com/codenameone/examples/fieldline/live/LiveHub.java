@@ -49,7 +49,7 @@ import java.util.Map;
 /// "Dispatchers" below are the connections opened by an account holding the
 /// DISPATCHER role. The connections are those of this process; running more
 /// than one instance needs a channel between them (a database LISTEN/NOTIFY, a
-/// message broker) feeding the same three methods.
+/// message broker) feeding the same four methods.
 @Component
 public class LiveHub {
     private final Map<String, List<WebSocketSession>> byUser =

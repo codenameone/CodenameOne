@@ -24,6 +24,7 @@ package com.codename1.backend.sync;
 
 import com.codename1.backend.ConcurrencyFailureException;
 import com.codename1.backend.DataIntegrityViolationException;
+import com.codename1.backend.log.Logger;
 import com.codename1.backend.orm.EntityManager;
 import com.codename1.impl.orm.Attribute;
 import com.codename1.impl.orm.EntityModel;
@@ -62,6 +63,7 @@ public final class SyncFiles {
     private static final int ATTEMPTS = 4;
     /// The sender of a file whose parts came from several, or from the server.
     private static final String MANY = "|";
+    private static final Logger LOG = Logger.getLogger(SyncFiles.class);
     private static final int[] TEXT = {Attribute.TEXT};
     private static final int[] NUMBER = {Attribute.BIGINT};
 
@@ -110,11 +112,17 @@ public final class SyncFiles {
                 return null;
             }
             byte[] result = new byte[size];
+            int filled = 0;
             for (long start : starts(sql, reference)) {
                 byte[] part = part(sql, reference, start);
-                System.arraycopy(part, 0, result, (int) start, part.length);
+                if (part == null || start != filled || part.length > size - filled) {
+                    break;
+                }
+                System.arraycopy(part, 0, result, filled, part.length);
+                filled += part.length;
             }
-            return result;
+            // Less when the clean-up removed it while it was being read.
+            return filled == size ? result : null;
         } finally {
             session.close();
         }
@@ -125,11 +133,16 @@ public final class SyncFiles {
     public String store(byte[] content) throws IOException {
         String reference = SyncCodec.fileReference(content);
         long at = 0;
+        int restarts = 0;
         while (at < content.length) {
             byte[] part = new byte[(int) Math.min(PART, content.length - at)];
             System.arraycopy(content, (int) at, part, 0, part.length);
             long now = append(MANY, reference, at, part);
-            if (now < 0) {
+            if (now == 0) {
+                // A device had sent a part that was wrong.
+                restarts++;
+            }
+            if (now < 0 || restarts > ATTEMPTS) {
                 throw new IOException("The file could not be stored");
             }
             at = now;
@@ -152,7 +165,15 @@ public final class SyncFiles {
         }
         long received = append(user, reference, at, content);
         if (received == size) {
-            rules.fileArrived(user, reference);
+            try {
+                rules.fileArrived(user, reference, referring(reference));
+            } catch (IOException error) {
+                LOG.error("sync: SyncRules.fileArrived was not called for {}", reference, error);
+            } catch (RuntimeException error) {
+                // The file is stored. Failing here, the device would send it
+                // again, and none of its other files would get their turn.
+                LOG.error("sync: SyncRules.fileArrived failed for {}", reference, error);
+            }
         }
         return received;
     }
@@ -174,8 +195,34 @@ public final class SyncFiles {
                     new Object[] {reference, Long.valueOf(at)}, NUMBER);
             long start = SyncLog.number(rows.get(0)[0]);
             byte[] part = part(sql, reference, start);
+            if (part == null || start + part.length <= at) {
+                return null;
+            }
             byte[] result = new byte[(int) (start + part.length - at)];
             System.arraycopy(part, (int) (at - start), result, 0, result.length);
+            return result;
+        } finally {
+            session.close();
+        }
+    }
+
+    /// The stored rows that refer to a file.
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private Collection<Object> referring(String reference) throws IOException {
+        List<Object> result = new ArrayList<Object>();
+        SessionImpl session = session();
+        try {
+            SqlAccess sql = session.sqlAccess();
+            for (Object[] row : sql.query("SELECT " + sql.quote("entity") + ", " + sql.quote("row_key") + " FROM "
+                    + sql.quote(REFERENCES) + " WHERE " + sql.quote("ref") + " = ?", new Object[] {reference},
+                    new int[] {Attribute.TEXT, Attribute.TEXT})) {
+                EntityModel model = SyncCodec.named(session.models(), (String) row[0]);
+                Object entity = model == null ? null
+                        : session.find(model.type(), SyncCodec.id(model, (String) row[1]));
+                if (entity != null) {
+                    result.add(entity);
+                }
+            }
             return result;
         } finally {
             session.close();
@@ -282,7 +329,11 @@ public final class SyncFiles {
         if (now == size) {
             Hash hash = Hash.create(Hash.SHA256);
             for (long start : starts(sql, reference)) {
-                hash.update(part(sql, reference, start));
+                byte[] stored = part(sql, reference, start);
+                if (stored == null) {
+                    throw new IOException("A part of the file " + reference + " is missing");
+                }
+                hash.update(stored);
             }
             if (!reference.startsWith(Hash.toHex(hash.digest()))) {
                 sql.execute("DELETE FROM " + sql.quote(PARTS) + " WHERE " + sql.quote("ref") + " = ?",
@@ -293,7 +344,7 @@ public final class SyncFiles {
                 // Otherwise this one sends the whole file, which settles it.
                 List<Object[]> senders = sql.query("SELECT " + sql.quote("sender") + " FROM " + sql.quote(FILES)
                         + " WHERE " + sql.quote("ref") + " = ?", new Object[] {reference}, TEXT);
-                return sender.equals(senders.get(0)[0]) ? DAMAGED : 0;
+                return !MANY.equals(sender) && sender.equals(senders.get(0)[0]) ? DAMAGED : 0;
             }
         }
         return now;
@@ -314,14 +365,12 @@ public final class SyncFiles {
         return result;
     }
 
+    /// A stored part, or null when it is not there.
     private static byte[] part(SqlAccess sql, String reference, long start) throws IOException {
         List<Object[]> rows = sql.query("SELECT " + sql.quote("content") + " FROM " + sql.quote(PARTS) + " WHERE "
                 + sql.quote("ref") + " = ? AND " + sql.quote("start_at") + " = ?",
                 new Object[] {reference, Long.valueOf(start)}, new int[] {Attribute.BLOB});
-        if (rows.isEmpty()) {
-            throw new IOException("A part of the file " + reference + " is missing");
-        }
-        return (byte[]) rows.get(0)[0];
+        return rows.isEmpty() ? null : (byte[]) rows.get(0)[0];
     }
 
     // ---------------------------------------------------------- references
@@ -350,6 +399,12 @@ public final class SyncFiles {
                     + ", " + sql.quote("row_key") + ") VALUES (?, ?, ?)",
                     new Object[] {reference, model.syncName(), key});
         }
+    }
+
+    /// Forgets who sent the parts there are.
+    static void forget(SqlAccess sql, String user) throws IOException {
+        sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("sender") + " = ? WHERE "
+                + sql.quote("sender") + " = ?", new Object[] {MANY, user});
     }
 
     /// Deletes the files stored before `time` that no row refers to.

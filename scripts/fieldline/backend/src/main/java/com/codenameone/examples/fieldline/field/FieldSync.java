@@ -19,7 +19,6 @@
 package com.codenameone.examples.fieldline.field;
 
 import com.codename1.backend.annotations.Component;
-import com.codename1.backend.log.Logger;
 import com.codename1.backend.sync.SyncRules;
 import com.codename1.backend.sync.SyncWrite;
 import com.codename1.orm.session.Session;
@@ -34,7 +33,6 @@ import com.codenameone.examples.fieldline.domain.TimeClock;
 import com.codenameone.examples.fieldline.domain.TimeEntry;
 import com.codenameone.examples.fieldline.domain.Work;
 
-import java.io.IOException;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -55,7 +53,6 @@ import java.util.Set;
 /// The changes are held to the same rules as the REST calls: both ask [Work].
 @Component
 public class FieldSync extends SyncRules {
-    private static final Logger LOG = Logger.getLogger(FieldSync.class);
     private static final String COMPANY = "company";
     private static final String TECH = "tech/";
     /// How far ahead of ours a phone's clock may be.
@@ -241,17 +238,15 @@ public class FieldSync extends SyncRules {
                 crew.add(scope.substring(TECH.length(), scope.lastIndexOf('/')));
             }
         }
-        if (!crew.isEmpty() || scopes.contains(COMPANY)) {
+        if (scopes.contains(COMPANY)) {
+            nudges.everybody();
+        } else if (!crew.isEmpty()) {
             nudges.send(new ArrayList<String>(crew));
         }
     }
 
     @Override
-    public void fileArrived(String user, String reference) {
-        try {
-            jobs.examine(user, reference);
-        } catch (IOException error) {
-            LOG.warn("Could not look at the photo " + reference, error);
-        }
+    public void fileArrived(String user, String reference, Collection<?> rows) {
+        jobs.examine(user, new ArrayList<Object>(rows));
     }
 }

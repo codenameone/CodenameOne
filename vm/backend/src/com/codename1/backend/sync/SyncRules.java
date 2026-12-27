@@ -33,6 +33,11 @@ import java.util.Collections;
 /// together: `tech/42` for one technician's work, `catalog` for what everybody
 /// reads. A row can be in several. Declare one bean that extends this class.
 ///
+/// The scopes of an entity with a `@TenantId` are its tenant's own, so `catalog`
+/// is another one in each tenant and names need not contain it. A synced entity
+/// without one belongs to no tenant: its rows go to whoever reads the scope, in
+/// every tenant.
+///
 /// Read from the session passed in; do not write to it, and do not lock rows
 /// with it, since it may have no transaction of its own. It sees what the
 /// transaction at hand has written, when there is one. For
@@ -58,6 +63,9 @@ public abstract class SyncRules {
     /// The scopes a stored row belongs to. An empty answer keeps the row on the
     /// server. Asked each time the row is written; when a scope is gone from the
     /// answer the row is removed from the devices that had it through that scope.
+    ///
+    /// Rows that are stored already stay in their scopes when a new release
+    /// answers differently. Call [SyncServer#touchAll(com.codename1.backend.orm.EntityManager, Class)] once for those.
     public abstract Collection<String> scopesOf(Object row, Session session);
 
     /// The rows whose own scopes follow from `row`, asked each time `row` is
@@ -72,7 +80,12 @@ public abstract class SyncRules {
     /// it. By default a user may write, and delete, what is in a scope they read,
     /// before and after the change.
     ///
-    /// It is also asked for a write that turns out to change nothing.
+    /// It is also asked for a write that turns out to change nothing. The reason
+    /// reaches a user who reads the row, or did until it left their scopes. Anybody
+    /// else is told that they have no access to it, whatever the answer here.
+    ///
+    /// An edit that makes a row refer to another `@Synced` one is refused before
+    /// this is asked when the user does not read that one.
     public String refuse(SyncWrite write, Session session) {
         return write.isInUserScope() ? null : "You no longer have access to this item.";
     }
@@ -81,17 +94,20 @@ public abstract class SyncRules {
     /// that committed. Its transaction is over, and what is done here is not part
     /// of it. Devices ask by themselves from time to time; a push or
     /// WebSocket message sent from here makes them ask at once. Do nothing slow.
+    /// `TenantContext.get()` is the tenant the transaction ran under, if any.
     public void changed(Collection<String> scopes) {
         // Nobody is told unless the application does.
     }
 
     /// Called when a device has sent the last part of a file, so that its content
     /// can be read with [SyncFiles#read(String)]. The rows that refer to it came
-    /// before it. It runs on the thread of the request: hand slow work to another.
+    /// before it, and `rows` are those, read just now and detached. It runs on
+    /// the thread of the request: hand slow work to another.
     ///
     /// It can be called again for a file that was here already, when another row
-    /// comes to refer to it or an answer was lost on its way.
-    public void fileArrived(String user, String reference) {
+    /// comes to refer to it or an answer was lost on its way. When it throws, that
+    /// is logged, and it is not called again for this.
+    public void fileArrived(String user, String reference, Collection<?> rows) {
         // Nothing to do unless the application wants to know.
     }
 

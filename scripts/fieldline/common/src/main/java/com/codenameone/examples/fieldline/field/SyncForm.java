@@ -24,6 +24,7 @@ import com.codename1.orm.sync.EditedRow;
 import com.codename1.orm.sync.EntitySync;
 import com.codename1.orm.sync.EntitySyncListener;
 import com.codename1.orm.sync.RefusedEdit;
+import com.codename1.ui.CN;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
@@ -57,10 +58,8 @@ public final class SyncForm implements EntitySyncListener {
 
     private SyncForm(final Form previous, EntitySync sync) {
         this.sync = sync;
-        Ui.back(form, () -> {
-            sync.removeListener(this);
-            previous.showBack();
-        });
+        Ui.back(form, previous);
+        listenWhileShown(form, sync, this, this::fill);
         form.add(BorderLayout.CENTER, page);
     }
 
@@ -71,9 +70,19 @@ public final class SyncForm implements EntitySyncListener {
             return;
         }
         SyncForm screen = new SyncForm(previous, sync);
-        sync.addListener(screen);
         screen.fill();
         screen.form.show();
+    }
+
+    /// However the form is left, be it by a notification: a form that is not on
+    /// the screen stops listening when it next hears something.
+    private static void listenWhileShown(Form form, EntitySync sync, EntitySyncListener listener, Runnable fill) {
+        form.addShowListener(e -> {
+            sync.removeListener(listener);
+            sync.addListener(listener);
+            fill.run();
+            Ui.refresh(form);
+        });
     }
 
     @Override
@@ -82,6 +91,10 @@ public final class SyncForm implements EntitySyncListener {
 
     @Override
     public void statusChanged(EntitySync source) {
+        if (CN.getCurrentForm() != form) {
+            sync.removeListener(this);
+            return;
+        }
         fill();
         Ui.refresh(form);
     }
@@ -181,8 +194,9 @@ public final class SyncForm implements EntitySyncListener {
                 : entity == JobCheck.class ? Work.jobOfCheck(String.valueOf(id))
                 : jobId == null ? null : String.valueOf(jobId);
         String title = job == null ? null : FieldWork.titleOf(job);
+        String question = entity == JobCheck.class ? FieldWork.questionOf(String.valueOf(id)) : null;
         String what = kind(entity);
-        return title == null ? what : what + Ui.DOT + title;
+        return (title == null ? what : what + Ui.DOT + title) + (question == null ? "" : Ui.DOT + question);
     }
 
     private static String kind(Class<?> entity) {
@@ -203,21 +217,55 @@ public final class SyncForm implements EntitySyncListener {
             return number == 0 ? "-" : Ui.when(number);
         }
         String text = value == null ? "" : String.valueOf(value);
-        return text.length() == 0 ? "-" : "status".equals(field) ? Lang.tr(Ui.status(text)) : text;
+        return text.length() == 0 ? "-" : "status".equals(field) ? Lang.tr(Ui.status(text))
+                : "result".equals(field) ? Lang.tr(JobForm.name(text)) : text;
     }
 
     /// Asked before signing out of a phone that has work the server does not:
-    /// nothing is lost, but it waits until the same account signs in here.
-    public static void beforeLeaving(final Form previous, int pending, final Runnable leave) {
-        Form form = Ui.form("Work not sent", "Unsent");
+    /// nothing is lost, but it waits until the same account signs in here. It
+    /// goes on being sent meanwhile, and once it is, `leave` runs by itself.
+    public static void beforeLeaving(final Form previous, final Runnable leave) {
+        final Form form = Ui.form("Work not sent", "Unsent");
         Ui.back(form, previous);
-        Container page = Ui.page();
-        page.add(Ui.banner(FontImage.MATERIAL_SYNC_PROBLEM,
-                Lang.count(pending, "1 change to send", "{0} changes to send"),
-                "It stays on this phone and is sent when you sign in here again.", "WlBannerIcon"));
-        page.add(Ui.primary("Stay signed in", "stay", e -> previous.showBack()));
-        page.add(Ui.danger("Sign out anyway", "leaveUnsent", e -> leave.run()));
+        final Container page = Ui.page();
+        final EntitySync sync = FieldWork.sync();
+        final Runnable fill = () -> {
+            int pending = FieldWork.pending();
+            page.removeAll();
+            page.add(Ui.banner(FontImage.MATERIAL_SYNC_PROBLEM,
+                    Lang.count(pending, "1 change to send", "{0} changes to send"),
+                    "It stays on this phone and is sent when you sign in here again.", "WlBannerIcon"));
+            if (!FieldWork.isOffline()) {
+                page.add(Ui.label("Sending...", "WlMuted"));
+            }
+            page.add(Ui.primary("Stay signed in", "stay", e -> previous.showBack()));
+            page.add(Ui.danger("Sign out anyway", "leaveUnsent", e -> leave.run()));
+        };
+        fill.run();
         form.add(BorderLayout.CENTER, page);
+        if (sync != null) {
+            listenWhileShown(form, sync, new EntitySyncListener() {
+                private boolean left;
+
+                @Override
+                public void rowsChanged(List<Class<?>> entities) {
+                }
+
+                @Override
+                public void statusChanged(EntitySync source) {
+                    if (left || CN.getCurrentForm() != form) {
+                        sync.removeListener(this);
+                    } else if (FieldWork.pending() == 0) {
+                        left = true;
+                        sync.removeListener(this);
+                        leave.run();
+                    } else {
+                        fill.run();
+                        Ui.refresh(form);
+                    }
+                }
+            }, fill);
+        }
         form.show();
     }
 }

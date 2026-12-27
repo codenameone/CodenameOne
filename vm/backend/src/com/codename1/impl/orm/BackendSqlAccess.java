@@ -522,6 +522,11 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
         return result;
     }
 
+    /// What tells the database of this session from another one.
+    public Object source() {
+        return pool != null ? pool : supplied;
+    }
+
     /// Has transactions of this pool that ask for no isolation read what is
     /// committed, also on an engine that would show them a snapshot.
     public void readCommitted() {

@@ -104,11 +104,10 @@ public final class EditConflict {
 
     /// The fields of the deleted row this device had changed, or an empty list.
     public List<String> getRowFields() {
-        return conflict.row == null ? new ArrayList<String>()
-                : Collections.unmodifiableList(new ArrayList<String>(conflict.row.keySet()));
+        return Collections.unmodifiableList(new ArrayList<String>(conflict.edited().keySet()));
     }
 
-    /// The value of a field of the deleted row, as this device had it.
+    /// The value of any field of the deleted row, as this device had it.
     public Object getRowValue(String field) throws IOException {
         Map<String, String> row = conflict.row;
         return row == null ? null : value(field, row.get(field));

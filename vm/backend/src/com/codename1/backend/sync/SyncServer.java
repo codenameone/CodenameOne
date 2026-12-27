@@ -49,6 +49,7 @@ import com.codename1.orm.session.Session;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -89,12 +90,17 @@ public final class SyncServer {
     /// Opens sync over the entities of `entities`: creates its tables
     /// when they are missing, starts recording the writes of every session, and
     /// records the rows that were there before.
+    ///
+    /// It serves the one database `entities` works with. What sessions write to
+    /// another one is not recorded, so with a database for each tenant each needs
+    /// a server of its own.
     public static SyncServer open(EntityManager entities, SyncRules rules) throws IOException {
         if (entities == null || rules == null) {
             throw new IllegalArgumentException("entities/rules is null");
         }
         final SyncServer server = new SyncServer(entities, rules);
         SessionImpl session = server.session();
+        Object source = ((BackendSqlAccess) session.sqlAccess()).source();
         try {
             ((BackendSqlAccess) session.sqlAccess()).readCommitted();
             SyncLog.createTables(session);
@@ -103,7 +109,7 @@ public final class SyncServer {
         }
         RowObserver installed = Models.rowObserver();
         SyncObserver observer = installed instanceof SyncObserver ? (SyncObserver) installed : new SyncObserver();
-        SyncObserver.Recorder before = observer.serve(new SyncObserver.Recorder() {
+        SyncObserver.Recorder before = observer.serve(source, new SyncObserver.Recorder() {
             @Override
             public SyncLog log() {
                 return server.log;
@@ -115,7 +121,7 @@ public final class SyncServer {
             }
         });
         Models.observeRows(observer);
-        Collection<SyncLog.Row> early = observer.take();
+        Collection<SyncLog.Row> early = observer.take(source);
         boolean done = false;
         try {
             for (EntityModel<?> model : Models.snapshot().values()) {
@@ -128,9 +134,9 @@ public final class SyncServer {
         } finally {
             if (!done) {
                 // As if it had not been tried: the next attempt finds the rows.
-                observer.serve(before);
+                observer.serve(source, before);
                 Models.observeRows(installed);
-                observer.keep(early);
+                observer.keep(source, early);
             }
         }
         return server;
@@ -177,7 +183,7 @@ public final class SyncServer {
     /// after their commit, where the thread's transaction is over.
     private void late(final Collection<SyncLog.Row> rows) {
         try {
-            Object scopes = Transactions.execute(Propagation.REQUIRES_NEW, false, -1, Isolation.DEFAULT,
+            Object scopes = Transactions.execute(Propagation.NOT_SUPPORTED, false, -1, Isolation.DEFAULT,
                     new Transactions.Work() {
                         @Override
                         public Object run() throws Exception {
@@ -203,16 +209,28 @@ public final class SyncServer {
     }
 
     /// Records every row of an entity as changed, so that devices read them
-    /// again. For rows written by something other than an ORM session: a
-    /// migration, an import, another program.
-    public void touchAll(Class<?> entity) throws IOException {
+    /// again, and those that are no longer stored as deleted. For rows written by
+    /// something other than an ORM session, such as a migration, an import or
+    /// another program, and after a release whose [SyncRules#scopesOf] puts
+    /// stored rows into other scopes.
+    public static void touchAll(EntityManager entities, Class<?> entity) throws IOException {
         EntityModel<?> model = Models.snapshot().get(entity.getName());
         if (model == null || model.syncName() == null) {
             throw new IllegalArgumentException("Not a @Synced entity: " + entity.getName());
         }
-        SessionImpl session = session();
+        if (!(Models.rowObserver() instanceof SyncObserver)) {
+            throw new IllegalStateException("Sync is not open");
+        }
+        SessionImpl session = (SessionImpl) entities.openSession();
         try {
             List<SyncLog.Row> rows = rows(session, model);
+            Collection<String> deleted = SyncLog.keys(session.sqlAccess(), model.syncName());
+            for (SyncLog.Row row : rows) {
+                deleted.remove(SyncCodec.key(model, row.id));
+            }
+            for (String key : deleted) {
+                rows.add(new SyncLog.Row(model, SyncCodec.id(model, key), null, false));
+            }
             for (int start = 0; start < rows.size(); start += BATCH) {
                 // As a write of the session would be: inside the caller's
                 // transaction it is recorded, and told, when that one commits.
@@ -275,13 +293,43 @@ public final class SyncServer {
     /// Forgets deletions and removals older than `keepMillis`, files as old that
     /// no row refers to, and the record of
     /// transactions applied before then whose outcome reached the device. A
-    /// device that was away longer reads its scopes from the start; what it wrote
-    /// meanwhile is still applied. [SyncEndpoint] does this daily.
+    /// device that was away longer reads its scopes from the start. What it wrote
+    /// meanwhile is still applied, except to a row whose deletion is forgotten,
+    /// which is refused as any row is that the user does not read.
+    /// [SyncEndpoint] does this daily.
     public void prune(long keepMillis) throws IOException {
         SessionImpl session = session();
         try {
-            session.beginTransaction();
             SyncLog.prune(session, System.currentTimeMillis() - keepMillis);
+        } finally {
+            session.close();
+        }
+    }
+
+    boolean isPruneDue(long period) throws IOException {
+        SessionImpl session = session();
+        try {
+            session.beginTransaction();
+            boolean due = SyncLog.isPruneDue(session.sqlAccess(), period);
+            session.commitTransaction();
+            return due;
+        } finally {
+            session.close();
+        }
+    }
+
+    /// Forgets what sync itself keeps about a user, for when an account is
+    /// deleted: which changes were sent under this name, and which values lost a
+    /// conflict. That record is otherwise kept until the user's device has the
+    /// outcome, which a lost one never does. The rows are the application's to
+    /// delete, and scopes named after the user go once they hold no row.
+    ///
+    /// In a transaction of the caller it is part of that one.
+    public static void forgetUser(EntityManager entities, String user) throws IOException {
+        SessionImpl session = (SessionImpl) entities.openSession();
+        try {
+            session.beginTransaction();
+            SyncLog.forget(session.sqlAccess(), user);
             session.commitTransaction();
         } finally {
             session.close();
@@ -435,7 +483,8 @@ public final class SyncServer {
                 return true;
             }
             // A connection that was lost, say. The same again is for good.
-            return !(error instanceof ResponseStatusException) && attempt - moves < 2;
+            return !(error instanceof ResponseStatusException && ((ResponseStatusException) error).getStatus() < 500)
+                    && attempt - moves < 2;
         }
     }
 
@@ -492,9 +541,11 @@ public final class SyncServer {
             LOG.warn("sync: refused {}", uid, error);
             return refused(session, user, uid, "The server's database does not accept this change.", false);
         }
-        if (error instanceof ResponseStatusException) {
+        if (error instanceof ResponseStatusException && ((ResponseStatusException) error).getStatus() < 500) {
             LOG.warn("sync: refused {}", uid, error);
-            return refused(session, user, uid, "Some information is missing or not valid.", false);
+            String reason = ((ResponseStatusException) error).getReason();
+            return refused(session, user, uid, reason == null || reason.length() == 0
+                    ? "Some information is missing or not valid." : reason, false);
         }
         LOG.error("sync: could not apply {}", uid, error);
         return refused(session, user, uid, "The server could not process this change.", false);
@@ -597,15 +648,11 @@ public final class SyncServer {
         Map<String, String> wanted = fields(model, op.get("a"));
         Object entity = lock(session, model, id);
         Collection<String> before = SyncLog.scopes(session, model, key);
-        if (op.get("a") == null) {
-            if (entity != null) {
-                delete(session, user, scopes, before, model, key, entity, base, conflicts);
-            } else {
-                requireKnown(session, scopes, model, key);
-            }
-            return;
-        }
         if (entity == null) {
+            if (op.get("a") == null) {
+                requireKnown(session, scopes, model, key);
+                return;
+            }
             if (op.get("b") != null) {
                 requireKnown(session, scopes, model, key);
                 // Deleted here while the device edited it. Its values are in the
@@ -616,6 +663,26 @@ public final class SyncServer {
             insert(session, user, scopes, model, key, wanted);
             return;
         }
+        try {
+            if (op.get("a") == null) {
+                delete(session, user, scopes, before, model, key, entity, base, conflicts);
+            } else {
+                update(session, user, scopes, before, model, key, entity, base, wanted, conflicts);
+            }
+        } catch (Refusal refusal) {
+            if (Collections.disjoint(before, scopes)) {
+                // To somebody who never had it, the reason would tell that there
+                // is such a row. Who had it may hear why it left them.
+                requireKnown(session, scopes, model, key);
+            }
+            throw refusal;
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void update(SessionImpl session, String user, Collection<String> scopes, Collection<String> before,
+                        EntityModel model, String key, Object entity, Map<String, String> base,
+                        Map<String, String> wanted, List<Object> conflicts) throws IOException {
         Object[] stored = session.storedRow(entity);
         Map<String, String> current = SyncCodec.row(model, stored);
         List<String> changes = SyncCodec.changed(model, base, wanted);
@@ -647,7 +714,7 @@ public final class SyncServer {
         // the rules see the row that will really be stored.
         List<Object> found = new ArrayList<Object>();
         if (!contested.isEmpty()) {
-            Object proposed = assign(session, model, model.hydrate(stored.clone()), target);
+            Object proposed = assign(session, scopes, model, model.hydrate(stored.clone()), target);
             SyncWrite proposal = new SyncWrite(user, model.hydrate(stored.clone()), proposed,
                     new ArrayList<String>(assigned), scopes, before, SyncLog.scopesOf(rules, proposed, session));
             for (String field : contested) {
@@ -660,7 +727,7 @@ public final class SyncServer {
             }
         }
         Object copy = model.hydrate(stored.clone());
-        Object after = assign(session, model, entity, target);
+        Object after = assign(session, scopes, model, entity, target);
         // Also when nothing is left to store: an answer that tells a right guess
         // from a wrong one would let anybody find out what a row holds.
         refuse(new SyncWrite(user, copy, after, assigned, scopes, before, SyncLog.scopesOf(rules, after, session)),
@@ -671,8 +738,8 @@ public final class SyncServer {
         }
     }
 
-    /// A row that is not there is only spoken of to users who had it: for others
-    /// the answer is the one for a row they may not see.
+    /// A row that is not there, or not theirs, is only spoken of to users who had
+    /// it: others get one and the same answer.
     private static void requireKnown(SessionImpl session, Collection<String> scopes, EntityModel<?> model, String key)
             throws IOException {
         SqlAccess sql = session.sqlAccess();
@@ -767,7 +834,7 @@ public final class SyncServer {
         for (int index : model.idIndexes()) {
             fields.remove(attributes[index].field);
         }
-        entity = assign(session, model, entity, fields);
+        entity = assign(session, scopes, model, entity, fields);
         refuse(new SyncWrite(user, null, entity, new ArrayList<String>(wanted.keySet()), scopes,
                 new ArrayList<String>(), SyncLog.scopesOf(rules, entity, session)), session);
         session.persist(entity);
@@ -775,8 +842,8 @@ public final class SyncServer {
 
     /// `entity` with `fields` written; a copy when the entity is a record.
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static Object assign(SessionImpl session, EntityModel model, Object entity, Map<String, String> fields)
-            throws IOException {
+    private Object assign(SessionImpl session, Collection<String> scopes, EntityModel model, Object entity,
+                          Map<String, String> fields) throws IOException {
         Object result = entity;
         Relationship[] relations = model.relationships();
         for (Map.Entry<String, String> field : fields.entrySet()) {
@@ -800,6 +867,15 @@ public final class SyncServer {
             Object other = empty ? null
                     : session.find((Class<Object>) (Class) relations[i].target,
                             key.length == 1 ? key[0] : Identifier.of(key));
+            if (other != null && target.syncName() != null) {
+                // One the user does not read is not there for them, or trying
+                // identifiers would tell which exist.
+                boolean read = false;
+                for (String scope : SyncLog.scopesOf(rules, other, session)) {
+                    read |= scopes.contains(scope);
+                }
+                other = read ? other : null;
+            }
             if (other == null && !empty) {
                 throw new Refusal("The " + relations[i].field + " this item refers to no longer exists.");
             }
@@ -842,6 +918,9 @@ public final class SyncServer {
     /// locks and needs none, since only one transaction writes at a time.
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Object lock(SessionImpl session, EntityModel model, Object id) {
+        // The rules may have read it already, before it was locked, and the
+        // session would answer with that. Everything written is flushed.
+        session.clear();
         if ("sqlite".equals(session.sqlAccess().dialect())) {
             return session.find(model.type(), id);
         }
@@ -919,6 +998,8 @@ public final class SyncServer {
                     List<Object[]> page = page(sql, scope, start, room + 1);
                     int count = Math.min(room, page.size());
                     behind = page.size() > room;
+                    // What the session read before its entry may be older.
+                    session.clear();
                     List<Map<String, Object>> found = new ArrayList<Map<String, Object>>();
                     for (int i = 0; i < count; i++) {
                         Object[] entry = page.get(i);

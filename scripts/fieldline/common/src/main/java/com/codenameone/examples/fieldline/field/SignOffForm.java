@@ -26,11 +26,11 @@ import java.io.IOException;
 /// The customer signs for the work.
 ///
 /// The screen first shows what they are signing -- the checklist results, in
-/// a summary they can read in ten seconds -- then their name and the pad. The
-/// server seals the record: it hashes the job, every answer, the photos, the
-/// notes, the signer, the time, the place and the signature together, and
-/// answers with the hash. Anyone can later ask it to hash the record again
-/// and say whether it still matches.
+/// a summary they can read in ten seconds -- then their name and the pad.
+/// Signing seals the record: the job, every answer, the photos, the notes, the
+/// signer, the time, the place and the signature are hashed together, on the
+/// phone when it has a copy of the job and by the server otherwise. Anyone can
+/// later have the record hashed again and see whether it still matches.
 public final class SignOffForm {
     private SignOffForm() {
     }

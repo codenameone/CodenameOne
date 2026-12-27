@@ -81,7 +81,9 @@ public class SyncTroubleTest extends E2e {
                     done -> { }, this::failed);
         });
         check();
-        until(() -> FieldWork.pending() == 2, 5000, "both edits to be recorded");
+        until(() -> FieldWork.pending() == 3, 5000, "both edits and the clock to be recorded");
+        long since = today().clockedInAt();
+        assertTrue(since > 0, "driving off clocks in");
 
         onEdt(() -> {
             FieldWork.sync().start();
@@ -100,6 +102,7 @@ public class SyncTroubleTest extends E2e {
         click("keepMine-0");
         until(() -> !has("keepMine-0"), 20000, "the conflict to go");
         settled();
+        assertEqual(since, today().clockedInAt(), "the hours stay when the job is taken back");
         assertEqual("From the phone", Actor.text(Actor.signIn(TECH).get("/api/jobs/" + both.id()), "notes"));
         back();
         waitForForm("Today");

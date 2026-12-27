@@ -32,6 +32,7 @@ import com.codename1.impl.orm.SessionImpl;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,9 @@ import java.util.Map;
 /// It is there before the rules are, since beans may store rows while the
 /// server starts. Those are kept until [#serve] and recorded then. A session
 /// keeps the observer it was opened with, so the same one goes on afterwards.
+///
+/// Every session of the process has it, and a server may have several databases.
+/// Each has a recorder of its own or, once there is one, none.
 final class SyncObserver implements RowObserver {
     /// Who records, and for whom.
     interface Recorder {
@@ -54,40 +58,60 @@ final class SyncObserver implements RowObserver {
     }
 
     private final Object gate = new Object();
-    private final Map<String, SyncLog.Row> early = new LinkedHashMap<String, SyncLog.Row>();
-    private Recorder recorder;
+    private final Map<Object, Map<String, SyncLog.Row>> early = new HashMap<Object, Map<String, SyncLog.Row>>();
+    private final Map<Object, Recorder> recorders = new HashMap<Object, Recorder>();
 
-    /// Has `next` record from here on; answers who did before.
-    Recorder serve(Recorder next) {
+    /// Has `next` record what is written to a database from here on, or nobody
+    /// for null; answers who did before.
+    Recorder serve(Object source, Recorder next) {
         synchronized (gate) {
-            Recorder before = recorder;
-            recorder = next;
-            return before;
+            return next == null ? recorders.remove(source) : recorders.put(source, next);
         }
     }
 
     /// The rows written while nobody recorded.
-    Collection<SyncLog.Row> take() {
+    Collection<SyncLog.Row> take(Object source) {
         synchronized (gate) {
-            List<SyncLog.Row> rows = new ArrayList<SyncLog.Row>(early.values());
-            early.clear();
-            return rows;
+            Map<String, SyncLog.Row> rows = early.remove(source);
+            return rows == null ? new ArrayList<SyncLog.Row>() : new ArrayList<SyncLog.Row>(rows.values());
         }
     }
 
-    void keep(Collection<SyncLog.Row> rows) throws IOException {
+    void keep(Object source, Collection<SyncLog.Row> rows) throws IOException {
+        Map<String, SyncLog.Row> named = new LinkedHashMap<String, SyncLog.Row>();
+        for (SyncLog.Row row : rows) {
+            named.put(SyncLog.name(row.model, row.id), row);
+        }
         synchronized (gate) {
-            for (SyncLog.Row row : rows) {
-                early.put(SyncLog.name(row.model, row.id), row);
+            Map<String, SyncLog.Row> later = early.remove(source);
+            early.put(source, named);
+            if (later != null) {
+                keep(source, later);
+            }
+        }
+    }
+
+    /// Several writes to one row are one change: from what it was before the
+    /// first one.
+    private void keep(Object source, Map<String, SyncLog.Row> rows) {
+        Map<String, SyncLog.Row> kept = early.get(source);
+        if (kept == null) {
+            kept = new LinkedHashMap<String, SyncLog.Row>();
+            early.put(source, kept);
+        }
+        for (Map.Entry<String, SyncLog.Row> row : rows.entrySet()) {
+            if (!kept.containsKey(row.getKey())) {
+                kept.put(row.getKey(), row.getValue());
             }
         }
     }
 
     /// Keeps rows for the next [#take], and answers null, when nobody records.
-    Recorder keepOrRecorder(Map<String, SyncLog.Row> rows) {
+    Recorder keepOrRecorder(Object source, Map<String, SyncLog.Row> rows) {
         synchronized (gate) {
-            if (recorder == null) {
-                early.putAll(rows);
+            Recorder recorder = recorders.get(source);
+            if (recorder == null && recorders.isEmpty()) {
+                keep(source, rows);
             }
             return recorder;
         }
@@ -161,7 +185,7 @@ final class SyncObserver implements RowObserver {
 
         @Override
         public void record() throws IOException {
-            recorder = observer.keepOrRecorder(rows);
+            recorder = observer.keepOrRecorder(sql.source(), rows);
             if (recorder != null) {
                 scopes = recorder.log().record(sql, models, rows.values());
             }
@@ -175,7 +199,7 @@ final class SyncObserver implements RowObserver {
             }
             // Sync may have opened after the rows were kept and before they were
             // committed, and so found none of them.
-            Recorder now = observer.keepOrRecorder(new LinkedHashMap<String, SyncLog.Row>());
+            Recorder now = observer.keepOrRecorder(sql.source(), new LinkedHashMap<String, SyncLog.Row>());
             if (now != null) {
                 now.late(rows.values());
             }

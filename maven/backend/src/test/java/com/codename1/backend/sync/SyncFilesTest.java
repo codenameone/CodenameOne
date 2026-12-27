@@ -34,6 +34,7 @@ import com.codename1.backend.sync.Fixture.Job;
 import com.codename1.impl.orm.sync.FileStore;
 import com.codename1.orm.session.Session;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
@@ -332,6 +333,50 @@ class SyncFilesTest {
         } finally {
             ann.close();
             bob.close();
+            fixture.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void theServerStoresAFileADeviceSentBadly(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        try {
+            ann.settle(server);
+            byte[] content = photo(9, 2000);
+            String ref = ann.files(f -> f.add(content));
+            check(ann, "c1", ref);
+            ann.settle(server);
+            assertEquals(1000, files.put("ann", rules, ref, 0, photo(10, 1000), MAX));
+            assertEquals(ref, files.store(content));
+            assertArrayEquals(content, files.read(ref));
+        } finally {
+            ann.close();
+            fixture.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = "SQLITE")
+    void aRuleThatThrowsDoesNotStopTheFiles(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        try {
+            ann.settle(server);
+            byte[] content = photo(11, 100);
+            String ref = ann.files(f -> f.add(content));
+            check(ann, "c1", ref);
+            ann.settle(server);
+            Fixture.Rules broken = new Fixture.Rules() {
+                @Override
+                public void fileArrived(String user, String reference, Collection<?> rows) {
+                    throw new IllegalStateException("a rule with a bug");
+                }
+            };
+            assertEquals(100, files.put("ann", broken, ref, 0, content, MAX));
+        } finally {
+            ann.close();
             fixture.close();
         }
     }

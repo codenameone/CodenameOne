@@ -24,8 +24,12 @@ import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.LocalServerPort;
 import com.codenameone.examples.fieldline.account.DemoAccounts;
+import com.codenameone.examples.fieldline.domain.Technician;
+import com.codenameone.examples.fieldline.domain.TimeEntry;
 import com.codenameone.examples.fieldline.live.LiveHub;
 import com.codenameone.examples.fieldline.live.LiveTickets;
+import com.codenameone.examples.fieldline.repository.TechnicianRepository;
+import com.codenameone.examples.fieldline.repository.TimeEntryRepository;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -46,6 +50,10 @@ class LiveSocketTest {
     private LiveTickets tickets;
     @Autowired
     private LiveHub hub;
+    @Autowired
+    private TechnicianRepository technicians;
+    @Autowired
+    private TimeEntryRepository times;
 
     /// The last frame read: its opcode, and its payload as text.
     private int opcode;
@@ -126,6 +134,28 @@ class LiveSocketTest {
             assertTrue(text().startsWith("{\"type\":\"tech\",\"id\":\"t101\""), text());
         } finally {
             desk.close();
+        }
+    }
+
+    /// The office writes a row that the technician's phone keeps a copy of.
+    @Test
+    void whoseWorkChangedIsToldToSync() throws Exception {
+        Tcp tech = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.TECHNICIAN).ticket());
+        try {
+            readFrame(tech);
+            assertEquals("{\"type\":\"ready\"}", text());
+            Technician me = technicians.findByUsername(DemoAccounts.TECHNICIAN);
+            TimeEntry entry = new TimeEntry();
+            entry.setId("te-live-1");
+            entry.setTechId(me.getId());
+            entry.setKind("SHIFT");
+            entry.setStartAt(System.currentTimeMillis() - 1000);
+            entry.setEndAt(System.currentTimeMillis());
+            times.insert(entry);
+            readFrame(tech);
+            assertEquals("{\"type\":\"sync\"}", text());
+        } finally {
+            tech.close();
         }
     }
 

@@ -170,11 +170,6 @@ public class OrmAnnotationProcessorTest {
         finally { session.close();if(server!=null)server.close();if(client!=null)client.close();loader.close(); }
     }
 
-    /// Rows are inserted in the order their entities were saved. The session kept them
-    /// in an IdentityHashMap and flushed in hash order, so a child whose foreign key is a
-    /// plain column -- nothing the ORM can order by -- could reach the database before
-    /// the parent saved ahead of it: BuildCloud's push_delivery before its push_payload,
-    /// an FK failure on every send. The trigger plays the foreign key.
     /// A @Synced entity carries its protocol name, conflict rule and counters in
     /// both generated models, and is managed by a session.
     @Test
@@ -213,6 +208,18 @@ public class OrmAnnotationProcessorTest {
             loader.close();
         }
     }
+    @Test
+    public void syncedEntitiesHaveNamesOfTheirOwn() throws Exception {
+        File classes = tmp.newFolder();
+        Map<String, String> sources = new java.util.LinkedHashMap<String, String>();
+        for (String name : new String[] {"one", "two"}) {
+            sources.put(name + ".Note", "package " + name + "; import com.codename1.annotations.*; import com.codename1.annotations.db.*;"
+                    + " @Entity(table=\"note_" + name + "\") @Synced public class Note { @Id(autoIncrement=false) public String id; }");
+        }
+        JavaSourceCompiler.compile(sources, classes, Arrays.asList(testClassesDir()));
+        String errors = runProcessor(classes).getErrors().toString();
+        assertTrue(errors, errors.contains("Two @Synced entities are called Note"));
+    }
 
     @Test
     public void syncedEntityRefusesWhatCannotBeSynced() throws Exception {
@@ -235,6 +242,11 @@ public class OrmAnnotationProcessorTest {
         }
     }
 
+    /// Rows are inserted in the order their entities were saved. The session kept them
+    /// in an IdentityHashMap and flushed in hash order, so a child whose foreign key is a
+    /// plain column -- nothing the ORM can order by -- could reach the database before
+    /// the parent saved ahead of it: BuildCloud's push_delivery before its push_payload,
+    /// an FK failure on every send. The trigger plays the foreign key.
     @Test
     public void rowsAreInsertedInTheOrderTheyWereSaved() throws Exception {
         File classes=tmp.newFolder();

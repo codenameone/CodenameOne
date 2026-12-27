@@ -450,8 +450,7 @@ class SyncStoreTest {
     void anAnswerThatMakesNoSenseIsAnError() throws Exception {
         for (String answer : new String[] {
             "{\"results\":[],\"rows\":[],\"scopes\":{\"tech/ann\":{\"seq\":\"x\",\"from\":\"1\"}}}",
-            "{\"results\":[],\"rows\":[{\"e\":\"Job\",\"r\":{\"title\":\"x\"}}],\"scopes\":{}}",
-            "{\"results\":[],\"rows\":[{\"e\":\"Job\",\"k\":\"j1\",\"r\":{\"used\":\"x\"}}],\"scopes\":{}}"}) {
+            "{\"results\":[],\"rows\":[{\"e\":\"Job\",\"r\":{\"title\":\"x\"}}],\"scopes\":{}}"}) {
             assertThrows(IOException.class, () -> ann.apply((Map<?, ?>) com.codename1.backend.Json.parse(answer), 50,
                     100), answer);
         }
@@ -510,6 +509,132 @@ class SyncStoreTest {
         initial[0] = null;
         ann.apply((Map<?, ?>) com.codename1.backend.Json.parse(reply.replace("KEY", "a2")), 50, 100);
         assertEquals(2, ann.all(Job.class).size());
-        assertEquals(1, ann.store(store -> store.wanted()).intValue());
+        assertEquals(0, ann.store(store -> store.wanted()).intValue());
+    }
+
+    private void pick(int refusal, boolean retry) throws Exception {
+        long id = refused().get(refusal).id;
+        ann.store(store -> {
+            if (retry) {
+                store.retry(id);
+            } else {
+                store.discard(id);
+            }
+            return null;
+        });
+    }
+
+    private void create(String id, String title) {
+        ann.edit(s -> {
+            Job job = new Job();
+            job.id = id;
+            job.title = title;
+            job.status = "open";
+            job.tech = "ann";
+            s.persist(job);
+        });
+    }
+
+    private void remove(String id) {
+        ann.edit(s -> s.remove(s.find(Job.class, id)));
+    }
+
+    private void officeRemoves(String id) {
+        Session s = db.entities.openSession();
+        s.beginTransaction();
+        s.remove(s.find(Job.class, id));
+        s.commitTransaction();
+        s.close();
+    }
+
+    /// A key may be used again after a delete, and that row is a new one.
+    @Test
+    void aRowMadeAnewOutlivesTheEditDroppedBeforeIt() throws Exception {
+        set("", null, 0);
+        remove("j1");
+        create("j1", "Again");
+        ann.settle(server);
+        pick(0, false);
+        assertEquals("Again/open/0", device());
+        ann.settle(server);
+        assertEquals("Again/open/0", device());
+        assertEquals("Again/open/0", server());
+        assertEquals(0, ann.store(store -> store.conflicts()).size());
+
+        create("j2", "");
+        remove("j2");
+        create("j2", "Right");
+        ann.settle(server);
+        pick(0, false);
+        ann.settle(server);
+        assertEquals("Right", ann.all(Job.class).get(1).title);
+        Session s = db.entities.openSession();
+        assertEquals("Right", s.find(Job.class, "j2").title);
+        s.close();
+    }
+
+    @Test
+    void largeRowsFromBeforeAreNotSentAsOne() throws Exception {
+        char[] much = new char[200 * 1024];
+        java.util.Arrays.fill(much, 'x');
+        for (int i = 0; i < 50; i++) {
+            ann.execute("INSERT INTO sync_job (id, title, status, tech, used_parts, version) VALUES ('old" + i
+                    + "', '" + new String(much) + "', 'open', 'ann', 0, 0)");
+        }
+        ann.execute("DELETE FROM cn1_sync_state WHERE name = 'synced Job'");
+        ann.store(store -> {
+            store.open("ann");
+            return null;
+        });
+        ann.settle(server);
+        assertTrue(refused().isEmpty());
+        assertEquals(51, ann.all(Job.class).size());
+    }
+
+    @Test
+    void aRowThatCameByNameLeavesWithItsScope() throws Exception {
+        ann.apply((Map<?, ?>) com.codename1.backend.Json.parse("{\"results\":[],\"wanted\":[{\"e\":\"Job\",\"k\":\"b1\","
+                + "\"in\":[\"tech/bob\"],\"r\":{\"id\":\"b1\",\"title\":\"Bob's\",\"tech\":\"bob\"}}]}"), 50, 100);
+        assertEquals(2, ann.all(Job.class).size());
+        ann.settle(server);
+        assertEquals(1, ann.all(Job.class).size());
+    }
+
+    /// One value from a newer server must not end syncing.
+    @Test
+    void aValueThisBuildCannotHoldStopsNothing() throws Exception {
+        ann.apply((Map<?, ?>) com.codename1.backend.Json.parse("{\"results\":[],\"wanted\":[{\"e\":\"Job\",\"k\":\"j1\","
+                + "\"in\":[\"tech/ann\"],\"r\":{\"id\":\"j1\",\"used\":\"1.5\"}},{\"e\":\"Job\",\"k\":\"n1\","
+                + "\"in\":[\"tech/ann\"],\"r\":{\"id\":\"n1\",\"title\":\"Next\",\"used\":\"1\"}}]}"), 50, 100);
+        assertEquals("Next/null/1", device());
+        assertEquals(0, ann.store(store -> store.wanted()).intValue());
+    }
+
+    @Test
+    void whatIsKeptIsOnlyWhatWasEditedHere() throws Exception {
+        set(null, "done", 0);
+        officeRemoves("j1");
+        ann.settle(server);
+        SyncStore.Conflict conflict = ann.store(store -> store.conflicts()).get(0);
+        assertEquals(java.util.Collections.singleton("status"), conflict.edited().keySet());
+        office("j1", "Boiler, new address", "open");
+        ann.settle(server);
+        for (int i = 0; i < 2; i++) {
+            ann.store(store -> {
+                store.keepDevice(conflict);
+                return null;
+            });
+            ann.settle(server);
+            assertEquals(i == 0 ? "Boiler, new address/done/0" : "Newest/done/0", server());
+            set("Newest", null, 0);
+            ann.settle(server);
+        }
+    }
+
+    @Test
+    void aRowOfAFormerEntityIsNotAskedForTwice() throws Exception {
+        ann.execute("INSERT INTO cn1_sync_shadow (entity, row_key, content, want) VALUES ('Former', 'x', NULL, 1)");
+        ann.settle(server);
+        assertEquals(0, ann.store(store -> store.wanted()).intValue());
     }
 }

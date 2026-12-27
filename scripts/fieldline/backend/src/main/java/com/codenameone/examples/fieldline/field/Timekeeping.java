@@ -210,8 +210,6 @@ public class Timekeeping {
         clock().jobStatus(techId, jobId, status);
     }
 
-    /// The Monday on or before `day`. Spelled out because the server's
-    /// compiled class library has no temporal adjusters.
     /// One merged shift's minutes, its unpaid break and its paid weekend
     /// minutes. The meal break is owed once a shift runs past the point the
     /// rules say it is taken by; a shift that crosses midnight into or out of a
@@ -223,6 +221,8 @@ public class Timekeeping {
         return new int[] {minutes, unpaid, onWeekend - (minutes == 0 ? 0 : unpaid * onWeekend / minutes)};
     }
 
+    /// The Monday on or before `day`. Spelled out because the server's
+    /// compiled class library has no temporal adjusters.
     static LocalDate monday(LocalDate day) {
         return day.minusDays(day.getDayOfWeek().getValue() - 1);
     }

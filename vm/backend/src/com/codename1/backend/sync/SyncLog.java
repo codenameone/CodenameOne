@@ -31,6 +31,7 @@ import com.codename1.impl.orm.BackendSqlAccess;
 import com.codename1.impl.orm.EntityModel;
 import com.codename1.impl.orm.SessionImpl;
 import com.codename1.impl.orm.SqlAccess;
+import com.codename1.impl.orm.TenantSource;
 import com.codename1.impl.orm.sync.SyncCodec;
 
 import java.io.IOException;
@@ -55,8 +56,10 @@ import java.util.TreeSet;
 /// what makes a number visible only after every smaller one: with a sequence, a
 /// slow transaction would commit number 5 after a device had already read 6, and
 /// the device would never see it. [SyncObserver] has it written as the last
-/// thing before the database commits, whatever session made the change, with
-/// the scopes locked in sorted order.
+/// thing before the database commits, whatever session made the change. The
+/// scopes are locked in sorted order, which keeps transactions from waiting for
+/// each other in a circle, except where locking them shows that more are needed:
+/// then a database may end one of two, as with any rows locked in two orders.
 final class SyncLog {
     static final String CHANGES = "cn1_sync_change";
     static final String SCOPES = "cn1_sync_scope";
@@ -67,6 +70,11 @@ final class SyncLog {
     static final String OWN = "cn1:";
     /// Locked for rows that are in no scope, see [#record].
     private static final String NONE = OWN + "none";
+    /// What the name of a scope of one tenant's rows begins with, before the
+    /// tenant, a slash and the scope the rules named.
+    private static final String TENANT = OWN + "tenant/";
+    /// Its number is when the clean-up last began, in microseconds.
+    private static final String PRUNED = OWN + "pruned";
     private static final int ROUNDS = 20;
 
     private static final int[] TEXT = {Attribute.TEXT};
@@ -139,9 +147,14 @@ final class SyncLog {
     /// Tells the application that the rows of `scopes` changed. The transaction
     /// that changed them has committed but is still the thread's, and refuses
     /// further work, so it is put aside meanwhile.
-    void changed(final Collection<String> scopes) {
-        if (scopes.isEmpty()) {
+    void changed(Collection<String> recorded) {
+        if (recorded.isEmpty()) {
             return;
+        }
+        final Set<String> scopes = new LinkedHashSet<String>();
+        for (String scope : recorded) {
+            // As the rules named it.
+            scopes.add(scope.startsWith(TENANT) ? scope.substring(scope.indexOf('/', TENANT.length()) + 1) : scope);
         }
         try {
             Transactions.execute(Propagation.NOT_SUPPORTED, false, -1, Isolation.DEFAULT, new Transactions.Work() {
@@ -236,16 +249,60 @@ final class SyncLog {
         return model.syncName() + "|" + key;
     }
 
-    /// The scopes the rules give a row; none for null.
-    static Collection<String> scopesOf(SyncRules rules, Object row, SessionImpl session) {
-        Collection<String> scopes = rules.scopesOf(row, session);
-        return scopes == null ? new ArrayList<String>() : scopes;
+    /// The scopes the rules give a row; none for null. Those of a row that
+    /// belongs to a tenant are that tenant's own, whatever they are called: two
+    /// tenants with a `catalog` each do not read the other's.
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static Collection<String> scopesOf(SyncRules rules, Object row, SessionImpl session) throws IOException {
+        Collection<String> scopes = named(rules.scopesOf(row, session));
+        EntityModel model = session.models().get(row.getClass().getName());
+        if (model == null || model.tenantIndex() < 0) {
+            return scopes;
+        }
+        Object tenant = model.get(row, model.tenantIndex());
+        if (tenant == null) {
+            // It is given one when it is stored.
+            tenant = ((TenantSource) session.sqlAccess()).currentTenant();
+        }
+        return tenant == null ? scopes : of(tenant, scopes);
     }
 
-    /// The scopes the rules let a user read; none for null.
-    static Collection<String> scopesFor(SyncRules rules, String user, SessionImpl session) {
-        Collection<String> scopes = rules.scopesFor(user, session);
-        return scopes == null ? new LinkedHashSet<String>() : new LinkedHashSet<String>(scopes);
+    /// The scopes the rules let a user read; none for null. With a tenant they
+    /// are read twice: that tenant's rows, and those no tenant owns.
+    static Collection<String> scopesFor(SyncRules rules, String user, SessionImpl session) throws IOException {
+        Collection<String> scopes = named(rules.scopesFor(user, session));
+        String tenant = ((TenantSource) session.sqlAccess()).currentTenant();
+        boolean partitioned = false;
+        for (EntityModel<?> model : session.models().values()) {
+            partitioned |= model.syncName() != null && model.tenantIndex() >= 0;
+        }
+        if (tenant != null && partitioned) {
+            scopes.addAll(of(tenant, scopes));
+        }
+        return scopes;
+    }
+
+    private static Collection<String> of(Object tenant, Collection<String> scopes) {
+        Set<String> result = new LinkedHashSet<String>();
+        for (String scope : scopes) {
+            result.add(TENANT + tenant + "/" + scope);
+        }
+        return result;
+    }
+
+    /// Checks what the rules answered.
+    private static Collection<String> named(Collection<String> scopes) throws IOException {
+        Set<String> result = new LinkedHashSet<String>();
+        if (scopes != null) {
+            for (String scope : scopes) {
+                if (scope == null || scope.length() == 0 || scope.startsWith(OWN)) {
+                    throw new IOException("SyncRules answered a scope that is empty or begins with " + OWN + ": "
+                            + scope);
+                }
+                result.add(scope);
+            }
+        }
+        return result;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -263,9 +320,8 @@ final class SyncLog {
         Collection<String> before = scopes(session, model, key);
         Collection<String> now = row == null ? new ArrayList<String>() : scopesOf(rules, row, session);
         for (String scope : now) {
-            if (scope == null || scope.length() == 0 || scope.length() > MAX_NAME || scope.startsWith(OWN)) {
-                throw new IOException("A sync scope is 1 to " + MAX_NAME + " characters and does not begin with "
-                        + OWN + ": " + scope);
+            if (scope.length() > MAX_NAME) {
+                throw new IOException("A sync scope is limited to " + MAX_NAME + " characters: " + scope);
             }
             if (written || !before.contains(scope)) {
                 entries.add(scope, model.syncName(), key, false);
@@ -396,32 +452,84 @@ final class SyncLog {
     /// Forgets rows that left their scope before `time`, and remembers up to
     /// which number that was done: a device that read less than that has to
     /// read the scope again, see [SyncServer].
+    ///
+    /// In a transaction for each scope, since writers wait for the scope meanwhile.
     static void prune(SessionImpl session, long time) throws IOException {
         SqlAccess sql = session.sqlAccess();
         List<Object[]> scopes = sql.query("SELECT " + sql.quote("scope") + ", MAX(" + sql.quote("seq") + ") FROM "
                 + sql.quote(CHANGES) + " WHERE " + sql.quote("gone") + " = 1 AND " + sql.quote("changed")
                 + " < ? GROUP BY " + sql.quote("scope"),
                 new Object[] {Long.valueOf(time)}, new int[] {Attribute.TEXT, Attribute.BIGINT});
-        // In the order in which [#record] locks them, which is not the
-        // database's order of texts.
-        Map<String, Object> last = new TreeMap<String, Object>();
         for (Object[] scope : scopes) {
-            last.put((String) scope[0], scope[1]);
-        }
-        for (Map.Entry<String, Object> entry : last.entrySet()) {
-            Object[] scope = {entry.getKey(), entry.getValue()};
+            session.beginTransaction();
             sql.execute("UPDATE " + sql.quote(SCOPES) + " SET " + sql.quote("pruned") + " = ? WHERE "
                     + sql.quote("scope") + " = ? AND " + sql.quote("pruned") + " < ?",
                     new Object[] {scope[1], scope[0], scope[1]});
             sql.execute("DELETE FROM " + sql.quote(CHANGES) + " WHERE " + sql.quote("scope") + " = ? AND "
                     + sql.quote("gone") + " = 1 AND " + sql.quote("seq") + " <= ?", new Object[] {scope[0], scope[1]});
+            session.commitTransaction();
         }
+        for (Object[] scope : sql.query("SELECT " + sql.quote("scope") + " FROM " + sql.quote(SCOPES) + " WHERE "
+                + unused(sql), new Object[0], TEXT)) {
+            String name = (String) scope[0];
+            if (name.startsWith(OWN) && !name.startsWith(TENANT)) {
+                continue;
+            }
+            // Locked first, and then looked at again: somebody may be adding a
+            // row to it. A new counter starts above this one, see createScope.
+            session.beginTransaction();
+            advance(sql, name, 1);
+            sql.execute("DELETE FROM " + sql.quote(SCOPES) + " WHERE " + sql.quote("scope") + " = ? AND "
+                    + unused(sql), scope);
+            session.commitTransaction();
+        }
+        session.beginTransaction();
         // Only what its device knows was applied: one that lost the reply sends
         // the same change again, whenever it is back.
         sql.execute("DELETE FROM " + sql.quote(APPLIED) + " WHERE " + sql.quote("confirmed") + " = 1 AND "
                 + sql.quote("applied") + " < ?",
                 new Object[] {Long.valueOf(time)});
+        session.commitTransaction();
+        session.beginTransaction();
         SyncFiles.prune(sql, time);
+        session.commitTransaction();
+    }
+
+    private static String unused(SqlAccess sql) {
+        return "NOT EXISTS (SELECT 1 FROM " + sql.quote(CHANGES) + " WHERE " + sql.quote(CHANGES) + "."
+                + sql.quote("scope") + " = " + sql.quote(SCOPES) + "." + sql.quote("scope") + ")";
+    }
+
+    /// Whether the last clean-up of any server began longer than `period`
+    /// milliseconds ago; if so, this one counts as begun.
+    static boolean isPruneDue(SqlAccess sql, long period) throws IOException {
+        long now = System.currentTimeMillis() * 1000;
+        if (sql.execute("UPDATE " + sql.quote(SCOPES) + " SET " + sql.quote("seq") + " = ? WHERE "
+                + sql.quote("scope") + " = ? AND " + sql.quote("seq") + " <= ?",
+                new Object[] {Long.valueOf(now), PRUNED, Long.valueOf(now - period * 1000)}) == 1) {
+            return true;
+        }
+        if (sql.query("SELECT " + sql.quote("seq") + " FROM " + sql.quote(SCOPES) + " WHERE " + sql.quote("scope")
+                + " = ?", new Object[] {PRUNED}, NUMBER).isEmpty()) {
+            createScope(sql, PRUNED);
+        }
+        return false;
+    }
+
+    /// The keys of the rows of an entity that devices may have.
+    static Collection<String> keys(SqlAccess sql, String entity) throws IOException {
+        Set<String> result = new LinkedHashSet<String>();
+        for (Object[] row : sql.query("SELECT DISTINCT " + sql.quote("row_key") + " FROM " + sql.quote(CHANGES)
+                + " WHERE " + sql.quote("entity") + " = ? AND " + sql.quote("gone") + " = 0", new Object[] {entity},
+                TEXT)) {
+            result.add((String) row[0]);
+        }
+        return result;
+    }
+
+    static void forget(SqlAccess sql, String user) throws IOException {
+        sql.execute("DELETE FROM " + sql.quote(APPLIED) + " WHERE " + sql.quote("who") + " = ?", new Object[] {user});
+        SyncFiles.forget(sql, user);
     }
 
     static long number(Object value) {

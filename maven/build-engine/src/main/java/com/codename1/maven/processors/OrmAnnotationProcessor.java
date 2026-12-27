@@ -1796,6 +1796,12 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         }
         for(EntityClass member:accepted.values()) if(member.hierarchyRoot==null && (member.abstractClass || member.parent!=null && accepted.containsKey(member.parent.replace('/','.'))))
             ctx.error("Entity inheritance requires @Inheritance on the root: "+member.binaryName);
+        Map<String, String> synced = new LinkedHashMap<String, String>();
+        for (EntityClass member : accepted.values()) if (member.syncName != null) {
+            String other = synced.put(member.syncName, member.binaryName);
+            if (other != null) ctx.error("Two @Synced entities are called " + member.syncName + ", and devices and server know them by that name: "
+                    + other + " and " + member.binaryName);
+        }
     }
     /// What a @Synced entity cannot be, said here rather than when a device
     /// first tries to send one.
