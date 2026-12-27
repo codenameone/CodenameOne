@@ -158,7 +158,7 @@ public final class DataSource {
         return open(url, size, 5000, 10000, connectionInit);
     }
 
-    private static DataSource open(String url, int size, int busyTimeoutMillis,
+    static DataSource open(String url, int size, int busyTimeoutMillis,
                                    long borrowTimeoutMillis, String connectionInit) throws IOException {
         if (url == null || url.length() == 0) {
             throw new IOException("No database URL");
@@ -172,6 +172,10 @@ public final class DataSource {
             // documented "do not wait".
             throw new IOException("A pool size, a borrow timeout and a busy timeout cannot "
                     + "be negative; use 0 for no wait");
+        }
+        if (connectionInit != null && connectionInit.trim().length() == 0) {
+            // A profile takes the statement of the base file away with an empty one.
+            connectionInit = null;
         }
         // The FIRST connection is opened here, and it is what decides the engine:
         // the alternative is parsing the URL a second time in this class and
@@ -231,7 +235,8 @@ public final class DataSource {
         }
         return open(url, config.getInt(Config.DATASOURCE_POOL_SIZE, 0),
                 config.getInt(Config.DATASOURCE_BUSY_MILLIS, 5000),
-                config.getInt(Config.DATASOURCE_BORROW_MILLIS, 10000));
+                config.getInt(Config.DATASOURCE_BORROW_MILLIS, 10000),
+                config.get(Config.DATASOURCE_CONNECTION_INIT, null));
     }
 
     /// A pool of one around a connection somebody else opened, for code that has a
@@ -265,6 +270,12 @@ public final class DataSource {
         if (joined != null) {
             return joined;
         }
+        return borrowPrepared();
+    }
+
+    /// Takes a connection from the pool, as [#borrowFromPool] does, with the
+    /// statement of the pool run on it. A transaction borrows with this one too.
+    Database borrowPrepared() throws IOException {
         Database db = borrowFromPool();
         if (connectionInit != null) {
             // On every borrow, not only on open: native SQL run inside
@@ -282,7 +293,6 @@ public final class DataSource {
     }
 
     /// Takes a connection from the pool itself, never the thread's transaction's.
-    /// What a transaction borrows its own connection with.
     ///
     /// NOT synchronized as a whole, and that is the point. Opening a connection
     /// parks a virtual thread -- a TCP connect, an authentication handshake -- and

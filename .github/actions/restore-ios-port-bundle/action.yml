@@ -1,0 +1,66 @@
+name: Restore the built iOS port
+description: Unpack the cn1-built-bundle artifact that _build-ios-port.yml made into this job's ~/.m2 and workspace, and provision this machine's own JDKs and Maven (tools/env.sh under runner.temp).
+
+# _build-ios-port.yml builds on Linux: every step of it is Maven, and GitHub's
+# macOS arm64 pool was dropping that job after 40+ minutes in the queue
+# ("not acquired by Runner ... even after multiple attempts"), which stopped
+# every Apple suite behind it. A Linux-made bundle cannot carry the toolchain
+# the way the macOS one did, so it holds only what is the same on every OS:
+#
+#   cn1-m2.tar  the built com/codenameone tree, relative to ~/.m2/repository
+#   cn1-ws.tar  Themes and the ports' nativeSources, relative to the workspace
+#   cn1ss-server.tar (optional) the test server, relative to runner.temp
+#
+# and the JDKs and Maven come from this OS's tools cache, or from
+# setup-workspace.sh in CN1_SETUP_TOOLS_ONLY mode when that cache is empty.
+# The job must have run actions/checkout first.
+runs:
+  using: composite
+  steps:
+    - name: Download built CN1 + iOS port bundle
+      uses: actions/download-artifact@v4
+      with:
+        name: cn1-built-bundle
+        path: ${{ runner.temp }}/cn1-built-bundle
+
+    - name: Compute setup-workspace hash
+      id: setup_hash
+      shell: bash
+      run: echo "hash=$(shasum -a 256 scripts/setup-workspace.sh | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
+    - name: Cache codenameone-tools
+      uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/codenameone-tools
+        # The key every other macOS workflow uses for this directory.
+        key: ${{ runner.os }}-cn1-tools-${{ steps.setup_hash.outputs.hash }}
+        restore-keys: |
+          ${{ runner.os }}-cn1-tools-
+
+    - name: Restore built CN1 + iOS port tree and toolchain
+      shell: bash
+      run: |
+        set -euo pipefail
+        BUNDLE="$RUNNER_TEMP/cn1-built-bundle"
+        mkdir -p "$HOME/.m2/repository"
+        tar -C "$HOME/.m2/repository" -xf "$BUNDLE/cn1-m2.tar"
+        tar -C "$GITHUB_WORKSPACE" -xf "$BUNDLE/cn1-ws.tar"
+        # The test server build-port built for the whole run, when it did.
+        # Without it the suite script builds its own, as it always has.
+        if [ -f "$BUNDLE/cn1ss-server.tar" ]; then
+          tar -C "$RUNNER_TEMP" -xf "$BUNDLE/cn1ss-server.tar"
+        fi
+        if [ -d "$RUNNER_TEMP/cn1ss-server/classes" ]; then
+          echo "CN1SS_SERVER_DIST=$RUNNER_TEMP/cn1ss-server" >> "$GITHUB_ENV"
+          echo "Using the prebuilt test server in $RUNNER_TEMP/cn1ss-server"
+        else
+          echo "No prebuilt test server in the bundle; a suite builds its own."
+        fi
+        # Always run: with a warm cache it finds the JDKs and Maven in place and
+        # only rewrites env.sh; a cache restored from an older key gets whatever
+        # it lacks downloaded. Under runner.temp, where every build script looks.
+        # A cold cache means two JDK archives and Maven per job, a few minutes,
+        # not the 27-40 minute cold setup-workspace that built the reactor too.
+        TMPDIR="$RUNNER_TEMP" CN1_SETUP_TOOLS_ONLY=1 ./scripts/setup-workspace.sh -q
+        test -f "$RUNNER_TEMP/codenameone-tools/tools/env.sh"
+        echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"

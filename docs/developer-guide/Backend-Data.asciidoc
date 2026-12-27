@@ -600,8 +600,10 @@ A script named after an event runs when that event happens: `beforeMigrate.sql`,
 adds a description. Several scripts for one event run in name order, and one
 under an engine's directory replaces the common script of the same name.
 
-A public class that implements `com.codename1.migration.MigrationCallback`
-is found by the build and called for every event its `supports` method accepts.
+A public, top-level class of the module that implements
+`com.codename1.migration.MigrationCallback`, itself or through another class of
+the module, is found by the build and called for every event its `supports`
+method accepts. It needs a public constructor without arguments.
 An error callback runs after a failure and can't hide it: the original failure
 is what's reported.
 

@@ -53,6 +53,8 @@ public abstract class EntityModel<T> {
     public boolean hasRelationship(T entity, int index) {
         return true;
     }
+    /// The model's own array, not a copy, so nobody may change it. Every row and
+    /// every condition of a query asks for it several times.
     public abstract Attribute[] attributes();
     public abstract T create();
     public abstract Object get(T entity, int index);

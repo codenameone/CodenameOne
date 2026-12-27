@@ -1,17 +1,10 @@
 #!/usr/bin/env bash
 # Build the Codename One native macOS (AppKit) port.
 #
-# macOS-only for the obvious reason, and it needs Xcode for the same reason the
-# iOS port does: the port ships Objective-C that has to compile.
+# Any OS, like build-ios-port.sh: the port's Objective-C is copied into the jar
+# as sources and compiled by Xcode only when an application is built
+# (build-macos-app.sh). CI builds it on Linux.
 set -euo pipefail
-if [[ "$(uname)" != "Darwin" ]]; then
-  echo "The macOS port can only be built on macOS with Xcode installed." >&2
-  exit 1
-fi
-if ! command -v xcodebuild >/dev/null; then
-  echo "Xcode command-line tools not found." >&2
-  exit 1
-fi
 
 # Normalize TMPDIR and compose paths without duplicate slashes
 TMPDIR="${TMPDIR:-/tmp}"

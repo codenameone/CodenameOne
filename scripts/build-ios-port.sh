@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
-# Build Codename One iOS port (macOS only)
+# Build the Codename One iOS port.
+#
+# Any OS: this is a Maven build of Java classes, with the Objective-C natives
+# copied into the jar as sources. Xcode compiles them only when an application
+# is built (build-ios-app.sh), so CI builds the port on Linux
+# (.github/workflows/_build-ios-port.yml), as the release does.
 set -euo pipefail
-if [[ "$(uname)" != "Darwin" ]]; then
-  echo "The iOS port can only be built on macOS with Xcode installed." >&2
-  exit 1
-fi
-if ! command -v xcodebuild >/dev/null; then
-  echo "Xcode command-line tools not found." >&2
-  exit 1
-fi
 
 # Normalize TMPDIR and compose paths without duplicate slashes
 TMPDIR="${TMPDIR:-/tmp}"

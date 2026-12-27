@@ -161,6 +161,28 @@ public final class ProcessorContext {
     /// dependency class).
     public AnnotatedClass lookup(String internalName) { return classIndex.get(internalName); }
 
+    /// Whether `cls` implements the interface of this internal name, by itself or
+    /// through the classes and interfaces of the module it extends.
+    public boolean isImplementedBy(String interfaceName, AnnotatedClass cls) {
+        return isImplementedBy(interfaceName, cls, new java.util.HashSet<String>());
+    }
+
+    /// `seen` are the interfaces looked at so far: many ways can lead to the same one.
+    private boolean isImplementedBy(String interfaceName, AnnotatedClass cls, java.util.Set<String> seen) {
+        for (AnnotatedClass at = cls; at != null; at = lookup(at.getSuperInternalName())) {
+            for (String each : at.getInterfaceInternalNames()) {
+                if (each.equals(interfaceName)) {
+                    return true;
+                }
+                AnnotatedClass own = seen.add(each) ? lookup(each) : null;
+                if (own != null && isImplementedBy(interfaceName, own, seen)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /// The annotated classes this module's dependencies contribute, as
     /// [DependencyClasses] found them. Empty unless a processor asked for them.
     private Map<String, AnnotatedClass> dependencyIndex = Collections.<String, AnnotatedClass>emptyMap();

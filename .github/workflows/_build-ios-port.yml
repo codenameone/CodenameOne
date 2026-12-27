@@ -5,6 +5,10 @@ name: _Build iOS port (reusable)
 # diagnostic dispatches can still call it themselves. Caches only accelerate
 # later runs; an exact artifact remains the required handoff, even on a cold
 # cache or when entries are evicted while consumers wait for a runner.
+#
+# It runs on Linux and the bundle is OS-neutral: the macOS consumers unpack it
+# with .github/actions/restore-ios-port-bundle, which also gives them their
+# own JDKs and Maven. See the build job and the bundle step.
 
 on:
   workflow_call:
@@ -24,11 +28,14 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
-    env:
-      # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
-      # .github/actions/select-xcode).
-      CN1_XCODE_MAJOR: '26'
+    # Linux, not macOS. Every step here is Maven: the iOS and macOS ports are
+    # Java plus native sources copied into their jars, which the release builds
+    # on ubuntu too. On macos-15 this job waited 40 to 47 minutes and was then
+    # dropped by GitHub ("not acquired by Runner ... even after multiple
+    # attempts") three times on 2026-12-25, and every Apple suite behind it
+    # never started. The bundle is therefore OS-neutral; each Apple job unpacks
+    # it and provisions its own JDKs with .github/actions/restore-ios-port-bundle.
+    runs-on: ubuntu-24.04
     # 90, not 60: without the cn1-built cache this job is setup-workspace plus
     # the port build, and setup-workspace alone was measured at 27, 34 and 40+
     # minutes on three macOS runners in one night (2026-11-18). See the step
@@ -39,36 +46,14 @@ jobs:
       cn1_built_cache_key: ${{ steps.cn1_built_key.outputs.key }}
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/select-xcode
 
       - name: Use Google's copy of Maven Central first
         uses: ./.github/actions/maven-central-mirror
 
-      - name: Cache CocoaPods and user gems
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~/.gem
-            ~/Library/Caches/CocoaPods
-            ~/.cocoapods/repos
-          key: ${{ runner.os }}-pods-v1-${{ hashFiles('scripts/setup-workspace.sh') }}
-          restore-keys: |
-            ${{ runner.os }}-pods-v1-
-
-      - name: Ensure CocoaPods tooling
+      - name: Install the update client
         run: |
           mkdir -p ~/.codenameone
           cp maven/UpdateCodenameOne.jar ~/.codenameone/
-          set -euo pipefail
-          if ! command -v ruby >/dev/null; then
-            echo "ruby not found"; exit 1
-          fi
-          GEM_USER_DIR="$(ruby -e 'print Gem.user_dir')"
-          export PATH="$GEM_USER_DIR/bin:$PATH"
-          if ! command -v pod >/dev/null 2>&1; then
-            gem install cocoapods xcodeproj --no-document --user-install
-          fi
-          pod --version
 
       - name: Compute setup-workspace hash
         id: setup_hash
@@ -175,10 +160,10 @@ jobs:
       - name: Setup workspace
         # Run when the prebuilt CN1 jars are missing, OR when the
         # codenameone-tools cache (keyed separately, on setup-workspace.sh) is
-        # missing. Without the second condition a jars-cache hit short-circuits
-        # setup-workspace and leaves tools/env.sh absent, which the dependent app
-        # jobs (build-ios*, native-ios, packaging, mac-native) need but only ever
-        # restore from cache -- so an evicted tools cache breaks all of them.
+        # missing: a jars-cache hit would otherwise leave tools/env.sh absent,
+        # and the test server step below sources it. (The macOS consumers no
+        # longer take this job's toolchain; restore-ios-port-bundle provisions
+        # their own.)
         if: steps.cn1_built.outputs.cache-hit != 'true' || steps.cn1_tools.outputs.cache-hit != 'true'
         run: ./scripts/setup-workspace.sh -q -DskipTests
         # 60, not 40. This step runs when a cache above has no entry, and
@@ -187,8 +172,9 @@ jobs:
         # one nightly saved at 08:21 was gone when the next looked for it at
         # 09:06, and the ~/.m2 cache with it. Each caller then builds the
         # workspace cold: 27 and 34 minutes that night, and Purchase E2E's
-        # was stopped at 40. The limit is here to stop a hang, not to hold a
-        # budget. The eviction itself is not fixed by this.
+        # was stopped at 40 (those were macOS runners). The limit is here to
+        # stop a hang, not to hold a budget. The eviction itself is not fixed
+        # by this.
         timeout-minutes: 60
 
       - name: Build iOS port
@@ -196,13 +182,11 @@ jobs:
         run: ./scripts/build-ios-port.sh -q -DskipTests
         timeout-minutes: 40
 
-      - name: Verify native macOS font aliases with AppKit
-        if: ${{ inputs.mac_port }}
-        run: python3 scripts/test_mac_native_font.py
-
       # The macOS port on the same workspace, so one job produces the bundle
       # every Apple suite reads (it used to be _build-mac-port.yml, a second
-      # macOS runner doing setup-workspace again).
+      # macOS runner doing setup-workspace again). Its AppKit font check
+      # (scripts/test_mac_native_font.py) compiles Objective-C, so it runs in
+      # the macOS suite's job in scripts-ios.yml, not here.
       - name: Build macOS port
         if: ${{ inputs.mac_port && steps.cn1_built.outputs.cache-hit != 'true' }}
         run: ./scripts/build-mac-port.sh -q -Dtest=MacNativeFontModeTest -Dsurefire.failIfNoSpecifiedTests=false
@@ -223,34 +207,26 @@ jobs:
       # fail-on-cache-miss restore, hard-failing build-ios/metal/tv/watch/
       # mac-native/packaging at the restore step before any work. Artifacts are
       # not evicted for the life of the run (and survive partial `--failed`
-      # re-runs), so the handoff is reliable. tar relative to / so the home
-      # (~/.m2) and workspace paths restore to identical absolute locations on
-      # the consumer. This job runs on macos-15 and one consumer (the iOS Metal
-      # suite) on xcode-27: every GitHub macOS image runs as /Users/runner on
-      # arm64, and the bundle holds jars and sources, nothing built for one OS.
+      # re-runs), so the handoff is reliable.
+      #
+      # Each tar is relative to the root it belongs under (~/.m2/repository,
+      # the workspace), because this job runs on Linux and its consumers on
+      # macOS, whose home and workspace paths differ. It carries jars and
+      # sources only. The toolchain stays behind: this job's JDKs are Linux
+      # binaries, and .github/actions/restore-ios-port-bundle provisions the
+      # consumer's own.
       - name: Bundle built CN1 + iOS port artifacts
         run: |
           set -euo pipefail
-          # Include codenameone-tools (the workspace tools dir holding
-          # tools/env.sh) alongside the built tree. It is produced by
-          # setup-workspace in this job and consumed by every dependent build
-          # script (build-ios-app.sh etc. read ${TMPDIR}/codenameone-tools/
-          # tools/env.sh, TMPDIR=runner.temp). It had its own evictable cache
-          # too; when that cache was evicted mid-queue the dependent builds
-          # failed with "Workspace tools not found" even after the cn1-built
-          # restore succeeded. Bundling it into the same artifact makes the
-          # whole handoff eviction-proof.
-          MAC_SOURCES=""
+          OUT="$RUNNER_TEMP/cn1-built-bundle"
+          mkdir -p "$OUT"
+          tar -C "$HOME/.m2/repository" -cf "$OUT/cn1-m2.tar" com/codenameone
+          WS_PATHS=(Themes Ports/iOSPort/nativeSources)
           if [ "${{ inputs.mac_port }}" = "true" ]; then
-            MAC_SOURCES="${GITHUB_WORKSPACE#/}/Ports/MacPort/nativeSources"
+            WS_PATHS+=(Ports/MacPort/nativeSources)
           fi
-          tar -C / -cf "$RUNNER_TEMP/cn1-built-bundle.tar" \
-            "${HOME#/}/.m2/repository/com/codenameone" \
-            "${GITHUB_WORKSPACE#/}/Themes" \
-            "${GITHUB_WORKSPACE#/}/Ports/iOSPort/nativeSources" \
-            ${MAC_SOURCES:+"$MAC_SOURCES"} \
-            "${RUNNER_TEMP#/}/codenameone-tools"
-          ls -la "$RUNNER_TEMP/cn1-built-bundle.tar"
+          tar -C "$GITHUB_WORKSPACE" -cf "$OUT/cn1-ws.tar" "${WS_PATHS[@]}"
+          ls -la "$OUT"
 
       # The CI test server (scripts/hellocodenameone/backend) as a runnable copy,
       # the way linux-build-run.yml and the Windows workflows hand theirs over:
@@ -271,8 +247,8 @@ jobs:
       # A second tar in the same artifact, not an entry appended to the first,
       # so nothing done here can damage the handoff every job depends on. The
       # server is JVM classes and jars (the SQLite driver carries every
-      # platform's library), so the copy runs anywhere; a consumer runs it on
-      # the JAVA17_HOME this job built it with, which is in the bundle.
+      # platform's library), so the copy runs anywhere, on the consumer's own
+      # JAVA17_HOME.
       #
       # Never fatal. A job that finds no copy builds its own, exactly as it did
       # before (cn1ss_ws_prepare in scripts/lib/cn1ss.sh), so a failure here
@@ -288,11 +264,12 @@ jobs:
           if RETRY_ATTEMPTS=2 bash scripts/ci/retry.sh \
                 scripts/hellocodenameone/backend/server.sh dist "$DIST" \
               && test -f "$DIST/classes/META-INF/cn1-backend-main"; then
-            tar -C / -cf "$RUNNER_TEMP/cn1ss-server.tar.partial" "${DIST#/}"
-            mv "$RUNNER_TEMP/cn1ss-server.tar.partial" "$RUNNER_TEMP/cn1ss-server.tar"
-            ls -la "$RUNNER_TEMP/cn1ss-server.tar"
+            OUT="$RUNNER_TEMP/cn1-built-bundle"
+            tar -C "$RUNNER_TEMP" -cf "$OUT/cn1ss-server.tar.partial" cn1ss-server
+            mv "$OUT/cn1ss-server.tar.partial" "$OUT/cn1ss-server.tar"
+            ls -la "$OUT/cn1ss-server.tar"
           else
-            rm -f "$RUNNER_TEMP/cn1ss-server.tar"
+            rm -f "$RUNNER_TEMP/cn1-built-bundle/cn1ss-server.tar"
             echo "::warning::The test server did not build here; each suite job will build its own."
           fi
 
@@ -301,8 +278,10 @@ jobs:
         with:
           name: cn1-built-bundle
           # cn1ss-server.tar is there only when the step above produced it.
+          # Consumers unpack it with .github/actions/restore-ios-port-bundle.
           path: |
-            ${{ runner.temp }}/cn1-built-bundle.tar
-            ${{ runner.temp }}/cn1ss-server.tar
+            ${{ runner.temp }}/cn1-built-bundle/cn1-m2.tar
+            ${{ runner.temp }}/cn1-built-bundle/cn1-ws.tar
+            ${{ runner.temp }}/cn1-built-bundle/cn1ss-server.tar
           retention-days: 1
           if-no-files-found: error

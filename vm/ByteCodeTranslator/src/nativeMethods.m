@@ -681,14 +681,6 @@ static size_t cn1_utf8_decode_replace(const uint8_t* src, size_t len, JAVA_ARRAY
 }
 
 
-/*
- * The class representing classes
- */
-struct clazz ClazzClazz = {
-    DEBUG_GC_INIT 0, 0, 0, 0, 0, 0, 0, cn1_array_start_offset, "java.lang.Class", JAVA_FALSE, 0, 0, JAVA_FALSE, &class__java_lang_Object, EMPTY_INTERFACES, 0, 0, 0
-};
-
-
 JAVA_BOOLEAN compareStringToCharArray(const char* str, JAVA_ARRAY_CHAR* chrs, int length) {
     if(strlen(str) != length) {
         return JAVA_FALSE;
@@ -2699,13 +2691,17 @@ JAVA_BOOLEAN java_lang_Class_isArray___R_boolean(CODENAME_ONE_THREAD_STATE, JAVA
 // class's supertypes) and searches it for the target. Both helpers below must
 // therefore pass the receiver Class first.
 
+// The descriptor of an array of primitives says primitiveType too, for what its
+// elements are (see byteSizeForArray). The class int[] is no primitive class.
+static inline int cn1IsPrimitiveClass(const struct clazz* c) {
+    return c->primitiveType && !c->isArray;
+}
+
 JAVA_BOOLEAN java_lang_Class_isAssignableFrom___java_lang_Class_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT cls, JAVA_OBJECT cls2) {
     struct clazz* clz1 = (struct clazz*)cls;
     struct clazz* clz2 = (struct clazz*)cls2;
-    // A primitive class carries CN1_PRIMITIVE_CLASS_ID, which indexes no row of
-    // the instanceof tables, so it must never reach instanceofFunction. The JDK
-    // rule is also simply identity: int is assignable only from int.
-    if(clz1->primitiveType || clz2->primitiveType) {
+    // A primitive class is a type of its own: int is assignable only from int.
+    if(cn1IsPrimitiveClass(clz1) || cn1IsPrimitiveClass(clz2)) {
         return clz1 == clz2 ? JAVA_TRUE : JAVA_FALSE;
     }
     // A.isAssignableFrom(B): target is A, the class under test is B.
@@ -2715,9 +2711,8 @@ JAVA_BOOLEAN java_lang_Class_isAssignableFrom___java_lang_Class_R_boolean(CODENA
 JAVA_BOOLEAN java_lang_Class_isInstance___java_lang_Object_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT cls, JAVA_OBJECT obj) {
     if(obj == JAVA_NULL) { return JAVA_FALSE; }
     struct clazz* clz1 = (struct clazz*)cls;
-    // No object is ever an instance of a primitive class, and its sentinel
-    // classId indexes no instanceof table row -- see isAssignableFrom above.
-    if(((struct clazz*)cls)->primitiveType) { return JAVA_FALSE; }
+    // No object is ever an instance of a primitive class.
+    if(cn1IsPrimitiveClass(clz1)) { return JAVA_FALSE; }
     struct clazz* clz2 = (struct clazz*)CN1_CLASS_OF(obj); // tag-aware: a tagged Integer has no header
     // A.isInstance(o): target is A, the class under test is o's class. These were
     // reversed, so isInstance searched the TARGET's supertype table for the
@@ -2750,8 +2745,7 @@ JAVA_BOOLEAN java_lang_Class_isSynthetic___R_boolean(CODENAME_ONE_THREAD_STATE, 
 }
 
 JAVA_BOOLEAN java_lang_Class_isPrimitive___R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT cls) {
-    struct clazz* clz = (struct clazz*)cls;
-    return clz->primitiveType;
+    return cn1IsPrimitiveClass((struct clazz*)cls) ? JAVA_TRUE : JAVA_FALSE;
 }
 
 JAVA_BOOLEAN java_lang_Class_isAnonymousClass___R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT cls) {
@@ -2772,6 +2766,10 @@ JAVA_BOOLEAN java_lang_Class_isEnum___R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_
 JAVA_OBJECT java_lang_Class_newInstanceImpl___R_java_lang_Object(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT cls) {
     struct clazz* clz = (struct clazz*)cls;
     newInstanceFunctionPointer f = clz->newInstanceFp;
+    if (f == 0) {
+        // An array has no constructor. Class.newInstance() throws for null.
+        return JAVA_NULL;
+    }
     return f(threadStateData);
 }
 
@@ -2796,39 +2794,23 @@ JAVA_OBJECT java_lang_Object_toString___R_java_lang_String(CODENAME_ONE_THREAD_S
     }
 }
 
-void initClazzClazz() {
-    if(!ClazzClazz.initialized) {
-        ClazzClazz.initialized = JAVA_TRUE;
-        
-        ClazzClazz.vtable = malloc(sizeof(void*) *10);
-        ClazzClazz.vtable[0] = &java_lang_Object_equals___java_lang_Object_R_boolean;
-        ClazzClazz.vtable[1] = &java_lang_Object_getClass___R_java_lang_Class;
-        ClazzClazz.vtable[2] = &java_lang_Object_hashCode___R_int;
-        ClazzClazz.vtable[3] = &java_lang_Object_notify__;
-        ClazzClazz.vtable[4] = &java_lang_Object_notifyAll__;
-        ClazzClazz.vtable[5] = &java_lang_Object_toString___R_java_lang_String;
-        ClazzClazz.vtable[6] = &java_lang_Object_wait__;
-        ClazzClazz.vtable[7] = &java_lang_Object_wait___long;
-        ClazzClazz.vtable[8] = &java_lang_Object_wait___long_int;
-    }
-}
-
 JAVA_OBJECT java_lang_Object_getClassImpl___R_java_lang_Class(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
-    initClazzClazz();
+    // A class object IS its clazz struct, whose header names class__java_lang_Class
+    // from the start, so there is nothing to set here. This used to point it at a
+    // second descriptor of java.lang.Class with an id of its own, and from then on
+    // no cast, instanceof or array store took the object for a Class any more.
 #if CN1_TAGGED_ACTIVE
     // A tagged immediate has no object header to read; its class comes from the tag code.
     // Derived through CN1_CLASS_OF rather than named here, so a new tagged type needs no
     // edit -- getClass() was one of the four sites that crashed the original tagged-int
     // build precisely because it read the header directly.
     if(CN1_IS_TAGGED(obj)) {
-        struct clazz* cn1__tagCls = CN1_CLASS_OF(obj);
-        CN1_OBJ_SET_CLASS(cn1__tagCls, &ClazzClazz);
-        return (JAVA_OBJECT)cn1__tagCls;
+        return (JAVA_OBJECT)CN1_CLASS_OF(obj);
     }
 #endif
     struct clazz* cn1__cls = CN1_OBJ_CLASS(obj);
     if(!cn1__cls) {
-        return (JAVA_OBJECT)(&ClazzClazz);
+        return (JAVA_OBJECT)(&class__java_lang_Class);
     }
     // A String's twin is the SAME class -- same classId, name, vtable, type-test row
     // -- and differs only in address, which is how it carries the coder for free. This
@@ -2839,7 +2821,6 @@ JAVA_OBJECT java_lang_Object_getClassImpl___R_java_lang_Class(CODENAME_ONE_THREA
     if(cn1IsInlineStringClass(cn1__cls)) {
         cn1__cls = &class__java_lang_String;
     }
-    CN1_OBJ_SET_CLASS(cn1__cls, &ClazzClazz);
     return (JAVA_OBJECT)cn1__cls;
 }
 
@@ -2852,6 +2833,9 @@ JAVA_INT java_lang_Object_hashCode___R_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
 }
 
 struct ThreadLocalData** allThreads = 0;
+int cn1ThreadSlotsUsed = 0;
+/* No slot below this one is free. Under the critical section, like the table. */
+static int cn1ThreadSlotFree = 0;
 int nThreadsToKill = 0;         // the number of threads we expect to be finalized, eventually
 
 pthread_key_t   threadIdKey = 0;
@@ -2963,7 +2947,7 @@ int cn1InThreadBuffersMap(struct ThreadLocalData* i, void* p) {
     return m != 0 && (char*)p >= m && (char*)p < m + i->threadBuffersMapBytes;
 }
 
-struct ThreadLocalData* cn1CreateThreadLocalData(JAVA_BOOLEAN bindToCallingOsThread) {
+static struct ThreadLocalData* cn1CreateThreadState(JAVA_BOOLEAN bindToCallingOsThread, struct cn1VirtualThread* vt) {
     struct ThreadLocalData* i;
         JAVA_LONG nativeThreadId = threadKeyCounter;
     threadKeyCounter++;
@@ -2983,7 +2967,9 @@ struct ThreadLocalData* cn1CreateThreadLocalData(JAVA_BOOLEAN bindToCallingOsThr
     i->tryBlockOffset = 0;
     i->nativeBuffers = NULL;
     
-    i->lightweightThread = JAVA_FALSE;
+    // A virtual thread's is said before the collector can find the state, not by whoever
+    // asked for it once it is in allThreads.
+    i->lightweightThread = vt != 0 ? JAVA_TRUE : JAVA_FALSE;
     i->threadBlockedByGC = JAVA_FALSE;
     __atomic_store_n(&i->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
     i->threadKilled = JAVA_FALSE;
@@ -3158,12 +3144,19 @@ struct ThreadLocalData* cn1CreateThreadLocalData(JAVA_BOOLEAN bindToCallingOsThr
     }
     
     if(!allThreads) {
-        allThreads = malloc(NUMBER_OF_SUPPORTED_THREADS * sizeof(struct ThreadLocalData*));
-        memset(allThreads, 0, NUMBER_OF_SUPPORTED_THREADS * sizeof(struct ThreadLocalData*));
+        allThreads = calloc(NUMBER_OF_SUPPORTED_THREADS, sizeof(struct ThreadLocalData*));
     }
+#ifdef CN1_VIRTUAL_THREADS
+    i->virtualThread = vt;
+    if(vt != 0) {
+        cn1VirtualThreadSetState(vt, i);
+    }
+#else
+    (void)vt;
+#endif
     int threadOffset = -1;
     lockCriticalSection();
-    for(int iter = 0 ; iter < NUMBER_OF_SUPPORTED_THREADS ; iter++) {
+    for(int iter = cn1ThreadSlotFree ; iter < NUMBER_OF_SUPPORTED_THREADS ; iter++) {
         if(allThreads[iter] == 0) {
         threadOffset = iter;
         break;
@@ -3188,10 +3181,18 @@ struct ThreadLocalData* cn1CreateThreadLocalData(JAVA_BOOLEAN bindToCallingOsThr
         if(bindToCallingOsThread) {
             pthread_setspecific(threadIdKey, NULL);
         }
+#ifdef CN1_VIRTUAL_THREADS
+        cn1VirtualThreadSetState(vt, 0);
+#endif
         cn1FreeThreadLocalDataFields(i);
         return 0;
     }
+    i->threadSlot = threadOffset;
     allThreads[threadOffset] = i;
+    cn1ThreadSlotFree = threadOffset + 1;
+    if(threadOffset >= cn1ThreadSlotsUsed) {
+        __atomic_store_n(&cn1ThreadSlotsUsed, threadOffset + 1, __ATOMIC_RELEASE);
+    }
     unlockCriticalSection();
     //printf("Thread slot %d assigned to thread %d\n",threadOffset,(int)i->threadId);
     // The registering half of the handshake with the collector's stop-the-world recheck
@@ -3212,6 +3213,10 @@ struct ThreadLocalData* cn1CreateThreadLocalData(JAVA_BOOLEAN bindToCallingOsThr
     return i;
 }
 
+struct ThreadLocalData* cn1CreateThreadLocalData(JAVA_BOOLEAN bindToCallingOsThread) {
+    return cn1CreateThreadState(bindToCallingOsThread, 0);
+}
+
 /**
  * Create a virtual thread that can run Java: a stack of its own plus a VM thread
  * state of its own.
@@ -3222,54 +3227,11 @@ struct ThreadLocalData* cn1CreateThreadLocalData(JAVA_BOOLEAN bindToCallingOsThr
  * actually live. Giving it a stack but sharing the host's state would have two
  * threads of control writing one Java stack.
  *
- * EXPERIMENTAL. This pair -- cn1SpawnVirtualThread and cn1RetireVirtualThread --
- * is the VM-state half of virtual threads and is NOT FINISHED. Nothing in this
- * repository calls it; it ships so the server work can build against it, and its
- * lifecycle is designed against a real workload rather than guessed at. Review
- * findings against it are noted rather than patched, because each patch so far has
- * traded one hole for another (a scanning race became a collector hang; a bounds
- * fix became a use-after-free). The COROUTINE runtime it sits on --
- * cn1_virtual_thread.{h,c,S} and the collector's stack scanning -- is finished,
- * tested and used, and is not covered by this notice.
- *
- * Known and deliberately open, all of them waiting on one design decision (carrier
- * association, i.e. making the collector's stop handshake stop being per-TLD):
- *   - a collection can walk this state's object stack while its virtual thread
- *     mutates it;
- *   - retiring a virtual thread retires the CARRIER's BiBOP pages, because
- *     collectThreadResources works on thread-local state rather than the state it
- *     is handed;
- *   - the collector cannot stop a compute-only virtual thread at all, which is why
- *     marking such a state active is a hang rather than a fix;
- *   - a virtual thread registered after the collector's once-per-cycle registry
- *     snapshot is invisible to the stack scan until the next cycle;
- *   - past CN1_VT_SNAPSHOT_MAX (4096) registered virtual threads the snapshot is
- *     truncated, and the collector warns but continues, so the overflow is unscanned.
- *     Reaching that count needs this API, which is why it is listed here rather than
- *     fixed in the collector.
- *
- * KNOWN GAP, stated here because the obvious fix is worse than the problem. The
- * state this creates is never marked threadActive while its virtual thread runs,
- * so a collection concurrent with a running virtual thread can walk that state's
- * object stack and pending-allocation table while the virtual thread mutates them.
- * Raised in review on PR #5658, and NOT fixed by setting threadActive: the state
- * has no pthread of its own, the collector's while(threadActive) wait is unbounded,
- * and the forced-stop escalation that breaks such a wait is gated on
- * gcPthreadValid, which is permanently false here. Setting the flag converts a
- * possible race into a certain hang for any virtual thread that computes without
- * reaching a safepoint. That was measured against, not guessed: the flag was set,
- * and this is the reverted state.
- *
- * The real fix is carrier association -- while a virtual thread runs, its state is
- * executing ON a carrier that DOES have a stoppable pthread, so the collector
- * should satisfy the wait by stopping the carrier rather than the state. That needs
- * the stop handshake to stop being per-TLD (the signal handler records into the TLD
- * of the thread it runs on, which is the carrier's), which is a change to the
- * collector's stop protocol rather than to this function.
- *
- * The C stack half of the same report IS fixed, independently:
- * cn1GcScanParkedVirtualThreads scans every registered virtual thread whether or
- * not it is running, so no virtual stack goes unscanned.
+ * The state names its virtual thread before it is in allThreads, which is how the
+ * collector tells one from an OS thread's (cn1GcVtForState). It never waits for a
+ * virtual thread's threadActive, which means nothing for one, and has no pthread to
+ * stop: it claims the virtual thread while it is switched out, and a cycle that
+ * cannot claim one in time does not sweep.
  *
  * Sizing: threadObjectStack is mmap'd and lazily faulted, so the 264KB it
  * reserves costs only the pages a virtual thread touches -- a handler that nests
@@ -3287,13 +3249,11 @@ struct cn1VirtualThread* cn1SpawnVirtualThread(cn1VirtualThreadBody body, void* 
     }
     // JAVA_FALSE: this state belongs to the virtual thread, not to whoever is
     // creating it. See cn1CreateThreadLocalData for what that turns off.
-    state = cn1CreateThreadLocalData(JAVA_FALSE);
+    state = cn1CreateThreadState(JAVA_FALSE, vt);
     if(state == 0) {
         cn1VirtualThreadFree(vt);
         return 0;
     }
-    state->lightweightThread = JAVA_TRUE;
-    cn1VirtualThreadSetState(vt, state);
     return vt;
 }
 
@@ -3311,8 +3271,8 @@ extern void cn1ReleaseThreadLocalData(struct ThreadLocalData* head);
  * call-stack arrays and the pending-allocation table, and -- the part that ends the
  * process rather than merely growing it -- one of the NUMBER_OF_SUPPORTED_THREADS
  * slots in allThreads. A server that spawns a virtual thread per request and never
- * came through here would consume a slot per completed request and eventually trip
- * CODENAME_ONE_ASSERT(threadOffset > -1) in cn1CreateThreadLocalData.
+ * came through here would consume a slot per completed request until none is left and
+ * cn1SpawnVirtualThread returns 0.
  *
  * Must NOT be called from inside the virtual thread's own body: this releases the
  * stack that body is running on. Retire it from whoever resumed it, after
@@ -3401,9 +3361,8 @@ static inline JAVA_BOOLEAN cn1VtAsked(struct ThreadLocalData* ts) {
  * See cn1_virtual_thread.h. The host's capture is taken on the virtual thread's stack, which
  * the scan of a host knows: it reads that one and the host's own below the resume.
  *
- * The virtual thread's own flag is lowered too where it is up. The collector knows a virtual
- * thread by the list it made as the cycle began; one that started since is an ordinary thread
- * to it, for whose flag it waits without a limit.
+ * The virtual thread's own flag is lowered too where it is up, so that both say the same
+ * for as long as the thread is stopped.
  *
  * Not CN1_RESUME_THREAD_TS: that switches a virtual thread out if it can, to a host which is
  * marked as stopped. This one stays and answers the collector for both of them, and raises
@@ -3679,6 +3638,9 @@ JAVA_VOID java_lang_System_gcMarkSweep__(CODENAME_ONE_THREAD_STATE) {
     codenameOneGCMark();
     codenameOneGCSweep();
 #endif
+        if(cn1AllocatorTrimHook != 0) {
+            cn1AllocatorTrimHook();
+        }
         threadStateData->tryBlockOffset = __gcSavedTryBlock;
 #if defined(__linux__)
         // The memory limit of com.codename1.realtime, measured when the heap is as
@@ -4598,24 +4560,30 @@ void markDeadThread(struct ThreadLocalData *d)
 {
     lockCriticalSection();
     int found = -1;
-    for(int iter = 0 ; iter < NUMBER_OF_SUPPORTED_THREADS ; iter++) {
-        if(allThreads[iter] == d) {
-            allThreads[iter] = 0;
-            d->threadKilled = JAVA_TRUE;
-            __atomic_store_n(&d->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
-            found = iter;
-            nThreadsToKill++;
-#ifdef CN1_GC_CONFORM
-            // Bank this thread's lifetime before its TLD leaves allThreads, so the duty
-            // denominator keeps it. Mirrors cn1StallMutatorNs on the numerator side: both
-            // have to survive the thread that earned them, and both count only lightweight
-            // non-collector threads so the two describe one population.
-            { extern void cn1StallRetireThread(struct ThreadLocalData* t);
-              cn1StallRetireThread(d); }
-#endif
-            collectThreadResources(d);
-            break;
+    if(d->threadSlot < CN1_THREAD_SLOTS_USED() && allThreads[d->threadSlot] == d) {
+        int iter = d->threadSlot;
+        allThreads[iter] = 0;
+        if(iter < cn1ThreadSlotFree) {
+            cn1ThreadSlotFree = iter;
         }
+        // Down to the last one in use, so that a burst is not paid for ever after. A loop
+        // without the lock may see the lower bound late, and then reads empty slots.
+        while(cn1ThreadSlotsUsed > 0 && allThreads[cn1ThreadSlotsUsed - 1] == 0) {
+            __atomic_store_n(&cn1ThreadSlotsUsed, cn1ThreadSlotsUsed - 1, __ATOMIC_RELEASE);
+        }
+        d->threadKilled = JAVA_TRUE;
+        __atomic_store_n(&d->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
+        found = iter;
+        nThreadsToKill++;
+#ifdef CN1_GC_CONFORM
+        // Bank this thread's lifetime before its TLD leaves allThreads, so the duty
+        // denominator keeps it. Mirrors cn1StallMutatorNs on the numerator side: both
+        // have to survive the thread that earned them, and both count only lightweight
+        // non-collector threads so the two describe one population.
+        { extern void cn1StallRetireThread(struct ThreadLocalData* t);
+          cn1StallRetireThread(d); }
+#endif
+        collectThreadResources(d);
     }
     unlockCriticalSection();
    
@@ -4756,7 +4724,7 @@ JAVA_VOID java_lang_Thread_interrupt0__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT m
     for(int attempt = 0 ; ; attempt++) {
         JAVA_BOOLEAN retry = JAVA_FALSE;
         lockCriticalSection();
-        for(int i=0; i<NUMBER_OF_SUPPORTED_THREADS; i++) {
+        for(int i=0; i< CN1_THREAD_SLOTS_USED(); i++) {
             struct ThreadLocalData* d = allThreads[i];
             if(d && d->currentThreadObject == me) {
                 __atomic_store_n(&d->interrupted, JAVA_TRUE, __ATOMIC_SEQ_CST);
@@ -4800,7 +4768,7 @@ JAVA_BOOLEAN java_lang_Thread_isInterrupted___boolean_R_boolean(CODENAME_ONE_THR
     }
 
     lockCriticalSection();
-    for(int i=0; i<NUMBER_OF_SUPPORTED_THREADS; i++) {
+    for(int i=0; i< CN1_THREAD_SLOTS_USED(); i++) {
         struct ThreadLocalData* d = allThreads[i];
         if(d && d->currentThreadObject == me) {
             ret = d->interrupted;

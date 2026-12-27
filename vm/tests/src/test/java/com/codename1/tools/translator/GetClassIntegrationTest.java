@@ -104,7 +104,19 @@ class GetClassIntegrationTest {
         CompilerHelper.copyDirectory(javaApiDir, classesDir);
 
         Path outputDir = Files.createTempDirectory("get-class-output");
-        CleanTargetIntegrationTest.runTranslator(classesDir, outputDir, "GetClassApp");
+        // With casts and array stores checked, as backend builds are: only there can
+        // a class object be refused as a java.lang.Class by them.
+        String checked = System.getProperty("cn1.checkedCasts");
+        System.setProperty("cn1.checkedCasts", "true");
+        try {
+            CleanTargetIntegrationTest.runTranslator(classesDir, outputDir, "GetClassApp");
+        } finally {
+            if (checked == null) {
+                System.clearProperty("cn1.checkedCasts");
+            } else {
+                System.setProperty("cn1.checkedCasts", checked);
+            }
+        }
 
         Path distDir = outputDir.resolve("dist");
         Path cmakeLists = distDir.resolve("CMakeLists.txt");
@@ -143,7 +155,7 @@ class GetClassIntegrationTest {
         Path executable = buildDir.resolve("GetClassApp");
         String heapOutput = CleanTargetIntegrationTest.runCommand(
                 Arrays.asList(executable.toString(), "--test-heap-removal"), buildDir);
-        assertTrue(heapOutput.contains("HEAP_REMOVAL_OK: 33 descriptors"),
+        assertTrue(heapOutput.contains("HEAP_REMOVAL_OK: 32 descriptors"),
                 "Every real descriptor must preserve the heap. Output: " + heapOutput);
         String parparOutput = CleanTargetIntegrationTest.runCommand(
                 Arrays.asList(executable.toString()), buildDir);

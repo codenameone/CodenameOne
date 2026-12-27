@@ -418,16 +418,9 @@ public class BackendPackager {
         //
         // The flavour is forced because the classpath cannot answer for it here;
         // see OrmAnnotationProcessor#setBackendFlavour.
-        OrmAnnotationProcessor entities = new OrmAnnotationProcessor();
-        entities.setBackendFlavour(true);
+        OrmAnnotationProcessor entities;
         try {
-            entities.start(ctx);
-            for (AnnotatedClass cls : index.values()) {
-                if (!cls.getClassAnnotations().isEmpty()) {
-                    entities.processClass(cls, ctx);
-                }
-            }
-            entities.finish(ctx);
+            entities = generateEntities(ctx, index);
         } catch (ProcessingException err) {
             throw new BuildExecutionException("Could not process @Entity: "
                     + err.getMessage(), err);
@@ -450,11 +443,7 @@ public class BackendPackager {
         commands.setBackendModule(true);
         try {
             commands.start(ctx);
-            for (AnnotatedClass cls : index.values()) {
-                if (!cls.getClassAnnotations().isEmpty()) {
-                    commands.processClass(cls, ctx);
-                }
-            }
+            AnnotationProcessing.offer(commands, index.values(), ctx);
             commands.finish(ctx);
         } catch (ProcessingException err) {
             throw new BuildExecutionException("Could not process @Command: "
@@ -462,11 +451,7 @@ public class BackendPackager {
         }
         try {
             processor.start(ctx);
-            for (AnnotatedClass cls : index.values()) {
-                if (!cls.getClassAnnotations().isEmpty()) {
-                    processor.processClass(cls, ctx);
-                }
-            }
+            AnnotationProcessing.offer(processor, index.values(), ctx);
             // finish() runs the bean pass -- the wiring, the rewritten classes and
             // the classes generated beside them -- into this same tree.
             processor.finish(ctx);
@@ -509,6 +494,18 @@ public class BackendPackager {
             mainClass = name;
             getLog().info("cn1: entry point " + name + ", generated from the module's annotations");
         }
+    }
+
+    /// The pass over the entities, the migrations and what goes with them. Answers
+    /// the processor, which has more to do once the beans are there.
+    static OrmAnnotationProcessor generateEntities(ProcessorContext ctx, Map<String, AnnotatedClass> index)
+            throws ProcessingException {
+        OrmAnnotationProcessor entities = new OrmAnnotationProcessor();
+        entities.setBackendFlavour(true);
+        entities.start(ctx);
+        AnnotationProcessing.offer(entities, index.values(), ctx);
+        entities.finish(ctx);
+        return entities;
     }
 
     /**

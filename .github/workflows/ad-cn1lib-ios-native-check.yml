@@ -58,6 +58,9 @@ jobs:
     # One runner, one checkout/tool installation, and one pod resolution per
     # library. Keep both ARC modes and both AdMob link destinations.
     needs: select
+    # Still nightly, unlike the other secondary Mac jobs: a pod or the SDK can
+    # move under these sources with no commit here, and
+    # scripts/check-cn1lib-native-coverage.py requires the nightly run.
     if: ${{ github.event.pull_request.draft != true && ((needs.select.outputs.libraries != '' || needs.select.outputs.link == 'true')) }}
     runs-on: macos-15
     env:

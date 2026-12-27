@@ -242,10 +242,11 @@ sections:
     - Start with the part you need. The app framework works with any backend, and the native backend can run on its own.
   items:
   - body: |-
-      <h3>Java services without a deployed JVM</h3>
-      <p>Write controllers, inject dependencies and use transactions. Compile the wiring into a native executable.</p>
+      <h3>Java and Kotlin services without a deployed JVM</h3>
+      <p>Write controllers, inject dependencies and use transactions. Compile the wiring into a native executable. Kotlin 2.2+ is supported too: develop on the JVM and package into the same native backend binary.</p>
       <p class="cn1-home-caveat">An evolving API with documented library support, not a drop-in Spring Boot replacement.</p>
       <a href="/developer-guide/backend/" data-cn1-conversion="home-backend">Build a native Java backend →</a>
+      <p class="cn1-home-caveat"><a href="/developer-guide/backend-kotlin/" data-cn1-conversion="home-backend-kotlin">Use Kotlin on the backend →</a></p>
       <p class="cn1-home-caveat">Serve browser pages with <a href="/developer-guide/backend-views/" data-cn1-conversion="home-backend-views">compiled HTML views and htmx</a>.</p>
     figure: |-
       <div class="cn1-home-chart">
@@ -313,7 +314,13 @@ sections:
     eyebrow: Measured, with code you can run
     title: Compare the runtime costs.
     text:
-    - Published reference results against HotSpot, Spring and Go. These are separate workloads, with their hardware, methodology and limits linked below.
+    - Published reference results against HotSpot, Spring and Go, plus a 2D game simulation compared with libGDX, Godot C# and Bevy. Each is a separate workload, with hardware, method and limitations linked below.
+    - At 20,000 entities, the median game simulation step was 1.40 ms in Codename One, versus 3.09 ms in libGDX, 3.21 ms in Godot C# and 2.26 ms in Bevy. On this loaded Linux VM the slowest Codename One step was 149.05 ms, above each comparator; this is not a device or GPU frame-rate result.
+    ctas:
+    - label: See the 2D game benchmark and harness
+      href: /vs/codename-one-vs-libgdx/
+      event: home-performance-game
+      variant: secondary
   items:
   - |-
     <div class="cn1-home-chart"><h4>Compiler translation time <small>JDK 25 = 100 · lower is better</small></h4><div class="cn1-home-bar"><span>ParparVM <b>62.5</b></span><i style="--bar:62.5%"></i></div><div class="cn1-home-bar cn1-home-bar--reference"><span>JDK 25 <b>100</b></span><i style="--bar:100%"></i></div></div><h3>37.5% less time</h3>

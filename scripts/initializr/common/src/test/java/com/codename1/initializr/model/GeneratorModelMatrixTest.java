@@ -2190,6 +2190,11 @@ public class GeneratorModelMatrixTest extends AbstractTest {
             GeneratorModel model = GeneratorModel.createForPluginVersion(IDE.INTELLIJ, t, "A", "com.acme.a",
                     maven.forFullStack(), GeneratorModel.isTemplateOffered(t) ? GeneratorModel.cn1PluginVersion()
                             : GeneratorModel.templateSince(t));
+            if (model.usesPipLayout()) {
+                validatePipNextSteps(model, t);
+                // --build maven still makes the Maven edition, whose README is read below.
+                model = model.withLayout(GeneratorModel.LAYOUT_MAVEN);
+            }
             String readme;
             try {
                 readme = getText(model.collectProjectEntries(), "README.md");
@@ -2212,6 +2217,31 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 gradleOptions(ProjectOptions.ProjectType.BACKEND_ONLY)).nextSteps();
         assertFalse(backend.cloudBuild, "A backend-only project has no cloud build, so no account line");
         assertEqual("./gradlew runBackend", backend.unixCommands, "A backend-only project starts its server");
+    }
+
+    /// A pip edition's README and panel install the current CLI, then start the
+    /// server and the app, in that order.
+    private void validatePipNextSteps(GeneratorModel model, Template t) {
+        String readme;
+        try {
+            readme = getText(model.collectProjectEntries(), "README.md");
+        } catch (java.io.IOException err) {
+            throw new RuntimeException(t + ": " + err, err);
+        }
+        String install = "pip install -U codenameone\n";
+        int start = readme.indexOf("## Run it\n");
+        assertTrue(start >= 0, t + ": the pip README says how to run it");
+        String runIt = readme.substring(start, readme.indexOf("\n## ", start));
+        int installed = runIt.indexOf("    " + install);
+        int server = runIt.indexOf("    cd server\n    cn1 run\n");
+        assertTrue(installed >= 0, t + ": the pip README installs the current CLI");
+        assertTrue(server > installed, t + ": then starts the server");
+        assertTrue(runIt.lastIndexOf("    cn1 run\n") > server + "    cd server\n".length(), t + ": then the app");
+        GeneratorModel.NextSteps steps = model.nextSteps();
+        assertEqual(install + "(cd server && cn1 run)\ncn1 run", steps.unixCommands, t + ": the panel's unix commands");
+        assertEqual(install + "cd server\ncn1 run\ncd ..\ncn1 run", steps.windowsCommands,
+                t + ": the panel's Windows commands");
+        assertFalse(steps.cloudBuild, t + ": a pip edition runs locally first");
     }
 
     /// A download at the current plugin version. A Maven one is the full layout, which
@@ -2336,9 +2366,9 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         String pom = getText(entries, "pom.xml");
         assertContains(pom, packageName, "Root pom should include package as groupId");
         assertContains(pom, GeneratorModel.toLowerCaseInvariant(mainClassName), "Root pom should include app artifact/name");
-        assertContains(pom, "<cn1.plugin.version>7.0.291</cn1.plugin.version>",
+        assertContains(pom, "<cn1.plugin.version>7.0.293</cn1.plugin.version>",
                 "Root pom should use current CN1 plugin version");
-        assertContains(pom, "<cn1.version>7.0.291</cn1.version>",
+        assertContains(pom, "<cn1.version>7.0.293</cn1.version>",
                 "Root pom should align CN1 runtime version with plugin version");
         assertFalse(pom.indexOf("com.example.myapp") >= 0, "Root pom still contains placeholder package");
         assertFalse(pom.indexOf("myappname") >= 0, "Root pom still contains placeholder app name");

@@ -58,6 +58,39 @@ public class GetClassApp {
         OUT.append("CASE|").append(label).append('|').append(value).append('\n');
     }
 
+    static class NeverAsked implements Bulkable {
+    }
+
+    /** What a program sees of a class object it holds as a plain Object. */
+    private static void typeOfClassObject(String label, Object o) {
+        say(label + ".instanceof", Boolean.valueOf(o instanceof Class));
+        say(label + ".notString", Boolean.valueOf(o instanceof String));
+        say(label + ".isInstance", Boolean.valueOf(Class.class.isInstance(o)));
+        say(label + ".getClass", Boolean.valueOf(o.getClass() == Class.class));
+        say(label + ".equals", Boolean.valueOf(o.equals(o)));
+        say(label + ".hash", Boolean.valueOf(o.hashCode() == o.hashCode()));
+        String text = String.valueOf(o);
+        say(label + ".toString", Boolean.valueOf(text.equals(((Class) o).toString())));
+        say(label + ".kind", text.substring(0, text.indexOf(' ')));
+        String cast;
+        try {
+            Class c = (Class) o;
+            cast = String.valueOf(c == o);
+        } catch (ClassCastException ex) {
+            cast = "refused";
+        }
+        say(label + ".cast", cast);
+        String stored;
+        try {
+            Object[] all = new Class[1];
+            all[0] = o;
+            stored = String.valueOf(all[0] == o);
+        } catch (ArrayStoreException ex) {
+            stored = "refused";
+        }
+        say(label + ".stored", stored);
+    }
+
     public static void main(String[] args) {
         Bulkable a = new Entry();
         Bulkable b = new Other();
@@ -98,6 +131,47 @@ public class GetClassApp {
         say("entryArray1", Boolean.valueOf(Entry[].class.isArray()));
         say("entryArray2", Boolean.valueOf(Entry[][].class.isArray()));
         say("entryArray3", Boolean.valueOf(Entry[][][].class.isArray()));
+
+        // A class object is a java.lang.Class before and after somebody asked an
+        // instance for it, and so is the class of an array and of Class itself.
+        typeOfClassObject("asked", classOfA);
+        typeOfClassObject("neverAsked", NeverAsked.class);
+        NeverAsked now = new NeverAsked();
+        say("sameWhenAsked", Boolean.valueOf(now.getClass() == NeverAsked.class));
+        typeOfClassObject("askedLater", NeverAsked.class);
+        typeOfClassObject("meta", Class.class);
+        typeOfClassObject("metaAsked", classOfA.getClass());
+        typeOfClassObject("primitiveArray", int[].class);
+        typeOfClassObject("primitiveArrayAsked", new int[1].getClass());
+        typeOfClassObject("objectArray", Entry[].class);
+        typeOfClassObject("objectArrayAsked", new Entry[1].getClass());
+        typeOfClassObject("string", "text".getClass());
+        typeOfClassObject("boxed", Integer.valueOf(7).getClass());
+        typeOfClassObject("interface", Bulkable.class);
+
+        // An array of primitives is an array, not a primitive.
+        Object ints = new int[1];
+        say("intsDimensionsDiffer", Boolean.valueOf(!int[].class.getName().equals(int[][].class.getName())
+                && !int[][].class.getName().equals(int[][][].class.getName())));
+        say("intsPrimitive", Boolean.valueOf(int[].class.isPrimitive()));
+        // Nor is there a constructor to call, or a loader of its own.
+        String made;
+        try {
+            made = "made " + int[].class.newInstance();
+        } catch (InstantiationException expected) {
+            made = "refused";
+        } catch (IllegalAccessException other) {
+            made = "" + other;
+        }
+        say("intsMade", made);
+        say("intsLoader", Boolean.valueOf(int[].class.getClassLoader() == null && int[][].class.getClassLoader() == null));
+        say("objectsLoader", Boolean.valueOf(Entry[].class.getClassLoader() != null));
+        say("intsInstance", Boolean.valueOf(int[].class.isInstance(ints)));
+        say("intsNotLongs", Boolean.valueOf(long[].class.isInstance(ints)));
+        say("intsNotDeep", Boolean.valueOf(int[][].class.isInstance(ints)));
+        say("intsAssignable", Boolean.valueOf(int[].class.isAssignableFrom(ints.getClass())));
+        say("objectFromInts", Boolean.valueOf(Object.class.isAssignableFrom(int[].class)));
+        say("intsFromLongs", Boolean.valueOf(int[].class.isAssignableFrom(long[].class)));
 
         // The reporter's failure only showed up while a dictionary load was allocating
         // hard, so re-check every invariant under churn instead of once at startup.

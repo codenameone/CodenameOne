@@ -19,6 +19,13 @@ name: Sample apps iOS (nightly)
 # Every sample is its own step, and every step runs even after an earlier one
 # failed, so one broken sample does not hide the others; nightly-watchdog.yml
 # names the failing step, so the alert says which sample broke.
+#
+# Since 2026-12-25 the scheduled run skips both jobs. GitHub's macOS arm64
+# pool could not serve the nightly's twenty Mac jobs and was dropping them,
+# scripts-ios.yml's port build among them, so the nightly's Mac budget is
+# scripts-ios.yml alone. This workflow now builds the samples for iOS on the
+# pull requests that touch its paths and on dispatch; run it by hand before a
+# release.
 
 on:
   schedule:
@@ -39,11 +46,15 @@ permissions:
 
 jobs:
   build-ios-port:
-    if: ${{ github.event.pull_request.draft != true }}
+    if: ${{ github.event.pull_request.draft != true && github.event_name != 'schedule' }}
     uses: ./.github/workflows/_build-ios-port.yml
 
   ios:
-    if: ${{ github.event.pull_request.draft != true }}
+    # Not on the nightly: GitHub's macOS arm64 pool cannot serve twenty Mac
+    # jobs at 00:11, and its queue was dropping jobs, the core Apple suite's
+    # among them. The nightly's Mac budget is scripts-ios.yml alone; this job
+    # still runs on the pull requests that touch its files, and on dispatch.
+    if: ${{ github.event.pull_request.draft != true && github.event_name != 'schedule' }}
     name: iOS builds (${{ matrix.shard }})
     needs: build-ios-port
     runs-on: macos-15
@@ -101,14 +112,6 @@ jobs:
       - name: Set TMPDIR
         run: echo "TMPDIR=${{ runner.temp }}" >> "$GITHUB_ENV"
 
-      - name: Cache codenameone-tools
-        uses: actions/cache@v5
-        with:
-          path: ${{ runner.temp }}/codenameone-tools
-          key: ${{ runner.os }}-cn1-tools-${{ steps.setup_hash.outputs.hash }}
-          restore-keys: |
-            ${{ runner.os }}-cn1-tools-
-
       - name: Cache Maven repository
         uses: actions/cache@v5
         with:
@@ -125,15 +128,8 @@ jobs:
           restore-keys: |
             cn1-binaries-${{ runner.os }}-
 
-      - name: Download built CN1 + iOS port bundle
-        uses: actions/download-artifact@v4
-        with:
-          name: cn1-built-bundle
-          path: ${{ runner.temp }}
-      - name: Restore built CN1 + iOS port tree
-        run: |
-          set -euo pipefail
-          tar -C / -xf "$RUNNER_TEMP/cn1-built-bundle.tar"
+      - name: Restore the built iOS port (and this runner's JDKs)
+        uses: ./.github/actions/restore-ios-port-bundle
 
       - name: Install XcodeGen
         run: brew install xcodegen

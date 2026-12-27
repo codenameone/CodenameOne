@@ -435,6 +435,23 @@ class DialectTest {
     }
 
     @Test
+    @DisplayName("where there is no null, none is placed, or the index is of no use")
+    void ordersWhatIsNeverNullByItsIndex() {
+        assertEquals("\"v\" DESC", Dialect.POSTGRES.orderBy("\"v\"", false, false, true));
+        assertEquals("\"v\" COLLATE \"C\" ASC", Dialect.POSTGRES.orderBy("\"v\"", true, true, true));
+        assertEquals("\"v\" DESC NULLS LAST", Dialect.POSTGRES.orderBy("\"v\"", false, false, false));
+        assertEquals("`v` DESC", Dialect.MYSQL.orderBy("`v`", false, false, true));
+        assertEquals("(`v` IS NULL) ASC, `v` DESC", Dialect.MYSQL.orderBy("`v`", false, false, false));
+        // The index the ORM makes for a column has to be one that order can use.
+        assertEquals("\"v\" NULLS FIRST", Dialect.POSTGRES.indexTerm("\"v\"", false, false));
+        assertEquals("\"v\"", Dialect.POSTGRES.indexTerm("\"v\"", false, true));
+        assertEquals("\"v\"", Dialect.POSTGRES.indexTerm("\"v\"", true, false));
+        assertEquals("`v`", Dialect.MYSQL.indexTerm("`v`", false, false));
+        // "" is NULL there, whatever the column was declared as.
+        assertEquals(Dialect.ORACLE.orderBy("\"V\"", true, true), Dialect.ORACLE.orderBy("\"V\"", true, true, true));
+    }
+
+    @Test
     @DisplayName("the MariaDB name answers the MariaDB dialect")
     void namesMariaDbSeparately() {
         // Same wire protocol, not the same dialect: the two families have no
@@ -481,6 +498,10 @@ class DialectTest {
         // preserves the case the table was created with.
         assertTrue(sql.contains("FROM \"owner's_items\""),
                 "the identifier position must stay quoted: " + sql);
+        // max(id) is what this session sees, one tenant's rows under row-level
+        // security, so the sequence's own next value has to count as well.
+        assertTrue(sql.contains("nextval(pg_get_serial_sequence(E'\"owner''s_items\"', E'id'))"),
+                "the sequence must never go back: " + sql);
         // The engines that need no resync say so rather than returning SQL that
         // happens to be harmless.
         assertNull(Dialect.SQLITE.resyncGeneratedKey("owner's_items", "id"));

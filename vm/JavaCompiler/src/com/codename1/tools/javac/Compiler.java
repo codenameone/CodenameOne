@@ -23,6 +23,7 @@
 package com.codename1.tools.javac;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -104,6 +105,8 @@ final class Compiler {
 
     /** {owner, name, desc, toOwner, toName}: see JavaCompiler.redirectCall. */
     final List<String[]> redirects = new ArrayList<String[]>();
+    /** See JavaCompiler.replaceSuperclass. */
+    final Map<String, String> superclasses = new HashMap<String, String>();
     /** Imports every compilation unit gets after its own ({@code a.b.*} or {@code a.b.C}). */
     final List<String> defaultImports = new ArrayList<String>();
     /** Errors reported while parsing, before any name was resolved. */

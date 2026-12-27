@@ -45,6 +45,14 @@ public final class Class<T> implements java.lang.reflect.Type, java.io.Serializa
             // what reflection code tests to tell such a type from a loaded one.
             return null;
         }
+        if (isArray()) {
+            // The class loader of an array is the one of its elements: "int[][]".
+            String name = getName();
+            int end = name.indexOf('[');
+            if (end > 0 && " boolean byte char short int long float double ".indexOf(" " + name.substring(0, end) + " ") >= 0) {
+                return null;
+            }
+        }
         return ClassLoader.getSystemClassLoader();
     }
 
@@ -446,11 +454,11 @@ public final class Class<T> implements java.lang.reflect.Type, java.io.Serializa
      */
     public java.lang.String toString() {
         if (isPrimitive()) {
-            // "int", not "int class" -- java.lang.Class documents the primitive form
+            // "int", not "class int" -- java.lang.Class documents the primitive form
             // as the name alone.
             return getName();
         }
-        return getName() + " class";
+        return (isInterface() ? "interface " : "class ") + getName();
     }
 
     public native boolean isAnnotation();

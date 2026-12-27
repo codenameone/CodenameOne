@@ -2301,6 +2301,25 @@ bindNative([
   return jvm.wrapJsObject(event, "com_codename1_html5_js_dom_Event");
 });
 
+// HTML5Media (#6509): the element is on the page, so the page plays it and answers with what its
+// promise settles to -- null, or the error's name and message.
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5Media_playAndWait_com_codename1_impl_html5_JSOImplementations_HTMLMediaElement_R_java_lang_String"
+], function*(el) {
+  const error = yield jvm.invokeHostNative("__cn1_media_play__", [{ el: jvm.unwrapJsValue(el) }]);
+  return error == null ? null : jvm.createStringLiteral(String(error));
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5Media_createPromptResponseEvent_boolean_R_com_codename1_html5_js_dom_Event"
+], function*(response) {
+  const event = yield jvm.invokeHostNative("__cn1_create_custom_event__", [{
+    type: "cn1userpromptresponse",
+    detail: !!response
+  }]);
+  return event == null ? null : jvm.wrapJsObject(event, "com_codename1_html5_js_dom_Event");
+});
+
 bindNative([
   "cn1_com_codename1_impl_html5_HTML5Implementation_createCustomEvent_java_lang_String_java_lang_String_int_R_com_codename1_html5_js_dom_Event",
   "cn1_com_codename1_impl_html5_HTML5Implementation_createCustomEvent___java_lang_String_java_lang_String_int_R_com_codename1_html5_js_dom_Event"
@@ -2425,6 +2444,13 @@ bindNative([
 // read (getRGB) is the only round-trip and the only thing that waits.
 function cn1SurfacePost(symbol, arg) {
   arg.__cn1_no_response = true;
+  // Setters and void calls wait in a batch of their own. What was issued before
+  // this has to reach the host before it: the draws of a 3D view arrived after
+  // the flush that blits its canvas, so a resized view was blank and one drawn
+  // on request showed the frame before.
+  if (typeof jvm !== "undefined" && jvm && typeof jvm.flushPendingFireAndForget === "function") {
+    jvm.flushPendingFireAndForget();
+  }
   var msg = { type: "host-call", symbol: symbol, args: [arg], id: 0 };
   // Route through the runtime's emitVmMessage (same path the scheduler uses for
   // every other worker->host message) so the payload goes through
@@ -2586,6 +2612,22 @@ bindNative([
     }
   }
   return null;
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5Implementation_nativeTexImage_com_codename1_html5_js_JSObject_com_codename1_html5_js_JSObject_int_int_int_R_int",
+  "cn1_com_codename1_impl_html5_HTML5Implementation_nativeTexImage___com_codename1_html5_js_JSObject_com_codename1_html5_js_JSObject_int_int_int_R_int"
+], function*(gl, image, surfaceId, w, h) {
+  // Waits for the answer, although it is only a number: it keeps the upload in
+  // its place among the calls of the WebGL context around it. An answer that is
+  // lost is a 0, for which the caller uploads the pixels itself.
+  try {
+    return (yield jvm.invokeHostNative("__cn1_tex_image__", [{
+      gl: cn1CleanRef(gl), image: cn1CleanRef(image), id: surfaceId | 0, w: w | 0, h: h | 0
+    }])) | 0;
+  } catch (_lost) {
+    return 0;
+  }
 });
 
 bindNative([

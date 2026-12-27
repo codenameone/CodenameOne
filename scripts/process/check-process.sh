@@ -39,5 +39,5 @@ else
     "$WORK/process-native" "$WORK/process child" "$WORK"
     CN1_BACKEND_DEMO=demo/process-virtual CN1_BACKEND_STANDALONE_DEMO=1 \
         "$ROOT/vm/backend/build.sh" ProcessVirtualConformance com.demo "$WORK/process-virtual"
-    CN1_HTTP_POLL_MODE=3 "$WORK/process-virtual" "$WORK/process child"
+    "$WORK/process-virtual" "$WORK/process child"
 fi

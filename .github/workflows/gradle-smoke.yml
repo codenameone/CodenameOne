@@ -201,7 +201,11 @@ jobs:
     # The Xcode half of the parity check runs nightly only: hosted macOS runners
     # are the scarce pool, and the Linux job above already holds every other
     # target to Maven/Gradle parity on the pull request.
-    if: ${{ github.event.pull_request.draft != true && ((github.event_name != 'pull_request')) }}
+    # Not on the nightly: GitHub's macOS arm64 pool cannot serve twenty Mac
+    # jobs at 00:11, and its queue was dropping jobs, the core Apple suite's
+    # among them. The nightly's Mac budget is scripts-ios.yml alone. It never
+    # ran on pull requests, so this job is now run by dispatch only.
+    if: ${{ github.event.pull_request.draft != true && github.event_name == 'workflow_dispatch' }}
     runs-on: macos-15
     timeout-minutes: 60
     env:

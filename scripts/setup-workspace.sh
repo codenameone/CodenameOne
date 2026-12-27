@@ -258,6 +258,15 @@ log "Maven version:"; "$MAVEN_HOME/bin/mvn" -version
 
 PATH="$JAVA_HOME/bin:$MAVEN_HOME/bin:$PATH"
 
+# CN1_SETUP_TOOLS_ONLY=1 stops here, with the JDKs, Maven and tools/env.sh in
+# place and nothing cloned or built. The Apple CI jobs take the built port from
+# a bundle made on a Linux runner, whose JDKs are Linux binaries, so they
+# provision their own toolchain this way (.github/actions/restore-ios-port-bundle).
+if [ "${CN1_SETUP_TOOLS_ONLY:-}" = "1" ]; then
+  log "CN1_SETUP_TOOLS_ONLY=1: toolchain ready; not cloning cn1-binaries or building"
+  exit 0
+fi
+
 log "Preparing cn1-binaries checkout"
 if [ -d "$CN1_BINARIES/.git" ]; then
   log "Found existing cn1-binaries repository at $CN1_BINARIES"

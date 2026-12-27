@@ -813,7 +813,7 @@ public final class Transactions {
         }
         Database db = null;
         try {
-            db = p.pool.borrowFromPool();
+            db = p.pool.borrowPrepared();
             if ("sqlite".equals(db.dialect().getName())) {
                 // The ORM relies on it and sets it outside a transaction, which is
                 // the only place SQLite honours it: inside one it is ignored.

@@ -58,6 +58,12 @@ env:
   # BytecodeMethod.appendMethodC. Not in the size or perf benchmarks, whose
   # binaries should be the ones customers get.
   CN1_CULL_TRAP: '1'
+  # Git gives up on a transfer that has stalled (under 1000 bytes/s for two
+  # minutes) instead of waiting forever, and actions/checkout then fetches
+  # again, up to three times. Without it one checkout sat silent for 41 minutes
+  # and vm-benchmark hit its time limit with no test failing.
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '120'
   # CN1_NATIVE_VERIFY (strict) is set per job on the ParparVM test and Windows
   # native jobs, as their own workflows did; the MSVC STL mismatch switch
   # (CFLAGS/CXXFLAGS) is set on the Windows native jobs only, since a Linux

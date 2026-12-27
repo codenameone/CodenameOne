@@ -3,6 +3,11 @@
 import importlib.util
 import json
 import os
+import re
+import subprocess
+import sys
+import tempfile
+import textwrap
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -46,6 +51,39 @@ class SelectTest(unittest.TestCase):
             wf = (root / (".github/workflows/%s.yml" % m)).read_text()
             self.assertIn("workflow_call:", wf, m)
             self.assertNotIn("\n  pull_request:", wf, m)
+
+    def test_syndication_bookkeeping_does_not_restart_master(self):
+        # Each of these cancels its own master run in progress when a push starts it.
+        ignored = ("    paths-ignore:\n"
+                   "      - 'scripts/website/syndication-state.json'\n"
+                   "      - 'scripts/website/syndication-queue.json'\n")
+        for name in ("ci", "codeql", "publish-master-snapshot"):
+            wf = (sel.ROOT / (".github/workflows/%s.yml" % name)).read_text()
+            push = wf.split("\n  push:\n", 1)[1].split("\nconcurrency:", 1)[0]
+            self.assertIn(ignored, push, name)
+            # On the push trigger alone: a pull request is judged whatever it touches.
+            self.assertEqual(1, wf.count("paths-ignore:"), name)
+
+    def test_client_samples_are_dealt_over_the_shards_once_each(self):
+        # Runs samples.yml's own selection script, as the nightly does.
+        wf = (sel.ROOT / ".github/workflows/samples.yml").read_text()
+        script = textwrap.dedent(wf.split("python3 - <<'EOF'\n", 1)[1].split("\n        EOF\n", 1)[0])
+        env = dict(os.environ, EVENT="schedule", BASE="")
+        for name in ("PATHS", "KINDS"):
+            env[name] = re.search(r"^        %s: '(.*)'$" % name, wf, re.M).group(1)
+        with tempfile.TemporaryDirectory() as tmp:
+            env["GITHUB_OUTPUT"] = os.path.join(tmp, "out")
+            subprocess.check_output([sys.executable, "-c", script], env=env)
+            with open(env["GITHUB_OUTPUT"]) as f:
+                out = dict(line.rstrip("\n").split("=", 1) for line in f)
+        shards = json.loads(out["client-e2e-shards"])
+        dealt = [s for shard in shards for s in shard["samples"].split()]
+        self.assertEqual(["a", "b"], [shard["shard"] for shard in shards])
+        self.assertEqual(sorted(json.loads(env["KINDS"])["client-e2e"]), sorted(dealt))
+        # A step that asked `select` instead of its own shard would run in both.
+        job = wf.split("\n  client-e2e:\n", 1)[1].split("\n  web:\n", 1)[0]
+        self.assertNotIn("needs.select.outputs.samples", job)
+        self.assertEqual(sorted(dealt), sorted(set(re.findall(r"contains\(matrix\.samples, ' (\S+) '\)", job))))
 
 
 if __name__ == "__main__":

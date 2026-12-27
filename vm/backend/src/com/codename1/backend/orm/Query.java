@@ -183,7 +183,8 @@ public final class Query<T> {
         // and COLLATE is a type error on anything else. See Dialect.orderBy.
         int index = table.definition.indexOfField(field);
         boolean text = index >= 0 && table.columns[index].getKind() == Dialect.TEXT;
-        order = order + table.dialect.orderBy(quoted, ascending, text);
+        boolean nonNull = index >= 0 && (table.columns[index].isId() || !table.columns[index].isNullable());
+        order = order + table.dialect.orderBy(quoted, ascending, text, nonNull);
         return this;
     }
 
