@@ -237,6 +237,9 @@ public final class Transactions {
         final Physical suspended;
         final boolean suspends;
         final String savepoint;
+        /// What the session had written when the savepoint was set, see
+        /// SessionImpl.markWrites. Zero when it had written nothing.
+        long writeMark;
         boolean completed;
         final int synchronizationStart;
         /// A NESTED call asked, by setRollbackOnly(), to undo its own work.
@@ -448,7 +451,11 @@ public final class Transactions {
             throw new TransactionException("Could not set savepoint " + name + ": "
                     + err.getMessage(), err);
         }
-        return new Transaction(KIND_SAVEPOINT, current, null, false, name);
+        Transaction tx = new Transaction(KIND_SAVEPOINT, current, null, false, name);
+        if (current.session instanceof com.codename1.impl.orm.SessionImpl) {
+            tx.writeMark = ((com.codename1.impl.orm.SessionImpl) current.session).markWrites();
+        }
+        return tx;
     }
 
     /// Ends a call that returned normally. Commits when the call began the
@@ -559,6 +566,9 @@ public final class Transactions {
                 // The rows it wrote since the savepoint are gone, so the
                 // instances it still manages would be lying about them.
                 tx.physical.session.clear();
+                if (tx.physical.session instanceof com.codename1.impl.orm.SessionImpl) {
+                    ((com.codename1.impl.orm.SessionImpl) tx.physical.session).forgetWritesSince(tx.writeMark);
+                }
             }
         } catch (Exception err) {
             tx.physical.rollbackOnly = true;

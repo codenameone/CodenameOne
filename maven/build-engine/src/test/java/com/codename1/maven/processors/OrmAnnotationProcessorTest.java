@@ -175,6 +175,56 @@ public class OrmAnnotationProcessorTest {
     /// plain column -- nothing the ORM can order by -- could reach the database before
     /// the parent saved ahead of it: BuildCloud's push_delivery before its push_payload,
     /// an FK failure on every send. The trigger plays the foreign key.
+    /// A @Synced entity carries its protocol name, conflict rule and counters in
+    /// both generated models, and is managed by a session.
+    @Test
+    public void syncedEntityCarriesItsRules() throws Exception {
+        for (int flavour = 0; flavour < 2; flavour++) {
+            File classes = tmp.newFolder();
+            Map<String, String> sources = new java.util.LinkedHashMap<String, String>();
+            sources.put("sync.Visit", "package sync; import com.codename1.annotations.*; import com.codename1.annotations.db.*;"
+                    + " @Entity(table=\"visits\") @Synced(conflict=SyncConflict.CLIENT_WINS, counters={\"hits\"}) public class Visit {"
+                    + " @Id(autoIncrement=false) public String id; public int hits; public int other; }");
+            sources.put("sync.Plain", "package sync; import com.codename1.annotations.*; @Entity public class Plain { @Id public long id; }");
+            JavaSourceCompiler.compile(sources, classes, Arrays.asList(testClassesDir()));
+            ProcessorContext ctx = runProcessor(classes, flavour == 0 ? Collections.<String>emptyList() : backendClasspath());
+            assertFalse(ctx.getErrors().toString(), ctx.hasErrors());
+            java.net.URLClassLoader loader = new java.net.URLClassLoader(new URL[] {classes.toURI().toURL()}, getClass().getClassLoader());
+            String suffix = flavour == 0 ? "Cn1Model" : "Cn1BackendModel";
+            com.codename1.impl.orm.EntityModel visit = (com.codename1.impl.orm.EntityModel)
+                    loader.loadClass("sync.Visit" + suffix).newInstance();
+            assertEquals("Visit", visit.syncName());
+            assertTrue(visit.syncClientWins());
+            assertTrue(visit.requiresSession());
+            assertTrue(visit.syncCounter(visit.index("hits")));
+            assertFalse(visit.syncCounter(visit.index("other")));
+            com.codename1.impl.orm.EntityModel plain = (com.codename1.impl.orm.EntityModel)
+                    loader.loadClass("sync.Plain" + suffix).newInstance();
+            assertEquals(null, plain.syncName());
+            loader.close();
+        }
+    }
+
+    @Test
+    public void syncedEntityRefusesWhatCannotBeSynced() throws Exception {
+        String[][] cases = {
+            {"@Id public long id;", "", "lets the database assign its identifier"},
+            {"@Id @GeneratedValue(strategy=GenerationType.SEQUENCE) public long id;", "", "database sequence"},
+            {"@Id(autoIncrement=false) public String id; @ElementCollection public java.util.List<String> tags;", "", "table of its own"},
+            {"@Id(autoIncrement=false) public String id; public String hits;", "(counters=\"hits\")", "not an integral field"},
+            {"@Id(autoIncrement=false) public String id;", "(counters=\"nosuch\")", "not an integral field"},
+        };
+        for (String[] c : cases) {
+            File classes = tmp.newFolder();
+            Map<String, String> sources = new java.util.LinkedHashMap<String, String>();
+            sources.put("sync.Bad", "package sync; import com.codename1.annotations.*; import com.codename1.annotations.db.*;"
+                    + " @Entity @Synced" + c[1] + " public class Bad { " + c[0] + " }");
+            JavaSourceCompiler.compile(sources, classes, Arrays.asList(testClassesDir()));
+            ProcessorContext ctx = runProcessor(classes);
+            assertTrue(c[0] + " -> " + ctx.getErrors(), ctx.getErrors().toString().contains(c[2]));
+        }
+    }
+
     @Test
     public void rowsAreInsertedInTheOrderTheyWereSaved() throws Exception {
         File classes=tmp.newFolder();

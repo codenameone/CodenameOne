@@ -67,6 +67,9 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     // Told about each write once its transaction commits; see setCommitObserver.
     private CommitObserver commitObserver;
     private final List<Written> written = new ArrayList<Written>();
+    // What was written to @Synced entities, recorded before the commit.
+    private RowObserver rowObserver;
+    private final List<RowChange> rowChanges = new ArrayList<RowChange>();
     private int mergeDepth;
     private int deferredFetch;
     private int aliasSequence;
@@ -584,6 +587,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         }
         try {
             flush();
+            recordRows();
             sql.commit();
             transaction = false;
             pruneForwards();
@@ -606,6 +610,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         }
         try {
             written.clear();
+            rowChanges.clear();
             sql.rollback();
             transaction = false;
             rollbackOnly = false;
@@ -621,6 +626,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         rollbackOnly = transaction;
         if (!transaction) {
             written.clear();
+            rowChanges.clear();
             clear();
         }
     }
@@ -631,6 +637,99 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         commitObserver = observer;
         written.clear();
     }
+    /// Registers what records the writes to `@Synced` entities inside the
+    /// transaction that makes them. `null` removes it.
+    public void setRowObserver(RowObserver observer) {
+        rowObserver = observer;
+        rowChanges.clear();
+    }
+
+    /// Whether writes to `model` have to be recorded.
+    boolean observesRows(EntityModel model) {
+        return rowObserver != null && model.syncName() != null;
+    }
+
+    private void noteRow(EntityModel model, Object[] before, Object[] after) {
+        if (observesRows(model)) {
+            rowChanges.add(new RowChange(model, before, after == null ? null : after.clone()));
+        }
+    }
+
+    private void recordRows() throws IOException {
+        if (rowChanges.isEmpty()) {
+            return;
+        }
+        List<RowChange> changes = new ArrayList<RowChange>(rowChanges);
+        rowChanges.clear();
+        rowObserver.beforeCommit(this, changes);
+    }
+
+    /// Records a statement that wrote rows without going through their
+    /// entities. `before` is what [#rowsOf] answered ahead of it.
+    void noteStatement(EntityModel model, List<Object[]> before) {
+        for (Object[] row : before) {
+            List<Object[]> now = rowsOf(model, model.identifierFromRow(row));
+            noteRow(model, row, now.isEmpty() ? null : now.get(0));
+        }
+    }
+
+    /// The stored row with identifier `id`, or an empty list.
+    List<Object[]> rowsOf(EntityModel model, Object id) {
+        return read(select(model) + " WHERE " + keyCondition(model, null), model.keyValues(id), kinds(model));
+    }
+
+    /// Native SQL is run as it is written, so what it changes cannot be
+    /// recorded: refuses one whose target is the table of a `@Synced` entity.
+    /// Tables it only reads, after SET or WHERE, are not looked at.
+    void refuseSyncedTarget(String statement) {
+        if (rowObserver == null) {
+            return;
+        }
+        int length = statement.length();
+        int start = -1;
+        for (int i = 0; i <= length; i++) {
+            char c = i < length ? statement.charAt(i) : ' ';
+            if (c == '_' || c == '$' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c > 127) {
+                if (start < 0) {
+                    start = i;
+                }
+                continue;
+            }
+            if (start < 0) {
+                continue;
+            }
+            String word = statement.substring(start, i);
+            start = -1;
+            if ("SET".equalsIgnoreCase(word) || "WHERE".equalsIgnoreCase(word)) {
+                return;
+            }
+            for (EntityModel model : models.values()) {
+                if (model.syncName() != null && model.table().equalsIgnoreCase(word)) {
+                    throw new PersistenceException("Native SQL cannot change the @Synced entity "
+                            + model.type().getName() + ": the change would not be sent. Use JPQL or the entity itself.");
+                }
+            }
+        }
+    }
+
+    /// Marks the writes made so far, for [#forgetWritesSince].
+    public long markWrites() {
+        return ((long) written.size() << 32) | rowChanges.size();
+    }
+
+    /// Forgets the writes made after `mark`: the caller rolled the connection
+    /// back to a savepoint, so those rows are gone and nobody may be told of them.
+    public void forgetWritesSince(long mark) {
+        truncate(written, (int) (mark >>> 32));
+        truncate(rowChanges, (int) mark);
+    }
+
+    private static void truncate(List<?> list, int size) {
+        while (list.size() > size) {
+            list.remove(list.size() - 1);
+        }
+    }
+
     private void noteWritten(EntityModel<?> model, Object entity, int event) {
         if (commitObserver != null) {
             written.add(new Written(model, entity, event));
@@ -1446,7 +1545,11 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         arguments.addAll(Arrays.asList(keyValues));
         arguments.add(Long.valueOf(lower));
         arguments.add(Long.valueOf(upper));
+        List<Object[]> before = observesRows(model) ? rowsOf(model, id) : null;
         int changed = write(statement, arguments.toArray());
+        if (before != null && changed > 0) {
+            noteStatement(model, before);
+        }
         Object managed = identities.get(new Key(
                 model.hierarchyRoot().getName(), keyValues.length == 1 ? keyValues[0] : Identifier.of(keyValues)));
         if (changed > 0 && managed != null) {
@@ -4290,6 +4393,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         } while (previous != inserted.size());
         for (int i = first; i < inserted.size(); i++) {
             completeInsert(inserted.get(i));
+            noteRow(inserted.get(i).model, null, inserted.get(i).snapshot);
         }
     }
     private boolean update(Entry entry, List<Entry> inserted, boolean checkCollections) {
@@ -4372,7 +4476,9 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         if (version >= 0) {
             replace(entry, model.with(entry.entity, version, next));
         }
+        Object[] before = entry.snapshot;
         entry.snapshot = snapshot(model, entry.entity);
+        noteRow(model, before, entry.snapshot);
         return true;
     }
     private void prepareDeletes() {
@@ -4457,6 +4563,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         detachOne(entry.entity);
         entry.model.lifecycle(entry.entity, 5);
         noteWritten(entry.model, entry.entity, CommitObserver.REMOVED);
+        noteRow(entry.model, entry.snapshot, null);
     }
     private void checkManagedIdentity(Entry entry) {
         if (entry.snapshot == null) {

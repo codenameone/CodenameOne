@@ -83,7 +83,7 @@ public abstract class EntityModel<T> {
     }
     public boolean requiresSession() {
         return relationships().length > 0 || versionIndex() >= 0 || generation() != 0 || idIndexes().length > 1 ||
-                indexes().length > 0 || discriminatorIndex() >= 0 || tenantIndex() >= 0;
+                indexes().length > 0 || discriminatorIndex() >= 0 || tenantIndex() >= 0 || syncName() != null;
     }
     /// 0: assigned/identity, 1: UUID, 2: native sequence with table fallback, 3: table.
     public Index[] indexes() {
@@ -106,6 +106,23 @@ public abstract class EntityModel<T> {
     public boolean searchField(int index) {
         return true;
     }
+    /// The name a `@Synced` entity has in the sync protocol, or null when it is
+    /// not synced. A literal in the generated model: the class name is renamed
+    /// by obfuscation and the table name differs between device and server.
+    public String syncName() {
+        return null;
+    }
+
+    /// Whether the device's value wins a conflict over the same field.
+    public boolean syncClientWins() {
+        return false;
+    }
+
+    /// Whether changes to attribute `index` are added up when they meet.
+    public boolean syncCounter(int index) {
+        return false;
+    }
+
     public String generator() {
         return table() + "_id";
     }

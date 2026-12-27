@@ -873,6 +873,7 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         for(PersistedField field:ec.fields) {
             if(field.searchField && ec.searchIndex==null) ctx.error(cls,"@SearchField "+field.fieldName+" needs @Searchable on "+ec.binaryName);
         }
+        checkSynced(ctx,cls,ec);
         if(sortKeys>0 && ec.idFields.size()!=2) {
             // A document store keys an item by a partition key and at most one
             // sort key, so the pair is the whole identifier or it cannot be stored.
@@ -1795,6 +1796,42 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         for(EntityClass member:accepted.values()) if(member.hierarchyRoot==null && (member.abstractClass || member.parent!=null && accepted.containsKey(member.parent.replace('/','.'))))
             ctx.error("Entity inheritance requires @Inheritance on the root: "+member.binaryName);
     }
+    /// What a @Synced entity cannot be, said here rather than when a device
+    /// first tries to send one.
+    private static void checkSynced(ProcessorContext ctx, AnnotatedClass cls, EntityClass ec) {
+        AnnotationValues synced = cls.getClassAnnotation("Lcom/codename1/annotations/db/Synced;");
+        if (synced == null) return;
+        ec.syncName = ec.simpleName;
+        // The scanner hands an enum value over as {descriptor, constant name}.
+        Object conflict = synced.get("conflict");
+        ec.syncClientWins = conflict instanceof String[] && "CLIENT_WINS".equals(((String[]) conflict)[1]);
+        if (ec.generation == 2 || ec.generation == 3) ctx.error(cls, "@Synced " + ec.binaryName
+                + " takes its identifier from a database sequence, which a device cannot reach offline. Use a String @Id(autoIncrement=false) holding a UUID, or GenerationType.UUID");
+        for (PersistedField id : ec.idFields) {
+            if (id.autoIncrement) ctx.error(cls, "@Synced " + ec.binaryName
+                    + " lets the database assign its identifier, so two devices would create the same one. Use @Id(autoIncrement=false) on a String holding a UUID");
+            if (id.dialectKind == KIND_BLOB || id.dialectKind == KIND_REAL) ctx.error(cls, "@Synced " + ec.binaryName
+                    + " needs a text or integer identifier: " + id.fieldName);
+        }
+        if (cls.getClassAnnotation("Lcom/codename1/annotations/db/Inheritance;") != null || ec.abstractClass
+                || cls.getClassAnnotation("Lcom/codename1/annotations/db/DiscriminatorValue;") != null) {
+            ctx.error(cls, "@Synced does not support entity inheritance: " + ec.binaryName);
+        }
+        for (RelationField relation : ec.relations) {
+            if (relation.many && (relation.mappedBy == null || relation.mappedBy.length() == 0)) ctx.error(cls, "@Synced "
+                    + ec.binaryName + "." + relation.field + " is kept in a table of its own that has no entity to sync."
+                    + " Make that table a @Synced entity and map this side with mappedBy");
+        }
+        Object counters = synced.get("counters");
+        if (counters instanceof List) for (Object name : (List) counters) {
+            PersistedField found = null;
+            for (PersistedField field : ec.fields) if (field.fieldName.equals(name)) found = field;
+            if (found == null || found.isId || found.version || found.relation != null || found.converter != null
+                    || found.dialectKind != KIND_INTEGER && found.dialectKind != KIND_BIGINT) {
+                ctx.error(cls, "@Synced counters names " + name + ", which is not an integral field of " + ec.binaryName);
+            } else ec.syncCounters.add((String) name);
+        }
+    }
     private static String generateHierarchyRegistration(EntityClass entity,boolean backend) {
         return (entity.packageName.length()==0?"":"package "+entity.packageName+";\n")
             +(backend?"@com.codename1.backend.annotations.Generated\n":"")
@@ -2093,6 +2130,15 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
                 sb.append("value.").append(accessPath(component,ec.record));
             }
             sb.append("}); } return super.keyValues(key); }\n");
+        }
+        if(ec.syncName!=null) {
+            sb.append("public String syncName() { return \"").append(escape(ec.syncName)).append("\"; }\n");
+            if(ec.syncClientWins) sb.append("public boolean syncClientWins() { return true; }\n");
+            if(!ec.syncCounters.isEmpty()) {
+                sb.append("public boolean syncCounter(int index) { switch(index) {");
+                for(int i=0;i<ec.fields.size();i++) if(ec.syncCounters.contains(ec.fields.get(i).fieldName)) sb.append(" case ").append(i).append(':');
+                sb.append(" return true; default: return false; } }\n");
+            }
         }
         if(ec.searchIndex!=null) {
             sb.append("public String searchIndex() { return \"").append(escape(ec.searchIndex)).append("\"; }\n");
@@ -3789,6 +3835,10 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         String tableName;
         /// @Searchable: the search index name, or null.
         String searchIndex;
+        /// @Synced: the name in the sync protocol, or null.
+        String syncName;
+        boolean syncClientWins;
+        final Set<String> syncCounters=new LinkedHashSet<String>();
         int generation;
         String generator;
         PersistedField idField;

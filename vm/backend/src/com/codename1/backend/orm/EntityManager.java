@@ -208,6 +208,7 @@ public final class EntityManager {
                 new com.codename1.impl.orm.BackendSqlAccess(pool, pinned, dialect));
         // Inside a server, @Searchable entities are reindexed after each commit.
         session.setCommitObserver(com.codename1.backend.search.SearchIndexer.forServer());
+        session.setRowObserver(com.codename1.impl.orm.Models.rowObserver());
         return session;
     }
 

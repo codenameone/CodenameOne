@@ -156,7 +156,10 @@ public final class EntityManager {
         if (closed) {
             throw new IllegalStateException("Entity manager is closed");
         }
-        return new com.codename1.impl.orm.SessionImpl(new com.codename1.impl.orm.SessionSqlAccess(db));
+        com.codename1.impl.orm.SessionImpl session =
+                new com.codename1.impl.orm.SessionImpl(new com.codename1.impl.orm.SessionSqlAccess(db));
+        session.setRowObserver(com.codename1.impl.orm.Models.rowObserver());
+        return session;
     }
 
     /// The underlying `Database`. Use it for raw SQL when the dao surface

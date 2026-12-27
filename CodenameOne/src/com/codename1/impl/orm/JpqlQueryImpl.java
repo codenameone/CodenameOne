@@ -196,7 +196,14 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         Bound bound = arguments();
         session.requireTransaction();
         session.flush();
-        return session.write(bound.sql, bound.args);
+        if (!session.observesRows(plan.target)) {
+            return session.write(bound.sql, bound.args);
+        }
+        Bound affected = arguments(plan.affected);
+        List<Object[]> before = session.read(affected.sql, affected.args, session.kinds(plan.target));
+        int changed = session.write(bound.sql, bound.args);
+        session.noteStatement(plan.target, before);
+        return changed;
     }
     private static final class Bound {
         final String sql;
@@ -207,7 +214,10 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         }
     }
     private Bound arguments() {
-        String template = plan.sql;
+        return arguments(plan.sql);
+    }
+
+    private Bound arguments(String template) {
         if (template == null) {
             throw new IllegalStateException("Query has no SQL plan");
         }
@@ -583,6 +593,10 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         int[] kinds = new int[0];
         EntityModel entity;
         boolean mutation;
+        /// What a bulk mutation writes to, and the SELECT of the rows it hits,
+        /// for an entity whose writes are recorded.
+        EntityModel target;
+        String affected;
         boolean singleRow;
         boolean guaranteedRow;
         final List<Object> bindings;
@@ -720,6 +734,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 }
                 plan.sql = session.updateTable(root.model.table(), root.rootAlias) + " SET " + assignments +
                            session.updateFrom(root.model.table(), root.rootAlias) + where;
+                affected(plan, where);
                 refuseImplicitBulkJoins();
                 return plan;
             }
@@ -734,6 +749,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                     where = where.length() == 0 ? " WHERE " + filter : where + " AND " + filter;
                 }
                 plan.sql = session.deleteFrom(root.model.table(), root.rootAlias) + where;
+                affected(plan, where);
                 refuseImplicitBulkJoins();
                 return plan;
             }
@@ -1028,6 +1044,13 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             }
             return result.toString();
         }
+        private void affected(Plan plan, String where) {
+            plan.target = root.model;
+            if (root.model.syncName() != null) {
+                plan.affected = "SELECT " + root.rootColumns() + root.from() + where;
+            }
+        }
+
         private void refuseImplicitBulkJoins() {
             if (root.from().indexOf(" JOIN ") >= 0) {
                 throw error("Use a subquery for relationship predicates in bulk mutations");
