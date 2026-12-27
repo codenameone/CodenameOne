@@ -56,6 +56,8 @@ class MessagingBindingTest extends UITestBase {
         int loads;
         /// When set, a load waits for it, so a test can act while one is in flight.
         volatile java.util.concurrent.CountDownLatch gate;
+        /// The same for a send.
+        volatile java.util.concurrent.CountDownLatch sendGate;
 
         FakeAccount() {
             super("fake", Capability.HISTORY, Capability.EDIT);
@@ -81,10 +83,7 @@ class MessagingBindingTest extends UITestBase {
             return Collections.singletonList(conv);
         }
 
-        @Override
-        protected MessagePage doLoadMessages(Conversation c, String cursor, int limit) {
-            loads++;
-            java.util.concurrent.CountDownLatch g = gate;
+        private static void await(java.util.concurrent.CountDownLatch g) {
             if (g != null) {
                 try {
                     g.await(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -92,6 +91,12 @@ class MessagingBindingTest extends UITestBase {
                     Thread.currentThread().interrupt();
                 }
             }
+        }
+
+        @Override
+        protected MessagePage doLoadMessages(Conversation c, String cursor, int limit) {
+            loads++;
+            await(gate);
             int end = cursor == null ? stored.size() : Integer.parseInt(cursor);
             int start = Math.max(0, end - limit);
             return new MessagePage(new ArrayList<ConversationMessage>(stored.subList(start, end)),
@@ -100,6 +105,7 @@ class MessagingBindingTest extends UITestBase {
 
         @Override
         protected ConversationMessage doSend(Conversation c, Draft d) throws java.io.IOException {
+            await(sendGate);
             if (offline) {
                 throw new java.io.IOException("offline");
             }
@@ -175,6 +181,25 @@ class MessagingBindingTest extends UITestBase {
         assertEquals("h4", v.getEntries().get(2).getId());
         assertEquals("edited since", v.getEntries().get(2).getText());
         assertTrue(b.hasOlder());
+        b.unbind();
+    }
+
+    @FormTest
+    void aPageKeepsItsOrderAroundWhatIsShown() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        a.gate = new java.util.concurrent.CountDownLatch(1);
+        final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
+        a.push(a.stored.get(3));
+        a.push(a.msg("h5", "newer than the page"));
+        until(() -> v.getEntries().size() == 2);
+        a.gate.countDown();
+        until(() -> v.getEntries().size() >= 4);
+        List<String> ids = new ArrayList<String>();
+        for (ChatEntry e : v.getEntries()) {
+            ids.add(e.getId());
+        }
+        assertEquals(java.util.Arrays.asList("h2", "h3", "h4", "h5"), ids);
         b.unbind();
     }
 
@@ -294,6 +319,8 @@ class MessagingBindingTest extends UITestBase {
             final ChatView v = new ChatView();
             final FakeAccount a = new FakeAccount();
             a.gate = new java.util.concurrent.CountDownLatch(1);
+            // Confirmed only after the echo was seen, or the confirmation tidies up instead.
+            a.sendGate = new java.util.concurrent.CountDownLatch(1);
             final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
             v.getInput().setText("on my way");
             v.getInput().getSendButton().pressed();
@@ -312,15 +339,23 @@ class MessagingBindingTest extends UITestBase {
             a.push(echo);
             flushSerialCalls();
             until(() -> v.getEntries().size() == 3);
-            int shown = 0;
-            for (int i = 0; i < v.getEntries().size(); i++) {
-                if ("on my way".equals(v.getEntries().get(i).getText())) {
-                    shown++;
-                }
-            }
-            assertEquals(1, shown);
+            assertEquals(1, shown(v, "on my way"));
+            a.sendGate.countDown();
+            until(() -> v.getEntries().get(2).getDirection() == Direction.OUTGOING);
+            assertEquals(3, v.getEntries().size());
+            assertEquals(1, shown(v, "on my way"));
             b.unbind();
         }
+    }
+
+    private static int shown(ChatView v, String text) {
+        int count = 0;
+        for (ChatEntry e : v.getEntries()) {
+            if (text.equals(e.getText())) {
+                count++;
+            }
+        }
+        return count;
     }
 
     @FormTest

@@ -190,7 +190,8 @@ public final class MessagingBinding {
                 }
                 firstPageLoaded = true;
                 olderCursor = page.getOlderCursor();
-                view.prependMessages(notShown(page.getMessages()));
+                completeShown(page.getMessages());
+                view.mergeHistory(page.getMessages());
                 view.setHasMoreHistory(olderCursor != null);
                 if (first && !page.getMessages().isEmpty()) {
                     account.markRead(conversation, null);
@@ -203,26 +204,22 @@ public final class MessagingBinding {
     /// listener has shown it already. What is shown stays: an edit may have reached it
     /// after the page was read. Unless it is only the announcement of a message, as mail
     /// sends one with no body: then the page has the message itself.
-    private List<ConversationMessage> notShown(List<ConversationMessage> page) {
+    private void completeShown(List<ConversationMessage> page) {
         Map<String, ChatEntry> shown = new HashMap<String, ChatEntry>();
         for (ChatEntry e : view.getEntries()) {
             if (e.getId() != null) {
                 shown.put(e.getId(), e);
             }
         }
-        List<ConversationMessage> out = new ArrayList<ConversationMessage>(page.size());
         for (ConversationMessage m : page) {
             ChatEntry e = shown.get(m.getId());
             if (e == null && m.getClientId() != null && shown.containsKey(m.getClientId())) {
                 // Sent from here, and in the page before the service confirmed it.
                 view.replaceMessage(m.getClientId(), m);
-            } else if (e == null) {
-                out.add(m);
-            } else if (!hasContent(e) && hasContent(m)) {
+            } else if (e != null && !hasContent(e) && hasContent(m)) {
                 view.replaceMessage(m.getId(), m);
             }
         }
-        return out;
     }
 
     private static boolean hasContent(ChatEntry e) {

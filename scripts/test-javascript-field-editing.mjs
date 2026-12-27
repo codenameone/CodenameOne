@@ -32,10 +32,12 @@ async function run(browser, label, options, cases) {
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
       // __lag holds back what the page and the worker tell each other, as when either is busy.
+      // __held, while it is an array, collects what the worker says until releaseWorker().
       // __focused records the element focused while a touch is still being delivered: the only
       // moment at which Safari on a phone opens the keyboard.
       await page.addInitScript(() => {
         window.__lag = 0;
+        window.__held = null;
         window.__focused = [];
         const Native = window.Worker;
         window.Worker = class extends Native {
@@ -45,7 +47,8 @@ async function run(browser, label, options, cases) {
           }
           set onmessage(handler) {
             super.onmessage = event => {
-              if (window.__lag) setTimeout(() => handler.call(this, event), window.__lag);
+              if (window.__held) window.__held.push(() => handler.call(this, event));
+              else if (window.__lag) setTimeout(() => handler.call(this, event), window.__lag);
               else handler.call(this, event);
             };
           }
@@ -85,6 +88,11 @@ const active = page => page.evaluate(() => {
 });
 const editorOpen = page => page.waitForFunction(() =>
   document.activeElement && document.activeElement.classList.contains('cn1-edit-string'));
+const releaseWorker = page => page.evaluate(() => {
+  const held = window.__held;
+  window.__held = null;
+  held.forEach(deliver => deliver());
+});
 const press = (page, name) => page.waitForFunction(name => {
   const button = [...document.querySelectorAll('#cn1-accessibility-tree [role="button"]')]
     .find(el => el.getAttribute('aria-label').toLowerCase() === name.toLowerCase()); // Android's are capitals
@@ -197,7 +205,8 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
             assert.deepEqual(await active(page), { value: 'early', tag: 'INPUT' });
           }],
           ['a paste before the editor is open keeps its lines and its place', async page => {
-            await page.evaluate(() => { window.__lag = 15; });
+            // The editor cannot open before everything below was typed.
+            await page.evaluate(() => { window.__held = []; });
             await tap(page, LINES);
             await page.waitForFunction(() => document.activeElement.className === 'cn1-keyboard-keeper');
             await page.keyboard.type('a');
@@ -212,6 +221,7 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
               keeper.value = 'd'; // an input method
             });
             await page.keyboard.type('e');
+            await releaseWorker(page);
             await editorOpen(page);
             await page.waitForTimeout(1500);
             assert.deepEqual(await active(page), { value: 'ab\ncde', tag: 'TEXTAREA' });

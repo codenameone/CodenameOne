@@ -2248,6 +2248,9 @@
 
   // An input method writes into the keeper without keys that could be held. Its text waits
   // among the keys, in the place where it was written.
+  // Select all, cut and undo act on the keeper, not on what is held. Deliberately so: a cut of
+  // what was just pasted would have to come before the editor is open, a fraction of a second
+  // after the tap. The text is then in the field, where the same keys work.
   function takeKeeperText() {
     var keeper = fieldSwitch.keeper;
     if (keeper && keeper.value) {

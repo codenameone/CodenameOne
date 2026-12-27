@@ -48,8 +48,8 @@ import java.util.Timer;
 /// push reaches the EDT: the ports write those globals when a push arrives, so a second push
 /// arriving during the hold would otherwise be what the first one reads when it is finally
 /// delivered. Two pushes whose content is written before either reaches the EDT share the later
-/// content, as they always have; the iOS replay path and the Android pending path write the
-/// content inside the delivery and are exact.
+/// content, as they always have; iOS, the Mac and the Android pending path write the content
+/// inside the delivery and are exact.
 ///
 /// The deferral can be switched off with `com.codename1.push.Push#setDeliveryDeferred(boolean)`.
 ///

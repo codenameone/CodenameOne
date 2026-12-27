@@ -45,7 +45,6 @@
 #endif
 #include "com_codename1_impl_ios_IOSImplementation.h"
 #include "com_codename1_impl_ios_IOSNative.h"
-#include "com_codename1_push_PushContent.h"
 #include "com_codename1_ui_Display.h"
 #ifdef CN1_USE_WIDGETS
 // CodenameOne_GLViewController.h (imported above) carries the CN1_USE_WIDGETS define flipped
@@ -72,7 +71,6 @@ extern CN1View *editingComponent;
 #define INCLUDE_CN1_PUSH
 
 #ifdef INCLUDE_CN1_PUSH
-#include "com_codename1_push_PushContent.h"
 #endif
 
 #ifdef INCLUDE_GOOGLE_CONNECT
@@ -1033,7 +1031,6 @@ extern void CN1PushCompletionFinishRouting(long long cid);
     }
     // What the user did with the notification comes first: it belongs to the notification and not
     // to the shape of its payload, and a managed push leaves this method just below.
-    com_codename1_push_PushContent_reset__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
     BOOL cn1Opened = NO;
 #if !TARGET_OS_TV
     cn1Opened = [actionId isEqualToString:UNNotificationDefaultActionIdentifier];
@@ -1044,7 +1041,7 @@ extern void CN1PushCompletionFinishRouting(long long cid);
     if (actionId != nil && currentNotificationResponse != nil && [currentNotificationResponse isKindOfClass:[UNTextInputNotificationResponse class]]) {
         UNTextInputNotificationResponse* textResponse = (UNTextInputNotificationResponse*)currentNotificationResponse;
         if (textResponse.userText != nil) {
-            com_codename1_push_PushContent_setTextResponse___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG textResponse.userText));
+            com_codename1_impl_ios_IOSImplementation_pushRoutingTextResponse___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG textResponse.userText));
         }
     }
 #endif
@@ -1059,7 +1056,7 @@ extern void CN1PushCompletionFinishRouting(long long cid);
             // Only an action the application declared: the system's own identifiers for "opened"
             // and "dismissed" are not among them. Legacy pushes report them, and keep doing so.
             if (actionId != nil && !cn1Opened && ![actionId isEqualToString:UNNotificationDismissActionIdentifier]) {
-                com_codename1_push_PushContent_setActionId___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG actionId));
+                com_codename1_impl_ios_IOSImplementation_pushRoutingActionId___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG actionId));
             }
 #endif
             NSString *jsonString = [[[NSString alloc] initWithData:jsonData encoding:NSUTF8StringEncoding] autorelease];
@@ -1073,16 +1070,16 @@ extern void CN1PushCompletionFinishRouting(long long cid);
     
     BOOL pushIncludedBody = NO;
     if ([userInfo valueForKey:@"media-url"] != NULL) {
-        com_codename1_push_PushContent_setImageUrl___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [userInfo valueForKey:@"media-url"]));
+        com_codename1_impl_ios_IOSImplementation_pushRoutingImageUrl___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [userInfo valueForKey:@"media-url"]));
     }
     if ([userInfo valueForKey:@"meta"] != NULL) {
-        com_codename1_push_PushContent_setMetaData___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [userInfo valueForKey:@"meta"]));
+        com_codename1_impl_ios_IOSImplementation_pushRoutingMetaData___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [userInfo valueForKey:@"meta"]));
     }
     if ([apsInfo valueForKey:@"category"] != NULL) {
-        com_codename1_push_PushContent_setCategory___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [apsInfo valueForKey:@"category"]));
+        com_codename1_impl_ios_IOSImplementation_pushRoutingCategory___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [apsInfo valueForKey:@"category"]));
     }
     if (actionId != nil) {
-        com_codename1_push_PushContent_setActionId___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG actionId));
+        com_codename1_impl_ios_IOSImplementation_pushRoutingActionId___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG actionId));
     }
     if( [apsInfo valueForKey:@"alert"] != NULL)
     {
@@ -1093,8 +1090,8 @@ extern void CN1PushCompletionFinishRouting(long long cid);
         if ([alertValue0 isKindOfClass:[NSDictionary class]]) {
             NSDictionary *alertValueD = (NSDictionary*)alertValue0;
             if ([alertValueD valueForKey:@"title"] != NULL && [alertValueD valueForKey:@"body"] != NULL) {
-                com_codename1_push_PushContent_setTitle___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [alertValueD valueForKey:@"title"]));
-                com_codename1_push_PushContent_setBody___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [alertValueD valueForKey:@"body"]));
+                com_codename1_impl_ios_IOSImplementation_pushRoutingTitle___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [alertValueD valueForKey:@"title"]));
+                com_codename1_impl_ios_IOSImplementation_pushRoutingBody___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [alertValueD valueForKey:@"body"]));
                 alertValue = [NSString stringWithFormat:@"%@;%@", [alertValueD valueForKey:@"title"], [alertValueD valueForKey:@"body"]];
                 CN1PushCompletionRetain(cn1PushCid);
                 com_codename1_impl_ios_IOSImplementation_pushReceived___java_lang_String_java_lang_String_long(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG alertValue), fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"4"), (JAVA_LONG)cn1PushCid);
@@ -1106,7 +1103,7 @@ extern void CN1PushCompletionFinishRouting(long long cid);
             alertValue = (NSString*)alertValue0;
             // Find out the push type
             NSString *pushType = @"1";
-            com_codename1_push_PushContent_setBody___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG alertValue));
+            com_codename1_impl_ios_IOSImplementation_pushRoutingBody___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG alertValue));
             if ([userInfo valueForKey:@"meta"] != NULL) {
                 // If there was a meta argument, then this is a type 3 push
                 CN1PushCompletionRetain(cn1PushCid);
