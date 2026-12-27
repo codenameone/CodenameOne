@@ -143,7 +143,7 @@ final class PermissionRules {
                             "Set it to what this application does with the " + p[0] + '.')
                             .with(Fix.write(p[2], example(p[2])));
                 }
-            } else if (text != null) {
+            } else if (text != null && !asked(p[0], p[3])) {
                 out.note("PURPOSE-UNUSED", hints.where(p[2]), p[2] + " is set, and no class uses the " + p[0] + '.',
                         "Remove it. A reviewer asks about a permission with no feature.").with(Fix.remove(p[2]));
             }
@@ -151,7 +151,7 @@ final class PermissionRules {
         used += defaults();
         int texts = 0;
         for (Map.Entry<String, String> h : hints.all().entrySet()) {
-            if (h.getKey().matches("ios\\.(NS\\w+|location)UsageDescription")) {
+            if (h.getKey().matches("ios\\.(NS\\w+|NFC\\w+|location)UsageDescription")) {
                 texts++;
                 if (VAGUE.matcher(h.getValue()).find()) {
                     out.warning("PURPOSE-VAGUE", hints.where(h.getKey()),
@@ -175,18 +175,39 @@ final class PermissionRules {
         out.settle("PURPOSE-UNUSED", "Every prompt text has a class that uses it.");
     }
 
+    /// Whether something the table does not name asks for this access: a class the build found, or
+    /// SecureStorage, whose methods with a reason show Face ID.
+    private boolean asked(String area, String key) {
+        if ("biometrics".equals(area) && !index.find("com/codename1/security/SecureStorage#(get|set|remove)").isEmpty()) {
+            return true;
+        }
+        for (Permission p : permissions.all()) {
+            if (p.target() == Target.IOS && p.name().equals(key)) {
+                for (Permission.Reason r : p.reasons()) {
+                    if (!r.text().startsWith("Build hint ")) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     /// The prompts the build adds for classes the table above does not name, with a text of its own.
     private int defaults() {
         int used = 0;
         for (ApplePermissions.PurposeString s : permissions.ios().purposeStrings().values()) {
-            if (!s.isBuilderDefault() || inTable(s.key())) {
+            if (!s.isBuilderDefault() || inTable(s.key())
+                    // Read by iOS 12 and older alone; the text that replaced it is there.
+                    || "NSBluetoothPeripheralUsageDescription".equals(s.key())
+                    && hints.get("ios.NSBluetoothAlwaysUsageDescription") != null) {
                 continue;
             }
             for (Permission p : permissions.all()) {
                 if (p.target() == Target.IOS && p.name().equals(s.key()) && !p.reasons().isEmpty()) {
                     used++;
                     out.blocker("PURPOSE-MISSING", place(p), p.reasons().get(0).text() + " makes the build ask the user, and ios."
-                            + s.key() + " is not set. The build would write \"" + s.text() + "\".",
+                            + s.key() + " is not set. The build would write \"" + s.text() + "\"",
                             "Set it to what this application does with the access.")
                             .with(Fix.write("ios." + s.key(), example(s.key())));
                 }

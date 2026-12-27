@@ -73,6 +73,7 @@ final class ClassIndex {
     /// The first use of each API in each class, by API.
     private final Map<String, List<Use>> uses = new LinkedHashMap<String, List<Use>>();
     private final Map<String, List<Use>> byClass = new HashMap<String, List<Use>>();
+    private final java.util.Set<String> application = new java.util.HashSet<String>();
     private int applicationClasses;
 
     private ClassIndex() {
@@ -91,6 +92,11 @@ final class ClassIndex {
     /// How many classes the application itself has.
     int applicationClasses() {
         return applicationClasses;
+    }
+
+    /// Whether the application itself declares this class, under its internal name.
+    boolean isApplication(String cls) {
+        return application.contains(cls);
     }
 
     /// The references whose API matches `regex` as a whole, the application's own first.
@@ -178,6 +184,7 @@ final class ClassIndex {
         private final String library;
         private String name;
         private String source;
+        private final List<String> header = new ArrayList<String>();
 
         Scanner(String library) {
             super(Opcodes.ASM9);
@@ -225,13 +232,22 @@ final class ClassIndex {
         public void visit(int version, int access, String cls, String signature, String superName,
                           String[] interfaces) {
             name = cls;
+            if (library == null) {
+                application.add(cls);
+            }
             if (superName != null) {
-                add(superName, 0);
+                header.add(superName);
             }
             if (interfaces != null) {
-                for (String i : interfaces) {
-                    add(i, 0);
-                }
+                header.addAll(java.util.Arrays.asList(interfaces));
+            }
+        }
+
+        /// What the class extends and implements is told before its source file is, so it waits.
+        @Override
+        public void visitEnd() {
+            for (String type : header) {
+                add(type, 0);
             }
         }
 

@@ -35,11 +35,15 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.nio.file.StandardCopyOption;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The review as a whole: what the table of rules cannot say, the command line and the session.
@@ -76,6 +80,31 @@ class AdvisorTest {
         for (Target t : Target.values()) {
             assertEquals(Outcome.PASS, r.verdict(t));
         }
+    }
+
+    @Test
+    void aPomOnTheClassPathIsNotOpenedAndADamagedJarStopsTheReview() throws IOException {
+        String[] args = new Fixture(dir).write();
+        File pom = new File(dir, "platform-1.0.pom");
+        Files.write(pom.toPath(), "<project/>".getBytes(StandardCharsets.UTF_8));
+        List<String> with = new ArrayList<String>(Arrays.asList(args));
+        with.add("--libraries");
+        with.add(pom.getPath());
+        Options o = Options.parse(with.toArray(new String[0]));
+        assertTrue(o.project().libraries().isEmpty());
+        assertFalse(Advisor.review(o.project(), false, o.urls(), Options.quiet()).checks().isEmpty());
+        File jar = new File(dir, "broken.jar");
+        Files.write(jar.toPath(), "<project/>".getBytes(StandardCharsets.UTF_8));
+        with.set(with.size() - 1, jar.getPath());
+        Options broken = Options.parse(with.toArray(new String[0]));
+        assertThrows(IOException.class,
+                () -> Advisor.review(broken.project(), false, broken.urls(), Options.quiet()));
+    }
+
+    @Test
+    void aClassThatOnlyImplementsAnInterfaceIsNamedByItsFile() throws IOException {
+        Report r = new Fixture(dir).implementing("com/codename1/payment/PurchaseCallback").review();
+        assertEquals("common/src/main/java/com/acme/fixture/Main.java", first(r, "IAP-NO-RESTORE").where());
     }
 
     @Test

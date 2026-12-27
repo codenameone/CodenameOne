@@ -62,6 +62,23 @@ final class StoreRules {
         return TEXT + sources.count() + " source files.";
     }
 
+    /// What sells a subscription, or asks whether there is one. Every buyer implements the callback
+    /// for subscriptions and reads receipts, so neither tells.
+    private static final String SUBSCRIPTIONS = "com/codename1/payment/(Purchase#(subscribe|isSubscribed"
+            + "|isSubscriptionSupported|getExpiryDate|setReceiptStore)|(center|paywall)/.*)";
+
+    /// Whether anything asks the store, or a library that sells through it, for what was bought. A
+    /// method of the application's own called restore may be about a session.
+    private boolean restores() {
+        for (ClassIndex.Use u : index.find("com/codename1/payment/(.*#(restore|showRestore).*|(center|paywall)/.*)"
+                + "|(?!com/codename1/).*#restore(Purchases|Transactions)?")) {
+            if (!index.isApplication(u.api.substring(0, u.api.indexOf('#')))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void payments() {
         List<ClassIndex.Use> buy = index.find("com/codename1/payment/(Purchase#getInAppPurchase|PurchaseCallback(#.*)?"
                 + "|CommerceManager#.*|paywall/.*)");
@@ -72,18 +89,18 @@ final class StoreRules {
         } else {
             out.feature("iap");
             String where = at(buy.get(0));
-            if (index.find("com/codename1/payment/.*#(restore|showRestore).*|(?!com/codename1/).*#restore").isEmpty()) {
+            if (!restores()) {
                 out.blocker("IAP-NO-RESTORE", where, "The application sells through the store, and nothing restores a "
                         + "purchase.", "Add a \"Restore purchases\" button that calls "
                         + "Purchase.getInAppPurchase().restore().");
             }
-            out.settle("IAP-NO-RESTORE", "A class calls restore().");
-            if (index.find(".*#(subscribe|isSubscriptionSupported)|com/codename1/payment/Receipt(#.*)?").isEmpty()) {
+            out.settle("IAP-NO-RESTORE", "A class restores purchases.");
+            if (index.find(SUBSCRIPTIONS).isEmpty()) {
                 out.notApplicable("SUB-NO-MANAGE", "No class sells a subscription.");
                 out.notApplicable("SUB-NO-DISCLOSURE", "No class sells a subscription.");
             } else {
                 out.feature("subscriptions");
-                if (index.find(".*#manageSubscriptions").isEmpty()) {
+                if (index.find(".*#manageSubscriptions|com/codename1/payment/center/.*").isEmpty()) {
                     out.warning("SUB-NO-MANAGE", where, "The application sells subscriptions, and nothing opens the page "
                             + "to cancel one. Cancelling has to be as easy as subscribing.",
                             "In the settings, when isManageSubscriptionsSupported(), offer manageSubscriptions(sku).");

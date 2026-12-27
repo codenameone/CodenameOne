@@ -57,7 +57,15 @@ public final class Project {
                     + " (looked for codenameone_settings.properties)");
         }
         this.classes = classes == null ? new File(module, "target/classes") : classes.getAbsoluteFile();
-        this.libraries = Collections.unmodifiableList(new ArrayList<File>(libraries));
+        List<File> kept = new ArrayList<File>();
+        for (File lib : libraries) {
+            // A dependency of type pom puts its pom on the class path, and there is nothing in one to read.
+            // A damaged jar is not skipped: it stops the review.
+            if (lib.isDirectory() || !lib.getName().endsWith(".pom")) {
+                kept.add(lib);
+            }
+        }
+        this.libraries = Collections.unmodifiableList(kept);
         this.metadata = metadata == null ? new File(module, "cn1-metadata") : metadata;
     }
 

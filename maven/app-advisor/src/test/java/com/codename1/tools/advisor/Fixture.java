@@ -47,6 +47,7 @@ final class Fixture {
             + "codename1.packageName=com.acme.fixture\ncodename1.version=1.0\n");
     private final List<String> arguments = new ArrayList<String>();
     private final List<String> calls = new ArrayList<String>();
+    private final List<String> interfaces = new ArrayList<String>();
     private final StringBuilder source = new StringBuilder("package com.acme.fixture;\nclass Main {\n"
             + "    String privacy = \"Privacy policy\";\n");
 
@@ -90,6 +91,12 @@ final class Fixture {
     /// Makes the application's class call `owner#method`.
     Fixture call(String api) {
         calls.add(api);
+        return this;
+    }
+
+    /// Makes the main class implement a type, which nothing else in it mentions.
+    Fixture implementing(String type) {
+        interfaces.add(type);
         return this;
     }
 
@@ -142,7 +149,8 @@ final class Fixture {
 
     private byte[] main() {
         ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-        w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "com/acme/fixture/Main", null, "java/lang/Object", null);
+        w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "com/acme/fixture/Main", null, "java/lang/Object",
+                interfaces.toArray(new String[0]));
         w.visitSource("Main.java", null);
         MethodVisitor m = w.visitMethod(Opcodes.ACC_STATIC, "run", "()V", null, null);
         m.visitCode();
