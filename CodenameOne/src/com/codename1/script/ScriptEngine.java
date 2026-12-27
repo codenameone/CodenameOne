@@ -64,6 +64,8 @@ public final class ScriptEngine {
     private final Ctx ctx;
     private final Scope globals = new Scope(null, true);
     private Output output;
+    /// True while a run is under way, so a call back into the engine joins it.
+    private boolean running;
 
     private ScriptEngine(boolean py) {
         this.py = py;
@@ -156,26 +158,57 @@ public final class ScriptEngine {
     /// - `ScriptException`: on a syntax or runtime error, or a limit reached
     public Object eval(String source) {
         Node program = parse(source);
-        ctx.steps = 0;
+        return toHost(run(program, null, null, null));
+    }
+
+    /// The one entry from Java into a run: `eval`, `call` and a script function called
+    /// from Java all come through here. A call made while no run is active starts one,
+    /// with a fresh step budget, depth and flow. A call made while one is (Java calling
+    /// back into the engine from a host function) joins it: the budget keeps counting,
+    /// or a host callback would reset it on every turn of a loop and the limit would
+    /// never be reached, and the caller's flow and depth come back when it returns.
+    ///
+    /// Exactly one of `program` and `fn` is non-null; `name` names `fn` in errors, or is
+    /// null to invoke `fn` directly as a `Callable`.
+    Object run(Node program, Object fn, Object[] args, String name) {
+        boolean outer = !running;
+        int flow = ctx.flow;
+        Object ret = ctx.ret;
+        int depth = ctx.depth;
+        ScriptDebugger dbg = outer && program != null ? ctx.debugger : null;
+        if (outer) {
+            running = true;
+            ctx.steps = 0;
+            ctx.depth = 0;
+        }
         ctx.flow = Ctx.NORMAL;
-        ctx.depth = 0;
-        Object last = null;
-        ScriptDebugger dbg = ctx.debugger;
         if (dbg != null) {
             dbg.begin(ctx);
         }
         try {
-            last = program.eval(ctx, globals);
+            if (program != null) {
+                return program.eval(ctx, globals);
+            }
+            if (name == null && fn instanceof Callable) {
+                return ((Callable) fn).invoke(ctx, null, args, null, null, 0);
+            }
+            return Node.Call.invoke(ctx, fn, null, args, null, null, 0, name);
         } catch (StackOverflowError e) {
             throw new ScriptException("RecursionError: the script recursed too deeply", 0, //NOPMD PreserveStackTrace - script error replaces it
                     new ScriptError("RecursionError", "maximum recursion depth exceeded"));
         } finally {
-            ctx.flow = Ctx.NORMAL;
+            if (outer) {
+                running = false;
+                ctx.flow = Ctx.NORMAL;
+            } else {
+                ctx.flow = flow;
+                ctx.ret = ret;
+                ctx.depth = depth;
+            }
             if (dbg != null) {
                 dbg.end();
             }
         }
-        return toHost(last);
     }
 
     /// Attaches a debugger to the scripts this engine runs, or detaches it.
@@ -241,16 +274,7 @@ public final class ScriptEngine {
         for (int i = 0; i < a.length; i++) {
             a[i] = fromHost(args[i]);
         }
-        ctx.steps = 0;
-        ctx.depth = 0;
-        try {
-            return toHost(Node.Call.invoke(ctx, f, null, a, null, null, 0, name));
-        } catch (StackOverflowError e) {
-            throw new ScriptException("RecursionError: the script recursed too deeply", 0, //NOPMD PreserveStackTrace - script error replaces it
-                    new ScriptError("RecursionError", "maximum recursion depth exceeded"));
-        } finally {
-            ctx.flow = Ctx.NORMAL;
-        }
+        return toHost(run(null, f, a, name));
     }
 
     // ------------------------------------------------------------------ package API
@@ -321,7 +345,53 @@ public final class ScriptEngine {
             }
             return l;
         }
+        List<Object> prim = fromPrimitiveArray(v);
+        if (prim != null) {
+            return prim;
+        }
         return String.valueOf(v);
+    }
+
+    /// A primitive array as a list of script values, or null when `v` is not one.
+    /// `Object[]` does not match these, so each element type is its own case.
+    private List<Object> fromPrimitiveArray(Object v) {
+        List<Object> l = new ArrayList<Object>();
+        if (v instanceof int[]) {
+            for (int x : (int[]) v) {
+                l.add(fromHost(Integer.valueOf(x)));
+            }
+        } else if (v instanceof long[]) {
+            for (long x : (long[]) v) {
+                l.add(fromHost(Long.valueOf(x)));
+            }
+        } else if (v instanceof double[]) {
+            for (double x : (double[]) v) {
+                l.add(Double.valueOf(x));
+            }
+        } else if (v instanceof float[]) {
+            for (float x : (float[]) v) {
+                l.add(Double.valueOf(x));
+            }
+        } else if (v instanceof short[]) {
+            for (short x : (short[]) v) {
+                l.add(fromHost(Short.valueOf(x)));
+            }
+        } else if (v instanceof byte[]) {
+            for (byte x : (byte[]) v) {
+                l.add(fromHost(Byte.valueOf(x)));
+            }
+        } else if (v instanceof char[]) {
+            for (char x : (char[]) v) {
+                l.add(String.valueOf(x));
+            }
+        } else if (v instanceof boolean[]) {
+            for (boolean x : (boolean[]) v) {
+                l.add(Boolean.valueOf(x));
+            }
+        } else {
+            return null;
+        }
+        return l;
     }
 
     /// The value handed back to Java: ranges become lists.

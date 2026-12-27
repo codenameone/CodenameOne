@@ -80,6 +80,9 @@ final class ScriptError implements ScriptObject {
         if ("ArithmeticError".equals(t)) {
             return "ZeroDivisionError".equals(type) || "OverflowError".equals(type);
         }
+        if ("RuntimeError".equals(t)) {
+            return "RecursionError".equals(type) || "NotImplementedError".equals(type);
+        }
         return false;
     }
 

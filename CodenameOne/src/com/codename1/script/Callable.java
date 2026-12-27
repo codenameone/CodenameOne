@@ -38,10 +38,11 @@ abstract class Callable implements ScriptFunction {
     /// The engine context that runs calls coming from Java.
     abstract Ctx home();
 
+    /// A call from Java goes through the engine's run boundary: on its own it gets a fresh
+    /// budget, and from inside a run (a host function calling back) it keeps that run's.
     @Override
     public Object call(Object[] args) {
-        Ctx c = home();
-        return invoke(c, null, args == null ? new Object[0] : args, null, null, 0);
+        return home().engine.run(null, this, args == null ? new Object[0] : args, null);
     }
 
     static Object kw(String[] names, Object[] values, String name) {
