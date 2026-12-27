@@ -84,7 +84,7 @@ public class ChartReviewRound16Test extends UITestBase {
     private static void assertNoHugeCoordinates(List<Object[]> drawn) {
         assertFalse(drawn.isEmpty(), "positive control: something was drawn");
         for (Object[] call : drawn) {
-            // indices 1-4 are the geometry; recorders may append alpha and colour after it
+            // the four coordinates; a recorded call carries its alpha and colour after them
             for (int k = 1; k < call.length && k <= 4; k++) {
                 if (call[k] instanceof Integer) {
                     int v = ((Integer) call[k]).intValue();
