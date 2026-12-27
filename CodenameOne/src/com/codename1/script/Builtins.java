@@ -297,7 +297,16 @@ final class Builtins {
         }
         if (!c.py && o instanceof List && "length".equals(name)) {
             List<Object> l = (List<Object>) o;
-            int n = (int) Ops.toDouble(v, c, line);
+            double d = Ops.toDouble(v, c, line);
+            // checked before the list changes, so a rejected length leaves it whole
+            if (!(d >= 0 && d == Math.floor(d) && d <= 4294967295.0)) {
+                throw c.error("RangeError", "Invalid array length", line);
+            }
+            long n = (long) d;
+            // growth is paid for before it is allocated, as a repeat is
+            if (n > l.size()) {
+                c.charge(n - l.size(), line);
+            }
             while (l.size() > n) {
                 l.remove(l.size() - 1);
             }
@@ -461,7 +470,12 @@ final class Builtins {
         if (self instanceof Double) {
             double d = ((Double) self).doubleValue();
             if ("toFixed".equals(name)) {
-                return fixed(d, integer(a, 0, 0, c, line));
+                int digits = integer(a, 0, 0, c, line);
+                // as JavaScript: from 1e21 up the number keeps its exponent form
+                if (Math.abs(d) >= 1e21) {
+                    return Ops.numStr(d, false);
+                }
+                return fixed(d, digits);
             }
             return Ops.toStr(self, false);
         }
@@ -473,17 +487,95 @@ final class Builtins {
             return Ops.numStr(d, false);
         }
         digits = Math.max(0, Math.min(20, digits));
-        double scale = MathUtil.pow(10, digits);
         boolean neg = d < 0;
-        long v = Math.round(Math.abs(d) * scale);
-        String s = Long.toString(v);
+        String s = scaledDigits(Math.abs(d), digits);
+        boolean zero = "0".equals(s);
         if (digits > 0) {
             while (s.length() <= digits) {
                 s = "0" + s;
             }
             s = s.substring(0, s.length() - digits) + "." + s.substring(s.length() - digits);
         }
-        return neg && v != 0 ? "-" + s : s;
+        return neg && !zero ? "-" + s : s;
+    }
+
+    private static final int LIMB = 1000000000;
+
+    /// `x * 10^digits` rounded half up, as decimal digits, computed exactly. A double is
+    /// `m * 2^e` with an integer `m`, and the scaled value does not fit a long once
+    /// `digits` is large (`(100).toFixed(20)`), so the arithmetic runs on base 10^9 limbs,
+    /// least significant first. 40 limbs hold the largest double times 10^20.
+    private static String scaledDigits(double x, int digits) {
+        long bits = Double.doubleToLongBits(x);
+        int biased = (int) ((bits >> 52) & 0x7ff);
+        long m = bits & 0xfffffffffffffL;
+        if (biased == 0) {
+            biased = 1;
+        } else {
+            m |= 1L << 52;
+        }
+        int e = biased - 1075;
+        int[] n = new int[40];
+        n[0] = (int) (m % LIMB);
+        n[1] = (int) (m / LIMB);
+        for (int i = 0; i < digits; i++) {
+            limbMul(n, 10);
+        }
+        if (e >= 0) {
+            for (int i = 0; i < e; i++) {
+                limbMul(n, 2);
+            }
+        } else {
+            // floor(2v) by halving one time fewer, then (floor(2v) + 1) / 2 = floor(v + 1/2)
+            for (int i = 0; i < -e - 1; i++) {
+                if (!limbHalve(n)) {
+                    break;
+                }
+            }
+            limbMul(n, 1, 1);
+            limbHalve(n);
+        }
+        int top = n.length - 1;
+        while (top > 0 && n[top] == 0) {
+            top--;
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(n[top]);
+        for (int i = top - 1; i >= 0; i--) {
+            String part = Integer.toString(n[i]);
+            for (int k = part.length(); k < 9; k++) {
+                sb.append('0');
+            }
+            sb.append(part);
+        }
+        return sb.toString();
+    }
+
+    private static void limbMul(int[] n, int k) {
+        limbMul(n, k, 0);
+    }
+
+    /// `n = n * k + add`.
+    private static void limbMul(int[] n, int k, int add) {
+        long carry = add;
+        for (int i = 0; i < n.length; i++) {
+            long v = (long) n[i] * k + carry;
+            n[i] = (int) (v % LIMB);
+            carry = v / LIMB;
+        }
+    }
+
+    /// `n = n / 2`, rounding down; false once `n` is zero, when halving changes nothing.
+    private static boolean limbHalve(int[] n) {
+        long rem = 0;
+        boolean any = false;
+        for (int i = n.length - 1; i >= 0; i--) {
+            long v = rem * LIMB + n[i];
+            n[i] = (int) (v / 2);
+            rem = v % 2;
+            any |= n[i] != 0;
+        }
+        return any;
     }
 
     private static Object stringMethod(Ctx c, String s, String name, Object[] a, int line) {
@@ -645,12 +737,29 @@ final class Builtins {
                 return strip(s, null, !"trimEnd".equals(name), !"trimStart".equals(name));
             }
             if ("split".equals(name)) {
-                if (arg(a, 0) == null) {
-                    List<Object> l = new ArrayList<Object>();
-                    l.add(s);
-                    return l;
+                // JavaScript's limit caps how many pieces come back, and the rest is dropped:
+                // unlike Python's maxsplit, the remainder is not appended
+                long limit = 4294967295L;
+                if (arg(a, 1) != null) {
+                    double d = Ops.toDouble(a[1], c, line);
+                    if (Double.isNaN(d) || Double.isInfinite(d)) {
+                        limit = 0;
+                    } else {
+                        double t = (d < 0 ? Math.ceil(d) : Math.floor(d)) % 4294967296.0;
+                        limit = (long) (t < 0 ? t + 4294967296.0 : t);
+                    }
                 }
-                return split(s, str(a, 0, c), integer(a, 1, -1, c, line));
+                List<Object> l;
+                if (arg(a, 0) == null) {
+                    l = new ArrayList<Object>();
+                    l.add(s);
+                } else {
+                    l = split(s, str(a, 0, c), -1);
+                }
+                while (l.size() > limit) {
+                    l.remove(l.size() - 1);
+                }
+                return l;
             }
             if ("replace".equals(name)) {
                 String from = str(a, 0, c);
@@ -920,15 +1029,17 @@ final class Builtins {
         for (Integer i : order) {
             idx.add(i);
         }
+        // the direction goes into the comparison, not a reversal afterwards: the sort is
+        // stable, so equal keys keep their order in both directions, as in Python
+        final boolean rev = reverse;
         Collections.sort(idx, new Comparator<Integer>() {
             @Override
             public int compare(Integer x, Integer y) {
-                return Ops.compare(keys.get(x.intValue()), keys.get(y.intValue()), c, line);
+                Object kx = keys.get(x.intValue());
+                Object ky = keys.get(y.intValue());
+                return rev ? Ops.compare(ky, kx, c, line) : Ops.compare(kx, ky, c, line);
             }
         });
-        if (reverse) {
-            Collections.reverse(idx);
-        }
         List<Object> sorted = new ArrayList<Object>(l.size());
         for (Integer i : idx) {
             sorted.add(l.get(i.intValue()));
@@ -1083,6 +1194,13 @@ final class Builtins {
             }
             if (o == null) {
                 return Long.valueOf(0);
+            }
+            // an int is already one; going through a double would round it past 2^53
+            if (o instanceof Long) {
+                return o;
+            }
+            if (o instanceof Boolean) {
+                return Long.valueOf(((Boolean) o).booleanValue() ? 1 : 0);
             }
             double d = Ops.toDouble(o, c, line);
             if (Double.isNaN(d) || Double.isInfinite(d)) {
@@ -1394,7 +1512,7 @@ final class Builtins {
                 if (i > 0) {
                     sb.append(' ');
                 }
-                sb.append(a[i] instanceof Map || a[i] instanceof List ? Json.write(a[i], false)
+                sb.append(a[i] instanceof Map || a[i] instanceof List ? Json.write(a[i], c)
                         : Ops.toStr(a[i], false));
             }
             c.engine.print(sb.toString(), "", false);
@@ -1402,7 +1520,7 @@ final class Builtins {
         }
         if ("JSON".equals(module) || "json".equals(module)) {
             if ("stringify".equals(fn) || "dumps".equals(fn)) {
-                return Json.write(arg(a, 0), c.py);
+                return Json.write(arg(a, 0), c);
             }
             try {
                 return Json.read(str(a, 0, c), c.py);
@@ -1559,7 +1677,8 @@ final class Builtins {
             throw c.error("TypeError", "'" + Ops.typeName(o, true) + "' object is not "
                     + "subscriptable", line);
         }
-        int st = step == null ? 1 : (int) pyInt(c, step, line);
+        // long throughout: an index plus a step near 2^31 would wrap an int
+        long st = step == null ? 1 : pyInt(c, step, line);
         if (st == 0) {
             throw c.error("ValueError", "slice step cannot be zero", line);
         }
@@ -1568,20 +1687,29 @@ final class Builtins {
         if (o instanceof String) {
             String s = (String) o;
             StringBuilder sb = new StringBuilder();
-            for (int i = a; st > 0 ? i < b : i > b; i += st) {
-                sb.append(s.charAt(i));
+            for (long i = a; st > 0 ? i < b : i > b; i = sliceNext(i, st, b)) {
+                sb.append(s.charAt((int) i));
             }
             return sb.toString();
         }
         List<?> l = (List<?>) o;
         List<Object> out = new ArrayList<Object>();
-        for (int i = a; st > 0 ? i < b : i > b; i += st) {
-            out.add(l.get(i));
+        for (long i = a; st > 0 ? i < b : i > b; i = sliceNext(i, st, b)) {
+            out.add(l.get((int) i));
         }
         return out;
     }
 
-    private static int sliceBound(Object v, int def, int len, int step, Ctx c, int line) {
+    /// The next slice index, or the end when the step passes it: `i + st` itself can
+    /// overflow a long when the step is near 2^63.
+    private static long sliceNext(long i, long st, long end) {
+        if (st > 0) {
+            return st >= end - i ? end : i + st;
+        }
+        return st <= end - i ? end : i + st;
+    }
+
+    private static int sliceBound(Object v, int def, int len, long step, Ctx c, int line) {
         if (v == null) {
             return def;
         }

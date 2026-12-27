@@ -622,7 +622,10 @@ final class Ops {
         }
         if (k instanceof Double) {
             double d = ((Double) k).doubleValue();
-            if (d == Math.floor(d) && !Double.isInfinite(d)) {
+            // only a value a long holds exactly: a larger one saturates, and 1e20 and 2e20
+            // would become one key
+            if (d == Math.floor(d) && d >= -9.223372036854775808E18
+                    && d < 9.223372036854775808E18) {
                 return Long.valueOf((long) d);
             }
         }
@@ -805,6 +808,20 @@ final class Ops {
         if (container instanceof Map) {
             return ((Map<?, ?>) container).containsKey(key(item, c.py));
         }
+        if (container instanceof List && !c.py) {
+            // JavaScript's `in` asks for a property: an index or `length`, never a value
+            if (isNum(item)) {
+                double d = toDouble(item, c, line);
+                return d >= 0 && d == Math.floor(d) && d < ((List<?>) container).size();
+            }
+            String k = toStr(item, false);
+            if ("length".equals(k)) {
+                return true;
+            }
+            double d = parseNumber(k);
+            return d >= 0 && d == Math.floor(d) && d < ((List<?>) container).size()
+                    && k.equals(numStr(d, false));
+        }
         if (container instanceof List) {
             for (Object o : (List<?>) container) {
                 if (equal(o, item, true, c.py)) {
@@ -818,13 +835,25 @@ final class Ops {
             if (!isNumeric(item)) {
                 return false;
             }
-            long n = r.size();
-            for (long i = 0; i < n; i++) {
-                if (equal(Long.valueOf(r.get(i)), item, true, true)) {
-                    return true;
+            // arithmetic rather than a scan: `-1 in range(10**12)` must not walk the range
+            long v;
+            if (item instanceof Long) {
+                v = ((Long) item).longValue();
+            } else {
+                double d = toDouble(item, c, line);
+                if (d != Math.floor(d) || d < -9.223372036854775808E18
+                        || d >= 9.223372036854775808E18) {
+                    return false;
                 }
+                v = (long) d;
             }
-            return false;
+            if (r.step > 0 ? v < r.start || v >= r.stop : v > r.start || v <= r.stop) {
+                return false;
+            }
+            // v lies between start and stop here, so v - start overflows only for a range
+            // wider than a long, whose size() overflows as well
+            long diff = v - r.start;
+            return diff % r.step == 0;
         }
         if (container instanceof ScriptObject) {
             return ((ScriptObject) container).getMember(toStr(item, c.py)) != null;
