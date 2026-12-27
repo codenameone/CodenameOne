@@ -409,6 +409,13 @@ public final class AccountSecurity {
         final SecurityFilter sameOrigin = sameOrigin(issuer);
         return (request, chain) -> {
             // The target is the path with any query; the prefix test reads both alike.
+            // Testing the raw path is safe: a dot segment cannot carry a request past this
+            // prefix to another endpoint. FilterChainEngine.begin refuses, with a 400 and
+            // before any filter of the chain runs, every path that is not wellFormed --
+            // "/." or "/.." segments, %2e, %2f, %5c, ';' -- when this chain claims it as
+            // sent or as decoded, and "/login/**" claims /login/saml2/sso/../../login. The
+            // routers never resolve dot segments either, so no later stage reads it as
+            // /login.
             String path = request.getTarget();
             if (path != null && path.startsWith(SAML_SSO_PREFIX)) {
                 return chain.doFilter(request);

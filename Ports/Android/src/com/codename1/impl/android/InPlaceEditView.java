@@ -120,8 +120,10 @@ public class InPlaceEditView extends FrameLayout{
     // or while Codename One might still open one (CodenameOneView.armKeyBarrier), in the
     // order they were typed: typed into the field once it is up. UI thread only.
     private static final ArrayList<KeyEvent> heldKeys = new ArrayList<KeyEvent>();
-    // A keyboard's worth of type-ahead; past it a key is dropped rather than held
-    private static final int MAX_HELD_KEYS = 256;
+    // Neither list is capped. A cap dropped the key typed past it, and a burst (a barcode
+    // scanner) drains only one key release per barrier, two EDT cycles each, so a slow EDT
+    // could fill it. Both lists are emptied when the barrier passes or the editor opens
+    // (endEditStart), so they outgrow a burst only while the EDT is stalled outright.
     // The letters of keys pressed before an edit opened and released while it opened.
     // Codename One had their presses and gets their releases, which the field it opened
     // drops (Display.editString). UI thread only.
@@ -1683,9 +1685,7 @@ public class InPlaceEditView extends FrameLayout{
     /// Holds a key typed while Codename One may still be opening an editor for an earlier
     /// key: it goes to that editor, or back to Codename One when none opens.
     static void deferKey(KeyEvent event) {
-        if (heldKeys.size() < MAX_HELD_KEYS) {
-            heldKeys.add(new KeyEvent(event));
-        }
+        heldKeys.add(new KeyEvent(event));
     }
 
     /// The oldest key held, removed, or null.
@@ -1694,9 +1694,7 @@ public class InPlaceEditView extends FrameLayout{
     }
 
     static void holdRolledOverKey(int code) {
-        if (rolledOverKeys.size() < MAX_HELD_KEYS) {
-            rolledOverKeys.add(Integer.valueOf(code));
-        }
+        rolledOverKeys.add(Integer.valueOf(code));
     }
 
     static void dropRolledOverKeys() {
