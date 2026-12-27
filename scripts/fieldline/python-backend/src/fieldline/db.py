@@ -88,6 +88,7 @@ def session():
 # connection, so each takes this before either. PostgreSQL and MySQL have a
 # connection for each.
 _sqlite = threading.Lock()
+_turn_of = [None]
 
 
 def begin_exclusive():
@@ -96,9 +97,25 @@ def begin_exclusive():
     if engine().url.get_backend_name() != "sqlite":
         return False
     _sqlite.acquire()
+    _turn_of[0] = threading.get_ident()
     return True
 
 
 def end_exclusive(taken):
     if taken:
+        _turn_of[0] = None
         _sqlite.release()
+
+
+def while_away(s, call):
+    """Answers ``call()``, a request to another service, with ``s`` committed
+    and no connection or turn kept from the other requests meanwhile: a
+    model may take a minute to answer."""
+    s.commit()
+    taken = _turn_of[0] == threading.get_ident()
+    end_exclusive(taken)
+    try:
+        return call()
+    finally:
+        if taken:
+            begin_exclusive()
