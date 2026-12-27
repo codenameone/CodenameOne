@@ -542,58 +542,37 @@ final class PyParser extends Parser {
         return result;
     }
 
+    private static final String[][] LEVELS = {
+        {"|"}, {"^"}, {"&"}, {"<<", ">>"}, {"+", "-"}, {"*", "/", "//", "%"}};
+
     private Node bitOr() {
-        Node l = bitXor();
-        while (is("|")) {
-            int line = next().line;
-            l = new Node.Binary(line, "|", l, bitXor());
-        }
-        return l;
+        return binary(0);
     }
 
-    private Node bitXor() {
-        Node l = bitAnd();
-        while (is("^")) {
-            int line = next().line;
-            l = new Node.Binary(line, "^", l, bitAnd());
-        }
-        return l;
-    }
-
-    private Node bitAnd() {
-        Node l = shift();
-        while (is("&")) {
-            int line = next().line;
-            l = new Node.Binary(line, "&", l, shift());
-        }
-        return l;
-    }
-
-    private Node shift() {
-        Node l = arith();
-        while (is("<<") || is(">>")) {
-            Token t = next();
-            l = new Node.Binary(t.line, t.text, l, arith());
-        }
-        return l;
-    }
-
-    private Node arith() {
-        Node l = term();
-        while (is("+") || is("-")) {
-            Token t = next();
-            l = new Node.Binary(t.line, t.text, l, term());
-        }
-        return l;
-    }
-
-    private Node term() {
+    /// The arithmetic and bitwise operators that bind at least as tightly as `minLevel`,
+    /// by precedence climbing: one frame per operand rather than one per level of
+    /// [#LEVELS], so a bracket costs a few frames and not sixteen.
+    private Node binary(int minLevel) {
         Node l = factor();
-        while (is("*") || is("/") || is("//") || is("%")) {
-            Token t = next();
-            l = new Node.Binary(t.line, t.text, l, factor());
+        while (true) {
+            Token t = peek();
+            int level = LEVELS.length - 1;
+            boolean found = false;
+            for (; level >= minLevel && !found; level--) {
+                for (String o : LEVELS[level]) {
+                    if (t.is(o)) {
+                        found = true;
+                    }
+                }
+            }
+            if (!found) {
+                return l;
+            }
+            // the loop stepped one past the level it matched
+            level++;
+            next();
+            l = new Node.Binary(t.line, t.text, l, binary(level + 1));
         }
-        return l;
     }
 
     private Node factor() {
