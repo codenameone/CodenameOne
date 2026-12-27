@@ -1,0 +1,226 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.backend.sync;
+
+import com.codename1.backend.DataSource;
+import com.codename1.backend.orm.EntityManager;
+import com.codename1.impl.orm.Attribute;
+import com.codename1.impl.orm.EntityModel;
+import com.codename1.impl.orm.Models;
+import com.codename1.orm.session.Session;
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import org.junit.jupiter.api.Assumptions;
+
+/// Two synced entities, a job and its checklist, and the rules of a service
+/// company: a technician reads their own jobs and the checks of those jobs.
+final class Fixture {
+    static class Job {
+        String id;
+        String title;
+        String status;
+        String tech;
+        long used;
+        long version;
+    }
+
+    static class Check {
+        String id;
+        String job;
+        boolean done;
+    }
+
+    static class JobModel extends EntityModel<Job> {
+        private final Attribute[] attrs = {
+            new Attribute("id", "id", Attribute.TEXT, true, false, false, false),
+            new Attribute("title", "title", Attribute.TEXT, false, false, true, false),
+            new Attribute("status", "status", Attribute.TEXT, false, false, true, false),
+            new Attribute("tech", "tech", Attribute.TEXT, false, false, true, false),
+            new Attribute("used", "used_parts", Attribute.BIGINT, false, false, false, false),
+            new Attribute("version", "version", Attribute.BIGINT, false, false, false, true)
+        };
+        @Override
+        public Class<Job> type() {
+            return Job.class;
+        }
+        @Override
+        public String table() {
+            return "sync_job";
+        }
+        @Override
+        public String syncName() {
+            return "Job";
+        }
+        @Override
+        public Attribute[] attributes() {
+            return attrs;
+        }
+        @Override
+        public boolean counter(int index) {
+            return index == 4;
+        }
+        @Override
+        public boolean syncCounter(int index) {
+            return index == 4;
+        }
+        @Override
+        public Job create() {
+            return new Job();
+        }
+        @Override
+        public Object get(Job j, int i) {
+            switch (i) {
+                case 0: return j.id;
+                case 1: return j.title;
+                case 2: return j.status;
+                case 3: return j.tech;
+                case 4: return Long.valueOf(j.used);
+                default: return Long.valueOf(j.version);
+            }
+        }
+        @Override
+        public void set(Job j, int i, Object value) {
+            switch (i) {
+                case 0: j.id = (String) value; break;
+                case 1: j.title = (String) value; break;
+                case 2: j.status = (String) value; break;
+                case 3: j.tech = (String) value; break;
+                case 4: j.used = ((Number) value).longValue(); break;
+                default: j.version = ((Number) value).longValue(); break;
+            }
+        }
+    }
+
+    static class CheckModel extends EntityModel<Check> {
+        private final Attribute[] attrs = {
+            new Attribute("id", "id", Attribute.TEXT, true, false, false, false),
+            new Attribute("job", "job", Attribute.TEXT, false, false, true, false),
+            new Attribute("done", "done", Attribute.BOOLEAN, false, false, false, false)
+        };
+        @Override
+        public Class<Check> type() {
+            return Check.class;
+        }
+        @Override
+        public String table() {
+            return "sync_check";
+        }
+        @Override
+        public String syncName() {
+            return "Check";
+        }
+        @Override
+        public Attribute[] attributes() {
+            return attrs;
+        }
+        @Override
+        public Check create() {
+            return new Check();
+        }
+        @Override
+        public Object get(Check c, int i) {
+            return i == 0 ? c.id : i == 1 ? c.job : (Object) Long.valueOf(c.done ? 1 : 0);
+        }
+        @Override
+        public void set(Check c, int i, Object value) {
+            if (i == 0) {
+                c.id = (String) value;
+            } else if (i == 1) {
+                c.job = (String) value;
+            } else {
+                c.done = ((Number) value).longValue() != 0;
+            }
+        }
+    }
+
+    static class Rules extends SyncRules {
+        @Override
+        public Collection<String> scopesFor(String user, Session session) {
+            return Arrays.asList("tech/" + user);
+        }
+        @Override
+        public Collection<String> scopesOf(Object row, Session session) {
+            Job job = row instanceof Job ? (Job) row : session.find(Job.class, ((Check) row).job);
+            return job == null || job.tech == null ? new ArrayList<String>() : Arrays.asList("tech/" + job.tech);
+        }
+        @Override
+        public Collection<?> dependentsOf(Object row, Session session) {
+            return row instanceof Job ? session.createQuery("SELECT c FROM " + Check.class.getName()
+                    + " c WHERE c.job = :job", Check.class).setParameter("job", ((Job) row).id).list()
+                    : new ArrayList<Object>();
+        }
+        @Override
+        public String refuse(SyncWrite write, Session session) {
+            if (!write.isInsert() && !write.isDelete() && !write.changesOnly("status", "title", "used", "done")) {
+                return "Only the office may do that.";
+            }
+            return super.refuse(write, session);
+        }
+    }
+
+    final DataSource pool;
+    final EntityManager entities;
+    private final File file;
+
+    /// SQLite in a file, so that several connections see one database, or the
+    /// server CN1_TX_[engine] names.
+    Fixture(String engine) throws IOException {
+        Models.register(new JobModel());
+        Models.register(new CheckModel());
+        if ("SQLITE".equals(engine)) {
+            file = File.createTempFile("sync", ".db");
+            pool = DataSource.open(file.getPath(), 4);
+        } else {
+            file = null;
+            String url = System.getenv("CN1_TX_" + engine);
+            Assumptions.assumeTrue(url != null && url.length() > 0, "CN1_TX_" + engine + " is unset");
+            pool = DataSource.open(url, 4, 5000, 30000);
+        }
+        entities = EntityManager.open(pool);
+        Session s = entities.openSession();
+        List<String> tables = new ArrayList<String>(Arrays.asList("sync_job", "sync_check", SyncLog.CHANGES,
+                SyncLog.SCOPES, SyncLog.APPLIED));
+        for (String table : tables) {
+            com.codename1.impl.orm.SqlAccess sql = ((com.codename1.impl.orm.SessionImpl) s).sqlAccess();
+            if (!sql.describe(table).isEmpty()) {
+                sql.execute("DROP TABLE " + sql.quote(table), new Object[0]);
+            }
+        }
+        s.createTables();
+        s.close();
+    }
+
+    void close() {
+        Models.observeRows(null);
+        Models.unregister(Job.class);
+        Models.unregister(Check.class);
+        pool.close();
+        if (file != null && !file.delete()) {
+            file.deleteOnExit();
+        }
+    }
+}

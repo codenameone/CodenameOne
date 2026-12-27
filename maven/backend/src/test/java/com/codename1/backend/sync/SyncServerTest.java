@@ -1,0 +1,351 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.backend.sync;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.codename1.backend.Json;
+import com.codename1.backend.sync.Fixture.Check;
+import com.codename1.backend.sync.Fixture.Job;
+import com.codename1.orm.session.Session;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/// The server half on its own: what it stores, merges, refuses and hands out.
+/// SQLite always runs; the others when CN1_TX_[engine] holds a database URL.
+class SyncServerTest {
+    private Fixture db;
+    private SyncServer server;
+
+    private void open(String engine) throws Exception {
+        db = new Fixture(engine);
+        server = SyncServer.open(db.entities, new Fixture.Rules());
+    }
+
+    @AfterEach
+    void close() {
+        if (db != null) {
+            db.close();
+        }
+    }
+
+    static Map<String, Object> map(Object... pairs) {
+        Map<String, Object> result = new LinkedHashMap<String, Object>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            result.put((String) pairs[i], pairs[i + 1]);
+        }
+        return result;
+    }
+
+    private static Map<String, Object> op(String entity, String key, Object before, Object after) {
+        return map("e", entity, "k", key, "b", before, "a", after);
+    }
+
+    /// Through JSON both ways, as a request goes.
+    private Map<?, ?> send(String user, Object scopes, Object... transactions) throws Exception {
+        Map<String, Object> request = map("scopes", scopes, "push", Arrays.asList(transactions));
+        return (Map<?, ?>) Json.parse(Json.write(server.sync(user, (Map<?, ?>) Json.parse(Json.write(request)))));
+    }
+
+    private static Map<String, Object> tx(String id, Object... ops) {
+        return map("id", id, "ops", Arrays.asList(ops));
+    }
+
+    private static Map<?, ?> first(Map<?, ?> answer, String list) {
+        return (Map<?, ?>) ((List<?>) answer.get(list)).get(0);
+    }
+
+    private static List<String> keys(Map<?, ?> answer) {
+        List<String> result = new ArrayList<String>();
+        for (Object item : (List<?>) answer.get("rows")) {
+            Map<?, ?> row = (Map<?, ?>) item;
+            result.add((row.get("r") == null ? "-" : "+") + row.get("k"));
+        }
+        return result;
+    }
+
+    private void office(String id, String title, String status, String tech) {
+        Session s = db.entities.openSession();
+        s.beginTransaction();
+        Job job = s.find(Job.class, id);
+        boolean fresh = job == null;
+        if (fresh) {
+            job = new Job();
+            job.id = id;
+        }
+        job.title = title;
+        job.status = status;
+        job.tech = tech;
+        if (fresh) {
+            s.persist(job);
+        }
+        s.commitTransaction();
+        s.close();
+    }
+
+    private Job job(String id) {
+        Session s = db.entities.openSession();
+        Job job = s.find(Job.class, id);
+        s.close();
+        return job;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void mergesFieldByField(String engine) throws Exception {
+        open(engine);
+        office("j1", "Boiler", "open", "ann");
+        // Different fields: both stay. No version or column names on the wire.
+        office("j1", "Boiler, 2nd floor", "open", "ann");
+        Map<?, ?> answer = send("ann", null, tx("t1", op("Job", "j1", map("status", "open"),
+                map("status", "done"))));
+        assertEquals("ok", first(answer, "results").get("status"));
+        assertNull(first(answer, "results").get("conflicts"));
+        assertEquals("Boiler, 2nd floor", job("j1").title);
+        assertEquals("done", job("j1").status);
+        Map<?, ?> row = (Map<?, ?>) first(answer, "rows").get("r");
+        assertEquals(new TreeSet<Object>(Arrays.asList("id", "title", "status", "tech", "used")),
+                new TreeSet<Object>(row.keySet()));
+
+        // The same field: the server's stays, and the device's is not lost.
+        answer = send("ann", null, tx("t2", op("Job", "j1", map("status", "open"), map("status", "parts"))));
+        Map<?, ?> result = first(answer, "results");
+        assertEquals("ok", result.get("status"));
+        Map<?, ?> conflict = first(result, "conflicts");
+        assertEquals("parts", conflict.get("device"));
+        assertEquals("done", conflict.get("server"));
+        assertEquals("server", conflict.get("won"));
+        assertEquals("done", job("j1").status);
+
+        // Counters add up, whatever each side started from.
+        send("ann", null, tx("t3", op("Job", "j1", map("used", "0"), map("used", "3"))));
+        send("ann", null, tx("t4", op("Job", "j1", map("used", "0"), map("used", "2"))));
+        assertEquals(5, job("j1").used);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void appliesOnceAndWholly(String engine) throws Exception {
+        open(engine);
+        office("j1", "Boiler", "open", "ann");
+        Map<String, Object> change = tx("t1", op("Job", "j1", map("used", "0"), map("used", "4")),
+                op("Check", "c1", null, map("job", "j1", "done", "0")));
+        Object once = first(send("ann", null, change), "results");
+        assertEquals(once, first(send("ann", null, change), "results"), "the answer to a resend differs");
+        assertEquals(4, job("j1").used);
+
+        // The second half is refused, so the first is not stored either.
+        Map<?, ?> refused = first(send("ann", null, tx("t2", op("Job", "j1", map("used", "4"), map("used", "9")),
+                op("Job", "j1", map("tech", "ann"), map("tech", "bob")))), "results");
+        assertEquals("refused", refused.get("status"));
+        assertEquals("Only the office may do that.", refused.get("reason"));
+        assertEquals(4, job("j1").used);
+
+        // Somebody else's row, and an id somebody else used.
+        assertEquals("refused", first(send("bob", null, tx("t3", op("Job", "j1", map("status", "open"),
+                map("status", "x")))), "results").get("status"));
+        assertEquals("refused", first(send("bob", null, change), "results").get("status"));
+        assertEquals("refused", first(send("ann", null, tx("t5", op("Job", "j1", map("nope", "1"),
+                map("nope", "2")))), "results").get("status"));
+        assertEquals("open", job("j1").status);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void rowsFollowTheirScope(String engine) throws Exception {
+        open(engine);
+        office("j1", "Boiler", "open", "ann");
+        Map<?, ?> answer = send("ann", null, tx("t1", op("Check", "c1", null, map("job", "j1", "done", "0"))));
+        assertEquals(Arrays.asList("+j1", "+c1"), keys(answer));
+        Object ann = answer.get("scopes");
+        assertEquals(new ArrayList<String>(), keys(send("ann", ann)));
+
+        // Given to bob: it leaves ann with its checklist, which nobody wrote.
+        office("j1", "Boiler", "open", "bob");
+        answer = send("ann", ann);
+        assertEquals(new TreeSet<String>(Arrays.asList("-j1", "-c1")), new TreeSet<String>(keys(answer)));
+        assertEquals(new TreeSet<String>(Arrays.asList("+j1", "+c1")),
+                new TreeSet<String>(keys(send("bob", null))));
+
+        // Ann edited it offline before she knew.
+        Map<?, ?> late = first(send("ann", ann, tx("t2", op("Job", "j1", map("status", "open"),
+                map("status", "done")))), "results");
+        assertEquals("refused", late.get("status"));
+        assertEquals("open", job("j1").status);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void deletesMeetEdits(String engine) throws Exception {
+        open(engine);
+        office("j1", "Boiler", "open", "ann");
+        office("j2", "Pump", "open", "ann");
+        Object cursor = send("ann", null).get("scopes");
+        Session s = db.entities.openSession();
+        s.beginTransaction();
+        s.remove(s.find(Job.class, "j1"));
+        s.commitTransaction();
+        s.close();
+        Map<?, ?> answer = send("ann", cursor, tx("t1", op("Job", "j1", map("status", "open"),
+                map("status", "done"))));
+        Map<?, ?> conflict = first(first(answer, "results"), "conflicts");
+        assertEquals("deleted", conflict.get("kind"));
+        assertEquals("done", ((Map<?, ?>) conflict.get("row")).get("status"));
+        assertEquals(Arrays.asList("-j1"), keys(answer));
+
+        // The device deletes what the office changed: it stays.
+        office("j2", "Pump", "urgent", "ann");
+        answer = send("ann", cursor, tx("t2", op("Job", "j2", map("status", "open"), null)));
+        assertEquals("changed", first(first(answer, "results"), "conflicts").get("kind"));
+        assertEquals("urgent", job("j2").status);
+        // Deleting what it saw works.
+        answer = send("ann", cursor, tx("t3", op("Job", "j2", map("status", "urgent"), null)));
+        assertNull(first(answer, "results").get("conflicts"));
+        assertNull(job("j2"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void pagesAndStartsOverAfterPruning(String engine) throws Exception {
+        open(engine);
+        for (int i = 0; i < 7; i++) {
+            office("j" + i, "Job", "open", "ann");
+        }
+        Object old = send("ann", null).get("scopes");
+        List<String> seen = new ArrayList<String>();
+        Object cursor = null;
+        Map<?, ?> answer;
+        int pages = 0;
+        do {
+            answer = (Map<?, ?>) Json.parse(Json.write(server.sync("ann", map("scopes", cursor, "limit", "3"))));
+            seen.addAll(keys(answer));
+            cursor = answer.get("scopes");
+            pages++;
+        } while (answer.get("more") != null);
+        assertEquals(3, pages);
+        assertEquals(7, new TreeSet<String>(seen).size());
+
+        office("j0", "Job", "open", "bob");
+        office("j1", "Job", "changed", "ann");
+        Thread.sleep(5);
+        server.prune(0);
+        answer = send("ann", old);
+        Map<?, ?> scope = (Map<?, ?>) ((Map<?, ?>) answer.get("scopes")).get("tech/ann");
+        assertEquals("1", scope.get("reset"));
+        assertEquals(6, keys(answer).size());
+        assertFalse(keys(answer).contains("+j0"));
+        answer = send("ann", answer.get("scopes"));
+        assertNull(((Map<?, ?>) ((Map<?, ?>) answer.get("scopes")).get("tech/ann")).get("reset"));
+        assertTrue(keys(answer).isEmpty());
+        // A device that starts now is not sent round again either.
+        Object fresh = send("ann", null).get("scopes");
+        assertTrue(keys(send("ann", fresh)).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void rowsFromBeforeSyncAreIndexed(String engine) throws Exception {
+        db = new Fixture(engine);
+        office("j1", "Old", "open", "ann");
+        server = SyncServer.open(db.entities, new Fixture.Rules());
+        assertEquals(Arrays.asList("+j1"), keys(send("ann", null)));
+        // Opening again finds its tables and does not log everything anew.
+        Object cursor = send("ann", null).get("scopes");
+        server = SyncServer.open(db.entities, new Fixture.Rules());
+        assertTrue(keys(send("ann", cursor)).isEmpty());
+        server.touchAll(Job.class);
+        assertEquals(Arrays.asList("+j1"), keys(send("ann", cursor)));
+    }
+
+    /// Writers of one scope race while a reader follows the log. Nothing may be
+    /// passed by, which is what a number taken before the commit would cause.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aReaderMissesNothingWhileOthersWrite(String engine) throws Exception {
+        open(engine);
+        office("shared", "Shared", "open", "ann");
+        final int writers = 3;
+        final int each = 25;
+        ExecutorService threads = Executors.newFixedThreadPool(writers);
+        List<Future<Integer>> results = new ArrayList<Future<Integer>>();
+        for (int w = 0; w < writers; w++) {
+            final int me = w;
+            results.add(threads.submit(new Callable<Integer>() {
+                @Override
+                public Integer call() throws Exception {
+                    int applied = 0;
+                    for (int i = 0; i < each; i++) {
+                        String id = "w" + me + "-" + i;
+                        Map<String, Object> change = tx(id,
+                                op("Job", id, null, map("title", "t", "status", "open", "tech", "ann", "used", "0")),
+                                op("Job", "shared", map("used", "0"), map("used", "1")));
+                        for (int attempt = 0; attempt < 50; attempt++) {
+                            Object status = first(send("ann", null, change), "results").get("status");
+                            if ("ok".equals(status)) {
+                                applied++;
+                                break;
+                            }
+                            assertEquals("retry", status);
+                        }
+                    }
+                    return applied;
+                }
+            }));
+        }
+        TreeSet<String> seen = new TreeSet<String>();
+        Object cursor = null;
+        boolean last = false;
+        while (true) {
+            Map<?, ?> answer = send("ann", cursor);
+            cursor = answer.get("scopes");
+            seen.addAll(keys(answer));
+            if (last) {
+                break;
+            }
+            last = true;
+            for (Future<Integer> result : results) {
+                last &= result.isDone();
+            }
+        }
+        threads.shutdown();
+        for (Future<Integer> result : results) {
+            assertEquals(each, result.get().intValue());
+        }
+        assertEquals(writers * each + 1, seen.size());
+        assertEquals(writers * each, job("shared").used);
+    }
+}

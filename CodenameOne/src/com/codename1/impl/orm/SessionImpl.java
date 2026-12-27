@@ -675,7 +675,39 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
 
     /// The stored row with identifier `id`, or an empty list.
     List<Object[]> rowsOf(EntityModel model, Object id) {
-        return read(select(model) + " WHERE " + keyCondition(model, null), model.keyValues(id), kinds(model));
+        return normalize(model,
+                read(select(model) + " WHERE " + keyCondition(model, null), model.keyValues(id), kinds(model)));
+    }
+
+    /// Rows as an entity would hold them. A date column comes back in the
+    /// spelling of its engine, and a recorded value has to be the one the
+    /// entity's own writes record.
+    List<Object[]> normalize(EntityModel model, List<Object[]> rows) {
+        Attribute[] attrs = model.attributes();
+        for (Object[] row : rows) {
+            Object entity = null;
+            for (int i = 0; i < attrs.length; i++) {
+                if (attrs[i].temporal != 0 && row[i] != null) {
+                    if (entity == null) {
+                        entity = model.hydrate(row.clone());
+                    }
+                    row[i] = model.get(entity, i);
+                }
+            }
+        }
+        return rows;
+    }
+
+    /// The row a managed entity was last read or written as, or null when this
+    /// session does not manage it.
+    public Object[] storedRow(Object entity) {
+        Entry entry = entries.get(entity);
+        return entry == null || entry.snapshot == null ? null : entry.snapshot.clone();
+    }
+
+    /// The mappings this session knows, by class name.
+    public Map<String, EntityModel<?>> models() {
+        return models;
     }
 
     /// Native SQL is run as it is written, so what it changes cannot be

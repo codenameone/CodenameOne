@@ -200,7 +200,8 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             return session.write(bound.sql, bound.args);
         }
         Bound affected = arguments(plan.affected);
-        List<Object[]> before = session.read(affected.sql, affected.args, session.kinds(plan.target));
+        List<Object[]> before = session.normalize(plan.target,
+                session.read(affected.sql, affected.args, session.kinds(plan.target)));
         int changed = session.write(bound.sql, bound.args);
         session.noteStatement(plan.target, before);
         return changed;
