@@ -24,9 +24,6 @@ package com.codename1.builders;
 
 import org.junit.jupiter.api.Test;
 
-import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -49,12 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class HealthScannerParityTest {
 
     private static String source(String simpleName) throws Exception {
-        File f = new File("src/main/java/com/codename1/builders/"
-                + simpleName + ".java");
-        assertTrue(f.exists(), "scanner source must be readable: "
-                + f.getAbsolutePath());
-        return new String(Files.readAllBytes(f.toPath()),
-                StandardCharsets.UTF_8);
+        return BuilderSources.read(simpleName);
     }
 
     /**

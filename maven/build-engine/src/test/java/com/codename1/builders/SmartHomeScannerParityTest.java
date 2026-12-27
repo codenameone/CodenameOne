@@ -50,12 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class SmartHomeScannerParityTest {
 
     private static String source(String simpleName) throws Exception {
-        File f = new File("src/main/java/com/codename1/builders/"
-                + simpleName + ".java");
-        assertTrue(f.exists(), "scanner source must be readable: "
-                + f.getAbsolutePath());
-        return new String(Files.readAllBytes(f.toPath()),
-                StandardCharsets.UTF_8);
+        return BuilderSources.read(simpleName);
     }
 
     /**
