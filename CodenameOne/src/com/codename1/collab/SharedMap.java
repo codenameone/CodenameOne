@@ -130,7 +130,7 @@ public final class SharedMap extends SharedObject {
 
     @Override
     Edit inverse(Op op) {
-        return new Edit(getName(), Op.SET, null, op.getKey(), get(op.getKey()), op.getId());
+        return new Edit(getName(), Op.SET, null, op.getKey(), get(op.getKey()), op.getId(), stampOf(op.getKey()));
     }
 
     @Override

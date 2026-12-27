@@ -34,17 +34,23 @@ final class Edit {
     /// For a map entry: the stamp the entry must still carry for the undo to
     /// apply, so undo never overwrites what another replica wrote since.
     final OpId expect;
+    /// For a map entry: the stamp the entry carried when `value` was its value,
+    /// or null when it had none. Once the edit is replayed the entry holds that
+    /// value again under a new stamp, and an older step that expects this one
+    /// must accept the new stamp in its place.
+    final OpId restores;
 
     Edit(String target, int kind, OpId ref, String key, String value) {
-        this(target, kind, ref, key, value, null);
+        this(target, kind, ref, key, value, null, null);
     }
 
-    Edit(String target, int kind, OpId ref, String key, String value, OpId expect) {
+    Edit(String target, int kind, OpId ref, String key, String value, OpId expect, OpId restores) {
         this.target = target;
         this.kind = kind;
         this.ref = ref;
         this.key = key;
         this.value = value;
         this.expect = expect;
+        this.restores = restores;
     }
 }

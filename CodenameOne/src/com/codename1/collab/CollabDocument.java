@@ -73,6 +73,10 @@ public final class CollabDocument {
     private long clock;
     private final Map<String, SharedObject> objects = new HashMap<String, SharedObject>();
     private final Map<String, OpId> creators = new HashMap<String, OpId>();
+    // Per name, the object of the other shape (sequence or map) than the one exposed: the
+    // state of a kind that lost the name, and the operations the exposed kind cannot take.
+    // A later winner of that shape absorbs it, so no operation is lost while kinds change.
+    private final Map<String, SharedObject> aside = new HashMap<String, SharedObject>();
     private final List<Op> log = new ArrayList<Op>();
     private final Set<OpId> seen = new HashSet<OpId>();
     private final Map<String, Long> version = new HashMap<String, Long>();
@@ -84,6 +88,9 @@ public final class CollabDocument {
     private final List<CollabListener> listeners = new ArrayList<CollabListener>();
     private final List<List<Edit>> undoStack = new ArrayList<List<Edit>>();
     private final List<List<Edit>> redoStack = new ArrayList<List<Edit>>();
+    // Map stamps an undo or redo replaced: the entry got the value it had under the key's
+    // stamp back, under the value's new stamp, so a step that expects the key stands for it.
+    private final Map<OpId, OpId> superseded = new HashMap<OpId, OpId>();
     private List<Edit> group;
     private int groupDepth;
     private boolean remote;
@@ -254,19 +261,30 @@ public final class CollabDocument {
 
     Op issue(String target, int kind, OpId ref, String key, String value) {
         Op op = new Op(new OpId(replica, ++clock), seqOf(replica) + 1, target, kind, ref, key, value);
-        Edit inverse = null;
-        if (kind != Op.CREATE) {
-            inverse = objects.get(target).inverse(op);
-        }
-        integrate(op);
-        if (inverse != null) {
-            recordUndo(inverse);
-        }
-        for (CollabListener l : listeners) {
-            l.localOperation(op);
-        }
-        if (groupDepth == 0) {
-            flushRun();
+        // a local edit, even one a listener makes while it handles a remote change: its events
+        // report it as local, and the remote change resumes as remote afterwards
+        boolean wasRemote = remote;
+        remote = false;
+        try {
+            Edit inverse = null;
+            if (kind != Op.CREATE) {
+                SharedObject o = holderFor(op, true);
+                if (o != null && o.accepts(op)) {
+                    inverse = o.inverse(op);
+                }
+            }
+            integrate(op);
+            if (inverse != null) {
+                recordUndo(inverse);
+            }
+            for (CollabListener l : listeners) {
+                l.localOperation(op);
+            }
+            if (groupDepth == 0) {
+                flushRun();
+            }
+        } finally {
+            remote = wasRemote;
         }
         return op;
     }
@@ -290,7 +308,7 @@ public final class CollabDocument {
             return;
         }
         undoStack.add(edits);
-        if (undoStack.size() > undoLimit) {
+        while (undoStack.size() > undoLimit) {
             undoStack.remove(0);
         }
         if (!redoing) {
@@ -383,7 +401,7 @@ public final class CollabDocument {
             for (int i = step.size() - 1; i >= 0; i--) {
                 Edit e = step.get(i);
                 if (e.kind == Op.DELETE) {
-                    SharedObject o = objects.get(e.target);
+                    SharedObject o = holder(e.target, true);
                     if (o instanceof SharedSequence) {
                         Rga.Node n = ((SharedSequence) o).rga.node(e.ref);
                         if (n == null || n.deleted) {
@@ -392,12 +410,20 @@ public final class CollabDocument {
                     }
                 }
                 if (e.expect != null) {
-                    SharedObject o = objects.get(e.target);
-                    if (!(o instanceof SharedMap) || !e.expect.equals(((SharedMap) o).stampOf(e.key))) {
+                    SharedObject o = holder(e.target, false);
+                    OpId want = e.expect;
+                    while (superseded.containsKey(want)) {
+                        want = superseded.get(want);
+                    }
+                    if (!(o instanceof SharedMap) || !want.equals(((SharedMap) o).stampOf(e.key))) {
                         continue;
                     }
                 }
-                issue(e.target, e.kind, e.ref, e.key, e.value);
+                Op done = issue(e.target, e.kind, e.ref, e.key, e.value);
+                if (e.restores != null) {
+                    // a remote write in between gets a stamp nobody maps, so it still blocks
+                    superseded.put(e.restores, done.getId());
+                }
             }
         } finally {
             endGroupInternal();
@@ -411,12 +437,17 @@ public final class CollabDocument {
     /// - `limit`: the new limit, 1 or more
     public void setUndoLimit(int limit) {
         undoLimit = Math.max(1, limit);
+        // the oldest steps go now, so a lowered limit bounds what is already remembered
+        while (undoStack.size() > undoLimit) {
+            undoStack.remove(0);
+        }
     }
 
     /// Forgets every undo and redo step, for example after loading a document.
     public void clearHistory() {
         undoStack.clear();
         redoStack.clear();
+        superseded.clear();
     }
 
     // ---- remote edits
@@ -445,12 +476,15 @@ public final class CollabDocument {
             }
             return;
         }
+        // restored rather than cleared: a listener may call receive while it handles a remote
+        // change, and the outer change is still remote when that returns
+        boolean wasRemote = remote;
         remote = true;
         try {
             integrate(op);
             drainPending();
         } finally {
-            remote = false;
+            remote = wasRemote;
             if (!batch) {
                 flushRun();
             }
@@ -489,8 +523,73 @@ public final class CollabDocument {
         if (op.getKind() == Op.CREATE) {
             return true;
         }
-        SharedObject o = objects.get(op.getTarget());
-        return o != null && (!o.accepts(op) || o.canApply(op));
+        if (objects.get(op.getTarget()) == null) {
+            return false;
+        }
+        SharedObject o = holderFor(op, false);
+        if (o == null) {
+            // nothing of this shape yet: a sequence operation that names an element waits for it
+            return !sequenceOp(op) || op.getRef() == null;
+        }
+        return !o.accepts(op) || o.canApply(op);
+    }
+
+    private static boolean sequenceOp(Op op) {
+        return op.getKind() == Op.INSERT || op.getKind() == Op.DELETE && op.getRef() != null;
+    }
+
+    private static boolean mapOp(Op op) {
+        return op.getKind() == Op.SET && op.getKey() != null;
+    }
+
+    /// The object holding `name`'s state of one shape: the exposed object when it
+    /// has that shape, otherwise the one kept aside, or null.
+    private SharedObject holder(String name, boolean sequence) {
+        SharedObject o = objects.get(name);
+        if (o == null || (o instanceof SharedSequence) == sequence) {
+            return o;
+        }
+        return aside.get(name);
+    }
+
+    /// The object an operation applies to: the exposed object when it takes the
+    /// operation, otherwise the one kept aside for its shape, made on demand when
+    /// `make` is true. Null when the name has no object or nothing takes it.
+    private SharedObject holderFor(Op op, boolean make) {
+        String name = op.getTarget();
+        SharedObject o = objects.get(name);
+        if (o == null || o.accepts(op)) {
+            return o;
+        }
+        boolean sequence = sequenceOp(op);
+        if (!sequence && !mapOp(op)) {
+            return null;
+        }
+        SharedObject h = holder(name, sequence);
+        if (h == null && make) {
+            h = sequence ? (SharedObject) new SharedList(this, name) : new SharedMap(this, name);
+            aside.put(name, h);
+        }
+        return h;
+    }
+
+    /// Makes `o` the exposed object for `name` in place of `old`. Listeners hear
+    /// what becomes visible, so `o` is published first: a listener that looks the
+    /// name up finds the object it was handed. An old object of the other shape
+    /// is kept aside, and whatever was aside of `o`'s shape is absorbed.
+    private void replace(String name, SharedObject old, SharedObject o) {
+        objects.put(name, o);
+        if (old == null) {
+            return;
+        }
+        if ((old instanceof SharedSequence) == (o instanceof SharedSequence)) {
+            o.absorb(old);
+            return;
+        }
+        SharedObject kept = aside.put(name, old);
+        if (kept != null) {
+            o.absorb(kept);
+        }
     }
 
     private void drainPending() {
@@ -566,16 +665,18 @@ public final class CollabDocument {
             create(op);
             return;
         }
-        SharedObject o = objects.get(op.getTarget());
-        if (o.accepts(op)) {
+        SharedObject o = holderFor(op, true);
+        if (o != null && o.accepts(op)) {
             o.apply(op);
         }
     }
 
     /// Two replicas may create one name as different kinds at the same time.
     /// The `CREATE` with the smaller id wins on every replica; when it arrives
-    /// after the loser, the object is rebuilt from the log as the winning kind,
-    /// and the loser's operations, which that kind does not take, have no effect.
+    /// after the loser, the winning kind absorbs the loser's state. Text and list
+    /// absorb each other; state of the other shape (sequence or map) is kept
+    /// aside rather than dropped, because a third, still smaller `CREATE` of
+    /// that shape may arrive later and must end with every operation of it.
     private void create(Op op) {
         String name = op.getTarget();
         OpId current = creators.get(name);
@@ -588,14 +689,13 @@ public final class CollabDocument {
         }
         SharedObject old = objects.get(name);
         creators.put(name, op.getId());
-        objects.put(name, o);
-        if (old != null && !old.kind().equals(o.kind())) {
-            // Absorbing the loser's state equals replaying its operations here,
-            // and also covers state that arrived in a snapshot with no log.
-            o.absorb(old);
-        } else if (old != null) {
-            objects.put(name, old);
+        if (old != null && old.kind().equals(o.kind())) {
+            // the same kind: the object the application holds stays, only its creator changes
+            return;
         }
+        // Absorbing the loser's state equals replaying its operations here,
+        // and also covers state that arrived in a snapshot with no log.
+        replace(name, old, o);
     }
 
     // ---- sync
@@ -606,11 +706,12 @@ public final class CollabDocument {
     /// The whole state of this document as text, tombstones included.
     ///
     /// The first line is `collab-snapshot 1`. Then a `v` line carries the
-    /// version vector, and every object an `o` line (name, kind, the id of the
-    /// operation that created it) followed by its state: an `n` line per
-    /// sequence node in integration order (id, origin, value, `1` when
-    /// deleted), or an `e` line per map entry (key, stamp, value, `~` when
-    /// removed). Fields are tab separated and escaped as in `OpCodec`, so the
+    /// version vector, a `c` line the Lamport clock, and every object an `o`
+    /// line (name, kind, the id of the operation that created it) followed by
+    /// its state: an `n` line per sequence node in integration order (id,
+    /// origin, value, `1` when deleted), or an `e` line per map entry (key,
+    /// stamp, value, `~` when removed). State of the other shape that a losing
+    /// kind left under the same name follows as lines of its own tag. Fields are tab separated and escaped as in `OpCodec`, so the
     /// text fits a WebSocket text frame or a database column. Output is
     /// deterministic: objects and keys are sorted.
     ///
@@ -636,6 +737,9 @@ public final class CollabDocument {
         sb.append("v\t");
         OpCodec.field(sb, v.toString());
         sb.append('\n');
+        // the clock is not implied by the retained ids: a DELETE's id is kept nowhere else,
+        // and a replica reloaded under its own id must not issue that id again
+        sb.append("c\t").append(clock).append('\n');
         List<String> names = new ArrayList<String>(objects.keySet());
         Collections.sort(names);
         for (String name : names) {
@@ -644,6 +748,10 @@ public final class CollabDocument {
             OpCodec.field(sb, name);
             sb.append('\t').append(o.kind()).append('\t').append(creators.get(name).toString()).append('\n');
             o.writeState(sb);
+            SharedObject h = aside.get(name);
+            if (h != null) {
+                h.writeState(sb);
+            }
         }
         return sb.toString();
     }
@@ -693,7 +801,7 @@ public final class CollabDocument {
         remote = true;
         try {
             Map<String, Long> merged = null;
-            SharedObject target = null;
+            String target = null;
             int start = SNAPSHOT_HEADER.length() + 1;
             int n = snapshot.length();
             while (start < n) {
@@ -706,18 +814,32 @@ public final class CollabDocument {
                     String tag = f.get(0);
                     if ("v".equals(tag) && f.size() == 2) {
                         merged = OpCodec.decodeVersion(f.get(1));
+                    } else if ("c".equals(tag) && f.size() == 2) {
+                        long c = Long.parseLong(f.get(1));
+                        // held to the bound every id is held to: a clock past it would make each
+                        // later local edit issue an id that peers refuse
+                        if (c < 0 || c > OpId.MAX_COUNTER) {
+                            throw new IllegalArgumentException("Clock out of range: " + c);
+                        }
+                        if (c > clock) {
+                            clock = c;
+                        }
                     } else if ("o".equals(tag) && f.size() == 4) {
-                        target = adopt(f.get(1), f.get(2), observe(OpId.parse(f.get(3))));
+                        target = f.get(1);
+                        adopt(target, f.get(2), observe(OpId.parse(f.get(3))));
                     } else if ("n".equals(tag) && f.size() == 5) {
                         OpId id = observe(OpId.parse(f.get(1)));
                         OpId origin = f.get(2) == null ? null : OpId.parse(f.get(2));
-                        if (target instanceof SharedSequence) {
-                            ((SharedSequence) target).mergeNode(id, origin, f.get(3), "1".equals(f.get(4)));
+                        // by tag, not by the exposed kind: a node of a kind that lost here goes aside
+                        SharedObject h = target == null ? null : holderFor(new Op(id, 1, target, Op.INSERT, origin, null, f.get(3)), true);
+                        if (h instanceof SharedSequence) {
+                            ((SharedSequence) h).mergeNode(id, origin, f.get(3), "1".equals(f.get(4)));
                         }
                     } else if ("e".equals(tag) && f.size() == 4) {
                         OpId stamp = observe(OpId.parse(f.get(2)));
-                        if (target instanceof SharedMap && f.get(1) != null) {
-                            ((SharedMap) target).mergeEntry(f.get(1), stamp, f.get(3));
+                        SharedObject h = target == null || f.get(1) == null ? null : holderFor(new Op(stamp, 1, target, Op.SET, null, f.get(1), f.get(3)), true);
+                        if (h instanceof SharedMap) {
+                            ((SharedMap) h).mergeEntry(f.get(1), stamp, f.get(3));
                         }
                     } else {
                         throw new IllegalArgumentException("Bad snapshot line: " + snapshot.substring(start, end));
@@ -767,10 +889,7 @@ public final class CollabDocument {
         if (local != null && local.kind().equals(o.kind())) {
             return local;
         }
-        if (local != null) {
-            o.absorb(local);
-        }
-        objects.put(name, o);
+        replace(name, local, o);
         return o;
     }
 
@@ -819,6 +938,9 @@ public final class CollabDocument {
     // ---- events
 
     void fireInserted(SharedObject o, int index, String value) {
+        if (!isExposed(o)) {
+            return;
+        }
         if (o instanceof SharedText) {
             SharedText t = (SharedText) o;
             if (runObject == t && runInsert //NOPMD CompareObjectsWithEquals - the run belongs to this very object
@@ -837,6 +959,9 @@ public final class CollabDocument {
     }
 
     void fireDeleted(SharedObject o, int index, String value) {
+        if (!isExposed(o)) {
+            return;
+        }
         if (o instanceof SharedText) {
             SharedText t = (SharedText) o;
             if (runObject == t && !runInsert //NOPMD CompareObjectsWithEquals - the run belongs to this very object
@@ -862,10 +987,18 @@ public final class CollabDocument {
     }
 
     void fireEntryChanged(SharedMap m, String key, String oldValue, String newValue) {
+        if (!isExposed(m)) {
+            return;
+        }
         flushRun();
         for (CollabListener l : listeners) {
             l.entryChanged(m, key, oldValue, newValue, remote);
         }
+    }
+
+    // State kept aside is invisible, so its changes are not reported.
+    private boolean isExposed(SharedObject o) {
+        return objects.get(o.getName()) == o; //NOPMD CompareObjectsWithEquals - the exposed object itself, not an equal one
     }
 
     private void startRun(SharedText t, boolean insert, int index, String value) {
