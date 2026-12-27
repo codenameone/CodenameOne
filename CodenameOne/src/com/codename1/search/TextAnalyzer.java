@@ -25,14 +25,16 @@ package com.codename1.search;
 import java.util.ArrayList;
 import java.util.List;
 
-/// Turns text into the terms a [SearchIndex] stores, without regular expressions or the
-/// locale sensitive `toLowerCase()`.
+/// Turns text into the terms a search index stores, without regular expressions or the
+/// locale sensitive `toLowerCase()`. The client's `SearchIndex` and the knowledge base of
+/// `com.codename1.ai.rag` both read words with it, on a device and on a server alike.
 ///
 /// A token is a run of letters and digits. Each is folded: ASCII by hand, the Latin-1 and
 /// Latin Extended-A letters to their unaccented base letter (an e with an acute accent searches
 /// as `e`, a sharp s as `ss`), and any other letter through `Character.toLowerCase(char)`,
 /// which does not consult a locale. A folded term is then stemmed with a small English stemmer,
 /// so `running`, `runs` and `run` meet.
+@com.codename1.impl.SharedWithBackend
 public final class TextAnalyzer {
     // base letter of every code point from U+0100 to U+017F, in runs of one base letter
     private static final String LATIN_A = "aaaaaa" + "cccccccc" + "dddd" + "eeeeeeeeee" + "gggggggg"
