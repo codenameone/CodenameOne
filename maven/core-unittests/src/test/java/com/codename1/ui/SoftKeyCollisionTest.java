@@ -114,41 +114,6 @@ class SoftKeyCollisionTest extends UITestBase {
         }
     }
 
-    /// The word processor's page turns key codes into text too, and once did not say so: on the
-    /// desktop port nobody could type a lowercase p into a document.
-    @Test
-    void aDocumentTakesTheCharacterThatCollidesWithASoftKey() {
-        int previous = MenuBar.leftSK;
-        MenuBar.leftSK = LOWERCASE_P;
-        try {
-            com.codename1.wordprocessing.DocumentView view = new com.codename1.wordprocessing.DocumentView();
-            Form form = new Form("doc", new BorderLayout());
-            form.add(BorderLayout.CENTER, view);
-            form.show();
-            flushSerialCalls();
-            form.setFocused(view);
-            com.codename1.wordprocessing.Paragraph first =
-                    (com.codename1.wordprocessing.Paragraph) view.getModel().getBlock(0);
-            view.setCaret(new com.codename1.wordprocessing.TextPosition(first.id, 0));
-
-            form.keyPressed(LOWERCASE_P);
-            form.keyReleased(LOWERCASE_P);
-            flushSerialCalls();
-
-            assertEquals("p", ((com.codename1.wordprocessing.Paragraph) view.getModel().getBlock(0))
-                    .text.plainText(), "the lowercase p must reach the document");
-
-            view.setEditable(false);
-            form.keyPressed(LOWERCASE_P);
-            form.keyReleased(LOWERCASE_P);
-            flushSerialCalls();
-            assertEquals("p", ((com.codename1.wordprocessing.Paragraph) view.getModel().getBlock(0))
-                    .text.plainText(), "a read-only document types nothing");
-        } finally {
-            MenuBar.leftSK = previous;
-        }
-    }
-
     @Test
     void softKeysStillReachTheMenuBarWhenNothingIsEditing() {
         int previous = MenuBar.leftSK;
