@@ -224,9 +224,9 @@ class SyncReferenceTest {
         private String jobs;
 
         @Override
-        public boolean deviceWins(SyncWrite write, String field, boolean clientWins) {
+        public boolean deviceWins(SyncWrite write, String field, boolean clientWins, Session session) {
             if (jobs == null) {
-                return super.deviceWins(write, field, clientWins);
+                return super.deviceWins(write, field, clientWins, session);
             }
             jobs = ((Job) ((Note) write.getAfter()).relation(0)).id;
             return true;
@@ -285,6 +285,18 @@ class SyncReferenceTest {
         if (db != null) {
             db.close();
         }
+    }
+
+    /// The root of a tree can be its own parent.
+    @Test
+    void aNewRowCanReferToItself() throws Exception {
+        Map<?, ?> root = apply(server, SyncServerTest.map("e", "Note", "k", "root", "b", null,
+                "a", SyncServerTest.map("id", "root", "owner", "ann", "peer", "root")));
+        assertEquals("ok", root.get("status"), String.valueOf(root));
+        assertEquals("root", stored("root", "peer"));
+        Map<?, ?> other = apply(server, SyncServerTest.map("e", "Note", "k", "n1", "b", null,
+                "a", SyncServerTest.map("id", "n1", "owner", "ann", "peer", "n2")));
+        assertEquals("refused", other.get("status"));
     }
 
     @Test

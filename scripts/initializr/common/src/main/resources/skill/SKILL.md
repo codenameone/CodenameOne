@@ -56,7 +56,7 @@ servers, which only drive a local run. If it is not connected, read
 - `references/html-css-cheatsheet.md` — Converting common HTML/CSS snippets to CN1 components + CSS.
 - `references/android-to-cn1.md` — Porting Android (XML + Kotlin/Java) screens to Codename One.
 - `references/react-to-cn1.md` — Bringing a **React / JSX + CSS design** (e.g. a Claude-generated bundle: `*.jsx` + `tokens.css` + `styles.css`) into Codename One: the component/hook/CSS mapping, the `tokens.css` -> `theme.css` token workflow, dark-mode re-skinning, and the **render-on-desktop-then-inspect** loop. Read this when the user hands you a React/HTML design to rebuild in CN1.
-- `references/demos.md` — The seven full-stack demo applications (Wayline ride hailing, Savor food delivery, Parley encrypted messenger, Bastion secure bank and exchange, Reel video streaming, Skirmish 3D card game, Dash endless runner): where their source is, which one to read for which feature, and the structural patterns they all share. **Read this before inventing an app structure, networking layer, live-update channel or theme layout** -- copy how a demo does it.
+- `references/demos.md` — The full-stack demo applications (among them Wayline ride hailing, Savor food delivery, Parley encrypted messenger, Bastion secure bank and exchange, Reel video streaming, Skirmish 3D card game, Dash endless runner, Fieldline field service that works offline): where their source is, which one to read for which feature, and the structural patterns they all share. **Read this before inventing an app structure, networking layer, live-update channel or theme layout** -- copy how a demo does it.
 - `references/compatibility.md` — The build-time compatibility tools: run an existing **Android** app (`src/main/android`), **Swing** or **JavaFX** app (`src/main/desktop`), **Flutter** code (`src/main/flutter`) or **Unity 2D** project (`src/main/unity`) on every Codename One target without rewriting it, the `import-*-project` goals, how to mix ported and new code, limits, and sample inputs. Read this first whenever the user has an existing app in one of those frameworks.
 - `references/flutter-to-cn1.md` — Bringing **Dart / Flutter widget source** into Codename One. Unlike the other porting guides this is mostly not a rewrite: the `transcode-flutter` Maven goal compiles Dart widgets to Java at build time (no Dart SDK involved), and `FlutterUI.wrap` / `FlutterUI.runApp` mount the result. Read this when the user has Dart or Flutter code, asks to embed a Flutter screen in a CN1 app, or asks whether a Flutter app can be ported.
 - `references/testing-and-screenshots.md` — `AbstractTest`, `TestUtils`, `screenshotTest`, the `cn1:test` Maven goal, the screenshot tolerance algorithm.
@@ -292,7 +292,7 @@ Button.pressed {                      /* state pseudo-class baked as UIID */
 **Key differences from web CSS** (read `references/css.md` before authoring more):
 
 - Selectors target **UIIDs** (Codename One component style names), not arbitrary HTML elements. `Button`, `Form`, `Label`, `Toolbar`, `Title` are the most common.
-- No descendant combinator, no `:hover`, no media queries. State variants are baked: `.pressed`, `.disabled`, `.selected`.
+- No descendant combinator, no `:hover`, and of the media queries only the ones `css.md` lists, such as `@media (prefers-color-scheme: dark)`. State variants are baked: `.pressed`, `.disabled`, `.selected`.
 - Units: prefer `mm` (millimeters) over `px`. CN1 converts `mm` to device pixels via `Display.convertToPixels`. `1mm` ≈ 6-9 px depending on density.
 - `border-radius` works but is rasterized at compile time — animating it at runtime requires programmatic styling.
 - No `transform`, no `flex`, no `grid`. Use CN1 Java layouts for arrangement; CSS is only for *styling*.
@@ -401,7 +401,7 @@ See `references/build-and-run.md` for the local-vs-cloud matrix, automated-build
 ## What NOT to do
 
 - Don't use `java.awt.Color` / `java.awt.Font` / `javax.swing.*` — CN1 has its own `Color` constants (just `int` ARGB), `Font.createTrueTypeFont`, and `Component` hierarchy.
-- Don't add CSS that references web-only properties (`display`, `flex`, `position`, `transform`, `@media`) — the CN1 CSS compiler will silently ignore them or fail.
+- Don't add CSS that references web-only properties (`display`, `flex`, `position`, `transform`, `@media` by width) — the CN1 CSS compiler will silently ignore them or fail.
 - Don't put localization bundles under `src/main/resources/`. The CN1 plugin scans `src/main/l10n/` (or `src/main/i18n/`) of the app directory (`common/` under Maven); bundles placed anywhere else are NOT baked into `theme.res` and `Resources.getL10N("messages", lang)` returns `null` at runtime.
 - Don't spin up `new Thread(...)` for UI work — use `Display.getInstance().callSerially(...)` or `Display.startThread(...)`.
 - Don't mutate UI off the EDT. Symptoms: random repaint glitches, native crashes on iOS.

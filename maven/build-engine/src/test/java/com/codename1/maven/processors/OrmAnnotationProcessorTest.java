@@ -247,6 +247,7 @@ public class OrmAnnotationProcessorTest {
             {"@Id(autoIncrement=false) public byte[] id;", "", "text or integer identifier"},
             {"@Id(autoIncrement=false) public com.codename1.properties.DoubleProperty<Bad> id;", "", "text or integer identifier"},
             {"@Id(autoIncrement=false) public String id; @SyncedFile public int photo;", "", "@SyncedFile applies to a String field"},
+            {"@Id(autoIncrement=false) public String id; @SyncedFile @Column(type=\"VARCHAR(40)\") public String photo;", "", "takes up to 80 characters"},
             {"@Id(autoIncrement=false) @SyncedFile public String id;", "", "@SyncedFile applies to a String field"},
             {"@Id(autoIncrement=false) public String id; @SyncedFile @DbTransient public String photo;", "", "@SyncedFile applies to a String field"},
             {"@Id(autoIncrement=false) public String id; @SyncedFile @ManyToOne public Bad other;", "", "@SyncedFile applies to a String field"},

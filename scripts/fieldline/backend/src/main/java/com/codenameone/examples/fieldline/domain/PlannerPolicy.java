@@ -21,13 +21,11 @@ package com.codenameone.examples.fieldline.domain;
 import com.codename1.annotations.Column;
 import com.codename1.annotations.Entity;
 import com.codename1.annotations.Id;
-import com.codename1.annotations.db.Synced;
 
 /// The company's planning rules, one row: the meal break every technician
 /// takes, how the planner weighs what it trades off, and the SLA a new job
 /// gets by priority. Admins edit it on the Rules page; every run reads it.
 @Entity
-@Synced
 public class PlannerPolicy {
     public static final String ID = "default";
 

@@ -19,6 +19,7 @@ import com.codenameone.examples.fieldline.api.SkillLoadDto;
 import com.codenameone.examples.fieldline.api.StaffingDto;
 import com.codenameone.examples.fieldline.api.TechLoadDto;
 import com.codenameone.examples.fieldline.domain.Catalog;
+import com.codenameone.examples.fieldline.domain.ClockRules;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.LabourRate;
 import com.codenameone.examples.fieldline.domain.PlannedBreak;
@@ -30,6 +31,7 @@ import com.codenameone.examples.fieldline.domain.Technician;
 import com.codenameone.examples.fieldline.domain.TimeOff;
 import com.codenameone.examples.fieldline.domain.WorkWindow;
 import com.codenameone.examples.fieldline.live.LiveHub;
+import com.codenameone.examples.fieldline.repository.ClockRulesRepository;
 import com.codenameone.examples.fieldline.repository.JobRepository;
 import com.codenameone.examples.fieldline.repository.LabourRateRepository;
 import com.codenameone.examples.fieldline.repository.PlannedBreakRepository;
@@ -95,6 +97,7 @@ public class Planner {
     private final LiveHub live;
     private final Notices notices;
     private final PlannerPolicyRepository policies;
+    private final ClockRulesRepository clocks;
     private final PlannedBreakRepository breaks;
     private final LabourRateRepository rates;
     private final ZoneId zone;
@@ -106,7 +109,7 @@ public class Planner {
     public Planner(TechnicianRepository technicians, WorkWindowRepository windows,
             TimeOffRepository timeOff, JobRepository jobs, SiteRepository sites,
             ScheduleRunRepository runs, ScheduleChangeRepository changes, Crew crew,
-            LiveHub live, Notices notices, PlannerPolicyRepository policies,
+            LiveHub live, Notices notices, PlannerPolicyRepository policies, ClockRulesRepository clocks,
             PlannedBreakRepository breaks, LabourRateRepository rates,
             @Value("${fieldline.zone:}") String zone,
             @Value("${fieldline.scheduler.iterations:2500}") int iterations) {
@@ -121,6 +124,7 @@ public class Planner {
         this.live = live;
         this.notices = notices;
         this.policies = policies;
+        this.clocks = clocks;
         this.breaks = breaks;
         this.rates = rates;
         this.zone = zone == null || zone.trim().length() == 0 ? ZoneId.systemDefault()
@@ -239,6 +243,14 @@ public class Planner {
             policies.insert(p);
         } else {
             policies.save(p);
+        }
+        ClockRules clock = clocks.findById(ClockRules.ID);
+        if (clock == null) {
+            clocks.insert(new ClockRules(rounding, autoOut));
+        } else {
+            clock.setTimeRoundingMinutes(rounding);
+            clock.setAutoClockOutHours(autoOut);
+            clocks.save(clock);
         }
         repair(POLICY, "Re-planned under new rules", actor);
         return toDto(p);

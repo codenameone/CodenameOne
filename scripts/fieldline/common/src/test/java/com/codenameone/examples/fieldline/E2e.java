@@ -148,8 +148,8 @@ public abstract class E2e extends AbstractTest {
     }
 
     /// Puts the client back where a test expects to find it. The server's
-    /// demo data is reseeded by the run script, and each test that changes a
-    /// job changes one of its own.
+    /// demo data is reseeded by the run script. OfflineDayTest works through the
+    /// first technician's day, so a test that needs open jobs takes the second's.
     private void quiet() {
         Photos.useSource(null);
     }
@@ -161,7 +161,9 @@ public abstract class E2e extends AbstractTest {
         }
         onEdt(() -> {
             LiveChannel.stop();
-            FieldWork.stop();
+            // With the copy on this machine: after a test that failed it has edits
+            // for a server that the next run starts empty.
+            FieldWork.forget(Session.user());
             Session.start(AppConfig.serverUrl());
         });
     }
@@ -359,7 +361,7 @@ public abstract class E2e extends AbstractTest {
     // -------------------------------------------------------- screenshots
 
     /// Captures the screen as `name`.png and holds it against the golden of
-    /// the same name.
+    /// the same name, where there is one.
     ///
     /// `fieldline.shots.dir` is where the capture goes; without it nothing is
     /// captured, which is a run from an IDE. `fieldline.goldens.dir` is where

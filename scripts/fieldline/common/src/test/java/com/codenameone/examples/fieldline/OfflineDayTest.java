@@ -62,8 +62,9 @@ public class OfflineDayTest extends E2e {
         final TodayDto before = today();
         assertFalse(before.jobs().isEmpty(), "the technician has a day");
 
-        server(false);
+        boolean worked = false;
         try {
+            server(false);
             // Gone from memory and started again, as by a phone that was off.
             onEdt(() -> {
                 LiveChannel.stop();
@@ -87,9 +88,13 @@ public class OfflineDayTest extends E2e {
             assertFalse(first, "there was work to do");
             assertTrue(FieldWork.pending() > 0, "nothing is waiting to be sent");
             shot("today-offline-done");
+            worked = true;
         } finally {
-            server(true);
+            if (!worked) {
+                bringBack();
+            }
         }
+        server(true);
 
         click("openSync");
         waitForForm("Sync");
@@ -103,7 +108,7 @@ public class OfflineDayTest extends E2e {
 
         // Both databases, side by side.
         Actor tech = Actor.signIn(TECH);
-        // The jobs of that morning: with them done, the app is on the next day.
+        // The jobs of that morning, by name: with them done the app may show another day.
         for (JobDto each : before.jobs()) {
             JobDto here = job(each.id());
             Map<String, Object> there = tech.get("/api/jobs/" + each.id());
@@ -131,6 +136,17 @@ public class OfflineDayTest extends E2e {
         assertEqual(today().clockedInAt(), number(theirs, "clockedInAt"), "clocked in");
         signOut();
         return true;
+    }
+
+    /// For the tests after this one. What went wrong here is what is reported.
+    private void bringBack() {
+        try {
+            server(true);
+        } catch (IOException error) {
+            log(String.valueOf(error));
+        } catch (RuntimeException error) {
+            log(String.valueOf(error));
+        }
     }
 
     private static long number(Map<String, Object> json, String key) {

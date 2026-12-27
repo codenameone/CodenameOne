@@ -125,7 +125,7 @@ public abstract class SyncRules {
     ///
     /// For a delete it is asked about each field that changed on the server, and
     /// the row is only deleted when the device wins them all.
-    public boolean deviceWins(SyncWrite write, String field, boolean entityDefault) {
+    public boolean deviceWins(SyncWrite write, String field, boolean entityDefault, Session session) {
         return entityDefault;
     }
 }

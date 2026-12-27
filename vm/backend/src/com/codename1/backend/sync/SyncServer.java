@@ -50,6 +50,7 @@ import com.codename1.orm.session.Session;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -110,11 +111,17 @@ public final class SyncServer {
         }
         final SyncServer server = new SyncServer(entities, rules);
         SessionImpl session = server.session();
-        Object source = ((BackendSqlAccess) session.sqlAccess()).source();
+        BackendSqlAccess sql = (BackendSqlAccess) session.sqlAccess();
+        Object source = sql.source();
+        boolean committed = sql.readCommitted(true);
+        boolean done = false;
         try {
-            ((BackendSqlAccess) session.sqlAccess()).readCommitted();
             SyncLog.createTables(session);
+            done = true;
         } finally {
+            if (!done) {
+                sql.readCommitted(committed);
+            }
             session.close();
         }
         RowObserver installed = Models.rowObserver();
@@ -132,7 +139,7 @@ public final class SyncServer {
         });
         Models.observeRows(observer);
         Collection<SyncLog.Row> early = observer.take(source);
-        boolean done = false;
+        done = false;
         try {
             for (EntityModel<?> model : Models.snapshot().values()) {
                 if (model.syncName() != null) {
@@ -144,6 +151,7 @@ public final class SyncServer {
         } finally {
             if (!done) {
                 // As if it had not been tried: the next attempt finds the rows.
+                sql.readCommitted(committed);
                 observer.serve(source, before);
                 Models.observeRows(installed);
                 observer.keep(source, early);
@@ -788,7 +796,7 @@ public final class SyncServer {
                 Integer relation = Integer.valueOf(relation(session, model.relationships(), model.index(field)));
                 Boolean known = decided.get(relation);
                 boolean device = known != null ? known.booleanValue()
-                        : rules.deviceWins(proposal, field, model.syncClientWins());
+                        : rules.deviceWins(proposal, field, model.syncClientWins(), session);
                 if (relation.intValue() >= 0) {
                     decided.put(relation, Boolean.valueOf(device));
                 }
@@ -910,7 +918,7 @@ public final class SyncServer {
         // Only what the device knew: an older app does not have every field.
         List<String> changed = SyncCodec.changed(model, current, base);
         for (String field : changed) {
-            if (!rules.deviceWins(write, field, model.syncClientWins())) {
+            if (!rules.deviceWins(write, field, model.syncClientWins(), session)) {
                 // Somebody worked on what the device deleted without having seen it.
                 conflicts.add(conflict(model, key, null, base, null, "", false));
                 return;
@@ -958,7 +966,8 @@ public final class SyncServer {
     }
 
     /// `entity` with `fields` written; a copy when the entity is a record. What a
-    /// reference has in columns that are not among them is in `stored`.
+    /// reference has in columns that are not among them is in `stored`, which is
+    /// null for a row that is new.
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Object assign(SessionImpl session, Collection<String> scopes, EntityModel model, Object entity,
                           Map<String, String> fields, Object[] stored) throws IOException {
@@ -996,10 +1005,25 @@ public final class SyncServer {
                 }
                 other = read ? other : null;
             }
+            if (other == null && !empty && stored == null && target == model && !model.immutable()
+                    && Arrays.equals(key, identifier(model, result))) {
+                // The root of a tree that is its own parent. It is not stored yet.
+                other = result;
+            }
             if (other == null && !empty) {
                 throw new Refusal("What this item refers to no longer exists: " + relations[i].field);
             }
             result = model.withRelation(result, i, other);
+        }
+        return result;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Object[] identifier(EntityModel model, Object entity) {
+        int[] ids = model.idIndexes();
+        Object[] result = new Object[ids.length];
+        for (int i = 0; i < ids.length; i++) {
+            result[i] = model.get(entity, ids[i]);
         }
         return result;
     }

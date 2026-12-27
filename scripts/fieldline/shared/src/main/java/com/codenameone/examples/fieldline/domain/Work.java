@@ -101,8 +101,11 @@ public final class Work {
                 if (km > 0.5) {
                     String line = "Checked in " + Math.round(km * 10) / 10.0 + " km from the site.";
                     String notes = job.getNotes().length() == 0 ? line : job.getNotes() + "\n" + line;
-                    job.setNotes(notes.length() > MAX_NOTES
-                            ? notes.substring(notes.length() - MAX_NOTES) : notes);
+                    int from = Math.max(0, notes.length() - MAX_NOTES);
+                    if (from > 0 && isLow(notes.charAt(from))) {
+                        from++;
+                    }
+                    job.setNotes(notes.substring(from));
                 }
             }
         }
@@ -114,7 +117,14 @@ public final class Work {
 
     public static double distanceKm(double lat1, double lng1, double lat2, double lng2) {
         double dLat = Math.toRadians(lat2 - lat1);
-        double dLng = Math.toRadians(lng2 - lng1) * Math.cos(Math.toRadians((lat1 + lat2) / 2));
+        double turn = lng2 - lng1;
+        if (turn > 180) {
+            turn -= 360;
+        } else if (turn < -180) {
+            // The short way round, over the date line.
+            turn += 360;
+        }
+        double dLng = Math.toRadians(turn) * Math.cos(Math.toRadians((lat1 + lat2) / 2));
         return 6371.0 * Math.sqrt(dLat * dLat + dLng * dLng);
     }
 
@@ -157,7 +167,16 @@ public final class Work {
 
     private static String cut(String text, int length) {
         String out = text == null ? "" : text.trim();
-        return out.length() > length ? out.substring(0, length) : out;
+        if (out.length() <= length) {
+            return out;
+        }
+        // Never half of a character made of two.
+        return out.substring(0, isLow(out.charAt(length)) ? length - 1 : length);
+    }
+
+    /// Whether this is the second half of a character made of two.
+    private static boolean isLow(char c) {
+        return c >= 0xDC00 && c <= 0xDFFF;
     }
 
     /// @param count how many photos the job has already
@@ -182,7 +201,7 @@ public final class Work {
         if (size > MAX_SIGNATURE) {
             return "That signature is too large";
         }
-        if (signer == null || signer.trim().length() == 0 || signer.length() > 120) {
+        if (signer == null || signer.trim().length() == 0 || signer.trim().length() > 120) {
             return "Who is signing?";
         }
         if (signed) {
@@ -218,10 +237,62 @@ public final class Work {
         return size;
     }
 
-    /// The hash that seals a signed record: of one fact a line, in a fixed
-    /// order, so the same record always reads the same. The notes are taken as
-    /// they were at the signing.
+    /// The hash that seals a record as it reads now: of one fact a line, in a
+    /// fixed order, so the same record always reads the same. What somebody wrote
+    /// goes with its length, or a note could pass for the lines that follow it.
+    /// The assistant's diagnosis is not in it, which can come after the customer
+    /// has signed.
     public static String seal(Job job, List<JobCheck> checks, List<JobPhoto> photos, Signature s)
+            throws IOException {
+        StringBuilder out = new StringBuilder("fieldline-report-v2\n");
+        text(out, "job", job.getId());
+        text(out, "title", job.getTitle());
+        text(out, "site", job.getSiteId());
+        text(out, "tech", job.getTechId());
+        out.append("arrived=").append(job.getActualStart()).append('\n');
+        for (JobCheck c : checks) {
+            out.append("check=").append(c.getOrdinal()).append('\n');
+            text(out, "label", c.getLabel());
+            text(out, "result", c.getResult());
+            text(out, "note", c.getNote());
+        }
+        for (JobPhoto p : photos) {
+            text(out, "photo", p.getId());
+            text(out, "note", p.getNote());
+            text(out, "picture", picture(p.getData()));
+        }
+        text(out, "notes", job.getNotes());
+        text(out, "signer", s.getSignerName());
+        out.append("at=").append(s.getSignedAt()).append('\n');
+        out.append("where=").append(Math.round(s.getLat() * 100000)).append(',')
+                .append(Math.round(s.getLng() * 100000)).append('\n');
+        text(out, "signature", picture(s.getPng()));
+        return hash(out.toString());
+    }
+
+    /// Whether the record reads as it did when it was signed.
+    public static boolean isSealed(Job job, List<JobCheck> checks, List<JobPhoto> photos, Signature s)
+            throws IOException {
+        return seal(job, checks, photos, s).equals(s.getReportHash())
+                || firstSeal(job, checks, photos, s).equals(s.getReportHash());
+    }
+
+    private static void text(StringBuilder out, String name, String value) {
+        out.append(name).append('=').append(value.length()).append(':').append(value).append('\n');
+    }
+
+    /// A reference is a hash of the picture already.
+    private static String picture(String data) throws IOException {
+        return isReference(data) ? data : hash(data);
+    }
+
+    private static String hash(String text) throws IOException {
+        return Hash.toHex(Hash.sha256(text.getBytes("UTF-8")));
+    }
+
+    /// The seal of the records signed before [#seal] covered the pictures, the
+    /// notes under them and the wording of the checklist.
+    private static String firstSeal(Job job, List<JobCheck> checks, List<JobPhoto> photos, Signature s)
             throws IOException {
         StringBuilder out = new StringBuilder("fieldline-report-v1\n");
         out.append("job=").append(job.getId()).append('\n');
@@ -248,7 +319,7 @@ public final class Work {
         } else {
             out.append(s.getPng().length()).append(':').append(s.getPng().hashCode());
         }
-        return Hash.toHex(Hash.sha256(out.toString().getBytes("UTF-8")));
+        return hash(out.toString());
     }
 
     // ------------------------------------------------------------- a screen

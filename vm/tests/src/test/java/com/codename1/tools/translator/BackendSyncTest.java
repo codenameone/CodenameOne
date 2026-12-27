@@ -41,9 +41,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  * a phone through ParparVM and nowhere else in CI, and the server's half.
  *
  * <p>It translates the very sources the backend module's JUnit tests run --
- * Convergence, its fixture and its devices -- together with the client classes
+ * Convergence, Transfer, their fixture and devices -- together with the client classes
  * from the core, and plays the same seeds: devices that lose replies, stop
- * halfway and edit the same rows, until every copy agrees.
+ * halfway and edit the same rows, until every copy agrees. Then a picture goes
+ * from one device to another.
  */
 class BackendSyncTest {
     private static final String PACKAGE = "com/codename1/backend/sync";
@@ -63,7 +64,7 @@ class BackendSyncTest {
         Path root = backend.resolve("../..").normalize();
         Path demo = work.resolve("demo");
         Path tests = root.resolve("maven/backend/src/test/java").resolve(PACKAGE);
-        for (String name : new String[] {"Convergence", "Device", "Fixture"}) {
+        for (String name : new String[] {"Convergence", "Device", "Fixture", "Transfer"}) {
             copy(tests.resolve(name + ".java"), demo.resolve(PACKAGE));
         }
         Path client = root.resolve("CodenameOne/src/com/codename1/impl/orm/sync");
@@ -84,6 +85,7 @@ class BackendSyncTest {
                 + "                seed++;\n"
                 + "                com.codename1.backend.sync.Convergence.run(\"SQLITE\", seed);\n"
                 + "            }\n"
+                + "            com.codename1.backend.sync.Transfer.run(\"SQLITE\");\n"
                 + "            System.out.println(\"SYNC-OK \" + seed);\n"
                 + "        } catch (Throwable error) {\n"
                 + "            System.out.println(\"SYNC-FAILED seed \" + seed + \": \" + error);\n"

@@ -278,7 +278,8 @@ public abstract class BackendAccess {
         void committed();
     }
 
-    /// The step of the calling thread's transaction, or null.
+    /// The step of the calling thread's transaction, or null when it has none.
+    /// Both this and [#atCommit(CommitStep)] throw outside a transaction.
     public abstract CommitStep commitStep();
 
     /// Sets the step of the calling thread's transaction. Unlike a
@@ -289,8 +290,16 @@ public abstract class BackendAccess {
     /// Whether transactions on `pool` that ask for no isolation get READ COMMITTED.
     public abstract boolean isReadCommitted(DataSource pool);
 
-    /// Gives transactions on `pool` that ask for no isolation READ COMMITTED.
-    public abstract void readCommitted(DataSource pool);
+    /// Gives transactions on `pool` that ask for no isolation READ COMMITTED, or
+    /// the engine's own default again.
+    public abstract void readCommitted(DataSource pool, boolean on);
+
+    /// Whether reads of the transaction open on `db` can miss what others
+    /// committed since it began, while its writes do not.
+    public abstract boolean readsThePast(com.codename1.backend.Database db);
+
+    /// The pool a connection was borrowed from, or null for one opened by itself.
+    public abstract DataSource poolOf(com.codename1.backend.Database db);
 
     /// Whether a transaction is active on `pool`.
     public abstract boolean isActiveOn(DataSource pool);

@@ -97,7 +97,8 @@ public class Job {
     @Column(nullable = false)
     private long updatedAt;
 
-    /// Counts the writes, so that of two at once the second is not lost.
+    /// Counts the writes, so that of two at once the second is refused and does
+    /// not undo the first.
     @Version
     @Column(nullable = false)
     private long version;

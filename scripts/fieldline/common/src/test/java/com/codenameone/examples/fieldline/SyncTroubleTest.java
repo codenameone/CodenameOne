@@ -35,6 +35,8 @@ import java.util.Map;
 public class SyncTroubleTest extends E2e {
     private TodayDto day;
     private String failure;
+    private int recorded;
+    private int refused;
 
     @Override
     public int getTimeoutMillis() {
@@ -43,15 +45,11 @@ public class SyncTroubleTest extends E2e {
 
     @Override
     protected boolean run() throws Exception {
-        signIn(TECH, "Today");
+        signIn(TECH2, "Today");
         until(FieldWork::isLocal, 60000, "the first copy");
         settled();
-        List<JobDto> open = new ArrayList<JobDto>();
-        for (JobDto each : today().jobs()) {
-            if ("SCHEDULED".equals(each.status())) {
-                open.add(each);
-            }
-        }
+        assertEqual(0L, today().clockedInAt(), "not clocked in yet");
+        List<JobDto> open = open(today().me().id());
         assertTrue(open.size() > 1, "two jobs to work with");
 
         // Out of reach: nothing is sent, and nothing heard.
@@ -64,10 +62,10 @@ public class SyncTroubleTest extends E2e {
         settled();
         JobDto moved = reassign(open);
         // The plan was made again around it, so ask who has the others now.
-        Actor tablet = Actor.signIn(TECH);
+        Actor tablet = Actor.signIn(TECH2);
         JobDto shared = null;
         for (JobDto each : open) {
-            if (each != moved && moved.techId().equals(tablet.get("/api/jobs/" + each.id()).get("techId"))) {
+            if (shared == null && each != moved && moved.techId().equals(tablet.get("/api/jobs/" + each.id()).get("techId"))) {
                 shared = each;
             }
         }
@@ -76,12 +74,13 @@ public class SyncTroubleTest extends E2e {
         tablet.put("/api/jobs/" + both.id() + "/checklist",
                 "{\"checklist\":[],\"notes\":\"From the tablet\"}");
         onEdt(() -> {
-            FieldWork.setStatus(moved.id(), new StatusDto("EN_ROUTE", 45.5, -122.6), done -> { }, this::failed);
+            FieldWork.setStatus(moved.id(), new StatusDto("EN_ROUTE", 45.5, -122.6), done -> recorded++, this::failed);
             FieldWork.saveChecklist(both.id(), new ChecklistDto(both.checklist(), "From the phone"),
-                    done -> { }, this::failed);
+                    done -> recorded++, this::failed);
         });
+        until(() -> recorded == 2 || failure != null, 5000, "both edits to be recorded");
         check();
-        until(() -> FieldWork.pending() == 3, 5000, "both edits and the clock to be recorded");
+        assertTrue(FieldWork.pending() > 1, "both wait to be sent");
         long since = today().clockedInAt();
         assertTrue(since > 0, "driving off clocks in");
 
@@ -103,21 +102,41 @@ public class SyncTroubleTest extends E2e {
         until(() -> !has("keepMine-0"), 20000, "the conflict to go");
         settled();
         assertEqual(since, today().clockedInAt(), "the hours stay when the job is taken back");
-        assertEqual("From the phone", Actor.text(Actor.signIn(TECH).get("/api/jobs/" + both.id()), "notes"));
+        assertEqual("From the phone", Actor.text(Actor.signIn(TECH2).get("/api/jobs/" + both.id()), "notes"));
         back();
         waitForForm("Today");
-        for (JobDto each : today().jobs()) {
-            assertFalse(each.id().equals(moved.id()), "the reassigned job is still on the phone");
-        }
+        // The phone has no copy to answer from, and the server does not answer.
+        onEdt(() -> FieldWork.job(moved.id(), got -> failure = "the reassigned job is still on the phone",
+                (status, message) -> refused = status));
+        until(() -> refused != 0 || failure != null, 20000, "the job to be gone");
+        check();
+        assertEqual(403, refused);
         signOut();
         return true;
+    }
+
+    /// The technician's jobs nobody has set off for, of any day: today may have
+    /// only one left.
+    private List<JobDto> open(String techId) {
+        final List<JobDto> out = new ArrayList<JobDto>();
+        for (Object each : (List<?>) Actor.signIn(DISPATCH).get("/api/dispatch/board").get("jobs")) {
+            Map<?, ?> found = (Map<?, ?>) each;
+            if (techId.equals(found.get("techId")) && "SCHEDULED".equals(found.get("status"))) {
+                onEdt(() -> FieldWork.job(String.valueOf(found.get("id")), out::add, this::failed));
+            }
+        }
+        check();
+        return out;
     }
 
     /// Gives one of the jobs to whoever can take it.
     private JobDto reassign(List<JobDto> open) {
         Actor dispatcher = Actor.signIn(DISPATCH);
         for (JobDto each : open) {
-            for (int tech = 102; tech <= 112; tech++) {
+            for (int tech = 101; tech <= 112; tech++) {
+                if (each.techId().equals("t" + tech)) {
+                    continue;
+                }
                 Map<String, Object> answer = dispatcher.post("/api/dispatch/move", "{\"jobId\":\"" + each.id()
                         + "\",\"techId\":\"t" + tech + "\",\"start\":" + each.plannedStart() + ",\"apply\":true}");
                 if ("true".equals(String.valueOf(answer.get("ok")))) {

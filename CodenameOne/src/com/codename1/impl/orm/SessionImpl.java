@@ -753,14 +753,16 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         }
         int length = statement.length();
         int end = length;
-        for (int i = 0; i < length && end == length; i++) {
+        List<String> names = new ArrayList<String>();
+        List<String> read = new ArrayList<String>();
+        for (int i = 0; i < length; i++) {
             char c = statement.charAt(i);
             if (c == '\'') {
                 int close = statement.indexOf(c, i + 1);
                 i = close < 0 ? length : close;
             } else if (c == '"' || c == '`' || c == '[') {
                 int close = statement.indexOf(c == '[' ? ']' : c, i + 1);
-                refuseSynced(statement.substring(i + 1, close < 0 ? length : close));
+                (end == length ? names : read).add(statement.substring(i + 1, close < 0 ? length : close));
                 i = close < 0 ? length : close;
             } else if (isWord(c)) {
                 int start = i;
@@ -768,10 +770,24 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                     i++;
                 }
                 String word = statement.substring(start, i + 1);
-                if ("SET".equalsIgnoreCase(word) || "WHERE".equalsIgnoreCase(word) || "USING".equalsIgnoreCase(word)) {
+                if (end == length && ("SET".equalsIgnoreCase(word) || "WHERE".equalsIgnoreCase(word)
+                        || "USING".equalsIgnoreCase(word))) {
                     end = start;
                 }
-                refuseSynced(word);
+                (end == length ? names : read).add(word);
+            }
+        }
+        for (String name : names) {
+            refuseSynced(name);
+        }
+        // SQL Server names what it updates by the alias of a table that follows:
+        // UPDATE j SET ... FROM job j.
+        for (int i = 1; i < read.size(); i++) {
+            int alias = "AS".equalsIgnoreCase(read.get(i)) && i + 1 < read.size() ? i + 1 : i;
+            for (String name : names) {
+                if (name.equalsIgnoreCase(read.get(alias))) {
+                    refuseSynced(read.get(i - 1));
+                }
             }
         }
         // A name with a schema in it is several words.

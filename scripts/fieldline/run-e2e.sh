@@ -11,7 +11,8 @@
 # The tests drive the real screens: they sign in as a technician and a
 # dispatcher, register, and change the settings, while a second user acts
 # through the API. They capture a few
-# screens into target/e2e-shots and hold them against screenshots/.
+# screens into target/e2e-shots and hold them against screenshots/, for those that
+# have a golden there.
 #
 # Needs JAVA_HOME on JDK 17 or newer, and the Codename One artifacts this project
 # builds against in the local Maven repository. The simulator needs a display:
@@ -53,17 +54,27 @@ rm -f "$DATA" "$DATA-wal" "$DATA-shm" "$DATA-journal"
 mkdir -p "$CONTROL"
 : >"$LOG"
 
+answers() {
+  curl -fs --max-time 5 -o /dev/null "http://localhost:$PORT/oauth2/jwks" 2>/dev/null
+}
+
 serve() {
+  # Somebody else's server would pass for ours, and not stop when asked to.
+  if answers; then
+    echo "[fieldline-e2e] something else answers on port $PORT already" >>"$LOG"
+    return 1
+  fi
   CN1_DATASOURCE_URL="$DATA" CN1_PROFILE=test "$HERE/backend/server.sh" run "$MODE" --prebuilt \
     --port "$PORT" >>"$LOG" 2>&1 &
   SERVER_PID=$!
   for _ in $(seq 1 450); do
-    if curl -fs -o /dev/null "http://localhost:$PORT/oauth2/jwks" 2>/dev/null; then
+    kill -0 "$SERVER_PID" 2>/dev/null || return 1
+    if answers; then
       return 0
     fi
-    kill -0 "$SERVER_PID" 2>/dev/null || return 1
     sleep 0.2
   done
+  stop_server
   return 1
 }
 
@@ -97,10 +108,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-while [ ! -e "$CONTROL/ready" ] && [ ! -e "$CONTROL/failed" ]; do
+while [ ! -e "$CONTROL/ready" ] && [ ! -e "$CONTROL/failed" ] && kill -0 "$SUPERVISOR" 2>/dev/null; do
   sleep 0.2
 done
-if [ -e "$CONTROL/failed" ]; then
+if [ ! -e "$CONTROL/ready" ]; then
   echo "[fieldline-e2e] the server did not start; its log:" >&2
   cat "$LOG" >&2 || true
   exit 1

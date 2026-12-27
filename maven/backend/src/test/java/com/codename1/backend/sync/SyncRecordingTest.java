@@ -119,7 +119,7 @@ class SyncRecordingTest {
         }
 
         @Override
-        public boolean deviceWins(SyncWrite write, String field, boolean byDefault) {
+        public boolean deviceWins(SyncWrite write, String field, boolean byDefault, Session session) {
             return losing == null ? byDefault : !losing.equals(field);
         }
     }
@@ -139,6 +139,23 @@ class SyncRecordingTest {
 
     interface Work {
         void run(Session session) throws Exception;
+    }
+
+    /// As [#office], from another thread.
+    private void elsewhere(Work work) throws Exception {
+        final Exception[] failed = new Exception[1];
+        Thread other = new Thread(() -> {
+            try {
+                office(work);
+            } catch (Exception error) {
+                failed[0] = error;
+            }
+        });
+        other.start();
+        other.join();
+        if (failed[0] != null) {
+            throw failed[0];
+        }
     }
 
     private void office(Work work) throws Exception {
@@ -785,6 +802,114 @@ class SyncRecordingTest {
         } finally {
             second.close();
         }
+    }
+
+    /// A connection borrowed from the pool writes to the same database.
+    @Test
+    void aSessionOnABorrowedConnectionIsRecorded() throws Exception {
+        open("SQLITE");
+        db.pool.withConnection(connection -> {
+            Session s = com.codename1.backend.orm.EntityManager.open(connection).openSession();
+            s.beginTransaction();
+            s.persist(job("j1", "One", "ann"));
+            s.commitTransaction();
+            s.close();
+            return null;
+        });
+        assertEquals(Arrays.asList("+j1"), keys(send("ann", null)));
+    }
+
+    /// The rules are asked while the transaction completes, and what they do can
+    /// still end it.
+    @Test
+    void aRuleThatDoomsTheTransactionIsHeard() throws Exception {
+        db = new Fixture("SQLITE");
+        final boolean[] doom = {true};
+        server = SyncServer.open(db.entities, new Fixture.Rules() {
+            @Override
+            public java.util.Collection<String> scopesOf(Object row, Session session) {
+                if (doom[0]) {
+                    Transactions.setRollbackOnly();
+                }
+                return super.scopesOf(row, session);
+            }
+        });
+        Transactions.execute(() -> {
+            office(s -> s.persist(job("j1", "One", "ann")));
+            return null;
+        });
+        assertEquals(0, count("sync_job", "id", "j1"));
+        doom[0] = false;
+        assertEquals(Arrays.asList(), keys(send("ann", null)));
+    }
+
+    /// Telling the devices fails, which is no reason not to tell anybody else.
+    @Test
+    void anErrorWhileTellingDoesNotSkipTheApplicationsHooks() throws Exception {
+        db = new Fixture("SQLITE");
+        server = SyncServer.open(db.entities, new Fixture.Rules() {
+            @Override
+            public void changed(java.util.Collection<String> scopes) {
+                throw new AssertionError("no push");
+            }
+        });
+        final boolean[] told = new boolean[1];
+        assertThrows(com.codename1.backend.TransactionException.class, () -> Transactions.execute(() -> {
+            Transactions.registerSynchronization(new Transactions.Synchronization() {
+                @Override
+                public void afterCommit() {
+                    told[0] = true;
+                }
+            });
+            office(s -> s.persist(job("j1", "One", "ann")));
+            return null;
+        }));
+        assertTrue(told[0]);
+        assertEquals(1, count("sync_job", "id", "j1"));
+    }
+
+    /// A transaction that began before another one committed sees what it wrote,
+    /// on every way to begin one.
+    @ParameterizedTest
+    @ValueSource(strings = {"POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void everyTransactionOfThePoolReadsWhatIsCommitted(String engine) throws Exception {
+        open(engine);
+        office(s -> s.persist(job("j1", "One", "ann")));
+        String title = "SELECT title FROM sync_job WHERE id = 'j1'";
+        db.pool.inTransaction(connection -> {
+            assertEquals("One", connection.queryOne(title, null).values().iterator().next());
+            elsewhere(s -> s.find(Job.class, "j1").title = "Two");
+            assertEquals("Two", connection.queryOne(title, null).values().iterator().next());
+            return null;
+        });
+        db.entities.transaction(entities -> {
+            assertEquals("Two", entities.database().queryOne(title, null).values().iterator().next());
+            elsewhere(s -> s.find(Job.class, "j1").title = "Three");
+            assertEquals("Three", entities.database().queryOne(title, null).values().iterator().next());
+            return null;
+        });
+    }
+
+    /// MySQL shows such a transaction rows where they were before others moved
+    /// them, and lets it write all the same.
+    @ParameterizedTest
+    @ValueSource(strings = {"POSTGRES", "MYSQL"})
+    void aSnapshotCannotWriteSyncedRowsWhereItWouldMislead(String engine) throws Exception {
+        open(engine);
+        com.codename1.backend.DataSource.Work write = connection -> {
+            office(s -> s.persist(job("j1", "One", "ann")));
+            return null;
+        };
+        if ("MYSQL".equals(engine)) {
+            Exception refused = assertThrows(Exception.class, () -> db.pool.inTransaction(
+                    com.codename1.backend.annotations.Isolation.REPEATABLE_READ, write));
+            assertTrue(refused.getMessage().contains("REPEATABLE_READ"), refused.getMessage());
+            assertEquals(0, count("sync_job", "id", "j1"));
+            db.pool.inTransaction(com.codename1.backend.annotations.Isolation.SERIALIZABLE, write);
+        } else {
+            db.pool.inTransaction(com.codename1.backend.annotations.Isolation.REPEATABLE_READ, write);
+        }
+        assertEquals(Arrays.asList("+j1"), keys(send("ann", null)));
     }
 
     /// What a transaction did last to a row is what counts.

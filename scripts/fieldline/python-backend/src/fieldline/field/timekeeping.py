@@ -124,24 +124,40 @@ def job_status(s, tech_id, job_id, status):
         _close_work(s, tech_id, now)
         _open(s, tech_id, JOB, job_id, now)
     elif status == catalog.COMPLETED:
+        # A shift that was forgotten ends its work where it ends.
+        _open_shift(s, tech_id, p)
         _close_work(s, tech_id, now)
 
 
 def _open_shift(s, tech_id, p):
-    shift = None
-    for e in _open_entries(s, tech_id):
+    length = p.auto_clock_out_hours * 3600000
+    now = clock.wall()
+    still_open = []
+    forgotten = 0
+    entries = _open_entries(s, tech_id)
+    for e in entries:
         if e.kind != SHIFT:
             continue
-        if shift is None:
-            shift = e
+        # The forgotten ones first: an old one must not take the place of the
+        # shift that is worked now.
+        limit = e.start_at + length
+        if now > limit:
+            e.end_at = limit
+            for work in entries:
+                if work.kind != SHIFT and work.end_at == 0 and work.start_at <= limit:
+                    work.end_at = limit
+            forgotten = max(forgotten, limit)
         else:
+            still_open.append(e)
+    # Two racing clock-ins can open two shifts; the earliest stands and any other
+    # closes empty.
+    shift = min(still_open, key=lambda e: (e.start_at, e.id), default=None)
+    for e in still_open:
+        if e is not shift:
             e.end_at = e.start_at
-    if shift is None:
-        return None
-    limit = shift.start_at + p.auto_clock_out_hours * 3600000
-    if clock.wall() > limit:
-        _close_all(s, tech_id, limit)
-        return None
+    s.flush()
+    if shift is None and forgotten:
+        _close_work(s, tech_id, forgotten)
     return shift
 
 

@@ -25,9 +25,13 @@ import com.codename1.backend.test.MockMvc;
 import com.codename1.backend.test.MockRequestBuilder;
 import com.codename1.impl.orm.sync.SyncCodec;
 import com.codename1.orm.session.OptimisticLockException;
-import com.codenameone.examples.fieldline.repository.JobRepository;
 import com.codenameone.examples.fieldline.account.DemoAccounts;
+import com.codenameone.examples.fieldline.api.PolicyDto;
 import com.codenameone.examples.fieldline.domain.Job;
+import com.codenameone.examples.fieldline.field.Planner;
+import com.codenameone.examples.fieldline.field.Timekeeping;
+import com.codenameone.examples.fieldline.repository.JobRepository;
+import com.codenameone.examples.fieldline.repository.TimeEntryRepository;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -57,6 +61,12 @@ class FieldSyncTest {
     private MockMvc mvc;
     @Autowired
     private JobRepository jobs;
+    @Autowired
+    private TimeEntryRepository times;
+    @Autowired
+    private Timekeeping timekeeping;
+    @Autowired
+    private Planner planner;
 
     private static Map<String, Object> map(Object... pairs) {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
@@ -173,6 +183,42 @@ class FieldSyncTest {
         }
     }
 
+    /// Of the company's rules a phone gets those it needs, and no others.
+    @Test
+    void thePlannersRulesStayOnTheServer() throws Exception {
+        PolicyDto rules = Planner.toDto(planner.policy());
+        planner.changePolicy(rules, "admin");
+        Map<String, Map> clock = rows(ME, "ClockRules");
+        assertEquals(1, clock.size());
+        assertEquals(3, clock.values().iterator().next().size(), String.valueOf(clock));
+        assertTrue(rows(ME, "PlannerPolicy").isEmpty());
+    }
+
+    /// The server gave up on a shift before the phone could say when it ended.
+    @Test
+    void aRealClockOutReplacesTheAssumedOne() throws Exception {
+        String me = (String) scheduled(ME).get("techId");
+        long hour = 3600000L;
+        long began = System.currentTimeMillis() / hour * hour - 30 * hour;
+        String start = String.valueOf(began);
+        for (String[] entry : new String[][] {{"te-sync-6", "SHIFT"}, {"te-sync-7", "JOB"}}) {
+            assertEquals("ok", result(sync(ME, change("TimeEntry", entry[0], null, map("id", entry[0], "techId", me,
+                    "kind", entry[1], "jobId", "", "startAt", start, "endAt", "0")))).get("status"));
+        }
+        timekeeping.clockedInAt(me);
+        long assumed = times.findById("te-sync-6").getEndAt();
+        assertTrue(assumed > began + 9 * hour);
+        assertEquals(assumed, times.findById("te-sync-7").getEndAt());
+
+        String real = String.valueOf(began + 9 * hour);
+        for (String id : new String[] {"te-sync-6", "te-sync-7"}) {
+            assertEquals("ok", result(sync(ME, change("TimeEntry", id, map("endAt", "0"), map("endAt", real))))
+                    .get("status"));
+            assertEquals(began + 9 * hour, times.findById(id).getEndAt());
+            refused(ME, change("TimeEntry", id, map("endAt", real), map("endAt", String.valueOf(began + hour))));
+        }
+    }
+
     @Test
     void onlyOwnAndPlausibleTime() throws Exception {
         String me = (String) scheduled(ME).get("techId");
@@ -271,6 +317,11 @@ class FieldSyncTest {
         photo.put("mime", "text/html");
         refused(ME, change("JobPhoto", "p-sync-9", null, photo));
         photo.put("mime", "image/png");
+        for (String time : new String[] {"1577880000000", String.valueOf(System.currentTimeMillis() + 7200000L), "0"}) {
+            Map<String, Object> wrong = new java.util.HashMap<String, Object>(photo);
+            wrong.put("takenAt", time);
+            refused(ME, change("JobPhoto", "p-sync-9", null, wrong));
+        }
         photo.put("diagnosis", null);
         refused(ME, change("JobPhoto", "p-sync-9", null, photo));
         for (Map check : rows(ME, "JobCheck").values()) {
@@ -287,8 +338,9 @@ class FieldSyncTest {
         String id = (String) scheduled(ME).get("id");
         byte[] picture = java.util.Base64.getDecoder().decode(FieldTest.PIXEL);
         String ref = SyncCodec.fileReference(picture);
-        Map<String, Object> none = map("id", "p-sync-0", "jobId", id, "takenAt", "1", "note", "", "mime", "image/png",
-                "data", "x.5", "diagnosis", "");
+        Map<String, Object> none = map("id", "p-sync-0", "jobId", id, "takenAt",
+                String.valueOf(System.currentTimeMillis()), "note", "", "mime", "image/png", "data", "x.5",
+                "diagnosis", "");
         refused(ME, change("JobPhoto", "p-sync-0", null, none));
         Map<String, Object> photo = map("id", "p-sync-1", "jobId", id, "takenAt",
                 String.valueOf(System.currentTimeMillis()), "note", "", "mime", "image/png", "data", ref,

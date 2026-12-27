@@ -27,6 +27,7 @@ import com.codenameone.examples.fieldline.api.TimeEntryDto;
 import com.codenameone.examples.fieldline.api.TimesheetDto;
 import com.codenameone.examples.fieldline.api.TimesheetRowDto;
 import com.codenameone.examples.fieldline.domain.Catalog;
+import com.codenameone.examples.fieldline.domain.ClockRules;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.LabourRate;
 import com.codenameone.examples.fieldline.domain.PlannerPolicy;
@@ -169,6 +170,7 @@ public class Timekeeping {
     /// a copy of its technician's work sends the entries it made itself, so
     /// these calls are for the others.
     private TimeClock clock() throws IOException {
+        PlannerPolicy policy = planner.policy();
         return new TimeClock(new TimeClock.Entries() {
             @Override
             public List<TimeEntry> open(String techId) throws IOException {
@@ -189,7 +191,7 @@ public class Timekeeping {
             public String nextId() throws IOException {
                 return "te" + Ids.next().substring(0, 14);
             }
-        }, planner.policy(), System.currentTimeMillis());
+        }, new ClockRules(policy.getTimeRoundingMinutes(), policy.getAutoClockOutHours()), System.currentTimeMillis());
     }
 
     /// When the technician's open shift began, or 0 when they are off the

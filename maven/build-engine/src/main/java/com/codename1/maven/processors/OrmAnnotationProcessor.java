@@ -1848,6 +1848,15 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
                     + " Make that entity @Synced, or give it identifiers that are the same everywhere");
         }
     }
+    /// The length in a column type such as VARCHAR(40), or the largest int for none.
+    private static int lengthOf(String type) {
+        int open = type == null ? -1 : type.indexOf('(');
+        int length = 0;
+        for (int i = open + 1; open >= 0 && i < type.length() && Character.isDigit(type.charAt(i)) && length < 1000000; i++) {
+            length = length * 10 + type.charAt(i) - '0';
+        }
+        return length == 0 ? Integer.MAX_VALUE : length;
+    }
     /// What a @Synced entity cannot be, said here rather than when a device
     /// first tries to send one.
     private static void checkSynced(ProcessorContext ctx, AnnotatedClass cls, EntityClass ec) {
@@ -1855,6 +1864,10 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
         for (PersistedField file : ec.fields) if (file.syncFile && (synced == null || file.isId || file.converter != null
                 || !"java.lang.String".equals(file.javaType))) {
             ctx.error(cls, syncedFile(ec, file.fieldName));
+        } else if (file.syncFile && lengthOf(file.explicitSqlType) < 80) {
+            // A database that keeps to it would refuse the row, and SQLite does not.
+            ctx.error(cls, "The reference of a @SyncedFile takes up to 80 characters, and the column has " + file.explicitSqlType
+                    + ": " + ec.binaryName + "." + file.fieldName);
         }
         if (synced == null) return;
         ec.syncName = ec.simpleName;

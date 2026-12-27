@@ -50,7 +50,7 @@ Everything is on the EDT.
 - `sync.getRefused()`: edits the server turned down, with the reason. Offer
   `retry` and `discard`. Later edits to that row wait until one is chosen.
 - `sync.getConflicts()`: both sides changed one field. The server's value
-  stands; offer `keepDevice` and `dismiss`.
+  stands unless the rules say otherwise; offer `keepDevice` and `dismiss`.
 - `sync.getErrorCode()`: with `getError()` not null, 0 means no connection and
   -1 a failure on the device itself. Only the first is "offline".
 - `sync.syncNow()`: call it when a push or a WebSocket says something changed.
@@ -75,7 +75,9 @@ public class WorkOrderSync extends SyncRules {
 
     @Override
     public Collection<String> scopesOf(Object row, Session session) {
-        return Collections.singletonList("tech/" + ((WorkOrder) row).technician);
+        String technician = ((WorkOrder) row).technician;
+        return technician == null ? Collections.<String>emptyList()
+                : Collections.singletonList("tech/" + technician);
     }
 
     @Override
@@ -92,12 +94,21 @@ public class WorkOrderSync extends SyncRules {
 `refuse` is the access check for every device write: treat what arrives as
 untrusted. The default lets everyone who can read a row change and delete it, so a
 scope that many users read needs a `refuse`. Put rules that the app also applies in the shared module and call
-them from both. Protect `cn1.sync.path` (default `/sync`) like any other path.
+them from both. Protect `cn1.sync.path` (default
+`/sync`) and everything under it like any other path: files travel at
+`/sync/file`, so a rule for `/sync` alone stops the photos.
 
 The server's own writes through a session or a repository are sent to the
 devices with no extra code. A plain `Dao` and native SQL updates of a synced
 entity are refused. SQL databases only.
 
+- `dependentsOf(row, session)` in the rules: the rows whose scope follows this
+  one's, such as the checklist of an order. Without it they stay with the old
+  technician when the order moves.
+- `changed(scopes)` in the rules: send the push or WebSocket message from here
+  that makes the devices call `syncNow()`.
+- `deviceWins(...)` in the rules, or `@Synced(conflict = SyncConflict.CLIENT_WINS)`
+  on the entity: the device's value stands when both sides changed one field.
 - `SyncServer.touchAll(entities, WorkOrder.class)`: after a release that changes
   `scopesOf`, or after raw SQL or another program changed synced rows.
 - `SyncServer.forgetUser(entities, user)`: when an account is deleted.

@@ -19,6 +19,7 @@
 package com.codenameone.examples.fieldline.domain;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 /// The technician's clock, once for the phone and the server.
@@ -50,12 +51,12 @@ public final class TimeClock {
     }
 
     private final Entries entries;
-    private final PlannerPolicy policy;
+    private final ClockRules rules;
     private final long now;
 
-    public TimeClock(Entries entries, PlannerPolicy policy, long now) {
+    public TimeClock(Entries entries, ClockRules rules, long now) {
         this.entries = entries;
-        this.policy = policy;
+        this.rules = rules;
         this.now = now;
     }
 
@@ -91,34 +92,64 @@ public final class TimeClock {
             close(techId, at, false);
             open(techId, travels ? TRAVEL : JOB, jobId, at);
         } else if (Catalog.COMPLETED.equals(status)) {
+            // A shift that was forgotten ends its work where it ends.
+            openShift(techId);
             close(techId, at, false);
         }
     }
 
     private TimeEntry openShift(String techId) throws IOException {
-        // Two racing clock-ins can open two shifts; the earliest stands and
-        // any later one closes empty.
-        TimeEntry shift = null;
+        long length = rules.getAutoClockOutHours() * 3600000L;
+        List<TimeEntry> open = new ArrayList<TimeEntry>();
+        long forgotten = 0;
         for (TimeEntry e : entries.open(techId)) {
             if (!SHIFT.equals(e.getKind())) {
                 continue;
             }
-            if (shift == null) {
-                shift = e;
+            // The forgotten ones first: an old one must not take the place of
+            // the shift that is worked now.
+            long limit = e.getStartAt() + length;
+            if (now > limit) {
+                end(e, limit);
+                closeWork(techId, limit);
+                forgotten = Math.max(forgotten, limit);
             } else {
-                e.setEndAt(e.getStartAt());
-                entries.save(e);
+                open.add(e);
             }
         }
-        if (shift == null) {
-            return null;
+        // Two racing clock-ins can open two shifts; the earliest stands and any
+        // other closes empty. The phone and the server have to choose the same
+        // one, also of two that began in the same minute.
+        TimeEntry shift = null;
+        for (TimeEntry e : open) {
+            if (shift == null || e.getStartAt() < shift.getStartAt()
+                    || e.getStartAt() == shift.getStartAt() && e.getId().compareTo(shift.getId()) < 0) {
+                shift = e;
+            }
         }
-        long limit = shift.getStartAt() + policy.getAutoClockOutHours() * 3600000L;
-        if (now > limit) {
-            close(techId, limit, true);
-            return null;
+        for (TimeEntry e : open) {
+            if (e != shift) {
+                end(e, e.getStartAt());
+            }
+        }
+        if (shift == null && forgotten != 0) {
+            close(techId, forgotten, false);
         }
         return shift;
+    }
+
+    /// Ends the work that began before a shift did end.
+    private void closeWork(String techId, long at) throws IOException {
+        for (TimeEntry e : entries.open(techId)) {
+            if (!SHIFT.equals(e.getKind()) && e.getStartAt() <= at) {
+                end(e, at);
+            }
+        }
+    }
+
+    private void end(TimeEntry e, long at) throws IOException {
+        e.setEndAt(Math.max(e.getStartAt(), at));
+        entries.save(e);
     }
 
     private void open(String techId, String kind, String jobId, long at) throws IOException {
@@ -134,14 +165,13 @@ public final class TimeClock {
     private void close(String techId, long at, boolean shifts) throws IOException {
         for (TimeEntry e : entries.open(techId)) {
             if (shifts || !SHIFT.equals(e.getKind())) {
-                e.setEndAt(Math.max(e.getStartAt(), at));
-                entries.save(e);
+                end(e, at);
             }
         }
     }
 
     private long round(long millis) {
-        long step = Math.max(1, policy.getTimeRoundingMinutes()) * 60000L;
+        long step = Math.max(1, rules.getTimeRoundingMinutes()) * 60000L;
         return (millis + step / 2) / step * step;
     }
 }

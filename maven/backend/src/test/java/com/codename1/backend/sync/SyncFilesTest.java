@@ -129,6 +129,12 @@ class SyncFilesTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aPictureGoesFromDeviceToDevice(String engine) throws Exception {
+        Transfer.run(engine);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
     void aPhotoFollowsItsRow(String engine) throws Exception {
         open(engine);
         Device ann = new Device("ann");

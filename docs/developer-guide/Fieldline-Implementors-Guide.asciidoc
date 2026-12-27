@@ -317,7 +317,7 @@ taken between three and five hours into a shift), the travel, overtime, lateness
 continuity, balance and territory weights, strict territories, the deadlines a new
 urgent and routine job gets (4 and 72 hours), the rush-hour windows and their extra
 percentage, and the clock's rounding and automatic clock-out. `Planner` copies the
-row into `Weights` before each run.
+row into `Weights` before each run. Phones get only the last two, as `ClockRules`.
 
 A new soft rule is a field in `Weights`, a cost where `Schedule.evaluate` adds up a
 schedule and, if admins should tune it, a column of `PlannerPolicy` and a migration. A new
@@ -425,7 +425,7 @@ message broker, feeding the same methods.
 
 The technician's side runs on the phone's own database. The entities it needs,
 `Job`, `JobCheck`, `JobPhoto`, `Signature`, `TimeEntry`, `Site` and
-`PlannerPolicy`, are in the `shared` module's `domain` package and marked
+`ClockRules`, are in the `shared` module's `domain` package and marked
 `@Synced`, and <<offline-sync>> keeps the phone and the server in step.
 
 `FieldWork`, in the app's `field` package, is where the screens get their data. Once

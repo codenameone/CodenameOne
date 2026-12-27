@@ -1077,6 +1077,10 @@ public final class Database {
     /// discovering the conflict at the first write; the other two get a plain
     /// BEGIN, which is what they support.
     private boolean managedTransaction;
+    /// The pool this connection belongs to, or null.
+    private DataSource pool;
+    /// Whether the open transaction asked for REPEATABLE_READ.
+    private boolean repeatable;
     /// The [#caller] a transaction is reserved to, or null.
     private Object transactionOwner;
 
@@ -1261,6 +1265,7 @@ public final class Database {
 
     private void transactionFinished() {
         managedTransaction = false;
+        repeatable = false;
         synchronized (gate) {
             transactionOwner = null;
             gate.notifyAll();
@@ -1372,6 +1377,7 @@ public final class Database {
                 execute("BEGIN ISOLATION LEVEL " + isolation.name().replace('_', ' ')
                         + (readOnly ? " READ ONLY" : " READ WRITE"), null);
             }
+            repeatable = isolation == Isolation.REPEATABLE_READ;
             managedTransaction = true;
             transactionOwner = caller();
         } finally {
@@ -1453,7 +1459,23 @@ public final class Database {
     }
 
     public Object transaction(Work body) throws Exception {
-        return transaction(Isolation.DEFAULT, body);
+        return transaction(pool != null && pool.isReadCommitted() ? Isolation.READ_COMMITTED
+                : Isolation.DEFAULT, body);
+    }
+
+    DataSource pool() {
+        return pool;
+    }
+
+    /// Whether reads of the open transaction can go on showing what others have
+    /// changed since, although writes see it. PostgreSQL refuses such a write,
+    /// and a serializable transaction of MySQL locks what it reads.
+    boolean readsThePast() {
+        return repeatable && "mysql".equals(dialect().getName());
+    }
+
+    void belongsTo(DataSource owner) {
+        pool = owner;
     }
 
     /// Runs a connection-local transaction at the requested isolation. For scoped

@@ -144,6 +144,7 @@ class SyncEndpointTest {
         assertEquals(413, response.getStatus());
         assertEquals("The file is larger than this server takes", text(response));
         assertEquals(405, send("POST", "/sync/file?ref=" + large + "&at=0", new byte[10]).getStatus());
+        assertEquals(405, send("DELETE", "/sync/file?ref=" + large, null).getStatus());
         assertEquals(405, send("GET", "/sync", null).getStatus());
         assertEquals(400, send("GET", "/sync/file?ref=" + large, null).getStatus());
     }
@@ -165,7 +166,12 @@ class SyncEndpointTest {
         assertNull(send("POST", "/sync", new byte[0]));
         assertEquals(401, send("POST", "/api/sync", new byte[0]).getStatus());
         assertEquals(401, send("GET", "/api/sync/file?ref=x&at=0", null).getStatus());
-        assertThrows(IOException.class, () -> open("cn1.sync.path", "sync"));
+        open("cn1.sync.path", "/api/sync/");
+        assertEquals(401, send("POST", "/api/sync", new byte[0]).getStatus());
+        assertEquals(401, send("GET", "/api/sync/file?ref=x&at=0", null).getStatus());
+        for (String path : new String[] {"sync", "/", "//", "/sync?x", "/sync#x"}) {
+            assertThrows(IOException.class, () -> open("cn1.sync.path", path), path);
+        }
         assertThrows(IOException.class, () -> open("cn1.sync.keepDays", "0"));
         assertThrows(IOException.class, () -> open("cn1.sync.maxFileMegabytes", "0"));
     }

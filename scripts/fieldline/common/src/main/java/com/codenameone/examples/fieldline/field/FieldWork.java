@@ -44,10 +44,10 @@ import com.codenameone.examples.fieldline.api.TechnicianDto;
 import com.codenameone.examples.fieldline.api.TodayDto;
 import com.codenameone.examples.fieldline.api.UserDto;
 import com.codenameone.examples.fieldline.domain.Catalog;
+import com.codenameone.examples.fieldline.domain.ClockRules;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.JobCheck;
 import com.codenameone.examples.fieldline.domain.JobPhoto;
-import com.codenameone.examples.fieldline.domain.PlannerPolicy;
 import com.codenameone.examples.fieldline.domain.Signature;
 import com.codenameone.examples.fieldline.domain.Site;
 import com.codenameone.examples.fieldline.domain.TimeClock;
@@ -643,7 +643,7 @@ public final class FieldWork {
     }
 
     private TimeClock clock(final Session session) {
-        PlannerPolicy policy = session.find(PlannerPolicy.class, PlannerPolicy.ID);
+        ClockRules rules = session.find(ClockRules.class, ClockRules.ID);
         return new TimeClock(new TimeClock.Entries() {
             @Override
             public List<TimeEntry> open(String tech) {
@@ -667,7 +667,7 @@ public final class FieldWork {
             public String nextId() {
                 return id("te");
             }
-        }, policy == null ? new PlannerPolicy() : policy, System.currentTimeMillis());
+        }, rules == null ? new ClockRules() : rules, System.currentTimeMillis());
     }
 
     private static String id(String prefix) {
@@ -912,6 +912,7 @@ public final class FieldWork {
     private static SignatureDto describe(Session session, Job job, Signature s, String png)
             throws IOException {
         return new SignatureDto(job.getId(), s.getSignerName(), png, s.getSignedAt(), s.getLat(), s.getLng(),
-                s.getReportHash(), seal(session, job, s).equals(s.getReportHash()));
+                s.getReportHash(),
+                Work.isSealed(job, checks(session, job.getId()), photos(session, job.getId()), s));
     }
 }

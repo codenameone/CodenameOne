@@ -489,7 +489,8 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
             if ("sqlite".equals(dialect())) {
                 db.execute("PRAGMA foreign_keys = ON", new Object[0]);
             }
-            if (pool != null && com.codename1.impl.backend.BackendAccess.get().isReadCommitted(pool)) {
+            DataSource owner = owner();
+            if (owner != null && com.codename1.impl.backend.BackendAccess.get().isReadCommitted(owner)) {
                 db.beginTransaction(false, com.codename1.backend.annotations.Isolation.READ_COMMITTED);
             } else {
                 db.beginExclusiveTransaction();
@@ -505,8 +506,9 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
         return transaction != null && transaction.isInTransaction();
     }
 
-    /// Whether the open transaction is the thread's, that of a `@Transactional`
-    /// method for one, which commits it later than this session does.
+    /// Whether somebody else commits the open transaction, later than this session
+    /// does: the thread's transaction, as that of a `@Transactional` method, or
+    /// for [#reading()] the session it came from.
     public boolean isJoined() {
         return joinedTransaction;
     }
@@ -522,17 +524,36 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
         return result;
     }
 
-    /// What tells the database of this session from another one.
+    /// The pool behind this session, also when it was given one connection of it.
+    private DataSource owner() {
+        return pool != null ? pool : com.codename1.impl.backend.BackendAccess.get().poolOf(supplied);
+    }
+
+    /// Whether the open transaction can miss what others committed since it began.
+    public boolean readsThePast() {
+        return transaction != null && com.codename1.impl.backend.BackendAccess.get().readsThePast(transaction);
+    }
+
+    /// What tells the database of this session from another one: its pool, or the
+    /// connection of a session that has none. A second pool on the same address
+    /// counts as another database.
     public Object source() {
-        return pool != null ? pool : supplied;
+        DataSource owner = owner();
+        return owner != null ? owner : supplied;
     }
 
     /// Has transactions of this pool that ask for no isolation read what is
-    /// committed, also on an engine that would show them a snapshot.
-    public void readCommitted() {
-        if (pool != null) {
-            com.codename1.impl.backend.BackendAccess.get().readCommitted(pool);
+    /// committed, also on an engine that would show them a snapshot, or do as the
+    /// engine does. Answers which it was.
+    public boolean readCommitted(boolean on) {
+        DataSource owner = owner();
+        if (owner == null) {
+            return false;
         }
+        com.codename1.impl.backend.BackendAccess access = com.codename1.impl.backend.BackendAccess.get();
+        boolean before = access.isReadCommitted(owner);
+        access.readCommitted(owner, on);
+        return before;
     }
 
     @Override

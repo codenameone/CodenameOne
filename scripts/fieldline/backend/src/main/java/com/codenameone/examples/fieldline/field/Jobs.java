@@ -817,7 +817,7 @@ public class Jobs {
         if (s == null) {
             throw new ResponseStatusException(404, "Not signed yet");
         }
-        boolean verified = seal(job, s).equals(s.getReportHash());
+        boolean verified = Work.isSealed(job, checks.ofJob(id), photos.ofJob(id), s);
         return new SignatureDto(id, s.getSignerName(), evidence.base64(s.getPng()), s.getSignedAt(), s.getLat(),
                 s.getLng(), s.getReportHash(), verified);
     }

@@ -91,10 +91,14 @@ public final class SyncEndpoint implements HttpServer.Handler {
     public static SyncEndpoint fromConfig(Config config, EntityManager entities, SyncRules rules)
             throws IOException {
         String path = config.getRoutePath(PATH, "/sync");
+        while (path.length() > 1 && path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
         int days = config.getInt(KEEP_DAYS, 90);
         int megabytes = config.getInt(MAX_FILE, 25);
-        if (!path.startsWith("/") || days < 1 || megabytes < 1) {
-            throw new IOException(PATH + " must start with /, " + KEEP_DAYS + " and " + MAX_FILE + " be at least 1");
+        if (!path.startsWith("/") || path.length() == 1 || path.indexOf('?') >= 0 || path.indexOf('#') >= 0
+                || days < 1 || megabytes < 1) {
+            throw new IOException(PATH + " must be a path such as /sync, " + KEEP_DAYS + " and " + MAX_FILE + " be at least 1");
         }
         return new SyncEndpoint(entities, rules, path, days * DAY, megabytes * 1024L * 1024);
     }
@@ -148,6 +152,10 @@ public final class SyncEndpoint implements HttpServer.Handler {
     /// `GET ?ref=&at=` answers the part of a file from `at` on, `PUT` stores one
     /// and answers how much there is.
     private HttpServer.Response file(String user, HttpServer.Request request) throws IOException {
+        boolean get = "GET".equals(request.getMethod());
+        if (!get && !"PUT".equals(request.getMethod())) {
+            return HttpServer.Response.text(405, "Files take GET and PUT");
+        }
         String ref = request.queryParam("ref");
         long at;
         try {
@@ -155,13 +163,10 @@ public final class SyncEndpoint implements HttpServer.Handler {
         } catch (NumberFormatException error) {
             return HttpServer.Response.text(400, "No position");
         }
-        if ("GET".equals(request.getMethod())) {
+        if (get) {
             byte[] part = files.get(user, rules, ref, at);
             return part == null ? HttpServer.Response.text(404, "No such file")
                     : new HttpServer.Response(200, "application/octet-stream", part);
-        }
-        if (!"PUT".equals(request.getMethod())) {
-            return HttpServer.Response.text(405, "Files take GET and PUT");
         }
         // None at all when the device only asks how much there is.
         byte[] body = request.getBodyBytes();

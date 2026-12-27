@@ -22,6 +22,7 @@
  */
 package com.codename1.backend.sync;
 
+import com.codename1.backend.log.Logger;
 import com.codename1.impl.backend.BackendAccess;
 import com.codename1.impl.orm.BackendSqlAccess;
 import com.codename1.impl.orm.EntityModel;
@@ -36,6 +37,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 /// Hears what sessions write and has [SyncLog] record it when the database is
 /// about to commit: for a session of its own that is at its commit, and for one
@@ -57,9 +59,12 @@ final class SyncObserver implements RowObserver {
         void late(Collection<SyncLog.Row> rows);
     }
 
+    private static final Logger LOG = Logger.getLogger(SyncObserver.class);
     private final Object gate = new Object();
     private final Map<Object, Map<String, SyncLog.Row>> early = new HashMap<Object, Map<String, SyncLog.Row>>();
     private final Map<Object, Recorder> recorders = new HashMap<Object, Recorder>();
+    /// Where rows were written that nobody records. It is said once of each.
+    private final Map<Object, Boolean> strangers = new WeakHashMap<Object, Boolean>();
 
     /// Has `next` record what is written to a database from here on, or nobody
     /// for null; answers who did before.
@@ -131,6 +136,9 @@ final class SyncObserver implements RowObserver {
             Recorder recorder = recorders.get(source);
             if (recorder == null && recorders.isEmpty()) {
                 keep(source, rows);
+            } else if (recorder == null && !rows.isEmpty() && strangers.put(source, Boolean.TRUE) == null) {
+                LOG.warn("sync: " + rows.keySet().iterator().next() + " was written through a pool or connection"
+                        + " that no SyncServer was opened with, so devices are not told");
             }
             return recorder;
         }

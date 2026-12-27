@@ -210,6 +210,7 @@ public final class DataSource {
             first.close();
             throw err;
         }
+        first.belongsTo(out);
         out.all.add(first);
         out.idle.add(first);
         return out;
@@ -253,6 +254,7 @@ public final class DataSource {
         // In `all` as well as `idle`, or the pool would count itself empty and
         // try to open a second connection from a URL it does not have -- the
         // description this was constructed with is not one.
+        db.belongsTo(out);
         out.all.add(db);
         out.idle.add(db);
         return out;
@@ -402,6 +404,7 @@ public final class DataSource {
         try {
             try {
                 opened = Database.open(url);
+                opened.belongsTo(this);
             } catch (IOException err) {
                 // Spring's CannotGetJdbcConnectionException is a data access
                 // failure too, and rolls a transaction back.
@@ -481,8 +484,8 @@ public final class DataSource {
 
     /// The other engines do already: PostgreSQL, SQL Server and Oracle by
     /// default, and SQLite lets one transaction write at a time.
-    void readCommitted() {
-        readCommitted.set("mysql".equals(dialect.getName()));
+    void readCommitted(boolean on) {
+        readCommitted.set(on && "mysql".equals(dialect.getName()));
     }
 
     /// One transaction on one borrowed connection.

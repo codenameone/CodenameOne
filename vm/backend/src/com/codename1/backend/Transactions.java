@@ -653,6 +653,11 @@ public final class Transactions {
             }
             if (p.commitStep != null) {
                 p.commitStep.record();
+                // It asks the application, which can have said no meanwhile.
+                checkCommitAllowed(p);
+                if (p.completed) {
+                    return;
+                }
             }
             if (p.db != null) {
                 commitAttempted = true;
@@ -729,7 +734,11 @@ public final class Transactions {
             release(p);
             if (outcome == Outcome.COMMITTED) {
                 if (p.commitStep != null) {
-                    p.commitStep.committed();
+                    try {
+                        p.commitStep.committed();
+                    } catch (Throwable err) {
+                        failure = err;
+                    }
                 }
                 for (int i = 0; i < p.synchronizations.size(); i++) {
                     Registration r = (Registration) p.synchronizations.get(i);

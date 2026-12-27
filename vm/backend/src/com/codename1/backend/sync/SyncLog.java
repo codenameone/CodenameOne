@@ -204,6 +204,12 @@ final class SyncLog {
     /// that are in no scope meet at a lock of their own.
     Collection<String> record(BackendSqlAccess sql, Map<String, EntityModel<?>> models, Collection<Row> rows)
             throws IOException {
+        if (sql.readsThePast()) {
+            // It would go on seeing a row where it was before somebody moved it,
+            // and what is recorded by that stays with the wrong user.
+            throw new IOException("A transaction that asks for REPEATABLE_READ cannot write synced entities on MySQL."
+                    + " Ask for no isolation, or for SERIALIZABLE.");
+        }
         Set<String> locked = new TreeSet<String>();
         for (int round = 0; round < ROUNDS; round++) {
             // A session of its own each time: the one that wrote the rows may

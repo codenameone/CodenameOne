@@ -306,6 +306,11 @@ class RowObserverTest {
         assertThrows(PersistenceException.class,
                 () -> s.createNativeQuery("delete from Visit where id = 'x'", Object.class));
         s.createNativeQuery("UPDATE other SET n = (SELECT COUNT(*) FROM visit)", Object.class);
+        for (String target : new String[] {"FROM visit v", "FROM [visit] AS v WHERE v.id = 1", "FROM dbo.visit v"}) {
+            assertThrows(PersistenceException.class,
+                    () -> s.createNativeQuery("UPDATE v SET note = 'x' " + target, Object.class), target);
+        }
+        s.createNativeQuery("UPDATE o SET n = v.id FROM other o, visit v", Object.class);
         assertEquals(Long.valueOf(0), s.createNativeQuery("SELECT COUNT(*) FROM visit", Long.class).first());
         assertThrows(IllegalStateException.class, () -> entities.dao(Visit.class));
         assertFalse(s.isTransactionActive());

@@ -22,10 +22,10 @@ import com.codename1.backend.annotations.Component;
 import com.codename1.backend.sync.SyncRules;
 import com.codename1.backend.sync.SyncWrite;
 import com.codename1.orm.session.Session;
+import com.codenameone.examples.fieldline.domain.ClockRules;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.JobCheck;
 import com.codenameone.examples.fieldline.domain.JobPhoto;
-import com.codenameone.examples.fieldline.domain.PlannerPolicy;
 import com.codenameone.examples.fieldline.domain.Signature;
 import com.codenameone.examples.fieldline.domain.Site;
 import com.codenameone.examples.fieldline.domain.Technician;
@@ -108,7 +108,7 @@ public class FieldSync extends SyncRules {
 
     @Override
     public Collection<String> scopesOf(Object row, Session session) {
-        if (row instanceof PlannerPolicy) {
+        if (row instanceof ClockRules) {
             return Collections.singletonList(COMPANY);
         }
         if (row instanceof TimeEntry) {
@@ -169,11 +169,11 @@ public class FieldSync extends SyncRules {
     public String refuse(SyncWrite write, Session session) {
         Technician me = technician(write.getUser(), session);
         Object row = write.getAfter();
-        if (me == null || row == null || row instanceof Site || row instanceof PlannerPolicy) {
+        if (me == null || row == null || row instanceof Site || row instanceof ClockRules) {
             return "Only the office can change that";
         }
         if (row instanceof TimeEntry) {
-            return refuseTime(me, write, (TimeEntry) row);
+            return refuseTime(me, write, (TimeEntry) row, session);
         }
         Job job = row instanceof Job ? (Job) write.getBefore() : session.find(Job.class, jobOf(row));
         if (job == null || !me.getId().equals(job.getTechId())) {
@@ -210,6 +210,9 @@ public class FieldSync extends SyncRules {
             }
             if (!"image/jpeg".equals(photo.getMime()) && !"image/png".equals(photo.getMime())) {
                 return "That is not a picture";
+            }
+            if (isWrong(-1, photo.getTakenAt())) {
+                return WRONG_CLOCK;
             }
             String wrong = Work.refuseNote(photo.getNote());
             return wrong != null ? wrong : Work.refusePhoto(job, signed, photos(job, session).size(), Work.sizeOf(photo.getData()));
@@ -251,7 +254,7 @@ public class FieldSync extends SyncRules {
         List<JobPhoto> photos = session.createQuery("select p from JobPhoto p where p.jobId = :job "
                 + "order by p.takenAt asc, p.id asc", JobPhoto.class).setParameter("job", job.getId()).list();
         try {
-            return Work.seal(job, checks(job, session), photos, signature).equals(signature.getReportHash());
+            return Work.isSealed(job, checks(job, session), photos, signature);
         } catch (IOException error) {
             return false;
         }
@@ -265,13 +268,40 @@ public class FieldSync extends SyncRules {
                 || month(after).isBefore(month(now).minusMonths(1)));
     }
 
-    private String refuseTime(Technician me, SyncWrite write, TimeEntry entry) {
+    /// The server ends a shift at the longest the company allows when nobody seems
+    /// to have clocked out, and a phone that comes back with the real end of it
+    /// knows better.
+    @Override
+    public boolean deviceWins(SyncWrite write, String field, boolean entityDefault, Session session) {
+        if (write.getBefore() instanceof TimeEntry && write.getAfter() instanceof TimeEntry
+                && "endAt".equals(field)) {
+            return isShorter((TimeEntry) write.getBefore(), (TimeEntry) write.getAfter(), session);
+        }
+        return entityDefault;
+    }
+
+    /// Whether a time ends before the end the server assumed for it. That is told
+    /// by the shift, which may have its real end by now.
+    private static boolean isShorter(TimeEntry before, TimeEntry after, Session session) {
+        if (after.getEndAt() == 0 || after.getEndAt() >= before.getEndAt()) {
+            return false;
+        }
+        ClockRules clock = session.find(ClockRules.class, ClockRules.ID);
+        long began = before.getEndAt()
+                - (clock == null ? new ClockRules() : clock).getAutoClockOutHours() * 3600000L;
+        return !session.createQuery("select t from TimeEntry t where t.techId = :tech and t.kind = :kind "
+                + "and t.startAt = :began", TimeEntry.class).setParameter("tech", before.getTechId())
+                .setParameter("kind", TimeClock.SHIFT).setParameter("began", Long.valueOf(began)).list().isEmpty();
+    }
+
+    private String refuseTime(Technician me, SyncWrite write, TimeEntry entry, Session session) {
         TimeEntry before = (TimeEntry) write.getBefore();
         if (!me.getId().equals(entry.getTechId()) || before != null
                 && (!write.changesOnly("endAt") || !me.getId().equals(before.getTechId()))) {
             return "Only the office can change that";
         }
-        if (before != null && before.getEndAt() != 0 && before.getEndAt() != entry.getEndAt()) {
+        if (before != null && before.getEndAt() != 0 && before.getEndAt() != entry.getEndAt()
+                && !isShorter(before, entry, session)) {
             return "That time is closed; ask the office to correct it";
         }
         boolean known = TimeClock.SHIFT.equals(entry.getKind()) || TimeClock.TRAVEL.equals(entry.getKind())
