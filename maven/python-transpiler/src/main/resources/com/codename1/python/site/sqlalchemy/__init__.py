@@ -2603,6 +2603,8 @@ class _Lent:
         # Who has it, for a connection of several users: dispose() leaves it to
         # them, and the last closes it.
         self.users = 0
+        # A pooled one from before a dispose() is closed when it comes back.
+        self.era = engine._era
 
     def take(self, mine):
         """Starts a statement; answers the turn it runs in, for ``has``. ``mine`` is
@@ -2683,6 +2685,7 @@ class Engine:
         self._timeout = pool_timeout
         self._free = _threading.Condition()
         self._one = None
+        self._era = 0
         self._idle = []
         self._open = 0
 
@@ -2750,7 +2753,7 @@ class Engine:
                 slot.dbapi.close()
             return
         with self._free:
-            if len(self._idle) < self._keep:
+            if slot.era == self._era and len(self._idle) < self._keep:
                 self._idle.append(slot)
                 self._free.notify_all()
                 return
@@ -2773,6 +2776,7 @@ class Engine:
         user, whose transaction is still good."""
         with self._free:
             unused = self._idle
+            self._era += 1
             self._idle = []
             self._open -= len(unused)
             if self._one is not None:

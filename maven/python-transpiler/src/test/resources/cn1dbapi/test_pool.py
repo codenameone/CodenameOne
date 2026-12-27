@@ -132,6 +132,18 @@ for db in server.opened:
 check("still away", failing("open", lambda: one(e)), "exc.OperationalError")
 check("back", one(e), 1)
 
+# A pooled connection lent out over dispose() is closed when it comes back.
+e = pg(pool_size=1, max_overflow=0)
+c = e.connect()
+c.execute(PUT)
+lent = server.opened[-1]
+e.dispose()
+c.commit()
+check("still good", lent.closed, False)
+c.close()
+check("closed on return", lent.closed, True)
+check("a new one", elsewhere(lambda: one(e)), 1)
+
 # SQLite: a session goes on with its own transaction on another thread.
 e = sa.create_engine("sqlite://", pool_timeout=0.3)
 with e.begin() as c:
