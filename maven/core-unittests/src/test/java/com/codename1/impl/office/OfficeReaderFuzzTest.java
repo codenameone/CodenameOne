@@ -109,7 +109,7 @@ class OfficeReaderFuzzTest extends UITestBase {
         return new Reader() {
             public void read(byte[] data) throws IOException {
                 Document m = Document.read(new ByteArrayInputStream(data), f);
-                if (isZip(data)) {
+                if (isZip(data) && f != Document.Format.PAGES) {
                     ByteArrayOutputStream b = new ByteArrayOutputStream();
                     m.write(b, f);
                     saveOver(data, b.toByteArray());
@@ -135,7 +135,7 @@ class OfficeReaderFuzzTest extends UITestBase {
         return new Reader() {
             public void read(byte[] data) throws IOException {
                 Presentation m = Presentation.read(new ByteArrayInputStream(data), f);
-                if (isZip(data)) {
+                if (isZip(data) && f != Presentation.Format.KEY) {
                     ByteArrayOutputStream b = new ByteArrayOutputStream();
                     m.write(b, f);
                     saveOver(data, b.toByteArray());
@@ -164,6 +164,13 @@ class OfficeReaderFuzzTest extends UITestBase {
         out.add(new Fixture("blowfish.odt", resource("/office-crypto/blowfish.odt"), doc(Document.Format.ODT)));
         out.add(new Fixture("rc4-cryptoapi.xls", resource("/office-crypto/rc4-cryptoapi.xls"), book(Workbook.Format.XLS)));
         out.add(new Fixture("rc4.doc", resource("/office-crypto/rc4.doc"), doc(Document.Format.DOC)));
+
+        // Keynote and Pages: no real file is in the tree, so the synthetic packages the reader
+        // tests build. The zip-part mutations reach the protobuf through their literal-only Snappy.
+        out.add(new Fixture("synthetic.key", com.codename1.presentation.IwaFixtures.keynote(),
+                deck(Presentation.Format.KEY)));
+        out.add(new Fixture("synthetic.pages", com.codename1.presentation.IwaFixtures.pages(),
+                doc(Document.Format.PAGES)));
 
         // no fixture exists for these, so the library writes one from a document it read
         Document text = Document.read(new ByteArrayInputStream(resource("/wordprocessing/textutil.docx")),
