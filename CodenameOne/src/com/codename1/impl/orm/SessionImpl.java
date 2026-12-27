@@ -1642,7 +1642,9 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             }
             List<ForeignKey> keys = new ArrayList<ForeignKey>();
             for (Relationship relation : model.relationships()) {
-                if (relation.column >= 0) {
+                // A device has some of the rows of a synced entity, so one of
+                // them can refer to a row that is not there.
+                if (relation.column >= 0 && !(model.syncName() != null && sql.partialCopy())) {
                     keys.add(new ForeignKey(model.table(), foreignColumns(model, relation),
                             model(relation.target).table(), keyColumns(model(relation.target))));
                 }

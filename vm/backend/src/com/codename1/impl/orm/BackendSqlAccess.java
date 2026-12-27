@@ -458,6 +458,16 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
     }
 
     @Override
+    public boolean partialCopy() {
+        return false;
+    }
+
+    @Override
+    public void beginReplica() throws IOException {
+        throw new IOException("A server's database is not a copy");
+    }
+
+    @Override
     public void begin() throws IOException {
         if (transaction != null) {
             throw new IOException("Transaction already active");

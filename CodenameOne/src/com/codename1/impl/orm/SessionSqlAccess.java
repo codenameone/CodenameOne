@@ -299,11 +299,23 @@ public final class SessionSqlAccess implements SqlAccess {
     }
     @Override
     public void begin() throws IOException {
+        begin("ON");
+    }
+    @Override
+    public boolean partialCopy() {
+        return true;
+    }
+    @Override
+    public void beginReplica() throws IOException {
+        // Every other transaction switches them on again before it begins.
+        begin("OFF");
+    }
+    private void begin(String foreignKeys) throws IOException {
         synchronized (db) {
             if (db.isInTransaction()) {
                 throw new IOException("Database already has an active transaction");
             }
-            db.execute("PRAGMA foreign_keys = ON");
+            db.execute("PRAGMA foreign_keys = " + foreignKeys);
             db.beginTransaction();
             ownsTransaction = true;
         }

@@ -157,7 +157,7 @@ public final class SyncServer {
     }
 
     /// Forgets deletions and removals older than `keepMillis`, and the record of
-    /// transactions applied before then. A device that was away longer reads its
+    /// transactions applied before then whose outcome reached the device. A device that was away longer reads its
     /// scopes from the start; what it wrote meanwhile is still applied. Run it
     /// from a daily `@Scheduled` method, with weeks to spare.
     public void prune(long keepMillis) throws IOException {
@@ -188,8 +188,35 @@ public final class SyncServer {
         }
         Map<String, Object> answer = new LinkedHashMap<String, Object>();
         answer.put("results", results);
+        confirm(user, list(request.get("seen")), answer);
+        wanted(user, list(request.get("want")), answer);
         pull(user, map(request.get("scopes")), limit(request.get("limit")), answer);
         return answer;
+    }
+
+    /// Notes which outcomes the device has, so that they can be forgotten.
+    private void confirm(String user, List<?> seen, Map<String, Object> answer) throws IOException {
+        if (seen.isEmpty()) {
+            return;
+        }
+        SessionImpl session = session();
+        try {
+            SqlAccess sql = session.sqlAccess();
+            // In one order for every request, since each locks its rows.
+            TreeSet<String> uids = new TreeSet<String>();
+            for (Object uid : seen) {
+                uids.add(String.valueOf(uid));
+            }
+            session.beginTransaction();
+            for (String uid : uids) {
+                sql.execute("UPDATE " + sql.quote(SyncLog.APPLIED) + " SET " + sql.quote("confirmed") + " = 1 WHERE "
+                        + sql.quote("uid") + " = ? AND " + sql.quote("who") + " = ?", new Object[] {uid, user});
+            }
+            session.commitTransaction();
+            answer.put("seen", new ArrayList<Object>(uids));
+        } finally {
+            session.close();
+        }
     }
 
     private static int limit(Object value) {
@@ -216,19 +243,22 @@ public final class SyncServer {
             try {
                 byte[] known = outcome(session, user, uid);
                 if (known != null) {
-                    return stringKeys(Json.parseObject(new String(known, "UTF-8")));
+                    Map<String, Object> result = stringKeys(Json.parseObject(new String(known, "UTF-8")));
+                    if ("ok".equals(result.get("status"))) {
+                        rows(session, new LinkedHashSet<String>(rules.scopesFor(user, session)), transaction, result);
+                    }
+                    return result;
                 }
                 return apply(session, user, uid, transaction);
             } catch (Refusal refusal) {
-                // Not recorded: sent again it is judged again, and may pass.
-                return result(uid, "refused", refusal.getMessage());
+                return refused(session, user, uid, refusal.getMessage(), refusal.recorded);
             } catch (IOException error) {
                 if (attempt >= ATTEMPTS || !again(error)) {
-                    return failed(uid, error);
+                    return failed(session, user, uid, error);
                 }
             } catch (RuntimeException error) {
                 if (attempt >= ATTEMPTS || !again(error)) {
-                    return failed(uid, error);
+                    return failed(session, user, uid, error);
                 }
             } finally {
                 session.close();
@@ -243,10 +273,42 @@ public final class SyncServer {
                 || error instanceof Duplicate;
     }
 
-    private static Map<String, Object> failed(String uid, Exception error) {
+    /// Records a refusal, so that a copy of the request that arrives late is not
+    /// applied after the user gave the change up. A device that tries again
+    /// after a repair sends a new id.
+    private static Map<String, Object> refused(SessionImpl session, String user, String uid, String reason,
+                                               boolean recorded) {
+        Map<String, Object> result = result(uid, "refused", reason);
+        if (recorded) {
+            return result;
+        }
+        try {
+            if (session.isTransactionActive()) {
+                session.rollbackTransaction();
+            }
+            session.clear();
+            session.beginTransaction();
+            SqlAccess sql = session.sqlAccess();
+            sql.execute("INSERT INTO " + sql.quote(SyncLog.APPLIED) + " (" + sql.quote("uid") + ", "
+                    + sql.quote("who") + ", " + sql.quote("applied") + ", " + sql.quote("confirmed") + ", "
+                    + sql.quote("outcome") + ") VALUES (?, ?, ?, 0, ?)",
+                    new Object[] {uid, user, Long.valueOf(System.currentTimeMillis()),
+                        Json.write(result).getBytes("UTF-8")});
+            session.commitTransaction();
+            return result;
+        } catch (IOException error) {
+            LOG.warn("sync: could not record the refusal of {}", uid, error);
+        } catch (RuntimeException error) {
+            LOG.warn("sync: could not record the refusal of {}", uid, error);
+        }
+        // Unrecorded it is not final, so the device keeps the change queued.
+        return result(uid, "retry", "The server could not store this change.");
+    }
+
+    private static Map<String, Object> failed(SessionImpl session, String user, String uid, Exception error) {
         if (DataIntegrityViolationException.isCauseOf(error)) {
             LOG.warn("sync: refused {}", uid, error);
-            return result(uid, "refused", "The server's database does not accept this change.");
+            return refused(session, user, uid, "The server's database does not accept this change.", false);
         }
         LOG.error("sync: could not apply {}", uid, error);
         return result(uid, "retry", "The server could not store this change.");
@@ -261,7 +323,7 @@ public final class SyncServer {
             return null;
         }
         if (!user.equals(rows.get(0)[0])) {
-            throw new Refusal("This change was sent by somebody else.");
+            throw new Refusal("This change was sent by somebody else.", true);
         }
         return (byte[]) rows.get(0)[1];
     }
@@ -274,7 +336,8 @@ public final class SyncServer {
         // one, and so that SQLite takes its write lock before anything is read.
         try {
             sql.execute("INSERT INTO " + sql.quote(SyncLog.APPLIED) + " (" + sql.quote("uid") + ", "
-                    + sql.quote("who") + ", " + sql.quote("applied") + ") VALUES (?, ?, ?)",
+                    + sql.quote("who") + ", " + sql.quote("applied") + ", " + sql.quote("confirmed")
+                    + ") VALUES (?, ?, ?, 0)",
                     new Object[] {uid, user, Long.valueOf(System.currentTimeMillis())});
         } catch (IOException error) {
             if (DataIntegrityViolationException.isCauseOf(error)) {
@@ -284,7 +347,6 @@ public final class SyncServer {
         }
         Collection<String> scopes = new LinkedHashSet<String>(rules.scopesFor(user, session));
         List<Object> conflicts = new ArrayList<Object>();
-        Map<String, Object[]> touched = new LinkedHashMap<String, Object[]>();
         for (Object item : list(transaction.get("ops"))) {
             Map<?, ?> op = map(item);
             String name = text(op.get("e"));
@@ -296,7 +358,6 @@ public final class SyncServer {
             if (key == null || key.length() == 0 || key.length() > SyncLog.MAX_NAME) {
                 throw new Refusal("The item has no usable identifier.");
             }
-            touched.put(name + "|" + key, new Object[] {model, key});
             try {
                 write(session, user, scopes, model, key, op, conflicts);
                 session.flush();
@@ -315,17 +376,29 @@ public final class SyncServer {
         if (!conflicts.isEmpty()) {
             result.put("conflicts", conflicts);
         }
-        // The rows as they ended up, so that the device's next change starts
-        // from them and not from what it guessed.
-        List<Object> rows = new ArrayList<Object>();
-        for (Object[] row : touched.values()) {
-            rows.add(row(session, (EntityModel<?>) row[0], (String) row[1]));
-        }
-        result.put("rows", rows);
         sql.execute("UPDATE " + sql.quote(SyncLog.APPLIED) + " SET " + sql.quote("outcome") + " = ? WHERE "
                 + sql.quote("uid") + " = ?", new Object[] {Json.write(result).getBytes("UTF-8"), uid});
+        rows(session, scopes, transaction, result);
         session.commitTransaction();
         return result;
+    }
+
+    /// Adds the rows a transaction touched as they are now, so that the device's
+    /// next change starts from them and not from what it guessed. They are not
+    /// recorded with the outcome: by the time a change is sent again its device
+    /// may have read newer versions, and must not go back to these.
+    private void rows(SessionImpl session, Collection<String> scopes, Map<?, ?> transaction,
+                      Map<String, Object> result) throws IOException {
+        Map<String, Object> rows = new LinkedHashMap<String, Object>();
+        for (Object item : list(transaction.get("ops"))) {
+            Map<?, ?> op = map(item);
+            String key = text(op.get("k"));
+            EntityModel<?> model = SyncCodec.named(session.models(), text(op.get("e")));
+            if (model != null && key != null) {
+                rows.put(model.syncName() + "|" + key, visible(session, scopes, model, key));
+            }
+        }
+        result.put("rows", new ArrayList<Object>(rows.values()));
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -636,6 +709,52 @@ public final class SyncServer {
         }
     }
 
+    /// Rows a device asks for by name, because it gave up an edit to them.
+    private void wanted(String user, List<?> want, Map<String, Object> answer) throws IOException {
+        if (want.isEmpty()) {
+            return;
+        }
+        SessionImpl session = session();
+        try {
+            Collection<String> scopes = new LinkedHashSet<String>(rules.scopesFor(user, session));
+            List<Object> rows = new ArrayList<Object>();
+            for (int i = 0; i < want.size() && i < MAX_PAGE; i++) {
+                Map<?, ?> item = map(want.get(i));
+                EntityModel<?> model = SyncCodec.named(session.models(), text(item.get("e")));
+                String key = text(item.get("k"));
+                if (model != null && key != null) {
+                    rows.add(visible(session, scopes, model, key));
+                }
+            }
+            answer.put("wanted", rows);
+        } finally {
+            session.close();
+        }
+    }
+
+    /// A row as a reader of `scopes` may see it: gone when it is in none.
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private Map<String, Object> visible(SessionImpl session, Collection<String> scopes, EntityModel model, String key)
+            throws IOException {
+        Object entity = session.find(model.type(), SyncCodec.id(model, key));
+        List<Object> through = new ArrayList<Object>();
+        if (entity != null) {
+            for (String scope : rules.scopesOf(entity, session)) {
+                if (scopes.contains(scope)) {
+                    through.add(scope);
+                }
+            }
+        }
+        if (through.isEmpty()) {
+            return gone(model.syncName(), key);
+        }
+        // Named, since this row did not come out of a scope's log: the device
+        // has to know when it is to go again.
+        Map<String, Object> row = row(session, model, key);
+        row.put("in", through);
+        return row;
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Map<String, Object> row(SessionImpl session, EntityModel model, String key) throws IOException {
         if (model == null) {
@@ -709,8 +828,16 @@ public final class SyncServer {
     private static final class Refusal extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
+        /// Whether another request already holds the id.
+        final boolean recorded;
+
         Refusal(String message) {
+            this(message, false);
+        }
+
+        Refusal(String message, boolean recorded) {
             super(message);
+            this.recorded = recorded;
         }
     }
 

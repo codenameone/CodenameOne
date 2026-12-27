@@ -85,7 +85,7 @@ final class SyncLog implements RowObserver {
             index(sql, "", "cn1_sync_change_row", CHANGES, "entity", "row_key");
         }
         create(sql, APPLIED, "(" + sql.quote("uid") + " " + sql.assignedKeyColumn(Attribute.TEXT) + ", "
-                + sql.quote("who") + name + ", " + sql.quote("applied") + number + ", "
+                + sql.quote("who") + name + ", " + sql.quote("applied") + number + ", " + sql.quote("confirmed") + number + ", "
                 + sql.quote("outcome") + " " + sql.columnType(Attribute.BLOB) + ")");
     }
 
@@ -311,7 +311,10 @@ final class SyncLog implements RowObserver {
             sql.execute("DELETE FROM " + sql.quote(CHANGES) + " WHERE " + sql.quote("scope") + " = ? AND "
                     + sql.quote("gone") + " = 1 AND " + sql.quote("seq") + " <= ?", new Object[] {scope[0], scope[1]});
         }
-        sql.execute("DELETE FROM " + sql.quote(APPLIED) + " WHERE " + sql.quote("applied") + " < ?",
+        // Only what its device knows was applied: one that lost the reply sends
+        // the same change again, whenever it is back.
+        sql.execute("DELETE FROM " + sql.quote(APPLIED) + " WHERE " + sql.quote("confirmed") + " = 1 AND "
+                + sql.quote("applied") + " < ?",
                 new Object[] {Long.valueOf(time)});
     }
 

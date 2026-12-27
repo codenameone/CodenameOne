@@ -86,6 +86,14 @@ public interface SqlAccess {
     /// Begins and reserves the session connection until commit or rollback.
     void begin() throws IOException;
     /// Whether this adapter still owns a transaction, including after a failed boundary operation.
+    /// Whether the database is a device's and so holds only some of the rows of
+    /// a synced entity. A row in it may refer to one that was never sent.
+    boolean partialCopy();
+
+    /// Begins a transaction that stores rows as another database has them,
+    /// without enforcing foreign keys. Only where [#partialCopy] is true.
+    void beginReplica() throws IOException;
+
     boolean isTransactionActive();
     /// Commits the reserved connection and releases the transaction reservation.
     void commit() throws IOException;
