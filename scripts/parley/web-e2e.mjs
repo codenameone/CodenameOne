@@ -54,6 +54,8 @@ const origin = new URL(url).origin;
 const requests = [];       // "200 POST /login", in order
 const problems = [];       // anything that must not happen
 const sockets = [];        // { url, frames: [...] }
+/// The conversations of the demo accounts: seeing one means the chats are up.
+const seeded = ['Weekend hike', 'Brennan family', 'Parley Bot', 'Parley news'];
 
 const browser = await chromium.launch({
   headless: true,
@@ -193,15 +195,43 @@ async function signInAs(who) {
   say('submitted the sign-in form as ' + who);
 }
 
-/// Opens the toolbar's overflow menu and picks its `index`th command. The
-/// menu's popup is not in the page's accessibility tree and does not move its
-/// focus with the arrow keys, so its rows are clicked where they are drawn: a
-/// column under the menu button, one row per command.
-async function overflowCommand(index) {
-  const more = await openOverflow();
-  const rowHeight = 35;
-  await page.mouse.click(more.x - 60, more.y + more.height + 24 + index * rowHeight);
-  await settled();
+/// Opens the toolbar's overflow menu and picks its `index`th command, which
+/// shows `what` once `opened` answers. The menu's popup is not in the page's
+/// accessibility tree and does not move its focus with the arrow keys, so its
+/// rows are clicked where they are drawn: a column under the menu button. How
+/// high a row is depends on the machine's fonts, and on a slow runner the popup
+/// can still be sliding in when the click lands, so what opened is checked, and
+/// a miss goes back to the chats and aims with the next height.
+async function overflowCommand(index, what, opened) {
+  const rowHeights = [42, 38, 48];
+  for (let attempt = 0; ; attempt++) {
+    const more = await openOverflow();
+    await page.mouse.click(more.x - 60,
+        more.y + more.height + 8 + (index + 0.5) * rowHeights[attempt]);
+    await settled();
+    const last = attempt === rowHeights.length - 1;
+    try {
+      return await waitFor(what, last ? stepSeconds : 15, opened);
+    } catch (e) {
+      if (last || problems.length > 0) {
+        throw e;
+      }
+      say(what + ' did not open; picking it from the menu again');
+      await page.keyboard.press('Escape');
+      await settled();
+      // A click that landed on another row opened that form instead: back
+      // out of it to the chats.
+      const text = await screenText();
+      if (!seeded.some(name => text.includes(name))) {
+        const back = (await components()).filter(c => c.role === 'button' && c.y < 140)
+            .sort((a, b) => a.x - b.x)[0];
+        if (back) {
+          await click(back);
+          await settled();
+        }
+      }
+    }
+  }
 }
 
 /// Opens the toolbar's overflow menu: the rightmost icon button at the top.
@@ -259,7 +289,6 @@ try {
   say('declined usage statistics');
 
   // 3. The chats, read from the server: the seeded ones.
-  const seeded = ['Weekend hike', 'Brennan family', 'Parley Bot', 'Parley news'];
   await waitFor('the seeded chats', stepSeconds, async () => {
     const text = await screenText();
     return seeded.some(name => text.includes(name));
@@ -317,7 +346,8 @@ try {
 
   // 6. Signing out, from Settings in the overflow menu.
   // New group, Join with a link, Calls, Settings.
-  await overflowCommand(3);
+  await overflowCommand(3, 'Settings', async () =>
+      (await components()).some(c => c.label === 'Settings' && c.y < 60 && c.role !== 'button'));
   // Sign out is at the end of a form taller than the page: scroll to it.
   await click(await waitFor('Sign out in Settings', stepSeconds, async () => {
     const found = await button('Sign out')();
@@ -342,35 +372,8 @@ try {
     return seeded.some(name => text.includes(name));
   });
   // The console heads the admin's menu.
-  // The menu's rows are clicked where they are drawn, and on a slow runner the
-  // popup can still be sliding in when the click lands: a click that missed
-  // leaves the chats list up, so the menu is opened and picked again.
-  for (let attempt = 1; ; attempt++) {
-    await overflowCommand(0);
-    try {
-      await waitFor('the admin console', attempt < 3 ? 15 : stepSeconds, async () =>
-          /Messages\s+today/.test(await screenText()));
-      break;
-    } catch (e) {
-      if (attempt >= 3 || problems.length > 0) {
-        throw e;
-      }
-      say('the admin console did not open; picking it from the menu again');
-      await page.keyboard.press('Escape');
-      await settled();
-      // A click that landed on another row opened that form instead: back
-      // out of it to the chats, whose menu holds the console.
-      const text = await screenText();
-      if (!seeded.some(name => text.includes(name))) {
-        const back = (await components()).filter(c => c.role === 'button' && c.y < 140)
-            .sort((a, b) => a.x - b.x)[0];
-        if (back) {
-          await click(back);
-          await settled();
-        }
-      }
-    }
-  }
+  await overflowCommand(0, 'the admin console', async () =>
+      /Messages\s+today/.test(await screenText()));
   await waitFor('the console to ask the server for its figures', stepSeconds, async () =>
       requests.some(r => /^200 GET \/api\/admin\//.test(r)));
   await page.waitForTimeout(3000);

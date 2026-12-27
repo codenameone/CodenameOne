@@ -676,6 +676,55 @@ else
 fi
 BUILD_LOG="$ARTIFACTS_DIR/xcodebuild-build.log"
 
+# What the host is short of, as one job log line every 30 seconds from the build
+# to the end. Every Metal run from 2026-12-24 to 26 stalled on a different test
+# while top, pgrep and cp on the host took up to minutes, so the host is what to
+# look at, and a sample taken once it is starved never finishes. It goes to the
+# log because the artifact upload of a starved runner stalls as well.
+ri_host_load() {
+  local procs io
+  # The last of two samples, one second apart: ps gives each process a decaying
+  # average, which hides short compiler runs, and says nothing about the disk.
+  # A high load with an idle CPU is processes waiting, not computing.
+  io="$(iostat -C -d -w 1 -c 2 2>/dev/null | tail -1)" || true
+  procs="$(ps -Axo pcpu=,rss=,comm= 2>/dev/null)" || return 0
+  printf '%s\n' "$procs" | awk -v load="$(sysctl -n vm.loadavg 2>/dev/null)" \
+      -v io="$io" -v swap="$(sysctl -n vm.swapusage 2>/dev/null)" -v free="$(sysctl -n kern.memorystatus_level 2>/dev/null)" '
+    function top(v, unit,   out, i, k, best) {
+      for (i = 0; i < 4; i++) {
+        best = ""
+        for (k in v) if (best == "" || v[k] > v[best]) best = k
+        if (best == "") break
+        out = out sprintf(" %s=%d%s", best, v[best], unit)
+        delete v[best]
+      }
+      return out
+    }
+    /\/CoreSimulator\// { simcpu += $1; simmem += $2 / 1024; simcount++ }
+    { c = $1; m = $2; $1 = $2 = ""; n = split($0, path, "/"); name = path[n]; gsub(/^ +| +$/, "", name)
+      gsub(/ /, "_", name); cpu[name] += c; mem[name] += m / 1024; count++ }
+    END { split(swap, s, " ")
+      # Three columns a disk (KB/t, tps, MB/s), then user, system and idle CPU.
+      n = split(io, f, " ")
+      for (i = 3; i <= n - 3; i += 3) { tps += f[i - 1]; mbs += f[i] }
+      printf "host: load %s, cpu user %s%% system %s%% idle %s%%, disk %d/s %.1fMB/s, memory free %s%%, swap used %s, %d processes, simulator %d using %d%% %dM; cpu:%s; memory:%s\n",
+        load, f[n - 2], f[n - 1], f[n], tps, mbs, free, s[6], count, simcount, simcpu, simmem,
+        top(cpu, "%"), top(mem, "M") }'
+}
+(
+  while kill -0 "$$" 2>/dev/null; do
+    ri_log "$(ri_host_load)"
+    sleep 30 >/dev/null 2>&1
+  done
+) &
+HOST_LOAD_PID=$!
+ri_stop_host_load() {
+  kill "$HOST_LOAD_PID" >/dev/null 2>&1 || true
+  wait "$HOST_LOAD_PID" 2>/dev/null || true
+}
+# Until cleanup() below takes over: a failed build exits before that.
+trap ri_stop_host_load EXIT
+
 ri_log "Building simulator app with xcodebuild"
 COMPILE_START=$(date +%s)
 # No -sdk here on purpose. -destination already determines the platform, and -sdk
@@ -930,6 +979,7 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
   LOG_STREAM_PID=0
   APP_CONSOLE_PID=0
   cleanup() {
+    ri_stop_host_load
     if [ "$LOG_STREAM_PID" -ne 0 ]; then
       kill "$LOG_STREAM_PID" >/dev/null 2>&1 || true
       wait "$LOG_STREAM_PID" 2>/dev/null || true

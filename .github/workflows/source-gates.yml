@@ -154,6 +154,19 @@ jobs:
         shell: bash
         run: scripts/check-native-blocking-calls.py
 
+      # The JavaScript port's @JSBody scripts run in a Web Worker: no document,
+      # and a DOM object is a token without its methods. Media was silent in
+      # every browser because el.play() ran there inside a try/catch (#6509).
+      - name: Self-test the JavaScript worker-native gate
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-js-worker-natives.py --self-test
+
+      - name: JavaScript port scripts can run in the worker
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-js-worker-natives.py
+
       # The interprocedural iOS check (check-ios-native-blocking-ir.py) needs
       # the iOS SDK and a generated project, so it runs in scripts-ios.yml right
       # after the project is generated. Its parser and rules are exercised here

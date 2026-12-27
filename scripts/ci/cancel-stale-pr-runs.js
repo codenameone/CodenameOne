@@ -75,7 +75,11 @@ async function cancelStale({github, context, core, dryRun = false}) {
   for (const status of ACTIVE) {
     const page = await github.paginate(github.rest.actions.listWorkflowRunsForRepo,
       {...repo, event: 'pull_request', status, per_page: 100});
-    for (const run of page) if (belongsTo(run, pr)) runs.set(run.id, run);
+    for (const run of page) {
+      // This run is itself a pull_request run of the PR. On a closed PR it would
+      // otherwise cancel itself, with the runs after it in the list still alive.
+      if (run.id !== context.runId && belongsTo(run, pr)) runs.set(run.id, run);
+    }
   }
   for (const candidate of runs.values()) {
     // Re-read both immediately before mutation: a delayed synchronize/closed

@@ -68,6 +68,16 @@ test('requests cancellation only after checking live state', async () => {
   assert.equal(await cancelStale(client), 1);
   assert.deepEqual(client.cancelled, [11]);
 });
+test('a closed PR cancels every other run, never the run doing the cancelling', async () => {
+  const closed = {...pr, state: 'closed'};
+  const own = {...run, id: 10, head_sha: 'new', status: 'in_progress'};
+  const client = api(closed);
+  client.context.runId = own.id;
+  client.github.paginate = async (_, params) => params.status === 'queued' ? [own, run] : [];
+  client.github.rest.actions.getWorkflowRun = async ({run_id}) => ({data: run_id === own.id ? own : run});
+  assert.equal(await cancelStale(client), 1);
+  assert.deepEqual(client.cancelled, [run.id]);
+});
 test('delayed events do not cancel a newer run or a reopened current head', async () => {
   for (const client of [api(pr, {...run, head_sha: 'new'}), api({...pr, head: {...pr.head, sha: 'old'}}), api(pr, {...run, status: 'completed'})]) {
     await cancelStale(client);
