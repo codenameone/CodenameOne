@@ -24,6 +24,7 @@ package com.codename1.maven;
 
 import com.codename1.build.Log;
 import com.codename1.builders.BuildException;
+import com.codename1.builders.BuildRequest;
 import java.io.File;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
@@ -49,7 +50,9 @@ public final class InstallLinkPublisher {
             + " codename1.arg.install.play=https://play.google.com/store/apps/details?id=<package>.";
 
     private static final String API = "/appsec/7.0/install-links/";
-    private static final String HINT = "codename1.arg.install.";
+    private static final String ARG = "codename1.arg.";
+    private static final String HINT = ARG + "install.";
+    private static final String SLUG = HINT + "slug";
 
     private final Log log;
     private final StoreMetadata http;
@@ -63,7 +66,7 @@ public final class InstallLinkPublisher {
     /// send, and sending it anyway would empty a page set up in the console.
     public static boolean isConfigured(Properties settings) {
         for (String name : settings.stringPropertyNames()) {
-            if (name.startsWith(HINT)) {
+            if (name.startsWith(HINT) && !SLUG.equals(name)) {
                 return true;
             }
         }
@@ -116,17 +119,27 @@ public final class InstallLinkPublisher {
     }
 
     private static JSONObject body(Properties settings) {
+        // Read as a build reads them, which expands ${var.name}.
+        BuildRequest hints = new BuildRequest();
+        for (String name : settings.stringPropertyNames()) {
+            if (name.startsWith(ARG)) {
+                hints.putArgument(name.substring(ARG.length()), settings.getProperty(name));
+            }
+        }
         JSONObject targets = new JSONObject();
         for (String name : new TreeSet<String>(settings.stringPropertyNames())) {
-            String value = settings.getProperty(name).trim();
-            if (name.startsWith(HINT) && !"slug".equals(name.substring(HINT.length())) && !value.isEmpty()) {
+            if (!name.startsWith(HINT) || SLUG.equals(name)) {
+                continue;
+            }
+            String value = hints.getArg(name.substring(ARG.length()), "").trim();
+            if (!value.isEmpty()) {
                 targets.put(name.substring(HINT.length()), value);
             }
         }
         JSONObject body = new JSONObject();
         body.put("name", settings.getProperty("codename1.displayName", ""));
         body.put("version", settings.getProperty("codename1.version", ""));
-        body.put("slug", settings.getProperty(HINT + "slug", "").trim());
+        body.put("slug", hints.getArg("install.slug", "").trim());
         body.put("targets", targets);
         return body;
     }

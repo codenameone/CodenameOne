@@ -101,7 +101,7 @@ class InstallLinkPublisherTest {
         File qr = dir.resolve("out/link.svg").toFile();
         assertEquals("https://cn1.co/orbit", publish(settings("codename1.displayName", "Orbit",
                 "codename1.version", "1.2", "codename1.arg.install.slug", "orbit",
-                "codename1.arg.install.play", " https://p ", "codename1.arg.install.ios.beta", "https://b",
+                "codename1.arg.install.play", " https://${var.host} ", "codename1.arg.var.host", "p", "codename1.arg.install.ios.beta", "https://b",
                 "codename1.arg.install.mac", "", "codename1.arg.ios.buildType", "release"), qr));
         assertEquals("PUT /appsec/7.0/install-links/com.example.orbit Bearer tok", request);
         JSONObject body = new JSONObject(sent);
@@ -133,6 +133,7 @@ class InstallLinkPublisherTest {
     @Test
     void aProjectWithNoInstallHintIsNotConfigured() {
         assertFalse(InstallLinkPublisher.isConfigured(settings("codename1.arg.invite.slug", "orbit")));
+        assertFalse(InstallLinkPublisher.isConfigured(settings("codename1.arg.install.slug", "orbit")));
         assertTrue(InstallLinkPublisher.isConfigured(settings("codename1.arg.install.play", "")));
     }
 }

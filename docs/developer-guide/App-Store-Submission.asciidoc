@@ -750,7 +750,9 @@ be on that store's own site.
 The hints reach the page in three ways:
 
 * A release build on the build cloud sends them, together with the app's version.
-  Debug builds don't.
+  Debug builds and unsigned Android builds don't. Desktop and web builds always do.
+  The build succeeds even if an address is refused, and the page then keeps its old
+  settings; `cn1:install-link` shows the reason.
 * `mvn cn1:install-link` (`gradle cn1InstallLink`) sends them without a build. It
   prints the link and saves its QR code as `install-link.svg` in the build
   directory.
@@ -767,7 +769,8 @@ on the page, to continue on a phone.
 
 `https://cn1.co/<slug>/<code>` is an <<analytics-invites,invite>>, shown on the
 same page. To make the app share this form, set `invite.domain` to `cn1.co` and
-`invite.slug` to the app's slug. The app's older links keep working.
+`invite.slug` to the slug in the console's invite settings, even when `install.slug`
+names another. The app's older links keep working.
 
 IMPORTANT: Before you ship an iOS version that shares short invites, register
 `https://cn1.co/<slug>/` as an Advanced App Clip Experience in App Store Connect.
