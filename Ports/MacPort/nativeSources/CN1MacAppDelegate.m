@@ -27,7 +27,6 @@
 #include "cn1_globals.h"
 #include "com_codename1_impl_ios_IOSImplementation.h"
 #include "com_codename1_ui_Display.h"
-#include "com_codename1_push_PushContent.h"
 
 /*
  * The application delegate.
@@ -115,6 +114,7 @@ static NSString * const CN1MacDeliveryPayload = @"cn1Payload";
 static NSString * const CN1MacDeliveryPush = @"push";
 static NSString * const CN1MacDeliveryActionId = @"cn1ActionId";
 static NSString * const CN1MacDeliveryText = @"cn1TextResponse";
+static NSString * const CN1MacDeliveryOpened = @"cn1Opened";
 
 /// macOS grants no background execution time for a push, so there is no
 /// completion handler to release and no id naming one. application:didReceiveRemoteNotification:
@@ -163,29 +163,30 @@ static NSString *cn1AlertString(NSDictionary *alert, NSString *literalKey,
                                                               ? (NSArray *)args : nil];
 }
 
-static void cn1MacDeliverPush(NSDictionary *userInfo, NSString *actionId, NSString *textResponse) {
+static void cn1MacDeliverPush(NSDictionary *userInfo, NSString *actionId, NSString *textResponse,
+                              BOOL opened) {
     if (userInfo == nil) {
         return;
     }
     struct ThreadLocalData* threadStateData = getThreadLocalData();
-    // PushContent is filled in BEFORE any callback, the way the UIKit router
+    // The content is handed over BEFORE any callback, the way the UIKit router
     // does it, and before the managed-envelope branch below rather than after
     // it. An application that reads PushContent.get() inside
     // PushCallback.push() saw exists() false, or fields left from the previous
     // push, even though the callback itself arrived -- and a managed push, which
     // returns from that branch without reaching the decoder, saw exactly that.
-    com_codename1_push_PushContent_reset__(threadStateData);
+    com_codename1_impl_ios_IOSImplementation_pushRouting___boolean(threadStateData, opened ? JAVA_TRUE : JAVA_FALSE);
     // What the user did with the notification, when this push arrived because
     // they did something. Carried from the response rather than read off the
     // payload: only the delegate callback has it, and by the time the pacing
     // queue hands the push over the response is long gone. It belongs to the
     // notification, not to the payload shape, so a managed push carries it too.
     if (actionId != nil) {
-        com_codename1_push_PushContent_setActionId___java_lang_String(
+        com_codename1_impl_ios_IOSImplementation_pushRoutingActionId___java_lang_String(
             threadStateData, fromNSString(threadStateData, actionId));
     }
     if (textResponse != nil) {
-        com_codename1_push_PushContent_setTextResponse___java_lang_String(
+        com_codename1_impl_ios_IOSImplementation_pushRoutingTextResponse___java_lang_String(
             threadStateData, fromNSString(threadStateData, textResponse));
     }
 
@@ -218,16 +219,16 @@ static void cn1MacDeliverPush(NSDictionary *userInfo, NSString *actionId, NSStri
 
     id mediaUrl = [userInfo objectForKey:@"media-url"];
     if ([mediaUrl isKindOfClass:[NSString class]]) {
-        com_codename1_push_PushContent_setImageUrl___java_lang_String(
+        com_codename1_impl_ios_IOSImplementation_pushRoutingImageUrl___java_lang_String(
             threadStateData, fromNSString(threadStateData, (NSString *)mediaUrl));
     }
     if ([meta isKindOfClass:[NSString class]]) {
-        com_codename1_push_PushContent_setMetaData___java_lang_String(
+        com_codename1_impl_ios_IOSImplementation_pushRoutingMetaData___java_lang_String(
             threadStateData, fromNSString(threadStateData, (NSString *)meta));
     }
     id category = aps != nil ? [aps objectForKey:@"category"] : nil;
     if ([category isKindOfClass:[NSString class]]) {
-        com_codename1_push_PushContent_setCategory___java_lang_String(
+        com_codename1_impl_ios_IOSImplementation_pushRoutingCategory___java_lang_String(
             threadStateData, fromNSString(threadStateData, (NSString *)category));
     }
 
@@ -238,9 +239,9 @@ static void cn1MacDeliverPush(NSDictionary *userInfo, NSString *actionId, NSStri
         NSString *body = cn1AlertString(alertDict, @"body", @"loc-key", @"loc-args");
         if (title != nil && body != nil) {
             includedBody = YES;
-            com_codename1_push_PushContent_setTitle___java_lang_String(
+            com_codename1_impl_ios_IOSImplementation_pushRoutingTitle___java_lang_String(
                 threadStateData, fromNSString(threadStateData, title));
-            com_codename1_push_PushContent_setBody___java_lang_String(
+            com_codename1_impl_ios_IOSImplementation_pushRoutingBody___java_lang_String(
                 threadStateData, fromNSString(threadStateData, body));
             // "title;body" is the type 4 wire form the Java side parses.
             NSString *combined = [NSString stringWithFormat:@"%@;%@", title, body];
@@ -257,7 +258,7 @@ static void cn1MacDeliverPush(NSDictionary *userInfo, NSString *actionId, NSStri
             // Type 4 stays reserved for title AND body, because that is the
             // "title;body" wire form and half of it is not that.
             includedBody = YES;
-            com_codename1_push_PushContent_setBody___java_lang_String(
+            com_codename1_impl_ios_IOSImplementation_pushRoutingBody___java_lang_String(
                 threadStateData, fromNSString(threadStateData, body));
             com_codename1_impl_ios_IOSImplementation_pushReceived___java_lang_String_java_lang_String_long(
                 threadStateData, fromNSString(threadStateData, body),
@@ -265,7 +266,7 @@ static void cn1MacDeliverPush(NSDictionary *userInfo, NSString *actionId, NSStri
         }
     } else if ([alert isKindOfClass:[NSString class]]) {
         includedBody = YES;
-        com_codename1_push_PushContent_setBody___java_lang_String(
+        com_codename1_impl_ios_IOSImplementation_pushRoutingBody___java_lang_String(
             threadStateData, fromNSString(threadStateData, (NSString *)alert));
         com_codename1_impl_ios_IOSImplementation_pushReceived___java_lang_String_java_lang_String_long(
             threadStateData, fromNSString(threadStateData, (NSString *)alert),
@@ -311,7 +312,8 @@ static void cn1MacPumpDeliveryQueue(void) {
             cn1MacPushInFlight = YES;
             cn1MacDeliverPush(payload,
                               [entry objectForKey:CN1MacDeliveryActionId],
-                              [entry objectForKey:CN1MacDeliveryText]);
+                              [entry objectForKey:CN1MacDeliveryText],
+                              [entry objectForKey:CN1MacDeliveryOpened] != nil);
             struct ThreadLocalData* threadStateData = getThreadLocalData();
             com_codename1_impl_ios_IOSImplementation_macDeliverAfterEdt__(threadStateData);
         } else {
@@ -338,7 +340,7 @@ static void cn1MacPumpDeliveryQueue(void) {
 /// are what the user did with a notification, and are nil for one that simply
 /// arrived.
 static void cn1MacEnqueueDelivery(NSString *kind, NSDictionary *payload,
-                                  NSString *actionId, NSString *textResponse) {
+                                  NSString *actionId, NSString *textResponse, BOOL opened) {
     if (payload == nil) {
         return;
     }
@@ -353,6 +355,9 @@ static void cn1MacEnqueueDelivery(NSString *kind, NSDictionary *payload,
     }
     if (textResponse != nil) {
         [entry setObject:textResponse forKey:CN1MacDeliveryText];
+    }
+    if (opened) {
+        [entry setObject:@YES forKey:CN1MacDeliveryOpened];
     }
     [cn1MacPendingDeliveries addObject:entry];
     cn1MacPumpDeliveryQueue();
@@ -372,7 +377,7 @@ static void cn1MacEnqueueDelivery(NSString *kind, NSDictionary *payload,
 /// Shared by the remote-notification hook and by both notification-center
 /// delegate methods, so none of them can be the one that forgets to wait.
 static void cn1MacQueueOrDeliverPush(NSDictionary *userInfo, NSString *actionId,
-                                     NSString *textResponse) {
+                                     NSString *textResponse, BOOL opened) {
     if (userInfo == nil) {
         return;
     }
@@ -380,7 +385,7 @@ static void cn1MacQueueOrDeliverPush(NSDictionary *userInfo, NSString *actionId,
     // as a replayed one because the operating system can deliver two in quick
     // succession just as a launch can accumulate two, and the PushContent race
     // does not care which produced them.
-    cn1MacEnqueueDelivery(CN1MacDeliveryPush, userInfo, actionId, textResponse);
+    cn1MacEnqueueDelivery(CN1MacDeliveryPush, userInfo, actionId, textResponse, opened);
 }
 
 /// Reports a local notification, filling in what the user did with it.
@@ -395,25 +400,25 @@ static void cn1MacDeliverLocalNotification(NSDictionary *delivery) {
     if (localId == nil) {
         return;
     }
-    com_codename1_push_PushContent_reset__(threadStateData);
+    com_codename1_impl_ios_IOSImplementation_pushRouting___boolean(threadStateData, JAVA_FALSE);
     NSString *title = [delivery objectForKey:@"title"];
     if (title != nil) {
-        com_codename1_push_PushContent_setTitle___java_lang_String(
+        com_codename1_impl_ios_IOSImplementation_pushRoutingTitle___java_lang_String(
             threadStateData, fromNSString(threadStateData, title));
     }
     NSString *body = [delivery objectForKey:@"body"];
     if (body != nil) {
-        com_codename1_push_PushContent_setBody___java_lang_String(
+        com_codename1_impl_ios_IOSImplementation_pushRoutingBody___java_lang_String(
             threadStateData, fromNSString(threadStateData, body));
     }
     NSString *actionId = [delivery objectForKey:@"actionId"];
     if (actionId != nil) {
-        com_codename1_push_PushContent_setActionId___java_lang_String(
+        com_codename1_impl_ios_IOSImplementation_pushRoutingActionId___java_lang_String(
             threadStateData, fromNSString(threadStateData, actionId));
     }
     NSString *textResponse = [delivery objectForKey:@"textResponse"];
     if (textResponse != nil) {
-        com_codename1_push_PushContent_setTextResponse___java_lang_String(
+        com_codename1_impl_ios_IOSImplementation_pushRoutingTextResponse___java_lang_String(
             threadStateData, fromNSString(threadStateData, textResponse));
     }
     // The macOS entry point, which hands the callback to a worker thread. This
@@ -437,7 +442,7 @@ static void cn1MacQueueOrDeliverLocalNotification(NSDictionary *delivery) {
     if (delivery == nil) {
         return;
     }
-    cn1MacEnqueueDelivery(@"local", delivery, nil, nil);
+    cn1MacEnqueueDelivery(@"local", delivery, nil, nil, NO);
 }
 
 static void cn1MacDeliverURL(NSString *url) {
@@ -707,7 +712,7 @@ extern void CN1MacInstallStoreKitObserver(void);
         }
         return;
     }
-    cn1MacQueueOrDeliverPush(info, nil, nil);
+    cn1MacQueueOrDeliverPush(info, nil, nil, NO);
     if (completionHandler != nil) {
         completionHandler(UNNotificationPresentationOptionAlert);
     }
@@ -720,7 +725,8 @@ extern void CN1MacInstallStoreKitObserver(void);
 /// getActionId() would otherwise answer a UN* constant that no
 /// LocalNotification.addAction or push category ever named. The UIKit router
 /// passes them through; an application asking "did the user choose an action"
-/// gets the honest answer here.
+/// gets the honest answer here. That the notification was opened is reported
+/// separately, by PushContent.isOpened().
 static NSString *cn1MacChosenAction(UNNotificationResponse *response) {
     NSString *actionId = response.actionIdentifier;
     if (actionId == nil
@@ -770,7 +776,8 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
         // chosen and what was typed into it, and dropping them here left every
         // actionable push looking like a plain open.
         cn1MacQueueOrDeliverPush(info, cn1MacChosenAction(response),
-                                 cn1MacResponseText(response));
+                                 cn1MacResponseText(response),
+                                 [response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier]);
     }
     if (completionHandler != nil) {
         completionHandler();
@@ -982,7 +989,7 @@ extern void CN1MacRefreshModifiers(void);
 
 - (void)application:(NSApplication *)application
         didReceiveRemoteNotification:(NSDictionary *)userInfo {
-    cn1MacQueueOrDeliverPush(userInfo, nil, nil);
+    cn1MacQueueOrDeliverPush(userInfo, nil, nil, NO);
 }
 
 @end

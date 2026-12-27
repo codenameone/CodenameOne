@@ -2671,8 +2671,7 @@ const jvm = {
       __id: cn1Ids.n++,
       __monitor: this.createMonitor()
     };
-    // Several @JSBody natives (EventUtil._addEventListener,
-    // _removeEventListener, getContentWindow().dispatchEvent, iframe
+    // Several @JSBody natives (getContentWindow().dispatchEvent, iframe
     // focus()/blur() etc.) embed inline ``target.methodName(...)`` calls
     // that the translator emits verbatim into worker-side JS. In the
     // worker, ``target`` is a JSO wrapper with no native DOM methods,
@@ -5902,7 +5901,10 @@ function timezoneOffsetMillis(timeZone, millis) {
           parseInt(parts.minute, 10),
           parseInt(parts.second, 10),
           0);
-  return utcMillis - millis;
+  // The parts stop at the second, so the instant must as well: its milliseconds would be
+  // left in the offset, which then never equals the zone's raw offset and reads as daylight
+  // saving time all winter. Floor, not truncate, for instants before 1970.
+  return utcMillis - Math.floor(millis / 1000) * 1000;
 }
 function timezoneRawOffsetMillis(timeZone) {
   const fixedOffset = fixedTimeZoneOffsetMillis(timeZone);

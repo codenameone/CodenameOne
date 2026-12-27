@@ -45,7 +45,6 @@
 #endif
 #include "com_codename1_impl_ios_IOSImplementation.h"
 #include "com_codename1_impl_ios_IOSNative.h"
-#include "com_codename1_push_PushContent.h"
 #include "com_codename1_ui_Display.h"
 #ifdef CN1_USE_WIDGETS
 // CodenameOne_GLViewController.h (imported above) carries the CN1_USE_WIDGETS define flipped
@@ -72,7 +71,6 @@ extern CN1View *editingComponent;
 #define INCLUDE_CN1_PUSH
 
 #ifdef INCLUDE_CN1_PUSH
-#include "com_codename1_push_PushContent.h"
 #endif
 
 #ifdef INCLUDE_GOOGLE_CONNECT
@@ -934,8 +932,10 @@ CN1BackgroundFetchBlockType cn1UIBackgroundFetchResultCompletionHandler = 0;
     NSDictionary *userInfo = notification.request.content.userInfo;
     [self cn1RoutePush:userInfo];
 #endif
-
-
+    // The system waits for this answer. Nothing is shown: the application has the message.
+    if (completionHandler != nil) {
+        completionHandler(UNNotificationPresentationOptionNone);
+    }
 }
 #endif // !TARGET_OS_TV (willPresentNotification)
 
@@ -1029,6 +1029,22 @@ extern void CN1PushCompletionFinishRouting(long long cid);
         CN1PushCompletionFinishRouting(cn1PushCid);
         return;
     }
+    // What the user did with the notification comes first: it belongs to the notification and not
+    // to the shape of its payload, and a managed push leaves this method just below.
+    BOOL cn1Opened = NO;
+#if !TARGET_OS_TV
+    cn1Opened = [actionId isEqualToString:UNNotificationDefaultActionIdentifier];
+#endif
+    com_codename1_impl_ios_IOSImplementation_pushRouting___boolean(CN1_THREAD_GET_STATE_PASS_ARG cn1Opened ? JAVA_TRUE : JAVA_FALSE);
+#if !TARGET_OS_TV
+    // UNTextInputNotificationResponse (text-input notification actions) is unavailable on tvOS.
+    if (actionId != nil && currentNotificationResponse != nil && [currentNotificationResponse isKindOfClass:[UNTextInputNotificationResponse class]]) {
+        UNTextInputNotificationResponse* textResponse = (UNTextInputNotificationResponse*)currentNotificationResponse;
+        if (textResponse.userText != nil) {
+            com_codename1_impl_ios_IOSImplementation_pushRoutingTextResponse___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG textResponse.userText));
+        }
+    }
+#endif
     // Managed push carries the canonical typed envelope as a JSON object. Route it
     // intact before the historical aps/message-type decoder can split or rewrite it.
     id cn1Envelope = [userInfo objectForKey:@"cn1"];
@@ -1036,6 +1052,13 @@ extern void CN1PushCompletionFinishRouting(long long cid);
         NSError *jsonError = nil;
         NSData *jsonData = [NSJSONSerialization dataWithJSONObject:cn1Envelope options:0 error:&jsonError];
         if (jsonData != nil && jsonError == nil) {
+#if !TARGET_OS_TV
+            // Only an action the application declared: the system's own identifiers for "opened"
+            // and "dismissed" are not among them. Legacy pushes report them, and keep doing so.
+            if (actionId != nil && !cn1Opened && ![actionId isEqualToString:UNNotificationDismissActionIdentifier]) {
+                com_codename1_impl_ios_IOSImplementation_pushRoutingActionId___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG actionId));
+            }
+#endif
             NSString *jsonString = [[[NSString alloc] initWithData:jsonData encoding:NSUTF8StringEncoding] autorelease];
             CN1PushCompletionRetain(cn1PushCid);
             com_codename1_impl_ios_IOSImplementation_pushReceived___java_lang_String_java_lang_String_long(
@@ -1044,29 +1067,19 @@ extern void CN1PushCompletionFinishRouting(long long cid);
             return;
         }
     }
-    com_codename1_push_PushContent_reset__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
     
     BOOL pushIncludedBody = NO;
     if ([userInfo valueForKey:@"media-url"] != NULL) {
-        com_codename1_push_PushContent_setImageUrl___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [userInfo valueForKey:@"media-url"]));
+        com_codename1_impl_ios_IOSImplementation_pushRoutingImageUrl___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [userInfo valueForKey:@"media-url"]));
     }
     if ([userInfo valueForKey:@"meta"] != NULL) {
-        com_codename1_push_PushContent_setMetaData___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [userInfo valueForKey:@"meta"]));
+        com_codename1_impl_ios_IOSImplementation_pushRoutingMetaData___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [userInfo valueForKey:@"meta"]));
     }
     if ([apsInfo valueForKey:@"category"] != NULL) {
-        com_codename1_push_PushContent_setCategory___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [apsInfo valueForKey:@"category"]));
+        com_codename1_impl_ios_IOSImplementation_pushRoutingCategory___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [apsInfo valueForKey:@"category"]));
     }
     if (actionId != nil) {
-        com_codename1_push_PushContent_setActionId___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG actionId));
-#if !TARGET_OS_TV
-        // UNTextInputNotificationResponse (text-input notification actions) is unavailable on tvOS.
-        if (currentNotificationResponse != nil && [currentNotificationResponse isKindOfClass:[UNTextInputNotificationResponse class]]) {
-            UNTextInputNotificationResponse* textResponse = (UNTextInputNotificationResponse*)currentNotificationResponse;
-            if (textResponse.userText != nil) {
-                com_codename1_push_PushContent_setTextResponse___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG textResponse.userText));
-            }
-        }
-#endif
+        com_codename1_impl_ios_IOSImplementation_pushRoutingActionId___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG actionId));
     }
     if( [apsInfo valueForKey:@"alert"] != NULL)
     {
@@ -1077,8 +1090,8 @@ extern void CN1PushCompletionFinishRouting(long long cid);
         if ([alertValue0 isKindOfClass:[NSDictionary class]]) {
             NSDictionary *alertValueD = (NSDictionary*)alertValue0;
             if ([alertValueD valueForKey:@"title"] != NULL && [alertValueD valueForKey:@"body"] != NULL) {
-                com_codename1_push_PushContent_setTitle___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [alertValueD valueForKey:@"title"]));
-                com_codename1_push_PushContent_setBody___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [alertValueD valueForKey:@"body"]));
+                com_codename1_impl_ios_IOSImplementation_pushRoutingTitle___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [alertValueD valueForKey:@"title"]));
+                com_codename1_impl_ios_IOSImplementation_pushRoutingBody___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG [alertValueD valueForKey:@"body"]));
                 alertValue = [NSString stringWithFormat:@"%@;%@", [alertValueD valueForKey:@"title"], [alertValueD valueForKey:@"body"]];
                 CN1PushCompletionRetain(cn1PushCid);
                 com_codename1_impl_ios_IOSImplementation_pushReceived___java_lang_String_java_lang_String_long(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG alertValue), fromNSString(CN1_THREAD_GET_STATE_PASS_ARG @"4"), (JAVA_LONG)cn1PushCid);
@@ -1090,7 +1103,7 @@ extern void CN1PushCompletionFinishRouting(long long cid);
             alertValue = (NSString*)alertValue0;
             // Find out the push type
             NSString *pushType = @"1";
-            com_codename1_push_PushContent_setBody___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG alertValue));
+            com_codename1_impl_ios_IOSImplementation_pushRoutingBody___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG alertValue));
             if ([userInfo valueForKey:@"meta"] != NULL) {
                 // If there was a meta argument, then this is a type 3 push
                 CN1PushCompletionRetain(cn1PushCid);

@@ -50,7 +50,9 @@ public interface PushListener {
     ///
     /// For a visible background notification, this normally runs when the
     /// user opens the notification. Foreground and silent delivery varies by
-    /// platform and OS state.
+    /// platform and OS state. `PushContent#isOpened()`, read from
+    /// `PushContent#get()` inside this method, tells a notification the user
+    /// tapped from a message that arrived while the application was in use.
     ///
     /// @param message the immutable message envelope
     void onMessage(PushMessage message);

@@ -14083,8 +14083,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         final String message;
         final String type;
         final long completionId;
-        /// The PushContent that came with THIS notification, or null if it
-        /// carried none.
+        /// The content that came with THIS notification.
         ///
         /// Held with the message for the same reason the completion id is.
         /// PushContent is a singleton the native layer resets and rewrites for
@@ -14093,37 +14092,18 @@ public class IOSImplementation extends CodenameOneImplementation {
         /// callback existed meant the first callback saw the second's image,
         /// category and action, and the second saw nothing at all, because
         /// PushContent.get() clears as it reads.
-        final PushContent content;
+        final RoutedContent content;
+        /// Whether the user opened it, which decides when it is delivered.
+        final boolean opened;
 
         PendingPush(String message, String type, long completionId,
-                PushContent content) {
+                RoutedContent content, boolean opened) {
+            this.opened = opened;
             this.message = message;
             this.type = type;
             this.completionId = completionId;
             this.content = content;
         }
-    }
-
-    /// Puts a held notification's content back where PushContent.get() looks.
-    ///
-    /// Only the fields the native layer sets are restored, and only when the
-    /// notification had content: a push that carried none must leave
-    /// PushContent.exists() answering false rather than resurrect the previous
-    /// one's fields as empty strings.
-    private static void restorePushContent(PushContent c) {
-        PushContent.reset();
-        if (c == null) {
-            return;
-        }
-        PushContent.setTitle(c.getTitle());
-        PushContent.setBody(c.getBody());
-        PushContent.setImageUrl(c.getImageUrl());
-        PushContent.setCategory(c.getCategory());
-        PushContent.setMetaData(c.getMetaData());
-        PushContent.setActionId(c.getActionId());
-        PushContent.setActionTitle(c.getActionTitle());
-        PushContent.setTextResponse(c.getTextResponse());
-        PushContent.setType(c.getType());
     }
 
     private static final java.util.ArrayList<PendingPush> pendingPushes =
@@ -14154,52 +14134,166 @@ public class IOSImplementation extends CodenameOneImplementation {
             // The content travels WITH the delivery and is restored inside it.
             // Restoring here instead would restore every snapshot before the
             // first queued callback ran.
-            pushReceived(p.message, p.type, p.completionId, true, p.content);
+            pushReceived(p.message, p.type, p.completionId, p.content, p.opened);
         }
     }
 
     public static void pushReceived(final String message, final String type,
             final long completionId) {
-        pushReceived(message, type, completionId, false, null);
+        pushReceived(message, type, completionId, routed, routed.opened);
     }
 
-    /// Delivers one push, optionally restoring the PushContent it arrived with.
+    /// The content of one notification, shared by all the messages it is delivered as: what the
+    /// callback leaves unread at the first is there at the second, and what it reads is not.
     ///
-    /// The restore has to happen INSIDE the queued delivery. pushReceived only
+    /// The native router fills this in, and only a delivery writes it to PushContent. Written
+    /// there by the router, on the native thread, it met the delivery of the notification before
+    /// on the EDT, and either could end up with content of the other.
+    private static final class RoutedContent {
+        // Set by the router, before the first message of the notification.
+        final boolean opened;
+        String title;
+        String body;
+        String imageUrl;
+        String category;
+        String metaData;
+        String actionId;
+        String textResponse;
+        // Set by the deliveries.
+        private String type;
+        private boolean read;
+
+        RoutedContent(boolean opened) {
+            this.opened = opened;
+        }
+
+        /// Puts the content where the callback looks for it.
+        void publish(String messageType) {
+            PushContent.reset();
+            if (messageType != null) {
+                type = messageType;
+            }
+            if (type != null) {
+                PushContent.setType(Integer.parseInt(type));
+            }
+            if (read) {
+                return;
+            }
+            PushContent.setTitle(title);
+            PushContent.setBody(body);
+            PushContent.setImageUrl(imageUrl);
+            PushContent.setCategory(category);
+            PushContent.setMetaData(metaData);
+            PushContent.setActionId(actionId);
+            PushContent.setTextResponse(textResponse);
+            PushContent.setOpened(opened);
+        }
+
+        /// Called after the callback. What it did not read stays in PushContent as well, for an
+        /// application that reads it later.
+        void delivered() {
+            read = !PushContent.exists();
+        }
+    }
+
+    /// The notification the native router is handing over. Touched by the router's thread only.
+    private static RoutedContent routed = new RoutedContent(false);
+
+    /// Called by the native router before it hands over a notification, which can be two messages:
+    /// a legacy payload with an alert and metadata sends both, and both wait when it was opened.
+    /// The content follows through the methods below, and then the messages.
+    public static void pushRouting(boolean opened) {
+        routed = new RoutedContent(opened);
+    }
+
+    public static void pushRoutingTitle(String title) {
+        routed.title = title;
+    }
+
+    public static void pushRoutingBody(String body) {
+        routed.body = body;
+    }
+
+    public static void pushRoutingImageUrl(String imageUrl) {
+        routed.imageUrl = imageUrl;
+    }
+
+    public static void pushRoutingCategory(String category) {
+        routed.category = category;
+    }
+
+    public static void pushRoutingMetaData(String metaData) {
+        routed.metaData = metaData;
+    }
+
+    public static void pushRoutingActionId(String actionId) {
+        routed.actionId = actionId;
+    }
+
+    public static void pushRoutingTextResponse(String textResponse) {
+        routed.textResponse = textResponse;
+    }
+
+    /// Runs the delivery of a push the user opened, after the application has resumed.
+    ///
+    /// The tap that opens a push is also what brings the application forward, and the system
+    /// reports the tap first. Delivered at once, the application's callback showed the page the
+    /// push is about and start() then replaced it. By the time the application is active the
+    /// call to start() is queued on the EDT, and one further serial call is behind it.
+    private static void deliverOpened(final Runnable delivery) {
+        if (instance == null) {
+            com.codename1.impl.PushDispatcher.dispatch(delivery);
+            return;
+        }
+        instance.callOnActive(new Runnable() {
+            @Override
+            public void run() {
+                Display.getInstance().callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        com.codename1.impl.PushDispatcher.dispatch(delivery);
+                    }
+                });
+            }
+        });
+    }
+
+    /// Delivers one push with the PushContent it arrived with.
+    ///
+    /// Writing it has to happen INSIDE the queued delivery. pushReceived only
     /// hands the callback to the EDT with callSerially, so a replay loop that
     /// restored each snapshot before calling it had restored the LAST one
     /// before the FIRST delivery ran -- every callback then read the final
     /// notification's metadata, which is the bug the snapshot was added to fix,
     /// moved one step along rather than removed.
-    ///
-    /// restore is false for a live push, where the native layer has already
-    /// written the singleton and rewriting it here would be wrong.
     private static void pushReceived(final String message, final String type,
-            final long completionId, final boolean restore,
-            final PushContent content) {
+            final long completionId, final RoutedContent content, boolean opened) {
         if(pushCallback != null) {
             // PushDispatcher, not callSerially: it marshals to the EDT the same way, and holds
             // the delivery while a blocking call (a modal Dialog in start()) is in progress.
-            com.codename1.impl.PushDispatcher.dispatch(new Runnable() {
+            Runnable delivery = new Runnable() {
                 public void run() {
                     try {
-                        if (restore) {
-                            restorePushContent(content);
-                        }
+                        content.publish(type);
                         if(type != null) {
                             Display.getInstance().setProperty("pushType", type);
-                            PushContent.setType(Integer.parseInt(type));
                         }
 
                         pushCallback.push(message);
                     } finally {
+                        content.delivered();
                         if (!"true".equals(Display.getInstance().getProperty("delayPushCompletion", "false")) &&
                             !"true".equals(Display.getInstance().getProperty("ios.delayPushCompletion", "false"))) {
                             nativeInstance.firePushCompletionHandler(completionId);
                         }
                     }
                 }
-            });
+            };
+            if (opened) {
+                deliverOpened(delivery);
+            } else {
+                com.codename1.impl.PushDispatcher.dispatch(delivery);
+            }
         } else {
             // Held rather than dropped: registration is imminent on a cold
             // launch, and firing the completion handler here told the system the
@@ -14233,20 +14327,11 @@ public class IOSImplementation extends CodenameOneImplementation {
                         evictedCompletionId = pendingPushes.remove(0).completionId;
                         evicted = true;
                     }
-                    // Taken NOW, while PushContent still describes this
-                    // notification. get() clears as it reads, which is what
-                    // makes the snapshot exclusive to this record; the next
-                    // notification resets the singleton anyway.
-                    // A replay that finds the callback gone again re-queues
-                    // the content it was handed, not the singleton: the restore
-                    // now happens inside the delivery, so the singleton does
-                    // not describe this push at this point.
-                    pendingPushes.add(new PendingPush(message, type, completionId,
-                            restore ? content : PushContent.get()));
+                    pendingPushes.add(new PendingPush(message, type, completionId, content, opened));
                 }
             }
             if (deliverNow) {
-                pushReceived(message, type, completionId);
+                pushReceived(message, type, completionId, content, opened);
                 return;
             }
             if (evicted) {
@@ -14378,9 +14463,9 @@ public class IOSImplementation extends CodenameOneImplementation {
     /// with.
     private static final class MacLocalNotification {
         final String notificationId;
-        final PushContent content;
+        final RoutedContent content;
 
-        MacLocalNotification(String notificationId, PushContent content) {
+        MacLocalNotification(String notificationId, RoutedContent content) {
             this.notificationId = notificationId;
             this.content = content;
         }
@@ -14412,7 +14497,7 @@ public class IOSImplementation extends CodenameOneImplementation {
     public static void macLocalNotificationReceived(final String notificationId) {
         // Taken here, on the thread the native layer set it on.
         MacLocalNotification queued =
-                new MacLocalNotification(notificationId, PushContent.get());
+                new MacLocalNotification(notificationId, routed);
         synchronized (macLocalNotifications) {
             macLocalNotifications.add(queued);
             if (macLocalNotificationWorkerRunning) {
@@ -14455,7 +14540,7 @@ public class IOSImplementation extends CodenameOneImplementation {
                             }
                         }
                     }
-                    restorePushContent(next.content);
+                    next.content.publish(null);
                     try {
                         localNotificationReceived(next.notificationId);
                     } finally {
@@ -15314,21 +15399,29 @@ public class IOSImplementation extends CodenameOneImplementation {
     ///
     /// It hands straight back to the native side rather than delivering from here, because the
     /// deliveries have to keep the threading they already have. Each notification and push is
-    /// preceded by PushContent state the native side sets immediately before it, and
+    /// preceded by the content the native side hands over immediately before it, and
     /// localNotificationReceived() is deliberately called off this thread. The barrier is the only
     /// thing being borrowed from the EDT.
     ///
     /// The same barrier paces the pushes afterwards. pushReceived() does not run the callback, it
-    /// QUEUES it here, so handing two pushes over in a row wrote PushContent twice before either
-    /// callback read it. Going back through this method between them means the runnable below sits
-    /// behind the callback for the push already handed over, and the next one cannot be written
-    /// until that callback has had what belongs to it.
+    /// QUEUES it here, and a delivery writes PushContent, which there is one of. Going back
+    /// through this method between them means the runnable below sits behind the callback for the
+    /// push already handed over, and the next one is not delivered until that callback has had
+    /// what belongs to it.
+    ///
+    /// A push the user opened is not on the EDT yet at this point, so the runnable takes the same
+    /// way it does: queued on its own, it released the next delivery before the callback ran.
     public static void macDeliverAfterEdt() {
-        Display.getInstance().callSerially(new Runnable() {
+        Runnable release = new Runnable() {
             public void run() {
                 nativeInstance.macRunPendingDeliveries();
             }
-        });
+        };
+        if (routed.opened) {
+            deliverOpened(release);
+        } else {
+            Display.getInstance().callSerially(release);
+        }
     }
 
     public static void macApplicationWillResignActive() {

@@ -374,7 +374,8 @@ static void updateDisplayMetricsFromView(CN1View *view) {
 // be in the snapshot orientation between sceneDidEnterBackground and the
 // first post-foreground layout pass. Cross-check against the windowScene's
 // interfaceOrientation -- which reflects what the user actually sees -- and
-// swap the dimensions if they contradict it. Without this, sampling bounds
+// swap the dimensions if they contradict it, for a full screen window: the
+// aspect of any other says nothing about the orientation. Without this, sampling bounds
 // during the foreground transition publishes a swapped-dimension
 // screenSizeChanged event between stop and start (issue #4767).
 #if !TARGET_OS_WATCH
@@ -403,6 +404,18 @@ static CGSize cn1OrientationCorrectSize(CN1View *view) {
             }
         }
         UIWindowScene *scene = view.window.windowScene;
+        // The reported orientation is the screen's. A window that shares an iPad's screen -- Stage
+        // Manager, Split View, Slide Over -- has whatever shape the user gave it, a landscape
+        // window on a portrait iPad included, and swapping its sides laid the form out for a
+        // window of the other shape, stretched into this one. Only a view that fills the screen,
+        // either way round, can be caught in the wrong orientation.
+        if (scene != nil) {
+            CGSize screen = scene.screen.bounds.size;
+            if (fabs(MIN(size.width, size.height) - MIN(screen.width, screen.height)) > 1
+                    || fabs(MAX(size.width, size.height) - MAX(screen.width, screen.height)) > 1) {
+                return size;
+            }
+        }
         if (scene != nil) {
             UIInterfaceOrientation o = scene.interfaceOrientation;
             if (o != UIInterfaceOrientationUnknown) {

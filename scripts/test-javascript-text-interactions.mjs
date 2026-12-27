@@ -306,7 +306,7 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
     global: { document: page, KeyboardEvent: InputEvent, navigator: { platform: 'MacIntel' }, clearTimeout() {},
       setTimeout(fn) { timers.push(fn); return timers.length; }, addEventListener(type, fn) { windowListeners[type] = fn; } } };
   vm.createContext(fields);
-  vm.runInContext(['numberText', 'isFieldEditor', 'beginFieldSwitch', 'isCommandKey', 'belongsToNextField', 'holdForNextField',
+  vm.runInContext(['numberText', 'isFieldEditor', 'beginFieldSwitch', 'isCommandKey', 'belongsToNextField', 'holdForNextField', 'takeKeeperText', 'holdText',
     'installFieldSwitch', 'typeInto', 'replayForNextField', 'endFieldSwitch'].map(extract).join('\n'), fields);
   fields.installFieldSwitch();
   const send = (type, target, data) => {
