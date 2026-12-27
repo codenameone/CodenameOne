@@ -121,7 +121,7 @@ final class Json {
                     sb.append(py ? ", " : ",");
                 }
                 first = false;
-                write(sb, Ops.toStr(e.getKey(), false), c, open);
+                write(sb, Ops.toStr(e.getKey(), false, c), c, open);
                 sb.append(py ? ": " : ":");
                 write(sb, e.getValue(), c, open);
             }

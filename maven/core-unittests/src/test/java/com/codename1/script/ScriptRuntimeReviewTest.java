@@ -160,6 +160,24 @@ class ScriptRuntimeReviewTest {
     }
 
     @Test
+    void writingASharedGraphAsTextIsCharged() {
+        ScriptEngine j = ScriptEngine.javascript();
+        j.setMaxSteps(100000);
+        assertThrows(ScriptException.class,
+                () -> j.eval("var a=[1]; for(var i=0;i<20;i++){a=[a,a]} String(a)"));
+        assertThrows(ScriptException.class,
+                () -> j.eval("var a=[1]; for(var i=0;i<20;i++){a=[a,a]} '' + a"));
+        ScriptEngine p = ScriptEngine.python();
+        p.setMaxSteps(100000);
+        assertThrows(ScriptException.class,
+                () -> p.eval("a = [1]\nfor i in range(20):\n    a = [a, a]\nstr(a)"));
+        assertThrows(ScriptException.class,
+                () -> p.eval("a = {'k': 1}\nfor i in range(20):\n    a = {'x': a, 'y': a}\nrepr(a)"));
+        assertEquals("[[1], [1]]", py("b = [1]\nstr([b, b])"));
+        assertEquals("1,1", js("var b=[1]; String([b,b])"));
+    }
+
+    @Test
     void jsonNumberGrammar() {
         String[] bad = {"+1", "01", ".5", "1.", "1e", "-", "-01", "1e+", "--1", "1.2.3"};
         for (String t : bad) {

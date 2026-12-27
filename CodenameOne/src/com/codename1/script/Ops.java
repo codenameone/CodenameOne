@@ -147,8 +147,8 @@ final class Ops {
                     + typeName(a, true) + " and " + typeName(b, true), line);
         }
         if (a instanceof String || b instanceof String || !isPrimitive(a) || !isPrimitive(b)) {
-            String x = toStr(a, false);
-            String y = toStr(b, false);
+            String x = toStr(a, false, c);
+            String y = toStr(b, false, c);
             chargeConcat(c, line, x.length() + (long) y.length());
             return x + y;
         }
@@ -462,8 +462,24 @@ final class Ops {
         return Double.toString(d);
     }
 
+    /// The string of a value for the host (a debugger view, an error message): nothing is
+    /// charged to a running script.
     static String toStr(Object v, boolean py) {
-        return toStr(v, py, null);
+        return toStr(v, py, null, null);
+    }
+
+    /// The string of a value as a running script asks for it. Writing a list or map is charged
+    /// to `c` element by element: a list holding the same list twice at every level is tiny
+    /// in memory and exponential to write.
+    static String toStr(Object v, boolean py, Ctx c) {
+        return toStr(v, py, c, null);
+    }
+
+    /// Charges one element written into a list's or map's string, and what it added.
+    private static void chargeElement(Ctx c, String written) {
+        if (c != null) {
+            c.charge(1 + written.length() / 1024, 0);
+        }
     }
 
     /// How deep `toStr`, `repr` and the JSON writer go into nested lists and maps before the
@@ -487,7 +503,7 @@ final class Ops {
         return true;
     }
 
-    private static String toStr(Object v, boolean py, List<Object> open) {
+    private static String toStr(Object v, boolean py, Ctx c, List<Object> open) {
         if (v == null) {
             return py ? "None" : "null";
         }
@@ -509,7 +525,7 @@ final class Ops {
             return py ? e.message : e.toString();
         }
         if (py) {
-            return repr(v, open);
+            return repr(v, c, open);
         }
         if (v instanceof List) {
             if (open == null) {
@@ -527,7 +543,9 @@ final class Ops {
                 }
                 Object o = l.get(i);
                 if (o != null) {
-                    sb.append(toStr(o, false, open));
+                    String w = toStr(o, false, c, open);
+                    chargeElement(c, w);
+                    sb.append(w);
                 }
             }
             open.remove(open.size() - 1);
@@ -541,10 +559,15 @@ final class Ops {
 
     /// Python's repr.
     static String repr(Object v) {
-        return repr(v, null);
+        return repr(v, null, null);
     }
 
-    private static String repr(Object v, List<Object> open) {
+    /// Python's repr as a running script asks for it, charged as [#toStr(Object, boolean, Ctx)].
+    static String repr(Object v, Ctx c) {
+        return repr(v, c, null);
+    }
+
+    private static String repr(Object v, Ctx c, List<Object> open) {
         if (v instanceof String) {
             return quote((String) v, '\'');
         }
@@ -562,7 +585,9 @@ final class Ops {
                 if (i > 0) {
                     sb.append(", ");
                 }
-                sb.append(repr(l.get(i), open));
+                String w = repr(l.get(i), c, open);
+                chargeElement(c, w);
+                sb.append(w);
             }
             open.remove(open.size() - 1);
             return sb.append(']').toString();
@@ -578,7 +603,9 @@ final class Ops {
                     sb.append(", ");
                 }
                 first = false;
-                sb.append(repr(e.getKey(), open)).append(": ").append(repr(e.getValue(), open));
+                String w = repr(e.getKey(), c, open) + ": " + repr(e.getValue(), c, open);
+                chargeElement(c, w);
+                sb.append(w);
             }
             open.remove(open.size() - 1);
             return sb.append('}').toString();
@@ -592,7 +619,7 @@ final class Ops {
             ScriptError e = (ScriptError) v;
             return e.type + "(" + quote(e.message, '\'') + ")";
         }
-        return toStr(v, true);
+        return toStr(v, true, c, open);
     }
 
     static String quote(String s, char q) {
@@ -616,9 +643,9 @@ final class Ops {
     }
 
     /// A map key: JavaScript keys are strings; Python numbers that are equal are one key.
-    static Object key(Object k, boolean py) {
+    static Object key(Object k, boolean py, Ctx c) {
         if (!py) {
-            return toStr(k, false);
+            return toStr(k, false, c);
         }
         if (k instanceof Double) {
             double d = ((Double) k).doubleValue();
@@ -658,7 +685,7 @@ final class Ops {
         if (o instanceof List) {
             List<?> l = (List<?>) o;
             if (!c.py && !isNum(idx) && !(idx instanceof String && isIndexString((String) idx))) {
-                return Builtins.member(o, toStr(idx, false), c, line);
+                return Builtins.member(o, toStr(idx, false, c), c, line);
             }
             int i = index(idx, l.size(), c, line, c.py);
             if (i < 0 || i >= l.size()) {
@@ -672,7 +699,7 @@ final class Ops {
         if (o instanceof String) {
             String s = (String) o;
             if (!c.py && !isNum(idx)) {
-                return Builtins.member(o, toStr(idx, false), c, line);
+                return Builtins.member(o, toStr(idx, false, c), c, line);
             }
             int i = index(idx, s.length(), c, line, c.py);
             if (i < 0 || i >= s.length()) {
@@ -685,10 +712,10 @@ final class Ops {
         }
         if (o instanceof Map) {
             Map<?, ?> m = (Map<?, ?>) o;
-            Object k = key(idx, c.py);
+            Object k = key(idx, c.py, c);
             if (!m.containsKey(k)) {
                 if (c.py) {
-                    throw c.error("KeyError", repr(idx), line);
+                    throw c.error("KeyError", repr(idx, c), line);
                 }
                 return null;
             }
@@ -707,7 +734,7 @@ final class Ops {
             return Long.valueOf(r.get(i));
         }
         if (o instanceof ScriptObject) {
-            return ((ScriptObject) o).getMember(toStr(idx, c.py));
+            return ((ScriptObject) o).getMember(toStr(idx, c.py, c));
         }
         if (o == null) {
             throw c.error("TypeError", "cannot index " + typeName(null, c.py), line);
@@ -749,12 +776,12 @@ final class Ops {
             return;
         }
         if (o instanceof Map) {
-            ((Map<Object, Object>) o).put(key(idx, c.py), v);
+            ((Map<Object, Object>) o).put(key(idx, c.py, c), v);
             return;
         }
         if (o instanceof ScriptObject) {
-            if (!((ScriptObject) o).setMember(toStr(idx, c.py), v)) {
-                throw c.error("TypeError", "cannot assign " + toStr(idx, c.py), line);
+            if (!((ScriptObject) o).setMember(toStr(idx, c.py, c), v)) {
+                throw c.error("TypeError", "cannot assign " + toStr(idx, c.py, c), line);
             }
             return;
         }
@@ -806,7 +833,7 @@ final class Ops {
             return ((String) container).indexOf((String) item) >= 0;
         }
         if (container instanceof Map) {
-            return ((Map<?, ?>) container).containsKey(key(item, c.py));
+            return ((Map<?, ?>) container).containsKey(key(item, c.py, c));
         }
         if (container instanceof List && !c.py) {
             // JavaScript's `in` asks for a property: an index or `length`, never a value
@@ -814,7 +841,7 @@ final class Ops {
                 double d = toDouble(item, c, line);
                 return d >= 0 && d == Math.floor(d) && d < ((List<?>) container).size();
             }
-            String k = toStr(item, false);
+            String k = toStr(item, false, c);
             if ("length".equals(k)) {
                 return true;
             }
@@ -856,7 +883,7 @@ final class Ops {
             return diff % r.step == 0;
         }
         if (container instanceof ScriptObject) {
-            return ((ScriptObject) container).getMember(toStr(item, c.py)) != null;
+            return ((ScriptObject) container).getMember(toStr(item, c.py, c)) != null;
         }
         throw c.error("TypeError", "argument of type '" + typeName(container, c.py)
                 + "' is not iterable", line);
