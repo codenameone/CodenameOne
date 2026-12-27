@@ -1271,7 +1271,7 @@ ri_bounded() {
 # well two seconds later. The processes go together with their launchd_sim: with
 # that one alone gone the device reads "Shutdown" and some 230 of them run on.
 ri_end_simulator() {
-  local root="$SIM_ROOT_PID"
+  local root="$SIM_ROOT_PID" status attempt
   SIM_ROOT_PID=""
   [ -n "$root" ] || return 0
   # The process id may have been reused since the boot.
@@ -1282,12 +1282,24 @@ ri_end_simulator() {
   ri_log "Ending the simulator (launchd_sim $root and its processes)"
   # Stopped first, or it starts its processes again as they go.
   kill -STOP "$root" 2>/dev/null || true
-  RI_DIAG_DEADLINE='' ri_bounded 120 "ending the simulator" /dev/null pkill -9 -P "$root" || true
+  for attempt in 1 2; do
+    status=0
+    RI_DIAG_DEADLINE='' ri_bounded 120 "ending the simulator" /dev/null pkill -9 -P "$root" || status=$?
+    [ "$status" -eq 124 ] || break
+  done
+  if [ "$status" -eq 124 ]; then
+    # Some of its processes may not have been signalled, and without their parent
+    # nothing would find them again: it goes on, for the shutdown in cleanup().
+    ri_log "The simulator's processes could not all be ended; leaving launchd_sim $root"
+    kill -CONT "$root" 2>/dev/null || true
+    SIM_ROOT_PID="$root"
+    return 0
+  fi
   kill -9 "$root" 2>/dev/null || true
 }
 
 capture_hang_diagnostics() {
-  local pid spam idle system start
+  local pid spam idle system limit sampler=""
   # Everything after this point shares one budget (see ri_bounded).
   RI_DIAG_DEADLINE=$(( $(date +%s) + ${CN1SS_HANG_DIAG_BUDGET_SECONDS:-900} ))
   # Into the job log first, before anything that can stall: which test the
@@ -1346,10 +1358,15 @@ capture_hang_diagnostics() {
   fi
   # The kernel's stacks have to be taken before the simulator goes.
   system="$(iostat -C -d -w 1 -c 2 2>/dev/null | awk 'END { print $(NF - 1) + 0 }')" || true
-  if [ "${system:-0}" -ge 90 ]; then ri_kernel_stacks; fi
-  start="$(date +%s)"
-  while [ -d "$KERNEL_STACKS_MARKER" ] && [ ! -e "$KERNEL_STACKS_MARKER/done" ] \
-      && [ $(( $(date +%s) - start )) -lt 300 ]; do
+  if [ "${system:-0}" -ge 90 ]; then ri_kernel_stacks & sampler=$!; fi
+  # Waited for within the shared budget, whoever started the sample.
+  limit=$(( $(date +%s) + 300 ))
+  if [ "$limit" -gt "$RI_DIAG_DEADLINE" ]; then limit="$RI_DIAG_DEADLINE"; fi
+  while [ "$(date +%s)" -lt "$limit" ]; do
+    if [ -n "$sampler" ] && kill -0 "$sampler" 2>/dev/null; then :
+    elif [ -d "$KERNEL_STACKS_MARKER" ] && [ ! -e "$KERNEL_STACKS_MARKER/done" ]; then :
+    else break
+    fi
     sleep 2
   done
   ri_end_simulator
