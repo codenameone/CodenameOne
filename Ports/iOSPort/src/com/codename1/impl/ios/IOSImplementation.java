@@ -312,6 +312,11 @@ public class IOSImplementation extends CodenameOneImplementation {
     /// timestamp predates this process are removed, so a clip created while the sweep runs is
     /// never touched; it runs off the EDT so a full Caches directory cannot slow startup.
     private void sweepStaleMediaTempFiles() {
+        if (mediaTempEpoch != 0) {
+            // init runs again in the same process: this run's files are live, and the earlier
+            // runs' were swept the first time
+            return;
+        }
         mediaTempEpoch = System.currentTimeMillis();
         final long epoch = mediaTempEpoch;
         Display.getInstance().scheduleBackgroundTask(new Runnable() {

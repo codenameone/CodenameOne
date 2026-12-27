@@ -2147,8 +2147,16 @@
     }
     doc.addEventListener('touchend', finishTouch, { passive: false, capture: true });
     doc.addEventListener('touchcancel', finishTouch, { passive: false, capture: true });
-    // Set by an Escape keydown, consumed by the next key: see the Tab handling below.
+    // Set by an Escape keydown, consumed by the next key: see the Tab handling below. A
+    // click or a focus change in between disarms it, so only an Escape immediately followed
+    // by Tab leaves -- the convention code editors in the browser (CodeMirror) use for the
+    // same trap. An Escape the app takes (closing a menu) and a Tab right after it does
+    // leave; that is the price of an exit that needs no knowledge of the app's focus order.
     var tabReleased = false;
+    var disarmTab = function() { tabReleased = false; };
+    doc.addEventListener('pointerdown', disarmTab, true);
+    doc.addEventListener('focusin', disarmTab, true);
+    if (global.addEventListener) global.addEventListener('blur', disarmTab);
     doc.addEventListener('keydown', function(event) {
       var el = nativeSelectionElement(event.target);
       if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && event.key === 'Tab') {
