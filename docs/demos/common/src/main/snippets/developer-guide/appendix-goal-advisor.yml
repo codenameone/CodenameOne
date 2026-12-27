@@ -1,0 +1,12 @@
+# Generated from docs/developer-guide source blocks. Edit the guide snippets here, not inline.
+
+# tag::appendix-goal-advisor-yaml-001[]
+- name: Review the app
+  run: ./mvnw -B cn1:advisor -Dadvisor.headless=true -Dadvisor.report=json
+- name: Keep the report
+  if: always()
+  uses: actions/upload-artifact@v7
+  with:
+    name: app-advisor
+    path: common/target/app-advisor.json
+# end::appendix-goal-advisor-yaml-001[]

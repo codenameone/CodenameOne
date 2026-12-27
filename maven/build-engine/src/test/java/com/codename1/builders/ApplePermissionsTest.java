@@ -254,14 +254,30 @@ class ApplePermissionsTest {
     }
 
     @Test
-    void whatIsSetAndNeverWrittenIsANoteNotAPurposeString() throws IOException {
+    void theNfcTextReachesThePlist() throws IOException {
         app(APP, "com/codename1/nfc/Nfc");
-        ApplePermissions.Result r = ios();
-        assertNull(r.purposeStrings().get("NFCReaderUsageDescription"));
-        assertTrue(r.notes().toString().contains("NFCReaderUsageDescription"), r.notes().toString());
-        r = ios("maps.provider", "apple");
-        assertNull(r.purposeStrings().get("NSLocationWhenInUseUsageDescription"));
-        assertTrue(r.notes().toString().contains("NSLocationWhenInUseUsageDescription"), r.notes().toString());
+        assertDefault(ios(), "NFCReaderUsageDescription");
+        assertSupplied(ios("ios.NFCReaderUsageDescription", "Tap your card"), "NFCReaderUsageDescription", "Tap your card");
+    }
+
+    @Test
+    void theHintNamedAfterTheLocationKeyIsWritten() throws IOException {
+        String key = "NSLocationWhenInUseUsageDescription";
+        assertSupplied(ios("ios." + key, "Find shops"), key, "Find shops");
+        assertSupplied(ios("ios." + key, "Find shops", "ios.locationUsageDescription", "Fallback"), key, "Find shops");
+        assertDefault(ios("maps.provider", "apple"), key);
+        // The map's default never replaces what the project says.
+        assertSupplied(ios("maps.provider", "apple", "ios.locationUsageDescription", "Find shops"), key, "Find shops");
+        ApplePermissions.Result r = ios("ios." + key, "Find shops", "ios.background_modes", "location",
+                "ios.NSLocationAlwaysUsageDescription", "Record the walk");
+        assertSupplied(r, "NSLocationAlwaysAndWhenInUseUsageDescription", "Record the walk");
+    }
+
+    @Test
+    void whatIsSetAndNeverWrittenIsANoteNotAPurposeString() throws IOException {
+        ApplePermissions.Result r = ios("ios.NSLocationAlwaysUsageDescription", "Record the walk");
+        assertNull(r.purposeStrings().get("NSLocationAlwaysUsageDescription"));
+        assertTrue(r.notes().toString().contains("NSLocationAlwaysUsageDescription"), r.notes().toString());
     }
 
     @Test

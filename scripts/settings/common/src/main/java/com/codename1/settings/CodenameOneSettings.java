@@ -786,6 +786,16 @@ public class CodenameOneSettings extends Lifecycle {
             both.setFocusable(false);
             text.add(both);
         }
+        com.codename1.build.shared.BuildHints.Hint declared = com.codename1.build.shared.BuildHints.byName(meta.name());
+        String risk = declared == null || !active ? null : declared.riskOf(value);
+        if (risk != null) {
+            // The same words the App Advisor has for it.
+            TextArea warning = new TextArea("Before you publish: " + risk);
+            warning.setUIID("SettingsRowText");
+            warning.setEditable(false);
+            warning.setFocusable(false);
+            text.add(warning);
+        }
         if (ownedBy != null) {
             // Set by an annotation on the main class. Editing it here would write a
             // second declaration and the next build would refuse the project, so the

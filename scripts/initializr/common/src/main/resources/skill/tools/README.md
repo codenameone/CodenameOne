@@ -298,21 +298,20 @@ it to the user with the app's screenshots: one bold glyph, no words, high contra
 
 ### `StoreAudit.java`
 
-Audits a project against the App Store and Google Play review rules in `references/store-review.md` before an upload. It reads the build hints and scans the sources, needs no Codename One jars, and touches the network only with `--network`.
+Runs the App Advisor without its window: `./mvnw cn1:advisor -Dadvisor.headless=true` in a Maven project, `./gradlew advisor -Padvisor.headless=true` in a Gradle one. It compiles the project, then reviews the classes, the build hints and the listing against the App Store and Google Play rules in `references/store-review.md`. It uses the network only with `--network`.
 
 ```bash
 java tools/StoreAudit.java --checklist submission-checklist.md
-# Uses: camera, microphone, accounts, ugc, push
-# 1 BLOCKER, 1 HIGH, 2 NOTE
+# 1 blocker, 1 warning, 2 notes, 38 passed, 5 not checked, 24 do not apply
 # [BLOCKER] PURPOSE-MISSING  common/src/main/java/.../ChatForm.java:619
-#   The app uses the microphone but sets no ios.NSMicrophoneUsageDescription build hint.
-#   fix: Add codename1.arg.ios.NSMicrophoneUsageDescription=<what this app does with it ...>
+#   The application uses the microphone, and ios.NSMicrophoneUsageDescription is not set.
+#   Fix: Set it to what this application does with the microphone.
 java tools/StoreAudit.java --network --url https://example.com/privacy --url https://example.com/support
 ```
 
-It reports BLOCKER / HIGH / NOTE findings with file and line, then a MANUAL list of console answers and listing items that depend on what the app uses. `--checklist` writes both as a Markdown checklist. Exits 1 while a BLOCKER remains (`--strict`: or a HIGH), 2 when no project is found.
+`--checklist` writes the review as a Markdown checklist. Exits 1 while a BLOCKER remains (`--strict`: or a WARNING), 2 when no project is found.
 
-A finding re-checked and found not to apply goes in `store-audit-accepted.txt` at the project root (or `--accepted <file>`), one per line as `<ID> [<path prefix>] -- <reason>`. Accepted findings stop failing the run and are listed with their reasons; `--checklist` gathers the reasons into draft App Review notes. A line with no reason is not accepted (ACCEPT-NO-REASON, HIGH), and one that matches nothing is STALE-ACCEPT.
+A finding re-checked and found not to apply goes in `store-audit-accepted.txt` at the project root (or `--accepted <file>`), one per line as `<ID> [<path prefix>] -- <reason>`. Accepted findings stop failing the run and are listed with their reasons, and the checklist gathers the reasons into draft App Review notes. A line with no reason is not accepted (ACCEPT-NO-REASON), and one that matches nothing is STALE-ACCEPT.
 
 ### `StoreScreenshots.java`
 

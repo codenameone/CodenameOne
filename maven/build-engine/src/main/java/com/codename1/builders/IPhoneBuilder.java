@@ -2817,7 +2817,7 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
                     replaceInFile(new File(buildinRes, "CodenameOne_GLViewController.h"), "//#define " + defKey, "#define " + defKey);
 
                 }
-                if (request.getArg("ios.locationUsageDescription", null) != null) {
+                if (locationText(request) != null) {
                     replaceInFile(new File(buildinRes, "CodenameOne_GLViewController.h"), "//#define INCLUDE_LOCATION_USAGE", "#define INCLUDE_LOCATION_USAGE");
                 }
             } catch (IOException ex) {
@@ -3716,7 +3716,7 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
                 replaceInFile(CodenameOne_GLViewController_h, "//#define CN1_HANDLE_UNIVERSAL_LINKS", "#define CN1_HANDLE_UNIVERSAL_LINKS");
             }
 
-            if (request.getArg("ios.locationUsageDescription", null) != null) {
+            if (locationText(request) != null) {
                 // Remove location warning message for iOS8...  This is sort of developer documentation
                 // so that they know what to do when location fails silently on iOS 8
                 File CodenameOne_GLViewController_h = new File(buildinRes, "CodenameOne_GLViewController.h");

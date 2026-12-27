@@ -180,7 +180,7 @@ build plugins share), `project-model` (the project-layout API),
 `design-import` (the Design Import engine),
 `android-res-compiler` and `android-compat` (the Android compatibility
 runtime), `codenameone-gradle-plugin`, `javac` (the in-tree Java compiler,
-`vm/JavaCompiler`), `code-model` (the code visualizer's analyzer), `db-model` (DB Studio's ORM and schema analyzer), `ui-model` (the engine of `cn1:ui-diff`) and `python-transpiler`, plus `python-runtime` in a step of
+`vm/JavaCompiler`), `code-model` (the code visualizer's analyzer), `db-model` (DB Studio's ORM and schema analyzer), `app-advisor` (the engine of `cn1:advisor`), `ui-model` (the engine of `cn1:ui-diff`) and `python-transpiler`, plus `python-runtime` in a step of
 its own on JDK 17 (it compiles at release 17), then enforces the result in
 `.github/scripts/generate-quality-report.py`. `cil-translator` and
 `unity-compat` (the Unity compatibility translator and runtime) are held to the
@@ -199,7 +199,7 @@ it runs only when the Unity tree itself changes, so a change to the core's
   `vm/ByteCodeTranslator/`, `maven/codenameone-maven-plugin/`,
   `maven/build-engine/`, `maven/project-model/`, `maven/design-import/`,
   `maven/android-res-compiler/`, `maven/android-compat/`,
-  `maven/codenameone-gradle-plugin/`, `maven/javac/`, `maven/code-model/`, `maven/db-model/`, `maven/ui-model/`,
+  `maven/codenameone-gradle-plugin/`, `maven/javac/`, `maven/code-model/`, `maven/db-model/`, `maven/app-advisor/`, `maven/ui-model/`,
   `maven/python-transpiler/`, `maven/python-runtime/`,
   `maven/cil-translator/`, `maven/unity-compat/`), scoped to the
   class or method it applies to and with a comment explaining why. Keep the
@@ -214,7 +214,7 @@ To reproduce the SpotBugs gate locally:
 ```bash
 source tools/env.sh   # JDK 8
 cd maven && mvn -B -DskipTests=true -Pcompile-android \
-  -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model,db-model,ui-model -am verify
+  -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model,db-model,app-advisor,ui-model -am verify
 mvn -B -DunitTests -DskipTests=true -pl core-unittests verify
 mvn -B -DskipTests=true -f ../vm/ByteCodeTranslator/pom.xml verify
 ```
@@ -1792,6 +1792,26 @@ caught real regressions there: `pr.yml`, the `scripts-*` device suites, the
 ParparVM tests, `linux-build-run`, the docs and source gates.
 `scripts/check-cn1lib-native-coverage.py` accepts a cn1lib as covered when
 its module is in the `pull_request` paths and the workflow runs nightly.
+
+### App Advisor: permissions, build hints and store rules
+
+`mvn cn1:advisor` (Gradle `advisor`) reviews an application the way a store does:
+what it will ask for and why, what its hints do, what a store objects to.
+`maven/app-advisor` is the engine, `scripts/app-advisor` the window; the skill's
+`StoreAudit.java` only starts the goal. No build runs it on its own.
+
+- **It asks the builders, it never guesses.** `AndroidPermissions`,
+  `ApplePermissions` and `WindowsPermissions` in `build-engine` run the decisions
+  the real build runs, with a `PermissionTrace` that notes the cause. A new
+  permission goes into those decisions, not into the advisor, and a build must
+  never read the trace.
+- **A hint's risk is declared beside the hint**, in the catalog or its annotation.
+- **Every rule answers on every project**: a finding, a pass that says what was
+  read, not applicable, or not checked with the reason. `Advisor.review` throws for
+  a rule with no row, and `RulesTest` for one with no breaking and no passing case.
+- **What it cannot read is never a pass.** Console answers are a list to confirm.
+- Rule IDs are what `store-audit-accepted.txt` files name: do not rename one.
+- It uses the network only when asked, and no answer depends on the date.
 
 ### UI diff: every screen before and after a change
 

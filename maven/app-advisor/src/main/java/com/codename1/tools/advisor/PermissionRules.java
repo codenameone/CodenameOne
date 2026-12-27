@@ -139,7 +139,7 @@ final class PermissionRules {
                 if (!own) {
                     out.blocker("PURPOSE-MISSING", permissions.where(uses.get(0)),
                             "The application uses the " + p[0] + ", and " + p[2] + " is not set."
-                            + (written == null ? "" : " The build would write \"" + written.text() + "\"."),
+                            + (written == null ? "" : " The build would write \"" + written.text() + "\""),
                             "Set it to what this application does with the " + p[0] + '.')
                             .with(Fix.write(p[2], example(p[2])));
                 }
@@ -207,14 +207,13 @@ final class PermissionRules {
     }
 
     private void location() {
-        String when = "ios.NSLocationWhenInUseUsageDescription";
-        // The build compiles the location code in for ios.locationUsageDescription and for
-        // nothing else; this one reaches the plist and the feature stays out.
-        if (hints.get(when) != null && hints.get("ios.locationUsageDescription") == null) {
-            out.blocker("HINT-INERT", hints.where(when), when + " is set and ios.locationUsageDescription is not. The "
-                    + "location code is built in only for the second, so location does nothing.",
-                    "Set ios.locationUsageDescription to the same text.")
-                    .with(Fix.set("ios.locationUsageDescription", hints.get(when)));
+        for (String h : new String[] {"ios.NSLocationAlwaysUsageDescription",
+            "ios.NSLocationAlwaysAndWhenInUseUsageDescription"}) {
+            if (hints.get(h) != null && !hints.get("ios.background_modes", "").contains("location")) {
+                out.note("HINT-INERT", hints.where(h), h + " is set, and the build writes it only with location among "
+                        + "ios.background_modes.", "Remove it if the application uses location only while it is open.")
+                        .with(Fix.remove(h));
+            }
         }
         out.settle("HINT-INERT", "Compared the location hints.");
         if (!out.has("location")) {

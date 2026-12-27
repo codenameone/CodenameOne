@@ -1496,10 +1496,11 @@ abstract class ApplePermissionDecisions extends Executor {
         }
     }
 
-    /// The purpose strings the project declared as ios.NS*UsageDescription hints.
+    /// The purpose strings the project declared as ios.NS*UsageDescription hints. The one for NFC
+    /// is the only key of the family that does not start with NS.
     void collectPurposeStringHints(BuildRequest request) {
         for (String arg : request.getArgs()) {
-            if (arg.startsWith("ios.NS") && arg.endsWith("UsageDescription")) {
+            if ((arg.startsWith("ios.NS") || arg.startsWith("ios.NFC")) && arg.endsWith("UsageDescription")) {
                 if (arg.toUpperCase().contains("PHOTOLIBRARY")) {
                     photoLibraryUsage = true;
                 }
@@ -1659,7 +1660,7 @@ abstract class ApplePermissionDecisions extends Executor {
     void mapsPurposeString(BuildRequest request) {
         trace.hinted("maps", "maps.provider");
         declares("maps", "NSLocationWhenInUseUsageDescription");
-        if (request.getArg("ios.NSLocationWhenInUseUsageDescription", null) == null) {
+        if (locationText(request) == null) {
             request.putArgument("ios.NSLocationWhenInUseUsageDescription",
                     "Shows your location on the map.");
         }
@@ -1792,10 +1793,10 @@ abstract class ApplePermissionDecisions extends Executor {
         // Default the NFC reader usage description if the developer
         // forgot the plist hint; Apple rejects builds that present
         // an NFCNDEFReaderSession without one.
-        if (request.getArg("ios.NFCReaderUsageDescription", null) == null) {
-            request.putArgument("ios.NFCReaderUsageDescription",
-                    "Hold near an NFC tag to continue");
-        }
+        // Through applyCatalogPlistEntry, because the sweep over the hints ran before this and
+        // an argument set here alone is never written.
+        applyCatalogPlistEntry(request, new String[] {"NFCReaderUsageDescription",
+                "Hold near an NFC tag to continue"});
         // Inject the canonical NFC entitlement keys. The developer
         // can override either via build hints.
         String formats = request.getArg(
@@ -3058,45 +3059,41 @@ abstract class ApplePermissionDecisions extends Executor {
         return inject;
     }
 
-    /// The Info.plist fragment with the location purpose strings, which ios.locationUsageDescription supplies.
+    /// The text for location while the application is open: the hint named after the Info.plist
+    /// key, else ios.locationUsageDescription, or null when neither is set.
+    static String locationText(BuildRequest request) {
+        return hintOr(request, "NSLocationWhenInUseUsageDescription",
+                request.getArg("ios.locationUsageDescription", null));
+    }
+
+    private static String hintOr(BuildRequest request, String key, String otherwise) {
+        String v = request.getArg("ios." + key, null);
+        return v == null || v.trim().isEmpty() || "false".equals(v) ? otherwise : v;
+    }
+
+    /// The Info.plist fragment with the location purpose strings.
     String appendLocationPurposeStrings(BuildRequest request, String plist, int xcodeVersion) {
-        String inject = plist;
-        String locationUsageDescription = null;
-        if (xcodeVersion >= 9) {
-            if ( (locationUsageDescription = request.getArg("ios.locationUsageDescription", null)) != null ){
-                String key = "NSLocationWhenInUseUsageDescription";
-                if(!inject.contains(key)) {
-                    inject += "\n<key>"+key+"</key> 	<string>"+locationUsageDescription+"</string>";
-                }
-                if (request.getArg("ios.background_modes", "").contains("location")) {
-                    key = "NSLocationAlwaysUsageDescription";
-                    locationUsageDescription = request.getArg("ios.NSLocationAlwaysUsageDescription", locationUsageDescription);
-                    if(!inject.contains(key)) {
-                        inject += "\n<key>"+key+"</key> 	<string>"+locationUsageDescription+"</string>";
-                    }
-
-                    key = "NSLocationAlwaysAndWhenInUseUsageDescription";
-                    locationUsageDescription = request.getArg("ios.NSLocationAlwaysAndWhenInUseUsageDescription", locationUsageDescription);
-                    if(!inject.contains(key)) {
-                        inject += "\n<key>"+key+"</key> 	<string>"+locationUsageDescription+"</string>";
-                    }
-
-                }
-
-            }
-        } else {
-            if ( (locationUsageDescription = request.getArg("ios.locationUsageDescription", null)) != null ){
-                String key = "NSLocationWhenInUseUsageDescription";
-                if (request.getArg("ios.background_modes", "").contains("location")) {
-                    key = "NSLocationAlwaysUsageDescription";
-                }
-
-                if(!inject.contains(key)) {
-                    inject += "\n<key>"+key+"</key> 	<string>"+locationUsageDescription+"</string>";
-                }
-            }
+        String text = locationText(request);
+        if (text == null) {
+            return plist;
+        }
+        boolean background = request.getArg("ios.background_modes", "").contains("location");
+        if (xcodeVersion < 9) {
+            return withKey(plist, background ? "NSLocationAlwaysUsageDescription"
+                    : "NSLocationWhenInUseUsageDescription", text);
+        }
+        String inject = withKey(plist, "NSLocationWhenInUseUsageDescription", text);
+        if (background) {
+            text = hintOr(request, "NSLocationAlwaysUsageDescription", text);
+            inject = withKey(inject, "NSLocationAlwaysUsageDescription", text);
+            inject = withKey(inject, "NSLocationAlwaysAndWhenInUseUsageDescription",
+                    hintOr(request, "NSLocationAlwaysAndWhenInUseUsageDescription", text));
         }
         return inject;
+    }
+
+    private static String withKey(String plist, String key, String text) {
+        return plist.contains(key) ? plist : plist + "\n<key>" + key + "</key> \t<string>" + text + "</string>";
     }
 
     /// The BGTaskScheduler identifiers the build permits, or null.

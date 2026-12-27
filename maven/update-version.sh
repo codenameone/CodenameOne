@@ -177,6 +177,18 @@ if [ -f "$dbStudioParent" ]; then
   perl -pi -e "s{<cn1\.plugin\.version>\Q$oldVersion\E</cn1\.plugin\.version>}{<cn1.plugin.version>$version</cn1.plugin.version>}g" "$dbStudioParent"
 fi
 
+# App Advisor: the same, for cn1:advisor.
+for f in ../scripts/app-advisor/pom.xml \
+         ../scripts/app-advisor/common/pom.xml \
+         ../scripts/app-advisor/javase/pom.xml; do
+  [ -f "$f" ] && perl -pi -e "s{<version>\Q$oldVersion\E</version>}{<version>$version</version>}g" "$f"
+done
+appAdvisorParent=../scripts/app-advisor/pom.xml
+if [ -f "$appAdvisorParent" ]; then
+  perl -pi -e "s{<cn1\.version>\Q$oldVersion\E</cn1\.version>}{<cn1.version>$version</cn1.version>}g" "$appAdvisorParent"
+  perl -pi -e "s{<cn1\.plugin\.version>\Q$oldVersion\E</cn1\.plugin\.version>}{<cn1.plugin.version>$version</cn1.plugin.version>}g" "$appAdvisorParent"
+fi
+
 echo "Committing version change in git"
 git add -u .
 # Note: the -u is to prevent adding files that aren't added to git yet.  Only changed
@@ -187,6 +199,7 @@ git add -u ../scripts/settings
 git add -u ../scripts/guibuilder
 git add -u ../scripts/code-visualizer
 git add -u ../scripts/db-studio
+git add -u ../scripts/app-advisor
 git commit -m "Updated version to $version"
 if [[ "$version" == *-SNAPSHOT ]]; then
   echo "This is a snapshot version so not adding a tag"

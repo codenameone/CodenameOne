@@ -254,9 +254,12 @@ public final class Report {
         }
     }
 
+    private String plural(Outcome o, String word) {
+        return count(o) + " " + word + (count(o) == 1 ? ", " : "s, ");
+    }
+
     private String summary() {
-        return count(Outcome.BLOCKER) + " blockers, " + count(Outcome.WARNING) + " warnings, " + count(Outcome.NOTE)
-                + " notes, " + count(Outcome.PASS) + " passed, " + count(Outcome.NOT_CHECKED) + " not checked, "
+        return plural(Outcome.BLOCKER, "blocker") + plural(Outcome.WARNING, "warning") + plural(Outcome.NOTE, "note") + count(Outcome.PASS) + " passed, " + count(Outcome.NOT_CHECKED) + " not checked, "
                 + count(Outcome.NOT_APPLICABLE) + " do not apply" + (accepted() > 0 ? ", " + accepted() + " accepted" : "");
     }
 

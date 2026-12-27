@@ -63,7 +63,7 @@ class RulesTest {
         {"PURPOSE-UNUSED", "PASS", "call com/codename1/capture/Capture#capturePhoto",
             "hint ios.NSCameraUsageDescription=Scan a receipt to add an expense"},
         {"PURPOSE-UNUSED", "NOT_APPLICABLE"},
-        {"HINT-INERT", "BLOCKER", "hint ios.NSLocationWhenInUseUsageDescription=Shows shops near you"},
+        {"HINT-INERT", "NOTE", "hint ios.NSLocationAlwaysUsageDescription=Records your walk"},
         {"HINT-INERT", "PASS", "hint ios.locationUsageDescription=Shows shops near you"},
         {"LOCATION-ALWAYS", "WARNING", LOCATION, "hint ios.NSLocationAlwaysUsageDescription=Records your run"},
         {"LOCATION-ALWAYS", "PASS", LOCATION, "hint ios.locationUsageDescription=Shows shops near you"},

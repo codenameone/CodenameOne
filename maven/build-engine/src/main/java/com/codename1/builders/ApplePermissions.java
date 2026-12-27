@@ -429,7 +429,8 @@ public final class ApplePermissions {
                 if (isPurposeKey(entry) && !keys.contains(entry) && !switchedOff.contains(entry)) {
                     result.notes.add(entry + " is set, but the build does not write it to Info.plist"
                             + (entry.contains("Location")
-                                    ? ": location strings come from ios.locationUsageDescription alone."
+                                    ? ": it needs a text for location while the application is open, and"
+                                            + " the location background mode for the others."
                                     : "."));
                 }
             }
@@ -446,8 +447,9 @@ public final class ApplePermissions {
                     || !isBlank(original.getProperty("ios." + key))) {
                 return true;
             }
-            return key.startsWith("NSLocation")
-                    && !isBlank(original.getProperty("ios.locationUsageDescription"));
+            // A location key without a text of its own takes the one of another.
+            return key.startsWith("NSLocation") && (!isBlank(original.getProperty("ios.locationUsageDescription"))
+                    || !isBlank(original.getProperty("ios." + LOCATION)));
         }
 
         private void collectEntitlements() {
