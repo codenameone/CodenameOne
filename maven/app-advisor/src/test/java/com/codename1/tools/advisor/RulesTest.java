@@ -1,0 +1,296 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.advisor;
+
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// Every rule with a project that breaks it, one that keeps it and one it does not concern.
+class RulesTest {
+    private static final String PAY = "call com/codename1/payment/Purchase#getInAppPurchase";
+    private static final String SUBSCRIBE = "call com/codename1/payment/Purchase#subscribe";
+    private static final String GOOGLE = "call com/codename1/social/GoogleConnect#getInstance";
+    private static final String AI = "call com/codename1/ai/LlmClient#chat";
+    private static final String GALLERY = "call com/codename1/ui/Display#openGallery";
+    private static final String LOCATION = "call com/codename1/location/LocationManager#getLocationManager";
+    private static final String INTERPRETS = "hint ios.interpHost=true";
+    private static final String BASIC = "file store-capabilities.txt|";
+
+    /// `{rule, outcome, step...}`.
+    private static final String[][] CASES = {
+        {"BUILD-REFUSES", "BLOCKER", "call com/codename1/health/HealthStore#readSamples"},
+        {"BUILD-REFUSES", "PASS"},
+        {"PURPOSE-MISSING", "BLOCKER", "call com/codename1/capture/Capture#capturePhoto"},
+        {"PURPOSE-MISSING", "BLOCKER", "call com/codename1/camera/Camera#open"},
+        {"PURPOSE-MISSING", "PASS", "call com/codename1/capture/Capture#capturePhoto",
+            "hint ios.NSCameraUsageDescription=Scan a receipt to add an expense"},
+        {"PURPOSE-VAGUE", "WARNING", "hint ios.NSCameraUsageDescription=This app needs access to the camera"},
+        {"PURPOSE-VAGUE", "PASS", "hint ios.NSCameraUsageDescription=Scan a receipt to add an expense"},
+        {"PURPOSE-VAGUE", "NOT_APPLICABLE"},
+        {"PURPOSE-UNUSED", "NOTE", "hint ios.NSCameraUsageDescription=Scan a receipt to add an expense"},
+        {"PURPOSE-UNUSED", "PASS", "call com/codename1/capture/Capture#capturePhoto",
+            "hint ios.NSCameraUsageDescription=Scan a receipt to add an expense"},
+        {"PURPOSE-UNUSED", "NOT_APPLICABLE"},
+        {"HINT-INERT", "BLOCKER", "hint ios.NSLocationWhenInUseUsageDescription=Shows shops near you"},
+        {"HINT-INERT", "PASS", "hint ios.locationUsageDescription=Shows shops near you"},
+        {"LOCATION-ALWAYS", "WARNING", LOCATION, "hint ios.NSLocationAlwaysUsageDescription=Records your run"},
+        {"LOCATION-ALWAYS", "PASS", LOCATION, "hint ios.locationUsageDescription=Shows shops near you"},
+        {"LOCATION-ALWAYS", "NOT_APPLICABLE"},
+        {"PREPROMPT-ALLOW", "WARNING", "src String s = \"Allow\";"},
+        {"PREPROMPT-ALLOW", "PASS", "src String s = \"Continue\";"},
+        {"PHOTOS-MULTISELECT-UNUSED", "NOTE", GALLERY, "hint ios.enableGalleryMultiselect=true"},
+        {"PHOTOS-MULTISELECT-UNUSED", "PASS", GALLERY},
+        {"PHOTOS-MULTISELECT-UNUSED", "NOT_APPLICABLE"},
+        {"PHOTOS-MULTISELECT-OFF", "BLOCKER", GALLERY, "src int t = Display.GALLERY_IMAGE_MULTI;"},
+        {"PHOTOS-MULTISELECT-OFF", "PASS", GALLERY, "src int t = Display.GALLERY_IMAGE_MULTI;",
+            "hint ios.enableGalleryMultiselect=true"},
+        {"PHOTOS-MULTISELECT-OFF", "PASS", GALLERY, "src int t = Display.GALLERY_IMAGE_MULTI;",
+            "call com/codename1/ui/Display#isGalleryTypeSupported"},
+        {"PHOTOS-MULTISELECT-OFF", "NOT_APPLICABLE"},
+        {"PHOTOS-FULL-ACCESS", "NOTE", GALLERY, "src int t = Display.GALLERY_IMAGE_MULTI;"},
+        {"PHOTOS-FULL-ACCESS", "PASS", GALLERY},
+        {"PHOTOS-FULL-ACCESS", "NOT_APPLICABLE"},
+        {"PHOTOS-BROAD-ANDROID", "WARNING", GALLERY, "hint android.requestReadMediaPermissions=true"},
+        {"PHOTOS-BROAD-ANDROID", "PASS", GALLERY},
+        {"PHOTOS-BROAD-ANDROID", "NOT_APPLICABLE"},
+        {"PHOTOS-STORAGE-BLOCKED", "WARNING", GALLERY, "hint android.blockExternalStoragePermission=true"},
+        {"PHOTOS-STORAGE-BLOCKED", "PASS", GALLERY},
+        {"PHOTOS-STORAGE-BLOCKED", "NOT_APPLICABLE"},
+        {"PLAY-SENSITIVE-PERMISSION", "WARNING", "call com/codename1/contacts/ContactsManager#getContacts"},
+        {"PLAY-SENSITIVE-PERMISSION", "PASS"},
+        {"ANDROID-LIBRARY-PERMISSIONS", "NOTE", "file m.xml|<manifest xmlns:android=\"http://schemas.android.com/apk/res/"
+            + "android\"><uses-permission android:name=\"android.permission.READ_SMS\"/></manifest>",
+            "arg --manifest @/m.xml"},
+        {"ANDROID-LIBRARY-PERMISSIONS", "PASS", "file m.xml|<manifest xmlns:android=\"http://schemas.android.com/apk/res/"
+            + "android\"><uses-permission android:name=\"android.permission.INTERNET\"/></manifest>",
+            "arg --manifest @/m.xml"},
+        {"ANDROID-LIBRARY-PERMISSIONS", "NOT_CHECKED"},
+        {"APPLE-RESTRICTED", "NOTE", "hint ios.background_modes=location"},
+        {"APPLE-RESTRICTED", "PASS"},
+        {"UNUSED-ENTITLEMENT", "WARNING", "hint ios.background_modes=remote-notification"},
+        {"UNUSED-ENTITLEMENT", "PASS", "hint ios.background_modes=remote-notification",
+            "call com/codename1/ui/Display#registerPush"},
+        {"UNUSED-ENTITLEMENT", "NOT_APPLICABLE"},
+        {"IAP-NO-RESTORE", "BLOCKER", PAY},
+        {"IAP-NO-RESTORE", "PASS", PAY, "call com/codename1/payment/Purchase#restore"},
+        {"IAP-NO-RESTORE", "NOT_APPLICABLE"},
+        {"SUB-NO-MANAGE", "WARNING", PAY, SUBSCRIBE},
+        {"SUB-NO-MANAGE", "PASS", PAY, SUBSCRIBE, "call com/codename1/payment/Purchase#manageSubscriptions"},
+        {"SUB-NO-MANAGE", "NOT_APPLICABLE", PAY},
+        {"SUB-NO-DISCLOSURE", "WARNING", PAY, SUBSCRIBE},
+        {"SUB-NO-DISCLOSURE", "PASS", PAY, SUBSCRIBE, "src String s = \"Renews automatically\";",
+            "src String t = \"It auto-renews every month\";"},
+        {"SUB-NO-DISCLOSURE", "NOT_APPLICABLE"},
+        {"EXTERNAL-PAYMENT", "WARNING", PAY, "src String s = \"https://buy.stripe.com/x\";"},
+        {"EXTERNAL-PAYMENT", "NOTE", "src String s = \"https://ko-fi.com/x\";"},
+        {"EXTERNAL-PAYMENT", "PASS"},
+        {"LOOTBOX-ODDS", "WARNING", "src String s = \"Open the mystery box\";"},
+        {"LOOTBOX-ODDS", "PASS"},
+        {"SIWA-MISSING", "BLOCKER", GOOGLE},
+        {"SIWA-MISSING", "PASS", GOOGLE, "call com/codename1/social/AppleSignIn#signIn"},
+        {"SIWA-MISSING", "NOT_APPLICABLE", "src String s = \"Sign in\";"},
+        {"NO-ACCOUNT-DELETION", "BLOCKER", "src String s = \"Sign in\";"},
+        {"NO-ACCOUNT-DELETION", "PASS", "src String s = \"Sign in\";", "src String d = \"Delete my account\";"},
+        {"NO-ACCOUNT-DELETION", "NOT_APPLICABLE"},
+        {"AI-NO-CONSENT", "BLOCKER", AI},
+        {"AI-NO-CONSENT", "PASS", AI, "src String s = \"I agree that OpenAI receives my questions\";"},
+        {"AI-NO-CONSENT", "NOT_APPLICABLE", "call com/codename1/ai/SystemLlmClient#open"},
+        {"AI-NO-REPORT", "WARNING", "call com/codename1/ai/SystemLlmClient#open"},
+        {"AI-NO-REPORT", "PASS", AI, "src String s = \"Report this answer\";"},
+        {"AI-NO-REPORT", "NOT_APPLICABLE"},
+        {"UGC-MODERATION", "WARNING", "src void createPost() { }"},
+        {"UGC-MODERATION", "PASS", "src void createPost() { }", "src String r = \"Report post\";",
+            "src String b = \"Block user\";"},
+        {"UGC-MODERATION", "NOT_APPLICABLE"},
+        {"MEDICAL-CLAIM", "WARNING", "src String s = \"Clinically proven results\";"},
+        {"MEDICAL-CLAIM", "PASS"},
+        {"RATING-INCENTIVE", "WARNING", "src String s = \"Rate us 5 stars\";"},
+        {"RATING-INCENTIVE", "PASS"},
+        {"ATT-MISSING", "BLOCKER", "call com/codename1/ads/BannerAd#load"},
+        {"ATT-MISSING", "PASS", "call com/codename1/ads/BannerAd#load",
+            "hint ios.NSUserTrackingUsageDescription=Show ads for things you like"},
+        {"ATT-MISSING", "NOT_APPLICABLE"},
+        {"NO-PRIVACY-LINK", "PASS"},
+        {"PLACEHOLDER", "BLOCKER", "src String s = \"Lorem ipsum dolor\";"},
+        {"PLACEHOLDER", "PASS", "src String s = \"todo\";"},
+        {"LOCAL-BACKEND", "BLOCKER", "src String s = \"http://localhost:8080/api\";"},
+        {"LOCAL-BACKEND", "PASS", "src String s = \"https://api.acme.com\";"},
+        {"STAGING-BACKEND", "WARNING", "src String s = \"https://staging.acme.com\";"},
+        {"STAGING-BACKEND", "PASS", "src String s = \"https://api.acme.com\";"},
+        {"NO-VERSION", "PASS"},
+        {"REMOTE-FLAGS", "NOTE", "src boolean on = isFeatureEnabled(\"x\");"},
+        {"REMOTE-FLAGS", "PASS"},
+        {"WEB-WRAPPER", "WARNING", "call com/codename1/ui/BrowserComponent#setURL"},
+        {"WEB-WRAPPER", "NOT_APPLICABLE"},
+        {"DYNAMIC-CODE", "WARNING", "call bsh/Interpreter#eval"},
+        {"DYNAMIC-CODE", "PASS"},
+        {"REVIEW-VIDEO", "WARNING", "call com/codename1/nfc/Nfc#getInstance"},
+        {"REVIEW-VIDEO", "PASS", "call com/codename1/nfc/Nfc#getInstance",
+            "file store/review-video-url.txt|https://acme.com/v"},
+        {"REVIEW-VIDEO", "NOT_APPLICABLE"},
+        {"IPV4-LITERAL", "WARNING", "src String s = \"https://203.0.113.7/api\";"},
+        {"IPV4-LITERAL", "PASS"},
+        {"CLEARTEXT", "NOTE", "src String s = \"http://api.acme.com\";"},
+        {"CLEARTEXT", "PASS", "src String s = \"https://api.acme.com\";"},
+        {"URL-UNREACHABLE", "NOT_CHECKED"},
+        {"HOST-UNRESOLVED", "NOT_CHECKED"},
+        {"NO-IPV6", "NOT_CHECKED"},
+        {"SECRET-IN-CLIENT", "BLOCKER", "src String s = \"sk-abcdefghijklmnopqrst\";"},
+        {"SECRET-IN-CLIENT", "PASS"},
+        {"INSECURE-TOKEN", "WARNING", "src void t() { Preferences.set(\"token\", t); }"},
+        {"INSECURE-TOKEN", "PASS", "src void t() { Preferences.set(\"theme\", t); }"},
+        {"LOGS-PII", "NOTE", "src void t() { Log.p(\"\" + email); }"},
+        {"LOGS-PII", "PASS"},
+        {"DEEPLINK-VALIDATE", "NOTE", "src String a = CN.getProperty(\"AppArg\", null);", "src void t() { deleteAll(); }"},
+        {"DEEPLINK-VALIDATE", "PASS", "src String a = CN.getProperty(\"AppArg\", null);"},
+        {"DEEPLINK-VALIDATE", "NOT_APPLICABLE"},
+        {"ANDROID-DEBUGGABLE", "BLOCKER", "hint android.onDeviceDebug=true"},
+        {"ANDROID-DEBUGGABLE", "BLOCKER", "hint android.xapplication_attr=android:debuggable=\"true\""},
+        {"ANDROID-DEBUGGABLE", "PASS"},
+        {"ANDROID-BACKUP", "NOTE", "src String s = \"Sign in\";"},
+        {"ANDROID-BACKUP", "PASS", "src String s = \"Sign in\";", "hint android.allowBackup=false"},
+        {"ANDROID-BACKUP", "NOT_APPLICABLE"},
+        {"HINT-UNKNOWN", "WARNING", "hint ios.noSuchHint=1"},
+        {"HINT-UNKNOWN", "PASS"},
+        {"HINT-VALUE", "WARNING", "hint android.disableR8=yes please"},
+        {"HINT-VALUE", "PASS", "hint android.allowBackup=true"},
+        {"HINT-RISK", "WARNING", "hint android.disableR8=true"},
+        {"HINT-RISK", "PASS", "hint android.disableR8=false"},
+        {"PLAY-TARGET-PINNED", "WARNING", "hint android.targetSDKVersion=33"},
+        {"PLAY-TARGET-PINNED", "PASS"},
+        {"EXPORT-COMPLIANCE", "PASS"},
+        {"ORIENTATION-LOCK", "NOTE", "call com/codename1/ui/Display#lockOrientation"},
+        {"ORIENTATION-LOCK", "PASS"},
+        {"ICON-MISSING", "BLOCKER", "rm common/icon.png"},
+        {"ICON-MISSING", "PASS"},
+        {"ICON-SIZE", "BLOCKER", "file common/icon.png|not a picture"},
+        {"ICON-SIZE", "PASS"},
+        {"ICON-SIZE", "NOT_APPLICABLE", "rm common/icon.png"},
+        {"DEFAULT-ICON", "PASS"},
+        {"DEFAULT-ICON", "NOT_APPLICABLE", "rm common/icon.png"},
+        {"AGE-RATING-FILE", "WARNING", "file common/cn1-metadata/apple/age_rating.properties|sharedLocation=maybe"},
+        {"AGE-RATING-FILE", "PASS"},
+        {"AGE-RATING-FILE", "NOT_APPLICABLE", "rm common/cn1-metadata/apple/age_rating.properties"},
+        {"AGE-RATING-DECLARATIONS", "WARNING", "rm common/cn1-metadata/apple/age_rating.properties"},
+        {"AGE-RATING-DECLARATIONS", "PASS"},
+        {"OTHER-PLATFORM", "WARNING", "src String s = \"Get it on Google Play\";"},
+        {"OTHER-PLATFORM", "WARNING", "file common/cn1-metadata/apple/en-US/description.txt|Also for Android"},
+        {"OTHER-PLATFORM", "PASS"},
+        {"NEGATIVE-APPLE", "WARNING", "src String s = \"Unlike Apple, we care\";"},
+        {"NEGATIVE-APPLE", "PASS"},
+        {"LISTING-INVALID", "WARNING",
+            "file common/cn1-metadata/apple/en-US/name.txt|A name that is much longer than thirty characters"},
+        {"LISTING-URLS", "WARNING", "file common/cn1-metadata/apple/en-US/name.txt|Fixture"},
+        {"LISTING-URLS", "PASS", "file common/cn1-metadata/apple/en-US/privacy_url.txt|https://acme.com/p",
+            "file common/cn1-metadata/apple/en-US/support_url.txt|https://acme.com/s"},
+        {"LISTING-URLS", "NOT_APPLICABLE"},
+        {"POLICY-OMITS", "WARNING", "file p.md|We keep nothing.", "arg --policy @/p.md",
+            "hint ios.NSCameraUsageDescription=Scan a receipt"},
+        {"POLICY-OMITS", "PASS", "file p.md|The camera scans receipts.", "arg --policy @/p.md",
+            "hint ios.NSCameraUsageDescription=Scan a receipt"},
+        {"POLICY-OMITS", "NOT_CHECKED"},
+        {"CAPABILITIES-MISSING", "BLOCKER", INTERPRETS},
+        {"CAPABILITIES-MISSING", "PASS", BASIC},
+        {"CAPABILITIES-MISSING", "NOT_APPLICABLE"},
+        {"CAPABILITY-SYNTAX", "BLOCKER", BASIC + "camera maybe"},
+        {"CAPABILITY-SYNTAX", "PASS", BASIC},
+        {"CAPABILITY-SYNTAX", "NOT_APPLICABLE"},
+        {"CAPABILITY-UNKNOWN", "WARNING", BASIC + "teleport declare -- why not"},
+        {"CAPABILITY-UNKNOWN", "PASS", BASIC},
+        {"CAPABILITY-UNKNOWN", "NOT_APPLICABLE"},
+        {"CAPABILITY-UNDECIDED", "BLOCKER", BASIC},
+        {"CAPABILITY-UNDECIDED", "NOT_APPLICABLE"},
+        {"CAPABILITY-UNDECLARED", "BLOCKER", BASIC + "camera declare -- scans"},
+        {"CAPABILITY-UNDECLARED", "PASS", BASIC + "camera simulate -- a picture"},
+        {"CAPABILITY-UNDECLARED", "NOT_APPLICABLE"},
+        {"CAPABILITY-PROMPT-UNUSED", "WARNING", BASIC + "camera simulate -- a picture",
+            "hint ios.NSCameraUsageDescription=Scan a receipt"},
+        {"CAPABILITY-PROMPT-UNUSED", "PASS", BASIC + "camera simulate -- a picture"},
+        {"CAPABILITY-PROMPT-UNUSED", "NOT_APPLICABLE"},
+        {"ACCEPT-NO-REASON", "WARNING", "file store-audit-accepted.txt|LOGS-PII"},
+        {"ACCEPT-NO-REASON", "PASS", "file store-audit-accepted.txt|LOGS-PII -- none"},
+        {"ACCEPT-NO-REASON", "NOT_APPLICABLE"},
+        {"STALE-ACCEPT", "NOTE", "file store-audit-accepted.txt|LOGS-PII -- none"},
+        {"STALE-ACCEPT", "PASS", "file store-audit-accepted.txt|LOGS-PII -- none", "src void t() { Log.p(\"\" + email); }"},
+        {"STALE-ACCEPT", "NOT_APPLICABLE"},
+    };
+
+    /// Rules whose finding or pass has a test of its own, below or in another class.
+    private static final Set<String> ELSEWHERE = new HashSet<String>(Arrays.asList("NO-PRIVACY-LINK BLOCKER",
+            "NO-VERSION BLOCKER", "EXPORT-COMPLIANCE BLOCKER", "DEFAULT-ICON BLOCKER", "HINT-DEPRECATED BLOCKER",
+            "HINT-DEPRECATED PASS", "HINT-CONFLICT BLOCKER", "HINT-CONFLICT PASS", "WEB-WRAPPER PASS",
+            "LISTING-INVALID PASS", "CAPABILITY-UNDECIDED PASS", "URL-UNREACHABLE BLOCKER", "URL-UNREACHABLE PASS",
+            "HOST-UNRESOLVED BLOCKER", "HOST-UNRESOLVED PASS", "NO-IPV6 BLOCKER", "NO-IPV6 PASS"));
+
+    @TempDir
+    File dir;
+
+    @TestFactory
+    List<DynamicTest> cases() {
+        List<DynamicTest> tests = new ArrayList<DynamicTest>();
+        for (int i = 0; i < CASES.length; i++) {
+            final String[] c = CASES[i];
+            final File project = new File(dir, "case" + i);
+            tests.add(DynamicTest.dynamicTest(c[0] + ' ' + c[1] + ' ' + i, () -> {
+                Fixture f = new Fixture(project);
+                for (int s = 2; s < c.length; s++) {
+                    f.step(c[s]);
+                }
+                Report r = f.review();
+                List<Outcome> got = Fixture.outcomes(r, c[0]);
+                assertTrue(!got.isEmpty() && got.get(0) == Outcome.valueOf(c[1]),
+                        "expected " + c[1] + " and got " + got + '\n' + r.toText());
+            }));
+        }
+        return tests;
+    }
+
+    @Test
+    void everyRuleHasAProjectThatBreaksItAndOneThatKeepsIt() {
+        Set<String> have = new HashSet<String>(ELSEWHERE);
+        for (String[] c : CASES) {
+            have.add(c[0] + ' ' + (Outcome.valueOf(c[1]).atLeast(Outcome.NOTE) ? "BLOCKER" : c[1]));
+        }
+        List<String> missing = new ArrayList<String>();
+        for (Rule r : RuleCatalog.all()) {
+            for (String o : new String[] {"BLOCKER", "PASS"}) {
+                if (!have.contains(r.id() + ' ' + o)) {
+                    missing.add(r.id() + ' ' + o);
+                }
+            }
+        }
+        assertEquals(new ArrayList<String>(), missing);
+    }
+}

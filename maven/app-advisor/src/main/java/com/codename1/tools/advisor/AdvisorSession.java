@@ -1,0 +1,177 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.advisor;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.List;
+
+/// A review that stays open: the window holds one, and changes the project through it.
+///
+/// Every answer is a JSON document; one that could not be given has a single member, `error`.
+public final class AdvisorSession {
+    private static final int CONTEXT = 12;
+
+    private final Options options;
+    private Report report;
+
+    private AdvisorSession(Options options) {
+        this.options = options;
+    }
+
+    /// Opens a session with the arguments of [AdvisorCLI].
+    public static AdvisorSession open(String... args) {
+        return new AdvisorSession(Options.parse(args));
+    }
+
+    /// The report, reviewed on the first call.
+    public synchronized String report() {
+        try {
+            if (report == null) {
+                report = Advisor.review(options.project(), options.network(), options.urls(), Options.quiet());
+            }
+            return report.toJson();
+        } catch (IOException | RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    /// Reads the project again.
+    public synchronized String reload() {
+        report = null;
+        return report();
+    }
+
+    /// The report as a Markdown checklist.
+    public synchronized String markdown() {
+        String json = report();
+        return report == null ? json : report.toMarkdown();
+    }
+
+    /// What [#apply] would change: `{file, removed, added}`.
+    ///
+    /// @param value the new value, or null to remove the hint
+    public synchronized String preview(String hint, String value) {
+        try {
+            return json(edit(hint, value));
+        } catch (IOException | RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    /// Changes a build hint in `codenameone_settings.properties`, and answers like [#preview].
+    public synchronized String apply(String hint, String value) {
+        try {
+            SettingsFile.Edit e = edit(hint, value);
+            Files.write(options.project().settings().toPath(), e.text.getBytes(StandardCharsets.UTF_8));
+            report = null;
+            return json(e);
+        } catch (IOException | RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    /// Accepts a finding, and answers `{file, line}`.
+    public synchronized String accept(String id, String where, String reason) {
+        try {
+            RuleCatalog.get(id);
+            String line = Accepted.line(id, where, reason);
+            Accepted.add(options.project(), line);
+            report = null;
+            StringBuilder sb = new StringBuilder();
+            new Json.Writer(sb).beginObject().name("file").value(options.project().path(options.project().accepted()))
+                    .name("line").value(line).endObject();
+            return sb.toString();
+        } catch (IOException | RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    /// The lines around a place the report names: `{path, first, line, lines}`.
+    public synchronized String source(String where) {
+        try {
+            Sources sources = Sources.read(options.project().root(), options.project().sourceDirs());
+            int colon = where.lastIndexOf(':');
+            String path = colon < 0 ? where : where.substring(0, colon);
+            int line = colon < 0 ? 1 : Integer.parseInt(where.substring(colon + 1));
+            List<String> lines = sources.lines(path);
+            if (lines.isEmpty() && path.equals(options.project().path(options.project().settings()))) {
+                lines = Files.readAllLines(options.project().settings().toPath(), StandardCharsets.UTF_8);
+            }
+            if (lines.isEmpty()) {
+                throw new IllegalArgumentException("There is no source for " + where);
+            }
+            int first = Math.max(1, line - CONTEXT);
+            StringBuilder sb = new StringBuilder();
+            Json.Writer w = new Json.Writer(sb).beginObject().name("path").value(path).name("first").value(first)
+                    .name("line").value(line).name("lines").beginArray();
+            for (int i = first; i <= Math.min(lines.size(), line + CONTEXT); i++) {
+                w.value(lines.get(i - 1));
+            }
+            w.endArray().endObject();
+            return sb.toString();
+        } catch (IOException | RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    private SettingsFile.Edit edit(String hint, String value) throws IOException {
+        if (hint == null || !hint.matches("[A-Za-z0-9_.-]+")) {
+            throw new IllegalArgumentException("Not the name of a build hint: " + hint);
+        }
+        Project p = options.project();
+        Hints.Origin o = Hints.read(p, Options.quiet()).originOf(hint);
+        if (o != null && "annotation".equals(o.kind())) {
+            throw new IllegalArgumentException(hint + " is set by an annotation. Change it there: " + o.where());
+        }
+        SettingsFile file = SettingsFile.read(p.settings());
+        if (value == null && file.lineOf(com.codename1.build.shared.BuildHints.ARG_PREFIX + hint) == 0) {
+            throw new IllegalArgumentException(o == null ? hint + " is not set." : hint + " is set by " + o.where()
+                    + ", not by this project.");
+        }
+        return file.apply(value == null ? Fix.remove(hint) : Fix.set(hint, value), value);
+    }
+
+    private String json(SettingsFile.Edit e) {
+        StringBuilder sb = new StringBuilder();
+        Json.Writer w = new Json.Writer(sb).beginObject().name("file")
+                .value(options.project().path(options.project().settings())).name("removed").beginArray();
+        for (String l : e.removed) {
+            w.value(l);
+        }
+        w.endArray().name("added").beginArray();
+        for (String l : e.added) {
+            w.value(l);
+        }
+        w.endArray().endObject();
+        return sb.toString();
+    }
+
+    private static String error(Exception e) {
+        StringBuilder sb = new StringBuilder();
+        new Json.Writer(sb).beginObject().name("error").value(e.getMessage() == null ? e.toString() : e.getMessage())
+                .endObject();
+        return sb.toString();
+    }
+}

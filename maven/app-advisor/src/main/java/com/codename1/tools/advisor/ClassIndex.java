@@ -1,0 +1,296 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.advisor;
+
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+/// What the application's compiled classes, and those of its cn1libs, refer to, and on which line.
+final class ClassIndex {
+    /// One reference.
+    static final class Use {
+        /// `com/x/Type` or `com/x/Type#member`.
+        final String api;
+        /// The internal name of the class holding it.
+        final String from;
+        /// The source file that class was compiled from, without a path, or null.
+        final String sourceFile;
+        /// The line, or 0.
+        final int line;
+        /// The library the class came from, or null for the application's own.
+        final String library;
+
+        Use(String api, String from, String sourceFile, int line, String library) {
+            this.api = api;
+            this.from = from;
+            this.sourceFile = sourceFile;
+            this.line = line;
+            this.library = library;
+        }
+    }
+
+    /// The first use of each API in each class, by API.
+    private final Map<String, List<Use>> uses = new LinkedHashMap<String, List<Use>>();
+    private final Map<String, List<Use>> byClass = new HashMap<String, List<Use>>();
+    private int applicationClasses;
+
+    private ClassIndex() {
+    }
+
+    /// Reads a directory of the application's classes and the archives of its libraries.
+    static ClassIndex read(File classes, List<File> libraries) throws IOException {
+        ClassIndex index = new ClassIndex();
+        index.directory(classes);
+        for (File lib : libraries) {
+            index.archive(lib);
+        }
+        return index;
+    }
+
+    /// How many classes the application itself has.
+    int applicationClasses() {
+        return applicationClasses;
+    }
+
+    /// The references whose API matches `regex` as a whole, the application's own first.
+    List<Use> find(String regex) {
+        Pattern p = Pattern.compile(regex);
+        List<Use> own = new ArrayList<Use>();
+        List<Use> libs = new ArrayList<Use>();
+        for (Map.Entry<String, List<Use>> e : uses.entrySet()) {
+            if (p.matcher(e.getKey()).matches()) {
+                for (Use u : e.getValue()) {
+                    (u.library == null ? own : libs).add(u);
+                }
+            }
+        }
+        own.addAll(libs);
+        return own;
+    }
+
+    /// The first place in class `from` that refers to `api`, or null.
+    Use first(String from, String api) {
+        Use typeOnly = null;
+        List<Use> all = byClass.get(from);
+        if (all != null) {
+            for (Use u : all) {
+                if (u.api.equals(api)) {
+                    return u;
+                }
+                if (typeOnly == null && u.api.startsWith(api)) {
+                    typeOnly = u;
+                }
+            }
+        }
+        return typeOnly;
+    }
+
+    private void directory(File dir) throws IOException {
+        File[] children = dir.listFiles();
+        if (children == null) {
+            return;
+        }
+        Arrays.sort(children);
+        for (File f : children) {
+            if (f.isDirectory()) {
+                directory(f);
+            } else if (f.getName().endsWith(".class")) {
+                applicationClasses++;
+                scan(Files.readAllBytes(f.toPath()), null);
+            }
+        }
+    }
+
+    private void archive(File lib) throws IOException {
+        if (lib.isDirectory()) {
+            // Another module of the same project, not a library somebody else wrote.
+            directory(lib);
+            return;
+        }
+        try (ZipFile zip = new ZipFile(lib)) {
+            for (Enumeration<? extends ZipEntry> e = zip.entries(); e.hasMoreElements();) {
+                ZipEntry entry = e.nextElement();
+                if (entry.getName().endsWith(".class") && !entry.getName().startsWith("META-INF/")) {
+                    try (InputStream in = zip.getInputStream(entry)) {
+                        scan(bytes(in), lib.getName());
+                    }
+                }
+            }
+        }
+    }
+
+    static byte[] bytes(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        for (int n = in.read(buffer); n >= 0; n = in.read(buffer)) {
+            out.write(buffer, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    private void scan(byte[] bytes, String library) {
+        new ClassReader(bytes).accept(new Scanner(library), ClassReader.SKIP_FRAMES);
+    }
+
+    /// Collects the references of one class.
+    private final class Scanner extends ClassVisitor {
+        private final String library;
+        private String name;
+        private String source;
+
+        Scanner(String library) {
+            super(Opcodes.ASM9);
+            this.library = library;
+        }
+
+        private void add(String api, int line) {
+            if (api.startsWith("java/lang/")) {
+                return;
+            }
+            List<Use> l = uses.get(api);
+            if (l == null) {
+                l = new ArrayList<Use>();
+                uses.put(api, l);
+            }
+            Use last = l.isEmpty() ? null : l.get(l.size() - 1);
+            if (last == null || !last.from.equals(name)) {
+                add(l, new Use(api, name, source, line, library));
+            } else if (last.line == 0 && line > 0) {
+                // A field or a superclass has no line; a call that follows does.
+                l.remove(l.size() - 1);
+                byClass.get(name).remove(last);
+                add(l, new Use(api, name, source, line, library));
+            }
+        }
+
+        private void add(List<Use> l, Use u) {
+            l.add(u);
+            List<Use> mine = byClass.get(u.from);
+            if (mine == null) {
+                mine = new ArrayList<Use>();
+                byClass.put(u.from, mine);
+            }
+            mine.add(u);
+        }
+
+        private void type(Type t, int line) {
+            Type element = t.getSort() == Type.ARRAY ? t.getElementType() : t;
+            if (element.getSort() == Type.OBJECT) {
+                add(element.getInternalName(), line);
+            }
+        }
+
+        @Override
+        public void visit(int version, int access, String cls, String signature, String superName,
+                          String[] interfaces) {
+            name = cls;
+            if (superName != null) {
+                add(superName, 0);
+            }
+            if (interfaces != null) {
+                for (String i : interfaces) {
+                    add(i, 0);
+                }
+            }
+        }
+
+        @Override
+        public void visitSource(String file, String debug) {
+            source = file;
+        }
+
+        @Override
+        public FieldVisitor visitField(int access, String field, String descriptor, String signature, Object value) {
+            type(Type.getType(descriptor), 0);
+            return null;
+        }
+
+        @Override
+        public MethodVisitor visitMethod(int access, String method, String descriptor, String signature,
+                                         String[] exceptions) {
+            return new MethodVisitor(Opcodes.ASM9) {
+                private int line;
+
+                @Override
+                public void visitLineNumber(int number, Label start) {
+                    line = number;
+                }
+
+                @Override
+                public void visitTypeInsn(int opcode, String cls) {
+                    type(Type.getObjectType(cls), line);
+                }
+
+                @Override
+                public void visitFieldInsn(int opcode, String owner, String field, String fieldDescriptor) {
+                    add(owner + '#' + field, line);
+                }
+
+                @Override
+                public void visitMethodInsn(int opcode, String owner, String called, String calledDescriptor,
+                                            boolean itf) {
+                    add(owner + '#' + called, line);
+                }
+
+                @Override
+                public void visitInvokeDynamicInsn(String indy, String indyDescriptor, org.objectweb.asm.Handle bsm,
+                                                   Object... args) {
+                    for (Object a : args) {
+                        if (a instanceof org.objectweb.asm.Handle) {
+                            org.objectweb.asm.Handle h = (org.objectweb.asm.Handle) a;
+                            add(h.getOwner() + '#' + h.getName(), line);
+                        }
+                    }
+                }
+
+                @Override
+                public void visitLdcInsn(Object value) {
+                    if (value instanceof Type && ((Type) value).getSort() != Type.METHOD) {
+                        type((Type) value, line);
+                    }
+                }
+            };
+        }
+    }
+}

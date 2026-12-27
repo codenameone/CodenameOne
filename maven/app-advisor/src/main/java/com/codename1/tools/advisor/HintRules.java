@@ -1,0 +1,174 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.advisor;
+
+import com.codename1.build.shared.BuildHints;
+import com.codename1.build.shared.HintType;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/// The rules on the build hints, and the table of all that are set.
+final class HintRules {
+    private final Findings out;
+    private final Hints hints;
+    private final List<HintRow> rows = new ArrayList<HintRow>();
+
+    HintRules(Findings out, Hints hints) {
+        this.out = out;
+        this.hints = hints;
+    }
+
+    /// Every hint in effect, sorted by name.
+    List<HintRow> rows() {
+        return Collections.unmodifiableList(rows);
+    }
+
+    void run() {
+        if (BuildHints.byName("android.targetSDKVersion") == null) {
+            throw new IllegalStateException("cn1-build-hints.json is missing from the advisor's class path");
+        }
+        for (Map.Entry<String, String> e : hints.all().entrySet()) {
+            hint(e.getKey(), e.getValue());
+        }
+        conflicts();
+        single();
+        String all = "Read " + hints.all().size() + " build hints.";
+        for (String id : new String[] {"HINT-UNKNOWN", "HINT-DEPRECATED", "HINT-VALUE", "HINT-CONFLICT", "HINT-RISK"}) {
+            out.settle(id, all);
+        }
+    }
+
+    private void hint(String name, String value) {
+        BuildHints.Hint h = BuildHints.byName(name);
+        String where = hints.where(name);
+        Outcome worst = Outcome.PASS;
+        String message = "";
+        if (!BuildHints.isKnown(name)) {
+            String advice = BuildHints.unknownHintAdvice(name);
+            worst = Outcome.WARNING;
+            message = "No build reads this hint.";
+            out.warning("HINT-UNKNOWN", where, "No build reads " + name + ", so it does nothing.", advice == null
+                    ? "Check the spelling, or remove it." : advice).with(Fix.remove(name));
+        } else if (h != null) {
+            if (h.deprecated() != null || h.aliasOf() != null) {
+                worst = Outcome.NOTE;
+                message = h.deprecated() == null ? "Use " + h.aliasOf() + " instead." : h.deprecated();
+                Check c = out.note("HINT-DEPRECATED", where, name + " is an old spelling.", message);
+                if (h.aliasOf() != null && hints.get(h.aliasOf()) == null) {
+                    c.with(Fix.remove(name));
+                }
+            }
+            String bad = problem(h, value);
+            if (bad != null) {
+                worst = Outcome.WARNING;
+                message = bad;
+                out.warning("HINT-VALUE", where, name + '=' + shown(h, value) + ": " + bad, "Use a value the build knows.");
+            }
+            String risk = h.riskOf(value);
+            if (risk != null && !"android.targetSDKVersion".equals(name)) {
+                boolean blocks = h.riskBlocksRelease();
+                worst = blocks ? Outcome.BLOCKER : worst == Outcome.WARNING || h.riskWhen().length() > 0
+                        ? Outcome.WARNING : Outcome.NOTE;
+                message = risk;
+                Check c = out.add("HINT-RISK", worst, where, name + ": " + risk, "Remove it, or accept this finding and "
+                        + "say why the application needs it.");
+                if (h.type() == HintType.BOOLEAN || h.type() == HintType.ENUM) {
+                    c.with(Fix.remove(name));
+                }
+            } else if (risk != null) {
+                worst = Outcome.WARNING;
+                message = risk;
+            }
+        }
+        rows.add(new HintRow(name, hints.originOf(name), shown(h, value), h == null || h.doc() == null ? "" : h.doc(),
+                h == null || h.platform() == null ? "general" : h.platform(), worst, message));
+    }
+
+    /// The value, unless it is one nobody should read over a shoulder.
+    private static String shown(BuildHints.Hint h, String value) {
+        return h != null && h.type() == HintType.SECRET && !value.isEmpty() ? "********" : value;
+    }
+
+    private static String problem(BuildHints.Hint h, String value) {
+        String v = value.trim();
+        if (h.type() == HintType.BOOLEAN && !v.equalsIgnoreCase("true") && !v.equalsIgnoreCase("false")
+                && h.canonicalValue(v) == null) {
+            return "It takes true or false.";
+        }
+        if (h.type() == HintType.INT && !v.matches("-?[0-9]+")) {
+            return "It takes a number.";
+        }
+        if (h.valuePattern() != null && !h.valuePattern().isEmpty()) {
+            return Pattern.matches(h.valuePattern(), v) || h.canonicalValue(v) != null
+                    && Pattern.matches(h.valuePattern(), h.canonicalValue(v)) ? null
+                    : "It has to match " + h.valuePattern() + '.';
+        }
+        if (h.type() == HintType.ENUM && !h.values().isEmpty()) {
+            String canonical = h.canonicalValue(v);
+            return h.values().contains(canonical == null ? v : canonical) ? null : "It takes one of " + h.values() + '.';
+        }
+        return null;
+    }
+
+    private void conflicts() {
+        Map<String, String> canonical = new LinkedHashMap<String, String>();
+        for (Map.Entry<String, String> e : hints.all().entrySet()) {
+            String name = BuildHints.canonicalName(e.getKey());
+            String other = canonical.get(name);
+            if (other == null) {
+                canonical.put(name, e.getKey());
+            } else if (!hints.get(other).equals(e.getValue())) {
+                out.warning("HINT-CONFLICT", hints.where(e.getKey()), other + '=' + hints.get(other) + " and " + e.getKey()
+                        + '=' + e.getValue() + " are one setting with two values.", "Keep one of them.")
+                        .with(Fix.remove(name.equals(e.getKey()) ? other : e.getKey()));
+            }
+        }
+        if (hints.on("android.disableR8") && hints.get("harden.level") != null && !"off".equals(hints.get("harden.level"))
+                && !"none".equals(hints.get("harden.level"))) {
+            out.warning("HINT-CONFLICT", hints.where("android.disableR8"), "android.disableR8 is on and harden.level is set. "
+                    + "Hardening needs R8.", "Remove android.disableR8.").with(Fix.remove("android.disableR8"));
+        }
+    }
+
+    private void single() {
+        String target = "android.targetSDKVersion";
+        if (hints.get(target) != null) {
+            out.warning("PLAY-TARGET-PINNED", hints.where(target), target + " is pinned to " + hints.get(target)
+                    + ". Play refuses an upload below the level it requires, and raises that level every year.",
+                    "Remove the hint, so the build targets the level Play requires.").with(Fix.remove(target));
+        }
+        out.settle("PLAY-TARGET-PINNED", target + " is not set.");
+        String encryption = "ios.appUsesNonExemptEncryption";
+        if (hints.get(encryption) == null) {
+            out.note("EXPORT-COMPLIANCE", "", encryption + " is not set, so every upload may wait for the answer.",
+                    "Set it to false when the application uses only HTTPS and the encryption of the system.")
+                    .with(Fix.set(encryption, "false"));
+        }
+        out.settle("EXPORT-COMPLIANCE", encryption + '=' + hints.get(encryption));
+    }
+}

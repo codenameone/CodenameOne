@@ -1,0 +1,96 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.advisor;
+
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.URL;
+import java.util.List;
+
+/// The rules that need the network. They run only when asked, because their answer depends on
+/// the moment and every other row of the report does not.
+final class NetworkRules {
+    private static final String[] IDS = {"URL-UNREACHABLE", "HOST-UNRESOLVED", "NO-IPV6"};
+    private static final int TIMEOUT = 10000;
+
+    private NetworkRules() {
+    }
+
+    static void skip(Findings out) {
+        for (String id : IDS) {
+            out.notChecked(id, "The advisor uses no network unless asked.", "Run it with -Dadvisor.network=true.");
+        }
+    }
+
+    static void run(Findings out, List<String> urls, List<String> hosts) {
+        for (String u : urls) {
+            int code = fetch(u);
+            if (code < 200 || code >= 400) {
+                out.blocker(IDS[0], u, "It answers " + (code < 0 ? "nothing." : "HTTP " + code + '.'),
+                        "Publish the page, and let it be read without signing in.");
+            }
+        }
+        if (urls.isEmpty()) {
+            out.notChecked(IDS[0], "No address is known.", "Put them in cn1-metadata, or pass -Dadvisor.urls=<url>,<url>.");
+        }
+        out.settle(IDS[0], "Fetched " + urls.size() + " addresses.");
+        int resolved = 0;
+        for (String h : hosts) {
+            if (h.endsWith("example.com") || h.endsWith("w3.org") || h.endsWith("codenameone.com")) {
+                continue;
+            }
+            try {
+                boolean six = false;
+                for (InetAddress a : InetAddress.getAllByName(h)) {
+                    six |= a instanceof Inet6Address;
+                }
+                resolved++;
+                if (!six) {
+                    out.note(IDS[2], h, "The host has no IPv6 address. Apple's network still reaches it by name.",
+                            "Check that the server does not refuse a translated address, or publish an IPv6 one.");
+                }
+            } catch (IOException e) {
+                out.warning(IDS[1], h, "The host does not exist, so the reviewer sees an application that does not work.",
+                        "Correct the name, or deploy the server.");
+            }
+        }
+        out.settle(IDS[1], "Looked up " + resolved + " hosts.");
+        out.settle(IDS[2], "Looked up " + resolved + " hosts.");
+    }
+
+    private static int fetch(String u) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+            c.setConnectTimeout(TIMEOUT);
+            c.setReadTimeout(TIMEOUT);
+            c.setRequestProperty("User-Agent", "AppAdvisor");
+            int code = c.getResponseCode();
+            c.disconnect();
+            return code;
+        } catch (IOException e) {
+            return -1;
+        }
+    }
+}

@@ -1,0 +1,161 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.advisor;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/// The application under review: where its files are.
+public final class Project {
+    private final File root;
+    private final File module;
+    private final File classes;
+    private final List<File> libraries;
+    private final File metadata;
+    private File accepted;
+    private File policy;
+    private File capabilities;
+    private File manifest;
+
+    /// @param dir the project's root or the module with `codenameone_settings.properties`
+    /// @param classes the application's compiled classes
+    /// @param libraries the archives a build merges into the application, without the framework
+    /// @param metadata the store listing's directory, or null for `cn1-metadata` in the module
+    public Project(File dir, File classes, List<File> libraries, File metadata) {
+        File d = dir.getAbsoluteFile().toPath().normalize().toFile();
+        File common = new File(d, "common");
+        if (hasSettings(common)) {
+            root = d;
+            module = common;
+        } else if (hasSettings(d)) {
+            module = d;
+            root = "common".equals(d.getName()) && d.getParentFile() != null ? d.getParentFile() : d;
+        } else {
+            throw new IllegalArgumentException("No Codename One project at " + d
+                    + " (looked for codenameone_settings.properties)");
+        }
+        this.classes = classes == null ? new File(module, "target/classes") : classes.getAbsoluteFile();
+        this.libraries = Collections.unmodifiableList(new ArrayList<File>(libraries));
+        this.metadata = metadata == null ? new File(module, "cn1-metadata") : metadata;
+    }
+
+    private static boolean hasSettings(File dir) {
+        return new File(dir, "codenameone_settings.properties").isFile();
+    }
+
+    /// The directory paths in the report start from.
+    public File root() {
+        return root;
+    }
+
+    /// The module that holds the application.
+    public File module() {
+        return module;
+    }
+
+    /// The application's compiled classes.
+    public File classes() {
+        return classes;
+    }
+
+    /// The archives of its libraries.
+    public List<File> libraries() {
+        return libraries;
+    }
+
+    /// Its settings.
+    public File settings() {
+        return new File(module, "codenameone_settings.properties");
+    }
+
+    /// The store listing's directory.
+    public File metadata() {
+        return metadata;
+    }
+
+    /// The source directories of the module that exist.
+    List<File> sourceDirs() {
+        File main = new File(module, "src/main");
+        return main.isDirectory() ? Collections.singletonList(main) : Collections.<File>emptyList();
+    }
+
+    /// The Java and Kotlin source roots, as a build names them.
+    List<String> sourceRoots() {
+        List<String> out = new ArrayList<String>();
+        for (String s : new String[] {"src/main/java", "src/main/kotlin"}) {
+            File f = new File(module, s);
+            if (f.isDirectory()) {
+                out.add(f.getAbsolutePath());
+            }
+        }
+        return out;
+    }
+
+    /// The findings the developer accepted.
+    public File accepted() {
+        return accepted == null ? new File(root, "store-audit-accepted.txt") : accepted;
+    }
+
+    /// Whether the file of accepted findings was named, and so has to exist.
+    boolean isAcceptedNamed() {
+        return accepted != null;
+    }
+
+    void setAccepted(File f) {
+        accepted = f;
+    }
+
+    /// The privacy policy's text, or null.
+    File policy() {
+        return policy;
+    }
+
+    void setPolicy(File f) {
+        policy = f;
+    }
+
+    /// What an application that runs its users' programs decided for each capability.
+    File capabilities() {
+        return capabilities == null ? new File(root, "store-capabilities.txt") : capabilities;
+    }
+
+    void setCapabilities(File f) {
+        capabilities = f;
+    }
+
+    /// The merged Android manifest of a local build, or null when there is none.
+    File mergedManifest() {
+        return manifest;
+    }
+
+    void setMergedManifest(File f) {
+        manifest = f;
+    }
+
+    /// `f` as the report writes it.
+    String path(File f) {
+        return Sources.relative(root, f);
+    }
+}

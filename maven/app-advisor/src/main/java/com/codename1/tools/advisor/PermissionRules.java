@@ -1,0 +1,328 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.advisor;
+
+import com.codename1.builders.ApplePermissions;
+
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/// The rules on what the application asks the user and the platform for.
+final class PermissionRules {
+    static final String SETTINGS = "codenameone_settings.properties";
+
+    /// `{area, API that uses it, hint with the text, the text's Info.plist key}`.
+    private static final String[][] PURPOSES = {
+        {"camera", "com/codename1/(capture/Capture#capturePhoto.*|camera/.*|ai/vision/(CodeScanner|BarcodeScanner)#.*"
+                + "|ui/Display#capturePhoto)|.*#(scanBarCode|scanQRCode)", "ios.NSCameraUsageDescription",
+            "NSCameraUsageDescription"},
+        {"microphone", "com/codename1/(capture/Capture#capture(Audio|Video).*|media/MediaManager#createMediaRecorder.*"
+                + "|ui/Display#(capture(Audio|Video)|createMediaRecorder)).*", "ios.NSMicrophoneUsageDescription",
+            "NSMicrophoneUsageDescription"},
+        {"location", "com/codename1/location/(LocationManager|GeofenceManager)#.*", "ios.locationUsageDescription",
+            "NSLocationWhenInUseUsageDescription"},
+        {"contacts", "com/codename1/contacts/ContactsManager#.*|com/codename1/ui/(Display|CN)#get(AllContacts|Contact.*)",
+            "ios.NSContactsUsageDescription", "NSContactsUsageDescription"},
+        {"biometrics", "com/codename1/security/Biometrics#.*|.*/FingerprintScanner#.*", "ios.NSFaceIDUsageDescription",
+            "NSFaceIDUsageDescription"},
+        {"bluetooth", "com/codename1/(bluetooth|bluetoothle)/.*", "ios.NSBluetoothAlwaysUsageDescription",
+            "NSBluetoothAlwaysUsageDescription"},
+        {"calendar", "com/codename1/calendar/(CalendarManager|LocalCalendarSource)#.*",
+            "ios.NSCalendarsFullAccessUsageDescription", "NSCalendarsFullAccessUsageDescription"},
+        // The single pick asks for nothing, but the iOS port leaves openGallery out
+        // of the build without the text, so it is needed all the same.
+        {"photo library", "com/codename1/ui/(Display|CN)#(openGallery|openImageGallery)",
+            "ios.NSPhotoLibraryUsageDescription", "NSPhotoLibraryUsageDescription"},
+    };
+
+    private static final Pattern VAGUE = Pattern.compile(
+            "(?i)^\\s*$|^(camera|photos?|location|microphone|contacts|bluetooth|calendar|face ?id)( access)?\\.?$"
+            + "|\\b(this|the) app(lication)? (needs|requires|wants|uses|would like)\\b"
+            + "|\\b(needs|requires|need|require) (access|permission)\\b"
+            + "|^\\s*(required|needed|for (app )?functionality|access)\\.?\\s*$");
+
+    private final Findings out;
+    private final Hints hints;
+    private final ClassIndex index;
+    private final Sources sources;
+    private final Permissions permissions;
+
+    PermissionRules(Findings out, Hints hints, ClassIndex index, Sources sources, Permissions permissions) {
+        this.out = out;
+        this.hints = hints;
+        this.index = index;
+        this.sources = sources;
+        this.permissions = permissions;
+    }
+
+    void run() {
+        build();
+        purposes();
+        location();
+        photos();
+        android();
+        apple();
+        List<Sources.Hit> allow = sources.grep("\"(Allow|Allow Access|Allow access)\"");
+        for (Sources.Hit h : allow) {
+            out.warning("PREPROMPT-ALLOW", h.where, "A button says \"Allow\". On a screen shown before the system's own "
+                    + "question, that reads as steering the answer.",
+                    "Say \"Continue\" or \"Next\". Only the system's question says Allow.");
+        }
+        out.settle("PREPROMPT-ALLOW", "Read " + sources.count() + " source files; no text is \"Allow\".");
+    }
+
+    private void build() {
+        for (String m : permissions.androidProblems()) {
+            out.blocker("BUILD-REFUSES", "Android build", m, "Fix it as the message says; the build stops there.");
+        }
+        for (String m : permissions.iosProblems()) {
+            out.blocker("BUILD-REFUSES", "iOS build", m, "Fix it as the message says; the build stops there.");
+        }
+        for (String m : permissions.macProblems()) {
+            if (!permissions.iosProblems().contains(m)) {
+                out.warning("BUILD-REFUSES", "Mac build", m, "Fix it before building for the Mac.");
+            }
+        }
+        for (String m : hints.conflicts()) {
+            out.blocker("BUILD-REFUSES", SETTINGS, m, "Fix it as the message says; the build stops there.");
+        }
+        out.settle("BUILD-REFUSES", "Ran the permission decisions of the Android, iOS and Mac builds.");
+    }
+
+    private void purposes() {
+        int used = 0;
+        for (String[] p : PURPOSES) {
+            List<ClassIndex.Use> uses = index.find(p[1]);
+            String text = hints.get(p[2]);
+            ApplePermissions.PurposeString written = permissions.ios().purposeStrings().get(p[3]);
+            boolean own = text != null || written != null && !written.isBuilderDefault();
+            if (!uses.isEmpty()) {
+                used++;
+                out.feature(p[0]);
+                if (!own) {
+                    out.blocker("PURPOSE-MISSING", permissions.where(uses.get(0)),
+                            "The application uses the " + p[0] + ", and " + p[2] + " is not set."
+                            + (written == null ? "" : " The build would write \"" + written.text() + "\"."),
+                            "Set it to what this application does with the " + p[0] + '.')
+                            .with(Fix.write(p[2], "Scan a receipt to add an expense"));
+                }
+            } else if (text != null) {
+                out.note("PURPOSE-UNUSED", hints.where(p[2]), p[2] + " is set, and no class uses the " + p[0] + '.',
+                        "Remove it. A reviewer asks about a permission with no feature.").with(Fix.remove(p[2]));
+            }
+        }
+        used += defaults();
+        int texts = 0;
+        for (Map.Entry<String, String> h : hints.all().entrySet()) {
+            if (h.getKey().matches("ios\\.(NS\\w+|location)UsageDescription")) {
+                texts++;
+                if (VAGUE.matcher(h.getValue()).find()) {
+                    out.warning("PURPOSE-VAGUE", hints.where(h.getKey()),
+                            h.getKey() + " says \"" + h.getValue() + "\", which fits any application.",
+                            "Say what this application does with the access.")
+                            .with(Fix.write(h.getKey(), "Scan a receipt to add an expense"));
+                }
+            }
+        }
+        if (used == 0) {
+            out.settle("PURPOSE-MISSING", "Read " + index.applicationClasses()
+                    + " classes and the libraries; none uses an API that asks the user.");
+        } else {
+            out.settle("PURPOSE-MISSING", "All " + used + " kinds of access the classes use have a text.");
+        }
+        if (texts == 0) {
+            out.notApplicable("PURPOSE-VAGUE", "No prompt text is set.");
+            out.notApplicable("PURPOSE-UNUSED", "No prompt text is set.");
+        }
+        out.settle("PURPOSE-VAGUE", "Read " + texts + " prompt texts.");
+        out.settle("PURPOSE-UNUSED", "Every prompt text has a class that uses it.");
+    }
+
+    /// The prompts the build adds for classes the table above does not name, with a text of its own.
+    private int defaults() {
+        int used = 0;
+        for (ApplePermissions.PurposeString s : permissions.ios().purposeStrings().values()) {
+            if (!s.isBuilderDefault() || inTable(s.key())) {
+                continue;
+            }
+            for (Permission p : permissions.all()) {
+                if (p.target() == Target.IOS && p.name().equals(s.key()) && !p.reasons().isEmpty()) {
+                    used++;
+                    out.blocker("PURPOSE-MISSING", place(p), p.reasons().get(0).text() + " makes the build ask the user, and ios."
+                            + s.key() + " is not set. The build would write \"" + s.text() + "\".",
+                            "Set it to what this application does with the access.")
+                            .with(Fix.write("ios." + s.key(), "Scan a receipt to add an expense"));
+                }
+            }
+        }
+        return used;
+    }
+
+    /// Whether a row of the table answers for this text. The calendar has one for each kind of access.
+    private boolean inTable(String key) {
+        for (String[] p : PURPOSES) {
+            boolean family = key.equals(p[3]) || key.startsWith("NSCalendars") && p[3].startsWith("NSCalendars");
+            if (family && !index.find(p[1]).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void location() {
+        String when = "ios.NSLocationWhenInUseUsageDescription";
+        // The build compiles the location code in for ios.locationUsageDescription and for
+        // nothing else; this one reaches the plist and the feature stays out.
+        if (hints.get(when) != null && hints.get("ios.locationUsageDescription") == null) {
+            out.blocker("HINT-INERT", hints.where(when), when + " is set and ios.locationUsageDescription is not. The "
+                    + "location code is built in only for the second, so location does nothing.",
+                    "Set ios.locationUsageDescription to the same text.")
+                    .with(Fix.set("ios.locationUsageDescription", hints.get(when)));
+        }
+        out.settle("HINT-INERT", "Compared the location hints.");
+        if (!out.has("location")) {
+            out.notApplicable("LOCATION-ALWAYS", "No class uses location.");
+            return;
+        }
+        for (String h : new String[] {"ios.NSLocationAlwaysUsageDescription",
+            "ios.NSLocationAlwaysAndWhenInUseUsageDescription"}) {
+            if (hints.get(h) != null) {
+                out.warning("LOCATION-ALWAYS", hints.where(h), h + " asks to follow the user in the background.",
+                        "Remove it unless a feature works in the background, and then name that feature in the text.")
+                        .with(Fix.remove(h));
+            }
+        }
+        out.settle("LOCATION-ALWAYS", "Location is used only while the application is open.");
+    }
+
+    private void photos() {
+        List<ClassIndex.Use> gallery = index.find(PURPOSES[PURPOSES.length - 1][1]);
+        // Constants are copied into the class file as numbers, so only the source names them.
+        List<Sources.Hit> multi = sources.grep("\\bGALLERY_(IMAGE|VIDEO|ALL)_MULTI\\b");
+        boolean on = hints.on("ios.enableGalleryMultiselect");
+        String hint = "ios.enableGalleryMultiselect";
+        if (gallery.isEmpty() && !on) {
+            for (String id : new String[] {"PHOTOS-MULTISELECT-UNUSED", "PHOTOS-MULTISELECT-OFF", "PHOTOS-FULL-ACCESS",
+                "PHOTOS-BROAD-ANDROID", "PHOTOS-STORAGE-BLOCKED"}) {
+                out.notApplicable(id, "No class opens the gallery.");
+            }
+            return;
+        }
+        if (on && multi.isEmpty()) {
+            out.note("PHOTOS-MULTISELECT-UNUSED", hints.where(hint), hint + " is on, and no source names a "
+                    + "GALLERY_*_MULTI constant, so a picker may be linked that is never shown.",
+                    "Remove the hint if the application picks one item.").with(Fix.remove(hint));
+        }
+        // A pick behind isGalleryTypeSupported() falls back; only one without it throws.
+        if (!multi.isEmpty() && !on && index.find(".*#isGalleryTypeSupported").isEmpty()) {
+            out.blocker("PHOTOS-MULTISELECT-OFF", multi.get(0).where, "A GALLERY_*_MULTI pick throws on iOS without " + hint
+                    + "=true.", "Pick one item with GALLERY_IMAGE, or turn the hint on.").with(Fix.set(hint, "true"));
+        }
+        if (!multi.isEmpty()) {
+            out.note("PHOTOS-FULL-ACCESS", multi.get(0).where, "Picking several items reads the photo library on iOS, so "
+                    + "the user is asked. Picking one does not ask.",
+                    "Use GALLERY_IMAGE if one is enough; otherwise say in the prompt why several are needed.");
+        }
+        String media = "android.requestReadMediaPermissions";
+        if (hints.on(media)) {
+            out.warning("PHOTOS-BROAD-ANDROID", hints.where(media), media + " asks for every photo and video, and the "
+                    + "gallery needs neither.", "Remove the hint unless the application reads the media library itself.")
+                    .with(Fix.remove(media));
+        }
+        String extra = "android.xpermissions";
+        if (hints.get(extra, "").contains("android.permission.READ_EXTERNAL_STORAGE")) {
+            out.warning("PHOTOS-BROAD-ANDROID", hints.where(extra), "READ_EXTERNAL_STORAGE is declared, and the gallery "
+                    + "does not need it.", "Take it out of " + extra + " unless the application reads shared storage itself.");
+        }
+        String blocked = "android.blockExternalStoragePermission";
+        if (hints.on(blocked)) {
+            out.warning("PHOTOS-STORAGE-BLOCKED", hints.where(blocked), blocked + " removes the permission the gallery asks "
+                    + "for on Android 12 and older, so it cannot open there.",
+                    "Remove the hint; the build already limits the permission to those versions.").with(Fix.remove(blocked));
+        }
+        out.settle("PHOTOS-MULTISELECT-UNUSED", "The hint and the sources agree.");
+        out.settle("PHOTOS-MULTISELECT-OFF", "The hint and the sources agree.");
+        out.settle("PHOTOS-FULL-ACCESS", "The sources pick one item at a time.");
+        out.settle("PHOTOS-BROAD-ANDROID", "Read the permission hints.");
+        out.settle("PHOTOS-STORAGE-BLOCKED", "Read the permission hints.");
+    }
+
+    private void android() {
+        int asked = 0;
+        for (Permission p : permissions.all()) {
+            if (p.target() != Target.ANDROID || !"Permission".equals(p.kind())) {
+                continue;
+            }
+            asked++;
+            if (p.level() == Permission.Level.RESTRICTED || p.name().endsWith(".READ_CONTACTS")) {
+                out.warning("PLAY-SENSITIVE-PERMISSION", place(p), p.name() + ": " + p.danger(),
+                        p.advice() + " Otherwise fill in the Play Console declaration before the upload.");
+            } else if (p.level() == Permission.Level.UNKNOWN) {
+                out.note("PLAY-SENSITIVE-PERMISSION", place(p), p.name() + " is not one the advisor knows.",
+                        "Read what Android says about it, and whether Play wants a declaration.");
+            }
+        }
+        out.settle("PLAY-SENSITIVE-PERMISSION", "The build declares " + asked + " permissions; Play reviews none of them.");
+    }
+
+    private static String place(Permission p) {
+        return p.reasons().isEmpty() ? "" : p.reasons().get(0).where();
+    }
+
+    private void apple() {
+        int seen = 0;
+        for (Permission p : permissions.all()) {
+            boolean mode = "Background mode".equals(p.kind());
+            if (!mode && !"Entitlement".equals(p.kind())) {
+                continue;
+            }
+            seen++;
+            // One without a reason is in every build for that platform, and nobody can drop it.
+            if (p.level() == Permission.Level.RESTRICTED && !p.reasons().isEmpty()) {
+                out.note("APPLE-RESTRICTED", place(p), p.target().label() + ", " + p.kind().toLowerCase(java.util.Locale.ROOT)
+                        + ' ' + p.name() + ": " + p.danger(), p.advice());
+            }
+        }
+        out.settle("APPLE-RESTRICTED", "The builds declare " + seen + " entitlements and background modes.");
+        String modes = hints.get("ios.background_modes", "");
+        boolean push = !index.find("com/codename1/push/(PushCallback|PushClient|PushListener)(#.*)?"
+                + "|com/codename1/ui/(Display|CN)#registerPush|com/codename1/push/Push#.*").isEmpty();
+        if (push) {
+            out.feature("push");
+        }
+        if (modes.trim().isEmpty()) {
+            out.notApplicable("UNUSED-ENTITLEMENT", "ios.background_modes is not set.");
+            return;
+        }
+        if (modes.contains("remote-notification") && !push) {
+            out.warning("UNUSED-ENTITLEMENT", hints.where("ios.background_modes"),
+                    "The remote-notification mode is on, and no class registers for push.", "Remove the mode.");
+        }
+        if (modes.contains("location") && !out.has("location")) {
+            out.warning("UNUSED-ENTITLEMENT", hints.where("ios.background_modes"),
+                    "The location mode is on, and no class uses location.", "Remove the mode.");
+        }
+        out.settle("UNUSED-ENTITLEMENT", "Compared ios.background_modes (" + modes + ") with the classes.");
+    }
+}

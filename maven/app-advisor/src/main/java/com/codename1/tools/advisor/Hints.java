@@ -1,0 +1,249 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.advisor;
+
+import com.codename1.build.BuildFailureException;
+import com.codename1.build.Log;
+import com.codename1.build.shared.BuildHints;
+import com.codename1.maven.AnnotationBuildHints;
+import com.codename1.maven.LibraryHintMerger;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.TreeMap;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+/// The build hints a build of the application reads, and where each comes from: the settings
+/// file, the annotations on the main class, and the cn1libs, merged by the code the build uses.
+final class Hints {
+    private static final String ANNOTATIONS = "META-INF/codenameone/build-hints.properties";
+    private static final String ORIGIN = "cn1.buildHints.origin.";
+
+    /// Where a value was set.
+    static final class Origin {
+        private final String kind;
+        private final String where;
+
+        Origin(String kind, String where) {
+            this.kind = kind;
+            this.where = where;
+        }
+
+        String kind() {
+            return kind;
+        }
+
+        String where() {
+            return where;
+        }
+    }
+
+    private final Map<String, String> values = new TreeMap<String, String>();
+    private final Map<String, Origin> origins = new TreeMap<String, Origin>();
+    private final List<String> conflicts = new ArrayList<String>();
+    private Properties settings = new Properties();
+
+    private Hints() {
+    }
+
+    /// Merges the hints of a project the way a build does.
+    static Hints read(Project project, Log log) throws IOException {
+        Hints h = new Hints();
+        String settingsPath = Sources.relative(project.root(), project.settings());
+        h.settings = load(project.settings());
+        Properties merged = new Properties();
+        merged.putAll(h.settings);
+        SettingsFile file = SettingsFile.read(project.settings());
+        for (String key : h.settings.stringPropertyNames()) {
+            h.origin(key, "settings", settingsPath + ':' + file.lineOf(key));
+        }
+        h.annotations(project, merged, log);
+        for (File lib : project.libraries()) {
+            if (lib.isFile()) {
+                merged = h.library(lib, merged);
+            }
+        }
+        for (String key : merged.stringPropertyNames()) {
+            if (key.startsWith(BuildHints.ARG_PREFIX)) {
+                h.values.put(key.substring(BuildHints.ARG_PREFIX.length()), merged.getProperty(key));
+            }
+        }
+        return h;
+    }
+
+    static Properties load(File f) throws IOException {
+        Properties p = new Properties();
+        if (f.isFile()) {
+            try (Reader r = new InputStreamReader(Files.newInputStream(f.toPath()), StandardCharsets.UTF_8)) {
+                p.load(r);
+            }
+        }
+        return p;
+    }
+
+    private void origin(String key, String kind, String where) {
+        if (key.startsWith(BuildHints.ARG_PREFIX)) {
+            origins.put(key.substring(BuildHints.ARG_PREFIX.length()), new Origin(kind, where));
+        }
+    }
+
+    private void annotations(Project project, Properties merged, Log log) throws IOException {
+        Properties before = new Properties();
+        before.putAll(merged);
+        List<String> elements = new ArrayList<String>();
+        elements.add(project.classes().getAbsolutePath());
+        for (File lib : project.libraries()) {
+            elements.add(lib.getAbsolutePath());
+        }
+        try {
+            new AnnotationBuildHints(log, settings, null, new ModuleSources(project)).merge(merged, elements);
+        } catch (BuildFailureException e) {
+            // The build stops here. The report goes on without the annotations and says so.
+            conflicts.add(e.getMessage());
+            merged.clear();
+            merged.putAll(before);
+            return;
+        }
+        Properties manifest = load(new File(project.classes(), ANNOTATIONS));
+        for (String key : merged.stringPropertyNames()) {
+            if (key.startsWith(BuildHints.ARG_PREFIX) && !merged.getProperty(key).equals(before.getProperty(key))) {
+                String at = manifest.getProperty(ORIGIN + key.substring(BuildHints.ARG_PREFIX.length()));
+                origin(key, "annotation", at == null ? "annotation on the main class" : at);
+            }
+        }
+    }
+
+    private Properties library(File lib, Properties merged) throws IOException {
+        Properties out = merged;
+        try (ZipFile zip = new ZipFile(lib)) {
+            for (Enumeration<? extends ZipEntry> e = zip.entries(); e.hasMoreElements();) {
+                ZipEntry entry = e.nextElement();
+                String name = entry.getName();
+                boolean appended = name.endsWith("/codenameone_library_appended.properties");
+                if (!name.startsWith("META-INF/codenameone/")
+                        || !appended && !name.endsWith("/codenameone_library_required.properties")) {
+                    continue;
+                }
+                Properties p = new Properties();
+                p.load(zip.getInputStream(entry));
+                Properties before = new Properties();
+                before.putAll(out);
+                if (appended) {
+                    LibraryHintMerger.mergeAppended(out, p);
+                } else {
+                    try {
+                        out = LibraryHintMerger.mergeRequired(lib.getName(), p, out);
+                    } catch (BuildFailureException x) {
+                        conflicts.add(x.getMessage());
+                    }
+                }
+                attribute(lib.getName(), before, out);
+            }
+        }
+        return out;
+    }
+
+    private void attribute(String library, Properties before, Properties after) {
+        for (String key : after.stringPropertyNames()) {
+            String was = before.getProperty(key);
+            if (was == null) {
+                origin(key, "library", library);
+            } else if (!was.equals(after.getProperty(key)) && key.startsWith(BuildHints.ARG_PREFIX)) {
+                Origin o = origins.get(key.substring(BuildHints.ARG_PREFIX.length()));
+                origin(key, o.kind(), o.where() + " and " + library);
+            }
+        }
+    }
+
+    /// The value a build reads, or null.
+    String get(String name) {
+        return values.get(name);
+    }
+
+    /// The value, or `def`.
+    String get(String name, String def) {
+        String v = values.get(name);
+        return v == null ? def : v;
+    }
+
+    /// Whether the hint is set to `true`.
+    boolean on(String name) {
+        return "true".equals(values.get(name));
+    }
+
+    /// Where a hint is set; the settings file when it is not set at all.
+    String where(String name) {
+        Origin o = origins.get(name);
+        return o == null ? "codenameone_settings.properties" : o.where();
+    }
+
+    /// The origin of a hint that is set.
+    Origin originOf(String name) {
+        return origins.get(name);
+    }
+
+    /// Every hint by its bare name, sorted.
+    Map<String, String> all() {
+        return Collections.unmodifiableMap(values);
+    }
+
+    /// What stops the build from merging them.
+    List<String> conflicts() {
+        return Collections.unmodifiableList(conflicts);
+    }
+
+    /// A setting that is not a hint, or null.
+    String setting(String key) {
+        return settings.getProperty(key);
+    }
+
+    /// Only the application's own annotations have a source to point at.
+    private static final class ModuleSources implements AnnotationBuildHints.Sources {
+        private final Project project;
+
+        ModuleSources(Project project) {
+            this.project = project;
+        }
+
+        @Override
+        public List<String> rootsFor(File element) {
+            return element.equals(project.classes()) ? project.sourceRoots() : Collections.<String>emptyList();
+        }
+
+        @Override
+        public String encodingFor(File element) {
+            return "UTF-8";
+        }
+    }
+}

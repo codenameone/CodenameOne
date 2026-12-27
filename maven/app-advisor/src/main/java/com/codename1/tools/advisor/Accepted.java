@@ -1,0 +1,107 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.advisor;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+
+/// The findings the developer checked and accepted, one a line: `<ID> [<path>] -- <reason>`.
+///
+/// `<ID>` alone accepts every finding of the rule; with a path, those whose place starts with it.
+final class Accepted {
+    private static final String SEPARATOR = " -- ";
+
+    private Accepted() {
+    }
+
+    /// Marks the findings the file accepts, and reports the lines that accept nothing.
+    static void apply(Findings out, Project project) throws IOException {
+        File file = project.accepted();
+        if (!file.isFile()) {
+            if (project.isAcceptedNamed()) {
+                throw new IllegalArgumentException("No accepted-findings file at " + file);
+            }
+            out.notApplicable("ACCEPT-NO-REASON", "Nothing is accepted.");
+            out.notApplicable("STALE-ACCEPT", "Nothing is accepted.");
+            return;
+        }
+        String path = project.path(file);
+        List<String> lines = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
+        List<Check> all = new ArrayList<Check>(out.all());
+        for (int i = 0; i < lines.size(); i++) {
+            String l = lines.get(i).trim();
+            if (l.isEmpty() || l.charAt(0) == '#') {
+                continue;
+            }
+            int dash = l.indexOf(SEPARATOR);
+            String reason = dash < 0 ? "" : l.substring(dash + SEPARATOR.length()).trim();
+            String[] head = (dash < 0 ? l : l.substring(0, dash)).trim().split("\\s+", 2);
+            String where = path + ':' + (i + 1);
+            if (reason.isEmpty()) {
+                out.warning("ACCEPT-NO-REASON", where, head[0] + " is accepted without a reason, so it is not accepted.",
+                        "Write it as \"" + head[0] + " [path] -- <why, as you would tell the reviewer>\".");
+                continue;
+            }
+            boolean used = false;
+            for (Check c : all) {
+                if (c.isOpen() && c.rule().id().equals(head[0]) && (head.length == 1 || c.where().startsWith(head[1]))) {
+                    c.accept(reason);
+                    used = true;
+                }
+            }
+            if (!used) {
+                out.note("STALE-ACCEPT", where, "Nothing matches " + (dash < 0 ? l : l.substring(0, dash)).trim()
+                        + " any more.", "Delete the line, so the file excuses only what is still there.");
+            }
+        }
+        out.settle("ACCEPT-NO-REASON", "Read " + path + '.');
+        out.settle("STALE-ACCEPT", "Read " + path + '.');
+    }
+
+    /// The line that accepts a finding.
+    static String line(String id, String where, String reason) {
+        String r = reason == null ? "" : reason.replaceAll("\\s+", " ").trim();
+        if (r.isEmpty()) {
+            throw new IllegalArgumentException("A finding is accepted with a reason, written for the reviewer.");
+        }
+        // Without the line number, which changes with every edit above it.
+        String place = where == null ? "" : where.replaceAll(":[0-9]+$", "").trim();
+        // The file is split at the first separator, and a place with one in it cannot be written.
+        return id + (place.isEmpty() || place.contains(SEPARATOR) ? "" : ' ' + place) + SEPARATOR + r;
+    }
+
+    /// Adds a line to the project's file, which is made when there is none.
+    static void add(Project project, String line) throws IOException {
+        File file = project.accepted();
+        String text = file.isFile() ? new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)
+                : "# Findings of the App Advisor that were checked and do not apply.\n"
+                + "# <ID> [<path>] -- <reason, written for the reviewer>\n";
+        String nl = text.contains("\r\n") ? "\r\n" : "\n";
+        Files.write(file.toPath(), (text + (text.isEmpty() || text.endsWith("\n") ? "" : nl) + line + nl)
+                .getBytes(StandardCharsets.UTF_8));
+    }
+}

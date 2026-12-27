@@ -1,0 +1,200 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.advisor;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Collections;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// The review as a whole: what the table of rules cannot say, the command line and the session.
+class AdvisorTest {
+    private static final String R8 = "android.disableR8";
+
+    @TempDir
+    File dir;
+
+    private static String read(File f) throws IOException {
+        return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+    }
+
+    private File settings() {
+        return new File(dir, "common/codenameone_settings.properties");
+    }
+
+    private static Check first(Report r, String id) {
+        for (Check c : r.checks()) {
+            if (c.rule().id().equals(id)) {
+                return c;
+            }
+        }
+        throw new AssertionError("no row for " + id);
+    }
+
+    @Test
+    void aCleanProjectHasNoFindingAndSaysWhatWasRead() throws IOException {
+        Report r = new Fixture(dir).review();
+        assertTrue(Check.open(r.checks()).isEmpty(), r.toText());
+        for (Check c : r.checks()) {
+            assertFalse(c.message().isEmpty(), c.rule().id() + " passes without saying what it read");
+        }
+        for (Target t : Target.values()) {
+            assertEquals(Outcome.PASS, r.verdict(t));
+        }
+    }
+
+    @Test
+    void theSameProjectGivesTheSameReportWithoutNamingTheMachine() throws IOException {
+        Fixture f = new Fixture(dir).hint(R8, "true").call("com/codename1/capture/Capture#capturePhoto");
+        String once = f.review().toJson();
+        assertEquals(once, f.review().toJson());
+        assertFalse(once.contains(dir.getPath()), once);
+        new org.json.JSONObject(once);
+    }
+
+    @Test
+    void whatTheBaseProjectHasIsFoundMissing() throws IOException {
+        File icon = new File(dir, "common/icon.png");
+        Fixture f = new Fixture(dir);
+        String[] args = f.write();
+        String text = read(settings());
+        Files.write(settings().toPath(), text.replace("codename1.version=1.0\n", "")
+                .replace("codename1.arg.ios.appUsesNonExemptEncryption=false\n", "").getBytes(StandardCharsets.UTF_8));
+        File main = new File(dir, "common/src/main/java/com/acme/fixture/Main.java");
+        Files.write(main.toPath(), read(main).replaceAll("(?i)privacy", "x").getBytes(StandardCharsets.UTF_8));
+        assertTrue(icon.isFile());
+        Options o = Options.parse(args);
+        Report r = Advisor.review(o.project(), false, o.urls(), Options.quiet());
+        assertEquals(Outcome.NOTE, first(r, "NO-VERSION").outcome());
+        assertEquals(Outcome.NOTE, first(r, "EXPORT-COMPLIANCE").outcome());
+        assertEquals("false", first(r, "EXPORT-COMPLIANCE").fix().value());
+        assertEquals(Outcome.WARNING, first(r, "NO-PRIVACY-LINK").outcome());
+    }
+
+    @Test
+    void everyListedRiskIsReportedForAnAnnotatedHintAndForACatalogOne() throws IOException {
+        Report r = new Fixture(dir).hint(R8, "true").hint("windows.debug", "true").review();
+        assertEquals(2, Fixture.outcomes(r, "HINT-RISK").size(), r.toText());
+        assertEquals(R8, first(r, "HINT-RISK").fix().hint());
+        for (HintRow h : r.hints()) {
+            assertFalse(h.doc().isEmpty() && R8.equals(h.name()), "the window shows what a hint does");
+        }
+    }
+
+    @Test
+    void manyScreensAroundAWebPageAreAnApplication() throws IOException {
+        Fixture f = new Fixture(dir).call("com/codename1/ui/BrowserComponent#setURL");
+        assertEquals(Outcome.WARNING, first(f.review(), "WEB-WRAPPER").outcome());
+    }
+
+    @Test
+    void anAcceptedFindingStaysInTheReportAndFailsNothing() throws IOException {
+        Fixture f = new Fixture(dir).source("String s = \"Lorem ipsum\";");
+        assertTrue(f.review().fails(Outcome.BLOCKER));
+        f.file("store-audit-accepted.txt", "PLACEHOLDER common/src -- Sample text the user replaces\n");
+        Report r = f.review();
+        assertFalse(r.fails(Outcome.NOTE), r.toText());
+        assertEquals(1, r.accepted());
+        assertEquals("Sample text the user replaces", first(r, "PLACEHOLDER").accepted());
+        f.file("store-audit-accepted.txt", "PLACEHOLDER common/else -- Another file\n");
+        assertTrue(f.review().fails(Outcome.BLOCKER));
+    }
+
+    @Test
+    void anExitStatusTellsAFindingFromAMistake() throws IOException {
+        String[] args = new Fixture(dir).hint(R8, "true").write();
+        assertEquals(0, run(args));
+        assertEquals(1, run(with(args, "--fail-on", "warning")));
+        assertEquals(0, run(with(args, "--fail-on", "never")));
+        assertEquals(2, run(with(args, "--fail-on", "sometimes")));
+        assertEquals(2, run(with(args, "--nonsense", "x")));
+        assertEquals(2, run("--project", new File(dir, "nowhere").getPath()));
+        assertEquals(2, run(with(args, "--accepted", new File(dir, "nowhere").getPath())));
+        assertEquals(2, run(with(args, "--classes", new File(dir, "nowhere").getPath())));
+        File out = new File(dir, "out/report.json");
+        assertEquals(0, run(with(args, "--format", "json", "--out", out.getPath())));
+        new org.json.JSONObject(read(out));
+    }
+
+    private static String[] with(String[] args, String... more) {
+        String[] all = java.util.Arrays.copyOf(args, args.length + more.length);
+        System.arraycopy(more, 0, all, args.length, more.length);
+        return all;
+    }
+
+    private static int run(String... args) {
+        PrintStream nowhere = new PrintStream(new ByteArrayOutputStream());
+        return AdvisorCLI.run(nowhere, nowhere, args);
+    }
+
+    @Test
+    void applyDoesWhatPreviewShowedAndNothingElse() throws IOException {
+        AdvisorSession s = AdvisorSession.open(new Fixture(dir).hint(R8, "true").setting("# a comment").write());
+        assertTrue(s.report().contains("HINT-RISK"));
+        String before = read(settings());
+        String preview = s.preview(R8, null);
+        assertTrue(preview.contains("codename1.arg.android.disableR8=true"), preview);
+        assertEquals(before, read(settings()));
+        assertEquals(preview, s.apply(R8, null));
+        assertEquals(before.replace("codename1.arg.android.disableR8=true\n", ""), read(settings()));
+        assertTrue(s.preview(R8, null).contains("error"));
+        s.apply("ios.NSCameraUsageDescription", "Scan a receipt: caf\u00e9 = 1");
+        assertEquals("Scan a receipt: caf\u00e9 = 1",
+                Hints.load(settings()).getProperty("codename1.arg.ios.NSCameraUsageDescription"));
+        assertTrue(s.apply("x=1\ny", "2").contains("error"));
+    }
+
+    @Test
+    void acceptingNeedsAReasonAndIsReadBack() throws IOException {
+        AdvisorSession s = AdvisorSession.open(new Fixture(dir).source("String s = \"Lorem ipsum\";").write());
+        Report r = new Fixture(dir).source("String s = \"Lorem ipsum\";").review();
+        String where = first(r, "PLACEHOLDER").where();
+        assertTrue(where.startsWith("common/src/main/java/com/acme/fixture/Main.java:"), where);
+        assertTrue(s.accept("PLACEHOLDER", where, "  ").contains("error"));
+        assertFalse(new File(dir, "store-audit-accepted.txt").exists());
+        assertFalse(s.accept("PLACEHOLDER", where, "Sample\ntext").contains("error"));
+        assertTrue(s.report().contains("\"accepted\":\"Sample text\""), s.report());
+        assertTrue(s.source(where).contains("Lorem ipsum"));
+        assertTrue(s.source("../../etc/passwd:1").contains("error"));
+    }
+
+    @Test
+    void theNetworkRulesAnswerWhenAsked() {
+        Findings out = new Findings();
+        NetworkRules.run(out, Collections.singletonList("http://127.0.0.1:1/"), Collections.singletonList("nowhere.invalid"));
+        assertNotNull(out.sorted());
+        assertTrue(out.hasRow("URL-UNREACHABLE") && out.hasRow("HOST-UNRESOLVED") && out.hasRow("NO-IPV6"));
+        assertEquals(Outcome.BLOCKER, out.sorted().get(0).outcome());
+    }
+}

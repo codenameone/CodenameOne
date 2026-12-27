@@ -1,0 +1,218 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.advisor;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/// The rules for an application that runs its users' programs, and for the privacy policy.
+///
+/// A scan cannot see what such programs call, so `store-capabilities.txt` decides each area:
+/// `<area> declare|simulate -- <reason>`.
+final class CapabilityRules {
+    /// `{area, hints a real declaration needs, words the policy uses for it, what it is}`.
+    private static final String[][] AREAS = {
+        {"camera", "ios.NSCameraUsageDescription", "(?i)camera", "camera, capture, barcode scanning, AR"},
+        {"microphone", "ios.NSMicrophoneUsageDescription", "(?i)microphone", "audio and video recording"},
+        {"photos", "ios.NSPhotoLibraryUsageDescription", "(?i)photo", "picking from the photo library"},
+        {"photos-add", "ios.NSPhotoLibraryAddUsageDescription", "(?i)photo", "saving to the photo library"},
+        {"location", "ios.locationUsageDescription;ios.NSLocationWhenInUseUsageDescription",
+            "(?i)location", "location while in use"},
+        {"location-background", "ios.NSLocationAlwaysAndWhenInUseUsageDescription",
+            "(?i)background location|always", "background location and geofences"},
+        {"contacts", "ios.NSContactsUsageDescription", "(?i)contacts", "address book"},
+        {"calendar", "ios.NSCalendarsFullAccessUsageDescription", "(?i)calendar", "device calendar"},
+        {"reminders", "ios.NSRemindersFullAccessUsageDescription", "(?i)reminder", "reminders"},
+        {"biometrics", "ios.NSFaceIDUsageDescription", "(?i)face ?id|biometric", "Face ID / Touch ID"},
+        {"motion", "ios.NSMotionUsageDescription", "(?i)motion", "motion sensors, VR head tracking"},
+        {"bluetooth", "ios.NSBluetoothAlwaysUsageDescription", "(?i)bluetooth", "Bluetooth"},
+        {"nfc", "ios.NSNFCReaderUsageDescription", "(?i)nfc", "NFC tag reading"},
+        {"speech", "ios.NSSpeechRecognitionUsageDescription",
+            "(?i)speech", "speech recognition (may use Apple's servers)"},
+        {"local-network", "ios.NSLocalNetworkUsageDescription", "(?i)local network", "local network"},
+        {"nearby", "ios.NSNearbyInteractionUsageDescription", "(?i)nearby", "Nearby Interaction, peer to peer"},
+        {"health", "ios.NSHealthShareUsageDescription;ios.NSHealthUpdateUsageDescription", "(?i)health", "HealthKit"},
+        {"home", "ios.NSHomeKitUsageDescription", "(?i)home ?kit|matter", "HomeKit and Matter"},
+        {"siri", "ios.NSSiriUsageDescription", "(?i)siri", "Siri and App Intents"},
+        {"notifications", "", "(?i)notification", "local notifications"},
+        {"push", "ios.includePush",
+            "(?i)push", "remote push (tied to the app's identity, sends a device key to a server)"},
+        {"background", "ios.background_modes", "(?i)background", "background modes and background work"},
+        {"purchases", "", "(?i)purchase", "in-app purchase, wallet"},
+        {"sign-in", "", "(?i)sign.?in|login", "Sign in with Apple, Facebook, Google and other identity providers"},
+        {"ads", "", "(?i)\\bads?\\b|advertis", "ad networks (tracking)"},
+        {"analytics", "", "(?i)analytics", "analytics providers"},
+        {"crash-reporting", "", "(?i)crash", "crash reports sent to a server"},
+        {"telemetry", "", "(?i)telemetry", "telemetry export"},
+        {"cloud-ai", "", "(?i)\\bAI\\b|model|LLM", "cloud AI providers"},
+        {"app-review", "", "(?i)review|rating", "store rating prompt (rates the host app)"},
+        {"calls", "", "(?i)call", "CallKit and VoIP"},
+        {"wifi", "", "(?i)wi-?fi", "Wi-Fi information and hotspot configuration"},
+        {"vpn", "", "(?i)vpn", "VPN"},
+        {"surfaces", "", "(?i)widget|live activit", "widgets and Live Activities"},
+        {"wearable", "", "(?i)watch|wearable", "watch companion"},
+        {"device-integrity", "", "(?i)attest|integrity", "App Attest"},
+        {"game-services", "", "(?i)game center|game services", "Game Center"},
+        {"continuity", "", "(?i)handoff|continuity", "Handoff"},
+        {"webrtc", "", "(?i)webrtc|stun|turn", "WebRTC peers and relay servers"},
+    };
+
+    private static final Pattern LINE = Pattern.compile("([\\w-]+)\\s+(declare|simulate)\\s+--\\s*(\\S.*)");
+    private static final Pattern PURPOSE = Pattern.compile("ios\\.NS\\w+UsageDescription");
+    private static final String[] IDS = {"CAPABILITIES-MISSING", "CAPABILITY-SYNTAX", "CAPABILITY-UNKNOWN",
+        "CAPABILITY-UNDECIDED", "CAPABILITY-UNDECLARED", "CAPABILITY-PROMPT-UNUSED"};
+
+    private final Findings out;
+    private final Project project;
+    private final Hints hints;
+
+    CapabilityRules(Findings out, Project project, Hints hints) {
+        this.out = out;
+        this.project = project;
+        this.hints = hints;
+    }
+
+    void run() throws IOException {
+        String policy = project.policy() == null ? null
+                : new String(Files.readAllBytes(project.policy().toPath()), StandardCharsets.UTF_8);
+        if (policy == null) {
+            out.notChecked("POLICY-OMITS", "The advisor was not given the privacy policy.",
+                    "Pass its text with -Dadvisor.policy=<file>.");
+        }
+        File file = project.capabilities();
+        if (file.isFile()) {
+            decide(file, policy);
+        } else if (hints.on("ios.interpHost")) {
+            out.blocker(IDS[0], project.path(file), "The application runs programs its users write (ios.interpHost=true), so "
+                    + "no scan can tell what they reach.", "Write the file, with a line for each of the " + AREAS.length
+                    + " areas: <area> declare|simulate -- <reason>.");
+        } else {
+            for (String id : IDS) {
+                out.notApplicable(id, "The application runs no programs of its users.");
+            }
+        }
+        if (policy != null) {
+            for (String[] c : AREAS) {
+                for (String n : c[1].split(";")) {
+                    if (PURPOSE.matcher(n).matches() && hints.get(n) != null) {
+                        omits(c, policy);
+                        break;
+                    }
+                }
+            }
+        }
+        if (policy != null) {
+            out.settle("POLICY-OMITS", "Read " + project.path(project.policy()) + '.');
+        }
+        for (String id : IDS) {
+            out.settle(id, "Read " + project.path(file) + '.');
+        }
+    }
+
+    private void omits(String[] area, String policy) {
+        if (!Pattern.compile(area[2]).matcher(policy).find()) {
+            for (Check c : out.all()) {
+                if ("POLICY-OMITS".equals(c.rule().id()) && c.message().startsWith("It never mentions " + area[0] + ' ')) {
+                    return;
+                }
+            }
+            out.warning("POLICY-OMITS", project.path(project.policy()), "It never mentions " + area[0] + " (" + area[3]
+                    + "), which the application declares.", "Say when it is used and where the data goes.");
+        }
+    }
+
+    private void decide(File file, String policy) throws IOException {
+        String path = project.path(file);
+        Map<String, String> decided = new LinkedHashMap<String, String>();
+        List<String> lines = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
+        for (int i = 0; i < lines.size(); i++) {
+            String l = lines.get(i).trim();
+            if (l.isEmpty() || l.charAt(0) == '#') {
+                continue;
+            }
+            Matcher m = LINE.matcher(l);
+            if (!m.matches()) {
+                out.blocker("CAPABILITY-SYNTAX", path + ':' + (i + 1), "Not <area> declare|simulate -- <reason>: " + l,
+                        "Fix the line. The reason is required.");
+                continue;
+            }
+            if (!isArea(m.group(1))) {
+                out.warning("CAPABILITY-UNKNOWN", path + ':' + (i + 1), "There is no area " + m.group(1) + '.',
+                        "Use one of " + names() + '.');
+            }
+            decided.put(m.group(1), m.group(2));
+        }
+        for (String[] c : AREAS) {
+            String d = decided.get(c[0]);
+            if (d == null) {
+                out.blocker("CAPABILITY-UNDECIDED", path, "Nothing is decided for " + c[0] + " (" + c[3] + ").",
+                        "Add \"" + c[0] + " declare -- ...\" or \"" + c[0] + " simulate -- ...\".");
+                continue;
+            }
+            boolean declared = "declare".equals(d);
+            if (!c[1].isEmpty()) {
+                for (String n : c[1].split(";")) {
+                    area(path, c[0], n, declared);
+                }
+            }
+            if (declared && policy != null) {
+                omits(c, policy);
+            }
+        }
+    }
+
+    private void area(String path, String area, String hint, boolean declared) {
+        if (declared && hints.get(hint) == null) {
+            out.blocker("CAPABILITY-UNDECLARED", path, area + " is marked declare, and " + hint + " is not set, so it is left "
+                    + "out of the build or refused.", "Set the hint, or mark the area simulate and simulate it.");
+        } else if (!declared && hints.get(hint) != null && PURPOSE.matcher(hint).matches()) {
+            out.warning("CAPABILITY-PROMPT-UNUSED", path, area + " is marked simulate, and " + hint + " is set, so the "
+                    + "application asks for something the simulation never uses.", "Remove the hint, or mark the area "
+                    + "declare.").with(Fix.remove(hint));
+        }
+    }
+
+    private static boolean isArea(String name) {
+        for (String[] c : AREAS) {
+            if (c[0].equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String names() {
+        StringBuilder sb = new StringBuilder();
+        for (String[] c : AREAS) {
+            sb.append(sb.length() == 0 ? "" : ", ").append(c[0]);
+        }
+        return sb.toString();
+    }
+}
