@@ -298,4 +298,12 @@ class CollabEdgeCaseTest {
         assertEquals(Arrays.asList("hello"), textFirst.getList("x").toList());
         assertEquals(textFirst.snapshot(), listFirst.snapshot());
     }
+    @Test
+    void aSnapshotLineWithAnUnknownTagIsSkipped() {
+        CollabDocument a = new CollabDocument("a");
+        a.getMap("m").put("k", "1");
+        final String snap = a.snapshot();
+        assertEquals("1", CollabDocument.fromSnapshot("b", snap + "zz\tfrom a newer writer\n").getMap("m").get("k"));
+        assertThrows(IllegalArgumentException.class, () -> CollabDocument.fromSnapshot("b", snap + "c\t1\t2\n"));
+    }
 }

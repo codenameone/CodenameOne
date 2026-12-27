@@ -234,9 +234,14 @@ final class PyParser extends Parser {
         List<String> params = new ArrayList<String>();
         List<Node> defaults = new ArrayList<Node>();
         String rest = null;
+        int positional = -1;
         while (!is(")")) {
             if (accept("*")) {
-                rest = name();
+                // what follows `*rest`, or a bare `*`, is keyword-only
+                positional = params.size();
+                if (!is(",") && !is(")")) {
+                    rest = name();
+                }
             } else if (accept("**")) {
                 throw error("**kwargs is not supported");
             } else {
@@ -255,8 +260,10 @@ final class PyParser extends Parser {
             expression();
         }
         Node body = suite();
-        return new Node.FuncLit(line, n, params.toArray(new String[params.size()]),
+        Node.FuncLit f = new Node.FuncLit(line, n, params.toArray(new String[params.size()]),
                 nodes(defaults), rest, body, false, false);
+        f.positional = positional;
+        return f;
     }
 
     private void simpleLine(List<Node> out) {
