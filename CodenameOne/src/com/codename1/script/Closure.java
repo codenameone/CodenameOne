@@ -27,6 +27,9 @@ final class Closure extends Callable {
     final String name;
     final String[] params;
     final Node[] defaults;
+    /// Python's default values, evaluated when the function was defined; null in
+    /// JavaScript, which evaluates `defaults` at each call.
+    final Object[] fixedDefaults;
     final String rest;
     final Node body;
     final boolean expressionBody;
@@ -35,11 +38,13 @@ final class Closure extends Callable {
     final Ctx ctx;
     final Object boundThis;
 
-    Closure(String name, String[] params, Node[] defaults, String rest, Node body,
-            boolean expressionBody, boolean arrow, Scope scope, Ctx ctx, Object boundThis) {
+    Closure(String name, String[] params, Node[] defaults, Object[] fixedDefaults, String rest,
+            Node body, boolean expressionBody, boolean arrow, Scope scope, Ctx ctx,
+            Object boundThis) {
         this.name = name;
         this.params = params;
         this.defaults = defaults;
+        this.fixedDefaults = fixedDefaults;
         this.rest = rest;
         this.body = body;
         this.expressionBody = expressionBody;
@@ -58,15 +63,19 @@ final class Closure extends Callable {
     Object invoke(Ctx c, Object self, Object[] args, String[] kwNames, Object[] kwValues,
             int line) {
         c.step(line);
+        // refused before the depth or the debugger's frames change, so a script that
+        // catches the error carries on with both as they were
+        if (c.depth >= c.maxDepth) {
+            throw c.error(c.py ? "RecursionError" : "RangeError",
+                    "Maximum call depth " + c.maxDepth + " exceeded", line);
+        }
+        if (c.py && kwNames != null) {
+            checkKeywords(c, args, kwNames, line);
+        }
         c.depth++;
         ScriptDebugger dbg = c.debugger;
         if (dbg != null) {
             dbg.enter(name, line);
-        }
-        if (c.depth > c.maxDepth) {
-            c.depth = 0;
-            throw c.error(c.py ? "RecursionError" : "RangeError",
-                    "Maximum call depth " + c.maxDepth + " exceeded", line);
         }
         try {
             Scope s = new Scope(scope, true);
@@ -81,7 +90,7 @@ final class Closure extends Callable {
                 } else if (kv != null || kwNames != null && has(kwNames, params[i])) {
                     v = kv;
                 } else if (defaults[i] != null) {
-                    v = defaults[i].eval(c, s);
+                    v = fixedDefaults != null ? fixedDefaults[i] : defaults[i].eval(c, s);
                 } else if (c.py) {
                     throw c.error("TypeError", (name == null ? "<lambda>" : name)
                             + "() missing argument '" + params[i] + "'", line);
@@ -116,6 +125,33 @@ final class Closure extends Callable {
             c.depth--;
             if (dbg != null) {
                 dbg.exit();
+            }
+        }
+    }
+
+    /// Python's checks on keyword arguments: each names a parameter, once, that no
+    /// positional argument has already filled.
+    private void checkKeywords(Ctx c, Object[] args, String[] kwNames, int line) {
+        String fn = (name == null ? "<lambda>" : name) + "()";
+        for (int k = 0; k < kwNames.length; k++) {
+            String kw = kwNames[k];
+            int p = -1;
+            for (int i = 0; i < params.length; i++) {
+                if (params[i].equals(kw)) {
+                    p = i;
+                }
+            }
+            if (p < 0) {
+                throw c.error("TypeError", fn + " got an unexpected keyword argument '" + kw + "'", line);
+            }
+            if (p < args.length) {
+                throw c.error("TypeError", fn + " got multiple values for argument '" + kw + "'", line);
+            }
+            for (int j = 0; j < k; j++) {
+                if (kw.equals(kwNames[j])) {
+                    throw c.error("TypeError", fn + " got multiple values for keyword argument '"
+                            + kw + "'", line);
+                }
             }
         }
     }
