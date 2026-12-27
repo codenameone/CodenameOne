@@ -32,9 +32,10 @@ product:
       bill: "Free for as long as you like"
       items:
       - One live app with its website
-      - Up to 100 people and 50 MB
+      - Up to 100 people and 5 MB of data and photos
       - An address from us, like yours.vibe.codenameone.com
       - Emails for signing in only
+      - 5 builds a month, to try it on your own phone and computer
       - The whole project to download
       - 'A small "Made with Vibe" line'
     - title: Your name
@@ -43,8 +44,9 @@ product:
       bill: "Billed $144 a year, or $15 month by month"
       items:
       - Your own web address
-      - Up to 1,000 people and 1 GB
+      - Up to 1,000 people and 250 MB of data and photos
       - 300 emails a month, or 5,000 through your own mail server
+      - 20 builds a month
       - 'No "Made with Vibe" line'
       - Everything in Free
     - title: In the stores
@@ -54,9 +56,9 @@ product:
       featured: true
       items:
       - Three live apps, built for phones and computers
-      - Up to 5,000 people and 5 GB in each
+      - Up to 5,000 people in each, and 1 GB of data and photos for all of them
       - 1,000 emails a month in each, or 25,000 through your own mail server
-      - 5 releases a month, to as many stores as you like
+      - 60 builds and 5 releases a month, to as many stores as you like
       - Everything in Your name
   - kind: table
     id: difference
@@ -91,9 +93,13 @@ product:
     title: Questions about the plans
     items:
     - title: "I already pay for Codename One. Do I pay again?"
-      text: "No. *In the stores* is part of every paid framework plan. Basic has three live Vibe apps, Pro 15 and Enterprise 50."
+      text: "They are two products with two subscriptions. A Vibe plan pays for hosting your Vibe apps, and a framework plan for your own work with the framework. Neither includes the other, and your one account works in both. The free Vibe plan is open to everybody."
     - title: "What happens when I reach a limit?"
-      text: "Nobody is locked out. Everyone already in your app stays in. New people and new photos wait until you move up."
+      text: "Nobody is locked out, and nothing is deleted. We write to you when your storage is 80% full. When it is full, new entries and photos wait until you make room or move up."
+    - title: "How far do 5 MB go?"
+      text: "Further than it sounds. An entry such as a booking takes about 1 KB and a photo about 100 KB, so a thousand bookings and thirty photos fit. The pictures that come with Vibe take none. You see what each thing takes, and delete what you don't need any more."
+    - title: "What happens to a free app nobody uses?"
+      text: "After 90 days without a visit we write to you. If nobody opens it in the 30 days after that, it is deleted. Opening it once keeps it, and you can download the project and your data first. Apps on a paid plan are never deleted for that."
     - title: "Can I host the app myself?"
       text: "Yes. Download the project and run its server where you like. Then you need no Vibe plan at all, and the [framework's prices](/pricing/) apply if you use its cloud builds."
     - title: "Which emails count?"
