@@ -1733,6 +1733,12 @@ public class Window extends Container implements TopLevelContainer {
         // Only a request that changes the drawable is answered by a size-changed callback,
         // and only that callback ends the flight: asking for the size the window already
         // has left the flag set for good, and every later request reused a stale chrome.
+        // A platform that clamps or refuses the frame (a minimum size, a maximized window)
+        // also sends no callback, and the flag then stays set. Comparing the frame the
+        // platform reports with the one asked for cannot tell that apart: a native port
+        // applies the frame on its main thread and reports the old one until then, which is
+        // the case the flag exists for. What a stuck flag costs is the reuse of a measured
+        // chrome, which only changes with the decoration -- and that resets it.
         contentSizeInFlight = contentSizeInFlight || drawW != getWidth() || drawH != getHeight();
         applyingContentSize = true;
         try {

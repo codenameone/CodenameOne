@@ -197,7 +197,9 @@ public class InteractionDialog extends Container implements AbstractDialog {
     public void setDisposeWhenPointerOutOfBounds(boolean disposeWhenPointerOutOfBounds) {
         this.disposeWhenPointerOutOfBounds = disposeWhenPointerOutOfBounds;
         // only what this flag turned on is turned off with it: a dialog the application made
-        // modal itself stays modal
+        // modal itself stays modal. An application that makes it modal only after this flag
+        // already did should leave the flag on, or set modal again after clearing it -- the
+        // node records the state, not who asked for it.
         if (disposeWhenPointerOutOfBounds) {
             if (!getSemantics().isModal()) {
                 getSemantics().setModal(true);
