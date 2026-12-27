@@ -81,7 +81,7 @@ public abstract class SharedObject {
 
     /// Merges the state of another object that held the same name, as if this
     /// object had applied every operation that one applied. An object of an
-    /// incompatible shape contributes nothing, which is what replaying its
-    /// operations here would have done.
+    /// incompatible shape contributes nothing here; the document keeps such an
+    /// object aside, so a later winner of its shape can still absorb it.
     abstract void absorb(SharedObject other);
 }

@@ -1,0 +1,301 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.collab;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// Edge cases of undo, event origin, snapshots and conflicting kinds.
+class CollabEdgeCaseTest {
+    /// A replica plus every operation it produced.
+    private static final class Peer {
+        final CollabDocument doc;
+        final List<Op> outbox = new ArrayList<Op>();
+
+        Peer(String id) {
+            this(new CollabDocument(id));
+        }
+
+        Peer(CollabDocument d) {
+            doc = d;
+            doc.addListener(new CollabAdapter() {
+                @Override
+                public void localOperation(Op op) {
+                    outbox.add(op);
+                }
+            });
+        }
+    }
+
+    @Test
+    void removeRejectsARangeWhoseEndOverflows() {
+        final SharedText t = new CollabDocument("a").getText("t");
+        t.insert(0, "a");
+        assertThrows(IndexOutOfBoundsException.class, () -> t.remove(1, Integer.MAX_VALUE));
+        assertEquals("a", t.toString());
+    }
+
+    @Test
+    void moveToAnInvalidIndexChangesNothing() {
+        Peer a = new Peer("a");
+        final SharedList l = a.doc.getList("l");
+        l.add("A");
+        l.add("B");
+        a.outbox.clear();
+        assertThrows(IndexOutOfBoundsException.class, () -> l.move(0, 2));
+        assertEquals(Arrays.asList("A", "B"), l.toList());
+        assertTrue(a.outbox.isEmpty());
+        l.move(0, 1);
+        assertEquals(Arrays.asList("B", "A"), l.toList());
+    }
+
+    @Test
+    void loweringTheUndoLimitTrimsTheHistory() {
+        CollabDocument d = new CollabDocument("a");
+        SharedMap m = d.getMap("m");
+        for (int i = 0; i < 5; i++) {
+            m.put("k", "v" + i);
+        }
+        d.setUndoLimit(2);
+        int undos = 0;
+        while (d.canUndo()) {
+            d.undo();
+            undos++;
+        }
+        assertEquals(2, undos);
+        assertEquals("v2", m.get("k"));
+    }
+
+    @Test
+    void undoingTwoWritesOfOneKeyRestoresTheFirstState() {
+        CollabDocument d = new CollabDocument("a");
+        SharedMap m = d.getMap("m");
+        m.put("k", "1");
+        m.put("k", "2");
+        d.undo();
+        assertEquals("1", m.get("k"));
+        d.undo();
+        assertNull(m.get("k"));
+        d.redo();
+        assertEquals("1", m.get("k"));
+        d.redo();
+        assertEquals("2", m.get("k"));
+    }
+
+    @Test
+    void undoingAGroupOfWritesToOneKeyRestoresTheFirstState() {
+        CollabDocument d = new CollabDocument("a");
+        SharedMap m = d.getMap("m");
+        d.beginGroup();
+        m.put("k", "1");
+        m.put("k", "2");
+        d.endGroup();
+        d.undo();
+        assertNull(m.get("k"));
+        d.redo();
+        assertEquals("2", m.get("k"));
+    }
+
+    @Test
+    void anEditMadeWhileHandlingARemoteChangeIsReportedAsLocal() {
+        Peer a = new Peer("a");
+        final Peer b = new Peer("b");
+        final Map<String, Boolean> origin = new HashMap<String, Boolean>();
+        b.doc.addListener(new CollabAdapter() {
+            @Override
+            public void entryChanged(SharedMap m, String key, String oldValue, String newValue, boolean remote) {
+                origin.put(key, Boolean.valueOf(remote));
+                if ("k".equals(key)) {
+                    m.put("derived", "v");
+                }
+            }
+        });
+        a.doc.getMap("m").put("k", "1");
+        b.doc.receiveAll(a.outbox);
+        assertEquals(Boolean.TRUE, origin.get("k"));
+        assertEquals(Boolean.FALSE, origin.get("derived"));
+    }
+
+    @Test
+    void aNestedReceiveKeepsTheOuterChangeRemote() {
+        CollabDocument a = new CollabDocument("a");
+        a.getMap("m").put("k1", "1");
+        a.getMap("m").put("k2", "2");
+        String snap = a.snapshot();
+        Peer c = new Peer("c");
+        c.doc.getMap("other").put("x", "1");
+        final List<Op> fromC = new ArrayList<Op>(c.outbox);
+        final CollabDocument b = new CollabDocument("b");
+        final Map<String, Boolean> origin = new HashMap<String, Boolean>();
+        b.addListener(new CollabAdapter() {
+            @Override
+            public void entryChanged(SharedMap m, String key, String oldValue, String newValue, boolean remote) {
+                origin.put(m.getName() + "." + key, Boolean.valueOf(remote));
+                if ("k1".equals(key)) {
+                    b.receiveAll(fromC);
+                }
+            }
+        });
+        b.mergeSnapshot(snap);
+        assertEquals(Boolean.TRUE, origin.get("m.k1"));
+        assertEquals(Boolean.TRUE, origin.get("other.x"));
+        assertEquals(Boolean.TRUE, origin.get("m.k2"));
+    }
+
+    @Test
+    void aReplicaReloadedFromItsOwnSnapshotNeverReusesAnId() {
+        Peer a = new Peer("a");
+        SharedText t = a.doc.getText("t");
+        t.insert(0, "ab");
+        t.remove(1, 1);
+        Peer b = new Peer("b");
+        b.doc.receiveAll(a.outbox);
+        Peer a2 = new Peer(CollabDocument.fromSnapshot("a", a.doc.snapshot()));
+        a2.doc.getText("t").insert(1, "z");
+        b.doc.receiveAll(a2.outbox);
+        assertEquals("az", a2.doc.getText("t").toString());
+        assertEquals("az", b.doc.getText("t").toString());
+    }
+
+    @Test
+    void aSnapshotClockPastTheCounterRangeIsRefused() {
+        final String snap = new CollabDocument("a").snapshot().replace("c\t0\n", "c\t" + Long.MAX_VALUE + "\n");
+        assertTrue(snap.contains("c\t" + Long.MAX_VALUE));
+        assertThrows(IllegalArgumentException.class, () -> CollabDocument.fromSnapshot("b", snap));
+    }
+
+    @Test
+    void listenersCanLookUpAnObjectReplacedByASnapshot() {
+        CollabDocument a = new CollabDocument("a");
+        a.getList("x").add("p");
+        CollabDocument b = new CollabDocument("b");
+        b.getText("x").insert(0, "hi");
+        final CollabDocument target = b;
+        final List<String> heard = new ArrayList<String>();
+        b.addListener(new CollabAdapter() {
+            @Override
+            public void inserted(SharedObject o, int index, String value, boolean remote) {
+                heard.add(target.getList(o.getName()).getName());
+            }
+        });
+        b.mergeSnapshot(a.snapshot());
+        assertFalse(heard.isEmpty());
+        assertEquals(3, b.getList("x").size());
+    }
+
+    /// Three replicas create one name as three kinds; the text has the smallest
+    /// creator, so it wins, and the list's element must survive the map that sat
+    /// between them on some replicas.
+    private static List<List<Op>> threeKinds() {
+        Peer a = new Peer("a");
+        Peer b = new Peer("b");
+        Peer c = new Peer("c");
+        a.doc.getText("x");
+        b.doc.getMap("x").put("k", "v");
+        c.doc.getList("x").add("q");
+        List<List<Op>> out = new ArrayList<List<Op>>();
+        out.add(a.outbox);
+        out.add(b.outbox);
+        out.add(c.outbox);
+        return out;
+    }
+
+    @Test
+    void anObjectRebuiltThroughAnIntermediateKindKeepsEveryOperation() {
+        List<List<Op>> ops = threeKinds();
+        CollabDocument cba = new CollabDocument("d");
+        cba.receiveAll(ops.get(2));
+        cba.receiveAll(ops.get(1));
+        cba.receiveAll(ops.get(0));
+        CollabDocument cab = new CollabDocument("e");
+        cab.receiveAll(ops.get(2));
+        cab.receiveAll(ops.get(0));
+        cab.receiveAll(ops.get(1));
+        assertEquals("q", cab.getText("x").toString());
+        assertEquals("q", cba.getText("x").toString());
+        assertEquals(cab.snapshot(), cba.snapshot());
+
+        CollabDocument half = new CollabDocument("f");
+        half.receiveAll(ops.get(2));
+        half.receiveAll(ops.get(1));
+        CollabDocument loaded = CollabDocument.fromSnapshot("g", half.snapshot());
+        loaded.receiveAll(ops.get(0));
+        assertEquals("q", loaded.getText("x").toString());
+        assertEquals(cab.snapshot(), loaded.snapshot());
+    }
+
+    @Test
+    void aListElementAcceptedByAWinningTextKeepsIndicesCharacterBased() {
+        Peer a = new Peer("a");
+        Peer b = new Peer("b");
+        a.doc.getText("x");
+        b.doc.getList("x").add("hello");
+        b.doc.receiveAll(a.outbox);
+        a.doc.receiveAll(b.outbox);
+        a.outbox.clear();
+        b.outbox.clear();
+        for (Peer p : new Peer[] {a, b}) {
+            SharedText t = p.doc.getText("x");
+            assertEquals(t.toString().length(), t.length());
+        }
+        a.doc.getText("x").insert(a.doc.getText("x").length(), "!");
+        b.doc.receiveAll(a.outbox);
+        assertEquals(a.doc.getText("x").toString(), b.doc.getText("x").toString());
+        assertEquals(a.doc.getText("x").length(), a.doc.getText("x").toString().length());
+        assertEquals(a.doc.snapshot(), b.doc.snapshot());
+    }
+
+    @Test
+    void anElementHiddenByATextShowsWhenAListTakesTheNameOver() {
+        Peer a = new Peer("a");
+        Peer b = new Peer("b");
+        Peer c = new Peer("c");
+        a.doc.getList("x");
+        b.doc.getText("x");
+        c.doc.receiveAll(a.outbox);
+        c.outbox.clear();
+        c.doc.getList("x").add("hello");
+        CollabDocument textFirst = new CollabDocument("d");
+        textFirst.receiveAll(b.outbox);
+        textFirst.receiveAll(c.outbox);
+        assertEquals("", textFirst.getText("x").toString());
+        textFirst.receiveAll(a.outbox);
+        CollabDocument listFirst = new CollabDocument("e");
+        listFirst.receiveAll(a.outbox);
+        listFirst.receiveAll(c.outbox);
+        listFirst.receiveAll(b.outbox);
+        assertEquals(Arrays.asList("hello"), textFirst.getList("x").toList());
+        assertEquals(textFirst.snapshot(), listFirst.snapshot());
+    }
+}
