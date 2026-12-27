@@ -1187,7 +1187,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
         Font font = style.getFont();
         if (actAsLabel && text.length() <= columns && text.indexOf('\n') < 0) {
             int w = font.stringWidth(text);
-            if (w <= getWidth()) {
+            if (w <= widthForRowCalculations) {
                 if (rowStrings == null) {
                     rowStrings = new ArrayList();
                     rowStrings.add(getText());

@@ -30,6 +30,7 @@ import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.events.DataChangedListener;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.plaf.Style;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -50,6 +51,25 @@ class TextAreaTest extends UITestBase {
     void testConstructorWithText() {
         TextArea textArea = new TextArea("Hello");
         assertEquals("Hello", textArea.getText());
+    }
+
+    /// The padding is no room for text: a label a little too narrow for its text breaks it instead of cutting it off.
+    @FormTest
+    void aLabelBreaksTextThatOnlyFitsWithItsPadding() {
+        String words = "Maya and Tom";
+        TextArea label = new TextArea(words);
+        label.setEditable(false);
+        label.setActAsLabel(true);
+        label.setColumns(words.length() + 1);
+        label.getAllStyles().setPaddingUnit(Style.UNIT_TYPE_PIXELS);
+        label.getAllStyles().setPadding(0, 0, 6, 6);
+        int wide = label.getUnselectedStyle().getFont().stringWidth(words);
+        label.setHeight(1000);
+        label.setWidth(wide + 12);
+        assertEquals(1, label.getLines(), "it fits exactly");
+        label.setWidth(wide + 4);
+        assertEquals(2, label.getLines(), "it runs into the padding");
+        assertEquals("Tom", label.getTextAt(1).trim());
     }
 
     @FormTest
