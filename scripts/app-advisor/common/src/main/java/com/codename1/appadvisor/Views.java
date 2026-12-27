@@ -107,12 +107,12 @@ final class Views {
         Container c = new Container(BoxLayout.y(), "StudioCard");
         c.add(BorderLayout.west(icon(active ? Data.s(t, "verdict", "PASS") : "NOT_APPLICABLE"))
                 .add(BorderLayout.CENTER, new Label(Data.s(t, "label", id), "StudioRule")));
-        c.add(new Label(Data.s(t, "store", ""), "StudioSubject"));
+        c.add(new SpanLabel(Data.s(t, "store", ""), "StudioSubject"));
         int blockers = Data.i(t, "BLOCKER", 0);
         int warnings = Data.i(t, "WARNING", 0);
         String text = blockers + (blockers == 1 ? " blocker, " : " blockers, ") + warnings
                 + (warnings == 1 ? " warning, " : " warnings, ") + Data.i(t, "PASS", 0) + " passed";
-        c.add(new Label(active ? text : "This project does not build for it", "StudioSubject"));
+        c.add(new SpanLabel(active ? text : "This project does not build for it", "StudioSubject"));
         Button b = link("Show the rules", "StudioLink", () -> app.show("rules", id));
         c.add(FlowLayout.encloseIn(b));
         c.setLeadComponent(b);

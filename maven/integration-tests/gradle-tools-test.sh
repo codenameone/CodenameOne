@@ -53,4 +53,33 @@ run_gradle "$WORKDIR/toolsapp-gradle" settings -Pspawn=false -Dsettings.screensh
   > "$WORKDIR/gradle.log" 2>&1 || { cat "$WORKDIR/gradle.log"; fail "./gradlew settings"; }
 check_screenshot "$WORKDIR/gradle.png" "$WORKDIR/gradle.log" Gradle
 
+# The App Advisor on the command line, which opens no window. The new project has
+# findings, so failOn is never; both tools must give the same report.
+echo "== Maven and Gradle: advisor"
+(cd toolsapp && JAVA_HOME="$GRADLE_JDK" mvn_local package -DskipTests -Dcodename1.platform=javase \
+    > "$WORKDIR/advisor-build.log" 2>&1) || { tail -40 "$WORKDIR/advisor-build.log"; fail "building the app"; }
+(cd toolsapp && JAVA_HOME="$GRADLE_JDK" mvn_local cn1:advisor -Dadvisor.headless=true -Dadvisor.failOn=never \
+    -Dadvisor.report=json -Dadvisor.out="$WORKDIR/advisor-maven.json") > "$WORKDIR/advisor-maven.log" 2>&1 \
+  || { tail -40 "$WORKDIR/advisor-maven.log"; fail "mvn cn1:advisor"; }
+run_gradle "$WORKDIR/toolsapp-gradle" advisor -Padvisor.headless=true -Padvisor.failOn=never \
+    -Padvisor.report=json -Padvisor.out="$WORKDIR/advisor-gradle.json" > "$WORKDIR/advisor-gradle.log" 2>&1 \
+  || { tail -40 "$WORKDIR/advisor-gradle.log"; fail "./gradlew advisor"; }
+python3 - "$WORKDIR/advisor-maven.json" "$WORKDIR/advisor-gradle.json" <<'EOF' || fail "the two advisor reports differ"
+import json, sys
+def rows(d):
+    report = json.load(open(d))
+    checks = sorted((c["id"], c["outcome"]) for c in report["checks"])
+    asked = sorted((p["target"], p["name"]) for p in report["permissions"])
+    return checks, asked
+a, b = rows(sys.argv[1]), rows(sys.argv[2])
+if len(a[0]) < 40:
+    sys.exit("only %d checks in the report" % len(a[0]))
+for x, y in zip(a, b):
+    if x != y:
+        print("Maven only: ", [r for r in x if r not in y])
+        print("Gradle only:", [r for r in y if r not in x])
+        sys.exit(1)
+print("   %d checks and %d permissions, the same from both" % (len(a[0]), len(a[1])))
+EOF
+
 echo "gradle-tools-test: OK"

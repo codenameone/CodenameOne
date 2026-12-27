@@ -149,17 +149,6 @@ StudioToolOn {
     padding: 0.9mm 2.2mm 0.9mm 2.2mm;
     margin: 0 0 0 1mm;
 }
-/* The window's default action is the platform's default button, face and accent included. */
-StudioPrimary {
-    cn1-derive: RaisedButton;
-    margin: 0 1mm 0 0;
-    text-align: center;
-}
-StudioPrimary.disabled {
-    color: #FFFFFF;
-    background-color: #A9BDF0;
-}
-
 /* Summary cards. */
 StudioCard {
     background-color: var(--card-bg-color);

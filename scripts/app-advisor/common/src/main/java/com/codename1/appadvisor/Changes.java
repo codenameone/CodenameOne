@@ -71,7 +71,8 @@ final class Changes {
                     failed(Data.error(change));
                     return;
                 }
-                final Dialog d = dialog("Change " + Data.s(change, "file"));
+                final Dialog d = dialog("Change the project");
+                d.add(new SpanLabel(Data.s(change, "file"), "StudioMessage"));
                 lines(d, Data.strings(change, "removed"), "- ", "AdvisorRemoved");
                 lines(d, Data.strings(change, "added"), "+ ", "AdvisorAdded");
                 d.add(buttons(d, "Apply", () -> {
@@ -172,7 +173,7 @@ final class Changes {
     private static Component buttons(final Dialog d, String action, final Runnable r) {
         Button cancel = new Button("Cancel", "StudioTool");
         cancel.addActionListener(e -> d.dispose());
-        Button ok = new Button(action, "StudioPrimary");
+        Button ok = new Button(action, "StudioToolOn");
         ok.addActionListener(e -> r.run());
         return FlowLayout.encloseRight(cancel, ok);
     }

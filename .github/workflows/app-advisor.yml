@@ -1,10 +1,10 @@
 name: App Advisor
 
 # The App Advisor lives outside the Maven reactor (scripts/app-advisor) and PR
-# CI ignores scripts/**, so nothing else compiles or tests it. Its tests drive the app
-# through its MCP tools over compiled entities and a SQLite database, under xvfb.
+# CI ignores scripts/**, so nothing else compiles or tests it. Its tests drive every
+# view and the MCP tools over a project they write themselves, under xvfb.
 #
-# A pull request runs it only when the studio's own files change. It is an ordinary
+# A pull request runs it only when the advisor's own files change. It is an ordinary
 # application over core and the JavaSE port, whose API stays compatible, so a change
 # there does not run it; the nightly run catches one that breaks it anyway.
 

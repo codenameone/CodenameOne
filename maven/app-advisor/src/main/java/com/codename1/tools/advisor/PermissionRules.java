@@ -171,7 +171,7 @@ final class PermissionRules {
             out.notApplicable("PURPOSE-VAGUE", "No prompt text is set.");
             out.notApplicable("PURPOSE-UNUSED", "No prompt text is set.");
         }
-        out.settle("PURPOSE-VAGUE", "Read " + texts + " prompt texts.");
+        out.settle("PURPOSE-VAGUE", "Read " + texts + (texts == 1 ? " prompt text." : " prompt texts."));
         out.settle("PURPOSE-UNUSED", "Every prompt text has a class that uses it.");
     }
 

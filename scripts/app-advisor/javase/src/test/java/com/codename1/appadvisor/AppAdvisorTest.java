@@ -67,8 +67,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// where the developer guide's pictures come from.
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class AppAdvisorTest {
-    private static final int W = 1280;
-    private static final int H = 860;
+    private static final int W = 1920;
+    private static final int H = 1240;
     private static AppAdvisor app;
     private static Path root;
     private static int requestId;
