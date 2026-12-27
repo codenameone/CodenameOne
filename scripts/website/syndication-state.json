@@ -4141,6 +4141,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-27T01:01:08+00:00"
+      },
+      "devto": {
+        "id": 5386190,
+        "url": "https://dev.to/codenameone/we-moved-our-production-cloud-off-spring-boot-heres-what-broke-4m01",
+        "syndicated_at": "2026-12-27T16:02:42+00:00"
       }
     }
   }
