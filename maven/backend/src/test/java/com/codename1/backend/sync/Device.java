@@ -32,11 +32,8 @@ import com.codename1.impl.orm.SessionImpl;
 import com.codename1.impl.orm.SqlAccess;
 import com.codename1.impl.orm.sync.FileStore;
 import com.codename1.impl.orm.sync.SyncStore;
+import com.codename1.orm.session.LockMode;
 import java.io.IOException;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 
@@ -63,25 +60,7 @@ final class Device {
 
     /// The backend's SQLite adapter answering as a device's does.
     private SessionImpl session() {
-        final SqlAccess real = ((SessionImpl) entities.openSession()).sqlAccess();
-        SqlAccess device = (SqlAccess) Proxy.newProxyInstance(Device.class.getClassLoader(),
-                new Class<?>[] {SqlAccess.class}, new InvocationHandler() {
-                    @Override
-                    public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-                        if ("partialCopy".equals(method.getName())) {
-                            return Boolean.TRUE;
-                        }
-                        if ("beginReplica".equals(method.getName())) {
-                            real.begin();
-                            return null;
-                        }
-                        try {
-                            return method.invoke(real, args);
-                        } catch (InvocationTargetException error) {
-                            throw error.getCause();
-                        }
-                    }
-                });
+        SqlAccess device = new DeviceSql(((SessionImpl) entities.openSession()).sqlAccess());
         SessionImpl session = new SessionImpl(device);
         session.setRowObserver(new RowObserver() {
             @Override
@@ -213,5 +192,150 @@ final class Device {
 
     void close() {
         pool.close();
+    }
+
+    /// Everything as the backend's adapter does it, but for the two answers a
+    /// device gives. Written out: a translated program has no proxies.
+    private static final class DeviceSql implements SqlAccess {
+        private final SqlAccess real;
+
+        DeviceSql(SqlAccess real) {
+            this.real = real;
+        }
+
+        @Override
+        public String dialect() {
+            return real.dialect();
+        }
+
+        @Override
+        public List<Object[]> describe(String table) throws IOException {
+            return real.describe(table);
+        }
+
+        @Override
+        public String quote(String name) {
+            return real.quote(name);
+        }
+
+        @Override
+        public String columnType(int kind) {
+            return real.columnType(kind);
+        }
+
+        @Override
+        public String generatedKeyColumn(int kind, String quotedName) {
+            return real.generatedKeyColumn(kind, quotedName);
+        }
+
+        @Override
+        public String assignedKeyColumn(int kind) {
+            return real.assignedKeyColumn(kind);
+        }
+
+        @Override
+        public String insertDefaults(String quotedTable, String quotedKeyColumn) {
+            return real.insertDefaults(quotedTable, quotedKeyColumn);
+        }
+
+        @Override
+        public String limit(int limit, int offset) {
+            return real.limit(limit, offset);
+        }
+
+        @Override
+        public String orderValue(String expression, int kind) {
+            return real.orderValue(expression, kind);
+        }
+
+        @Override
+        public String indexTerm(String quotedColumn, int kind, boolean nonNull) {
+            return real.indexTerm(quotedColumn, kind, nonNull);
+        }
+
+        @Override
+        public String orderBy(String expression, boolean ascending, int kind, boolean nonNull) {
+            return real.orderBy(expression, ascending, kind, nonNull);
+        }
+
+        @Override
+        public String likeOperator(boolean escaped) {
+            return real.likeOperator(escaped);
+        }
+
+        @Override
+        public String likePattern(String pattern, String escape) {
+            return real.likePattern(pattern, escape);
+        }
+
+        @Override
+        public String likeExpression(String expression) {
+            return real.likeExpression(expression);
+        }
+
+        @Override
+        public String lockClause(LockMode mode) {
+            return real.lockClause(mode);
+        }
+
+        @Override
+        public List<Object[]> query(String sql, Object[] params, int[] kinds) throws IOException {
+            return real.query(sql, params, kinds);
+        }
+
+        @Override
+        public int execute(String sql, Object[] params) throws IOException {
+            return real.execute(sql, params);
+        }
+
+        @Override
+        public long insert(String sql, Object[] params, String keyColumn) throws IOException {
+            return real.insert(sql, params, keyColumn);
+        }
+
+        @Override
+        public void prepareGenerator(int strategy, String name) throws IOException {
+            real.prepareGenerator(strategy, name);
+        }
+
+        @Override
+        public Object nextIdentifier(int strategy, String name, int kind) throws IOException {
+            return real.nextIdentifier(strategy, name, kind);
+        }
+
+        @Override
+        public void begin() throws IOException {
+            real.begin();
+        }
+
+        @Override
+        public boolean partialCopy() {
+            return true;
+        }
+
+        @Override
+        public void beginReplica() throws IOException {
+            real.begin();
+        }
+
+        @Override
+        public boolean isTransactionActive() {
+            return real.isTransactionActive();
+        }
+
+        @Override
+        public void commit() throws IOException {
+            real.commit();
+        }
+
+        @Override
+        public void rollback() throws IOException {
+            real.rollback();
+        }
+
+        @Override
+        public void close() throws IOException {
+            real.close();
+        }
     }
 }
