@@ -578,14 +578,26 @@ final class Builtins {
         return any;
     }
 
+    /// A string in upper or lower case, character by character. JavaScript's
+    /// `toUpperCase` and Python's `upper` do not depend on the locale, and
+    /// `String.toUpperCase` does: on a Turkish device it turns `i` into a dotted capital.
+    static String caseOf(String s, boolean upper) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            sb.append(upper ? Character.toUpperCase(ch) : Character.toLowerCase(ch));
+        }
+        return sb.toString();
+    }
+
     private static Object stringMethod(Ctx c, String s, String name, Object[] a, int line) {
         int len = s.length();
         if (c.py) {
             if ("upper".equals(name)) {
-                return s.toUpperCase();
+                return caseOf(s, true);
             }
             if ("lower".equals(name)) {
-                return s.toLowerCase();
+                return caseOf(s, false);
             }
             if ("strip".equals(name) || "lstrip".equals(name) || "rstrip".equals(name)) {
                 String chars = arg(a, 0) == null ? null : str(a, 0, c);
@@ -728,10 +740,10 @@ final class Builtins {
                 return s.substring(from, Math.min(len, from + n));
             }
             if ("toUpperCase".equals(name)) {
-                return s.toUpperCase();
+                return caseOf(s, true);
             }
             if ("toLowerCase".equals(name)) {
-                return s.toLowerCase();
+                return caseOf(s, false);
             }
             if ("trim".equals(name) || "trimStart".equals(name) || "trimEnd".equals(name)) {
                 return strip(s, null, !"trimEnd".equals(name), !"trimStart".equals(name));
@@ -1788,7 +1800,7 @@ final class Builtins {
             int radix = type == 'b' ? 2 : type == 'o' ? 8 : 16;
             body = Long.toString(n, radix);
             if (type == 'X') {
-                body = body.toUpperCase();
+                body = caseOf(body, true);
             }
         } else if (type == 'e') {
             body = Ops.toStr(v, c.py, c);
