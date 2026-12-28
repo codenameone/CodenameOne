@@ -64,7 +64,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Drives the window over a made-up application the way a person does -- by its buttons -- and
 /// checks what reaches the project's files. Every view is also written to `target/guide-screens`,
-/// where the developer guide's pictures come from.
+/// the source of the pictures committed for the developer guide.
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class AppAdvisorTest {
     private static final int W = 1920;

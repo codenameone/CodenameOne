@@ -131,8 +131,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      # The pictures of the developer guide come from here: copy them to
-      # docs/developer-guide/img, never a render from a desktop.
+      # For a look at what the tests saw. The developer guide's pictures are committed
+      # in docs/developer-guide/img and nothing replaces them from here.
       - name: Upload the pictures of the window
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
