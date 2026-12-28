@@ -552,8 +552,8 @@ class AdvisorTest {
 
     @Test
     void aRiskIsAboutWhatTheBuildReads() {
-        assertTrue(risk("linux.debug", "TRUE") && risk("windows.debug", "True"));
-        assertTrue(risk("android.enableProguard", "no") && risk("android.enableProguard", "false"));
+        assertTrue(risk("linux.debug", "TRUE") && risk("windows.debug", "True") && risk("ios.interpHost", "TRUE"));
+        assertTrue(risk("android.enableProguard", "FALSE") && risk("android.enableProguard", "false"));
         assertFalse(risk("android.enableProguard", "true"));
         String off = "<key>NSAllowsArbitraryLoads</key><true/>";
         assertTrue(risk("ios.plistInject", off));

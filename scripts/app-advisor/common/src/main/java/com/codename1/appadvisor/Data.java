@@ -198,13 +198,16 @@ final class Data {
         return first;
     }
 
-    /// Whether the review could not answer a rule: that a finding is gone then says nothing.
-    static boolean isUnanswered(Map<String, Object> report, String id) {
+    /// Whether a finding that is gone was settled. It was not when the rule could not be checked, or had
+    /// nothing to check because something else broke: without an icon nothing is wrong with its colours.
+    /// A rule with nothing left to check and no `more` findings is settled: the hint it was about went.
+    static boolean isSettled(Map<String, Object> report, String id, int more) {
         for (Map<String, Object> c : maps(report, "checks")) {
-            if (id.equals(s(c, "id")) && "NOT_CHECKED".equals(s(c, "outcome"))) {
-                return true;
+            String outcome = s(c, "outcome", "");
+            if (id.equals(s(c, "id")) && ("NOT_CHECKED".equals(outcome) || "NOT_APPLICABLE".equals(outcome) && more > 0)) {
+                return false;
             }
         }
-        return false;
+        return true;
     }
 }

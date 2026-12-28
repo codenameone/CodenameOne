@@ -319,7 +319,10 @@ class AppAdvisorTest {
                 + "\"outcome\":\"WARNING\"},{\"id\":\"C\",\"outcome\":\"NOT_CHECKED\"}]}");
         assertEquals(1, Data.open(now, Data.key(one)));
         assertEquals(0, Data.number(now, one));
-        assertTrue(Data.isUnanswered(now, "C") && !Data.isUnanswered(now, "A"));
+        assertTrue(!Data.isSettled(now, "C", 0) && Data.isSettled(now, "A", 1));
+        Map<String, Object> gone = Data.parse("{\"checks\":[{\"id\":\"ICON-ALPHA\",\"outcome\":\"NOT_APPLICABLE\"}]}");
+        assertFalse(Data.isSettled(gone, "ICON-ALPHA", 1), "the icon is missing instead");
+        assertTrue(Data.isSettled(gone, "ICON-ALPHA", 0));
         assertEquals("A|https://acme.com", Data.key(Data.parse("{\"id\":\"A\",\"where\":\"https://acme.com\"}")));
     }
 

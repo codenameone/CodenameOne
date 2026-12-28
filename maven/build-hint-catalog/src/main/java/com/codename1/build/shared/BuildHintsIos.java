@@ -651,7 +651,7 @@ final class BuildHintsIos {
                         + "cost -- an extra table per host method -- is only justified for the "
                         + "on-device interpreter app (scripts/cn1-device-runtime). A regular app "
                         + "leaves this false and gets a smaller binary.")
-                .risk(false, "true",
+                .risk(false, "(?i)true",
                         "The application can run code it did not ship with. Apple allows that only for teaching or "
                         + "testing code whose source the user can see and edit (2.5.2)."));
 

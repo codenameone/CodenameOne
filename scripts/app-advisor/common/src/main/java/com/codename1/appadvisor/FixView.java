@@ -495,6 +495,7 @@ final class FixView extends Container {
         }
         progress.moveTo(Views.settled(app.getReport()));
         int left = check == null ? 0 : Data.open(app.getReport(), Data.key(check));
+        int more = Data.open(app.getReport(), null) - (all - (before - left));
         String wrong = error == null ? null : "Saved, and it does not compile. " + error;
         if (check == null || mark.isFixed() && left <= before) {
             count();
@@ -508,8 +509,7 @@ final class FixView extends Container {
             next.setHidden(true);
             accept.setVisible(Changes.canDismiss(check));
             say("The finding is back.", true);
-        } else if (left < before && error == null && !Data.isUnanswered(app.getReport(), Data.s(check, "id", ""))) {
-            int more = Data.open(app.getReport(), null) - (all - (before - left));
+        } else if (left < before && error == null && Data.isSettled(app.getReport(), Data.s(check, "id", ""), more)) {
             settle(left);
             fixed(more);
         } else {
@@ -517,7 +517,7 @@ final class FixView extends Container {
             count();
             String still = answer != null && Data.b(answer, "needsBuild")
                     ? "Saved. This rule reads the compiled classes: build the project, then check again."
-                    : left < before ? "The rule could not be checked after the change."
+                    : left < before ? "The rule has nothing to check now, so this is not fixed. See the other findings."
                     : "The rule still finds this" + (changed ? " after the change." : ".");
             say(error == null ? still : wrong, true);
         }

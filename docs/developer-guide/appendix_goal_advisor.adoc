@@ -127,7 +127,7 @@ More addresses to fetch, separated by spaces or commas. Needs `advisor.network`.
 
 `advisor.policy`::
 
-The path of a text file with your privacy policy. The review reports camera, location, contacts and other personal data that the application asks for and the text never mentions.
+The path of a text file with your privacy policy, such as `-Dadvisor.policy=privacy-policy.txt`. The review reports camera, location, contacts and other personal data that the application asks for and the text never mentions.
 
 `advisor.manifest`::
 

@@ -147,4 +147,11 @@ class AdvisorSupportTest {
         String binding = AdvisorSupport.binding(java.util.Arrays.asList("C:\\new", "a\nb\rc"));
         assertEquals("# Codename One App Advisor binding\narg=C:\\\\new\narg=a\\nb\\rc\n", binding);
     }
+
+    @Test
+    void theRuntimeOfAPythonApplicationIsReviewed() {
+        assertTrue(AdvisorSupport.isMerged("com.codenameone", "codenameone-python-runtime"));
+        assertFalse(AdvisorSupport.isMerged("com.codenameone", "codenameone-core"));
+        assertFalse(AdvisorSupport.isMerged("com.codenameone", "java-runtime"));
+    }
 }

@@ -794,6 +794,12 @@ public class CodenameOneSettings extends Lifecycle {
         warning.setFocusable(false);
         showRisk(warning, meta, active ? value : annotationHintValues.get(
                 com.codename1.build.shared.BuildHints.canonicalName(meta.name())));
+        if (ownedBy != null && !active && warning.isHidden() && annotationRiskUnknown(meta)) {
+            warning.setText("Before you publish: some values of this hint are a risk. Build the project, "
+                    + "and this row checks the one the annotation sets.");
+            warning.setVisible(true);
+            warning.setHidden(false);
+        }
         text.add(warning);
         if (ownedBy != null) {
             // Set by an annotation on the main class. Editing it here would write a
@@ -916,6 +922,14 @@ public class CodenameOneSettings extends Lifecycle {
     /// button sits on a row that is not set yet. It used to be a band of its own
     /// below the name -- a full row of height whose left 72% was an empty
     /// spacer, which is a whole hint's worth of scrolling per active row.
+    /// Whether an annotation sets a hint that can be a risk, to a value no build has recorded.
+    private boolean annotationRiskUnknown(BuildHintMetadata meta) {
+        com.codename1.build.shared.BuildHints.Hint declared =
+                com.codename1.build.shared.BuildHints.byName(meta.name());
+        return declared != null && declared.risk() != null && !annotationHintValues.containsKey(
+                com.codename1.build.shared.BuildHints.canonicalName(meta.name()));
+    }
+
     /// Says what publishing with this value risks, in the words the App Advisor has for it. `value` is
     /// null when nothing sets the hint.
     static void showRisk(TextArea warning, BuildHintMetadata meta, String value) {
