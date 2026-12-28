@@ -24,7 +24,8 @@ PUSHES = [
     "/usr/bin/git push", "git -c a=b push --force-with-lease origin HEAD",
     'bash -c "git push"', "(git push)", "echo $(git push)", "env git push",
     "command git push", "time git push", "git push -o ci.skip origin",
-    "gh pr create --fill", 'cd "$UNSET_DIR" && git push', "cat <<EOF\nhi\nEOF\ngit push",
+    "gh pr create --fill", 'gh pr create --title x --body "$(cat body.md)"',
+    'out=$(git push 2>&1); echo "$out"', 'out="$(git push origin HEAD)"', "out=`git push`", 'echo "$(git push)"', 'cd "$UNSET_DIR" && git push', "cat <<EOF\nhi\nEOF\ngit push",
     "for b in a; do git push origin $b; done", "if true; then git push; fi",
     "echo a#b; git push", "sudo -u bob git push", "nice -n 5 git push", 'git -C "dir with space" push', "git  --no-pager push",
 ]
@@ -100,6 +101,19 @@ class StampTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as other:
             git(other, "init", "-q")
             self.assertEqual(0, run_hook("cd %s && git push" % other, self.repo))
+
+    def test_a_commit_in_the_same_command(self):
+        self.record(self.sha + " quick 0")
+        self.assertEqual(0, run_hook("git fetch origin master && git branch -a && git push", self.repo))
+        for first in ("gh pr checkout 5", "git symbolic-ref HEAD refs/heads/other", "git branch -f topic HEAD", "git fetch . HEAD:topic", "git update-ref refs/heads/topic HEAD", "git commit -qam x", "git checkout other", "git -c a=b merge x", "bash -c 'git commit -m x'"):
+            for push in ("git push", "git push origin topic", "gh pr create --fill"):
+                self.assertEqual(2, run_hook(first + " && " + push, self.repo), first)
+            self.assertEqual(0, run_hook("git push; " + first, self.repo), first)
+            self.assertEqual(0, run_hook(first + "; git push origin :old", self.repo), first)
+        self.assertEqual(0, run_hook("git status && git log -1 && git push", self.repo))
+        with tempfile.TemporaryDirectory() as other:
+            git(other, "init", "-q")
+            self.assertEqual(0, run_hook("git -C %s commit -m x; git push" % other, self.repo))
 
     def test_garbage_input_is_allowed(self):
         result = subprocess.run([sys.executable, HOOK], input="not json", capture_output=True, text=True)

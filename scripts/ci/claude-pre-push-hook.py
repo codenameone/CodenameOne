@@ -29,7 +29,8 @@ which scripts/pre-push-gates.sh appends to after a clean pass over a clean
 tree. A commit whose branch changes Java (CI's `pr` member) needs a --full pass.
 
 Exit 0 allows the call; exit 2 blocks it and the message on stderr is shown to
-the agent. Anything this hook cannot understand is allowed, not blocked: it is
+the agent. A push behind a commit, a checkout or the like in the same command is
+blocked: it is judged before that has run. Anything this hook cannot understand is allowed, not blocked: it is
 a guard against forgetting the gate, and a hook that wedges every push would be
 switched off. A human pushing from a terminal is not affected.
 """
@@ -98,14 +99,43 @@ LOOSE_PUSH = re.compile(r"\bpush\b|\bgh\b[\s\S]*\bcreate\b")
 KEYWORDS = {"do", "then", "else", "elif", "while", "until", "!", "{", "time"}
 
 
-def pushes(command, cwd, depth=0):
+# What makes a commit or moves a branch. This hook is asked before the command runs, so a push behind one of these
+# in the same command would be judged by the commit from before it.
+MOVERS = {"commit", "merge", "rebase", "pull", "cherry-pick", "revert", "am", "reset", "checkout", "switch", "update-ref", "symbolic-ref"}
+BRANCH_MOVED = re.compile(r"-[a-zA-Z]*[fmMC][a-zA-Z]*|--(force|move|copy)")
+MOVED = "\n"  # among the refs: one of these stands before the push. No ref has such a name
+
+
+def repository(where):
+    return git(where, "rev-parse", "--path-format=absolute", "--git-common-dir") or os.path.realpath(where)
+
+
+def outer_too(split):
+    """A command around a $( ) as well as the one inside: gh pr create --body "$(cat file)"."""
+    for words in split:
+        if any(k and re.match(r"^(\$\(|`)+", w) for k, w in enumerate(words)):
+            yield [w for w in words if not re.match(r"^(\$\(|`)+", w)]
+        yield words
+
+
+def pushes(command, cwd, depth=0, moved=None):
     """Yield (directory, refs) for every `git push` (or `gh pr create`) in the line."""
+    moved = [] if moved is None else moved  # the directories in which one of MOVERS ran
+
+    def then(where, refs):
+        return (refs or ["HEAD"]) + [MOVED] if moved and repository(where) in map(repository, moved) else refs
     split = segments(command)
     if split is None:
         if RAW_PUSH.search(strip_heredocs(command)):
             yield cwd, ["HEAD"]  # unparsable but looks like a push: check HEAD
         return
-    for words in split:
+    for words in outer_too(split):
+        for w in words:  # "$(git push)", quoted, is one word
+            inner = re.match(r"(?s)(?:[A-Za-z_][A-Za-z0-9_]*=)?(?:\$\((.*\s.*)\)|`(.*\s.*)`)$", w)
+            if inner and depth < 3:
+                for found in pushes(inner.group(1) or inner.group(2), cwd, depth + 1, moved):
+                    yield found
+        words = [re.sub(r"^[A-Za-z_][A-Za-z0-9_]*=(?=\$\(|`)", "", words[0])] + words[1:] if words else words  # out=$(git push)
         if any("$(" in w or "`" in w for w in words):
             # a command substitution: judge the command inside it
             for k, w in enumerate(words):
@@ -133,11 +163,13 @@ def pushes(command, cwd, depth=0):
         if name in SHELLS and "-c" in words[1:] and depth < 3:
             idx = words.index("-c")
             if idx + 1 < len(words):
-                for found in pushes(words[idx + 1], cwd, depth + 1):
+                for found in pushes(words[idx + 1], cwd, depth + 1, moved):
                     yield found
             continue
+        if name == "gh" and words[1:3] == ["pr", "checkout"]:
+            moved.append(cwd)
         if name == "gh" and words[1:3] == ["pr", "create"]:
-            yield cwd, ["HEAD"]  # gh offers to push the current branch
+            yield cwd, then(cwd, ["HEAD"])  # gh offers to push the current branch
             continue
         if name in ("cd", "pushd") and len(words) > 1:
             target = os.path.join(cwd, os.path.expanduser(words[1]))
@@ -155,6 +187,10 @@ def pushes(command, cwd, depth=0):
                 i += 2
             else:
                 i += 1
+        args = words[i + 1:]
+        if words[i:i + 1] and (words[i] in MOVERS or words[i] == "branch" and any(BRANCH_MOVED.fullmatch(a) for a in args)
+                               or words[i] == "fetch" and any(":" in a and "://" not in a and "@" not in a for a in args)):
+            moved.append(where)
         if i >= len(words) or words[i] != "push":
             continue
         args = words[i + 1:]
@@ -169,12 +205,12 @@ def pushes(command, cwd, depth=0):
         if any(a in ("--delete", "-d", "--dry-run", "-n", "--help", "-h") for a in args):
             continue
         if any(a in ("--all", "--mirror", "--branches") for a in args):
-            yield where, None  # every branch: require all local branch tips
+            yield where, then(where, None)  # every branch: require all local branch tips
             continue
         refspecs = positional[1:]  # the first is the remote
         if refspecs[:1] == ["tag"]:
             refspecs = ["refs/tags/" + t for t in refspecs[1:2]] + refspecs[2:]  # `push origin tag v1`
-        yield where, refspecs or ["HEAD"]
+        yield where, then(where, refspecs or ["HEAD"])
 
 
 def main():
@@ -205,6 +241,10 @@ def main():
                             recorded[parts[0]] = (parts[1], parts[2])
         except OSError:
             pass
+        if refs and MOVED in refs:
+            if any(not ref.lstrip("+").startswith(":") for ref in refs if ref != MOVED):
+                problems.append("this command commits or changes the branch before it pushes: push in a command of its own")
+            continue
         if refs is None:
             refs = (git(where, "for-each-ref", "--format=%(refname)", "refs/heads") or "").split()
         checked = 0
@@ -235,8 +275,8 @@ def main():
         return 0
     sys.stderr.write(
         "Push blocked: CI is the final gate, not the QA.\n  - " + "\n  - ".join(problems) +
-        "\nCommit, then run `%s` (add --full when Java changed) until it reports no FAILED line;"
-        " a clean pass records HEAD and the push is allowed. See \"Before every push\" in CLAUDE.md.\n"
+        "\nCommit, run `%s` (add --full when Java changed) until it prints \"Recorded ... as cleared to push\","
+        " then push in a command of its own. See \"Before every push\" in CLAUDE.md.\n"
         % GATE)
     return 2
 
