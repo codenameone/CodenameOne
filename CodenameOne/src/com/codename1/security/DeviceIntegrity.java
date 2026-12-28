@@ -242,9 +242,9 @@ public final class DeviceIntegrity {
         return Display.getInstance().getEnabledAccessibilityServices();
     }
 
-    /// Returns the name of an enabled accessibility service as the device's accessibility settings
-    /// show it, for example "TalkBack", in the device's language. Use it to tell the user which
-    /// service to review:
+    /// Returns the user-visible name of an enabled accessibility service, for example "TalkBack".
+    /// This is the label the device's accessibility settings list the service under. Use it to tell
+    /// the user which service to review:
     ///
     /// ```java
     /// for (String id : DeviceIntegrity.getEnabledAccessibilityServices()) {
@@ -265,7 +265,8 @@ public final class DeviceIntegrity {
     ///
     /// #### Returns
     ///
-    /// the service's name, or null when the service is no longer enabled or its name can't be read
+    /// the service's name, or null when the service isn't enabled or its name can't be read. Android
+    /// can withhold the name of a service that is switched on but not running, so always handle null
     public static String getAccessibilityServiceName(String serviceId) {
         if (serviceId == null || serviceId.length() == 0) {
             return null;
