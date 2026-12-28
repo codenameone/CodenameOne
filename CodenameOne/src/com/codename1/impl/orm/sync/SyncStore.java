@@ -76,6 +76,10 @@ public final class SyncStore {
     private static final int STORED = 0;
     private static final int WANTED = 1;
     private static final int NOT_HELD = 2;
+    /// Begins the name of the mark that the rows of an entity were queued.
+    private static final String FOUND = "synced ";
+    /// How many transactions are looked at together.
+    private static final int PAGE = 200;
 
     private final SqlAccess sql;
     private final Map<String, EntityModel<?>> models;
@@ -148,6 +152,7 @@ public final class SyncStore {
             String signature = SyncCodec.signature(models);
             if (!signature.equals(state("fields"))) {
                 sql.execute("UPDATE cn1_sync_cursor SET seq = 0, started = 0, gen = gen + 1, sweep = 1", NONE);
+                forgetFormer();
                 state("fields", signature);
             }
             // What an earlier build could not hold, this one may.
@@ -162,6 +167,26 @@ public final class SyncStore {
         }
     }
 
+    /// Drops what is kept of entities and fields this build does not sync. Nobody can
+    /// settle a conflict about those. An entity that is synced again in a later build
+    /// may have got rows in between, which are to be found then.
+    private void forgetFormer() throws IOException {
+        for (Object[] row : sql.query("SELECT name FROM cn1_sync_state", NONE, TEXT)) {
+            String name = (String) row[0];
+            if (name.startsWith(FOUND) && SyncCodec.named(models, name.substring(FOUND.length())) == null) {
+                sql.execute("DELETE FROM cn1_sync_state WHERE name = ?", new Object[] {name});
+            }
+        }
+        for (Object[] row : sql.query("SELECT DISTINCT entity, field FROM cn1_sync_conflict", NONE, TEXT2)) {
+            EntityModel<?> model = SyncCodec.named(models, (String) row[0]);
+            if (model == null) {
+                sql.execute("DELETE FROM cn1_sync_conflict WHERE entity = ?", new Object[] {row[0]});
+            } else if (row[1] != null && !has(model, (String) row[1])) {
+                sql.execute("DELETE FROM cn1_sync_conflict WHERE entity = ? AND field = ?", row);
+            }
+        }
+    }
+
     /// Queues the rows the entities had before they were synced: the server cannot
     /// know them. Each goes alone, so that one the server refuses takes no other
     /// along, and what a row refers to goes before it.
@@ -169,13 +194,16 @@ public final class SyncStore {
     /// They go in front of the edits made since, but behind the one that makes a
     /// row they refer to. One that was edited or deleted since goes as it was
     /// before that, which is what those edits start from.
+    ///
+    /// All in one go, however many there are: this happens once for an entity, and
+    /// an edit made between two parts of it would have no place among them.
     private void queueFound() throws IOException {
         Map<String, Found> found = new LinkedHashMap<String, Found>();
         for (EntityModel<?> model : models.values()) {
-            if (model.syncName() == null || state("synced " + model.syncName()) != null) {
+            if (model.syncName() == null || state(FOUND + model.syncName()) != null) {
                 continue;
             }
-            state("synced " + model.syncName(), "1");
+            state(FOUND + model.syncName(), "1");
             if (!sql.describe(model.table()).isEmpty()) {
                 find(model, found);
             }
@@ -207,7 +235,7 @@ public final class SyncStore {
                 String own = edit.model.syncName() + "|" + edit.key;
                 long place = placed.containsKey(own) ? placed.get(own).longValue() : front;
                 for (Relationship relation : edit.model.relationships()) {
-                    String other = SyncCodec.target(models, edit.model, relation, edit.now);
+                    String other = target(models, edit.model, relation, edit.now);
                     if (other != null && !other.equals(own)) {
                         place = Math.max(place, placed.containsKey(other) ? placed.get(other).longValue()
                                 : madeBy(other, front));
@@ -427,7 +455,7 @@ public final class SyncStore {
             List<Reference> refers = new ArrayList<Reference>();
             if (edit.model != null && edit.now != null) {
                 for (Relationship relation : edit.model.relationships()) {
-                    String other = SyncCodec.target(all, edit.model, relation, edit.now);
+                    String other = target(all, edit.model, relation, edit.now);
                     if (other != null && isNew(other)) {
                         refers.add(new Reference(relation, other));
                     }
@@ -699,7 +727,7 @@ public final class SyncStore {
         request.put("scopes", scopes);
         List<Object> push = new ArrayList<Object>();
         long size = 0;
-        for (Tx tx : transactions()) {
+        for (Tx tx : transactions(Math.max(1, transactions))) {
             if (tx.refused || tx.waits) {
                 continue;
             }
@@ -755,27 +783,72 @@ public final class SyncStore {
         sql.execute("UPDATE cn1_sync_tx SET refused = 1, reason = ? WHERE uid = ?", new Object[] {TOO_LARGE, uid});
     }
 
-    /// Every unconfirmed transaction in order. One that touches a row a refused
-    /// one changed waits for it, or that refers to a row it creates, and so does
-    /// one that builds on that in the same way.
+    /// Every unconfirmed transaction in order.
     private List<Tx> transactions() throws IOException {
+        return transactions(Integer.MAX_VALUE);
+    }
+
+    /// The unconfirmed transactions in order, up to the one that makes it `sendable`
+    /// that can be sent: a long queue is asked for its beginning again and again. One
+    /// that touches a row a refused one changed waits for it, or that refers to a row
+    /// it creates, and so does one that builds on that in the same way.
+    private List<Tx> transactions(int sendable) throws IOException {
         List<Tx> result = new ArrayList<Tx>();
-        Map<Object, Tx> byId = new HashMap<Object, Tx>();
-        boolean anyRefused = false;
-        for (Object[] row : sql.query("SELECT id, uid, refused, reason, created FROM cn1_sync_tx ORDER BY id", NONE,
-                new int[] {Attribute.BIGINT, Attribute.TEXT, Attribute.BIGINT, Attribute.TEXT, Attribute.BIGINT})) {
-            Tx tx = new Tx(number(row[0]), (String) row[1], number(row[2]) != 0, (String) row[3], number(row[4]));
-            anyRefused |= tx.refused;
-            result.add(tx);
-            byId.put(row[0], tx);
+        boolean anyRefused = count("COUNT(*) FROM cn1_sync_tx WHERE refused = 1") != 0;
+        Set<String> blocked = new HashSet<String>();
+        // Rows the server does not have.
+        Set<String> missing = new HashSet<String>();
+        int found = 0;
+        List<Tx> page = page(Long.MIN_VALUE);
+        while (!page.isEmpty()) {
+            long last = page.get(page.size() - 1).id;
+            if (anyRefused) {
+                rows(page, last);
+            }
+            for (Tx tx : page) {
+                if (anyRefused) {
+                    refer(tx, missing);
+                    tx.waits = !tx.refused && (intersects(tx.rows, blocked) || !tx.needs.isEmpty());
+                    if (tx.refused || tx.waits) {
+                        blocked.addAll(tx.rows);
+                        missing.addAll(tx.made);
+                    }
+                }
+                result.add(tx);
+                if (!tx.refused && !tx.waits) {
+                    found++;
+                    if (found >= sendable) {
+                        return result;
+                    }
+                }
+            }
+            page = last == Long.MAX_VALUE ? new ArrayList<Tx>() : page(last + 1);
         }
-        if (!anyRefused) {
-            return result;
+        return result;
+    }
+
+    /// The next transactions from number `first` on.
+    private List<Tx> page(long first) throws IOException {
+        List<Tx> result = new ArrayList<Tx>();
+        for (Object[] row : sql.query("SELECT id, uid, refused, reason, created FROM cn1_sync_tx WHERE id >= ?"
+                + " ORDER BY id LIMIT " + PAGE, new Object[] {Long.valueOf(first)},
+                new int[] {Attribute.BIGINT, Attribute.TEXT, Attribute.BIGINT, Attribute.TEXT, Attribute.BIGINT})) {
+            result.add(new Tx(number(row[0]), (String) row[1], number(row[2]) != 0, (String) row[3], number(row[4])));
+        }
+        return result;
+    }
+
+    /// Notes which rows the transactions of a page, up to number `last`, write.
+    private void rows(List<Tx> page, long last) throws IOException {
+        Map<Object, Tx> byId = new HashMap<Object, Tx>();
+        for (Tx tx : page) {
+            byId.put(Long.valueOf(tx.id), tx);
         }
         for (Object[] row : sql.query("SELECT tx, entity, row_key, CASE WHEN was IS NULL AND now IS NOT NULL THEN 1"
-                + " ELSE 0 END FROM cn1_sync_op ORDER BY tx, id", NONE,
+                + " ELSE 0 END FROM cn1_sync_op WHERE tx >= ? AND tx <= ? ORDER BY tx, id",
+                new Object[] {Long.valueOf(page.get(0).id), Long.valueOf(last)},
                 new int[] {Attribute.BIGINT, Attribute.TEXT, Attribute.TEXT, Attribute.BIGINT})) {
-            Tx tx = byId.get(row[0]);
+            Tx tx = byId.get(Long.valueOf(number(row[0])));
             if (tx != null) {
                 String name = row[1] + "|" + row[2];
                 tx.rows.add(name);
@@ -784,18 +857,6 @@ public final class SyncStore {
                 }
             }
         }
-        Set<String> blocked = new HashSet<String>();
-        // Rows the server does not have.
-        Set<String> missing = new HashSet<String>();
-        for (Tx tx : result) {
-            refer(tx, missing);
-            tx.waits = !tx.refused && (intersects(tx.rows, blocked) || !tx.needs.isEmpty());
-            if (tx.refused || tx.waits) {
-                blocked.addAll(tx.rows);
-                missing.addAll(tx.made);
-            }
-        }
-        return result;
     }
 
     /// Notes which of `missing` a transaction refers to. Its edits are only read
@@ -816,11 +877,22 @@ public final class SyncStore {
                 continue;
             }
             for (Relationship relation : edit.model.relationships()) {
-                String target = SyncCodec.target(models, edit.model, relation, edit.now);
-                if (missing.contains(target)) {
+                String target = target(models, edit.model, relation, edit.now);
+                if (target != null && missing.contains(target)) {
                     tx.needs.add(target);
                 }
             }
+        }
+    }
+
+    /// What a row refers to, or null: also when this build cannot read the reference,
+    /// which was made by an earlier one.
+    private static String target(Map<String, EntityModel<?>> models, EntityModel<?> model, Relationship relation,
+                                 Map<String, String> row) {
+        try {
+            return SyncCodec.target(models, model, relation, row);
+        } catch (IOException error) {
+            return null;
         }
     }
 
@@ -1267,9 +1339,12 @@ public final class SyncStore {
     /// Whether an object can be made of a stored row: an enum of a newer server has
     /// more constants, and its number may be too large for the field here.
     private boolean isHeld(EntityModel<?> model, String key) throws IOException {
-        Object[] stored = stored(model, key);
         try {
+            Object[] stored = stored(model, key);
             return stored == null || model.hydrate(stored) != null;
+        } catch (IOException error) {
+            // Android hands out no row of more than 2 MB, although it takes one.
+            return false;
         } catch (RuntimeException error) {
             return false;
         }
@@ -1350,7 +1425,7 @@ public final class SyncStore {
 
     /// Whether [#request] would send an edit.
     public boolean canPush() throws IOException {
-        for (Tx tx : transactions()) {
+        for (Tx tx : transactions(1)) {
             if (!tx.refused && !tx.waits) {
                 return true;
             }
@@ -1366,11 +1441,11 @@ public final class SyncStore {
     /// The transactions the server refused, oldest first, with their edits.
     public List<Tx> refused() throws IOException {
         List<Tx> result = new ArrayList<Tx>();
-        for (Tx tx : transactions()) {
-            if (tx.refused) {
-                tx.edits.addAll(edits("tx = ?", Long.valueOf(tx.id)));
-                result.add(tx);
-            }
+        for (Object[] row : sql.query("SELECT id, uid, reason, created FROM cn1_sync_tx WHERE refused = 1 ORDER BY id",
+                NONE, new int[] {Attribute.BIGINT, Attribute.TEXT, Attribute.TEXT, Attribute.BIGINT})) {
+            Tx tx = new Tx(number(row[0]), (String) row[1], true, (String) row[2], number(row[3]));
+            tx.edits.addAll(edits("tx = ?", Long.valueOf(tx.id)));
+            result.add(tx);
         }
         return result;
     }

@@ -771,6 +771,23 @@ class SyncReferenceTest {
         });
     }
 
+    /// An update changed the identifier of what an edit in the queue refers to.
+    @Test
+    void aReferenceThisBuildCannotReadBlocksNothing() throws Exception {
+        device(ann -> {
+            ann.edit(session -> session.persist(job("j1", "first")));
+            ann.execute("UPDATE cn1_sync_tx SET refused = 1, reason = 'No.'");
+            ann.execute("INSERT INTO cn1_sync_tx (uid, created, refused) VALUES ('later', 1, 0)");
+            ann.execute("INSERT INTO cn1_sync_op (tx, entity, row_key, was, now) SELECT id, 'Note', 'n1', NULL,"
+                    + " '2:id2:n113:place.company1:x12:place.number3:abc' FROM cn1_sync_tx WHERE uid = 'later'");
+            assertEquals(Boolean.TRUE, ann.store(store -> store.canPush()));
+            assertEquals(1, ((List<?>) ann.request(20, 100).get("push")).size());
+            assertEquals(1, ann.store(store -> store.refused()).size());
+            ann.execute("DELETE FROM cn1_sync_op");
+            ann.execute("DELETE FROM cn1_sync_tx");
+        });
+    }
+
     /// An update of the app syncs an entity whose rows refer to one that is on
     /// its way, with an edit behind it.
     @Test

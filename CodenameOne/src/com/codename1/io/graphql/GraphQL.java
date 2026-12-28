@@ -32,7 +32,6 @@ import com.codename1.ui.CN;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.util.OnComplete;
 
-import java.io.InputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -271,8 +270,6 @@ public final class GraphQL {
         private final OnComplete<GraphQLResponse<T>> callback;
         private boolean failed;
         private int failedCode;
-        /// The status that came with a content, whole or not.
-        private int receivedCode;
         private String failedMessage;
 
         GraphQLConnection(Class<T> dataType, final OnComplete<GraphQLResponse<T>> callback) {
@@ -286,16 +283,10 @@ public final class GraphQL {
                 public void actionPerformed(NetworkEvent evt) {
                     Exception error = evt.getError();
                     // It may have been lost after the status had arrived.
-                    callback.completed(new GraphQLResponse<T>(failed ? failedCode : receivedCode, null,
+                    callback.completed(new GraphQLResponse<T>(getResponseCode(), null,
                             Collections.<GraphQLError>emptyList(), error.getMessage() == null ? error.toString() : error.getMessage()));
                 }
             });
-        }
-
-        @Override
-        protected void readResponse(InputStream input) throws IOException {
-            receivedCode = getResponseCode();
-            super.readResponse(input);
         }
 
         @Override
@@ -311,6 +302,12 @@ public final class GraphQL {
         protected void postResponse() {
             super.postResponse();
             if (failed) {
+                // Many a server says in the body what is wrong with the query.
+                GraphQLResponse<T> said = decodeJson(getResponseData(), failedCode, dataType);
+                if (said.hasErrors()) {
+                    callback.completed(said);
+                    return;
+                }
                 callback.completed(new GraphQLResponse<T>(failedCode, null,
                         Collections.<GraphQLError>emptyList(), failedMessage));
                 return;

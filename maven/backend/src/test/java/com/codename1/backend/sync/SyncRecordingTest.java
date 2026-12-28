@@ -425,6 +425,38 @@ class SyncRecordingTest {
         assertEquals(stored, sent);
     }
 
+    /// A server names the rows it found by their keys, in groups. Values may come
+    /// from another table then, also those that name the row itself, but not from
+    /// what the groups before changed.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aBulkStatementWithASubqueryChangesManyRows(String engine) throws Exception {
+        open(engine);
+        office(s -> {
+            for (int i = 0; i < 620; i++) {
+                s.persist(job("j" + i, "One", "ann"));
+            }
+            s.persist(check("c1", "j1"));
+        });
+        String job = Job.class.getName();
+        String check = Check.class.getName();
+        String found = " WHERE NOT EXISTS (SELECT c.id FROM " + check + " c WHERE c.id = 'none')";
+        office(s -> assertEquals(620, s.createQuery("UPDATE " + job + " j SET j.title = 'Two', j.used = j.used"
+                + " + (SELECT COUNT(c) FROM " + check + " c WHERE c.job = j.id)" + found).executeUpdate()));
+        office(s -> {
+            assertEquals(620L, s.createQuery("SELECT COUNT(j) FROM " + job + " j WHERE j.title = 'Two'", Long.class)
+                    .first().longValue());
+            assertEquals(1L, s.createQuery("SELECT SUM(j.used) FROM " + job + " j", Long.class).first().longValue());
+        });
+        String counted = "UPDATE " + job + " j SET j.used = (SELECT COUNT(o) FROM " + job + " o)" + found;
+        if ("SQLITE".equals(engine)) {
+            office(s -> assertEquals(620, s.createQuery(counted).executeUpdate()));
+        } else {
+            // MySQL has no such statement at all.
+            assertThrows(RuntimeException.class, () -> office(s -> s.createQuery(counted).executeUpdate()));
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
     void aBulkStatementOfATenantIsRecorded(String engine) throws Exception {

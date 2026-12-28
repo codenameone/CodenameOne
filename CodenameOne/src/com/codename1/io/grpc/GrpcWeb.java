@@ -30,7 +30,6 @@ import com.codename1.ui.events.ActionListener;
 import com.codename1.util.OnComplete;
 import com.codename1.util.StringUtil;
 
-import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -49,7 +48,8 @@ import java.io.OutputStream;
 /// - Request body: `0x00 <length-be32> <payload>` -- one data frame.
 /// - Response body: zero or more data frames (flags low bit 0)
 ///   followed by one trailer frame (flags high bit `0x80`) carrying
-///   `grpc-status:<n>\r\ngrpc-message:<text>\r\n`.
+///   `grpc-status:<n>\r\ngrpc-message:<text>\r\n`. A failure without a
+///   body has the two in the response headers instead.
 ///
 /// All methods are static. Generated impls call [#invokeUnary] and
 /// receive the parsed [GrpcResponse] on the supplied callback.
@@ -327,7 +327,8 @@ public final class GrpcWeb {
 
     /// Subclasses `ConnectionRequest` so we can suppress its default
     /// "non-2xx is an error" handling -- gRPC-Web always returns
-    /// 200 OK and surfaces failures in the trailer, so a 4xx/5xx
+    /// 200 OK and surfaces failures in the trailer, or in the headers
+    /// when there is nothing else, so a 4xx/5xx
     /// from the proxy itself is the only HTTP-level failure mode we
     /// need to translate.
     private static final class GrpcConnection extends ConnectionRequest {
@@ -335,8 +336,6 @@ public final class GrpcWeb {
         private final OnComplete callback;
         private boolean failed;
         private int failedCode;
-        /// The status that came with a content, whole or not.
-        private int receivedCode;
         /// What a proxy sent in the headers when there is nothing but a status.
         private String headerStatus;
         private String headerMessage;
@@ -379,7 +378,7 @@ public final class GrpcWeb {
                     Exception error = evt.getError();
                     // It may have been lost after the status had arrived.
                     callback.completed(new GrpcResponse(GrpcResponse.STATUS_TRANSPORT_FAILURE,
-                            failed ? failedCode : receivedCode, null, error.getMessage() == null ? error.toString() : error.getMessage()));
+                            getResponseCode(), null, error.getMessage() == null ? error.toString() : error.getMessage()));
                 }
             });
         }
@@ -389,12 +388,6 @@ public final class GrpcWeb {
             super.readHeaders(connection);
             headerStatus = getHeader(connection, "grpc-status");
             headerMessage = getHeader(connection, "grpc-message");
-        }
-
-        @Override
-        protected void readResponse(InputStream input) throws IOException {
-            receivedCode = getResponseCode();
-            super.readResponse(input);
         }
 
         @Override
@@ -417,7 +410,8 @@ public final class GrpcWeb {
                 return;
             }
             byte[] body = getResponseData();
-            if ((body == null || body.length == 0) && headerStatus != null) {
+            if ((body == null || body.length == 0) && headerStatus != null && !"0".equals(headerStatus.trim())) {
+                // Success has a message, so without one the content was lost.
                 body = trailer(headerStatus, headerMessage);
             }
             GrpcResponse parsed = decode(body, getResponseCode(), respCodec);

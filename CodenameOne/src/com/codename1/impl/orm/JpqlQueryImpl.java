@@ -770,8 +770,9 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 String update = session.updateTable(root.model.table(), root.rootAlias) + " SET " + assignments +
                                 session.updateFrom(root.model.table(), root.rootAlias);
                 plan.sql = update + where;
-                plan.readsTarget = assignments.indexOf("SELECT ") >= 0
-                        && assignments.indexOf(session.q(root.model.table())) >= 0;
+                String table = session.q(root.model.table());
+                plan.readsTarget = assignments.indexOf("FROM " + table) >= 0
+                        || assignments.indexOf("JOIN " + table) >= 0;
                 affected(plan, update, where);
                 refuseImplicitBulkJoins();
                 return plan;
@@ -1089,7 +1090,8 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 // The table itself, which can be locked: `where` has the tenant.
                 plan.affected = "SELECT " + root.rootColumns() + " FROM " + session.q(root.model.table())
                         + ' ' + root.rootAlias + where;
-                if (where.indexOf("SELECT ") >= 0) {
+                // On SQLite nobody else writes between the two.
+                if (where.indexOf("SELECT ") >= 0 && !"sqlite".equals(session.sqlDialect())) {
                     plan.keyed = statement;
                     plan.targetAlias = root.rootAlias;
                 }

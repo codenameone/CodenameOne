@@ -163,11 +163,17 @@ public class ConnectionRequest implements IOProgressListener {
     private boolean paused;
     @SuppressWarnings("PMD.AvoidUsingVolatile") // Cancellation is observed by the EDT and network threads.
     private volatile boolean killed = false;
-    /// Whether somebody has the outcome of this attempt: its answer or its failure,
-    /// never both. The thread that watches for timeouts can be just too late.
+    /// Whether somebody has the outcome of this attempt, its answer or its failure:
+    /// the thread that watches for timeouts can be just too late. Only a request that
+    /// does not fail silently can hear of a failure after its answer, when the
+    /// connection fails to close.
     private final AtomicBoolean told = new AtomicBoolean();
     /// Whether that was its answer.
     private final AtomicBoolean answered = new AtomicBoolean();
+    /// Whether that was the word of the network manager, see [#claimEnd].
+    private final AtomicBoolean gone = new AtomicBoolean();
+    /// Whether the exception listeners have the failure that a handler is told of now.
+    private boolean listenersTold;
     private boolean followRedirects = defaultFollowRedirects;
     private int timeout = -1;
     private int readTimeout = -1;
@@ -560,25 +566,32 @@ public class ConnectionRequest implements IOProgressListener {
         if (content == null) {
             throw new IOException("Server returned error code: " + failureErrorCode);
         }
-        if (isErrorCode(getResponseCode()) && isBlank(content)) {
-            // The parser would make an empty map of it.
+        if (isErrorCode() && !isJson(content)) {
+            // The parser would make an empty map of a page or of nothing.
             throw new IOException("Server returned error code: " + getResponseCode());
         }
         JSONParser jp = new JSONParser();
         return jp.parseJSON(new InputStreamReader(new ByteArrayInputStream(content), "UTF-8"));
     }
 
-    private static boolean isErrorCode(int code) {
-        return code > 0 && code < 200 || code >= 300 && code != 304;
+    private boolean isErrorCode() {
+        int code = getResponseCode();
+        if (code == 304) {
+            // Otherwise the content is the one that was kept.
+            return cacheMode == CachingMode.OFF;
+        }
+        return code > 0 && code < 200 || code >= 300;
     }
 
-    private static boolean isBlank(byte[] content) {
+    /// Whether the text begins as an object or an array does.
+    private static boolean isJson(byte[] content) {
         for (byte b : content) {
-            if (b < 0 || b > ' ') {
-                return false;
+            // Below that are blanks, and the bytes of a byte order mark.
+            if (b > ' ') {
+                return b == '{' || b == '[';
             }
         }
-        return true;
+        return false;
     }
 
     /// Fetches JSON asynchronously.
@@ -593,7 +606,21 @@ public class ConnectionRequest implements IOProgressListener {
     ///
     public static AsyncResource<Map<String, Object>> fetchJSONAsync(String url) {
         final AsyncResource<Map<String, Object>> out = new AsyncResource<Map<String, Object>>();
-        final ConnectionRequest cr = new ConnectionRequest();
+        final ConnectionRequest cr = new ConnectionRequest() {
+            @Override
+            public void kill() {
+                super.kill();
+                // Its listeners do not hear of that. Behind what they were told.
+                Display.getInstance().callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!out.isDone()) {
+                            out.error(new IOException("The request was killed"));
+                        }
+                    }
+                });
+            }
+        };
         cr.setFailSilently(true);
         cr.setPost(false);
         cr.setUrl(url);
@@ -1272,8 +1299,17 @@ public class ConnectionRequest implements IOProgressListener {
         complete = false;
         told.set(false);
         answered.set(false);
+        gone.set(false);
         failureException = null;
+        // An attempt that gets no answer has no status, not the one before it.
+        responseCode = 0;
         timeSinceLastUpdate = System.currentTimeMillis();
+    }
+
+    /// Whether the outcome of the current attempt is out, though its thread may be
+    /// tidying up still. An equal request that is queued now is no duplicate.
+    boolean isOver() {
+        return isKilled() || told.get();
     }
 
     /// A callback that can be overridden by subclasses to check the SSL certificates
@@ -1442,7 +1478,7 @@ public class ConnectionRequest implements IOProgressListener {
     /// we currently have in the cache. This method can be overriden to detect this case
     protected void cacheUnmodified() throws IOException {
         if (destinationFile != null || destinationStorage != null) {
-            if (hasResponseListeners() && claimAnswer()) {
+            if (hasResponseListeners() && !isKilled()) {
                 if (destinationFile != null) {
                     data = Util.readInputStream(FileSystemStorage.getInstance().openInputStream(destinationFile));
                 } else {
@@ -1877,7 +1913,16 @@ public class ConnectionRequest implements IOProgressListener {
                 // Nothing follows then, so this is the one time the request is told,
                 // unless it was ended a moment ago and told that.
                 if (last ? !told.getAndSet(true) : !told.get()) {
-                    handleErrorResponseCode(responseCode, responseErrorMessge);
+                    boolean handled = false;
+                    try {
+                        handleErrorResponseCode(responseCode, responseErrorMessge);
+                        handled = true;
+                    } finally {
+                        if (last && !handled) {
+                            // What it threw is still to be told.
+                            told.set(false);
+                        }
+                    }
                 }
                 if (last) {
                     // Capture before the early return. A 401/403 is exactly the
@@ -2341,8 +2386,7 @@ public class ConnectionRequest implements IOProgressListener {
     /// - `err`: the exception thrown
     protected void handleException(Exception err) {
         if (exceptionListeners != null) {
-            // Those of one that fails silently were told before this was called.
-            if (!isKilled() && !failSilently) {
+            if (!isKilled() && !listenersTold) {
                 NetworkEvent n = new NetworkEvent(this, err);
                 exceptionListeners.fireActionEvent(n);
             }
@@ -2610,7 +2654,7 @@ public class ConnectionRequest implements IOProgressListener {
                 data = Util.readInputStream(input);
             }
         }
-        if (hasResponseListeners() && claimAnswer()) {
+        if (hasResponseListeners() && !isKilled()) {
             fireResponseListener(new NetworkEvent(this, data));
         }
     }
@@ -3143,23 +3187,21 @@ public class ConnectionRequest implements IOProgressListener {
 
     /// Returns the time since the last activity update
     int getTimeSinceLastActivity() {
-        if (timeSinceLastUpdate < 0) {
+        // Each is read once: the thread of the request clears them when it is over.
+        long last = timeSinceLastUpdate;
+        InputStream reading = input; //NOPMD CloseResource
+        OutputStream writing = output; //NOPMD CloseResource
+        if (last < 0) {
             // It is over, and only its thread is still tidying up.
             return 0;
         }
-        if (input instanceof BufferedInputStream) {
-            long t = ((BufferedInputStream) input).getLastActivityTime();
-            if (t > timeSinceLastUpdate) {
-                timeSinceLastUpdate = t;
-            }
+        if (reading instanceof BufferedInputStream) {
+            last = Math.max(last, ((BufferedInputStream) reading).getLastActivityTime());
         }
-        if (output instanceof BufferedOutputStream) {
-            long t = ((BufferedOutputStream) output).getLastActivityTime();
-            if (t > timeSinceLastUpdate) {
-                timeSinceLastUpdate = t;
-            }
+        if (writing instanceof BufferedOutputStream) {
+            last = Math.max(last, ((BufferedOutputStream) writing).getLastActivityTime());
         }
-        return (int) (System.currentTimeMillis() - timeSinceLastUpdate);
+        return (int) (System.currentTimeMillis() - last);
     }
 
     /// Returns the content length header value
@@ -3287,7 +3329,7 @@ public class ConnectionRequest implements IOProgressListener {
 
     /// Whether the answer may be told, now or since an earlier call for this attempt:
     /// not after the application killed the request or it was ended. Asked before
-    /// the first listener hears of the answer. Only the network thread asks.
+    /// the first listener hears of the answer.
     private boolean claimAnswer() {
         if (isKilled()) {
             return false;
@@ -3310,29 +3352,29 @@ public class ConnectionRequest implements IOProgressListener {
     /// that somebody is waiting for.
     void failedSilently(Exception err) {
         if (isKilled()) {
-            // Whoever killed it knows, and ended() tells of the rest. What it said
+            // Whoever killed it knows, and tellEnd() tells of the rest. What it said
             // is the reason, and not what became of the connection then.
             if (failureException == null) {
                 failureException = err;
             }
         } else if (!told.getAndSet(true)) {
             tell(err);
+        } else if (failureException == null && !answered.get()) {
+            // It is being ended, and whoever does that is about to say why.
+            failureException = err;
         }
     }
 
-    /// The word of the network manager about a request that it is going to kill: for
-    /// a timeout, on a port that has none of its own, or to make way for an urgent
-    /// one.
-    void ended(String why) {
-        if (claimEnd()) {
-            tellEnd(why);
-        }
-    }
-
-    /// Whether somebody is to hear that the request is ended. Nothing else is told of
-    /// this attempt then.
+    /// Asked by the network manager about a request that it is going to kill: for a
+    /// timeout, on a port that has none of its own, or to make way for an urgent
+    /// one. Whether somebody is to hear of that, from [#tellEnd]. Nothing else is told
+    /// of this attempt then.
     boolean claimEnd() {
-        return (failSilently || exceptionListeners != null) && !isKilled() && !told.getAndSet(true);
+        if ((failSilently || exceptionListeners != null) && !isKilled() && !told.getAndSet(true)) {
+            gone.set(true);
+            return true;
+        }
+        return false;
     }
 
     /// Tells it, after [#claimEnd] said so.
@@ -3354,6 +3396,7 @@ public class ConnectionRequest implements IOProgressListener {
             }
         }
         if (this instanceof HandlesSilentFailure && failSilently) {
+            listenersTold = true;
             try {
                 if (err instanceof IOException) {
                     handleIOException((IOException) err);
@@ -3364,6 +3407,8 @@ public class ConnectionRequest implements IOProgressListener {
                 }
             } catch (RuntimeException thrown) {
                 Log.e(thrown);
+            } finally {
+                listenersTold = false;
             }
         }
     }
@@ -3379,13 +3424,16 @@ public class ConnectionRequest implements IOProgressListener {
         return actionListeners != null;
     }
 
-    /// Fires the response event to the listeners on this connection
+    /// Fires the response event to the listeners on this connection. Does nothing when
+    /// the request timed out or made way for an urgent one in the meantime, and its
+    /// exception listeners were told so.
     ///
     /// #### Parameters
     ///
     /// - `ev`: the event to fire
     protected void fireResponseListener(ActionEvent ev) {
-        if (actionListeners != null) {
+        claimAnswer();
+        if (actionListeners != null && !gone.get()) {
             actionListeners.fireActionEvent(ev);
         }
     }
@@ -3399,7 +3447,9 @@ public class ConnectionRequest implements IOProgressListener {
         return duplicateSupported;
     }
 
-    /// Indicates whether this connection request supports duplicate entries in the request queue
+    /// Indicates whether this connection request supports duplicate entries in the request queue.
+    /// One that does not is dropped while an equal one is waiting or running. It is then
+    /// complete without an answer, and its listeners are not told
     ///
     /// #### Parameters
     ///

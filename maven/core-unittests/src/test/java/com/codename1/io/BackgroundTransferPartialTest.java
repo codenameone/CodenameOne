@@ -31,6 +31,33 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BackgroundTransferPartialTest extends UITestBase {
 
+    private final java.util.concurrent.CountDownLatch over = new java.util.concurrent.CountDownLatch(1);
+
+    /// No answer comes before a test is over: the network thread would have its say
+    /// about the files the tests have here.
+    @org.junit.jupiter.api.BeforeEach
+    void holdTheNetwork() {
+        implementation.setNetworkMockHandler(connection -> {
+            boolean done = false;
+            while (!done) {
+                try {
+                    over.await();
+                    done = true;
+                } catch (InterruptedException killed) {
+                    // It stays with this connection.
+                    done = false;
+                }
+            }
+            connection.respond(200, "OK", new byte[0]);
+        });
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void releaseTheNetwork() {
+        implementation.clearNetworkMocks();
+        over.countDown();
+    }
+
     private static void write(String path, String text) throws Exception {
         OutputStream os = FileSystemStorage.getInstance().openOutputStream(path);
         os.write(text.getBytes("UTF-8"));
@@ -72,18 +99,18 @@ class BackgroundTransferPartialTest extends UITestBase {
         String target = fs.getAppHomePath() + "bt-target3.bin";
         write(BackgroundTransfer.asidePath(target), "old");
         write(target + ".old", "the application's");
-        write(target + ".part3", "left");
-        write(target + ".part12", "left");
-        write(target + ".part2x", "the application's");
+        write(target + ".part.3", "left");
+        write(target + ".part.10", "left");
+        write(target + ".part2", "the application's");
         BackgroundTransfer.Transfer transfer = BackgroundTransfer.download("http://localhost/a", target, null);
         transfer.cancel();
         assertEquals(3L, fs.getLength(target));
         assertFalse(fs.exists(BackgroundTransfer.asidePath(target)));
         assertTrue(fs.exists(target + ".old"));
-        assertFalse(fs.exists(target + ".part3"));
-        assertFalse(fs.exists(target + ".part12"));
-        assertTrue(fs.exists(target + ".part2x"));
-        fs.delete(target + ".part2x");
+        assertFalse(fs.exists(target + ".part.3"));
+        assertFalse(fs.exists(target + ".part.10"));
+        assertTrue(fs.exists(target + ".part2"));
+        fs.delete(target + ".part2");
         // It ended after the new file was there. The old one must not come back
         // once the application has deleted this one.
         write(BackgroundTransfer.asidePath(target), "outdated");
@@ -156,8 +183,55 @@ class BackgroundTransferPartialTest extends UITestBase {
         BackgroundTransfer.Transfer first = BackgroundTransfer.download("http://localhost/a", target, null);
         first.finish(-1);
         BackgroundTransfer.Transfer second = BackgroundTransfer.download("http://localhost/a", target, null);
-        assertEquals(target + ".part2", second.part);
-        second.cancel();
+        assertEquals(target + ".part", second.part);
+        // Its network thread began to write before that.
+        second.writing.set(true);
+        second.finish(-1);
+        BackgroundTransfer.Transfer third = BackgroundTransfer.download("http://localhost/a", target, null);
+        assertEquals(target + ".part.2", third.part);
+        third.cancel();
+        second.writing.set(false);
+        BackgroundTransfer.Transfer fourth = BackgroundTransfer.download("http://localhost/a", target, null);
+        assertEquals(target + ".part", fourth.part);
+        fourth.cancel();
+    }
+
+    /// The network thread writes after the end was told, and cleans up by itself.
+    @Test
+    void whatIsWrittenAfterTheEndIsDeleted() throws Exception {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        for (final boolean before : new boolean[] {true, false}) {
+            String target = fs.getAppHomePath() + "bt-target9.bin";
+            final BackgroundTransfer.Transfer[] transfer = new BackgroundTransfer.Transfer[1];
+            transfer[0] = BackgroundTransfer.download("http://localhost/a", target, null);
+            BackgroundTransfer.Transfer next = null;
+            if (before) {
+                transfer[0].finish(-1);
+                next = BackgroundTransfer.download("http://localhost/a", target, null);
+                assertEquals(transfer[0].part, next.part);
+                write(next.part, "next");
+            }
+            java.lang.reflect.Field field = BackgroundTransfer.Transfer.class.getDeclaredField("request");
+            field.setAccessible(true);
+            ((ConnectionRequest) field.get(transfer[0])).readResponse(new java.io.InputStream() {
+                private int left = 3;
+
+                @Override
+                public int read() {
+                    if (left == 1) {
+                        transfer[0].finish(-1);
+                    }
+                    return left-- > 0 ? 1 : -1;
+                }
+            });
+            // That of the next one is not touched.
+            assertEquals(before, fs.exists(transfer[0].part));
+            if (next != null) {
+                next.cancel();
+            }
+            assertFalse(fs.exists(target));
+            assertFalse(transfer[0].writing.get());
+        }
     }
 
     /// The network thread of a cancelled download can still be at its file.
@@ -166,11 +240,13 @@ class BackgroundTransferPartialTest extends UITestBase {
         String target = FileSystemStorage.getInstance().getAppHomePath() + "bt-target6.bin";
         BackgroundTransfer.Transfer first = BackgroundTransfer.download("http://localhost/a", target, null);
         BackgroundTransfer.Transfer second = BackgroundTransfer.download("http://localhost/b", target, null);
+        first.writing.set(true);
         first.cancel();
         BackgroundTransfer.Transfer third = BackgroundTransfer.download("http://localhost/c", target, null);
         assertEquals(target + ".part", first.part);
-        assertEquals(target + ".part2", second.part);
-        assertEquals(target + ".part3", third.part);
+        assertEquals(target + ".part.2", second.part);
+        assertEquals(target + ".part.3", third.part);
+        first.writing.set(false);
         second.cancel();
         third.cancel();
     }

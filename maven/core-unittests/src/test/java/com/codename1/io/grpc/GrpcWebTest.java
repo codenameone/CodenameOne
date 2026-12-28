@@ -352,6 +352,42 @@ class GrpcWebTest extends UITestBase {
         assertEquals(200, r.getHttpCode());
     }
 
+    /** Success comes with a message, so here it was lost. */
+    @Test
+    void aSuccessInTheHeadersNeedsAMessage() {
+        TestCodenameOneImplementation.getInstance().setNetworkMockHandler(connection -> {
+            connection.setHeader("grpc-status", "0");
+            connection.respond(200, "OK", new byte[0]);
+        });
+        try {
+            GrpcResponse<String> r = await("ping").get();
+            assertEquals(GrpcResponse.STATUS_TRANSPORT_FAILURE, r.getResponseCode());
+        } finally {
+            TestCodenameOneImplementation.getInstance().clearNetworkMocks();
+        }
+    }
+
+    @Test
+    void aLostConnectionIsReported() {
+        try {
+            for (final int status : new int[] {0, 200}) {
+                TestCodenameOneImplementation.getInstance().setNetworkMockHandler(connection -> {
+                    if (status == 0) {
+                        throw new IllegalStateException("refused");
+                    }
+                    connection.respond(status, "OK", new byte[] {0});
+                    connection.failReading(new IOException("lost"));
+                });
+                GrpcResponse<String> r = await("ping").get();
+                assertEquals(GrpcResponse.STATUS_TRANSPORT_FAILURE, r.getResponseCode());
+                assertEquals(status, r.getHttpCode());
+                assertEquals(status == 0 ? "refused" : "lost", r.getResponseErrorMessage());
+            }
+        } finally {
+            TestCodenameOneImplementation.getInstance().clearNetworkMocks();
+        }
+    }
+
     /** Fires invokeUnary and blocks (driving the EDT) until the callback runs. */
     private Holder await(String request) {
         final AtomicReference<GrpcResponse<String>> ref =

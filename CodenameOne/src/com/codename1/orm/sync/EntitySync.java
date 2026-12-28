@@ -155,6 +155,9 @@ public final class EntitySync {
 
     /// Prepares sync for a database whose entity tables exist already.
     ///
+    /// The first time after an entity became `@Synced` this queues the rows its table
+    /// has, all of them before it returns.
+    ///
     /// - `url`: the server's sync address, without a query
     /// - `user`: who is signed in. The database remembers it and is refused for
     ///   anybody else.

@@ -292,15 +292,16 @@ class RowObserverTest {
         s.beginTransaction();
         assertEquals(1201, s.createQuery("UPDATE " + visit + " v SET v.note = :n" + found)
                 .setParameter("n", "x").setParameter("o", "new").executeUpdate());
-        assertThrows(PersistenceException.class, () -> s.createQuery("UPDATE " + visit
-                + " v SET v.hits = (SELECT COUNT(o) FROM " + visit + " o)" + found)
-                .setParameter("o", "x").executeUpdate());
+        String counted = "UPDATE " + visit + " v SET v.hits = (SELECT COUNT(o) FROM " + visit + " o)" + found;
+        // SyncRecordingTest has the servers, which do this in groups.
+        assertEquals(1201, s.createQuery(counted).setParameter("o", "x").executeUpdate());
         assertEquals(1201, s.createQuery("DELETE FROM " + visit + " v" + found)
                 .setParameter("o", "x").executeUpdate());
         s.commitTransaction();
-        assertEquals(2402, seen.size());
+        assertEquals(3603, seen.size());
         assertEquals("x", seen.get(1200).after[1]);
-        assertNull(seen.get(2401).after);
+        assertEquals(1201L, seen.get(2401).after[2]);
+        assertNull(seen.get(3602).after);
         s.close();
     }
 
@@ -690,6 +691,16 @@ class RowObserverTest {
                 Object.class);
         s.createNativeQuery("DELETE FROM customer WHERE id NOT IN (SELECT visit.customer FROM visit)", Object.class);
         assertEquals(Long.valueOf(0), s.createNativeQuery("SELECT COUNT(*) FROM visit", Long.class).first());
+        Map<String, String> synced = java.util.Collections.singletonMap("visit", "Visit");
+        for (String select : new String[] {"SELECT merge FROM visit", "SELECT id, merge FROM visit",
+            "SELECT merge, id FROM visit", "SELECT merge AS m FROM visit", "SELECT merge m FROM visit",
+            "SELECT id FROM visit ORDER BY merge"}) {
+            SessionImpl.checkNativeTarget(select, synced);
+        }
+        for (String write : new String[] {"SELECT 1 MERGE visit USING x ON 1 = 1 WHEN MATCHED THEN DELETE",
+            "SELECT 1; merge into [visit] using x ON 1 = 1 WHEN MATCHED THEN DELETE"}) {
+            assertThrows(PersistenceException.class, () -> SessionImpl.checkNativeTarget(write, synced));
+        }
         assertThrows(IllegalStateException.class, () -> entities.dao(Visit.class));
         assertFalse(s.isTransactionActive());
         s.close();

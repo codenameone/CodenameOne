@@ -64,7 +64,8 @@ public interface Session {
     /// @return a query belonging to this session
     /// @throws IllegalArgumentException for unsupported query syntax or result types
     /// @throws PersistenceException for an UPDATE or DELETE that names the table of a
-    ///     `@Synced` entity where its target stands: the change would not be synced
+    ///     `@Synced` entity anywhere but in a subquery of a condition or a value, also
+    ///     where it only reads it: a change would not be synced
     <T> JpqlQuery<T> createNativeQuery(String statement, Class<T> resultType);
 
     /// Starts a transaction for this session.

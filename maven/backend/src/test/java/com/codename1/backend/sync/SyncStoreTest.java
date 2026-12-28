@@ -732,6 +732,21 @@ class SyncStoreTest {
         assertEquals(0, ann.store(store -> store.wanted()).intValue());
     }
 
+    /// A row that Android takes and does not hand out again.
+    @Test
+    void aRowTooLargeToReadStopsNothing() throws Exception {
+        StringBuilder half = new StringBuilder();
+        for (int i = 0; i < 1100000; i++) {
+            half.append('x');
+        }
+        ann.apply((Map<?, ?>) com.codename1.backend.Json.parse("{\"results\":[],\"rows\":[{\"e\":\"Job\",\"k\":\"big\","
+                + "\"in\":[\"tech/ann\"],\"r\":{\"id\":\"big\",\"title\":\"" + half + "\",\"status\":\"" + half
+                + "\",\"used\":\"1\"}},{\"e\":\"Job\",\"k\":\"n1\",\"in\":[\"tech/ann\"],\"r\":{\"id\":\"n1\","
+                + "\"title\":\"Next\",\"used\":\"1\"}}]}"), 50, 100);
+        assertEquals(2, ann.all(Job.class).size());
+        assertEquals(0, ann.store(store -> store.wanted()).intValue());
+    }
+
     /// Nor must a key: the server went from int to long.
     @Test
     void anIdentifierThisBuildCannotHoldStopsNothing() throws Exception {
@@ -866,6 +881,57 @@ class SyncStoreTest {
         ann.execute("INSERT INTO cn1_sync_shadow (entity, row_key, content, want) VALUES ('Former', 'x', NULL, 1)");
         ann.settle(server);
         assertEquals(0, ann.store(store -> store.wanted()).intValue());
+    }
+
+    /// A build without the entity, and one that has it again: what was made in
+    /// between is found, and conflicts nobody can settle are gone.
+    @Test
+    void anEntityThatIsSyncedAgainIsLookedThroughAgain() throws Exception {
+        ann.execute("INSERT INTO cn1_sync_state (name, value) VALUES ('synced Former', '1')");
+        for (String[] conflict : new String[][] {{"Former", "x"}, {"Job", "former"}, {"Job", "title"}}) {
+            ann.execute("INSERT INTO cn1_sync_conflict (entity, row_key, kind, field, found, tx) VALUES ('"
+                    + conflict[0] + "', 'j1', 'field', '" + conflict[1] + "', 1, 1)");
+        }
+        reopen();
+        String all = "SELECT COUNT(*) FROM cn1_sync_conflict UNION ALL SELECT COUNT(*) FROM cn1_sync_state"
+                + " WHERE name LIKE 'synced %'";
+        int[] number = {com.codename1.impl.orm.Attribute.BIGINT};
+        assertEquals(3L, ann.query(all, new Object[0], number).get(0)[0]);
+        ann.execute("UPDATE cn1_sync_state SET value = 'another build' WHERE name = 'fields'");
+        reopen();
+        assertEquals(1L, ann.query(all, new Object[0], number).get(0)[0]);
+        assertEquals(2L, ann.query(all, new Object[0], number).get(1)[0]);
+    }
+
+    /// The first of a long queue, with one in front that others wait for.
+    @Test
+    void aLongQueueIsSentInOrder() throws Exception {
+        set("", null, 0);
+        ann.settle(server);
+        assertEquals(1, refused().size());
+        for (int i = 0; i < 450; i++) {
+            final int number = i;
+            ann.edit(s -> {
+                if (number % 2 == 0) {
+                    s.find(Job.class, "j1").used++;
+                } else {
+                    Job job = new Job();
+                    job.id = "q" + number;
+                    job.title = "Q";
+                    job.tech = "ann";
+                    s.persist(job);
+                }
+            });
+        }
+        List<?> push = (List<?>) ann.request(150, 10).get("push");
+        assertEquals(150, push.size());
+        for (int i = 0; i < push.size(); i++) {
+            Map<?, ?> op = (Map<?, ?>) ((List<?>) ((Map<?, ?>) push.get(i)).get("ops")).get(0);
+            assertEquals("q" + (2 * i + 1), op.get("k"));
+        }
+        ann.settle(server);
+        assertEquals(225, ann.store(store -> store.pending()).intValue());
+        assertEquals(Boolean.FALSE, ann.store(store -> store.canPush()));
     }
 
     private void reopen() throws IOException {

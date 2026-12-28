@@ -22,7 +22,6 @@
  */
 package com.codename1.impl.orm;
 
-import com.codename1.impl.orm.sync.SyncCodec;
 import com.codename1.orm.session.Identifier;
 import com.codename1.orm.session.LazyInitializationException;
 import com.codename1.orm.session.LockMode;
@@ -728,10 +727,13 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     /// As [#writeNoted] for a statement whose WHERE asks other tables. Those may
     /// have changed when it is asked again, and as many other rows match, so it is
     /// asked once and exactly the rows it found are changed. `statement` has no
-    /// WHERE.
+    /// WHERE. That takes several statements for many rows, and a constraint that an
+    /// engine checks after each can fail between two of them.
     int writeNotedByKey(EntityModel model, String affected, Object[] affectedArgs, String statement, Object[] args,
             String alias, boolean readsTarget) {
         List<Object[]> before = affected(model, affected, affectedArgs);
+        // One key more than fits is no matter: SQLite, which may take no more, does
+        // not come here.
         int batch = Math.max(1, Math.min(KEYED, (MAX_PARAMETERS - args.length) / model.idIndexes().length));
         if (readsTarget && before.size() > batch) {
             throw new PersistenceException("This bulk update reads the table of " + model.type().getName()
@@ -787,26 +789,22 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             List<Object[]> some = before.subList(start, Math.min(before.size(), start + batch));
             List<Object> ids = new ArrayList<Object>();
             String where = whereKeys(model, null, some, ids);
-            Map<String, Object[]> now = new HashMap<String, Object[]>();
-            try {
-                for (Object[] row : normalize(model,
-                        read(select(model) + where, ids.toArray(), kinds(model)))) {
-                    now.put(SyncCodec.key(model, model.identifierFromRow(row)), row);
+            Map<Key, Object[]> now = new HashMap<Key, Object[]>();
+            String type = model.hierarchyRoot().getName();
+            for (Object[] row : normalize(model, read(select(model) + where, ids.toArray(), kinds(model)))) {
+                now.put(new Key(type, model.identifierFromRow(row)), row);
+            }
+            for (Object[] row : some) {
+                Key key = new Key(type, model.identifierFromRow(row));
+                Object[] after = now.get(key);
+                noteRow(model, row, after);
+                Object managed = identities.get(key);
+                Entry entry = managed == null ? null : entries.get(managed);
+                if (entry != null && after != null) {
+                    // The object keeps its values, and what it writes later
+                    // goes on top of these.
+                    entry.stored = after;
                 }
-                for (Object[] row : some) {
-                    Object id = model.identifierFromRow(row);
-                    Object[] after = now.get(SyncCodec.key(model, id));
-                    noteRow(model, row, after);
-                    Object managed = identities.get(new Key(model.hierarchyRoot().getName(), id));
-                    Entry entry = managed == null ? null : entries.get(managed);
-                    if (entry != null && after != null) {
-                        // The object keeps its values, and what it writes later
-                        // goes on top of these.
-                        entry.stored = after;
-                    }
-                }
-            } catch (IOException error) {
-                throw failure(error);
             }
         }
     }
@@ -941,7 +939,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                 if (first == null) {
                     first = word;
                 }
-                if (skipped == 0) {
+                if (skipped == 0 && !("MERGE".equalsIgnoreCase(word) && !isMerge(statement, i))) {
                     boolean clause = contains(CLAUSE, last);
                     boolean call = next(statement, i) == '(';
                     if (contains(WRITES, word) && !clause && (!call || contains(NESTS, word)) && read < 0) {
@@ -1012,6 +1010,31 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         }
         return "OUTPUT".equalsIgnoreCase(word) && (statement.regionMatches(true, at, "INSERTED.", 0, 9)
                 || statement.regionMatches(true, at, "DELETED.", 0, 8) || statement.startsWith("$", at));
+    }
+
+    /// Whether the word MERGE that ends at `position` begins a statement: it is a
+    /// column's name in some databases.
+    private static boolean isMerge(String statement, int position) {
+        int at = position + 1;
+        while (at < statement.length() && statement.charAt(at) <= ' ') {
+            at++;
+        }
+        if (at == statement.length() || !isWord(statement.charAt(at)) && "\"`[#@".indexOf(statement.charAt(at)) < 0
+                || isWordAt(statement, at, "FROM") || isWordAt(statement, at, "AS")) {
+            return false;
+        }
+        for (int i = at; i < statement.length(); i++) {
+            if (!isWord(statement.charAt(i - 1)) && isWordAt(statement, i, "USING")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isWordAt(String statement, int position, String word) {
+        int end = position + word.length();
+        return statement.regionMatches(true, position, word, 0, word.length())
+                && (end >= statement.length() || !isWord(statement.charAt(end)));
     }
 
     /// The next character behind `position` that is not blank, or 0.

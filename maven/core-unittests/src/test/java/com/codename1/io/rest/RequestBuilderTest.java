@@ -170,7 +170,7 @@ class RequestBuilderTest extends UITestBase {
                 value -> heard.add("grpc " + value.getHttpCode() + " " + value.getResponseErrorMessage()));
         ConnectionRequest.fetchJSONAsync(BASE_URL).ready(value -> heard.add("json"))
                 .except(error -> heard.add("json " + error.getMessage()));
-        waitUntil(() -> heard.size() >= 3);
+        assertTrue(waitUntil(() -> heard.size() >= 3));
         com.codename1.testing.TestUtils.waitFor(50);
         assertEquals(3, heard.size(), heard.toString());
         assertTrue(heard.contains("graphql 0 Connection refused"), heard.toString());
@@ -196,7 +196,7 @@ class RequestBuilderTest extends UITestBase {
             com.codename1.io.grpc.GrpcWeb.invokeUnary(BASE_URL, "Service", "Method", null, "x", new NoCodec(),
                     new NoCodec(),
                     value -> heard.add("grpc " + value.getHttpCode() + " " + value.getResponseErrorMessage()));
-            waitUntil(() -> heard.size() >= 2);
+            assertTrue(waitUntil(() -> heard.size() >= 2));
             com.codename1.testing.TestUtils.waitFor(20);
             java.util.Collections.sort(heard);
             assertEquals("[graphql " + status + " reset, grpc " + status + " reset]", heard.toString());
@@ -213,7 +213,7 @@ class RequestBuilderTest extends UITestBase {
         try {
             ConnectionRequest.fetchJSONAsync(BASE_URL).ready(value -> heard.add("json"))
                     .except(error -> heard.add(error.getMessage()));
-            waitUntil(() -> !heard.isEmpty());
+            assertTrue(waitUntil(() -> !heard.isEmpty()));
         } finally {
             ConnectionRequest.setReadResponseForErrorsDefault(before);
             implementation.clearNetworkMocks();

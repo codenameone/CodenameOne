@@ -384,7 +384,7 @@ class EntitySyncTest extends UITestBase {
         if (sync != null) {
             // The database has to be open until it is at rest.
             sync.stop();
-            waitUntil(() -> !sync.isSyncing());
+            assertTrue(waitUntil(() -> !sync.isSyncing()));
         }
         implementation.clearNetworkMocks();
         Models.observeRows(null);

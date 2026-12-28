@@ -201,8 +201,8 @@ GraphQLSubscription sub = CatalogGraphApi.of(endpoint).onRated("p-1", new GraphQ
 
 `GraphQLResponse<T>` is unusual in that GraphQL can return **data and errors at
 once**: `getData()`, `getErrors()` (list of `GraphQLError`), `hasErrors()`,
-`getResponseCode()` (the HTTP status), `getResponseErrorMessage()` (first error), and `isOk()` (no
-errors; the data can still be null). Subscriptions need the WebSocket support in the runtime;
+`getResponseCode()` (the HTTP status), `getResponseErrorMessage()` (first error), and `isOk()` (a 2xx
+status and a readable answer without errors; the data can still be null). Subscriptions need the WebSocket support in the runtime;
 queries and mutations are plain HTTPS POST.
 
 ## End-to-end reference

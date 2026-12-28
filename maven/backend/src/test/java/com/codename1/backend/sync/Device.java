@@ -316,7 +316,19 @@ final class Device {
 
         @Override
         public List<Object[]> query(String sql, Object[] params, int[] kinds) throws IOException {
-            return real.query(sql, params, kinds);
+            List<Object[]> rows = real.query(sql, params, kinds);
+            for (Object[] row : rows) {
+                long size = 0;
+                for (Object value : row) {
+                    size += value instanceof String ? ((String) value).length()
+                            : value instanceof byte[] ? ((byte[]) value).length : 8;
+                }
+                if (size > 2000000) {
+                    // As Android does.
+                    throw new IOException("Row too big to fit into CursorWindow: " + sql);
+                }
+            }
+            return rows;
         }
 
         @Override

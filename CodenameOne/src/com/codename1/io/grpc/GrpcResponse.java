@@ -86,8 +86,8 @@ public final class GrpcResponse<T> {
         return grpcStatus == STATUS_OK;
     }
 
-    /// The server-supplied `grpc-message` trailer (or the HTTP error
-    /// message when the call failed before reaching the trailer).
+    /// The server-supplied `grpc-message`, or what went wrong before there
+    /// was one: the HTTP error message, or the failure of the connection.
     public String getResponseErrorMessage() {
         return responseMessage;
     }
