@@ -75,8 +75,8 @@ public final class SearchIndexer implements CommitObserver {
     /// The newest write of a document that was sent to an index. The writes that wait
     /// hold it, and with the last of them it goes: nothing older can come then.
     private static final class Published {
-        private static final Map<Published, WeakReference<Published>> ALL =
-                new WeakHashMap<Published, WeakReference<Published>>();
+        // Of WeakReference, which has no type parameter in the native runtime.
+        private static final Map<Published, Object> ALL = new WeakHashMap<Published, Object>();
         private final List<Object> document;
         private long newest;
 
@@ -84,16 +84,17 @@ public final class SearchIndexer implements CommitObserver {
             this.document = document;
         }
 
+        @SuppressWarnings({"unchecked", "rawtypes"})
         static Published of(List<Object> document) {
             synchronized (ALL) {
                 Published wanted = new Published(document);
-                WeakReference<Published> there = ALL.get(wanted);
-                Published result = there == null ? null : there.get();
+                Object there = ALL.get(wanted);
+                Published result = there == null ? null : (Published) ((WeakReference) there).get();
                 if (result == null) {
                     result = wanted;
                     // A key that is there already would stay, and go.
                     ALL.remove(wanted);
-                    ALL.put(result, new WeakReference<Published>(result));
+                    ALL.put(result, new WeakReference(result));
                 }
                 return result;
             }
