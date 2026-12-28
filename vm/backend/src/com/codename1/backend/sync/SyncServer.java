@@ -125,9 +125,10 @@ public final class SyncServer {
             lowered = true;
             session.beginTransaction();
             if (sql.readsUncertain()) {
-                throw new IOException("On MySQL sync needs an EntityManager with a DataSource, or a connection"
-                        + " whose default isolation is READ COMMITTED: at REPEATABLE_READ it goes on reading rows as"
-                        + " they were before others moved them");
+                throw new IOException("Sync needs a connection that reads what is committed, and nothing else."
+                        + " On MySQL give the EntityManager a DataSource, or a connection whose default isolation is"
+                        + " READ COMMITTED: at REPEATABLE_READ it goes on reading rows as they were before others moved"
+                        + " them. READ_UNCOMMITTED shows what may be undone, on SQL Server too");
             }
             session.rollbackTransaction();
             SyncLog.createTables(session);

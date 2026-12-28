@@ -230,6 +230,8 @@ class SearchIndexerTest {
                             late.close();
                             return null;
                         });
+                // What is remembered of that is still needed.
+                System.gc();
                 return null;
             });
             engine.refresh("records");

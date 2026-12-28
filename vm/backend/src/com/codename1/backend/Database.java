@@ -1519,10 +1519,19 @@ public final class Database {
     boolean readsUncertain() throws IOException {
         String engine = dialect().getName();
         if ("sqlserver".equals(engine)) {
-            return isolation == Isolation.READ_UNCOMMITTED;
+            // A pool can have set another level on the connection than the default.
+            return isolation == null ? isDirtyByDefault() : isolation == Isolation.READ_UNCOMMITTED;
         }
         return "mysql".equals(engine) && (isolation == null ? isUnfitByDefault()
                 : isolation == Isolation.REPEATABLE_READ || isolation == Isolation.READ_UNCOMMITTED);
+    }
+
+    /// Whether SQL Server runs what names no isolation on this connection at READ
+    /// UNCOMMITTED, which is the number 1 there. Every session may see itself.
+    private boolean isDirtyByDefault() throws IOException {
+        Map row = queryOne("SELECT transaction_isolation_level AS level FROM sys.dm_exec_sessions"
+                + " WHERE session_id = @@SPID", null);
+        return row != null && "1".equals(String.valueOf(row.values().iterator().next()));
     }
 
     /// Whether MySQL or MariaDB runs what names no isolation on this connection at

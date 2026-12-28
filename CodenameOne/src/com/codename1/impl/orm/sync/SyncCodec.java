@@ -177,9 +177,15 @@ public final class SyncCodec {
             long value = current == null ? 0 : Long.parseLong(current);
             long from = before == null ? 0 : Long.parseLong(before);
             long to = after == null ? 0 : Long.parseLong(after);
-            long step = to - from;
-            long sum = value + step;
-            if (((to ^ from) & (to ^ step)) < 0 || ((value ^ sum) & (step ^ sum)) < 0) {
+            // Two of the same sign are subtracted first, which cannot run over. With
+            // none beside `from` all three go the same way, and any step that runs
+            // over is the sum that does.
+            boolean apart = (value ^ from) < 0;
+            long first = apart ? to : value;
+            long second = apart ? value : to;
+            long step = first - from;
+            long sum = second + step;
+            if (((first ^ from) & (first ^ step)) < 0 || ((second ^ sum) & (step ^ sum)) < 0) {
                 throw new IOException("The counter is full");
             }
             if (attribute.kind == Attribute.INTEGER && (sum < Integer.MIN_VALUE || sum > Integer.MAX_VALUE)) {

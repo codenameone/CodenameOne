@@ -157,6 +157,22 @@ class SyncCodecTest {
         String least = String.valueOf(Long.MIN_VALUE);
         assertEquals("7", SyncCodec.add(count, "5", "1", "3"));
         assertEquals("2", SyncCodec.add(count, null, null, "2"));
+        // Every way through the ends, against what is exact.
+        long[] ends = {Long.MIN_VALUE, Long.MIN_VALUE + 1, -1, 0, 1, Long.MAX_VALUE - 1, Long.MAX_VALUE};
+        for (long value : ends) {
+            for (long from : ends) {
+                for (long to : ends) {
+                    java.math.BigInteger exact = java.math.BigInteger.valueOf(value)
+                            .add(java.math.BigInteger.valueOf(to)).subtract(java.math.BigInteger.valueOf(from));
+                    String[] parts = {String.valueOf(value), String.valueOf(from), String.valueOf(to)};
+                    if (exact.bitLength() < 64) {
+                        assertEquals(exact.toString(), SyncCodec.add(count, parts[0], parts[1], parts[2]));
+                    } else {
+                        assertThrows(IOException.class, () -> SyncCodec.add(count, parts[0], parts[1], parts[2]));
+                    }
+                }
+            }
+        }
         assertEquals(most, SyncCodec.add(count, most, "3", "3"));
         assertEquals("-1", SyncCodec.add(count, most, "0", least));
         assertThrows(IOException.class, () -> SyncCodec.add(count, most, "0", "1"));

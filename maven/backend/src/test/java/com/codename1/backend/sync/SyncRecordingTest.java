@@ -1789,15 +1789,27 @@ class SyncRecordingTest {
                     String title = "SELECT title FROM sync_job WHERE id = '" + id + "'";
                     boolean before = connection.queryOne(title, null) == null;
                     if (!"SERIALIZABLE".equals(level)) {
-                        elsewhere(s -> {
-                            s.persist(job(id, "One", "ann"));
-                            s.flush();
-                            try {
-                                assertEquals(null, connection.queryOne(title, null), "read what may be undone");
-                            } catch (Exception error) {
-                                throw new AssertionError(error);
-                            }
-                        });
+                        java.util.concurrent.CountDownLatch written = new java.util.concurrent.CountDownLatch(1);
+                        java.util.concurrent.CountDownLatch looked = new java.util.concurrent.CountDownLatch(1);
+                        ExecutorService threads = Executors.newSingleThreadExecutor();
+                        try {
+                            Future<?> other2 = threads.submit(() -> {
+                                office(s -> {
+                                    s.persist(job(id, "One", "ann"));
+                                    s.flush();
+                                    written.countDown();
+                                    assertTrue(looked.await(60, java.util.concurrent.TimeUnit.SECONDS));
+                                });
+                                return null;
+                            });
+                            assertTrue(written.await(60, java.util.concurrent.TimeUnit.SECONDS));
+                            assertEquals(null, connection.queryOne(title, null), "read what may be undone");
+                            looked.countDown();
+                            other2.get(60, java.util.concurrent.TimeUnit.SECONDS);
+                        } finally {
+                            looked.countDown();
+                            SyncServerTest.end(threads);
+                        }
                         assertTrue(before);
                         assertNotNull(connection.queryOne(title, null), "read a snapshot");
                     } else {
@@ -1934,6 +1946,22 @@ class SyncRecordingTest {
         db.pool.inTransaction(level, connection -> connection.queryOne("SELECT id FROM sync_job WHERE id = 'j1'", null));
         db.pool.inTransaction(com.codename1.backend.annotations.Isolation.READ_COMMITTED, write);
         assertEquals(Arrays.asList("+j1"), keys(send("ann", null)));
+    }
+
+    /// The pool can set that on its connections, and no transaction asks for it.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLSERVER"})
+    void aPoolThatReadsUncommittedIsNoneForSync(String engine) throws Exception {
+        open(engine);
+        com.codename1.backend.DataSource pool = com.codename1.backend.DataSource.open(
+                System.getenv("CN1_TX_" + engine), 1, "SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED");
+        try {
+            com.codename1.backend.orm.EntityManager entities = com.codename1.backend.orm.EntityManager.open(pool);
+            Exception refused = assertThrows(java.io.IOException.class, () -> SyncServer.open(entities, rules));
+            assertTrue(refused.getMessage().contains("READ_UNCOMMITTED"), refused.getMessage());
+        } finally {
+            pool.close();
+        }
     }
 
     /// What a transaction did last to a row is what counts.

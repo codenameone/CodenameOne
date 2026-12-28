@@ -344,8 +344,10 @@ class CalendarIntegrationTest {
     @Test
     void whatIsGoneThereHoldsNothingUp() throws Exception {
         final List<String> saved = new ArrayList<String>();
+        final List<String> sent = new ArrayList<String>();
         CalendarSource source = new CalendarSource("gone", "Gone") {
             public AsyncResource<CalendarEvent> saveEvent(CalendarEvent event, CalendarMutationScope scope) {
+                sent.add(event.getId() + " " + event.getProviderData().get("cn1.mutationId"));
                 if (!"fine".equals(event.getTitle())) {
                     return failed(new CalendarException(CalendarError.NOT_FOUND, "gone"));
                 }
@@ -372,6 +374,11 @@ class CalendarIntegrationTest {
         assertEquals(2, result.getConflicts().size());
         assertEquals(2, result.getAppliedCount());
         assertEquals(2, engine.getPendingCount());
+        // Kept it is created anew, and known when it is sent twice.
+        engine.resolveConflict(kept, CalendarConflict.Resolution.KEEP_LOCAL, null);
+        sent.clear();
+        engine.sync().get();
+        assertEquals(java.util.Arrays.asList("null " + kept), sent);
         engine.resolveConflict(kept, CalendarConflict.Resolution.KEEP_REMOTE, null);
         assertEquals(1, engine.getPendingCount());
     }

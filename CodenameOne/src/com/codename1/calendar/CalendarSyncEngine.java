@@ -119,6 +119,17 @@ public final class CalendarSyncEngine {
         return queue("deleteTask", calendarId, taskId, version, null, scope);
     }
 
+    /// What is sent to create it says which mutation it is, so that one sent again,
+    /// after its answer was lost, creates no second.
+    private static void markNew(Map payload, String id) {
+        Map providerData = (Map) payload.get("providerData");
+        if (providerData == null) {
+            providerData = new HashMap();
+            payload.put("providerData", providerData);
+        }
+        providerData.put("cn1.mutationId", id);
+    }
+
     private String queue(String type, String calendarId, String itemId, String version, Map<String, Object> payload, CalendarMutationScope scope) throws CalendarException {
         String id = source.getId() + "-" + (++nextId);
         Map<String, Object> mutation = new HashMap<String, Object>();
@@ -129,12 +140,7 @@ public final class CalendarSyncEngine {
         mutation.put("version", version);
         mutation.put("payload", payload);
         if (payload != null && itemId == null) {
-            Map providerData = (Map) payload.get("providerData");
-            if (providerData == null) {
-                providerData = new HashMap();
-                payload.put("providerData", providerData);
-            }
-            providerData.put("cn1.mutationId", id);
+            markNew(payload, id);
         }
         mutation.put("scope", (scope == null ? CalendarMutationScope.ALL : scope).name());
         mutations().add(mutation);
@@ -332,6 +338,7 @@ public final class CalendarSyncEngine {
                 if (payload != null) {
                     payload.put("id", null);
                     payload.put("version", null);
+                    markNew(payload, mutationId);
                 }
             }
             found.remove("paused");

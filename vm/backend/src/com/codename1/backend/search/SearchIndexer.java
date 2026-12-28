@@ -30,9 +30,12 @@ import com.codename1.impl.orm.CommitObserver;
 import com.codename1.impl.orm.EntityModel;
 import com.codename1.impl.orm.SessionImpl;
 import com.codename1.impl.orm.Values;
+import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /// Keeps the index of each `@Searchable` entity in step with what a session
@@ -46,8 +49,6 @@ public final class SearchIndexer implements CommitObserver {
     private static final Logger LOG = Logger.getLogger(SearchIndexer.class);
 
     private static final AtomicLong ORDER = new AtomicLong();
-    // Of all indexers: each session has its own.
-    private static final Published PUBLISHED = new Published();
 
     // Null: the engine of the server whose thread commits.
     private final SearchEngine engine;
@@ -71,20 +72,49 @@ public final class SearchIndexer implements CommitObserver {
         return new SearchIndexer(engine);
     }
 
-    /// The newest write of each document that was sent to an index, of the last
-    /// ones: an older one can only come while its transaction is still open.
+    /// The newest write of a document that was sent to an index. The writes that wait
+    /// hold it, and with the last of them it goes: nothing older can come then.
     private static final class Published {
-        private static final int KEPT = 4096;
-        private final Map<Object, Long> newest = new LinkedHashMap<Object, Long>();
+        private static final Map<Published, WeakReference<Published>> ALL =
+                new WeakHashMap<Published, WeakReference<Published>>();
+        private final List<Object> document;
+        private long newest;
 
-        synchronized boolean isNewest(Object document, long order) {
-            Long last = newest.remove(document);
-            boolean result = last == null || last.longValue() < order;
-            newest.put(document, result ? Long.valueOf(order) : last);
-            if (newest.size() > KEPT) {
-                newest.remove(newest.keySet().iterator().next());
+        private Published(List<Object> document) {
+            this.document = document;
+        }
+
+        static Published of(List<Object> document) {
+            synchronized (ALL) {
+                Published wanted = new Published(document);
+                WeakReference<Published> there = ALL.get(wanted);
+                Published result = there == null ? null : there.get();
+                if (result == null) {
+                    result = wanted;
+                    // A key that is there already would stay, and go.
+                    ALL.remove(wanted);
+                    ALL.put(result, new WeakReference<Published>(result));
+                }
+                return result;
             }
-            return result;
+        }
+
+        synchronized boolean isNewest(long order) {
+            if (order < newest) {
+                return false;
+            }
+            newest = order;
+            return true;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Published && ((Published) other).document.equals(document);
+        }
+
+        @Override
+        public int hashCode() {
+            return document.hashCode();
         }
     }
 
@@ -120,10 +150,17 @@ public final class SearchIndexer implements CommitObserver {
             final Map<String, Object> document = event == REMOVED ? null : document(model, entity);
             final String name = index;
             final Note made = note instanceof Note ? (Note) note : new Note(false);
+            // Of all indexers: each session has its own.
+            final Published published = Published.of(Arrays.<Object>asList(
+                    engine != null ? engine : SearchEngines.current(), index, id));
             Runnable write = new Runnable() {
                 @Override
                 public void run() {
-                    write(name, id, document, made.order);
+                    // One made later may have been first, in a transaction that the
+                    // one of this write was set aside for.
+                    if (published.isNewest(made.order)) {
+                        write(name, id, document);
+                    }
                 }
             };
             // Not inside a transaction of the calling thread: the index is no part
@@ -135,14 +172,9 @@ public final class SearchIndexer implements CommitObserver {
     }
 
     /// Writes a document, or deletes it for null.
-    private void write(String index, String id, Map<String, Object> document, long order) {
+    private void write(String index, String id, Map<String, Object> document) {
         try {
             SearchEngine target = engine != null ? engine : SearchEngines.current();
-            if (!PUBLISHED.isNewest(Arrays.asList(target, index, id), order)) {
-                // One made later was first here, in a transaction that the one of
-                // this write was set aside for.
-                return;
-            }
             if (document == null) {
                 target.delete(index, id);
             } else {

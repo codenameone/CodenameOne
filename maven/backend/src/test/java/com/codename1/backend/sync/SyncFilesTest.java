@@ -25,6 +25,7 @@ package com.codename1.backend.sync;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -617,26 +618,46 @@ class SyncFilesTest {
         ExecutorService threads = Executors.newSingleThreadExecutor();
         try {
             final List<Future<?>> pruned = new java.util.ArrayList<Future<?>>();
-            fixture.write(s -> {
-                Check check = new Check();
-                check.id = "c1";
-                check.job = "job-ann";
-                check.photo = made;
-                s.persist(check);
-                s.flush();
-                // As the commit does it, and then takes a while.
-                java.util.TreeSet<String> touched = new java.util.TreeSet<String>();
-                SyncFiles.refer(s.sqlAccess(), new Fixture.CheckModel(), "c1", check, touched);
-                SyncFiles.touch(s.sqlAccess(), touched);
-                pruned.add(threads.submit((Callable<Object>) () -> {
-                    server.prune(HOUR);
-                    return null;
-                }));
-                try {
-                    Thread.sleep(500);
-                } catch (InterruptedException error) {
-                    throw new java.io.IOException(error);
-                }
+            com.codename1.backend.Transactions.execute(() -> {
+                fixture.write(s -> {
+                    Check check = new Check();
+                    check.id = "c1";
+                    check.job = "job-ann";
+                    check.photo = made;
+                    s.persist(check);
+                });
+                com.codename1.impl.backend.BackendAccess access = com.codename1.impl.backend.BackendAccess.get();
+                final com.codename1.impl.backend.BackendAccess.CommitStep step = access.commitStep();
+                access.atCommit(new com.codename1.impl.backend.BackendAccess.CommitStep() {
+                    @Override
+                    public void record() throws java.io.IOException {
+                        step.record();
+                        // All was recorded, and nothing is committed.
+                        fixture.write(s -> assertNotEquals("1", String.valueOf(s.sqlAccess().query("SELECT "
+                                + s.sqlAccess().quote("created") + " FROM " + s.sqlAccess().quote(SyncFiles.FILES),
+                                new Object[0], new int[] {com.codename1.impl.orm.Attribute.BIGINT}).get(0)[0])));
+                        java.util.concurrent.CountDownLatch begun = new java.util.concurrent.CountDownLatch(1);
+                        pruned.add(threads.submit((Callable<Object>) () -> {
+                            begun.countDown();
+                            server.prune(HOUR);
+                            return null;
+                        }));
+                        try {
+                            assertTrue(begun.await(60, java.util.concurrent.TimeUnit.SECONDS));
+                            pruned.get(0).get(1, java.util.concurrent.TimeUnit.SECONDS);
+                        } catch (java.util.concurrent.TimeoutException waits) {
+                            // For the row of the file, until the commit.
+                        } catch (Exception error) {
+                            throw new AssertionError(error);
+                        }
+                    }
+
+                    @Override
+                    public void committed() {
+                        step.committed();
+                    }
+                });
+                return null;
             });
             pruned.get(0).get(60, java.util.concurrent.TimeUnit.SECONDS);
             assertNotNull(files.read(made));
