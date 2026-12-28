@@ -290,6 +290,7 @@ class ApplePermissionsTest {
         assertDefault(ios("maps.provider", "apple"), key);
         // The map's default never replaces what the project says.
         assertSupplied(ios("maps.provider", "apple", "ios.locationUsageDescription", "Find shops"), key, "Find shops");
+        assertNull(ios("maps.provider", "apple", "ios." + key, "false").purposeStrings().get(key), "it is turned off");
         ApplePermissions.Result r = ios("ios." + key, "Find shops", "ios.background_modes", "location",
                 "ios.NSLocationAlwaysUsageDescription", "Record the walk");
         assertSupplied(r, "NSLocationAlwaysAndWhenInUseUsageDescription", "Record the walk");

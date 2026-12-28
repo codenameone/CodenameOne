@@ -299,20 +299,28 @@ final class StoreRules {
 
     private void completeness() {
         for (Sources.Hit h : sources.grep("(?i)lorem ipsum|\"coming soon|\"under construction|\"test button"
-                + "|\"todo:|(?-i:\"TODO (?!(?i:lists?|apps?|items?)\\b))|\"placeholder (text|title|image|label|description)"
+                + "|\"todo:|(?-i:\"TODO\")|(?-i:\"TODO (?!(?i:lists?|apps?|items?)\\b))|\"placeholder (text|title|image|label|description)"
                 + "|(setText|Label|Button|TextField)\\s*\\(\\s*\"placeholder\"")) {
             out.blocker("PLACEHOLDER", h.where, "Placeholder text: " + h.text,
                     "Replace it with real content, or remove the screen.");
         }
         out.settle("PLACEHOLDER", read());
         for (Sources.Hit h : sources.grep(LocalAddress.REGEX)) {
-            if (LocalAddress.of(h.read, h.before) == Outcome.BLOCKER) {
+            if (LocalAddress.of(h) == Outcome.BLOCKER) {
                 out.blocker("LOCAL-BACKEND", h.where, "The application talks to the developer's own machine, which the "
                         + "reviewer cannot reach.", "Deploy the server and use its public https address.");
             } else {
                 out.note("LOCAL-BACKEND", h.where, "An address on the developer's own machine. It looks like one a sign-in "
                         + "returns to, which is fine.", "Check that the application never fetches it.");
             }
+        }
+        for (Sources.Hit h : sources.grep(LocalAddress.NETWORK)) {
+            out.warning("LOCAL-BACKEND", h.where, "An address of a private network, which the reviewer cannot reach.",
+                    "Deploy the server and use its public https address. Accept it for a device in the user's own network.");
+        }
+        for (Sources.Hit h : sources.grep(LocalAddress.HOST)) {
+            out.note("LOCAL-BACKEND", h.where, "The name of the developer's own machine.",
+                    "Check that the application makes no address of it.");
         }
         out.settle("LOCAL-BACKEND", read());
         for (Sources.Hit h : sources.grep("(?i)(https?|wss?)://(" + HOST + STAGE + "(-[a-z0-9-]+)?\\.(?!to\\b)|[^\"\\s/]*\\b(ngrok|trycloudflare)\\b"
@@ -356,7 +364,8 @@ final class StoreRules {
 
     private void networking() {
         for (Sources.Hit h : sources.grep("(https?|wss?)://(\\d{1,3}\\.){3}\\d{1,3}")) {
-            if (!h.text.matches(".*(https?|wss?)://(127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0).*")) {
+            if (!h.text.matches(".*(https?|wss?)://(127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0).*")
+                    && !h.text.matches(".*" + LocalAddress.NETWORK + ".*")) {
                 out.warning("IPV4-LITERAL", h.where, "An address in numbers. Apple reviews on a network with IPv6 only, "
                         + "where it cannot be reached.", "Use a host name.");
             }

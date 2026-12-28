@@ -1660,7 +1660,9 @@ abstract class ApplePermissionDecisions extends Executor {
     void mapsPurposeString(BuildRequest request) {
         trace.hinted("maps", "maps.provider");
         declares("maps", "NSLocationWhenInUseUsageDescription");
-        if (locationText(request) == null) {
+        // One that is turned off stays off.
+        if (locationText(request) == null
+                && !"false".equals(request.getArg("ios.NSLocationWhenInUseUsageDescription", null))) {
             request.putArgument("ios.NSLocationWhenInUseUsageDescription",
                     "Shows your location on the map.");
         }
@@ -3065,7 +3067,9 @@ abstract class ApplePermissionDecisions extends Executor {
     }
 
     /// The text for location while the application is open: the hint named after the Info.plist
-    /// key, else ios.locationUsageDescription, or null when neither is set.
+    /// key, else ios.locationUsageDescription, or null when neither is set. Builds once read only the
+    /// general one here, so with both set the text of this prompt is the other one now: the hint that
+    /// names the prompt did nothing.
     static String locationText(BuildRequest request) {
         return textOr(request.getArg("ios.NSLocationWhenInUseUsageDescription", null),
                 request.getArg("ios.locationUsageDescription", null));
@@ -3119,7 +3123,6 @@ abstract class ApplePermissionDecisions extends Executor {
         return backgroundProcessingIds;
     }
 
-    /// The Info.plist fragment with the background modes added.
     /// The modes a build writes for `ios.background_modes`: they are separated by commas alone, and
     /// `music` is another name for `audio`.
     static List<String> writtenModes(String hint) {
@@ -3133,6 +3136,7 @@ abstract class ApplePermissionDecisions extends Executor {
         return out;
     }
 
+    /// The Info.plist fragment with the background modes added.
     String appendBackgroundModes(BuildRequest request, String plist) throws IOException {
         String inject = plist;
         String backgroundModesStr = request.getArg("ios.background_modes", null);

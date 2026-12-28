@@ -46,16 +46,23 @@ final class LocalAddress {
     private LocalAddress() {
     }
 
+    /// Another machine of the developer's network, which a phone at the desk reaches.
+    static final String NETWORK = "(?i)(https?|wss?)://(192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|10\\.(?!0\\.2\\.2\\b)\\d{1,3}\\.)"
+            + "\\d{1,3}\\.\\d{1,3}";
+    /// A text that is the host alone, whose scheme is added elsewhere.
+    static final String HOST = "\"(localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2)(:\\d+)?\"";
+
     /// A blocker for a line with an address the application fetches, a note when each may be one a
-    /// sign-in returns to. `before` is what of its statement is on the lines above.
-    static Outcome of(String line, String before) {
+    /// sign-in returns to.
+    static Outcome of(Sources.Hit hit) {
+        String line = hit.read;
         Matcher m = ADDRESS.matcher(line);
         while (m.find()) {
             // Its parameters are not its name: `/authorize?redirect_uri=` is fetched.
             String address = m.group().toLowerCase(Locale.ROOT);
-            if (!address.contains("redirect") && !address.contains("callback")
-                    && !COMPARED.matcher(line).region(m.end(), Math.min(line.length(), m.end() + WINDOW)).lookingAt()
-                    && !SIGN_IN.matcher(statement(line.substring(Math.max(0, m.start() - WINDOW), m.start()), before)).find()) {
+            String rest = line.substring(m.end(), Math.min(line.length(), m.end() + WINDOW)) + ' ' + hit.after;
+            if (!address.contains("redirect") && !address.contains("callback") && !COMPARED.matcher(rest).lookingAt()
+                    && !SIGN_IN.matcher(statement(line.substring(Math.max(0, m.start() - WINDOW), m.start()), hit)).find()) {
                 return Outcome.BLOCKER;
             }
         }
@@ -63,7 +70,7 @@ final class LocalAddress {
     }
 
     /// What of the statement is before the address.
-    private static String statement(String line, String before) {
+    private static String statement(String line, Sources.Hit hit) {
         boolean text = false;
         int start = 0;
         for (int i = 0; i < line.length() - 1; i++) {
@@ -77,12 +84,15 @@ final class LocalAddress {
         String own = line.substring(start);
         // Of a line that starts with the address or goes on from the one above, the name is there.
         boolean starts = own.replace("\"", "").trim().isEmpty();
-        return start == 0 && (starts || goesOn(own.trim()) || isOpen(before)) ? before + own : own;
+        if (start > 0) {
+            return own;
+        }
+        return hit.head + ' ' + (starts || goesOn(own.trim()) || isOpen(hit.before) ? hit.before : "") + own;
     }
 
     /// Whether a line belongs to the statement above it.
     static boolean goesOn(String line) {
-        return !line.isEmpty() && "?:+,(.)]".indexOf(line.charAt(0)) >= 0;
+        return line.startsWith("get()") || !line.isEmpty() && "?:+,(.)]".indexOf(line.charAt(0)) >= 0;
     }
 
     /// Whether what follows `code` is still in its statement: in its brackets, or after an operator.

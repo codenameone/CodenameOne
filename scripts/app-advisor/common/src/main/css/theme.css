@@ -420,6 +420,7 @@ AdvisorCodeOn {
     StudioTool { border: 1px solid var(--separator-color-dark); }
     StudioNavOn, StudioToolOn { background-color: var(--accent-color-dark); }
     StudioNav.pressed, StudioTool.pressed, AdvisorAction.pressed { background-color: var(--separator-color-dark); }
+    StudioCard.pressed { background-color: var(--control-bg-color-dark); }
     StudioLink, StudioStatusLink { color: var(--accent-color-dark); }
 
     AdvisorIconBLOCKER {

@@ -51,10 +51,17 @@ final class Sources {
         final String read;
         /// What of its statement is on the lines above.
         final String before;
+        /// The line above when it opens a block: `String getRedirectUri() {`.
+        final String head;
+        /// The line below.
+        final String after;
 
-        Hit(String path, int line, String text, String read, String before) {
+        Hit(String path, int line, String text, String read, String before, String head,
+            String after) {
             this.read = read;
             this.before = before;
+            this.head = head;
+            this.after = after;
             this.path = path;
             this.where = path + ':' + line;
             this.text = text;
@@ -172,13 +179,18 @@ final class Sources {
             List<String> written = files.get(e.getKey());
             int number = 0;
             String before = "";
-            for (String line : e.getValue()) {
+            String head = "";
+            List<String> lines = e.getValue();
+            for (String line : lines) {
+                String t = line.trim();
                 number++;
-                boolean imported = !SourceText.isMarkup(type) && line.trim().startsWith("import ");
+                boolean imported = !SourceText.isMarkup(type) && t.matches("import [^;]*;?");
                 if (!imported && p.matcher(line).find()) {
-                    out.add(new Hit(e.getKey(), number, written.get(number - 1).trim(), line.trim(), before));
+                    out.add(new Hit(e.getKey(), number, written.get(number - 1).trim(), t, before, head,
+                            number < lines.size() ? lines.get(number).trim() : ""));
                 }
                 before = statement(before, line);
+                head = t.isEmpty() ? head : t.endsWith("{") || t.endsWith(":") || t.endsWith("->") ? t : "";
             }
         }
         return out;
@@ -188,7 +200,10 @@ final class Sources {
     /// after `]`, `=` or `(` opens a list, and any other a block.
     private static String statement(String before, String line) {
         String t = line.trim();
-        if (t.isEmpty() || t.endsWith(";") || t.endsWith("}")) {
+        if (t.isEmpty()) {
+            return LocalAddress.isOpen(before) ? before : "";
+        }
+        if (t.endsWith(";") || t.endsWith("}")) {
             return "";
         }
         if (t.endsWith("{")) {

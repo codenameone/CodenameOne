@@ -435,6 +435,8 @@ NodeGraphEdgeLabel {
     StudioTool { border: 1px solid var(--separator-color-dark); }
     StudioNavOn, StudioToolOn { background-color: var(--accent-color-dark); }
     StudioNav.pressed, StudioNavProblem.pressed, StudioTool.pressed { background-color: var(--separator-color-dark); }
+    StudioCard.pressed { background-color: var(--control-bg-color-dark); }
+    StudioRowName.pressed { color: var(--accent-color-dark); }
     StudioLink, StudioStatusLink { color: var(--accent-color-dark); }
     StudioNavProblem { color: #8A8A8A; }
     TableHeader, TableCell { border-bottom: 1px solid var(--separator-color-dark); }
