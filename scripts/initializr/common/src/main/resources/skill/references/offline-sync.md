@@ -42,6 +42,8 @@ try {
 } finally {
     session.close();
 }
+// Who is asking: the server answers 401 without it. The id below only names the database's owner.
+NetworkManager.getInstance().setAuthorizer(serverUrl, authorizer);   // e.g. an OidcRequestAuthorizer
 EntitySync sync = EntitySync.open(entities, serverUrl + "/sync", userId);
 sync.addListener(listener);             // rowsChanged: read the screen again
 sync.start();

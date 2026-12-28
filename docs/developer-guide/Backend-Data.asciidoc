@@ -143,7 +143,8 @@ a certificate of its own. There is no setting that encrypts without verifying.
 ==== Typed columns
 
 From every engine except SQLite, DECIMAL, NUMERIC, date and time values come back as
-a `String`, so an exact amount keeps every digit. `Database.columnTypes` says which columns those are, so code that maps
+a `String`, so an exact amount keeps every digit. On Oracle, a `NUMBER` that holds a whole number can come as a `Long`, so
+check which of the two you have. `Database.columnTypes` says which columns those are, so code that maps
 rows to objects can parse each value by its kind:
 
 [source,java,role=cn1-no-try]
@@ -811,9 +812,10 @@ does. `noRollbackFor = DataAccessException.class` restores plain commit-on-check
 One kind of failure isn't a fault in the statement or the data. When two
 transactions change the same rows, the database may end one of them: as the loser
 of a deadlock, after a lock wait that timed out, or because a row changed after the
-transaction first read it. Each engine reports that its own way, and every one
+transaction first read it. Each database server reports that its own way, and every one
 arrives as `ConcurrencyFailureException`, a
-`DataAccessException`. The transaction rolls back like any other, and the code
+`DataAccessException`. SQLite lets one transaction write at a time instead; a wait for
+its lock that runs out is a plain `DataAccessException`. The transaction rolls back like any other, and the code
 that called the `@Transactional` method can run it again or answer that someone
 else made the change first. A session reports a database failure as an unchecked
 `PersistenceException`, so `ConcurrencyFailureException.isCauseOf(err)` looks for
@@ -878,7 +880,7 @@ how long any one query may run.
 physical transaction. Import `com.codename1.backend.annotations.Isolation`.
 `DEFAULT` preserves the database's configured default. The one exception is a
 MySQL or MariaDB pool that <<offline-sync,offline sync>> runs on, where `DEFAULT` means
-`READ_COMMITTED` if the configured default is `REPEATABLE_READ`. An explicit isolation
+`READ_COMMITTED` if the configured default is `REPEATABLE_READ` or `READ_UNCOMMITTED`. An explicit isolation
 request in a joined `REQUIRED`, `SUPPORTS`, `MANDATORY`, or `NESTED` call must match
 the outer transaction's explicit level. Joining a `DEFAULT` transaction with an
 explicit level fails, even if that database happens to use the requested default.

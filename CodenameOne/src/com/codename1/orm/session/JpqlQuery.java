@@ -94,7 +94,7 @@ public interface JpqlQuery<T> {
     /// managed entity whose row a bulk DELETE removed fails with an
     /// `OptimisticLockException` if it is changed or removed afterwards.
     ///
-    /// For a `@Synced` entity the affected rows are read first, locked, and held
+    /// For a `@Synced` entity, once sync is set up, the affected rows are read first, locked, and held
     /// in memory until the commit: change very many in several transactions. On a
     /// database server, a statement whose WHERE has a subquery changes the rows it
     /// found in groups of up to 500, and a constraint that the database checks after

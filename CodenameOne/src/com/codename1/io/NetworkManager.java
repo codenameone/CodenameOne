@@ -435,6 +435,8 @@ public final class NetworkManager {
             request.tellEnd(why);
         }
         synchronized (LOCK) {
+            // Its thread may wait for that, see awaitEnd.
+            LOCK.notifyAll();
             // Unless its thread is done with it. It may be queued again by now, and
             // would never be sent, or be running again, which has another number.
             if (thread.currentRequest == request && request.getId() == attempt) { //NOPMD CompareObjectsWithEquals - this very request
@@ -1479,6 +1481,10 @@ public final class NetworkManager {
             if (!retry) {
                 if (!request.isDuplicateSupported()) {
                     ConnectionRequest currentRequest = networkThreads[0].getCurrentRequest();
+                    for (NetworkThread thread : networkThreads) {
+                        // It is under way, and its thread says when it is over.
+                        known |= !request.complete && thread.getCurrentRequest() == request; //NOPMD CompareObjectsWithEquals - this very request
+                    }
                     int queued = pending.indexOf(request);
                     if (queued >= 0) {
                         Log.p("Duplicate entry in the queue: " + request.getClass().getName() + ": " + request);
@@ -1490,7 +1496,6 @@ public final class NetworkManager {
                             && currentRequest.equals(request)) {
                         System.out.println("Duplicate entry detected");
                         dropped = true;
-                        known = currentRequest == request; //NOPMD CompareObjectsWithEquals - this very request
                     }
                 }
             }
@@ -1951,6 +1956,26 @@ public final class NetworkManager {
             return threadInstance;
         }
 
+        /// Waits until the listeners of a request that is being ended were told that. With
+        /// its completion out before, it could be queued again and run, and they
+        /// would hear of the old end while the new attempt is under way. Not for
+        /// good: a listener may wait for something itself.
+        private void awaitEnd(ConnectionRequest req) {
+            long until = System.currentTimeMillis() + GRACE;
+            synchronized (LOCK) {
+                long left = GRACE;
+                while (req.isEnding() && left > 0) {
+                    try {
+                        LOCK.wait(left);
+                    } catch (InterruptedException ended) {
+                        // By the kill that this waits for, or a stop: the time still counts.
+                        Log.p("Interrupted at the end of a request", Log.DEBUG);
+                    }
+                    left = until - System.currentTimeMillis();
+                }
+            }
+        }
+
         private void runCurrentRequest(@Async.Execute ConnectionRequest req) {
             over.set(false);
             int frameRate = -1;
@@ -2033,6 +2058,7 @@ public final class NetworkManager {
                 if (frameRate > -1) {
                     Display.getInstance().setFramerate(frameRate);
                 }
+                awaitEnd(req);
                 if (requestWasCompleted) {
                     req.complete = true;
                 }

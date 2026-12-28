@@ -1511,20 +1511,28 @@ public final class Database {
         return pool == null ? this : pool.source();
     }
 
-    /// Whether reads of the open transaction can go on showing what others have
-    /// changed since, although writes see it. PostgreSQL refuses such a write,
-    /// and a serializable transaction of MySQL locks what it reads.
-    boolean readsThePast() throws IOException {
-        return "mysql".equals(dialect().getName())
-                && (isolation == null ? isRepeatableByDefault() : isolation == Isolation.REPEATABLE_READ);
+    /// Whether reads of the open transaction can show something else than what is
+    /// committed. MySQL at REPEATABLE_READ goes on showing what others have changed
+    /// since, although writes see it: PostgreSQL refuses such a write, and a
+    /// serializable transaction of MySQL locks what it reads. READ_UNCOMMITTED shows
+    /// what may yet be rolled back, on the engines that have it.
+    boolean readsUncertain() throws IOException {
+        String engine = dialect().getName();
+        if ("sqlserver".equals(engine)) {
+            return isolation == Isolation.READ_UNCOMMITTED;
+        }
+        return "mysql".equals(engine) && (isolation == null ? isUnfitByDefault()
+                : isolation == Isolation.REPEATABLE_READ || isolation == Isolation.READ_UNCOMMITTED);
     }
 
     /// Whether MySQL or MariaDB runs what names no isolation on this connection at
-    /// REPEATABLE READ. The variable has two names, and no version knows both.
-    boolean isRepeatableByDefault() throws IOException {
+    /// REPEATABLE READ or READ UNCOMMITTED. The variable has two names, and no
+    /// version knows both.
+    boolean isUnfitByDefault() throws IOException {
         for (Object row : query("SHOW VARIABLES WHERE Variable_name IN ('transaction_isolation', 'tx_isolation')",
                 null)) {
-            if (((Map) row).values().contains("REPEATABLE-READ")) {
+            if (((Map) row).values().contains("REPEATABLE-READ")
+                    || ((Map) row).values().contains("READ-UNCOMMITTED")) {
                 return true;
             }
         }

@@ -927,10 +927,18 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                 i = close < 0 ? length : close;
             } else if (c == '\'' || c == '"' || c == '`' || c == '[') {
                 // SQLite takes a string for a name.
-                int close = statement.indexOf(c == '[' ? ']' : c, i + 1);
-                int end = close < 0 ? length : close;
+                char quote = c == '[' ? ']' : c;
+                StringBuilder name = new StringBuilder();
+                int end = i + 1;
+                // Twice is one that is part of the name.
+                while (end < length && (statement.charAt(end) != quote
+                        || end + 1 < length && statement.charAt(end + 1) == quote)) {
+                    end += statement.charAt(end) == quote ? 1 : 0;
+                    name.append(statement.charAt(end));
+                    end++;
+                }
                 if (skipped == 0 && tables && next(statement, end) != '.') {
-                    names.add(statement.substring(i + 1, end));
+                    names.add(name.toString());
                 }
                 i = end;
                 last = "";
@@ -940,10 +948,13 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                     i++;
                 }
                 String word = statement.substring(start, i + 1);
+                boolean column = "MERGE".equalsIgnoreCase(word) && !isMerge(statement, i)
+                        || "TRUNCATE".equalsIgnoreCase(word) && first != null && !";".equals(last)
+                        && !isWordAt(statement, skipBlanks(statement, i + 1), "TABLE");
                 if (first == null) {
                     first = word;
                 }
-                if (skipped == 0 && !("MERGE".equalsIgnoreCase(word) && !isMerge(statement, i))) {
+                if (skipped == 0 && !column) {
                     boolean clause = contains(CLAUSE, last);
                     boolean call = next(statement, i) == '(';
                     if (contains(WRITES, word) && !clause && (!call || contains(NESTS, word)) && read < 0) {
@@ -1019,10 +1030,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     /// Whether the word MERGE that ends at `position` begins a statement: it is a
     /// column's name in some databases.
     private static boolean isMerge(String statement, int position) {
-        int at = position + 1;
-        while (at < statement.length() && statement.charAt(at) <= ' ') {
-            at++;
-        }
+        int at = skipBlanks(statement, position + 1);
         if (at == statement.length() || !isWord(statement.charAt(at)) && "\"`[#@".indexOf(statement.charAt(at)) < 0
                 || isWordAt(statement, at, "FROM") || isWordAt(statement, at, "AS")) {
             return false;
@@ -4967,6 +4975,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         // Before its references are cleared, which is no change of its own.
         entry.deleted = storedRow(entry);
         entry.known = entry.deleted == null ? null : known(entry);
+        entry.noted = rowChanges.size();
         StringBuilder changes = new StringBuilder();
         for (Relationship relation : entry.model.relationships()) {
             if (relation.column >= 0 && entry.model.attributes()[relation.column].nullable) {
@@ -5047,7 +5056,30 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         detachOne(entry.entity);
         entry.model.lifecycle(entry.entity, 5);
         noteWritten(entry.model, entry.entity, CommitObserver.REMOVED);
-        noteRow(entry.model, entry.deleted, null, entry.known);
+        noteDeleted(entry);
+    }
+    /// The row may have been written once more since [#prepareDelete], by a
+    /// callback: it went as that left it.
+    private void noteDeleted(Entry entry) {
+        if (!observesRows(entry.model)) {
+            return;
+        }
+        Object[] before = entry.deleted.clone();
+        Object[] seen = entry.known.clone();
+        Object key = entry.model.identifierFromRow(before);
+        for (int i = Math.min(entry.noted, rowChanges.size()); i < rowChanges.size(); i++) {
+            RowChange change = rowChanges.get(i);
+            if (change.after != null && change.before != null && change.after.length == before.length
+                    && change.model.table().equals(entry.model.table()) && same(key, change.key())) {
+                for (int field = 0; field < before.length; field++) {
+                    if (!same(change.before[field], change.after[field])) {
+                        before[field] = change.after[field];
+                        seen[field] = change.after[field];
+                    }
+                }
+            }
+        }
+        noteRow(entry.model, before, null, seen);
     }
     private void checkManagedIdentity(Entry entry) {
         if (entry.snapshot == null) {
@@ -5328,6 +5360,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         Object[] deleted;
         /// The same row as its object showed it.
         Object[] known;
+        /// How many changes were noted by then.
+        int noted;
         /// Whether [#prepareDelete] saw it in this pass.
         boolean prepared;
         Object initialId;

@@ -717,6 +717,29 @@ class SilentFailureTest extends UITestBase {
         });
     }
 
+    /// Each failure makes room for a tile that waits, so a second one lets too many go.
+    @EdtTest
+    void aTileFailsOnce() {
+        refuseAndBreak(500);
+        final List<String> failed = java.util.Collections.synchronizedList(new ArrayList<String>());
+        com.codename1.maps.vector.TileCallback callback = new com.codename1.maps.vector.TileCallback() {
+            @Override
+            public void tileLoaded(int z, int x, int y, byte[] data) {
+                failed.add("loaded");
+            }
+
+            @Override
+            public void tileFailed(int z, int x, int y) {
+                failed.add(z + "/" + x + "/" + y);
+            }
+        };
+        new com.codename1.maps.vector.HttpTileSource("https://tiles.example.com/{z}/{x}/{y}.png", false, 0, 9)
+                .fetchTile(3, 2, 1, callback);
+        assertTrue(waitUntil(() -> !failed.isEmpty()));
+        TestUtils.waitFor(150);
+        assertEquals(Arrays.asList("3/2/1"), failed);
+    }
+
     @EdtTest
     void aFigmaRequestSaysWhyItFailed() {
         com.codename1.art.FigmaClient client = new com.codename1.art.FigmaClient("token");
@@ -965,6 +988,62 @@ class SilentFailureTest extends UITestBase {
         } finally {
             go.set(true);
         }
+    }
+
+    /// An equal one waits behind it when the one under way is queued once more.
+    @EdtTest
+    void theVeryRequestThatIsUnderWayIsNotComplete() {
+        final AtomicBoolean go = new AtomicBoolean();
+        implementation.setNetworkMockHandler(connection -> {
+            while (!go.get()) {
+                pause(5);
+            }
+            connection.respond(200, "OK", new byte[0]);
+        });
+        NetworkManager manager = NetworkManager.getInstance();
+        manager.updateThreadCount(1);
+        ConnectionRequest running = new ConnectionRequest(URL, false);
+        running.setDuplicateSupported(false);
+        com.codename1.util.AsyncResource<ConnectionRequest> waits = manager.addToQueueAsync(running);
+        try {
+            TestUtils.waitFor(50);
+            ConnectionRequest equal = new ConnectionRequest(URL, false);
+            equal.setDuplicateSupported(true);
+            com.codename1.util.AsyncResource<ConnectionRequest> behind = manager.addToQueueAsync(equal);
+            manager.addToQueue(running);
+            TestUtils.waitFor(50);
+            assertEquals(false, waits.isDone());
+            go.set(true);
+            assertTrue(waitUntil(() -> waits.isDone() && behind.isDone()));
+        } finally {
+            go.set(true);
+        }
+    }
+
+    /// Queued again it would hear of the end of the attempt before. The answer that
+    /// comes meanwhile is not told either.
+    @EdtTest
+    void aRequestIsNotOverBeforeItsListenersHeard() {
+        final AtomicBoolean ended = new AtomicBoolean();
+        final AtomicBoolean early = new AtomicBoolean();
+        final List<String> heard = java.util.Collections.synchronizedList(new ArrayList<String>());
+        final Handler request = new Handler();
+        request.addResponseListener(event -> heard.add("answer"));
+        implementation.setNetworkMockHandler(connection -> {
+            request.claimEnd();
+            new Thread(() -> {
+                pause(150);
+                early.set(request.complete);
+                ended.set(true);
+                request.tellEnd("The request timed out");
+            }).start();
+            connection.respond(200, "OK", new byte[] {1});
+        });
+        NetworkManager.getInstance().addToQueueAndWait(request);
+        assertTrue(ended.get());
+        assertEquals(false, early.get());
+        assertEquals(Arrays.asList("The request timed out"), request.heard);
+        assertTrue(heard.isEmpty());
     }
 
     private static int errorListeners(NetworkManager manager) throws Exception {

@@ -33,8 +33,9 @@ import java.util.List;
 /// @hidden
 @com.codename1.impl.SharedWithBackend
 public interface RowObserver {
-    /// The session flushed everything and commits next. A failure here rolls
-    /// the transaction back. Statements go through the session's own
+    /// The session flushed everything and commits next. After a
+    /// failure here the transaction can only be rolled back, which is up to whoever
+    /// began it. Statements go through the session's own
     /// connection; the session itself must not be written to. What it answers is
     /// handed to [#committed(Object)].
     ///

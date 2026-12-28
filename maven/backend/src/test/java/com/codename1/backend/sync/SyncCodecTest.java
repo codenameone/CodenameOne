@@ -139,6 +139,15 @@ class SyncCodecTest {
         for (String key : new String[] {"acme|+7", "acme|007", "acme|7|", "acme"}) {
             assertThrows(IOException.class, () -> SyncCodec.keyValues(place, key), key);
         }
+        // A column of another build, whose numbers go further.
+        SyncReferenceTest.PlaceModel small = new SyncReferenceTest.PlaceModel() {
+            @Override
+            public long maximumIntegralValue(int attribute) {
+                return Byte.MAX_VALUE;
+            }
+        };
+        assertEquals(Long.valueOf(127), SyncCodec.keyValues(small, "acme|127")[1]);
+        assertThrows(IOException.class, () -> SyncCodec.keyValues(small, "acme|128"));
     }
 
     @Test

@@ -80,7 +80,8 @@ public final class EditedRow {
     }
 
     private Object value(Map<String, String> row, String field) throws IOException {
-        return row == null || row.get(field) == null ? null
+        // The edit can have the rest of the row with it, see [#getOldValue(String)].
+        return row == null || row.get(field) == null || !edit.fields().contains(field) ? null
                 : SyncCodec.decode(edit.model.attributes()[edit.model.index(field)], row.get(field));
     }
 }

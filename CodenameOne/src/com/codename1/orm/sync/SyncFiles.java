@@ -259,7 +259,10 @@ public final class SyncFiles {
             return;
         }
         skip.clear();
-        stalled.clear();
+        if (!all) {
+            // One under way goes on counting, or a file that gets nowhere never ends.
+            stalled.clear();
+        }
         // Everything is tried again, so what failed before is no failure yet.
         error = null;
         errors = 0;

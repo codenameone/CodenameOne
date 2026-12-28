@@ -525,8 +525,8 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
     }
 
     /// Whether the open transaction can miss what others committed since it began.
-    public boolean readsThePast() throws IOException {
-        return transaction != null && com.codename1.impl.backend.BackendAccess.get().readsThePast(transaction);
+    public boolean readsUncertain() throws IOException {
+        return transaction != null && com.codename1.impl.backend.BackendAccess.get().readsUncertain(transaction);
     }
 
     /// What tells the database of this session from another one: its pool, or the

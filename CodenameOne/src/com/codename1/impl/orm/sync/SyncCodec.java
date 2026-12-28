@@ -234,7 +234,14 @@ public final class SyncCodec {
             result[i] = decode(model.attributes()[indexes[i]], unescape(key.substring(start, end)));
             start = end + 1;
         }
-        if (!key.equals(key(model, result.length == 1 ? result[0] : Identifier.of(result)))) {
+        String again;
+        try {
+            again = key(model, result.length == 1 ? result[0] : Identifier.of(result));
+        } catch (IllegalArgumentException error) {
+            // Too large for the type it has in this build.
+            throw new IOException("Not an identifier of " + model.syncName() + ": " + key, error);
+        }
+        if (!key.equals(again)) {
             throw new IOException("Not an identifier of " + model.syncName() + ": " + key);
         }
         return result;

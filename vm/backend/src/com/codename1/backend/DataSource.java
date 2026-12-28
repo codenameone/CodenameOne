@@ -499,7 +499,7 @@ public final class DataSource {
             }
             Database db = borrow();
             try {
-                if (!db.isRepeatableByDefault()) {
+                if (!db.isUnfitByDefault()) {
                     return;
                 }
             } finally {
@@ -509,8 +509,12 @@ public final class DataSource {
         root.readCommitted.set(on);
     }
 
-    /// The pool a wrapped connection came from, or this one.
+    /// The pool a wrapped connection came from, or this one. A connection that was
+    /// opened by itself asks the first one it was wrapped in.
     private DataSource root() {
+        if (source instanceof Database && ((Database) source).pool() != null) {
+            return ((Database) source).pool();
+        }
         return source instanceof DataSource ? (DataSource) source : this;
     }
 

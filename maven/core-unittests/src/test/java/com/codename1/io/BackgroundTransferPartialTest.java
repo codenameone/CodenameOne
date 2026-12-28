@@ -32,17 +32,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BackgroundTransferPartialTest extends UITestBase {
 
-    private final java.util.concurrent.CountDownLatch over = new java.util.concurrent.CountDownLatch(1);
+    private java.util.concurrent.CountDownLatch over;
 
     /// No answer comes before a test is over: the network thread would have its say
     /// about the files the tests have here.
     @org.junit.jupiter.api.BeforeEach
     void holdTheNetwork() {
+        // One instance runs all the tests.
+        final java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
+        over = held;
         implementation.setNetworkMockHandler(connection -> {
             boolean done = false;
             while (!done) {
                 try {
-                    over.await();
+                    held.await();
                     done = true;
                 } catch (InterruptedException killed) {
                     // It stays with this connection.

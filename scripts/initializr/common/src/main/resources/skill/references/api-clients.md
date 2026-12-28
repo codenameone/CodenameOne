@@ -183,8 +183,8 @@ public interface CatalogGraphApi {
 
 // query/mutation — callback on the EDT
 CatalogGraphApi.of(endpoint).products(Category.TOOLS, "Bearer " + token, response -> {
-    ProductsData data = response.getData();      // may come with errors: a partial result
-    if (data == null || response.hasErrors()) {
+    ProductsData data = response.getData();      // may be null, or come with errors: a partial result
+    if (!response.isOk()) {
         // the first GraphQL error, or why there was no answer (offline, HTTP 500)
         Log.p(response.getResponseErrorMessage());
     }

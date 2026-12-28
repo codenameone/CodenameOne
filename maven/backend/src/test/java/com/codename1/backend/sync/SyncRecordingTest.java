@@ -1777,7 +1777,7 @@ class SyncRecordingTest {
     void theDefaultIsolationIsOnlyLoweredFromASnapshot(String engine) throws Exception {
         open(engine);
         String url = System.getenv("CN1_TX_" + engine);
-        for (String level : new String[] {"SERIALIZABLE", "REPEATABLE READ"}) {
+        for (String level : new String[] {"SERIALIZABLE", "REPEATABLE READ", "READ UNCOMMITTED"}) {
             com.codename1.backend.DataSource pool = com.codename1.backend.DataSource.open(url, 2,
                     "SET SESSION TRANSACTION ISOLATION LEVEL " + level);
             try {
@@ -1785,10 +1785,19 @@ class SyncRecordingTest {
                 com.codename1.backend.Database connection = pool.borrow();
                 try {
                     connection.beginTransaction();
-                    String title = "SELECT title FROM sync_job WHERE id = 'iso'";
+                    String id = "iso-" + level.length();
+                    String title = "SELECT title FROM sync_job WHERE id = '" + id + "'";
                     boolean before = connection.queryOne(title, null) == null;
-                    if ("REPEATABLE READ".equals(level)) {
-                        elsewhere(s -> s.persist(job("iso", "One", "ann")));
+                    if (!"SERIALIZABLE".equals(level)) {
+                        elsewhere(s -> {
+                            s.persist(job(id, "One", "ann"));
+                            s.flush();
+                            try {
+                                assertEquals(null, connection.queryOne(title, null), "read what may be undone");
+                            } catch (Exception error) {
+                                throw new AssertionError(error);
+                            }
+                        });
                         assertTrue(before);
                         assertNotNull(connection.queryOne(title, null), "read a snapshot");
                     } else {
@@ -1796,7 +1805,7 @@ class SyncRecordingTest {
                         AssertionError waited = assertThrows(AssertionError.class, () -> elsewhere(s -> {
                             ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute(
                                     "SET SESSION innodb_lock_wait_timeout = 1", new Object[0]);
-                            s.persist(job("iso", "One", "ann"));
+                            s.persist(job(id, "One", "ann"));
                         }));
                         assertTrue(com.codename1.backend.ConcurrencyFailureException.isCauseOf(waited.getCause()),
                                 waited.getMessage());
@@ -1815,6 +1824,17 @@ class SyncRecordingTest {
             com.codename1.backend.orm.EntityManager entities = com.codename1.backend.orm.EntityManager.open(single);
             Exception error = assertThrows(java.io.IOException.class, () -> SyncServer.open(entities, rules));
             assertTrue(error.getMessage().contains("REPEATABLE_READ"), error.getMessage());
+            // The second pool around a connection leads to the first.
+            com.codename1.backend.Database wrapped = com.codename1.backend.Database.open(url);
+            try {
+                com.codename1.backend.DataSource.of(wrapped);
+                com.codename1.backend.orm.EntityManager second = com.codename1.backend.orm.EntityManager.open(
+                        com.codename1.backend.DataSource.of(wrapped));
+                SyncServer.open(second, rules);
+                write(second, job("wrapped", "One", "ann"));
+            } finally {
+                wrapped.close();
+            }
             single.execute("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED", null);
             SyncServer.open(entities, rules);
             write(entities, job("single", "One", "ann"));
@@ -1893,6 +1913,26 @@ class SyncRecordingTest {
         } else {
             db.pool.inTransaction(com.codename1.backend.annotations.Isolation.REPEATABLE_READ, write);
         }
+        assertEquals(Arrays.asList("+j1"), keys(send("ann", null)));
+    }
+
+    /// It would record rows by what somebody may yet undo.
+    @ParameterizedTest
+    @ValueSource(strings = {"MYSQL", "SQLSERVER"})
+    void aTransactionThatReadsUncommittedCannotWriteSyncedRows(String engine) throws Exception {
+        open(engine);
+        com.codename1.backend.DataSource.Work write = connection -> {
+            office(s -> s.persist(job("j1", "One", "ann")));
+            return null;
+        };
+        com.codename1.backend.annotations.Isolation level =
+                com.codename1.backend.annotations.Isolation.READ_UNCOMMITTED;
+        Exception refused = assertThrows(Exception.class, () -> db.pool.inTransaction(level, write));
+        assertTrue(refused.getMessage().contains("READ_UNCOMMITTED"), refused.getMessage());
+        assertEquals(0, count("sync_job", "id", "j1"));
+        // Which is no reason not to read.
+        db.pool.inTransaction(level, connection -> connection.queryOne("SELECT id FROM sync_job WHERE id = 'j1'", null));
+        db.pool.inTransaction(com.codename1.backend.annotations.Isolation.READ_COMMITTED, write);
         assertEquals(Arrays.asList("+j1"), keys(send("ann", null)));
     }
 

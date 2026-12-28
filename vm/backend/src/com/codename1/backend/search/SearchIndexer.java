@@ -30,6 +30,7 @@ import com.codename1.impl.orm.CommitObserver;
 import com.codename1.impl.orm.EntityModel;
 import com.codename1.impl.orm.SessionImpl;
 import com.codename1.impl.orm.Values;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
@@ -45,6 +46,8 @@ public final class SearchIndexer implements CommitObserver {
     private static final Logger LOG = Logger.getLogger(SearchIndexer.class);
 
     private static final AtomicLong ORDER = new AtomicLong();
+    // Of all indexers: each session has its own.
+    private static final Published PUBLISHED = new Published();
 
     // Null: the engine of the server whose thread commits.
     private final SearchEngine engine;
@@ -66,6 +69,23 @@ public final class SearchIndexer implements CommitObserver {
             throw new IllegalArgumentException("engine");
         }
         return new SearchIndexer(engine);
+    }
+
+    /// The newest write of each document that was sent to an index, of the last
+    /// ones: an older one can only come while its transaction is still open.
+    private static final class Published {
+        private static final int KEPT = 4096;
+        private final Map<Object, Long> newest = new LinkedHashMap<Object, Long>();
+
+        synchronized boolean isNewest(Object document, long order) {
+            Long last = newest.remove(document);
+            boolean result = last == null || last.longValue() < order;
+            newest.put(document, result ? Long.valueOf(order) : last);
+            if (newest.size() > KEPT) {
+                newest.remove(newest.keySet().iterator().next());
+            }
+            return result;
+        }
     }
 
     /// When a write was made, and whether in a transaction somebody else commits.
@@ -99,15 +119,15 @@ public final class SearchIndexer implements CommitObserver {
             // As the entity is now: it may be changed before it is written.
             final Map<String, Object> document = event == REMOVED ? null : document(model, entity);
             final String name = index;
+            final Note made = note instanceof Note ? (Note) note : new Note(false);
             Runnable write = new Runnable() {
                 @Override
                 public void run() {
-                    write(name, id, document);
+                    write(name, id, document, made.order);
                 }
             };
             // Not inside a transaction of the calling thread: the index is no part
             // of it, and may be on a connection that the transaction holds.
-            Note made = note instanceof Note ? (Note) note : new Note(false);
             BackendAccess.get().afterTransaction(write, made.joined, made.order);
         } catch (Exception e) {
             LOG.error("could not update search index {} for {}", index, model.type().getName(), e);
@@ -115,9 +135,14 @@ public final class SearchIndexer implements CommitObserver {
     }
 
     /// Writes a document, or deletes it for null.
-    private void write(String index, String id, Map<String, Object> document) {
+    private void write(String index, String id, Map<String, Object> document, long order) {
         try {
             SearchEngine target = engine != null ? engine : SearchEngines.current();
+            if (!PUBLISHED.isNewest(Arrays.asList(target, index, id), order)) {
+                // One made later was first here, in a transaction that the one of
+                // this write was set aside for.
+                return;
+            }
             if (document == null) {
                 target.delete(index, id);
             } else {

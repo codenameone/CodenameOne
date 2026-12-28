@@ -153,6 +153,8 @@ public class HttpTileSource implements TileSource {
         req.setUrl(resolve(z, x, y));
         req.setPost(false);
         req.setFailSilently(true);
+        // The status says it all. A body that breaks off would be a second failure.
+        req.setReadResponseForErrors(false);
         // Two layers can wait for one tile, and a refused duplicate tells neither.
         req.setDuplicateSupported(true);
         NetworkManager.getInstance().addToQueue(req);
@@ -237,6 +239,8 @@ public class HttpTileSource implements TileSource {
         req.setUrl(replace(urlTemplate, "{key}", apiKey));
         req.setPost(false);
         req.setFailSilently(true);
+        // The status says it all. A body that breaks off would be a second failure.
+        req.setReadResponseForErrors(false);
         NetworkManager.getInstance().addToQueue(req);
     }
 

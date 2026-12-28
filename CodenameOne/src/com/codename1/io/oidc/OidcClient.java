@@ -43,6 +43,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /// Modern OpenID Connect / OAuth 2.0 client. Built around the
 /// authorization-code flow with PKCE (RFC 7636) and the system browser. Use
@@ -1369,11 +1370,13 @@ public final class OidcClient {
                                      final AsyncResource<OidcTokens> out,
                                      final AsyncResource<OidcTokens> waiting,
                                      final OidcTokens previous) {
-        final boolean[] completed = new boolean[1];
+        // Whether the outcome is settled. A timeout is told on another thread, also
+        // while an answer is being read here.
+        final AtomicBoolean completed = new AtomicBoolean();
         ConnectionRequest req = new OidcRequest() {
             @Override
             protected void readResponse(InputStream input) throws IOException {
-                if (completed[0]) {
+                if (completed.get()) {
                     return;
                 }
                 byte[] body = read(input);
@@ -1388,7 +1391,9 @@ public final class OidcClient {
                 } catch (Exception e) {
                     malformed = e;
                 }
-                completed[0] = true;
+                if (completed.getAndSet(true)) {
+                    return;
+                }
                 if (parsed != null && parsed.get("error") != null) {
                     Object desc = parsed.get("error_description");
                     out.error(new OidcException(parsed.get("error").toString(),
@@ -1489,10 +1494,9 @@ public final class OidcClient {
 
             @Override
             protected void handleException(Exception err) {
-                if (completed[0]) {
+                if (completed.getAndSet(true)) {
                     return;
                 }
-                completed[0] = true;
                 out.error(new OidcException(OidcException.TRANSPORT_ERROR,
                         "Token endpoint request failed: " + err.getMessage(), err));
             }

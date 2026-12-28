@@ -24,7 +24,8 @@ package com.codename1.backend.annotations;
 
 /// Isolation requested for one physical transaction. DEFAULT inherits the engine's
 /// setting, except on MySQL and MariaDB while a `SyncServer` is open on the pool:
-/// there it is READ_COMMITTED where the setting is REPEATABLE_READ.
+/// there it is READ_COMMITTED where the setting is REPEATABLE_READ or
+/// READ_UNCOMMITTED.
 ///
 /// MySQL, MariaDB and SQL Server support all four levels. SQLite supports
 /// SERIALIZABLE only. PostgreSQL rejects READ_UNCOMMITTED here rather than silently

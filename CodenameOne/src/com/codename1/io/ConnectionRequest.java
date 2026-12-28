@@ -60,6 +60,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Vector;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /// This class represents a connection object in the form of a request response
 /// typically common for HTTP/HTTPS connections. A connection request is added to
@@ -167,11 +168,15 @@ public class ConnectionRequest implements IOProgressListener {
     /// the thread that watches for timeouts can be just too late. Only a request that
     /// does not fail silently can hear of a failure after its answer, when the
     /// connection fails to close.
-    private final AtomicBoolean told = new AtomicBoolean();
+    private final AtomicInteger told = new AtomicInteger(OPEN);
     /// Whether that was its answer.
     private final AtomicBoolean answered = new AtomicBoolean();
-    /// Whether that was the word of the network manager, see [#claimEnd].
-    private final AtomicBoolean gone = new AtomicBoolean();
+    /// The values of `told`. The network manager says that it is about to end the
+    /// request, see [#claimEnd], and then that everybody heard of it.
+    private static final int OPEN = 0;
+    private static final int TOLD = 1;
+    private static final int ENDING = 2;
+    private static final int ENDED = 3;
     /// Whether the exception listeners have the failure that a handler is told of now.
     private boolean listenersTold;
     private boolean followRedirects = defaultFollowRedirects;
@@ -1297,9 +1302,8 @@ public class ConnectionRequest implements IOProgressListener {
 
     void prepare() {
         complete = false;
-        told.set(false);
+        told.set(OPEN);
         answered.set(false);
-        gone.set(false);
         failureException = null;
         // An attempt that gets no answer has no status, not the one before it.
         responseCode = 0;
@@ -1309,7 +1313,7 @@ public class ConnectionRequest implements IOProgressListener {
     /// Whether the outcome of the current attempt is out, though its thread may be
     /// tidying up still. An equal request that is queued now is no duplicate.
     boolean isOver() {
-        return isKilled() || told.get();
+        return isKilled() || told.get() != OPEN;
     }
 
     /// A callback that can be overridden by subclasses to check the SSL certificates
@@ -1912,7 +1916,7 @@ public class ConnectionRequest implements IOProgressListener {
                 boolean last = !isReadResponseForErrors();
                 // Nothing follows then, so this is the one time the request is told,
                 // unless it was ended a moment ago and told that.
-                if (last ? !told.getAndSet(true) : !told.get()) {
+                if (last ? told.compareAndSet(OPEN, TOLD) : told.get() == OPEN) {
                     boolean handled = false;
                     try {
                         handleErrorResponseCode(responseCode, responseErrorMessge);
@@ -1920,7 +1924,7 @@ public class ConnectionRequest implements IOProgressListener {
                     } finally {
                         if (last && !handled) {
                             // What it threw is still to be told.
-                            told.set(false);
+                            told.set(OPEN);
                         }
                     }
                 }
@@ -3334,7 +3338,7 @@ public class ConnectionRequest implements IOProgressListener {
         if (isKilled()) {
             return false;
         }
-        if (!answered.get() && !told.getAndSet(true)) {
+        if (!answered.get() && told.compareAndSet(OPEN, TOLD)) {
             answered.set(true);
         }
         return answered.get();
@@ -3343,7 +3347,7 @@ public class ConnectionRequest implements IOProgressListener {
     /// Whether a failure of a request that does not fail silently is to be handled:
     /// not when it was ended and its listeners were told that.
     boolean claimFailure() {
-        return answered.get() || !told.getAndSet(true);
+        return answered.get() || told.compareAndSet(OPEN, TOLD);
     }
 
     /// The network thread's word that a request that fails silently got no answer.
@@ -3357,7 +3361,7 @@ public class ConnectionRequest implements IOProgressListener {
             if (failureException == null) {
                 failureException = err;
             }
-        } else if (!told.getAndSet(true)) {
+        } else if (told.compareAndSet(OPEN, TOLD)) {
             tell(err);
         } else if (failureException == null && !answered.get()) {
             // It is being ended, and whoever does that is about to say why.
@@ -3370,16 +3374,22 @@ public class ConnectionRequest implements IOProgressListener {
     /// one. Whether somebody is to hear of that, from [#tellEnd]. Nothing else is told
     /// of this attempt then.
     boolean claimEnd() {
-        if ((failSilently || exceptionListeners != null) && !isKilled() && !told.getAndSet(true)) {
-            gone.set(true);
-            return true;
-        }
-        return false;
+        return (failSilently || exceptionListeners != null) && !isKilled() && told.compareAndSet(OPEN, ENDING);
     }
 
     /// Tells it, after [#claimEnd] said so.
     void tellEnd(String why) {
-        tell(new IOException(why));
+        try {
+            tell(new IOException(why));
+        } finally {
+            told.compareAndSet(ENDING, ENDED);
+        }
+    }
+
+    /// Whether [#tellEnd] is still to be over. The attempt is not either until then:
+    /// a request queued again meanwhile would hear of the end of the one before.
+    boolean isEnding() {
+        return told.get() == ENDING;
     }
 
     /// The threads that call this have other requests to serve, so what a listener or
@@ -3433,7 +3443,7 @@ public class ConnectionRequest implements IOProgressListener {
     /// - `ev`: the event to fire
     protected void fireResponseListener(ActionEvent ev) {
         claimAnswer();
-        if (actionListeners != null && !gone.get()) {
+        if (actionListeners != null && told.get() < ENDING) {
             actionListeners.fireActionEvent(ev);
         }
     }

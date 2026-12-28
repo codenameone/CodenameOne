@@ -303,10 +303,10 @@ public final class SyncFiles {
                 // One that is the caller's is lost with the first failure.
                 BackendSqlAccess joined = (BackendSqlAccess) session.sqlAccess();
                 own = !joined.isJoined();
-                if (joined.readsThePast()) {
+                if (joined.readsUncertain()) {
                     // It would not see what others do to the file meanwhile.
-                    throw new IOException("A transaction that asks for REPEATABLE_READ cannot store files on MySQL."
-                            + " Ask for no isolation, or for SERIALIZABLE.");
+                    throw new IOException("A transaction that asks for READ_UNCOMMITTED, or on MySQL for"
+                            + " REPEATABLE_READ, cannot store files. Ask for no isolation, or for SERIALIZABLE.");
                 }
                 long result = append(session.sqlAccess(), sender, reference, at, content);
                 session.commitTransaction();
@@ -437,7 +437,7 @@ public final class SyncFiles {
     /// Notes which files a row refers to now; none for a deleted one. Adds those it
     /// referred to before to `gone`, for [#letGo].
     @SuppressWarnings({"unchecked", "rawtypes"})
-    static void refer(SqlAccess sql, EntityModel model, String key, Object row, Set<String> gone)
+    static void refer(SqlAccess sql, EntityModel model, String key, Object row, Set<String> touched)
             throws IOException {
         Collection<String> references = new LinkedHashSet<String>();
         boolean files = false;
@@ -455,13 +455,18 @@ public final class SyncFiles {
             // the row and goes with it: another server may know the field yet.
             return;
         }
+        Set<String> before = new LinkedHashSet<String>();
         for (Object[] each : sql.query("SELECT " + sql.quote("ref") + " FROM " + sql.quote(REFERENCES) + " WHERE "
                 + sql.quote("entity") + " = ? AND " + sql.quote("row_key") + " = ?",
                 new Object[] {model.syncName(), key}, TEXT)) {
-            if (!references.contains(each[0])) {
-                gone.add((String) each[0]);
+            before.add((String) each[0]);
+        }
+        for (String reference : references) {
+            if (!before.remove(reference)) {
+                touched.add(reference);
             }
         }
+        touched.addAll(before);
         sql.execute("DELETE FROM " + sql.quote(REFERENCES) + " WHERE " + sql.quote("entity") + " = ? AND "
                 + sql.quote("row_key") + " = ?", new Object[] {model.syncName(), key});
         for (String reference : references) {
@@ -471,10 +476,14 @@ public final class SyncFiles {
         }
     }
 
-    /// Files a row let go of are kept as long from now on as ones that came now. They
-    /// are all those of a transaction, in one order: each locks its row.
-    static void letGo(SqlAccess sql, TreeSet<String> gone) throws IOException {
-        for (String reference : gone) {
+    /// Files a row let go of are kept as long from now on as ones that came now. Those
+    /// a row began to refer to are marked as well, which has [#prune] wait for
+    /// that row, and then keep the file: it cannot see the reference before. When
+    /// it was first, the file is one that has not arrived, and the device that has
+    /// it sends it after its edit. They are all those of a transaction, in one
+    /// order: each locks its row.
+    static void touch(SqlAccess sql, TreeSet<String> touched) throws IOException {
+        for (String reference : touched) {
             sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("created") + " = ? WHERE "
                     + sql.quote("ref") + " = ?", new Object[] {Long.valueOf(System.currentTimeMillis()), reference});
         }

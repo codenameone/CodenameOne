@@ -35,7 +35,8 @@ class SyncConvergenceTest {
         String one = System.getProperty("cn1.sync.seed");
         int seeds = Integer.getInteger("cn1.sync.seeds", "SQLITE".equals(engine) ? 60 : 4);
         long first = one == null ? 1 : Long.parseLong(one);
-        for (long seed = first; seed < (one == null ? first + seeds : first + 1); seed++) {
+        for (int i = 0; i < (one == null ? seeds : 1); i++) {
+            long seed = first + i;
             try {
                 Convergence.run(engine, seed);
             } catch (AssertionError | Exception error) {

@@ -184,9 +184,10 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   and leaves out rows it doesn't know.
 * On MySQL and MariaDB, transactions of the server's connection pool read committed data
   instead of a snapshot while sync is open, unless they ask for another isolation
-  or the database's default is another one than `REPEATABLE_READ`.
-  One that asks for `REPEATABLE_READ` can't write synced entities there. Don't ask
-  for it on the other databases either when a transaction changes synced rows: it
+  or the database's default is `SERIALIZABLE`.
+  One that asks for `REPEATABLE_READ` can't write synced entities there, and one that
+  asks for `READ_UNCOMMITTED` can't there or on SQL Server. Don't ask
+  for `REPEATABLE_READ` on the other databases either when a transaction changes synced rows: it
   fails and has to be repeated whenever another one changed a related row.
 * A JPQL `UPDATE` or `DELETE` of a synced entity first reads and locks the rows it
   changes. When another transaction adds a matching row at that moment, the server

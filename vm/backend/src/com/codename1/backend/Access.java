@@ -408,8 +408,8 @@ final class Access extends BackendAccess {
     }
 
     @Override
-    public boolean readsThePast(Database db) throws IOException {
-        return db.readsThePast();
+    public boolean readsUncertain(Database db) throws IOException {
+        return db.readsUncertain();
     }
 
     @Override

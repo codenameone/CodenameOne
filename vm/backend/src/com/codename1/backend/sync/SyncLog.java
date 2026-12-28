@@ -214,11 +214,12 @@ final class SyncLog {
     /// that are in no scope meet at a lock of their own.
     Collection<String> record(BackendSqlAccess sql, Map<String, EntityModel<?>> models, Collection<Row> rows)
             throws IOException {
-        if (sql.readsThePast()) {
-            // It would go on seeing a row where it was before somebody moved it,
-            // and what is recorded by that stays with the wrong user.
-            throw new IOException("A transaction that asks for REPEATABLE_READ cannot write synced entities on MySQL."
-                    + " Ask for no isolation, or for SERIALIZABLE.");
+        if (sql.readsUncertain()) {
+            // It would see a row where it was before somebody moved it, or where
+            // somebody may not move it after all, and what is recorded by that stays
+            // with the wrong user.
+            throw new IOException("A transaction that asks for READ_UNCOMMITTED, or on MySQL for REPEATABLE_READ,"
+                    + " cannot write synced entities. Ask for no isolation, or for SERIALIZABLE.");
         }
         Set<String> locked = new TreeSet<String>();
         for (int round = 0; round < ROUNDS; round++) {
@@ -426,11 +427,11 @@ final class SyncLog {
     }
 
     private static void write(SqlAccess sql, Entries entries) throws IOException {
-        TreeSet<String> gone = new TreeSet<String>();
+        TreeSet<String> touched = new TreeSet<String>();
         for (Object[] file : entries.files) {
-            SyncFiles.refer(sql, (EntityModel) file[0], (String) file[1], file[2], gone);
+            SyncFiles.refer(sql, (EntityModel) file[0], (String) file[1], file[2], touched);
         }
-        SyncFiles.letGo(sql, gone);
+        SyncFiles.touch(sql, touched);
         Long now = Long.valueOf(System.currentTimeMillis());
         for (Map.Entry<String, List<String[]>> scope : entries.byScope.entrySet()) {
             long seq = reserve(sql, scope.getKey(), scope.getValue().size());

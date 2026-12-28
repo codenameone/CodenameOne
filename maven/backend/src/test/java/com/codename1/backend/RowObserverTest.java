@@ -579,6 +579,38 @@ class RowObserverTest {
         }
     }
 
+    /// The callback writes the row that is being removed, past the entity.
+    @Test
+    void aRowIsRemovedAsItsCallbackLeftIt() throws Exception {
+        final Session[] current = new Session[1];
+        Models.register(new VisitModel() {
+            @Override
+            public void lifecycle(Visit visit, int event) {
+                if (event == 4) {
+                    current[0].createQuery("UPDATE " + Visit.class.getName() + " v SET v.note = 'left'", Object.class)
+                            .executeUpdate();
+                }
+            }
+        });
+        Session s = entities.openSession();
+        current[0] = s;
+        s.beginTransaction();
+        Visit visit = new Visit();
+        visit.id = "a";
+        visit.note = "came";
+        s.persist(visit);
+        s.commitTransaction();
+        seen.clear();
+        s.beginTransaction();
+        s.remove(s.find(Visit.class, "a"));
+        s.commitTransaction();
+        s.close();
+        RowChange last = seen.get(seen.size() - 1);
+        assertNull(last.after);
+        assertEquals("left", last.before[1]);
+        assertEquals("left", last.seen[1]);
+    }
+
     /// Where the target ends in the statements of each engine.
     @Test
     void theTargetOfANativeStatementIsFound() {
@@ -695,12 +727,19 @@ class RowObserverTest {
         Map<String, String> synced = java.util.Collections.singletonMap("visit", "Visit");
         for (String select : new String[] {"SELECT merge FROM visit", "SELECT id, merge FROM visit",
             "SELECT merge, id FROM visit", "SELECT merge AS m FROM visit", "SELECT merge m FROM visit",
-            "SELECT id FROM visit ORDER BY merge"}) {
+            "SELECT id FROM visit ORDER BY merge", "SELECT truncate FROM visit", "SELECT id, truncate FROM visit",
+            "UPDATE customer SET truncate = 1 WHERE id IN (SELECT id FROM visit)"}) {
             SessionImpl.checkNativeTarget(select, synced);
         }
         for (String write : new String[] {"SELECT 1 MERGE visit USING x ON 1 = 1 WHEN MATCHED THEN DELETE",
-            "SELECT 1; merge into [visit] using x ON 1 = 1 WHEN MATCHED THEN DELETE"}) {
+            "SELECT 1; merge into [visit] using x ON 1 = 1 WHEN MATCHED THEN DELETE", "TRUNCATE visit",
+            "TRUNCATE TABLE visit", "SELECT 1 TRUNCATE TABLE visit", "SELECT 1; truncate visit"}) {
             assertThrows(PersistenceException.class, () -> SessionImpl.checkNativeTarget(write, synced));
+        }
+        // A quote in a name is written twice.
+        for (String[] odd : new String[][] {{"a\"b", "\"a\"\"b\""}, {"a`b", "`a``b`"}, {"a]b", "[a]]b]"}}) {
+            assertThrows(PersistenceException.class, () -> SessionImpl.checkNativeTarget("DELETE FROM " + odd[1],
+                    java.util.Collections.singletonMap(odd[0], "Odd")), odd[1]);
         }
         assertThrows(IllegalStateException.class, () -> entities.dao(Visit.class));
         assertFalse(s.isTransactionActive());

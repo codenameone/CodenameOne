@@ -297,7 +297,7 @@ public abstract class BackendAccess {
 
     /// Whether reads of the transaction open on `db` can miss what others
     /// committed since it began, while its writes do not.
-    public abstract boolean readsThePast(Database db) throws IOException;
+    public abstract boolean readsUncertain(Database db) throws IOException;
 
     /// Has `work` run outside of any transaction: at once, or when the calling
     /// thread's transaction has ended if there is one. With `joined` it belongs to

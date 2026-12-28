@@ -124,7 +124,7 @@ public final class SyncServer {
             committed = sql.readCommitted(true);
             lowered = true;
             session.beginTransaction();
-            if (sql.readsThePast()) {
+            if (sql.readsUncertain()) {
                 throw new IOException("On MySQL sync needs an EntityManager with a DataSource, or a connection"
                         + " whose default isolation is READ COMMITTED: at REPEATABLE_READ it goes on reading rows as"
                         + " they were before others moved them");

@@ -194,6 +194,54 @@ class SearchIndexerTest {
         }
     }
 
+    /// A session on a connection of its own commits, and waits with the index for the
+    /// transaction around it. One that this is set aside for writes the same
+    /// row meanwhile, and has its turn first.
+    @Test
+    void whatWasWrittenLaterStaysInTheIndex() throws Exception {
+        java.io.File file = java.io.File.createTempFile("cn1index", ".db");
+        DataSource pool = DataSource.open(file.getPath(), 2);
+        Database own = Database.open(file.getPath());
+        SearchEngine engine = new SqlSearchEngine(DataSource.open(":memory:", 1), true);
+        Map<String, EntityModel<?>> models = new LinkedHashMap<String, EntityModel<?>>();
+        models.put(ManagedSessionTest.Record.class.getName(), new Searchable());
+        try {
+            ManagedSessionTest.Record record = new ManagedSessionTest.Record();
+            record.name = "first";
+            SessionImpl setup = indexed(pool, null, models, engine);
+            setup.createTables();
+            setup.beginTransaction();
+            setup.persist(record);
+            setup.commitTransaction();
+            setup.close();
+            com.codename1.backend.Transactions.execute(() -> {
+                SessionImpl early = indexed(pool, own, models, engine);
+                early.beginTransaction();
+                name(early, record.id, "early");
+                early.commitTransaction();
+                early.close();
+                com.codename1.backend.Transactions.execute(
+                        com.codename1.backend.annotations.Propagation.REQUIRES_NEW, false, -1,
+                        com.codename1.backend.annotations.Isolation.DEFAULT, () -> {
+                            SessionImpl late = indexed(pool, null, models, engine);
+                            late.beginTransaction();
+                            name(late, record.id, "late");
+                            late.commitTransaction();
+                            late.close();
+                            return null;
+                        });
+                return null;
+            });
+            engine.refresh("records");
+            assertEquals("late", engine.get("records", String.valueOf(record.id)).get("name"));
+        } finally {
+            engine.close();
+            own.close();
+            pool.close();
+            file.delete();
+        }
+    }
+
     /// What somebody outside the transaction finds.
     private static Object elsewhere(SearchEngine engine, String id) throws Exception {
         java.util.concurrent.FutureTask<Object> look = new java.util.concurrent.FutureTask<Object>(() -> {

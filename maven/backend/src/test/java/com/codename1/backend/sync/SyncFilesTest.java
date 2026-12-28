@@ -606,6 +606,45 @@ class SyncFilesTest {
         }
     }
 
+    /// A row begins to refer to a file that came long ago while the server clears up,
+    /// which cannot see that row yet.
+    @ParameterizedTest
+    @ValueSource(strings = {"POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aFileIsNotDeletedUnderARowThatIsAboutToReferToIt(String engine) throws Exception {
+        open(engine);
+        final String made = files.store(photo(18, 3000));
+        age(made);
+        ExecutorService threads = Executors.newSingleThreadExecutor();
+        try {
+            final List<Future<?>> pruned = new java.util.ArrayList<Future<?>>();
+            fixture.write(s -> {
+                Check check = new Check();
+                check.id = "c1";
+                check.job = "job-ann";
+                check.photo = made;
+                s.persist(check);
+                s.flush();
+                // As the commit does it, and then takes a while.
+                java.util.TreeSet<String> touched = new java.util.TreeSet<String>();
+                SyncFiles.refer(s.sqlAccess(), new Fixture.CheckModel(), "c1", check, touched);
+                SyncFiles.touch(s.sqlAccess(), touched);
+                pruned.add(threads.submit((Callable<Object>) () -> {
+                    server.prune(HOUR);
+                    return null;
+                }));
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException error) {
+                    throw new java.io.IOException(error);
+                }
+            });
+            pruned.get(0).get(60, java.util.concurrent.TimeUnit.SECONDS);
+            assertNotNull(files.read(made));
+        } finally {
+            SyncServerTest.end(threads);
+        }
+    }
+
     /// A row of a tenant has the same picture as the one that is sent for no tenant.
     @ParameterizedTest
     @ValueSource(strings = {"SQLITE"})

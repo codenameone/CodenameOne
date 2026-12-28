@@ -189,23 +189,21 @@ public final class CalendarSyncEngine {
 
             @Override
             public void onSucess(Object value) {
-                synchronized (CalendarSyncEngine.this) {
-                    mutations().remove(mutation);
-                    result.applied();
-                    try {
-                        persist();
-                    } catch (CalendarException ex) {
-                        out.error(ex);
-                        return;
-                    }
-                }
-                syncNext(out, result);
+                applied(mutation, out, result);
             }
         }).except(new SuccessCallback<Throwable>() {
 
             @Override
             public void onSucess(Throwable error) {
-                if (error instanceof CalendarException && ((CalendarException) error).getError() == CalendarError.CONFLICT) {
+                CalendarError reason = error instanceof CalendarException ? ((CalendarException) error).getError() : null;
+                if (reason == CalendarError.NOT_FOUND && string(mutation, "type").startsWith("delete")) {
+                    // Somebody else was first.
+                    applied(mutation, out, result);
+                    return;
+                }
+                if (reason == CalendarError.CONFLICT || reason == CalendarError.NOT_FOUND) {
+                    // What was to be saved is gone there, which is a conflict too. As
+                    // a failure it would stay in front of all that is still to be sent.
                     loadConflict(mutation, out, result);
                     return;
                 }
@@ -241,7 +239,43 @@ public final class CalendarSyncEngine {
         return CalendarSource.unsupported("Unknown offline mutation");
     }
 
+    private void applied(Map<String, Object> mutation, AsyncResource<CalendarSyncResult> out, CalendarSyncResult result) {
+        synchronized (this) {
+            mutations().remove(mutation);
+            result.applied();
+            try {
+                persist();
+            } catch (CalendarException ex) {
+                out.error(ex);
+                return;
+            }
+        }
+        syncNext(out, result);
+    }
+
+    /// Leaves it to the application what becomes of a mutation, and goes on with the next.
+    private void pause(Map<String, Object> mutation, Map<String, Object> remote, AsyncResource<CalendarSyncResult> out,
+            CalendarSyncResult result) {
+        synchronized (this) {
+            mutation.put("paused", Boolean.TRUE);
+            mutation.put("remote", remote);
+            try {
+                persist();
+            } catch (CalendarException ex) {
+                out.error(ex);
+                return;
+            }
+        }
+        result.addConflict(new CalendarConflict(string(mutation, "id"), (Map) mutation.get("payload"), remote));
+        syncNext(out, result);
+    }
+
     private void loadConflict(final Map<String, Object> mutation, final AsyncResource<CalendarSyncResult> out, final CalendarSyncResult result) {
+        if (string(mutation, "itemId") == null) {
+            // It was to be created, and what is gone is the calendar.
+            pause(mutation, null, out, result);
+            return;
+        }
         String type = string(mutation, "type");
         AsyncResource remote = type.indexOf("Event") >= 0 ? source.getEvent(string(mutation, "calendarId"), string(mutation, "itemId")) : source.getTask(string(mutation, "calendarId"), string(mutation, "itemId"));
         remote.ready(new SuccessCallback<Object>() {
@@ -249,18 +283,7 @@ public final class CalendarSyncEngine {
             @Override
             public void onSucess(Object value) {
                 Map<String, Object> remoteMap = value instanceof CalendarEvent ? CalendarModelCodec.encodeEvent((CalendarEvent) value) : value instanceof CalendarTask ? CalendarModelCodec.encodeTask((CalendarTask) value) : null;
-                synchronized (CalendarSyncEngine.this) {
-                    mutation.put("paused", Boolean.TRUE);
-                    mutation.put("remote", remoteMap);
-                    try {
-                        persist();
-                    } catch (CalendarException ex) {
-                        out.error(ex);
-                        return;
-                    }
-                }
-                result.addConflict(new CalendarConflict(string(mutation, "id"), (Map) mutation.get("payload"), remoteMap));
-                syncNext(out, result);
+                pause(mutation, remoteMap, out, result);
             }
         }).except(new SuccessCallback<Throwable>() {
 
@@ -268,19 +291,7 @@ public final class CalendarSyncEngine {
             public void onSucess(Throwable error) {
                 if (error instanceof CalendarException
                         && ((CalendarException) error).getError() == CalendarError.NOT_FOUND) {
-                    synchronized (CalendarSyncEngine.this) {
-                        mutation.put("paused", Boolean.TRUE);
-                        mutation.put("remote", null);
-                        try {
-                            persist();
-                        } catch (CalendarException ex) {
-                            out.error(ex);
-                            return;
-                        }
-                    }
-                    result.addConflict(new CalendarConflict(string(mutation, "id"),
-                            (Map) mutation.get("payload"), null));
-                    syncNext(out, result);
+                    pause(mutation, null, out, result);
                     return;
                 }
                 out.error(error);
