@@ -25402,6 +25402,11 @@ public class JavaSEPort extends CodenameOneImplementation {
     }
 
     @Override
+    public String getAccessibilityServiceName(String serviceId) {
+        return JavaSEShield.simAccessibilityName(serviceId);
+    }
+
+    @Override
     public String getActiveInputMethod() {
         // Null with the toggle off, as on iOS: the simulator has no keyboard of its own to report.
         return JavaSEShield.simThirdPartyKeyboard ? JavaSEShield.SIM_THIRD_PARTY_KEYBOARD : null;

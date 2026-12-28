@@ -9640,6 +9640,12 @@ public final class Display extends CN1Constants {
         return impl.getEnabledAccessibilityServices();
     }
 
+    /// The user-visible name of an enabled accessibility service, or null when it has none.
+    /// See `com.codename1.security.DeviceIntegrity#getAccessibilityServiceName(String)`.
+    public String getAccessibilityServiceName(String serviceId) {
+        return impl.getAccessibilityServiceName(serviceId);
+    }
+
     /// The platform id of the keyboard the user has selected, or null where it cannot be known.
     /// See `com.codename1.security.DeviceIntegrity#getActiveKeyboard()`.
     public String getActiveInputMethod() {

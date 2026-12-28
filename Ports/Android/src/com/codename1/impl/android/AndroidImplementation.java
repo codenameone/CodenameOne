@@ -19708,6 +19708,49 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     }
 
     @Override
+    public String getAccessibilityServiceName(String serviceId) {
+        Context context = getContext();
+        if (context == null || serviceId == null) {
+            return null;
+        }
+        try {
+            // The Settings.Secure fallback above may return the long form of a component name
+            // where the service info has the short one, so compare components and not strings.
+            android.content.ComponentName wanted = android.content.ComponentName.unflattenFromString(serviceId);
+            AccessibilityManager am = (AccessibilityManager) context.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (wanted == null || am == null) {
+                return null;
+            }
+            java.util.List<android.accessibilityservice.AccessibilityServiceInfo> list =
+                    am.getEnabledAccessibilityServiceList(
+                            android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
+            if (list == null) {
+                return null;
+            }
+            for (android.accessibilityservice.AccessibilityServiceInfo info : list) {
+                String id = info.getId();
+                android.content.pm.ResolveInfo resolved = info.getResolveInfo();
+                if (id == null || resolved == null || resolved.serviceInfo == null
+                        || !wanted.equals(android.content.ComponentName.unflattenFromString(id))) {
+                    continue;
+                }
+                CharSequence label = resolved.loadLabel(context.getPackageManager());
+                String name = label == null ? "" : label.toString().trim();
+                // With no readable label Android answers the class or package name, which is
+                // exactly what a caller asking for a display name must not show.
+                if (name.length() == 0 || name.equals(resolved.serviceInfo.name)
+                        || name.equals(resolved.serviceInfo.packageName)) {
+                    return null;
+                }
+                return name;
+            }
+        } catch (Throwable t) {
+            com.codename1.io.Log.e(t);
+        }
+        return null;
+    }
+
+    @Override
     public void setSecureScreen(final boolean secure) {
         final Activity act = getActivity();
         if(act == null) {
