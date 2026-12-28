@@ -971,6 +971,22 @@ final class BackendBeans {
         return found;
     }
 
+    /// Why a `SyncRules` bean can't answer the devices, or null when it can. They are
+    /// asked when a row is written, by a job or at the start as well as by a request,
+    /// and never absent: without rules nothing would record what the server writes,
+    /// and devices would keep old rows.
+    static String refuseSyncRules(Bean bean) {
+        if (bean.isConditional()) {
+            return bean.describe() + " extends SyncRules, which can't depend on a profile or a property."
+                    + " Declare it always, and inject what differs";
+        }
+        if (REQUEST.equals(bean.scope) || SESSION.equals(bean.scope)) {
+            return bean.describe() + " extends SyncRules, which are asked outside requests too, so they"
+                    + " can't have the scope " + bean.scope;
+        }
+        return null;
+    }
+
     /// The one that answers the devices, or null when there is none or it can't be
     /// told: an application declares one, and a test may add a `@Primary` one that
     /// takes its place.

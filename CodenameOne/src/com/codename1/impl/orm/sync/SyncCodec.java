@@ -304,8 +304,9 @@ public final class SyncCodec {
     }
 
     /// What a request for a file says of the user whose device made it, so that
-    /// one sent after somebody else signed in is told apart. Not the name: an
-    /// address ends up in logs.
+    /// one sent after somebody else signed in is told apart. The name itself is not
+    /// needed for that. It goes into a header, since addresses end up in logs and
+    /// whoever guesses a name can check it against this.
     public static String mark(String user) throws IOException {
         return Hash.toHex(Hash.sha256(user.getBytes("UTF-8"))).substring(0, 16);
     }
@@ -321,6 +322,17 @@ public final class SyncCodec {
 
     /// The header of a request for a file that has its reference.
     public static final String FILE_HEADER = "X-Sync-File";
+
+    /// The header of a request for a file that says whose it is, see [#mark(String)].
+    public static final String USER_HEADER = "X-Sync-User";
+
+    /// What the server says, with a 404, when it has nothing of a file.
+    public static final String NO_FILE = "No such file";
+
+    /// And when it does not know a row that refers to it, which it may later. A device
+    /// goes by these words: something in between that does not know the address
+    /// answers 404 as well, and that is a failure.
+    public static final String NO_ROW = "No row of yours refers to this file";
 
     /// The size a reference tells, or -1 for a text that is none.
     public static long fileSize(String ref) {

@@ -58,7 +58,10 @@ in a new session when `rowsChanged` is called.
 === The server
 
 A server with synced entities needs one component that extends `SyncRules`. It
-says who may see which rows, and what a device may change:
+says who may see which rows, and what a device may change. Users have to sign in
+for that, so the server needs a `SecurityFilterChain` bean too, see
+<<backend-security-users>>. The build fails without either, and when the rules
+depend on a profile or a property, or have the scope of a request or a session:
 
 [source,java,role=cn1-no-try]
 ----
@@ -142,6 +145,10 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   keeps: a device remembers it, and the server refuses its edits under another.
 * Users, not devices, have scopes. A user with two phones sees the same rows on
   both.
+* Call `stop()` when the user signs out, before anybody else signs in. Otherwise the
+  first user's sync goes on with the next user's sign-in, and the server refuses it.
+  Close the database once `isSyncing()` is false: a request under way is still
+  finished after `stop()`.
 * Signing out doesn't delete the local database. Unsent work is sent when the
   same user signs in on that device again, so warn the user when
   `getPendingCount()` or `files().getPendingCount()` isn't zero, or

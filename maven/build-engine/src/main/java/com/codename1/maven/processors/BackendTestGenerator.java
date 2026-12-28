@@ -783,9 +783,14 @@ final class BackendTestGenerator {
                     }
                 }
             }
-            if (!model.syncRules().isEmpty() && model.syncRulesInUse() == null) {
-                ctx.error(first.test, "Several beans of this test's application extend"
-                        + " com.codename1.backend.sync.SyncRules. Mark the one that answers devices @Primary");
+            if (!model.syncRules().isEmpty()) {
+                BackendBeans.Bean rules = model.syncRulesInUse();
+                String refused = rules == null ? "Several beans of this test's application extend"
+                        + " com.codename1.backend.sync.SyncRules. Mark the one that answers devices @Primary"
+                        : BackendBeans.refuseSyncRules(rules);
+                if (refused != null) {
+                    ctx.error(first.test, refused);
+                }
             }
             model.weaveTests(ctx.getOutputClassDir(), ctx.getClassIndex());
             String pkg = entryPackage != null ? entryPackage : model.entryPackage == null ? ""

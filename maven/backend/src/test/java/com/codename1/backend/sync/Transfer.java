@@ -97,7 +97,7 @@ public final class Transfer {
                 while (!tablet.files(f -> Boolean.valueOf(f.isHere(ref))).booleanValue()) {
                     final byte[] part = files.get("ann", rules, ref,
                             tablet.files(f -> Long.valueOf(f.have(ref))).longValue());
-                    assertTrue(tablet.files(f -> Boolean.valueOf(f.receive(ref, part))).booleanValue());
+                    assertTrue(tablet.files(f -> Boolean.valueOf(f.receive(ref, f.have(ref), part))).booleanValue());
                 }
                 assertTrue(Arrays.equals(content, tablet.files(f -> f.read(ref))), "the tablet has another file");
             } finally {

@@ -154,15 +154,15 @@ public final class SyncEndpoint implements HttpServer.Handler {
         return HttpServer.Response.json(200, answer);
     }
 
-    /// `GET ?by=&at=` answers the part of a file from `at` on, `PUT` stores one
-    /// and answers how much there is. The reference of the file is a header, since
-    /// addresses end up in logs.
+    /// `GET ?at=` answers the part of a file from `at` on, `PUT` stores one and
+    /// answers how much there is. The reference of the file and the mark of the user
+    /// are headers, since addresses end up in logs.
     private HttpServer.Response file(String user, HttpServer.Request request) throws IOException {
         boolean get = "GET".equals(request.getMethod());
         if (!get && !"PUT".equals(request.getMethod())) {
             return HttpServer.Response.text(405, "Files take GET and PUT").header("Allow", "GET, PUT");
         }
-        String by = request.queryParam("by");
+        String by = request.getHeader(SyncCodec.USER_HEADER);
         if (by != null && !by.equals(SyncCodec.mark(user))) {
             // As for the rows: it waited while somebody else signed in there.
             return HttpServer.Response.text(409, "This file belongs to another user");
@@ -176,14 +176,14 @@ public final class SyncEndpoint implements HttpServer.Handler {
         }
         if (get) {
             byte[] part = files.get(user, rules, ref, at);
-            return part == null ? HttpServer.Response.text(404, "No such file")
+            return part == null ? HttpServer.Response.text(404, SyncCodec.NO_FILE)
                     : new HttpServer.Response(200, "application/octet-stream", part);
         }
         // None at all when the device only asks how much there is.
         byte[] body = request.getBodyBytes();
         long received = files.put(user, rules, ref, at, body == null ? new byte[0] : body, maxFile);
         if (received == SyncFiles.NOT_READABLE) {
-            return HttpServer.Response.text(404, "No row of yours refers to this file");
+            return HttpServer.Response.text(404, SyncCodec.NO_ROW);
         }
         if (received == SyncFiles.TOO_LARGE) {
             return HttpServer.Response.text(413, "The file is larger than this server takes");

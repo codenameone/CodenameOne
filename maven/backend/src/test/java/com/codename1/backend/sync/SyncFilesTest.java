@@ -130,7 +130,7 @@ class SyncFilesTest {
     private boolean download(Device device, final String ref) throws Exception {
         while (!device.files(f -> f.isHere(ref)).booleanValue()) {
             final byte[] part = files.get(device.user, rules, ref, device.files(f -> f.have(ref)).longValue());
-            if (part == null || !device.files(f -> f.receive(ref, part)).booleanValue()) {
+            if (part == null || !device.files(f -> f.receive(ref, f.have(ref), part)).booleanValue()) {
                 return false;
             }
         }
@@ -182,9 +182,13 @@ class SyncFilesTest {
             // Another device of the same user, cut off as well.
             assertEquals(ref, tablet.files(f -> f.nextDownload(NONE)));
             byte[] first = files.get("ann", rules, ref, 0);
-            assertTrue(tablet.files(f -> f.receive(ref, first)).booleanValue());
+            assertTrue(tablet.files(f -> f.receive(ref, 0, first)).booleanValue());
+            // Once more, from a request that was under way when the app opened its sync
+            // anew: it is not what comes next.
+            assertTrue(tablet.files(f -> f.receive(ref, 0, first)).booleanValue());
+            assertEquals(first.length, tablet.files(f -> f.have(ref)).longValue());
             // An answer with nothing in it takes nothing away.
-            assertFalse(tablet.files(f -> f.receive(ref, new byte[0])).booleanValue());
+            assertFalse(tablet.files(f -> f.receive(ref, f.have(ref), new byte[0])).booleanValue());
             assertEquals(first.length, tablet.files(f -> f.have(ref)).longValue());
             assertNull(tablet.files(f -> f.read(ref)));
             assertTrue(download(tablet, ref));
@@ -273,10 +277,10 @@ class SyncFilesTest {
             assertEquals(SyncFiles.DAMAGED, files.put("ann", rules, ref, 0, new byte[3001], MAX));
             assertEquals(content.length, upload(ann, 9));
             Device tablet = new Device("ann");
-            assertFalse(tablet.files(f -> f.receive(ref, new byte[0])).booleanValue());
-            assertFalse(tablet.files(f -> f.receive(ref, wrong)).booleanValue());
+            assertFalse(tablet.files(f -> f.receive(ref, f.have(ref), new byte[0])).booleanValue());
+            assertFalse(tablet.files(f -> f.receive(ref, 0, wrong)).booleanValue());
             assertFalse(tablet.files(f -> f.isHere(ref)).booleanValue());
-            assertTrue(tablet.files(f -> f.receive(ref, content)).booleanValue());
+            assertTrue(tablet.files(f -> f.receive(ref, 0, content)).booleanValue());
             tablet.close();
             for (String odd : new String[] {null, "", "x", ref + "0", ref.replace('.', '-'), ref.substring(0, 65)}) {
                 assertNull(files.read(odd));
@@ -794,8 +798,9 @@ class SyncFilesTest {
             String ref = ann.files(f -> f.add(content));
             ann.execute("UPDATE cn1_sync_file SET have = 0, state = 3 WHERE ref = '" + ref + "'");
             assertFalse(ann.files(f -> f.isHere(ref)).booleanValue());
-            assertTrue(ann.files(f -> f.receive(ref, Arrays.copyOf(content, 200 * 1000))).booleanValue());
-            assertTrue(ann.files(f -> f.receive(ref, Arrays.copyOfRange(content, 200 * 1000, content.length)))
+            assertTrue(ann.files(f -> f.receive(ref, 0, Arrays.copyOf(content, 200 * 1000))).booleanValue());
+            assertTrue(ann.files(f -> f.receive(ref, 200 * 1000, Arrays.copyOfRange(content, 200 * 1000,
+                    content.length)))
                     .booleanValue());
             assertArrayEquals(content, ann.files(f -> f.read(ref)));
         } finally {

@@ -131,8 +131,17 @@ class SyncEndpointTest {
     }
 
     private HttpServer.Response file(String method, String ref, String query, byte[] body) throws Exception {
-        return endpoint.handle(HttpServer.Request.of(method, "/sync/file?" + query,
-                Collections.singletonMap(SyncCodec.FILE_HEADER, ref), body));
+        return file(method, ref, null, query, body);
+    }
+
+    private HttpServer.Response file(String method, String ref, String user, String query, byte[] body)
+            throws Exception {
+        Map<String, String> headers = new java.util.HashMap<String, String>();
+        headers.put(SyncCodec.FILE_HEADER, ref);
+        if (user != null) {
+            headers.put(SyncCodec.USER_HEADER, SyncCodec.mark(user));
+        }
+        return endpoint.handle(HttpServer.Request.of(method, "/sync/file?" + query, headers, body));
     }
 
     @Test
@@ -197,14 +206,17 @@ class SyncEndpointTest {
         response = send("GET", "/sync/file?at=1", null);
         assertEquals(404, response.getStatus());
         assertEquals("no-store", headers(response).get("Cache-Control"));
-        String anns = "by=" + SyncCodec.mark("ann") + "&at=0";
-        assertEquals(200, file("GET", ref, anns, null).getStatus());
+        assertEquals("No such file", text(response));
+        assertEquals(200, file("GET", ref, "ann", "at=0", null).getStatus());
         as(user("bob"));
         // Queued by ann's device, sent when bob had signed in there.
-        assertEquals(409, file("GET", ref, anns, null).getStatus());
-        assertEquals(409, file("PUT", ref, anns, content).getStatus());
+        assertEquals(409, file("GET", ref, "ann", "at=0", null).getStatus());
+        assertEquals(409, file("PUT", ref, "ann", "at=0", content).getStatus());
         assertEquals(404, file("GET", ref, "at=0", null).getStatus());
-        assertEquals(404, file("PUT", ref, "at=4", null).getStatus());
+        response = file("PUT", ref, "at=4", null);
+        assertEquals(404, response.getStatus());
+        // A device goes by the words.
+        assertEquals("No row of yours refers to this file", text(response));
     }
 
     @Test

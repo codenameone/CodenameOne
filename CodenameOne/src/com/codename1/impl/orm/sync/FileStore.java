@@ -425,10 +425,11 @@ public final class FileStore {
         return null;
     }
 
-    /// Stores a part that begins where this device's copy ends. False when the
-    /// file is complete and not what its reference says, or longer: it is dropped
-    /// then. An empty part is false as well, and leaves what is there.
-    public boolean receive(String ref, byte[] content) throws IOException {
+    /// Stores a part that begins at `at`, unless this device's copy does not end
+    /// there: then something else added to it meanwhile. False when the file is
+    /// complete and not what its reference says, or longer: it is dropped then. An
+    /// empty part is false as well, and leaves what is there.
+    public boolean receive(String ref, long at, byte[] content) throws IOException {
         long size = SyncCodec.fileSize(ref);
         long have = have(ref);
         if (isHere(ref)) {
@@ -436,6 +437,9 @@ public final class FileStore {
         }
         if (content.length == 0) {
             return false;
+        }
+        if (at != have) {
+            return true;
         }
         if (size < 1 || have + content.length > size) {
             forget(ref);

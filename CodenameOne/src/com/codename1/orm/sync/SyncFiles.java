@@ -317,7 +317,8 @@ public final class SyncFiles {
             if (downloadNext(later) || !resting && (upload(skip) || downloadNext(skip))) {
                 return;
             }
-        } catch (IOException error) {
+        } catch (IOException | RuntimeException error) {
+            // Also of an entity's own code, as for the rows.
             Log.e(error);
             stopped(EntitySync.reason(error), -1);
             return;
@@ -333,7 +334,7 @@ public final class SyncFiles {
                 send(new Transfer(part.ref, part.start, part.content));
                 return true;
             }
-        } catch (IOException failure) {
+        } catch (IOException | RuntimeException failure) {
             // One that cannot be read does not keep others from arriving.
             Log.e(failure);
             failed(EntitySync.reason(failure), -1);
@@ -419,11 +420,11 @@ public final class SyncFiles {
             if (transfer.code == 200) {
                 last.remove(reference);
                 if (transfer.content == null) {
-                    received(reference, transfer.answer);
+                    received(reference, transfer.start, transfer.answer);
                 } else {
                     sent(transfer, transfer.there);
                 }
-            } else if (transfer.code == 404) {
+            } else if (transfer.unknown) {
                 skip.add(reference);
                 answer(reference, null);
             } else if (transfer.content != null && (transfer.code == 413 || transfer.code == 422)) {
@@ -446,7 +447,7 @@ public final class SyncFiles {
                 last.add(reference);
                 answer(reference, null);
             }
-        } catch (IOException failure) {
+        } catch (IOException | RuntimeException failure) {
             Log.e(failure);
             stopped(EntitySync.reason(failure), -1);
             return;
@@ -472,8 +473,8 @@ public final class SyncFiles {
         }
     }
 
-    private void received(String reference, byte[] part) throws IOException {
-        if (!store.receive(reference, part)) {
+    private void received(String reference, long start, byte[] part) throws IOException {
+        if (!store.receive(reference, start, part)) {
             // It was dropped, and is read from the start at the next occasion.
             partly = null;
             skip.add(reference);
@@ -502,6 +503,8 @@ public final class SyncFiles {
         private long there;
         private int code;
         private String reason;
+        /// Whether the sync server has nothing of the file, or knows no row for it.
+        private boolean unknown;
         private boolean failed;
         /// Whether [#moved] has it. Used on the EDT.
         private boolean over;
@@ -510,11 +513,11 @@ public final class SyncFiles {
             this.reference = reference;
             this.start = start;
             this.content = content;
-            setUrl(url + "/file?by=" + mark + "&at=" + start);
-            // Not in the address, which ends up in logs: who has it has the file.
+            setUrl(url + "/file?at=" + start);
+            // Not in the address, which ends up in logs: who has the reference has the
+            // file, and the mark can tell who the user is.
             addRequestHeader(SyncCodec.FILE_HEADER, reference);
-            // To the network queue two files are one request otherwise.
-            setDuplicateSupported(true);
+            addRequestHeader(SyncCodec.USER_HEADER, mark);
             setPost(content != null);
             setHttpMethod(content == null ? "GET" : "PUT");
             // It has the reason of a refusal.
@@ -560,6 +563,7 @@ public final class SyncFiles {
                 read();
             } else {
                 String words = answer == null || answer.length > WORDS ? "" : text(answer).trim();
+                unknown = code == 404 && (SyncCodec.NO_FILE.equals(words) || SyncCodec.NO_ROW.equals(words));
                 // A page of something in between is not for a person to read.
                 String type = getResponseContentType();
                 if (words.length() > 0 && type != null && type.startsWith("text/plain")) {

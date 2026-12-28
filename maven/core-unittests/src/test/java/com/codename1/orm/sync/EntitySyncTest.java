@@ -200,7 +200,8 @@ class EntitySyncTest extends UITestBase {
         syncingFiles = sync.isSyncing();
         byte[] sent = connection.getOutputData();
         String ref = connection.getHeaders().get("X-Sync-File");
-        assertFalse(connection.getUrl().contains(ref), "an address ends up in logs");
+        String user = connection.getHeaders().get("X-Sync-User");
+        assertFalse(connection.getUrl().contains(ref) || connection.getUrl().contains(MARK), "an address ends up in logs");
         // The next request to this address would add to it.
         connection.clearRequest();
         if (fileType != null) {
@@ -212,7 +213,7 @@ class EntitySyncTest extends UITestBase {
             return;
         }
         String query = connection.getUrl().substring((URL + "/file?").length());
-        if (!query.startsWith("by=" + MARK + "&")) {
+        if (!MARK.equals(user)) {
             // As the real one does for a file of somebody else.
             connection.respond(409, "no", new byte[0]);
             return;
@@ -226,7 +227,7 @@ class EntitySyncTest extends UITestBase {
         byte[] there = files.containsKey(ref) ? files.get(ref) : new byte[0];
         if (sent == null || sent.length == 0) {
             if (at >= there.length) {
-                connection.respond(404, "no", new byte[0]);
+                connection.respond(404, "no", "No such file".getBytes());
             } else {
                 connection.respond(200, "OK", java.util.Arrays.copyOfRange(there, at, Math.min(there.length, at + 100000)));
             }
@@ -235,7 +236,7 @@ class EntitySyncTest extends UITestBase {
         if (!sentRows.contains(ref)) {
             // The real one takes a file only for a row that refers to it.
             tooEarly++;
-            connection.respond(404, "no", new byte[0]);
+            connection.respond(404, "no", "No row of yours refers to this file".getBytes());
             return;
         }
         if (at == there.length) {
@@ -1591,5 +1592,56 @@ class EntitySyncTest extends UITestBase {
         int before = requests.size();
         sync.setPollInterval(50);
         await("no poll", () -> requests.size() > before);
+    }
+
+    /// A gateway that knows the address of the rows and not that of the files.
+    @FormTest
+    void aStrangers404IsAFailure() throws Exception {
+        openAccepting();
+        String ref = attached("n1", 1);
+        fileStatus = 404;
+        fileWords = "<html>404 page not found</html>";
+        assertEquals("[false]", syncAndWait().toString());
+        assertEquals(404, sync.getErrorCode());
+        assertNotNull(sync.getError());
+        // The sync server has no row for it yet.
+        fileWords = "No row of yours refers to this file";
+        assertEquals("[true]", syncAndWait().toString());
+        assertEquals(1, sync.files().getPendingCount());
+        fileStatus = 200;
+        assertEquals("[true]", syncAndWait().toString());
+        assertTrue(files.containsKey(ref));
+    }
+
+    /// Whatever goes wrong in there, whoever waits is told and the next sync goes on.
+    @FormTest
+    void anUnexpectedFailureDoesNotEndTheFiles() throws Exception {
+        openAccepting();
+        String ref = attached("n1", 1);
+        java.lang.reflect.Field store = com.codename1.orm.sync.SyncFiles.class.getDeclaredField("store");
+        store.setAccessible(true);
+        Object real = store.get(sync.files());
+        store.set(sync.files(), null);
+        try {
+            assertEquals("[false]", syncAndWait().toString());
+            assertEquals(-1, sync.getErrorCode());
+            assertFalse(sync.isSyncing());
+            // While a part is on its way.
+            store.set(sync.files(), real);
+            onFile = () -> {
+                try {
+                    store.set(sync.files(), null);
+                } catch (IllegalAccessException error) {
+                    throw new IllegalStateException(error);
+                }
+            };
+            assertEquals("[false]", syncAndWait().toString());
+            assertFalse(sync.isSyncing());
+        } finally {
+            onFile = null;
+            store.set(sync.files(), real);
+        }
+        assertEquals("[true]", syncAndWait().toString());
+        assertTrue(files.containsKey(ref));
     }
 }

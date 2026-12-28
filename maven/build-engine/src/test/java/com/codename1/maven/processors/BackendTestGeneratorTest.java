@@ -162,6 +162,14 @@ public class BackendTestGeneratorTest {
             assertTrue(String.valueOf(refused.getMessage()),
                     refused.getMessage().contains("Several beans of this test's application extend"));
         }
+        // It would be missing without the profile, and nothing would answer then.
+        try {
+            testBuild(classes, rulesTest("@Primary @Profile(\"x\") "));
+            fail("rules that may not be there");
+        } catch (Exception refused) {
+            assertTrue(String.valueOf(refused.getMessage()),
+                    refused.getMessage().contains("can't depend on a profile"));
+        }
     }
 
     private static String rules(String name, String modifiers) {

@@ -44,14 +44,19 @@ public final class OfflineSyncSnippets {
 // One database for each user. Any name is a file name as a hash.
 String name = "work-" + Hash.toHex(Hash.sha256(user.getBytes("UTF-8")));
 EntityManager entities = EntityManager.open(name);
-Session session = entities.openSession();
+EntitySync sync;
 try {
-    session.createTables();
-} finally {
-    session.close();
+    Session session = entities.openSession();
+    try {
+        session.createTables();
+    } finally {
+        session.close();
+    }
+    sync = EntitySync.open(entities, server + "/sync", user);
+} catch (IOException | RuntimeException failure) {
+    entities.close();
+    throw failure;
 }
-
-EntitySync sync = EntitySync.open(entities, server + "/sync", user);
 sync.addListener(new EntitySyncListener() {
     @Override
     public void rowsChanged(List<Class<?>> changed) {

@@ -3235,15 +3235,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     private void checkSyncRules(ProcessorContext ctx) {
         int rules = beans.syncRules().size();
         for (BackendBeans.Bean bean : beans.syncRules()) {
-            // Asked when a row is written, by a job or at the start as well as by
-            // a request, and never absent: without rules nothing would record
-            // what the server writes, and devices would keep old rows.
-            if (bean.isConditional()) {
-                ctx.error(bean.describe() + " extends SyncRules, which can't depend on a profile or a property."
-                        + " Declare it always, and inject what differs");
-            } else if (BackendBeans.REQUEST.equals(bean.scope) || BackendBeans.SESSION.equals(bean.scope)) {
-                ctx.error(bean.describe() + " extends SyncRules, which are asked outside requests too, so they"
-                        + " can't have the scope " + bean.scope);
+            String refused = BackendBeans.refuseSyncRules(bean);
+            if (refused != null) {
+                ctx.error(refused);
             }
         }
         if (rules > 0 && !beans.hasSecurityChains()) {
