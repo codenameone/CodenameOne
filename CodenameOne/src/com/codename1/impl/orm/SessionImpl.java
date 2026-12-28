@@ -845,13 +845,19 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     /// is refused as well, and so is a table of that name in another schema.
     void refuseSyncedTarget(String statement) {
         if (rowObserver != null) {
-            checkNativeTarget(statement);
+            Map<String, String> synced = new LinkedHashMap<String, String>();
+            for (EntityModel model : models.values()) {
+                if (model.syncName() != null) {
+                    synced.put(model.table(), model.type().getName());
+                }
+            }
+            checkNativeTarget(statement, synced);
         }
     }
 
-    /// The refusal itself. The build calls it as well, for a `@Query` in a
-    /// repository, where nothing observes yet.
-    public void checkNativeTarget(String statement) {
+    /// The refusal itself. `synced` has the class of each `@Synced` entity by its
+    /// table. The build calls it as well, for a `@Query` in a repository.
+    public static void checkNativeTarget(String statement, Map<String, String> synced) {
         int length = statement.length();
         int end = length;
         List<String> names = new ArrayList<String>();
@@ -889,7 +895,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             }
         }
         for (String name : names) {
-            refuseSynced(name);
+            refuseSynced(name, synced);
         }
         // SQL Server names what it updates by the alias of a table that follows:
         // UPDATE j SET ... FROM job j.
@@ -901,7 +907,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             }
             for (String name : names) {
                 if (name.equalsIgnoreCase(read.get(alias))) {
-                    refuseSynced(read.get(i - 1));
+                    refuseSynced(read.get(i - 1), synced);
                 }
             }
         }
@@ -911,11 +917,11 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         return c == '_' || c == '$' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c > 127;
     }
 
-    private void refuseSynced(String table) {
-        for (EntityModel model : models.values()) {
-            if (model.syncName() != null && model.table().equalsIgnoreCase(table)) {
+    private static void refuseSynced(String table, Map<String, String> synced) {
+        for (Map.Entry<String, String> entity : synced.entrySet()) {
+            if (entity.getKey().equalsIgnoreCase(table)) {
                 throw new PersistenceException("Native SQL cannot change the @Synced entity "
-                        + model.type().getName() + ", and this names its table where the target stands: the change"
+                        + entity.getValue() + ", and this names its table where the target stands: the change"
                         + " would not be sent. Use JPQL or the entity itself.");
             }
         }

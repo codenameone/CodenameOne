@@ -248,6 +248,12 @@ public class OrmAnnotationProcessorTest {
             {"@Id(autoIncrement=false) public com.codename1.properties.DoubleProperty<Bad> id;", "", "text or integer identifier"},
             {"@Id(autoIncrement=false) public String id; @SyncedFile public int photo;", "", "@SyncedFile applies to a String field"},
             {"@Id(autoIncrement=false) public String id; @SyncedFile @Column(type=\"VARCHAR(40)\") public String photo;", "", "takes up to 80 characters"},
+            {"@Id(autoIncrement=false) public String id; @SyncedFile @Column(type=\"VARCHAR( 40 )\") public String photo;", "", "takes up to 80 characters"},
+            {"@Id(autoIncrement=false) public String id; @SyncedFile @Column(type=\"CHAR\") public String photo;", "", "takes up to 80 characters"},
+            {"@Id(autoIncrement=false) public String id; @SyncedFile @Column(type=\"national character (100)\") public String photo;", "", "in a column of a varying length"},
+            {"@Id(autoIncrement=false) public String id; @SyncedFile @Embedded public Value photo;", "", "@SyncedFile applies to a String field"},
+            {"@SyncedFile @EmbeddedId public Value id;", "", "@SyncedFile applies to a String field"},
+            {"@Id(autoIncrement=false) public String id; @ManyToOne public Taken taken;", "", "reserved for the tables of sync: cn1_sync_file"},
             {"@Id(autoIncrement=false) @SyncedFile public String id;", "", "@SyncedFile applies to a String field"},
             {"@Id(autoIncrement=false) public String id; @SyncedFile @DbTransient public String photo;", "", "@SyncedFile applies to a String field"},
             {"@Id(autoIncrement=false) public String id; @SyncedFile @ManyToOne public Bad other;", "", "@SyncedFile applies to a String field"},
@@ -258,6 +264,8 @@ public class OrmAnnotationProcessorTest {
             File classes = tmp.newFolder();
             Map<String, String> sources = new java.util.LinkedHashMap<String, String>();
             sources.put("sync.Local", "package sync; import com.codename1.annotations.*; @Entity public class Local { @Id public long id; }");
+            sources.put("sync.Value", "package sync; @com.codename1.annotations.db.Embeddable public class Value { public String text; }");
+            if (c[0].contains("Taken")) sources.put("sync.Taken", "package sync; import com.codename1.annotations.*; @Entity(table=\"cn1_sync_file\") public class Taken { @Id(autoIncrement=false) public String id; }");
             sources.put("sync.Bad", "package sync; import com.codename1.annotations.*; import com.codename1.annotations.db.*;"
                     + " @Entity @Synced" + c[1] + " public class Bad { " + c[0] + " }");
             JavaSourceCompiler.compile(sources, classes, Arrays.asList(testClassesDir()));
@@ -453,7 +461,25 @@ public class OrmAnnotationProcessorTest {
             String errors=runProcessor(classes,backend ? backendClasspath() : Collections.<String>emptyList()).getErrors().toString();
             assertTrue(errors,errors.contains("nat.Items.lost: Native SQL cannot change the @Synced entity nat.Job"));
             assertFalse(errors,errors.contains("nat.Items.fine"));
+            ProcessorContext ctx = new ProcessorContext(classes, tmp.newFolder(), ClassScanner.scan(classes), new SystemStreamLog(),
+                    null, null, null, Collections.<String>emptyList(), "UTF-8", Collections.<String>emptyList());
+            assertEquals(0, new OrmAnnotationProcessor().analyze(ctx, backend).getQueries().size());
+            assertEquals(1, ctx.getErrors().size());
+            assertTrue(ctx.getErrors().toString(), ctx.getErrors().toString().contains("nat.Items.lost: Native SQL cannot change"));
         }
+    }
+
+    /// Types a reference does fit in, one of them in an embedded value.
+    @Test
+    public void aFileCanBeInAnyColumnThatTakesItsReference() throws Exception {
+        File classes = tmp.newFolder();
+        Map<String, String> sources = new java.util.LinkedHashMap<String, String>();
+        String imports = "package fits; import com.codename1.annotations.*; import com.codename1.annotations.db.*; ";
+        sources.put("fits.Value", imports + "@Embeddable public class Value { @SyncedFile @Column(type=\"VARCHAR( 80 )\") public String scan; }");
+        sources.put("fits.Job", imports + "@Entity @Synced public class Job { @Id(autoIncrement=false) public String id; @Embedded public Value value;"
+                + " @SyncedFile public String a; @SyncedFile @Column(type=\"character varying(100)\") public String b; @SyncedFile @Column(type=\"TEXT\") public String c; }");
+        JavaSourceCompiler.compile(sources, classes, Arrays.asList(testClassesDir()));
+        assertEquals("[]", runProcessor(classes).getErrors().toString());
     }
 
     /// A JPQL @Query the runtime parser rejects fails the build, naming the method,
