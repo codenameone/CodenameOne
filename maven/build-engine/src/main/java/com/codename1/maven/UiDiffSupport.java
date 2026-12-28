@@ -151,7 +151,8 @@ public final class UiDiffSupport {
         };
         reader.setDaemon(true);
         reader.start();
-        try (OutputStream held = p.getOutputStream()) {
+        OutputStream held = p.getOutputStream();
+        try {
             if (input != null) {
                 try {
                     held.write(input.getBytes(StandardCharsets.UTF_8));
@@ -166,9 +167,21 @@ public final class UiDiffSupport {
             }
             return p.waitFor();
         } finally {
+            close(held);
             if (input != null) {
                 p.destroy();
             }
+        }
+    }
+
+    /// Closes the input of a tool. On Java 8 that writes what is left in the buffer, and fails once
+    /// more for a tool that has ended: what it printed and its status are the answer all the same.
+    private static boolean close(OutputStream held) {
+        try {
+            held.close();
+            return true;
+        } catch (IOException e) {
+            return false;
         }
     }
 

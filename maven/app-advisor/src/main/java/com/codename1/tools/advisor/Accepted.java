@@ -87,21 +87,23 @@ final class Accepted {
     }
 
     static boolean matches(Check c, String place) {
-        String p = written(place.replace('\\', '/'));
-        String where = withoutLines(c.where());
-        return p.equals(written(c.subject().replace('\\', '/'))) || where.startsWith(p)
+        String p = written(place);
+        String where = written(c.where());
+        return !p.isEmpty() && (p.equals(written(c.subject())) || where.startsWith(p)
                 // The older checks named the settings file without its directory.
-                || p.equals(PermissionRules.SETTINGS) && where.contains('/' + p);
-    }
-
-    /// A place without line numbers, which change with every edit above them.
-    private static String withoutLines(String where) {
-        return where.replaceAll(":[0-9]+(?= |$)", "").trim();
+                || p.equals(PermissionRules.SETTINGS) && where.contains('/' + p));
     }
 
     /// A place as a line of the file can have it: on one line, and without what separates the reason.
     private static String written(String place) {
-        return withoutLines(place).replaceAll("\\s+", " ").replace(SEPARATOR, " - ");
+        String p = place.replace('\\', '/').replaceAll("(?<=^|\\s)--(?=\\s|$)", "-");
+        String before;
+        do {
+            before = p;
+            // Without the line numbers, which change with every edit above them.
+            p = p.replaceAll("(:[0-9]+)+(?=\\s|$)", "").replaceAll("\\s+", " ").trim();
+        } while (!p.equals(before));
+        return p;
     }
 
     /// The line that accepts a finding. `where` is its subject, or its place when it has none.

@@ -112,20 +112,25 @@ final class PermissionRules {
         out.settle("PREPROMPT-ALLOW", "Read " + sources.count() + " source files; no text is \"Allow\".");
     }
 
+    /// What a finding about a refused build is accepted by: the lines after the first quote values.
+    private static String first(String message) {
+        return message.split("\\r?\\n", 2)[0];
+    }
+
     private void build() {
         for (String m : permissions.androidProblems()) {
-            out.blocker("BUILD-REFUSES", "Android build", m, "Fix it as the message says; the build stops there.").about(m);
+            out.blocker("BUILD-REFUSES", "Android build", m, "Fix it as the message says; the build stops there.").about(first(m));
         }
         for (String m : permissions.iosProblems()) {
-            out.blocker("BUILD-REFUSES", "iOS build", m, "Fix it as the message says; the build stops there.").about(m);
+            out.blocker("BUILD-REFUSES", "iOS build", m, "Fix it as the message says; the build stops there.").about(first(m));
         }
         for (String m : permissions.macProblems()) {
             if (!permissions.iosProblems().contains(m)) {
-                out.warning("BUILD-REFUSES", "Mac build", m, "Fix it before building for the Mac.").about(m);
+                out.warning("BUILD-REFUSES", "Mac build", m, "Fix it before building for the Mac.").about(first(m));
             }
         }
         for (String m : hints.conflicts()) {
-            out.blocker("BUILD-REFUSES", SETTINGS, m, "Fix it as the message says; the build stops there.").about(m);
+            out.blocker("BUILD-REFUSES", SETTINGS, m, "Fix it as the message says; the build stops there.").about(first(m));
         }
         out.settle("BUILD-REFUSES", "Ran the permission decisions of the Android, iOS and Mac builds.");
     }
@@ -220,9 +225,7 @@ final class PermissionRules {
         int used = turnedOff();
         for (ApplePermissions.PurposeString s : permissions.ios().purposeStrings().values()) {
             if (!s.isBuilderDefault() || inTable(s.key())
-                    // Read by iOS 12 and older alone; the text that replaced it is there.
-                    || "NSBluetoothPeripheralUsageDescription".equals(s.key())
-                    && hints.get("ios.NSBluetoothAlwaysUsageDescription") != null) {
+                    || isReplaced(s.key())) {
                 continue;
             }
             for (Permission p : permissions.all()) {
@@ -238,30 +241,43 @@ final class PermissionRules {
         return used;
     }
 
-    /// The texts a hint leaves out although a class needs them.
+    /// Read by iOS 12 and older alone, when the text that replaced it is there.
+    private boolean isReplaced(String key) {
+        return "NSBluetoothPeripheralUsageDescription".equals(key)
+                && hints.get("ios.NSBluetoothAlwaysUsageDescription") != null;
+    }
+
+    /// The texts a hint leaves out although something needs them.
     private int turnedOff() {
         int found = 0;
         for (Map.Entry<String, String> h : hints.all().entrySet()) {
             String name = h.getKey();
-            if (!name.matches("ios\\.(NS|NFC)\\w+UsageDescription") || hints.text(name) != null
-                    || name.startsWith("ios.NSLocation")) {
+            if (!isPurposeHint(name) || hints.text(name) != null) {
                 continue;
             }
-            String key = name.substring("ios.".length());
-            if (inTable(key) || permissions.ios().purposeStrings().containsKey(key)) {
+            String key = "ios.locationUsageDescription".equals(name) ? "NSLocationWhenInUseUsageDescription"
+                    : name.substring("ios.".length());
+            ApplePermissions.PurposeString written = permissions.ios().purposeStrings().get(key);
+            // The general text for location is written as it is, "false" too.
+            if (inTable(key) || isReplaced(key)
+                    || written != null && (written.isBuilderDefault() || !"false".equals(written.text().trim()))) {
                 continue;
             }
             for (PermissionTrace.Cause c : permissions.ios().trace().causesOfEntry(key)) {
-                if (c.api() != null) {
+                if (c.api() != null || c.hint() != null && !isPurposeHint(c.hint())) {
                     found++;
                     out.blocker("PURPOSE-MISSING", hints.where(name), name + " leaves the text out, and "
-                            + c.api().replace('/', '.') + " asks the user. iOS ends an application that asks without one.",
+                            + (c.api() == null ? c.hint() : c.api().replace('/', '.')) + " needs it. iOS ends an application that asks without one.",
                             "Set it to what this application does with the access.").with(Fix.write(name, example(key)));
                     break;
                 }
             }
         }
         return found;
+    }
+
+    private static boolean isPurposeHint(String name) {
+        return name.matches("ios\\.((NS|NFC)\\w+|location)UsageDescription");
     }
 
     /// Whether a row of the table answers for this text. The calendar has one for each kind of access.

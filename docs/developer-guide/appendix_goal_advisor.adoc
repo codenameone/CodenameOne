@@ -27,7 +27,7 @@ Every rule ends in one of these:
 * *Not checked*: the review couldn't tell, with the reason and what would let it.
 * *Not applicable*: the app has nothing the rule is about.
 
-*Permissions* lists what each platform will declare. A permission is either granted without a question, asks the user, or is one the store reviews. One the advisor has no entry for says *Unknown*: read up on it before you submit. Under each one you see what it lets the app do, the text the user will read, the line of code that causes it, and how to do without it.
+*Permissions* lists what each platform will declare. A permission is either granted without asking, asks the user, or is one the store reviews. One the advisor has no entry for says *Unknown*: read up on it before you submit. Under each one you see what it lets the app do, the text the user will read, the line of code that causes it, and how to do without it.
 
 image::img/app-advisor-permissions.png[The Permissions view with the reason for each permission,scaledwidth=90%]
 
@@ -47,7 +47,7 @@ image::img/app-advisor-rules.png[The Store rules view with passed and failed rul
 
 When a build hint solves a finding, the finding has a button for it. The button shows the lines that will change in your settings file, and nothing is written until you select *Apply*.
 
-image::img/app-advisor-fix.png[The change to the settings file, shown before Apply writes it,scaledwidth=90%]
+image::img/app-advisor-fix.png["The change to the settings file, shown before Apply writes it",scaledwidth=90%]
 
 For the text of a permission prompt you write the sentence yourself, since only you know what the app does with the access.
 

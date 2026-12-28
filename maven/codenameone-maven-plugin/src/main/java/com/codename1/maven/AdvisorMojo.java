@@ -143,9 +143,10 @@ public class AdvisorMojo extends AbstractCN1Mojo {
                         project.getBasedir(), MavenLog.of(getLog()));
                 return;
             }
-            File input = TOOL.writeBinding(AdvisorSupport.binding(args));
             List<File> classpath = resolveDesktopTool(TOOL, version,
                     "To work on the App Advisor itself, build scripts/app-advisor with -Pexecutable-jar.");
+            // Once the tool is there to read it: the settings of the command line are in it.
+            File input = TOOL.writeBinding(AdvisorSupport.binding(args));
             launchDesktopTool(TOOL, classpath, input, project.getBasedir(), spawn, mcpPort == null
                     ? null : Collections.singletonList("-Dadvisor.mcp.port=" + mcpPort));
         } catch (BuildFailureException e) {

@@ -283,6 +283,7 @@ public final class DesktopTool {
                 return;
             }
             int status = p.waitFor();
+            discard(input);
             if (status != 0) {
                 throw new BuildExecutionException(displayName + " exited with status " + status);
             }
@@ -297,7 +298,7 @@ public final class DesktopTool {
 
     /// The tool deletes its binding when it has read it. One that never started cannot.
     private static void discard(File input) {
-        if (input != null && !input.delete()) {
+        if (input != null && input.exists() && !input.delete()) {
             input.deleteOnExit();
         }
     }

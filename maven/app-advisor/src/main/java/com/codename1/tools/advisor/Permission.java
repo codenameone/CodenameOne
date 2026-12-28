@@ -34,7 +34,7 @@ public final class Permission {
         /// The user is asked.
         PROMPT("asks the user"),
         /// Granted without a question.
-        NORMAL("granted silently"),
+        NORMAL("granted without asking"),
         /// Not one the advisor knows.
         UNKNOWN("unknown to the advisor");
 

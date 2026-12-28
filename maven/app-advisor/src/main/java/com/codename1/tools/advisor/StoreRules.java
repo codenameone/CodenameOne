@@ -361,7 +361,7 @@ final class StoreRules {
             }
         }
         out.settle("IPV4-LITERAL", read());
-        for (Sources.Hit h : sources.grep("\"http://(?!localhost|127\\.|10\\.0\\.2\\.2|schemas\\.|javafx\\.com|www\\.w3\\.org)"
+        for (Sources.Hit h : sources.grep("\"http://(?!localhost|127\\.|10\\.0\\.2\\.2|schemas\\.|www\\.w3\\.org)"
                 + "[^\"]+\"")) {
             out.note("CLEARTEXT", h.where, "An http:// address. iOS and Android refuse it unless it is exempted, and the "
                     + "Data safety form asks whether data is encrypted.", "Use https.");

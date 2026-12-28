@@ -172,7 +172,7 @@ final class Views {
         Container row = new Container(BoxLayout.y(), "StudioRow");
         Container head = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
         head.add(new Label("RESTRICTED".equals(level) ? "The store reviews it" : "PROMPT".equals(level) ? "Asks the user"
-                : "UNKNOWN".equals(level) ? "Unknown" : "Granted silently", "AdvisorLevel" + level));
+                : "UNKNOWN".equals(level) ? "Unknown" : "Granted without asking", "AdvisorLevel" + level));
         head.add(new Label(Data.s(p, "name", ""), "StudioRule"));
         head.add(new Label(Data.s(p, "kind", ""), "StudioSubject"));
         row.add(head);

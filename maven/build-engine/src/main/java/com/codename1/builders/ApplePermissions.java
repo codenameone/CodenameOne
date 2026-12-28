@@ -447,6 +447,10 @@ public final class ApplePermissions {
                     || !isBlank(original.getProperty("ios." + key))) {
                 return true;
             }
+            // The key iOS 16 and older read takes the text of the one that replaced it.
+            if ("NSRemindersUsageDescription".equals(key) || "NSCalendarsUsageDescription".equals(key)) {
+                return !isBlank(original.getProperty("ios." + key.replace("Usage", "FullAccessUsage")));
+            }
             // A location key without a text of its own takes the one of another.
             return key.startsWith("NSLocation") && (!isBlank(original.getProperty("ios.locationUsageDescription"))
                     || !isBlank(original.getProperty("ios." + LOCATION)));

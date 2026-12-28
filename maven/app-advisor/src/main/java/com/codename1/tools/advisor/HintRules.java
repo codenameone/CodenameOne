@@ -191,8 +191,8 @@ final class HintRules {
             if (other == null) {
                 canonical.put(name, e.getKey());
             } else if (!hints.get(other).equals(e.getValue())) {
-                Check c = out.warning("HINT-CONFLICT", hints.where(e.getKey()), other + '=' + hints.get(other) + " and " + e.getKey()
-                        + '=' + e.getValue() + " are one setting with two values.", "Keep the one with the value you mean.").about(name);
+                Check c = out.warning("HINT-CONFLICT", hints.where(e.getKey()), other + '=' + shown(BuildHints.byName(name), hints.get(other)) + " and "
+                        + e.getKey() + '=' + shown(BuildHints.byName(name), e.getValue()) + " are one setting with two values.", "Keep the one with the value you mean.").about(name);
                 about(other, c, c.message());
                 about(e.getKey(), c, c.message());
             }

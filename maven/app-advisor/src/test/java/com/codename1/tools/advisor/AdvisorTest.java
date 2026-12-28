@@ -246,6 +246,45 @@ class AdvisorTest {
     }
 
     @Test
+    void singleQuotesAreTextToo() throws IOException {
+        String key = "'sk-ant-" + "abcdefghijklmnopqrstuv'";
+        for (String path : new String[] {"python/net.py", "flutter/lib/net.dart"}) {
+            String at = "common/src/main/" + path;
+            Fixture f = new Fixture(new File(dir, path.substring(0, 4))).file(at, "it = \"it's\"\nkey = " + key
+                    + "\nb = Button('Allow')\nu = 'http://foo.com/x'\ns = '''\nComing \"soon\"\n'''\nt = 'Coming soon'\n");
+            Report r = f.review();
+            assertEquals(at + ":2", first(r, "SECRET-IN-CLIENT").where());
+            assertEquals(at + ":3", first(r, "PREPROMPT-ALLOW").where());
+            assertEquals(at + ":4", first(r, "CLEARTEXT").where());
+            assertEquals(at + ":8", first(r, "PLACEHOLDER").where());
+        }
+    }
+
+    @Test
+    void markupIsReadWithoutItsCommentsAndNames() throws IOException {
+        String at = "common/src/main/android/res/values/strings.xml";
+        String key = "sk-ant-" + "abcdefghijklmnopqrstuv";
+        Report r = new Fixture(new File(dir, "a")).file(at, "<!DOCTYPE p SYSTEM \"http://java.sun.com/p.dtd\">\n"
+                + "<p xmlns=\"http://xmlns.jcp.org/x\" xmlns:a='http://a.org/b'>\n<!-- \"Coming soon\"\n \"Coming soon\" -->\n"
+                + "<!-- key --><string name='k'>" + key + "</string>\n</p>\n").review();
+        assertEquals(Outcome.PASS, first(r, "CLEARTEXT").outcome());
+        assertEquals(Outcome.PASS, first(r, "PLACEHOLDER").outcome());
+        assertEquals(at + ":5", first(r, "SECRET-IN-CLIENT").where());
+        r = new Fixture(new File(dir, "b")).file(at, "<p u='http://foo.com/x'>\n<s>\n  Coming soon\n</s></p>\n").review();
+        assertEquals(at + ":1", first(r, "CLEARTEXT").where());
+        assertEquals(at + ":3", first(r, "PLACEHOLDER").where());
+    }
+
+    @Test
+    void scriptsOfTheUnityEditorDoNotShip() throws IOException {
+        String text = "var s = \"Coming soon\";\n";
+        assertEquals(Outcome.PASS, first(new Fixture(new File(dir, "a")).file(
+                "common/src/main/unity/Assets/Editor/Tool.cs", text).review(), "PLACEHOLDER").outcome());
+        assertEquals(Outcome.BLOCKER, first(new Fixture(new File(dir, "b")).file(
+                "common/src/main/unity/Assets/Game/Tool.cs", text).review(), "PLACEHOLDER").outcome());
+    }
+
+    @Test
     void reviewingAgainSeesWhatWasBuiltSince() throws IOException {
         String[] args = new Fixture(dir).write();
         File kotlin = new File(dir, "build/kotlin");
@@ -284,6 +323,15 @@ class AdvisorTest {
         Check c = new Check(RuleCatalog.get("BUILD-REFUSES"), Outcome.BLOCKER, "iOS build", "m", "").about("a -- b\n c:12 d");
         String line = Accepted.line("BUILD-REFUSES", c.subject(), "why");
         assertEquals("BUILD-REFUSES a - b c d -- why", line);
+        for (String s : new String[] {"a localhost:8080\n second", "tab:5\tz", "at 10:20:30 now", "x -- -- y", "-- z --",
+            "two  spaces", "a :1 :2 b"}) {
+            Check odd = new Check(c.rule(), Outcome.BLOCKER, "iOS build", "m", "").about(s);
+            String l = Accepted.line("BUILD-REFUSES", s, "why");
+            assertTrue(Accepted.matches(odd, l.substring("BUILD-REFUSES ".length(), l.indexOf(" -- "))), l);
+        }
+        Check place = new Check(c.rule(), Outcome.BLOCKER, "java/my -- lib/two  sp/A.java:7", "m", "");
+        assertTrue(Accepted.matches(place, "java/my - lib/two sp/A.java"));
+        assertTrue(Accepted.matches(place, "java/my"));
         assertTrue(Accepted.matches(c, "a - b c d"));
         assertFalse(Accepted.matches(new Check(c.rule(), Outcome.BLOCKER, "iOS build", "m", "").about("other"), "a - b c d"));
     }

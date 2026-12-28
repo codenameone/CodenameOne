@@ -123,6 +123,8 @@ class AdvisorSupportTest {
         char[] big = new char[2000000];
         java.util.Arrays.fill(big, 'x');
         assertTrue(drain(new String(big)).contains("read 2000000"));
+        // Little enough to wait in the buffer until the stream is closed.
+        assertTrue(drain("few", "leave").contains("read 0"));
         assertTrue(drain(new String(big), "leave").contains("read 0"), "a tool that does not read still ends the wait");
     }
 
