@@ -579,6 +579,41 @@ class RowObserverTest {
         }
     }
 
+    /// The engine is opened by the first write to the index, and not while the
+    /// transaction of that write is there: it has a database of its own.
+    @Test
+    void theFirstWriteToTheIndexIsNotLostInATransaction() throws Exception {
+        java.io.File file = java.io.File.createTempFile("cn1search", ".db");
+        java.util.Properties set = new java.util.Properties();
+        set.setProperty("cn1.datasource.url", file.getPath());
+        Tasks.Registry server = Tasks.open(Config.of(set, null));
+        Object previous = Tasks.enter(server);
+        Models.register(new VisitModel() {
+            @Override
+            public String searchIndex() {
+                return "visits";
+            }
+        });
+        try {
+            Transactions.execute(() -> {
+                Session s = entities.openSession();
+                s.beginTransaction();
+                s.persist(visit("a", "found"));
+                s.commitTransaction();
+                s.close();
+                return null;
+            });
+            com.codename1.backend.search.SearchEngine engine = com.codename1.backend.search.SearchEngines.current();
+            engine.refresh("visits");
+            Map found = engine.get("visits", "a");
+            assertEquals("found", found == null ? null : found.get("note"));
+        } finally {
+            Tasks.leave(previous);
+            Tasks.shutdown(server, 0);
+            file.delete();
+        }
+    }
+
     /// The callback writes the row that is being removed, past the entity.
     @Test
     void aRowIsRemovedAsItsCallbackLeftIt() throws Exception {

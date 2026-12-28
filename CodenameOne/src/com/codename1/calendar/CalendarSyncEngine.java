@@ -268,6 +268,9 @@ public final class CalendarSyncEngine {
             try {
                 persist();
             } catch (CalendarException ex) {
+                // Nobody hears of the conflict, so the next sync has to find it again.
+                mutation.remove("paused");
+                mutation.remove("remote");
                 out.error(ex);
                 return;
             }

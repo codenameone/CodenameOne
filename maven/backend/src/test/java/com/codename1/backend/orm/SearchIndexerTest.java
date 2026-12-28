@@ -244,6 +244,49 @@ class SearchIndexerTest {
         }
     }
 
+    /// The older write is under way, and slow, when the newer comes.
+    @Test
+    void aSlowWriteDoesNotReplaceANewerOne() throws Exception {
+        final java.util.concurrent.CountDownLatch begun = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        final Map<String, Object> stored = new java.util.concurrent.ConcurrentHashMap<String, Object>();
+        SearchEngine engine = (SearchEngine) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class[] {SearchEngine.class}, (proxy, method, args) -> {
+                    if ("index".equals(method.getName())) {
+                        Object name = ((Map) args[2]).get("name");
+                        if ("old".equals(name)) {
+                            begun.countDown();
+                            go.await(60, java.util.concurrent.TimeUnit.SECONDS);
+                        }
+                        stored.put((String) args[1], name);
+                        return null;
+                    }
+                    return "hashCode".equals(method.getName()) ? (Object) Integer.valueOf(1)
+                            : Boolean.valueOf("equals".equals(method.getName()) && proxy == args[0]);
+                });
+        final SearchIndexer indexer = SearchIndexer.to(engine);
+        final Searchable model = new Searchable();
+        final ManagedSessionTest.Record old = new ManagedSessionTest.Record();
+        old.id = 7L;
+        old.name = "old";
+        final Object first = indexer.noted(null, model);
+        ManagedSessionTest.Record changed = new ManagedSessionTest.Record();
+        changed.id = 7L;
+        changed.name = "new";
+        Object second = indexer.noted(null, model);
+        Thread slow = new Thread(() -> indexer.committed(model, old, com.codename1.impl.orm.CommitObserver.UPDATED, first));
+        slow.setDaemon(true);
+        slow.start();
+        try {
+            org.junit.jupiter.api.Assertions.assertTrue(begun.await(60, java.util.concurrent.TimeUnit.SECONDS));
+            indexer.committed(model, changed, com.codename1.impl.orm.CommitObserver.UPDATED, second);
+        } finally {
+            go.countDown();
+        }
+        slow.join(60000);
+        assertEquals("new", stored.get("7"));
+    }
+
     /// What somebody outside the transaction finds.
     private static Object elsewhere(SearchEngine engine, String id) throws Exception {
         java.util.concurrent.FutureTask<Object> look = new java.util.concurrent.FutureTask<Object>(() -> {

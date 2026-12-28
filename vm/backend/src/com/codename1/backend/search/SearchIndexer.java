@@ -79,6 +79,8 @@ public final class SearchIndexer implements CommitObserver {
         private static final Map<Published, Object> ALL = new WeakHashMap<Published, Object>();
         private final List<Object> document;
         private long newest;
+        private Runnable waiting;
+        private boolean busy;
 
         private Published(List<Object> document) {
             this.document = document;
@@ -100,12 +102,43 @@ public final class SearchIndexer implements CommitObserver {
             }
         }
 
-        synchronized boolean isNewest(long order) {
-            if (order < newest) {
-                return false;
+        /// Runs `write`, unless one made later was first. While another thread is at
+        /// this document, that one does it when it is done: a lock held for as
+        /// long as the index takes would stop a carrier of virtual threads.
+        void write(long order, Runnable write) {
+            synchronized (this) {
+                if (order < newest) {
+                    return;
+                }
+                newest = order;
+                waiting = write;
+                if (busy) {
+                    return;
+                }
+                busy = true;
             }
-            newest = order;
-            return true;
+            Runnable next = next();
+            while (next != null) {
+                boolean done = false;
+                try {
+                    next.run();
+                    done = true;
+                } finally {
+                    if (!done) {
+                        synchronized (this) {
+                            busy = false;
+                        }
+                    }
+                }
+                next = next();
+            }
+        }
+
+        private synchronized Runnable next() {
+            Runnable result = waiting;
+            waiting = null;
+            busy = result != null;
+            return result;
         }
 
         @Override
@@ -152,16 +185,21 @@ public final class SearchIndexer implements CommitObserver {
             final String name = index;
             final Note made = note instanceof Note ? (Note) note : new Note(false);
             // Of all indexers: each session has its own.
+            // The server's engine is not asked for here: the first time that opens a
+            // database, which the transaction of this thread does not let it.
             final Published published = Published.of(Arrays.<Object>asList(
-                    engine != null ? engine : SearchEngines.current(), index, id));
+                    engine != null ? engine : BackendAccess.get().currentConfig(), index, id));
             Runnable write = new Runnable() {
                 @Override
                 public void run() {
                     // One made later may have been first, in a transaction that the
                     // one of this write was set aside for.
-                    if (published.isNewest(made.order)) {
-                        write(name, id, document);
-                    }
+                    published.write(made.order, new Runnable() {
+                        @Override
+                        public void run() {
+                            write(name, id, document);
+                        }
+                    });
                 }
             };
             // Not inside a transaction of the calling thread: the index is no part
