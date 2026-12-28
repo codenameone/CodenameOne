@@ -108,9 +108,9 @@ technician writes a note, both changes stand. When both changed the _same_ field
 * Fields named in `counters` are added up instead.
 
 When one side deleted the row that the other changed, the server's side stands too.
-The conflict is then about a whole row. `getKind()` tells them apart, and
-`getRowFields()` and `getRowValue(field)` have what the device had written. With
-`CLIENT_WINS` the device's delete is carried out, while a row deleted on the
+The conflict is then about a whole row, and `getKind()` says which side deleted it.
+For a row deleted on the server, `getRowFields()` and `getRowValue(field)` have what
+the device had written. With `CLIENT_WINS` the device's delete is carried out, while a row deleted on the
 server stays deleted.
 
 An edit that `refuse` turned down stays on the device with the reason. Later
@@ -135,7 +135,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/s
 The row goes first. The file follows in parts, and goes on where it stopped when
 a connection is lost. Read one with `files().read(reference)`, which returns null
 until the file is on the device, or with `fetch`, which gets it.
-`setDownloadAll(true)` brings every file of the user's rows in advance. On the
+`files().setDownloadAll(true)` brings every file of the user's rows in advance. On the
 server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
 `SyncRules.fileArrived` tells you when one is complete, and which rows refer to it.
 
@@ -171,9 +171,9 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
 * The server keeps a record of the changes that a user sent, with the values that
   lost a conflict, for `cn1.sync.keepDays`, and until the device has the answer if
   that takes longer. When you delete an account, call `SyncServer.forgetUser` as well.
+  With a tenant in `TenantContext`, it forgets the user of that name in this tenant.
   The files that a user sent stay as long as a row refers to them, so delete those
   rows or clear the field. The next clean-up after `cn1.sync.keepDays` removes the files.
-  With a tenant in `TenantContext` that's the user of the name in this tenant.
 * An edit can only refer to a synced row that its user reads. For an entity that
   isn't synced the server only checks that the row exists, so decide in
   `SyncRules.refuse` whether the user can refer to it.
@@ -192,7 +192,8 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   a change to a large table over several transactions, because the server holds
   the rows in memory. An `UPDATE` that selects its rows with a subquery and also
   sets a value read from the same table can change 500 rows at most, and fewer with
-  a composite key or many parameters. The server refuses a larger one.
+  a composite key or many parameters. The server refuses a larger one, except on
+  SQLite, which has no such limit.
 * Open the server's sessions from the pool that sync uses. What's written through
   a second pool isn't recorded, even when both have the same address, and the log
   says so once.

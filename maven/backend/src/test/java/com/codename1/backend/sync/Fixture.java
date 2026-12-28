@@ -27,6 +27,7 @@ import com.codename1.backend.orm.EntityManager;
 import com.codename1.impl.orm.Attribute;
 import com.codename1.impl.orm.EntityModel;
 import com.codename1.impl.orm.Models;
+import com.codename1.impl.orm.SessionImpl;
 import com.codename1.orm.session.Session;
 import java.io.File;
 import java.io.IOException;
@@ -250,18 +251,33 @@ final class Fixture {
         s.createTables();
     }
 
-    /// Takes a file off the server, as if it had never come.
-    int forget(String ref) throws IOException {
+    interface Work {
+        void run(SessionImpl session) throws IOException;
+    }
+
+    /// One transaction of the server. Nothing of it is left open when it fails.
+    void write(Work work) throws IOException {
         Session s = entities.openSession();
-        s.beginTransaction();
-        com.codename1.impl.orm.SqlAccess sql = ((com.codename1.impl.orm.SessionImpl) s).sqlAccess();
-        sql.execute("DELETE FROM " + sql.quote(SyncFiles.PARTS) + " WHERE " + sql.quote("ref") + " = ?",
-                new Object[] {ref});
-        int gone = sql.execute("DELETE FROM " + sql.quote(SyncFiles.FILES) + " WHERE " + sql.quote("ref") + " = ?",
-                new Object[] {ref});
-        s.commitTransaction();
-        s.close();
-        return gone;
+        try {
+            s.beginTransaction();
+            work.run((SessionImpl) s);
+            s.commitTransaction();
+        } finally {
+            s.close();
+        }
+    }
+
+    /// Takes a file off the server, as if it had never come.
+    int forget(final String ref) throws IOException {
+        final int[] gone = new int[1];
+        write(s -> {
+            com.codename1.impl.orm.SqlAccess sql = s.sqlAccess();
+            sql.execute("DELETE FROM " + sql.quote(SyncFiles.PARTS) + " WHERE " + sql.quote("ref") + " = ?",
+                    new Object[] {ref});
+            gone[0] = sql.execute("DELETE FROM " + sql.quote(SyncFiles.FILES) + " WHERE " + sql.quote("ref")
+                    + " = ?", new Object[] {ref});
+        });
+        return gone[0];
     }
 
     void close() {

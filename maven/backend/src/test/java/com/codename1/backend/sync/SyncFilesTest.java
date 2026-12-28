@@ -65,16 +65,14 @@ class SyncFilesTest {
         rules = new Fixture.Rules();
         server = SyncServer.open(fixture.entities, rules);
         files = new SyncFiles(fixture.entities);
-        Session s = fixture.entities.openSession();
-        s.beginTransaction();
-        for (String tech : new String[] {"ann", "bob"}) {
-            Job job = new Job();
-            job.id = "job-" + tech;
-            job.tech = tech;
-            s.persist(job);
-        }
-        s.commitTransaction();
-        s.close();
+        fixture.write(s -> {
+            for (String tech : new String[] {"ann", "bob"}) {
+                Job job = new Job();
+                job.id = "job-" + tech;
+                job.tech = tech;
+                s.persist(job);
+            }
+        });
     }
 
     @AfterEach
@@ -197,11 +195,7 @@ class SyncFilesTest {
             assertNull(files.get("bob", rules, ref, 0));
 
             // The job goes to bob, and the photo with it.
-            Session s = fixture.entities.openSession();
-            s.beginTransaction();
-            s.find(Job.class, "job-ann").tech = "bob";
-            s.commitTransaction();
-            s.close();
+            fixture.write(s -> s.find(Job.class, "job-ann").tech = "bob");
             bob.settle(server);
             assertTrue(download(bob, ref));
             assertNull(files.get("ann", rules, ref, 0));
@@ -277,11 +271,14 @@ class SyncFilesTest {
             assertEquals(SyncFiles.DAMAGED, files.put("ann", rules, ref, 0, new byte[3001], MAX));
             assertEquals(content.length, upload(ann, 9));
             Device tablet = new Device("ann");
-            assertFalse(tablet.files(f -> f.receive(ref, f.have(ref), new byte[0])).booleanValue());
-            assertFalse(tablet.files(f -> f.receive(ref, 0, wrong)).booleanValue());
-            assertFalse(tablet.files(f -> f.isHere(ref)).booleanValue());
-            assertTrue(tablet.files(f -> f.receive(ref, 0, content)).booleanValue());
-            tablet.close();
+            try {
+                assertFalse(tablet.files(f -> f.receive(ref, f.have(ref), new byte[0])).booleanValue());
+                assertFalse(tablet.files(f -> f.receive(ref, 0, wrong)).booleanValue());
+                assertFalse(tablet.files(f -> f.isHere(ref)).booleanValue());
+                assertTrue(tablet.files(f -> f.receive(ref, 0, content)).booleanValue());
+            } finally {
+                tablet.close();
+            }
             for (String odd : new String[] {null, "", "x", ref + "0", ref.replace('.', '-'), ref.substring(0, 65)}) {
                 assertNull(files.read(odd));
                 assertEquals(SyncFiles.NOT_READABLE, files.put("ann", rules, odd, 0, content, MAX));
@@ -321,13 +318,12 @@ class SyncFilesTest {
             fixture.forget(ref);
             assertEquals(P, files.put("|", rules, ref, 0, Arrays.copyOf(content, P), MAX));
             assertEquals(1, senders());
-            Session s = fixture.entities.openSession();
-            for (String table : new String[] {SyncLog.APPLIED + " SET applied = applied",
-                SyncFiles.FILES + " SET created = created"}) {
-                ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute("UPDATE " + table + " - 700000",
-                        new Object[0]);
-            }
-            s.close();
+            fixture.write(s -> {
+                for (String table : new String[] {SyncLog.APPLIED + " SET applied = applied",
+                    SyncFiles.FILES + " SET created = created"}) {
+                    s.sqlAccess().execute("UPDATE " + table + " - 700000", new Object[0]);
+                }
+            });
             server.prune(1000L * 60 * 60);
             assertEquals(0, senders());
         } finally {
@@ -460,13 +456,11 @@ class SyncFilesTest {
 
     /// Makes a file look as if it had come long ago.
     private void age(String ref) throws Exception {
-        Session s = fixture.entities.openSession();
-        s.beginTransaction();
-        SqlAccess sql = ((SessionImpl) s).sqlAccess();
-        sql.execute("UPDATE " + sql.quote(SyncFiles.FILES) + " SET " + sql.quote("created") + " = 1 WHERE "
-                + sql.quote("ref") + " = ?", new Object[] {ref});
-        s.commitTransaction();
-        s.close();
+        fixture.write(s -> {
+            SqlAccess sql = s.sqlAccess();
+            sql.execute("UPDATE " + sql.quote(SyncFiles.FILES) + " SET " + sql.quote("created") + " = 1 WHERE "
+                    + sql.quote("ref") + " = ?", new Object[] {ref});
+        });
     }
 
     /// Stored again it is about to be used, however long it has been there.
@@ -474,31 +468,26 @@ class SyncFilesTest {
     @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
     void aFileStoredAgainIsNew(String engine) throws Exception {
         open(engine);
-        try {
-            byte[] content = photo(8, 3000);
-            String made = files.store(content);
-            age(made);
-            assertEquals(made, files.store(content));
-            server.prune(HOUR);
-            assertNotNull(files.read(made));
-            age(made);
-            server.prune(HOUR);
-            assertNull(files.read(made));
+        byte[] content = photo(8, 3000);
+        String made = files.store(content);
+        age(made);
+        assertEquals(made, files.store(content));
+        server.prune(HOUR);
+        assertNotNull(files.read(made));
+        age(made);
+        server.prune(HOUR);
+        assertNull(files.read(made));
 
-            // One of which only a part arrived long ago.
-            Session s = fixture.entities.openSession();
-            s.beginTransaction();
-            SqlAccess sql = ((SessionImpl) s).sqlAccess();
+        // One of which only a part arrived long ago.
+        fixture.write(s -> {
+            SqlAccess sql = s.sqlAccess();
             sql.execute("INSERT INTO " + sql.quote(SyncFiles.FILES) + " (" + sql.quote("ref") + ", "
                     + sql.quote("received") + ", " + sql.quote("created") + ", " + sql.quote("sender")
                     + ") VALUES (?, 0, 1, ?)", new Object[] {made, "ann"});
-            s.commitTransaction();
-            s.close();
-            assertEquals(made, files.store(content));
-            server.prune(HOUR);
-            assertNotNull(files.read(made));
-        } finally {
-        }
+        });
+        assertEquals(made, files.store(content));
+        server.prune(HOUR);
+        assertNotNull(files.read(made));
     }
 
     /// The clean-up is deleting it at that moment.
@@ -517,8 +506,14 @@ class SyncFilesTest {
                 sql.execute("DELETE FROM " + sql.quote(table) + " WHERE " + sql.quote("ref") + " = ?",
                         new Object[] {made});
             }
-            Future<String> stored = threads.submit(() -> files.store(content));
+            java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+            Future<String> stored = threads.submit(() -> {
+                started.countDown();
+                return files.store(content);
+            });
+            assertTrue(started.await(30, java.util.concurrent.TimeUnit.SECONDS));
             Thread.sleep(500);
+            assertFalse(stored.isDone(), "It did not wait for the deletion");
             s.commitTransaction();
             assertEquals(made, stored.get(30, java.util.concurrent.TimeUnit.SECONDS));
         } finally {
@@ -642,25 +637,21 @@ class SyncFilesTest {
         byte[] content = photo(18, 3000);
         String ref = com.codename1.impl.orm.sync.SyncCodec.fileReference(content);
         com.codename1.backend.tenancy.TenantContext.runAs("a", () -> {
-            Session s = fixture.entities.openSession();
-            s.beginTransaction();
-            Job job = new Job();
-            job.id = "of-a";
-            job.title = ref;
-            s.persist(job);
-            s.commitTransaction();
-            s.close();
+            fixture.write(s -> {
+                Job job = new Job();
+                job.id = "of-a";
+                job.title = ref;
+                s.persist(job);
+            });
             return null;
         });
-        Session s = fixture.entities.openSession();
-        s.beginTransaction();
-        Check check = new Check();
-        check.id = "c1";
-        check.job = "none";
-        check.photo = ref;
-        s.persist(check);
-        s.commitTransaction();
-        s.close();
+        fixture.write(s -> {
+            Check check = new Check();
+            check.id = "c1";
+            check.job = "none";
+            check.photo = ref;
+            s.persist(check);
+        });
         assertEquals(3000, files.put("ann", everybody, ref, 0, content, MAX));
         assertEquals(Arrays.asList("ann " + ref), everybody.arrived);
     }
@@ -887,11 +878,7 @@ class SyncFilesTest {
             });
             server.prune(-1000);
             assertNotNull(files.read(ref));
-            Session s = fixture.entities.openSession();
-            s.beginTransaction();
-            s.remove(s.find(Check.class, "c1"));
-            s.commitTransaction();
-            s.close();
+            fixture.write(s -> s.remove(s.find(Check.class, "c1")));
             server.prune(-1000);
             assertNull(files.read(ref));
         } finally {

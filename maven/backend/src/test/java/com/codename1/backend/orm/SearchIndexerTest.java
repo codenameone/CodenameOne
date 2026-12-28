@@ -152,21 +152,25 @@ class SearchIndexerTest {
             setup.persist(record);
             setup.commitTransaction();
             setup.close();
-            com.codename1.backend.Transactions.execute(() -> {
-                SessionImpl early = indexed(pool, null, models, engine);
-                early.beginTransaction();
-                name(early, record.id, "early");
-                SessionImpl late = indexed(pool, null, models, engine);
-                late.beginTransaction();
-                name(late, record.id, "late");
-                late.commitTransaction();
-                late.close();
-                early.commitTransaction();
-                early.close();
-                return null;
-            });
-            engine.refresh("records");
-            assertEquals("late", engine.get("records", String.valueOf(record.id)).get("name"));
+            for (boolean lateFirst : new boolean[] {true, false}) {
+                String last = "late " + lateFirst;
+                com.codename1.backend.Transactions.execute(() -> {
+                    SessionImpl early = indexed(pool, null, models, engine);
+                    early.beginTransaction();
+                    name(early, record.id, "early");
+                    SessionImpl late = indexed(pool, null, models, engine);
+                    late.beginTransaction();
+                    name(late, record.id, last);
+                    for (SessionImpl ending : lateFirst ? new SessionImpl[] {late, early}
+                            : new SessionImpl[] {early, late}) {
+                        ending.commitTransaction();
+                        ending.close();
+                    }
+                    return null;
+                });
+                engine.refresh("records");
+                assertEquals(last, engine.get("records", String.valueOf(record.id)).get("name"));
+            }
 
             SessionImpl apart = indexed(pool, own, models, engine);
             apart.createTables();

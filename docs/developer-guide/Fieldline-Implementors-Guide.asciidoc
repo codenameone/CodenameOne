@@ -18,7 +18,7 @@ explains how the project is built and what to change to make it yours.
 
 The Python edition of Fieldline is the same project with its app and its server written in Python. The app is in `scripts/fieldline/python`, the server in `scripts/fieldline/python-backend`, and the Java edition's `shared` module, which holds the REST contract and what the app and the server both compute, stays Java: Python imports it under the `java.` prefix (`from java.com.codenameone.examples... import ...`), so the app, the server and the Java edition run the same code for the same rules. `scripts/python-template.py` assembles the edition from the Java project, with the Python app in place of the Java client. The Java server stays in the project, and it's the one the app builds and tests against by default.
 
-The rest of this chapter names Java classes, because that's where its explanations started. In the Python edition, read each backend class as the module of the same name in `python-backend`: the package tree is the Java one, with snake_case file names, so the two can be compared file by file.
+The rest of this chapter names Java classes, because that's where its explanations started. In the Python edition, read each backend class as the module of the same name in `python-backend`: the package tree is the Java one, with snake_case file names, so the two can be compared file by file. Two things are elsewhere. The entities that the Java app keeps on the phone, and `Catalog`, are in the Java edition's `shared` module. The Python server has its own: the tables in `domain.py`, and the catalog in `field/catalog.py`.
 
 ==== Running the Python edition
 
@@ -80,7 +80,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | The database: one engine for the process, a session per request.
 
 | `domain.py`
-| The tables: `domain` and `db/migration` of the Java server, as SQLAlchemy models.
+| The tables as SQLAlchemy models: the entities in the `domain` packages of the Java server and of `shared`.
 
 | `field/`
 | `catalog`, `crew`, `demo_field`, `dispatch_endpoint`, `field_endpoint`, `horizon`, `java_random`, `jobs`, `notices`, `planner`, `scheduler`, `timekeeping`
@@ -610,7 +610,8 @@ through a whole day, and compares both databases after the server is back.
 * *Your brand.* Change `--brand` and its variants in `theme.css`, and the text in
   the bundles.
 * *Your trade.* Skills, certifications, territories and kinds of job are lists in
-  `Catalog`, in the `domain` package of `shared`. Each row of `Catalog.ASSETS` is a kind
+  `Catalog`, in the `domain` package of `shared`. The Python server reads its own copy,
+  `python-backend/src/fieldline/field/catalog.py`: change both. Each row of `Catalog.ASSETS` is a kind
   of equipment, the skill its work needs and the lines its checklist inspects. An
   elevator or solar contractor replaces those rows, the calls in `DemoField` and the
   equipment manuals the assistant cites.

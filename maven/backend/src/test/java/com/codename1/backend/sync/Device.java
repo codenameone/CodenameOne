@@ -230,8 +230,10 @@ final class Device {
         pool.close();
     }
 
-    /// Everything as the backend's adapter does it, but for the two answers a
-    /// device gives. Written out: a translated program has no proxies.
+    /// Everything as the backend's adapter does it, but for what a device does
+    /// otherwise: it has a limit for a row, holds a copy of some rows only, and can
+    /// write without enforcing foreign keys. Written out: a translated program has
+    /// no proxies.
     private static final class DeviceSql implements SqlAccess {
         private final SqlAccess real;
 
@@ -320,7 +322,7 @@ final class Device {
             for (Object[] row : rows) {
                 long size = 0;
                 for (Object value : row) {
-                    size += value instanceof String ? ((String) value).length()
+                    size += value instanceof String ? utf8((String) value)
                             : value instanceof byte[] ? ((byte[]) value).length : 8;
                 }
                 if (size > 2000000) {
@@ -329,6 +331,16 @@ final class Device {
                 }
             }
             return rows;
+        }
+
+        private static long utf8(String text) {
+            long size = 0;
+            for (int i = 0; i < text.length(); i++) {
+                char c = text.charAt(i);
+                // Each half of a pair is two of its four bytes.
+                size += c < 0x80 ? 1 : c < 0x800 || c >= 0xD800 && c < 0xE000 ? 2 : 3;
+            }
+            return size;
         }
 
         @Override
@@ -363,7 +375,12 @@ final class Device {
 
         @Override
         public void beginReplica() throws IOException {
+            // The adapter switches foreign keys on before each transaction, and in
+            // one the switch does nothing.
             real.begin();
+            real.execute("ROLLBACK", new Object[0]);
+            real.execute("PRAGMA foreign_keys = OFF", new Object[0]);
+            real.execute("BEGIN IMMEDIATE", new Object[0]);
         }
 
         @Override

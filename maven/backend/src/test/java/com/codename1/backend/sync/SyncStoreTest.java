@@ -1074,4 +1074,35 @@ class SyncStoreTest {
         ann.settle(server);
         assertEquals("Boiler/open/0", device());
     }
+
+    /// A table of the application's own can refer to a synced row. What the server
+    /// decides about the row is carried out all the same.
+    @Test
+    void aForeignKeyOfTheAppHoldsNothingUp() throws Exception {
+        ann.execute("CREATE TABLE mine (job TEXT REFERENCES sync_job (id))");
+        ann.execute("INSERT INTO mine VALUES ('j1')");
+        db.write(s -> s.remove(s.find(Job.class, "j1")));
+        ann.settle(server);
+        assertEquals(0, ann.all(Job.class).size());
+
+        // Nor is it in the way of giving up a row that was refused.
+        ann.edit(s -> {
+            Job job = new Job();
+            job.id = "j2";
+            job.title = "";
+            job.status = "open";
+            job.tech = "ann";
+            s.persist(job);
+        });
+        ann.execute("INSERT INTO mine VALUES ('j2')");
+        ann.settle(server);
+        SyncStore.Tx refused = ann.store(store -> store.refused()).get(0);
+        ann.store(store -> {
+            store.discard(refused.id);
+            return null;
+        });
+        assertEquals(0, ann.all(Job.class).size());
+        // The application's own writes are checked as before.
+        assertThrows(java.io.IOException.class, () -> ann.execute("INSERT INTO mine VALUES ('j3')"));
+    }
 }

@@ -61,6 +61,9 @@ public final class Convergence {
     /// Texts the server had at some time, by its own journal.
     final Set<String> stored = new HashSet<String>();
     final Set<String> givenUp = new HashSet<String>();
+    /// What devices did to checks, each as [#check], and what the server stored of it.
+    final Set<String> checked = new TreeSet<String>();
+    final Set<String> storedChecks = new HashSet<String>();
     /// Parts used, by job; those of refused edits are taken off again.
     final Map<String, Long> used = new HashMap<String, Long>();
     int names;
@@ -78,18 +81,27 @@ public final class Convergence {
                         throws java.io.IOException {
                     Object note = log.beforeCommit(session, changes);
                     List<String> texts = new ArrayList<String>();
+                    List<String> checks = new ArrayList<String>();
                     for (com.codename1.impl.orm.RowChange change : changes) {
-                        if (change.after != null && change.model.type() == Job.class) {
+                        if (change.model.type() == Check.class) {
+                            if (change.after == null) {
+                                checks.add(change.before[0] + GONE);
+                            } else {
+                                checks.add(change.after[0] + NEW);
+                                checks.add(change.after[0] + done(((Number) change.after[2]).longValue() != 0));
+                            }
+                        } else if (change.after != null) {
                             texts.add((String) change.after[1]);
                             texts.add((String) change.after[2]);
                         }
                     }
-                    return new Object[] {note, texts};
+                    return new Object[] {note, texts, checks};
                 }
                 @Override
                 @SuppressWarnings("unchecked")
                 public void committed(Object note) {
                     stored.addAll((List<String>) ((Object[]) note)[1]);
+                    storedChecks.addAll((List<String>) ((Object[]) note)[2]);
                     log.committed(((Object[]) note)[0]);
                 }
             });
@@ -150,9 +162,35 @@ public final class Convergence {
         }
     }
 
-    void office() {
-        Session s = db.entities.openSession();
-        s.beginTransaction();
+    private static final String NEW = " new";
+    private static final String GONE = " gone";
+
+    private static String done(boolean done) {
+        return " done=" + done;
+    }
+
+    /// An edit to a check, as the device has it that made it.
+    private String check(Device device, String key, String what) {
+        return devices.indexOf(device) + "|" + key + what;
+    }
+
+    /// What became of an edit to a check is known, or of all of them.
+    private void settled(Device device, String key, String what) {
+        if (what == null) {
+            settled(device, key, NEW);
+            settled(device, key, GONE);
+            settled(device, key, done(true));
+            settled(device, key, done(false));
+        } else {
+            checked.remove(check(device, key, what));
+        }
+    }
+
+    void office() throws Exception {
+        db.write(s -> office(s));
+    }
+
+    private void office(Session s) {
         List<Job> jobs = s.createQuery("SELECT j FROM " + Job.class.getName() + " j ORDER BY j.id", Job.class)
                 .list();
         if (jobs.size() < 4 || random.nextInt(5) == 0) {
@@ -187,12 +225,11 @@ public final class Convergence {
                     break;
             }
         }
-        s.commitTransaction();
-        s.close();
     }
 
     void edit(final Device device) {
         transaction = names;
+        toChecks.clear();
         device.edit(new Device.Work() {
             @Override
             public void run(SessionImpl s) {
@@ -202,7 +239,13 @@ public final class Convergence {
                 }
             }
         });
+        for (Map.Entry<String, String> edit : toChecks.entrySet()) {
+            checked.add(check(device, edit.getKey(), edit.getValue()));
+        }
     }
+
+    /// What the running transaction does to checks, all in all.
+    private final Map<String, String> toChecks = new HashMap<String, String>();
 
     void one(Device device, SessionImpl s) {
         List<Job> jobs = s.createQuery("SELECT j FROM " + Job.class.getName() + " j ORDER BY j.id", Job.class)
@@ -241,16 +284,29 @@ public final class Convergence {
                 check.id = "c" + names++;
                 check.job = job.id;
                 s.persist(check);
+                toChecks.put(check.id, NEW);
                 break;
             default:
                 List<Check> checks = s.createQuery("SELECT c FROM " + Check.class.getName() + " c ORDER BY c.id",
                         Check.class).list();
                 if (!checks.isEmpty()) {
                     Check some = checks.get(random.nextInt(checks.size()));
+                    String before = toChecks.get(some.id);
                     if (random.nextInt(4) == 0) {
                         s.remove(some);
+                        if (NEW.equals(before)) {
+                            toChecks.remove(some.id);
+                        } else {
+                            toChecks.put(some.id, GONE);
+                        }
                     } else {
                         some.done = !some.done;
+                        if (before == null) {
+                            toChecks.put(some.id, done(some.done));
+                        } else if (!NEW.equals(before)) {
+                            // Twice is not at all.
+                            toChecks.remove(some.id);
+                        }
                     }
                 }
                 break;
@@ -308,7 +364,7 @@ public final class Convergence {
 
     void repair(Device device) throws Exception {
         for (final SyncStore.Tx tx : device.store(store -> store.refused())) {
-            forget(tx);
+            forget(device, tx);
             for (SyncStore.Edit edit : tx.edits) {
                 if (edit.was == null) {
                     // What followed goes with the row it was made to.
@@ -328,10 +384,16 @@ public final class Convergence {
         }
     }
 
-    void forget(SyncStore.Tx tx) {
+    void forget(Device device, SyncStore.Tx tx) {
         for (SyncStore.Edit edit : tx.edits) {
             assertTrue(tx.reason != null && tx.reason.length() > 0, "refused without a reason");
-            if (edit.now == null || edit.model.type() != Job.class) {
+            if (edit.model.type() == Check.class) {
+                // Later edits go with a row that was never made.
+                settled(device, edit.key, edit.was == null ? null : edit.now == null ? GONE
+                        : done("1".equals(edit.now.get("done"))));
+                continue;
+            }
+            if (edit.now == null) {
                 continue;
             }
             givenUp.add(edit.now.get("title"));
@@ -367,6 +429,15 @@ public final class Convergence {
             assertEquals(0, device.store(store -> store.pending()).intValue(), "edits left on " + device.user);
             assertEquals(0, device.store(store -> store.refused()).size());
             for (SyncStore.Conflict conflict : device.store(store -> store.conflicts())) {
+                if (conflict.model.type() == Check.class) {
+                    if ("changed".equals(conflict.kind)) {
+                        settled(device, conflict.key, GONE);
+                    } else {
+                        settled(device, conflict.key, done(true));
+                        settled(device, conflict.key, done(false));
+                    }
+                    continue;
+                }
                 lost.remove(conflict.device);
                 if (conflict.row != null) {
                     lost.removeAll(conflict.row.values());
@@ -374,13 +445,23 @@ public final class Convergence {
             }
         }
         assertTrue(lost.isEmpty(), "edits nobody can find: " + new TreeSet<String>(lost));
+        for (String edit : new ArrayList<String>(checked)) {
+            if (storedChecks.contains(edit.substring(edit.indexOf('|') + 1))) {
+                checked.remove(edit);
+            }
+        }
+        assertTrue(checked.isEmpty(), "edits to checks nobody can find: " + checked);
 
+        List<Job> jobs;
+        List<Check> checks;
         Session s = db.entities.openSession();
-        List<Job> jobs = s.createQuery("SELECT j FROM " + Job.class.getName() + " j ORDER BY j.id", Job.class)
-                .list();
-        List<Check> checks = s.createQuery("SELECT c FROM " + Check.class.getName() + " c ORDER BY c.id",
-                Check.class).list();
-        s.close();
+        try {
+            jobs = s.createQuery("SELECT j FROM " + Job.class.getName() + " j ORDER BY j.id", Job.class).list();
+            checks = s.createQuery("SELECT c FROM " + Check.class.getName() + " c ORDER BY c.id", Check.class)
+                    .list();
+        } finally {
+            s.close();
+        }
         Map<String, String> techs = new HashMap<String, String>();
         for (Job job : jobs) {
             techs.put(job.id, job.tech);

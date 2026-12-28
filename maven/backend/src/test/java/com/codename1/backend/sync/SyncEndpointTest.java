@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.codename1.backend.Config;
 import com.codename1.backend.HttpServer;
@@ -62,8 +63,11 @@ class SyncEndpointTest {
     @AfterEach
     void close() throws Exception {
         SecurityContextHolder.clearContext();
-        cleanedUp();
-        db.close();
+        try {
+            cleanedUp();
+        } finally {
+            db.close();
+        }
     }
 
     /// Waits for the clean-up that a request starts.
@@ -108,11 +112,7 @@ class SyncEndpointTest {
     }
 
     private void set(String statement, String key) throws Exception {
-        Session s = db.entities.openSession();
-        s.beginTransaction();
-        assertEquals(1, ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute(statement, new Object[] {key}));
-        s.commitTransaction();
-        s.close();
+        db.write(s -> assertEquals(1, s.sqlAccess().execute(statement, new Object[] {key})));
     }
 
     private static void as(Authentication who) {
@@ -172,20 +172,18 @@ class SyncEndpointTest {
     }
 
     /// A row of ann's that refers to a file.
-    private void refer(String ref) {
-        Session s = db.entities.openSession();
-        s.beginTransaction();
-        Job job = new Job();
-        job.id = "j1";
-        job.tech = "ann";
-        s.persist(job);
-        Check check = new Check();
-        check.id = "c1";
-        check.job = "j1";
-        check.photo = ref;
-        s.persist(check);
-        s.commitTransaction();
-        s.close();
+    private void refer(String ref) throws IOException {
+        db.write(s -> {
+            Job job = new Job();
+            job.id = "j1";
+            job.tech = "ann";
+            s.persist(job);
+            Check check = new Check();
+            check.id = "c1";
+            check.job = "j1";
+            check.photo = ref;
+            s.persist(check);
+        });
     }
 
     /// A device asks with an empty part how much of a file there is.
@@ -243,6 +241,9 @@ class SyncEndpointTest {
         refer(ref);
         as(user("ann"));
         assertEquals(400, file("PUT", ref, "at=0", new byte[SyncFiles.MAX_PART + 1]).getStatus());
+        HttpServer.Response small = file("PUT", ref, "at=0", new byte[SyncFiles.MIN_PART - 1]);
+        assertEquals(400, small.getStatus());
+        assertTrue(text(small).startsWith("A part of a file has "), text(small));
         assertEquals(200, file("PUT", ref, "at=0", new byte[SyncFiles.MAX_PART]).getStatus());
     }
 
@@ -255,6 +256,8 @@ class SyncEndpointTest {
         char[] name = new char[SyncLog.MAX_NAME + 1];
         java.util.Arrays.fill(name, 'n');
         as(user(new String(name)));
+        assertEquals(400, send("POST", "/sync", "{}".getBytes("UTF-8")).getStatus());
+        as(user("ann "));
         assertEquals(400, send("POST", "/sync", "{}".getBytes("UTF-8")).getStatus());
         as(user(new String(name, 0, SyncLog.MAX_NAME)));
         assertEquals(200, send("POST", "/sync", "{}".getBytes("UTF-8")).getStatus());

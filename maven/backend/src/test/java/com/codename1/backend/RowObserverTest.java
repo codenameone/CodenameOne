@@ -293,7 +293,8 @@ class RowObserverTest {
         assertEquals(1201, s.createQuery("UPDATE " + visit + " v SET v.note = :n" + found)
                 .setParameter("n", "x").setParameter("o", "new").executeUpdate());
         String counted = "UPDATE " + visit + " v SET v.hits = (SELECT COUNT(o) FROM " + visit + " o)" + found;
-        // SyncRecordingTest has the servers, which do this in groups.
+        // It reads the table it changes. The servers refuse that for so many rows, see
+        // SyncRecordingTest.
         assertEquals(1201, s.createQuery(counted).setParameter("o", "x").executeUpdate());
         assertEquals(1201, s.createQuery("DELETE FROM " + visit + " v" + found)
                 .setParameter("o", "x").executeUpdate());
@@ -329,8 +330,8 @@ class RowObserverTest {
                 s.persist(visit("p" + attempt + "-" + i, "new"));
             }
             long took = System.currentTimeMillis() - began;
-            changed = s.createQuery("UPDATE " + visit + " v SET v.note = 'x' WHERE v.hits >= CURRENT_TIMESTAMP")
-                    .executeUpdate();
+            changed = s.createQuery("UPDATE " + visit + " v SET v.note = 'x' WHERE v.hits >= CURRENT_TIMESTAMP"
+                    + " AND v.id LIKE :these").setParameter("these", "t" + attempt + "-%").executeUpdate();
             s.commitTransaction();
             assertEquals(2000 + changed, seen.size());
             lead = Math.max(0, took - 1500);
@@ -428,10 +429,10 @@ class RowObserverTest {
             ((SessionImpl) s).setCommitObserver(new CommitObserver() {
                 @Override
                 public Object noted(SessionImpl session, EntityModel<?> model) {
-                return null;
-            }
-            @Override
-            public void committed(EntityModel<?> model, Object entity, int event, Object note) {
+                    return null;
+                }
+                @Override
+                public void committed(EntityModel<?> model, Object entity, int event, Object note) {
                     told.add(((Visit) entity).id);
                     if (told.size() == 1) {
                         throw new IllegalStateException("index");
@@ -462,7 +463,6 @@ class RowObserverTest {
         look.close();
     }
 
-    /// Where the target ends in the statements of each engine.
     /// A session that read a row before somebody else wrote it records what was
     /// there when it wrote, not what it remembers.
     @Test
@@ -579,6 +579,7 @@ class RowObserverTest {
         }
     }
 
+    /// Where the target ends in the statements of each engine.
     @Test
     void theTargetOfANativeStatementIsFound() {
         Map<String, String> synced = Collections.singletonMap("jobs", "Job");
