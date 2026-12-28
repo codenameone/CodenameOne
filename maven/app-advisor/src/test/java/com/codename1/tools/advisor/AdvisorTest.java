@@ -280,7 +280,7 @@ class AdvisorTest {
     @Test
     void textsAreFoundInEveryFormTheyAreWritten() {
         assertEquals("  <t u=\"x>y\" v=\"it's\">\"t\"</t>", SourceText.readable("xml", "  <t u='x>y' v=\"it's\">t</t>"));
-        assertEquals("<t>\n \"one\r\n two\"\n</t>", SourceText.readable("xml", "<t>\n one\r\n two\n</t>"));
+        assertEquals("<t>\n \"one two\"\r\n\n</t>", SourceText.readable("xml", "<t>\n one\r\n two\n</t>"));
         assertTrue(SourceText.readable("xml", "<!DOCTYPE r SYSTEM 'http://a/b.dtd' [\n<!ENTITY k 'http://b'>\n]>")
                 .contains("k \"http://b\""));
         assertFalse(SourceText.readable("xml", "<!DOCTYPE r SYSTEM 'http://a/b.dtd' [\n]>").contains("http"));
@@ -292,7 +292,7 @@ class AdvisorTest {
         assertEquals("/* a\nu = \"x\"", SourceText.readable("dart", "/* a\nu = 'x'"));
         assertEquals("<t>\"Tap 'Allow' now\"</t><t>\"Coming soon\"</t>",
                 SourceText.readable("xml", "<t>Tap \"Allow\" now</t><t>\"Coming soon\"</t>"));
-        assertEquals("# it's\nu = \"x\"", SourceText.readable("py", "# it's\nu = 'x'"));
+        assertEquals("\nu = \"x\"", SourceText.readable("py", "# it's\nu = 'x'"));
     }
 
     /// Whatever is in a file, nothing moves to another line and the time grows with its length.
@@ -683,9 +683,10 @@ class AdvisorTest {
 
     @Test
     void aTextOfAndroidIsReadWhole() {
-        assertEquals("<t>\"Tap \nAllow\n when\"</t>", SourceText.readable("xml", "<t>Tap <b>\nAllow</b>\n when</t>"));
-        assertEquals("<t> \"http://a\" \"Allow\"</t>", SourceText.readable("xml", "<t><a href='http://a'>Allow</a></t>"));
+        assertEquals("<t>\"Tap Allow when\"\n\n</t>", SourceText.readable("xml", "<t>Tap <b>\nAllow</b>\n when</t>"));
+        assertEquals("<t>\"Allow\" \"http://a\"</t>", SourceText.readable("xml", "<t><a href='http://a'>Allow</a></t>"));
         assertEquals("<i18n url=\"http://a\"/>", SourceText.readable("xml", "<i18n url='http://a'/>"));
+        assertEquals("<t>\"x\"</t>", SourceText.readable("xml", "<t><a xmlns='https://my.ns/x'>x</a></t>"));
         assertTrue(SourceText.readable("xml", "<font url='http://a'/>").contains("\"http://a\""));
     }
 
@@ -727,6 +728,7 @@ class AdvisorTest {
     @Test
     void itNamesItsOptions() {
         assertEquals(0, run("--help"));
+        assertEquals(0, run("--network", "--help"));
     }
 
     @Test
@@ -738,8 +740,8 @@ class AdvisorTest {
         Fixture f = new Fixture(new File(dir, "two")).file("lib/META-INF/codenameone/a/codenameone_library_required.properties",
                 "codename1.arg.watchMain=com.lib.Watch\n");
         f.argument("--libraries", new File(dir, "two/lib").getPath());
-        assertTrue(AdvisorSession.open(f.write()).preview("watchMain", "com.acme.Mine")
-                .contains("codename1.arg.watchMain=com.acme.Mine"));
+        AdvisorSession library = AdvisorSession.open(f.write());
+        assertTrue(library.preview("watchMain", "com.acme.Mine").contains("requires it"));
     }
 
     @Test

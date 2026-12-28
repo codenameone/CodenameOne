@@ -31,6 +31,7 @@ import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /// The advisor's command line, which the build goals fork.
@@ -58,7 +59,7 @@ public final class AdvisorCLI {
             + "  --manifest FILE     a merged Android manifest\n"
             + "  --set KEY=VALUE     a setting that wins over the settings file\n"
             + "  --network           also fetch the addresses the listing names\n"
-            + "  --url URL           another address to fetch\n"
+            + "  --url URL           another address to fetch, with --network\n"
             + "  --format FORMAT     text, json or md\n"
             + "  --out FILE          write the report there\n"
             + "  --fail-on OUTCOME   blocker, warning, note or never";
@@ -114,7 +115,7 @@ public final class AdvisorCLI {
     }
 
     static int run(PrintStream out, PrintStream err, String... args) {
-        if (args.length > 0 && "--help".equals(args[0])) {
+        if (Arrays.asList(args).contains("--help")) {
             out.println(HELP);
             return 0;
         }

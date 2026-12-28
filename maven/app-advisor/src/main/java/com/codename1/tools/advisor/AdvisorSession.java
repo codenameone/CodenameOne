@@ -167,7 +167,12 @@ public final class AdvisorSession {
             throw new IllegalArgumentException("Not the name of a build hint: " + hint);
         }
         Project p = options.project();
-        Hints.Origin o = Hints.read(p, Options.quiet()).originOf(hint);
+        Hints hints = Hints.read(p, Options.quiet());
+        Hints.Origin o = hints.originOf(hint);
+        String refused = value == null ? null : hints.refused(hint, value);
+        if (refused != null) {
+            throw new IllegalArgumentException(refused);
+        }
         if (o != null && "annotation".equals(o.kind())) {
             throw new IllegalArgumentException(hint + " is set by an annotation. Change it there: " + o.where());
         }

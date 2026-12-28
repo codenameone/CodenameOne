@@ -79,6 +79,8 @@ final class Hints {
     private final Map<String, Origin> origins = new TreeMap<String, Origin>();
     /// The library each setting that no project file has comes from.
     private final Map<String, String> declaredBy = new TreeMap<String, String>();
+    /// The library that requires each setting, and the value it has to have.
+    private final Map<String, String[]> required = new TreeMap<String, String[]>();
     private final List<String> conflicts = new ArrayList<String>();
     private final Properties overrides;
     private Properties settings = new Properties();
@@ -166,6 +168,13 @@ final class Hints {
         return p.getProperty(BuildHints.ARG_PREFIX + hint) != null;
     }
 
+    /// Why the project cannot set a hint to `value`, or null: a build stops when a library requires another.
+    String refused(String hint, String value) {
+        String[] by = required.get(BuildHints.ARG_PREFIX + hint);
+        return by == null || by[1].equals(value) ? null : hint + " is " + by[1] + " in " + by[0]
+                + ", which requires it. A build stops when the project says otherwise.";
+    }
+
     private void annotations(Project project, Properties merged, Log log) throws IOException {
         Properties before = new Properties();
         before.putAll(merged);
@@ -221,6 +230,12 @@ final class Hints {
             if (APPENDED.equals(file)) {
                 LibraryHintMerger.mergeAppended(out, p);
             } else {
+                for (String key : p.stringPropertyNames()) {
+                    // The version of Java is a minimum, and is compared as one.
+                    if (!key.endsWith(".java.version") && !required.containsKey(key)) {
+                        required.put(key, new String[] {lib.getName(), p.getProperty(key)});
+                    }
+                }
                 try {
                     out = LibraryHintMerger.mergeRequired(lib.getName(), p, out);
                 } catch (BuildFailureException x) {

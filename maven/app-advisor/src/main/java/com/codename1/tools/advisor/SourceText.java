@@ -36,9 +36,9 @@ final class SourceText {
     private final String text;
     /// One more than the name of the longest tag below.
     private static final int LONGEST_STYLE = "annotation".length() + 1;
-    /// The tags a text of Android has within it.
+    /// The tags a text of Android has within it. A `br` or `li` ends one: what follows is on a line of its own.
     private static final Set<String> STYLES = new HashSet<String>(Arrays.asList("b", "i", "u", "s", "em", "strong", "tt",
-            "big", "small", "sup", "sub", "strike", "font", "xliff:g", "a", "annotation", "span", "li", "br", "cite", "dfn"));
+            "big", "small", "sup", "sub", "strike", "font", "xliff:g", "a", "annotation", "span", "cite", "dfn"));
 
     private final StringBuilder out;
     private int at;
@@ -69,7 +69,7 @@ final class SourceText {
                 at += "<![CDATA[".length();
                 int end = text.indexOf("]]>", at);
                 end = end < 0 ? text.length() : end;
-                quoted(text.substring(at, end));
+                quoted(text.substring(at, end), "");
                 at = Math.min(text.length(), end + 3);
             } else if (text.startsWith("<!DOCTYPE", at)) {
                 doctype();
@@ -119,21 +119,22 @@ final class SourceText {
     /// Text between tags. What only styles some of its words does not end it: a sentence stays one.
     private void content() {
         StringBuilder words = new StringBuilder();
+        StringBuilder values = new StringBuilder();
         while (at < text.length()) {
             char c = text.charAt(at);
             if (c != '<') {
                 (words.length() == 0 && Character.isWhitespace(c) ? out : words).append(c);
                 at++;
-            } else if (!style(words)) {
+            } else if (!style(words, values)) {
                 break;
             }
         }
-        quoted(words.toString());
+        quoted(words.toString(), values);
     }
 
-    /// Passes the tag here when it styles text, and keeps the values of its attributes: a link's
-    /// address is one. Such a tag is short, so the search for its end is too.
-    private boolean style(StringBuilder words) {
+    /// Passes the tag here when it styles text, and adds the values of its attributes to `values`: a
+    /// link's address is a text of its own. Such a tag is short, so the search for its end is too.
+    private boolean style(StringBuilder words, StringBuilder values) {
         int name = at + (text.startsWith("</", at) ? 2 : 1);
         int end = name;
         while (end < text.length() && end - name < LONGEST_STYLE
@@ -145,43 +146,64 @@ final class SourceText {
                 || " \t\r\n/>".indexOf(text.charAt(end)) < 0) {
             return false;
         }
-        StringBuilder values = new StringBuilder();
+        int kept = values.length();
+        int before = end;
+        StringBuilder breaks = new StringBuilder();
         char quote = 0;
         for (int stop = Math.min(text.length(), at + 2000); end < stop; end++) {
             char c = text.charAt(end);
-            if (quote == 0 && c == '>') {
-                // Before the first word they are texts of their own, within a sentence a part of it.
-                (words.length() == 0 ? out : words).append(values);
+            if (c == '\n' || c == '\r') {
+                breaks.append(c);
+            } else if (quote == 0 && c == '>') {
+                (words.length() == 0 ? out : words).append(breaks);
                 at = end + 1;
                 return true;
             } else if (quote == 0 && c == '<') {
-                return false;
+                break;
             } else if (quote == 0 && (c == '"' || c == '\'')) {
                 quote = c;
-                values.append(" \"");
+                before = isName(text.substring(before, end)) ? -1 : end + 1;
             } else if (quote == c) {
                 quote = 0;
-                values.append("\" ");
-            } else if (quote != 0 || c == '\n' || c == '\r') {
-                values.append(c == '"' ? '\'' : c);
+                if (before > 0) {
+                    values.append(" \"").append(text.substring(before, end).replace('"', '\'').replaceAll("[\r\n]+", " "))
+                            .append('"');
+                }
+                before = end + 1;
             }
         }
+        values.setLength(kept);
         return false;
     }
 
-    /// Writes `content` with a quote at each of its ends. A line break within it is a space on the
-    /// device, so a word on a line of its own is no text of its own.
-    private void quoted(String content) {
+    /// Writes `content` as one text on its first line, then `values`, then its line breaks. A break
+    /// within a text is a space on the device, so a word on a line of its own is no text of its own.
+    private void quoted(String content, CharSequence values) {
         String t = content.trim();
         if (t.isEmpty()) {
-            out.append(content);
+            out.append(content).append(values);
             return;
         }
         int start = content.indexOf(t);
         // Android has quotes around a text to keep its spaces. Those within one are not its ends.
         String inner = t.length() > 1 && t.startsWith("\"") && t.endsWith("\"") ? t.substring(1, t.length() - 1) : t;
-        out.append(content, 0, start).append('"').append(inner.replace('"', '\'')).append('"')
-                .append(content, start + t.length(), content.length());
+        out.append(content, 0, start).append('"');
+        StringBuilder breaks = new StringBuilder();
+        boolean folded = false;
+        for (int i = 0; i < inner.length(); i++) {
+            char c = inner.charAt(i);
+            if (c == '\n' || c == '\r') {
+                breaks.append(c);
+                folded = true;
+            } else if (!folded || !Character.isWhitespace(c)) {
+                if (folded && !Character.isWhitespace(out.charAt(out.length() - 1))) {
+                    out.append(' ');
+                }
+                folded = false;
+                out.append(c == '"' ? '\'' : c);
+            }
+        }
+        out.append('"').append(values).append(breaks).append(content, start + t.length(), content.length());
     }
 
     private void tag() {
@@ -266,9 +288,7 @@ final class SourceText {
             skip(comment);
         } else if (dart ? text.startsWith("//", at) : c == '#') {
             int end = text.indexOf('\n', at);
-            end = end < 0 ? text.length() : end;
-            out.append(text, at, end);
-            at = end;
+            at = end < 0 ? text.length() : end;
         } else if (c == '\'' || c == '"') {
             String three = "" + c + c + c;
             Literal l = new Literal(text.startsWith(three, at) ? three : String.valueOf(c), dart && isRaw());
