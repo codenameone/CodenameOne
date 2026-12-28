@@ -3067,7 +3067,7 @@ abstract class ApplePermissionDecisions extends Executor {
     /// The text for location while the application is open: the hint named after the Info.plist
     /// key, else ios.locationUsageDescription, or null when neither is set.
     static String locationText(BuildRequest request) {
-        return hintOr(request, "NSLocationWhenInUseUsageDescription",
+        return textOr(request.getArg("ios.NSLocationWhenInUseUsageDescription", null),
                 request.getArg("ios.locationUsageDescription", null));
     }
 
@@ -3078,9 +3078,9 @@ abstract class ApplePermissionDecisions extends Executor {
         return "INCLUDE_" + name.replace("UsageDescription", "_USAGE").toUpperCase(java.util.Locale.ROOT);
     }
 
-    private static String hintOr(BuildRequest request, String key, String otherwise) {
-        String v = request.getArg("ios." + key, null);
-        return v == null || v.trim().isEmpty() || "false".equals(v) ? otherwise : v;
+    /// The text of a hint, or `otherwise` when it is not set, blank or turned off.
+    private static String textOr(String hint, String otherwise) {
+        return hint == null || hint.trim().isEmpty() || "false".equals(hint) ? otherwise : hint;
     }
 
     /// The Info.plist fragment with the location purpose strings.
@@ -3097,11 +3097,11 @@ abstract class ApplePermissionDecisions extends Executor {
         String inject = withKey(plist, "NSLocationWhenInUseUsageDescription", text);
         if (background) {
             // The general text is the older of the two, and the one written for the background.
-            text = hintOr(request, "NSLocationAlwaysUsageDescription",
-                    hintOr(request, "locationUsageDescription", text));
+            text = textOr(request.getArg("ios.NSLocationAlwaysUsageDescription", null),
+                    textOr(request.getArg("ios.locationUsageDescription", null), text));
             inject = withKey(inject, "NSLocationAlwaysUsageDescription", text);
             inject = withKey(inject, "NSLocationAlwaysAndWhenInUseUsageDescription",
-                    hintOr(request, "NSLocationAlwaysAndWhenInUseUsageDescription", text));
+                    textOr(request.getArg("ios.NSLocationAlwaysAndWhenInUseUsageDescription", null), text));
         }
         return inject;
     }

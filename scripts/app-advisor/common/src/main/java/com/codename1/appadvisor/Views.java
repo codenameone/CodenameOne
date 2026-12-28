@@ -42,7 +42,7 @@ import java.util.Map;
 final class Views {
     /// Every outcome with its word and its icon, worst first. The UIIDs end with the outcome.
     private static final String[] OUTCOMES = {"BLOCKER", "WARNING", "NOTE", "NOT_CHECKED", "PASS", "NOT_APPLICABLE"};
-    private static final String[] WORDS = {"Blocker", "Warning", "Note", "Not checked", "Passed", "Does not apply"};
+    private static final String[] WORDS = {"Blocker", "Warning", "Note", "Not checked", "Passed", "Not applicable"};
     private static final String[] PLURALS = {"blockers", "warnings", "notes", "not checked", "passed", "do not apply"};
     private static final char[] ICONS = {FontImage.MATERIAL_CANCEL, FontImage.MATERIAL_WARNING, FontImage.MATERIAL_INFO,
         FontImage.MATERIAL_HELP, FontImage.MATERIAL_CHECK_CIRCLE, FontImage.MATERIAL_REMOVE_CIRCLE_OUTLINE};
