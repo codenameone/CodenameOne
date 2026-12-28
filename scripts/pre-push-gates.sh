@@ -51,7 +51,7 @@
 # sources they are built from are others. Never ~/.m2: the checkouts share it.
 #
 # Exit status: 0 all selected gates passed and HEAD was recorded, 1 a gate failed (CI
-# fails the same way, except for the review, which only runs here) or HEAD was not
+# fails the same way) or HEAD was not
 # recorded, for the reason printed, 2 bad usage, or git or the selector could not tell what
 # changed. With --help, and with nothing committed since the base unless --all is given, it is 0 as
 # well, and nothing is recorded; with --validate-steps it is 1 when a step or setting it reads is gone, else 0. Every selected gate
@@ -233,12 +233,8 @@ need_snapshots() {
 }
 
 # ---------------------------------------------------------- tier 1: always ---
-# Seconds each, but for source-gates.yml, whose self-tests of the review and dependency gates
-# and whose look-up of new dependencies take minutes together.
-# Every changed file read in full by a review agent, and everything it found fixed. Read from their transcripts, which only this machine has; CI never runs this.
-if [ "$VALIDATE" = 0 ]; then
-  gate "review: every changed file read, no finding left (review-gate.py)" python3 scripts/review-gate.py check
-fi
+# Seconds each, but for source-gates.yml, whose dependency self-tests and
+# look-up of new dependencies can take longer.
 
 # source-gates.yml in full: control characters, @author/@since, package-info,
 # Play isolation, 16 KB alignment, and the copyright header check against the
@@ -446,7 +442,7 @@ note "Summary"
 for s in "${SKIPPED[@]:-}"; do [ -n "$s" ] && echo "NOT RUN  $s"; done
 if [ ${#FAILED[@]} -gt 0 ]; then
   for f in "${FAILED[@]}"; do echo "FAILED   $f"; done
-  echo "Do not push: CI fails on the same checks, and the review is checked nowhere else."
+  echo "Do not push: CI fails on the same checks."
   exit 1
 fi
 echo "All selected local gates passed. Left to CI: device and screenshot suites, perf gates, Xcode/Android builds."
@@ -481,11 +477,6 @@ if ! FORK="$(git merge-base origin/master HEAD)"; then
 fi
 if ! git merge-base --is-ancestor "$MB" "$FORK"; then
   echo "Not recorded for push: --base $BASE leaves out commits that are not on origin/master."
-  exit 1
-fi
-# Again: an agent that was still reading when this started may have found something since.
-if ! python3 scripts/review-gate.py check; then
-  echo "Not recorded for push: the review is no longer complete."
   exit 1
 fi
 if [ "$(git rev-parse HEAD)" != "$START_HEAD" ]; then

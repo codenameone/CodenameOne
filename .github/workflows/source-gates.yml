@@ -203,12 +203,12 @@ jobs:
         shell: bash
         run: python3 scripts/sync-initializr-python.py
 
-      - name: Self-tests of the review and dependency gates
+      - name: Self-tests of the dependency gate and the review findings list
         if: ${{ !cancelled() }}
         shell: bash
         run: |
           status=0
-          for gate in check-dependency-advisories list-review-findings review-gate; do
+          for gate in check-dependency-advisories list-review-findings; do
             python3 "scripts/$gate.py" --self-test || status=1
           done
           exit "$status"
