@@ -22,14 +22,16 @@
  */
 package com.codename1.impl.html5;
 
-import com.codename1.html5.js.JSBody;
-import com.codename1.html5.js.JSObject;
 import com.codename1.impl.PushAudioOutput;
 import com.codename1.media.audio.AudioRenderCallback;
 
 /// Real-time output for `com.codename1.media.audio.AudioContext` in the
 /// browser. The graph renders in Java like on every other port, so a graph
 /// sounds the same here as on a device; the browser only plays the result.
+///
+/// Web Audio exists on the page alone and the application runs in a worker, so
+/// the browser's context is behind the `__cn1_audio_*` functions of
+/// `browser_bridge.js` and known here by number.
 ///
 /// Each rendered block becomes a browser `AudioBuffer` started at the exact
 /// end of the previous one on the browser's own clock, which joins them
@@ -39,30 +41,37 @@ import com.codename1.media.audio.AudioRenderCallback;
 /// Web Audio does.
 final class HTML5AudioOutput extends PushAudioOutput {
     private static final double AHEAD_SECONDS = 0.06;
-    private final JSObject ctx;
+    private final int id;
+    /// How far ahead the page said the sound was, in seconds, and when it said so.
+    private double ahead;
+    private long at;
 
-    private HTML5AudioOutput(JSObject ctx, int rate, int channels, AudioRenderCallback cb) {
+    private HTML5AudioOutput(int id, int rate, int channels, AudioRenderCallback cb) {
         super(rate, channels, cb);
-        this.ctx = ctx;
+        this.id = id;
     }
 
     static HTML5AudioOutput open(int sampleRate, int channels, AudioRenderCallback cb) {
-        JSObject ctx = newContext(sampleRate);
-        if (ctx == null) {
+        int id = openContext(sampleRate);
+        if (id == 0) {
             return null;
         }
-        HTML5AudioOutput out = new HTML5AudioOutput(ctx, rate(ctx), channels == 1 ? 1 : 2, cb);
+        HTML5AudioOutput out = new HTML5AudioOutput(id, (int) ask(id, "rate"), channels == 1 ? 1 : 2, cb);
         out.startThread();
         return out;
     }
 
     @Override
     protected int offer(float[] pcm, int offset, int frames) {
-        if (ahead(ctx) > AHEAD_SECONDS) {
+        // Asking the page takes a message there and back, so it is asked only when there may be room.
+        if (ahead - (System.currentTimeMillis() - at) / 1000.0 > AHEAD_SECONDS) {
             return 0;
         }
-        push(ctx, pcm, offset, frames, getChannels());
-        return frames;
+        double is = push(id, pcm, offset, frames, getChannels(), AHEAD_SECONDS);
+        at = System.currentTimeMillis();
+        ahead = Math.abs(is);
+        // Below 0 it had no room after all, as while the browser holds audio back.
+        return is < 0 ? 0 : frames;
     }
 
     @Override
@@ -72,57 +81,35 @@ final class HTML5AudioOutput extends PushAudioOutput {
 
     @Override
     protected void nativeStart() {
-        resume(ctx);
+        control(id, "resume");
     }
 
     @Override
     protected void nativeStop() {
-        suspend(ctx);
+        control(id, "pause");
     }
 
     @Override
     protected void nativeClose() {
-        close(ctx);
+        control(id, "close");
     }
 
     @Override
     public double getOutputLatency() {
-        return AHEAD_SECONDS + latency(ctx);
+        return AHEAD_SECONDS + ask(id, "latency");
     }
 
-    @JSBody(params = {"rate"}, script =
-            "try { var C = window.AudioContext || window.webkitAudioContext; if (!C) return null;"
-            + " var c = rate > 0 ? new C({sampleRate: rate}) : new C();"
-            + " var r = function() { try { if (c.state === 'suspended' && c.__cn1Run) c.resume(); } catch (e) {} };"
-            + " window.addEventListener('pointerdown', r, true); window.addEventListener('keydown', r, true);"
-            + " return c; } catch (e) { return null; }")
-    private static native JSObject newContext(int rate);
+    // ---- The page's side, see port.js and browser_bridge.js --------------------
 
-    @JSBody(params = {"ctx"}, script = "return ctx.sampleRate | 0;")
-    private static native int rate(JSObject ctx);
+    /// The number of a new context, or 0 where the browser has none.
+    private static native int openContext(int rate);
 
-    @JSBody(params = {"ctx"}, script =
-            "var t = ctx.currentTime; return ctx.__cn1End > t ? ctx.__cn1End - t : 0;")
-    private static native double ahead(JSObject ctx);
+    /// Its sample rate or its latency in seconds.
+    private static native double ask(int id, String what);
 
-    @JSBody(params = {"ctx", "pcm", "offset", "frames", "ch"}, script =
-            "var b = ctx.createBuffer(ch, frames, ctx.sampleRate);"
-            + " for (var c = 0; c < ch; c++) { var d = b.getChannelData(c);"
-            + " for (var i = 0; i < frames; i++) { d[i] = pcm[(offset + i) * ch + c]; } }"
-            + " var s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination);"
-            + " var t = ctx.currentTime; if (!(ctx.__cn1End > t)) { ctx.__cn1End = t + 0.02; }"
-            + " s.start(ctx.__cn1End); ctx.__cn1End += frames / ctx.sampleRate;")
-    private static native void push(JSObject ctx, float[] pcm, int offset, int frames, int ch);
+    /// Queues a block and answers how many seconds of sound are queued then. Where more than `most` are queued
+    /// already it is not taken, and the answer is that number below 0.
+    private static native double push(int id, float[] pcm, int offset, int frames, int channels, double most);
 
-    @JSBody(params = {"ctx"}, script = "ctx.__cn1Run = true; try { ctx.resume(); } catch (e) {}")
-    private static native void resume(JSObject ctx);
-
-    @JSBody(params = {"ctx"}, script = "ctx.__cn1Run = false; try { ctx.suspend(); } catch (e) {}")
-    private static native void suspend(JSObject ctx);
-
-    @JSBody(params = {"ctx"}, script = "ctx.__cn1Run = false; try { ctx.close(); } catch (e) {}")
-    private static native void close(JSObject ctx);
-
-    @JSBody(params = {"ctx"}, script = "return (ctx.baseLatency || 0) + (ctx.outputLatency || 0);")
-    private static native double latency(JSObject ctx);
+    private static native void control(int id, String what);
 }

@@ -6025,6 +6025,253 @@
     }
   });
 
+  // Web Audio for com.codename1.gaming.SoundPool and com.codename1.media.audio.AudioContext. A worker
+  // has none, so the contexts, clips and voices are here and the application knows them by number.
+  //
+  // A browser keeps a context suspended until the user has touched the page, and some let it go on
+  // only inside of that very event, so every context is woken from here and not from a message.
+  var audioContexts = {};
+  var nextAudioId = 1;
+
+  function wakeAudio(entry) {
+    if (!entry.paused && entry.ctx.state !== 'running' && entry.ctx.state !== 'closed') {
+      Promise.resolve(entry.ctx.resume()).catch(function() {});
+    }
+  }
+
+  function wakeAllAudio() {
+    for (var id in audioContexts) {
+      wakeAudio(audioContexts[id]);
+    }
+  }
+
+  function openAudio(rate) {
+    var C = global.AudioContext || global.webkitAudioContext;
+    if (!C) {
+      return 0;
+    }
+    var ctx;
+    try {
+      ctx = rate > 0 ? new C({ sampleRate: rate }) : new C();
+    } catch (e) {
+      return 0;
+    }
+    if (nextAudioId === 1) {
+      ['pointerdown', 'touchend', 'click', 'keydown'].forEach(function(type) {
+        global.addEventListener(type, wakeAllAudio, true);
+      });
+    }
+    audioContexts[nextAudioId] = { ctx: ctx, paused: false, end: 0, clips: {}, nextClip: 1, voices: {}, ended: [], waiter: null };
+    return nextAudioId++;
+  }
+
+  function closeAudio(id) {
+    var entry = audioContexts[id];
+    if (entry) {
+      delete audioContexts[id];
+      tellEnds(entry, true);
+      Promise.resolve(entry.ctx.close()).catch(function() {});
+    }
+  }
+
+  function tellEnds(entry, always) {
+    if (entry.waiter && (always || entry.ended.length)) {
+      var waiter = entry.waiter;
+      entry.waiter = null;
+      waiter(entry.ended.splice(0).join(','));
+    }
+  }
+
+  function endVoice(entry, id) {
+    delete entry.voices[id];
+    entry.ended.push(id);
+    tellEnds(entry, false);
+  }
+
+  function startSource(entry, id, voice) {
+    var source = entry.ctx.createBufferSource();
+    source.buffer = voice.clip;
+    source.loop = voice.loop < 0;
+    source.playbackRate.value = voice.rate;
+    source.connect(voice.gain);
+    source.onended = function() {
+      if (voice.loop > 0 && !voice.stopped) {
+        voice.loop--;
+        startSource(entry, id, voice);
+      } else {
+        endVoice(entry, id);
+      }
+    };
+    voice.source = source;
+    source.start(0);
+  }
+
+  hostBridge.register('__cn1_sound_open__', function() {
+    return openAudio(0);
+  });
+
+  hostBridge.register('__cn1_sound_load__', function(request) {
+    var entry = audioContexts[request.pool];
+    if (!entry) {
+      return 0;
+    }
+    return new Promise(function(resolve) {
+      // The form with callbacks is the one every browser has.
+      var asked = entry.ctx.decodeAudioData(request.data.buffer, function(clip) {
+        entry.clips[entry.nextClip] = clip;
+        resolve(entry.nextClip++);
+      }, function() {
+        resolve(0);
+      });
+      if (asked && asked.catch) {
+        asked.catch(function() { resolve(0); });
+      }
+    });
+  });
+
+  hostBridge.register('__cn1_sound_start__', function(request) {
+    var entry = audioContexts[request.pool];
+    if (!entry) {
+      return;
+    }
+    var ctx = entry.ctx;
+    var clip = entry.clips[request.sound];
+    entry.paused = false;
+    var touched = !navigator.userActivation || navigator.userActivation.hasBeenActive;
+    if (!clip || (request.loop >= 0 && !touched)) {
+      // Before the first touch nothing is heard, and a sound of then would come late, with all the others at once.
+      endVoice(entry, request.voice);
+      return;
+    }
+    wakeAudio(entry);
+    var voice = { clip: clip, loop: request.loop, rate: request.rate, stopped: false,
+      gain: ctx.createGain(), pan: ctx.createStereoPanner ? ctx.createStereoPanner() : null };
+    voice.gain.gain.value = request.volume;
+    if (voice.pan) {
+      voice.pan.pan.value = request.pan;
+      voice.gain.connect(voice.pan);
+      voice.pan.connect(ctx.destination);
+    } else {
+      voice.gain.connect(ctx.destination);
+    }
+    entry.voices[request.voice] = voice;
+    startSource(entry, request.voice, voice);
+  });
+
+  hostBridge.register('__cn1_sound_set__', function(request) {
+    var entry = audioContexts[request.pool];
+    var voice = entry && entry.voices[request.voice];
+    if (!voice) {
+      return;
+    }
+    if (request.what === 'volume') {
+      voice.gain.gain.value = request.value;
+    } else if (request.what === 'pan') {
+      if (voice.pan) {
+        voice.pan.pan.value = request.value;
+      }
+    } else if (request.what === 'rate') {
+      voice.rate = request.value;
+      voice.source.playbackRate.value = request.value;
+    } else if (request.what === 'stop') {
+      voice.stopped = true;
+      voice.source.stop(0);
+    }
+  });
+
+  hostBridge.register('__cn1_sound_control__', function(request) {
+    var entry = audioContexts[request.pool];
+    if (!entry) {
+      return;
+    }
+    if (request.what === 'pause') {
+      entry.paused = true;
+      return entry.ctx.suspend();
+    } else if (request.what === 'resume') {
+      entry.paused = false;
+      wakeAudio(entry);
+    } else if (request.what === 'unload') {
+      delete entry.clips[request.sound];
+    } else if (request.what === 'release') {
+      closeAudio(request.pool);
+    }
+  });
+
+  // Answers once a voice has ended, with the numbers of all that have since the last answer.
+  hostBridge.register('__cn1_sound_ends__', function(request) {
+    var entry = audioContexts[request.pool];
+    if (!entry) {
+      return '';
+    }
+    return new Promise(function(resolve) {
+      entry.waiter = resolve;
+      tellEnds(entry, false);
+    });
+  });
+
+  hostBridge.register('__cn1_audio_open__', function(request) {
+    var id = openAudio(request.rate);
+    if (id) {
+      audioContexts[id].paused = true;
+    }
+    return id;
+  });
+
+  hostBridge.register('__cn1_audio_ask__', function(request) {
+    var entry = audioContexts[request.id];
+    if (!entry) {
+      return 0;
+    }
+    var ctx = entry.ctx;
+    return request.what === 'rate' ? ctx.sampleRate : (ctx.baseLatency || 0) + (ctx.outputLatency || 0);
+  });
+
+  hostBridge.register('__cn1_audio_push__', function(request) {
+    var entry = audioContexts[request.id];
+    if (!entry) {
+      return 0;
+    }
+    var ctx = entry.ctx;
+    var now = ctx.currentTime;
+    if (entry.end - now > request.most) {
+      return now - entry.end;
+    }
+    var channels = request.channels;
+    var frames = request.pcm.length / channels;
+    var block = ctx.createBuffer(channels, frames, ctx.sampleRate);
+    for (var c = 0; c < channels; c++) {
+      var to = block.getChannelData(c);
+      for (var i = 0; i < frames; i++) {
+        to[i] = request.pcm[i * channels + c];
+      }
+    }
+    var source = ctx.createBufferSource();
+    source.buffer = block;
+    source.connect(ctx.destination);
+    if (!(entry.end > now)) {
+      entry.end = now + 0.02;
+    }
+    source.start(entry.end);
+    entry.end += frames / ctx.sampleRate;
+    return entry.end - now;
+  });
+
+  hostBridge.register('__cn1_audio_control__', function(request) {
+    var entry = audioContexts[request.id];
+    if (!entry) {
+      return;
+    }
+    if (request.what === 'resume') {
+      entry.paused = false;
+      wakeAudio(entry);
+    } else if (request.what === 'pause') {
+      entry.paused = true;
+      return entry.ctx.suspend();
+    } else if (request.what === 'close') {
+      closeAudio(request.id);
+    }
+  });
+
   // Live camera (com.codename1.camera.Camera). The whole getUserMedia/<video>/
   // capture-<canvas> session runs here on the main thread; the worker only holds
   // the opaque <video> host-ref.

@@ -1,14 +1,6 @@
 # @JSBody scripts that reach for something a worker does not have, from before
 # scripts/check-js-worker-natives.py. A ratchet: rows are deleted, never added. See the script.
 com.codename1.impl.html5.FileChooser.createFileInput(String[]) | global jQuery
-com.codename1.impl.html5.HTML5AudioOutput.ahead(JSObject) | member ctx.__cn1End (JSObject); member ctx.currentTime (JSObject)
-com.codename1.impl.html5.HTML5AudioOutput.close(JSObject) | member ctx.__cn1Run (JSObject); member ctx.close (JSObject)
-com.codename1.impl.html5.HTML5AudioOutput.latency(JSObject) | member ctx.baseLatency (JSObject); member ctx.outputLatency (JSObject)
-com.codename1.impl.html5.HTML5AudioOutput.newContext(int) | global AudioContext; global addEventListener; global webkitAudioContext
-com.codename1.impl.html5.HTML5AudioOutput.push(JSObject,float[],int,int,int) | member ctx.__cn1End (JSObject); member ctx.createBuffer (JSObject); member ctx.createBufferSource (JSObject); member ctx.currentTime (JSObject); member ctx.destination (JSObject); member ctx.sampleRate (JSObject)
-com.codename1.impl.html5.HTML5AudioOutput.rate(JSObject) | member ctx.sampleRate (JSObject)
-com.codename1.impl.html5.HTML5AudioOutput.resume(JSObject) | member ctx.__cn1Run (JSObject); member ctx.resume (JSObject)
-com.codename1.impl.html5.HTML5AudioOutput.suspend(JSObject) | member ctx.__cn1Run (JSObject); member ctx.suspend (JSObject)
 com.codename1.impl.html5.HTML5BrowserComponent.copyTouchEvent(Event,HTMLIFrameElement,int,int) | global copyTouchEvent
 com.codename1.impl.html5.HTML5BrowserComponent.copyWheelEvent(Event,HTMLIFrameElement,int,int) | global copyWheelEvent
 com.codename1.impl.html5.HTML5BrowserComponent.documentWrite(HTMLDocument,String) | member doc.write (HTMLDocument)
@@ -60,16 +52,6 @@ com.codename1.impl.html5.HTML5WebSocketImpl.eventReason(JSObject) | member e.rea
 com.codename1.impl.html5.JSOImplementations.createFileSaver(JSObject) | global FileSaver
 com.codename1.impl.html5.JSOImplementations.createFileWriter(JSObject) | global FileWriter
 com.codename1.impl.html5.ParparVMBootstrap.setStarted() | global parentPort
-com.codename1.impl.html5.WebAudioSoundPool.closeContext(JSObject) | member ctx.close (JSObject)
-com.codename1.impl.html5.WebAudioSoundPool.decodeAudioData(JSObject,ArrayBuffer,AudioBufferReceiver,EndedHandler) | member ctx.decodeAudioData (JSObject)
-com.codename1.impl.html5.WebAudioSoundPool.newAudioContext() | global AudioContext; global webkitAudioContext
-com.codename1.impl.html5.WebAudioSoundPool.resumeContext(JSObject) | member ctx.resume (JSObject); member ctx.state (JSObject)
-com.codename1.impl.html5.WebAudioSoundPool.setVoicePan(JSObject,double) | member v.pan (JSObject)
-com.codename1.impl.html5.WebAudioSoundPool.setVoiceRate(JSObject,double) | member v.src (JSObject)
-com.codename1.impl.html5.WebAudioSoundPool.setVoiceVolume(JSObject,double) | member v.gain (JSObject)
-com.codename1.impl.html5.WebAudioSoundPool.startVoice(JSObject,JSObject,double,double,double,boolean,EndedHandler) | member buffer.alias (JSObject); member ctx.createBufferSource (JSObject); member ctx.createGain (JSObject); member ctx.createStereoPanner (JSObject); member ctx.destination (JSObject)
-com.codename1.impl.html5.WebAudioSoundPool.stopVoiceNative(JSObject) | member v.src (JSObject)
-com.codename1.impl.html5.WebAudioSoundPool.suspendContext(JSObject) | member ctx.suspend (JSObject)
 com.codename1.impl.html5.graphics.SetTransform.printCurrentTransform(CanvasRenderingContext2D) | member context.currentTransform (CanvasRenderingContext2D)
 com.codename1.impl.html5.tools.GAPILoader.load(String,NoArgCallback) | global gapi
 com.codename1.impl.html5.tools.ImageTool.getOrientation_(Blob,ImageOrientationCallback) | global cn1GetImageOrientation

@@ -23,9 +23,13 @@
 package com.codename1.jsfixture;
 
 import com.codename1.components.SpanLabel;
+import com.codename1.gaming.SoundEffect;
+import com.codename1.gaming.SoundPool;
 import com.codename1.media.AsyncMedia;
 import com.codename1.media.Media;
 import com.codename1.media.MediaManager;
+import com.codename1.media.audio.AudioBufferSourceNode;
+import com.codename1.media.audio.AudioContext;
 import com.codename1.system.Lifecycle;
 import com.codename1.ui.Button;
 import com.codename1.ui.ComboBox;
@@ -229,7 +233,11 @@ public class CompositedApp extends Lifecycle {
                 say(broken, "Broken refused");
             }
         });
-        form.addAll(playClip, clip, hold, release, resume, toggle, drop, tone, bad, broken);
+        Button effect = new Button("Play effects");
+        effect.addActionListener(e -> playEffects(tone));
+        Button graph = new Button("Play graph");
+        graph.addActionListener(e -> playGraph(tone));
+        form.addAll(playClip, clip, hold, release, resume, toggle, drop, effect, graph, tone, bad, broken);
         form.show();
         if (autoplay) {
             playClip(clip);
@@ -242,6 +250,48 @@ public class CompositedApp extends Lifecycle {
             toggle.pressed();
             toggle.released();
         }
+    }
+
+    /// A pool of two voices: a third sound has none, a sound that ends is reported, and one that is stopped is not.
+    private void playEffects(Label status) {
+        try {
+            SoundPool pool = SoundPool.create(2);
+            SoundEffect sound = pool.load(new ByteArrayInputStream(wav(300)), "audio/wav");
+            int[] ids = new int[2];
+            pool.setVoiceListener(id -> {
+                say(status, "Effect ended " + (id == ids[0]));
+                pool.release();
+            });
+            ids[0] = sound.play(0.5f, -1, 1, 1);
+            ids[1] = sound.play(0.25f, 1, 2, -1);
+            say(status, "Effects " + pool.isNativeAccelerated() + " " + (ids[0] > 0) + " " + (ids[1] > 0) + " " + sound.play());
+            pool.stop(ids[1]);
+            try {
+                pool.load(new ByteArrayInputStream(new byte[2000]), "audio/wav");
+                say(status, "Bad effect accepted");
+            } catch (java.io.IOException refused) {
+                say(status, "Bad effect refused");
+            }
+        } catch (Exception err) {
+            say(status, "Effect failed " + err);
+        }
+    }
+
+    /// The audio graph renders in the application, and the page plays what it is handed.
+    private void playGraph(Label status) {
+        AudioContext context = AudioContext.create();
+        if (context == null) {
+            say(status, "Graph has no output");
+            return;
+        }
+        AudioBufferSourceNode source = context.createBufferSource();
+        source.setBuffer(context.decodeAudioData(wav(300)));
+        source.connect(context.getDestination());
+        source.setOnEnded(() -> {
+            say(status, "Graph ended");
+            context.close();
+        });
+        source.start();
     }
 
     private void playClip(Label status) {
