@@ -43,7 +43,7 @@ final class CapabilityRules {
         {"microphone", "ios.NSMicrophoneUsageDescription", "(?i)microphone", "audio and video recording"},
         {"photos", "ios.NSPhotoLibraryUsageDescription", "(?i)photo", "picking from the photo library"},
         {"photos-add", "ios.NSPhotoLibraryAddUsageDescription", "(?i)photo", "saving to the photo library"},
-        {"location", "ios.locationUsageDescription;ios.NSLocationWhenInUseUsageDescription",
+        {"location", "ios.locationUsageDescription|ios.NSLocationWhenInUseUsageDescription",
             "(?i)location", "location while in use"},
         {"location-background", "ios.NSLocationAlwaysAndWhenInUseUsageDescription",
             "(?i)background location|always", "background location and geofences"},
@@ -53,7 +53,7 @@ final class CapabilityRules {
         {"biometrics", "ios.NSFaceIDUsageDescription", "(?i)face ?id|biometric", "Face ID / Touch ID"},
         {"motion", "ios.NSMotionUsageDescription", "(?i)motion", "motion sensors, VR head tracking"},
         {"bluetooth", "ios.NSBluetoothAlwaysUsageDescription", "(?i)bluetooth", "Bluetooth"},
-        {"nfc", "ios.NSNFCReaderUsageDescription", "(?i)nfc", "NFC tag reading"},
+        {"nfc", "ios.NFCReaderUsageDescription", "(?i)nfc", "NFC tag reading"},
         {"speech", "ios.NSSpeechRecognitionUsageDescription",
             "(?i)speech", "speech recognition (may use Apple's servers)"},
         {"local-network", "ios.NSLocalNetworkUsageDescription", "(?i)local network", "local network"},
@@ -85,7 +85,7 @@ final class CapabilityRules {
     };
 
     private static final Pattern LINE = Pattern.compile("([\\w-]+)\\s+(declare|simulate)\\s+--\\s*(\\S.*)");
-    private static final Pattern PURPOSE = Pattern.compile("ios\\.NS\\w+UsageDescription");
+    private static final Pattern PURPOSE = Pattern.compile("ios\\.((NS|NFC)\\w+|location)UsageDescription");
     private static final String[] IDS = {"CAPABILITIES-MISSING", "CAPABILITY-SYNTAX", "CAPABILITY-UNKNOWN",
         "CAPABILITY-UNDECIDED", "CAPABILITY-UNDECLARED", "CAPABILITY-PROMPT-UNUSED"};
 
@@ -123,7 +123,7 @@ final class CapabilityRules {
         }
         if (policy != null) {
             for (String[] c : AREAS) {
-                for (String n : c[1].split(";")) {
+                for (String n : c[1].split("[;|]")) {
                     if (PURPOSE.matcher(n).matches() && hints.get(n) != null) {
                         omits(c, policy);
                         break;
@@ -191,11 +191,25 @@ final class CapabilityRules {
         }
     }
 
-    private void area(String path, String area, String hint, boolean declared) {
-        if (declared && hints.get(hint) == null) {
+    /// `either` holds the hints of which one is enough, separated by a bar.
+    private void area(String path, String area, String either, boolean declared) {
+        String[] names = either.split("\\|");
+        boolean set = false;
+        for (String hint : names) {
+            set |= hints.get(hint) != null;
+            if (!declared) {
+                unused(path, area, hint);
+            }
+        }
+        if (declared && !set) {
+            String hint = names[names.length - 1];
             out.blocker("CAPABILITY-UNDECLARED", path, area + " is marked declare, and " + hint + " is not set, so it is left "
                     + "out of the build or refused.", "Set the hint, or mark the area simulate and simulate it.").about(area);
-        } else if (!declared && hints.get(hint) != null && PURPOSE.matcher(hint).matches()) {
+        }
+    }
+
+    private void unused(String path, String area, String hint) {
+        if (hints.get(hint) != null && PURPOSE.matcher(hint).matches()) {
             out.warning("CAPABILITY-PROMPT-UNUSED", path, area + " is marked simulate, and " + hint + " is set, so the "
                     + "application asks for something the simulation never uses.", "Remove the hint, or mark the area "
                     + "declare.").with(Fix.remove(hint));

@@ -1711,7 +1711,7 @@ class WatchNativeBuilder {
         // before that translation happens, so a loop over ios.NS* alone leaves the watch bundle
         // with no purpose string while the project is configured correctly.
         String locationFallback = trimToNull(request.getArg("ios.locationUsageDescription", null));
-        if (locationFallback != null
+        if (locationFallback != null && !"false".equals(locationFallback)
                 && !purposeStrings.containsKey("NSLocationWhenInUseUsageDescription")) {
             // Only when nothing else supplied that key -- from an argument OR from the injected
             // fragment. Checking arguments alone let the fallback be emitted a second time under a

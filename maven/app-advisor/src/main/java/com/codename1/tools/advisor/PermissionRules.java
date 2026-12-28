@@ -299,21 +299,31 @@ final class PermissionRules {
             }
             String key = "ios.locationUsageDescription".equals(name) ? "NSLocationWhenInUseUsageDescription"
                     : name.substring("ios.".length());
-            ApplePermissions.PurposeString written = permissions.ios().purposeStrings().get(key);
-            // The general text for location is written as it is, "false" too.
             // Two hints can hold the text for location, and one of them is enough.
             if (found.contains(key) || inTable(key) || isReplaced(key)
-                    || written != null && (written.isBuilderDefault() || !"false".equals(written.text().trim()))) {
+                    || permissions.ios().purposeStrings().get(key) != null) {
                 continue;
             }
+            String needs = null;
             for (PermissionTrace.Cause c : permissions.ios().trace().causesOfEntry(key)) {
-                if (c.api() != null || c.hint() != null && !isPurposeHint(c.hint())) {
-                    found.add(key);
-                    out.blocker("PURPOSE-MISSING", hints.where(name), name + " leaves the text out, and "
-                            + (c.api() == null ? c.hint() : c.api().replace('/', '.')) + " needs it. iOS ends an application that asks without one.",
-                            "Set it to what this application does with the access.").with(Fix.write(name, example(key)));
-                    break;
+                if ((needs == null || "maps.provider".equals(needs))
+                        && (c.api() != null || c.hint() != null && !isPurposeHint(c.hint()))) {
+                    needs = c.api() == null ? c.hint() : c.api().replace('/', '.');
                 }
+            }
+            if (needs == null) {
+                continue;
+            }
+            found.add(key);
+            String advice = "Set it to what this application does with the access.";
+            if ("maps.provider".equals(needs)) {
+                // A map asks only when the application shows the user on it.
+                out.note("PURPOSE-MISSING", hints.where(name), name + " leaves the text out, so a map cannot show where the "
+                        + "user is.", advice).with(Fix.write(name, example(key)));
+            } else {
+                out.blocker("PURPOSE-MISSING", hints.where(name), name + " leaves the text out, and " + needs + " needs it. "
+                        + (key.startsWith("NSLocation") ? "iOS never asks without one, and location does not work."
+                        : "iOS ends an application that asks without one."), advice).with(Fix.write(name, example(key)));
             }
         }
         return found.size();

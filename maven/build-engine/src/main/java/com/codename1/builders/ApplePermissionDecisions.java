@@ -1662,7 +1662,8 @@ abstract class ApplePermissionDecisions extends Executor {
         declares("maps", "NSLocationWhenInUseUsageDescription");
         // One that is turned off stays off.
         if (locationText(request) == null
-                && !"false".equals(request.getArg("ios.NSLocationWhenInUseUsageDescription", null))) {
+                && !"false".equals(request.getArg("ios.NSLocationWhenInUseUsageDescription", null))
+                && !"false".equals(request.getArg("ios.locationUsageDescription", null))) {
             request.putArgument("ios.NSLocationWhenInUseUsageDescription",
                     "Shows your location on the map.");
         }
@@ -3072,7 +3073,7 @@ abstract class ApplePermissionDecisions extends Executor {
     /// names the prompt did nothing.
     static String locationText(BuildRequest request) {
         return textOr(request.getArg("ios.NSLocationWhenInUseUsageDescription", null),
-                request.getArg("ios.locationUsageDescription", null));
+                textOr(request.getArg("ios.locationUsageDescription", null), null));
     }
 
     /// The define of CodenameOne_GLViewController.h that compiles in what a purpose string is for:

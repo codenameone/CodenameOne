@@ -299,8 +299,8 @@ final class StoreRules {
 
     private void completeness() {
         for (Sources.Hit h : sources.grep("(?i)lorem ipsum|\"coming soon|\"under construction|\"test button"
-                + "|\"todo:|(?-i:\"TODO\")|(?-i:\"TODO (?!(?i:lists?|apps?|items?)\\b))|\"placeholder (text|title|image|label|description)"
-                + "|(setText|Label|Button|TextField)\\s*\\(\\s*\"placeholder\"")) {
+                + "|\"todo:\\s+\\w|(?-i:\"TODO (?!(?i:lists?|apps?|items?)\\b))|\"placeholder (text|title|image|label|description)"
+                + "|(setText|Label|Button|TextField)\\s*\\(\\s*\"(placeholder|(?-i:TODO))\"")) {
             out.blocker("PLACEHOLDER", h.where, "Placeholder text: " + h.text,
                     "Replace it with real content, or remove the screen.");
         }
@@ -363,12 +363,10 @@ final class StoreRules {
     }
 
     private void networking() {
-        for (Sources.Hit h : sources.grep("(https?|wss?)://(\\d{1,3}\\.){3}\\d{1,3}")) {
-            if (!h.text.matches(".*(https?|wss?)://(127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0).*")
-                    && !h.text.matches(".*" + LocalAddress.NETWORK + ".*")) {
-                out.warning("IPV4-LITERAL", h.where, "An address in numbers. Apple reviews on a network with IPv6 only, "
-                        + "where it cannot be reached.", "Use a host name.");
-            }
+        for (Sources.Hit h : sources.grep("(https?|wss?)://(?!127\\.0\\.0\\.1\\b|10\\.0\\.2\\.2\\b|0\\.0\\.0\\.0\\b|"
+                + LocalAddress.PRIVATE + ")(\\d{1,3}\\.){3}\\d{1,3}")) {
+            out.warning("IPV4-LITERAL", h.where, "An address in numbers. Apple reviews on a network with IPv6 only, "
+                    + "where it cannot be reached.", "Use a host name.");
         }
         out.settle("IPV4-LITERAL", read());
         for (Sources.Hit h : sources.grep("\"(http|ws)://(?!localhost|127\\.|10\\.0\\.2\\.2|schemas\\.|www\\.w3\\.org)"
@@ -386,7 +384,9 @@ final class StoreRules {
         }
         out.settle("SECRET-IN-CLIENT", read());
         for (Sources.Hit h : sources.grep("(?i)(Preferences\\.set|Storage\\.getInstance\\(\\)\\.writeObject)\\(\\s*"
-                + "\"[^\"]*(token|password|secret|session|jwt|apikey|api_key|credential)")) {
+                + "\"[^\"]*(token|password|secret|session|jwt|apikey|api_key|credential)"
+                // A counter, a flag or a time is none.
+                + "(?![^\"]*(count|shown|seen|enabled|length|start|time)\")(?![^\"]*\"\\s*,\\s*(true|false|-?\\d))")) {
             out.warning("INSECURE-TOKEN", h.where, "A credential is written to plain storage, which is also backed up.",
                     "Keep it in com.codename1.security.SecureStorage.");
         }

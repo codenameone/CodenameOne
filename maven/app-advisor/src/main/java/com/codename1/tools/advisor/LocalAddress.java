@@ -47,8 +47,9 @@ final class LocalAddress {
     }
 
     /// Another machine of the developer's network, which a phone at the desk reaches.
-    static final String NETWORK = "(?i)(https?|wss?)://(192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|10\\.(?!0\\.2\\.2\\b)\\d{1,3}\\.)"
+    static final String PRIVATE = "(192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|10\\.(?!0\\.2\\.2\\b)\\d{1,3}\\.)"
             + "\\d{1,3}\\.\\d{1,3}";
+    static final String NETWORK = "(?i)(https?|wss?)://" + PRIVATE;
     /// A text that is the host alone, whose scheme is added elsewhere.
     static final String HOST = "\"(localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2)(:\\d+)?\"";
 

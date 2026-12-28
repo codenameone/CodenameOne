@@ -138,7 +138,7 @@ final class HintRules {
                 }
             }
             String bad = "ios.background_modes".equals(name) && !value.trim().matches("[a-z-]*(\\s*,\\s*[a-z-]*)*+")
-                    ? "Only commas separate the modes." : problem(h, value);
+                    ? "Modes are lower-case names separated by commas." : problem(h, value);
             if (bad != null) {
                 about(name, out.warning("HINT-VALUE", where, name + '=' + shown(h, value) + ": " + bad,
                         "Use a value the build knows.").about(name), bad);
