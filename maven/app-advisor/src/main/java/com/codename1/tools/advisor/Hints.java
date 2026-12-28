@@ -178,7 +178,7 @@ final class Hints {
         }
         if (JAVA_VERSION.equals(key)) {
             // A minimum. Without the hint a project has 8.
-            return JavaVersionUtil.parseJavaVersion(value, 8) >= JavaVersionUtil.parseJavaVersion(by[1], 5) ? null
+            return JavaVersionUtil.parseJavaVersion(value == null ? "8" : value, 5) >= JavaVersionUtil.parseJavaVersion(by[1], 5) ? null
                     : by[0] + " needs Java " + by[1] + " or newer. A build stops when the project has an older one.";
         }
         return value == null || by[1].equals(value) ? null : key + " is " + by[1] + " in " + by[0]

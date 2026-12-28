@@ -49,7 +49,7 @@ final class Sources {
         final String text;
         /// The line as the rules read it, every text in double quotes.
         final String read;
-        /// The line above, as the rules read it.
+        /// What of its statement is on the lines above.
         final String before;
 
         Hit(String path, int line, String text, String read, String before) {
@@ -169,39 +169,41 @@ final class Sources {
         List<Hit> out = new ArrayList<Hit>();
         for (Map.Entry<String, List<String>> e : texts.entrySet()) {
             String type = type(e.getKey());
-            boolean bundle = "properties".equals(type);
             List<String> written = files.get(e.getKey());
             int number = 0;
             String before = "";
             for (String line : e.getValue()) {
                 number++;
-                String read = bundle ? quoted(line) : line;
-                if (!isComment(type, read.trim()) && p.matcher(read).find()) {
-                    out.add(new Hit(e.getKey(), number, written.get(number - 1).trim(), read.trim(), before));
+                boolean imported = !SourceText.isMarkup(type) && line.trim().startsWith("import ");
+                if (!imported && p.matcher(line).find()) {
+                    out.add(new Hit(e.getKey(), number, written.get(number - 1).trim(), line.trim(), before));
                 }
-                before = read;
+                before = statement(before, line);
             }
         }
         return out;
     }
 
-    /// Whether a line is a comment or an import. In all but a bundle the comments are gone already.
-    private static boolean isComment(String type, String t) {
-        if ("properties".equals(type)) {
-            return t.startsWith("#") || t.startsWith("!");
+    /// What a line adds to the start of its statement, which a formatter spreads over several. A brace
+    /// after `]`, `=` or `(` opens a list, and any other a block.
+    private static String statement(String before, String line) {
+        String t = line.trim();
+        if (t.isEmpty() || t.endsWith(";") || t.endsWith("}")) {
+            return "";
         }
-        return !SourceText.isMarkup(type) && t.startsWith("import ");
+        if (t.endsWith("{")) {
+            String head = t.substring(0, t.length() - 1).trim();
+            if (!head.endsWith("]") && !head.endsWith("=") && !head.endsWith("(")) {
+                return "";
+            }
+        }
+        String all = before + t + ' ';
+        return all.substring(Math.max(0, all.length() - LocalAddress.WINDOW));
     }
 
-    /// A line of a bundle as code would have it: a text in quotes.
-    private static String quoted(String line) {
-        int eq = line.indexOf('=');
-        return eq < 0 ? line : line.substring(0, eq + 1) + '"' + line.substring(eq + 1).trim() + '"';
-    }
-
-    /// The host names of the https URLs in the sources, sorted.
+    /// The host names of the https and wss URLs in the sources, sorted.
     List<String> hosts() {
-        Pattern host = Pattern.compile("https://([A-Za-z0-9.-]+\\.[A-Za-z]{2,})");
+        Pattern host = Pattern.compile("(?:https|wss)://([A-Za-z0-9.-]+\\.[A-Za-z]{2,})");
         java.util.TreeSet<String> out = new java.util.TreeSet<String>();
         for (List<String> lines : texts.values()) {
             for (String line : lines) {

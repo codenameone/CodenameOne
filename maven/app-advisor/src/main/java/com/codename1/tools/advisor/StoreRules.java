@@ -315,7 +315,7 @@ final class StoreRules {
             }
         }
         out.settle("LOCAL-BACKEND", read());
-        for (Sources.Hit h : sources.grep("(?i)https?://(" + HOST + STAGE + "(-[a-z0-9-]+)?\\.(?!to\\b)|[^\"\\s/]*\\b(ngrok|trycloudflare)\\b"
+        for (Sources.Hit h : sources.grep("(?i)(https?|wss?)://(" + HOST + STAGE + "(-[a-z0-9-]+)?\\.(?!to\\b)|[^\"\\s/]*\\b(ngrok|trycloudflare)\\b"
                 + "|[^\"\\s]*/" + STAGE + "(/|\"|$))")) {
             if (!h.text.contains("sandbox.itunes") && !h.text.contains("sandbox.paypal")) {
                 out.warning("STAGING-BACKEND", h.where, "The address of a staging server or a tunnel.",
@@ -355,17 +355,17 @@ final class StoreRules {
     }
 
     private void networking() {
-        for (Sources.Hit h : sources.grep("https?://(\\d{1,3}\\.){3}\\d{1,3}")) {
-            if (!h.text.matches(".*https?://(127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0).*")) {
+        for (Sources.Hit h : sources.grep("(https?|wss?)://(\\d{1,3}\\.){3}\\d{1,3}")) {
+            if (!h.text.matches(".*(https?|wss?)://(127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0).*")) {
                 out.warning("IPV4-LITERAL", h.where, "An address in numbers. Apple reviews on a network with IPv6 only, "
                         + "where it cannot be reached.", "Use a host name.");
             }
         }
         out.settle("IPV4-LITERAL", read());
-        for (Sources.Hit h : sources.grep("\"http://(?!localhost|127\\.|10\\.0\\.2\\.2|schemas\\.|www\\.w3\\.org)"
+        for (Sources.Hit h : sources.grep("\"(http|ws)://(?!localhost|127\\.|10\\.0\\.2\\.2|schemas\\.|www\\.w3\\.org)"
                 + "[^\"]+\"")) {
-            out.note("CLEARTEXT", h.where, "An http:// address. iOS and Android refuse it unless it is exempted, and the "
-                    + "Data safety form asks whether data is encrypted.", "Use https.");
+            out.note("CLEARTEXT", h.where, "An http:// or ws:// address. iOS and Android refuse it unless it is exempted, and the "
+                    + "Data safety form asks whether data is encrypted.", "Use https or wss.");
         }
         out.settle("CLEARTEXT", read());
     }

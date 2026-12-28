@@ -33,26 +33,28 @@ import java.util.regex.Pattern;
 /// of a sign-in before the address makes a note to look at, and every other one is a finding.
 final class LocalAddress {
     /// The host, and not a longer name that starts with it.
-    static final String REGEX = "(?i)https?://(localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0)(?![\\w-]|\\.\\w)";
+    static final String REGEX = "(?i)(https?|wss?)://(localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0|\\[::1\\])(?![\\w-]|\\.\\w)";
 
     private static final Pattern ADDRESS = Pattern.compile(REGEX + "[^\"\\s?]*");
     /// A sign-in, or a comparison with the address.
     private static final Pattern SIGN_IN = Pattern.compile("(?i)(?<!follow|follow_)(redirect|callback)|oauth|return[_-]?ur[il]"
             + "|(startsWith|equals\\w*|indexOf|contains)\\s*\\(\\s*\"?$");
+    private static final Pattern COMPARED = Pattern.compile("[^\"]*\"\\s*\\.\\s*(equals|contentEquals)");
     /// How far back is read: a line can be generated, and long.
-    private static final int WINDOW = 300;
+    static final int WINDOW = 300;
 
     private LocalAddress() {
     }
 
     /// A blocker for a line with an address the application fetches, a note when each may be one a
-    /// sign-in returns to. `before` is the line above, which a formatter can leave the name on.
+    /// sign-in returns to. `before` is what of its statement is on the lines above.
     static Outcome of(String line, String before) {
         Matcher m = ADDRESS.matcher(line);
         while (m.find()) {
             // Its parameters are not its name: `/authorize?redirect_uri=` is fetched.
             String address = m.group().toLowerCase(Locale.ROOT);
             if (!address.contains("redirect") && !address.contains("callback")
+                    && !COMPARED.matcher(line).region(m.end(), Math.min(line.length(), m.end() + WINDOW)).lookingAt()
                     && !SIGN_IN.matcher(statement(line.substring(Math.max(0, m.start() - WINDOW), m.start()), before)).find()) {
                 return Outcome.BLOCKER;
             }
@@ -73,8 +75,8 @@ final class LocalAddress {
             }
         }
         String own = line.substring(start);
-        String above = before.trim();
-        return start == 0 && own.replace("\"", "").trim().isEmpty() && !above.endsWith(";") && !above.endsWith("}")
-                ? above.substring(Math.max(0, above.length() - WINDOW)) + ' ' + own : own;
+        String first = own.replace("\"", "").trim();
+        // On a line that starts with the address or goes on from the one above, the name is there.
+        return start == 0 && (first.isEmpty() || "?:+,(.".indexOf(first.charAt(0)) >= 0) ? before + own : own;
     }
 }

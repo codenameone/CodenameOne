@@ -63,6 +63,9 @@ final class SourceText {
         if ("py".equals(type) || "dart".equals(type)) {
             return new SourceText(text).quotes("dart".equals(type));
         }
+        if ("properties".equals(type)) {
+            return new SourceText(text).bundle();
+        }
         return "java".equals(type) || "kt".equals(type) || "cs".equals(type) ? new SourceText(text).code(type) : text;
     }
 
@@ -272,7 +275,6 @@ final class SourceText {
         }
     }
 
-    /// Python and Dart write a text in either quote. A quote of the other kind within one changes places.
     /// Java, Kotlin and C#, which have their texts in double quotes, without the comments.
     private String code(String type) {
         while (at < text.length()) {
@@ -291,10 +293,8 @@ final class SourceText {
                 }
             } else if (c == '"') {
                 end = literalEnd(type);
-            } else if (c == '\'' && at + 2 < text.length()) {
-                // A character can be a quote.
-                int close = text.indexOf('\'', at + (text.charAt(at + 1) == '\\' ? 3 : 2));
-                end = close > 0 && close - at < 10 && (close == at + 2 || text.charAt(at + 1) == '\\') ? close + 1 : end;
+            } else if (c == '\'') {
+                end = characterEnd(at);
             }
             out.append(text, at, end);
             at = end;
@@ -302,28 +302,128 @@ final class SourceText {
         return out.toString();
     }
 
-    /// The end of the text that starts here.
+    /// The end of the character that starts at `from`, which can be a quote.
+    private int characterEnd(int from) {
+        if (from + 2 >= text.length()) {
+            return from + 1;
+        }
+        boolean escaped = text.charAt(from + 1) == '\\';
+        int close = text.indexOf('\'', from + (escaped ? 3 : 2));
+        return close == from + 2 || escaped && close > 0 && close - from < 10 ? close + 1 : from + 1;
+    }
+
+    /// The end of the text that starts here. Kotlin and C# can have code within one, with texts of its own.
     private int literalEnd(String type) {
-        boolean block = text.startsWith("\"\"\"", at);
-        boolean verbatim = "cs".equals(type) && !block && at > 0
-                && (text.charAt(at - 1) == '@' || at > 1 && text.startsWith("@$", at - 2));
-        // In these a backslash is one.
-        boolean raw = verbatim || block && !"java".equals(type);
-        for (int i = at + (block ? 3 : 1); i < text.length(); i++) {
+        Deque<Quoted> open = new ArrayDeque<Quoted>();
+        open.push(new Quoted(type, text, at));
+        int lines = open.peek().isLine() ? 1 : 0;
+        int i = at + open.peek().quotes;
+        while (i < text.length()) {
             char c = text.charAt(i);
-            if (c == '\\' && !raw) {
-                i++;
-            } else if (c == '"' && verbatim && text.startsWith("\"\"", i)) {
-                i++;
-            } else if (c == '"' && (!block || text.startsWith("\"\"\"", i))) {
-                return i + (block ? 3 : 1);
-            } else if (c == '\n' && !block && !verbatim) {
+            Quoted in = open.peek();
+            if (c == '\n' && lines > 0) {
                 return i;
+            } else if (in.braces > 0) {
+                if (c == '"') {
+                    open.push(new Quoted(type, text, i));
+                    lines += open.peek().isLine() ? 1 : 0;
+                    i += open.peek().quotes;
+                } else {
+                    in.braces += c == '{' ? 1 : c == '}' ? -1 : 0;
+                    i = c == '\'' ? characterEnd(i) : i + 1;
+                }
+            } else if (c == '\\' && !in.raw || c == '"' && in.verbatim && text.startsWith("\"\"", i)
+                    || c == '{' && in.holes && text.startsWith("{{", i)) {
+                i += 2;
+            } else if (c == '"' && (in.quotes == 1 || text.startsWith("\"\"\"", i))) {
+                i += in.quotes;
+                lines -= in.isLine() ? 1 : 0;
+                open.pop();
+                if (open.isEmpty()) {
+                    return i;
+                }
+            } else if (c == '{' && in.holes || c == '$' && "kt".equals(type) && text.startsWith("${", i)) {
+                in.braces = 1;
+                i += c == '{' ? 1 : 2;
+            } else {
+                i++;
             }
         }
         return text.length();
     }
 
+    /// A text in double quotes that is open.
+    private static final class Quoted {
+        private final int quotes;
+        private final boolean verbatim;
+        /// Whether a backslash is only itself.
+        private final boolean raw;
+        /// Whether C# has code in its braces.
+        private final boolean holes;
+        /// The braces open around code in it; 0 outside of it.
+        private int braces;
+
+        Quoted(String type, String text, int at) {
+            String before = text.substring(Math.max(0, at - 2), at);
+            boolean sharp = "cs".equals(type);
+            quotes = text.startsWith("\"\"\"", at) ? 3 : 1;
+            verbatim = sharp && quotes == 1 && (before.endsWith("@") || before.endsWith("@$"));
+            raw = verbatim || quotes == 3 && !"java".equals(type);
+            holes = sharp && (before.endsWith("$") || before.endsWith("$@"));
+        }
+
+        /// Whether it ends with its line at the latest.
+        boolean isLine() {
+            return quotes == 1 && !verbatim;
+        }
+    }
+
+    /// A bundle, with each value in quotes and as it is read: the tools that write one escape a colon.
+    private String bundle() {
+        boolean goesOn = false;
+        for (String line : text.split("\n", -1)) {
+            String end = line.endsWith("\r") ? "\r" : "";
+            String l = line.substring(0, line.length() - end.length());
+            String t = l.trim();
+            if (goesOn || !t.isEmpty() && t.charAt(0) != '#' && t.charAt(0) != '!') {
+                int value = goesOn ? 0 : valueOf(l);
+                if (value > 0) {
+                    out.append(l.substring(0, value).trim());
+                    if (out.charAt(out.length() - 1) != '=') {
+                        out.append('=');
+                    }
+                }
+                int slashes = 0;
+                while (slashes < l.length() && l.charAt(l.length() - 1 - slashes) == '\\') {
+                    slashes++;
+                }
+                goesOn = slashes % 2 != 0;
+                // The slash at the end of a line that goes on is no part of it.
+                String v = l.substring(value, Math.max(value, l.length() - (goesOn ? 1 : 0))).trim();
+                out.append('"').append(v.replaceAll("\\\\([:=#! ])", "$1").replace('"', '\'')).append('"');
+            }
+            out.append(end).append('\n');
+        }
+        out.setLength(out.length() - 1);
+        return out.toString();
+    }
+
+    /// Where the value starts: after the first `=`, `:` or space that is not escaped.
+    private static int valueOf(String line) {
+        int i = 0;
+        while (i < line.length() && Character.isWhitespace(line.charAt(i))) {
+            i++;
+        }
+        while (i < line.length() && "=: \t".indexOf(line.charAt(i)) < 0) {
+            i += line.charAt(i) == '\\' ? 2 : 1;
+        }
+        while (i < line.length() && Character.isWhitespace(line.charAt(i))) {
+            i++;
+        }
+        return Math.min(line.length(), i < line.length() && "=:".indexOf(line.charAt(i)) >= 0 ? i + 1 : i);
+    }
+
+    /// Python and Dart write a text in either quote. A quote of the other kind within one changes places.
     private String quotes(boolean dart) {
         Deque<Literal> open = new ArrayDeque<Literal>();
         while (at < text.length()) {

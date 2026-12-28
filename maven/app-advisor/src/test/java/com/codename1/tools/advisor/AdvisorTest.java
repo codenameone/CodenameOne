@@ -305,7 +305,7 @@ class AdvisorTest {
             for (int j = 0; j < 60; j++) {
                 sb.append(pieces.charAt(random.nextInt(pieces.length())));
             }
-            for (String type : new String[] {"xml", "py", "dart", "java", "kt", "cs"}) {
+            for (String type : new String[] {"xml", "py", "dart", "java", "kt", "cs", "properties"}) {
                 assertEquals(breaks(sb.toString()), breaks(SourceText.readable(type, sb.toString())), type + ": " + sb);
             }
         }
@@ -319,7 +319,7 @@ class AdvisorTest {
                 plain.append(s);
             }
             org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> {
-                for (String type : new String[] {"xml", "py", "dart", "java", "kt", "cs"}) {
+                for (String type : new String[] {"xml", "py", "dart", "java", "kt", "cs", "properties"}) {
                     SourceText.readable(type, big.toString());
                     SourceText.readable(type, plain.toString());
                 }
@@ -404,6 +404,7 @@ class AdvisorTest {
         f.argument("--libraries", new File(dir, "lib").getPath());
         AdvisorSession s = AdvisorSession.open(f.write());
         assertTrue(s.preview("java.version", "8").contains("needs Java 17"), s.preview("java.version", "8"));
+        assertTrue(s.preview("java.version", "abc").contains("needs Java 17"));
         assertTrue(s.preview("java.version", null).contains("needs Java 17"));
         assertTrue(s.preview("java.version", "21").contains("added"));
     }
@@ -414,6 +415,8 @@ class AdvisorTest {
         assertEquals("a = @\"c:\\\"; ", SourceText.readable("cs", "a = @\"c:\\\"; // \"b\""));
         assertEquals("a = \"\"\"\n// \"x\"\n\"\"\" ", SourceText.readable("kt", "a = \"\"\"\n// \"x\"\n\"\"\" // y"));
         assertEquals("\n  b", SourceText.readable("kt", "/* a /* c */\n */ b"));
+        assertEquals("a.b =\"c: d\"\r\n\nk=\"v\"\n\"x://y\"\n", SourceText.readable("properties",
+                "a.b = c\\: d\r\n! no\nk v \\\n  x://y\n"));
         assertEquals("x /* y", SourceText.readable("java", "x /* y"));
     }
 
