@@ -294,9 +294,10 @@ public final class SyncFiles {
             });
             return;
         }
+        String first = asked.isEmpty() ? null : asked.keySet().iterator().next();
         try {
-            if (!asked.isEmpty()) {
-                download(asked.keySet().iterator().next());
+            if (first != null) {
+                download(first);
                 return;
             }
             if (!all) {

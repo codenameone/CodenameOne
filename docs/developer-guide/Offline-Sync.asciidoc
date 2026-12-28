@@ -112,8 +112,8 @@ technician writes a note, both changes stand. When both changed the _same_ field
 When one side deleted the row that the other changed, the server's side stands too.
 The conflict is then about a whole row, and `getKind()` says which side deleted it.
 For a row deleted on the server, `getRowFields()` and `getRowValue(field)` have what
-the device had written. With `CLIENT_WINS` the delete from the device is carried out, while a row deleted on the
-server stays deleted.
+the device had written. With `CLIENT_WINS` a row deleted on the device
+goes on the server too, while a row deleted on the server stays deleted.
 
 An edit that `refuse` turned down stays on the device with the reason. Later
 edits to the same row, or that refer to a row it creates, wait behind it until
