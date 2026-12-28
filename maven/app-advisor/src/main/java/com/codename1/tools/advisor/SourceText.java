@@ -22,6 +22,9 @@
  */
 package com.codename1.tools.advisor;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+
 /// A source file as the rules read it: every text in double quotes, whatever the language writes, and
 /// markup without what is not content. No line moves, so a line's number holds in both.
 ///
@@ -30,6 +33,7 @@ final class SourceText {
     private final String text;
     private final StringBuilder out;
     private int at;
+    private boolean unclosed;
 
     private SourceText(String text) {
         this.text = text;
@@ -100,15 +104,20 @@ final class SourceText {
     /// Text between tags, each of its lines in quotes.
     private void content(int end) {
         while (at < end) {
-            int line = text.indexOf('\n', at);
-            line = line < 0 || line >= end ? end : line;
+            int line = at;
+            while (line < end && text.charAt(line) != '\n') {
+                line++;
+            }
             String s = text.substring(at, line);
             String t = s.trim();
             if (t.isEmpty()) {
                 out.append(s);
             } else {
                 int start = s.indexOf(t);
-                out.append(s, 0, start).append('"').append(t).append('"').append(s, start + t.length(), s.length());
+                // Android has quotes around a text to keep its spaces. Those within one are not its ends.
+                String inner = t.length() > 1 && t.startsWith("\"") && t.endsWith("\"") ? t.substring(1, t.length() - 1) : t;
+                out.append(s, 0, start).append('"').append(inner.replace('"', '\'')).append('"')
+                        .append(s, start + t.length(), s.length());
             }
             at = line;
             if (at < end) {
@@ -160,28 +169,88 @@ final class SourceText {
                 || n.endsWith(":noNamespaceSchemaLocation");
     }
 
+    /// A literal that is open.
+    private static final class Literal {
+        /// The quotes that end it, as they are in the file.
+        private final String quotes;
+        /// Whether a backslash is only itself.
+        private final boolean raw;
+        /// The braces open in a `${...}` of it, in which there is code again; 0 outside of one.
+        private int braces;
+
+        Literal(String quotes, boolean raw) {
+            this.quotes = quotes;
+            this.raw = raw;
+        }
+
+        String written() {
+            return quotes.replace('\'', '"');
+        }
+    }
+
     /// Python and Dart write a text in either quote. A quote of the other kind within one changes places.
     private String quotes(boolean dart) {
+        Deque<Literal> open = new ArrayDeque<Literal>();
         while (at < text.length()) {
-            char c = text.charAt(at);
-            if (dart && text.startsWith("/*", at)) {
-                skip(nestedComment());
-            } else if (dart ? text.startsWith("//", at) : c == '#') {
-                int end = text.indexOf('\n', at);
-                end = end < 0 ? text.length() : end;
-                out.append(text, at, end);
-                at = end;
-            } else if (c == '\'' || c == '"') {
-                literal(c, dart && isRaw());
+            Literal in = open.peek();
+            if (in == null || in.braces > 0) {
+                code(dart, open);
             } else {
-                out.append(c);
-                at++;
+                literal(dart, open);
             }
         }
         return out.toString();
     }
 
-    /// The end of a comment, which in Dart can hold others.
+    private void code(boolean dart, Deque<Literal> open) {
+        char c = text.charAt(at);
+        int comment = dart && !unclosed && text.startsWith("/*", at) ? nestedComment() : -1;
+        if (comment >= 0) {
+            skip(comment);
+        } else if (dart ? text.startsWith("//", at) : c == '#') {
+            int end = text.indexOf('\n', at);
+            end = end < 0 ? text.length() : end;
+            out.append(text, at, end);
+            at = end;
+        } else if (c == '\'' || c == '"') {
+            String three = "" + c + c + c;
+            Literal l = new Literal(text.startsWith(three, at) ? three : String.valueOf(c), dart && isRaw());
+            open.push(l);
+            out.append(l.written());
+            at += l.quotes.length();
+        } else {
+            if (!open.isEmpty()) {
+                open.peek().braces += c == '{' ? 1 : c == '}' ? -1 : 0;
+            }
+            out.append(c);
+            at++;
+        }
+    }
+
+    private void literal(boolean dart, Deque<Literal> open) {
+        Literal l = open.peek();
+        char c = text.charAt(at);
+        if (text.startsWith(l.quotes, at)) {
+            out.append(l.written());
+            at += l.quotes.length();
+            open.pop();
+        } else if (c == '\n' && l.quotes.length() == 1) {
+            // Only three quotes hold a text of several lines.
+            open.pop();
+        } else if (dart && !l.raw && text.startsWith("${", at)) {
+            l.braces = 1;
+            out.append("${");
+            at += 2;
+        } else if (c == '\\' && !l.raw && at + 1 < text.length()) {
+            out.append(c).append(text.charAt(at + 1));
+            at += 2;
+        } else {
+            out.append(c == '"' && l.quotes.charAt(0) == '\'' ? '\'' : c);
+            at++;
+        }
+    }
+
+    /// The end of a comment, which in Dart can hold others, or -1 for one that has none.
     private int nestedComment() {
         int depth = 0;
         int i = at;
@@ -199,40 +268,13 @@ final class SourceText {
                 i++;
             }
         }
-        return i;
+        // Rather read a comment than lose the rest of the file, and look for the end once.
+        unclosed = true;
+        return -1;
     }
 
-    /// Whether the literal here is one of Dart's `r'...'`, in which a backslash is only itself.
+    /// Whether the literal here is one of Dart's `r'...'`.
     private boolean isRaw() {
         return at > 0 && text.charAt(at - 1) == 'r' && (at == 1 || !Character.isJavaIdentifierPart(text.charAt(at - 2)));
-    }
-
-    private void literal(char quote, boolean raw) {
-        String three = "" + quote + quote + quote;
-        String open = text.startsWith(three, at) ? three : String.valueOf(quote);
-        String written = open.replace('\'', '"');
-        out.append(written);
-        at += open.length();
-        while (at < text.length()) {
-            char c = text.charAt(at);
-            if (text.startsWith(open, at)) {
-                out.append(written);
-                at += open.length();
-                return;
-            }
-            if (c == '\n' && open.length() == 1) {
-                // Only three quotes hold a text of several lines.
-                return;
-            }
-            if (c == '\\' && !raw && at + 1 < text.length()) {
-                out.append(c);
-                at++;
-                c = text.charAt(at);
-                out.append(c);
-            } else {
-                out.append(c == '"' && quote == '\'' ? '\'' : c);
-            }
-            at++;
-        }
     }
 }

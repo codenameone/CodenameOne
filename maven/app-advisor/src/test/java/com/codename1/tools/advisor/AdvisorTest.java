@@ -285,13 +285,18 @@ class AdvisorTest {
         assertEquals("p = r\"C:\\\"; u = \"x\";", SourceText.readable("dart", "p = r'C:\\'; u = 'x';"));
         assertEquals("p = \"a\\'b\"; u = \"x\"", SourceText.readable("py", "p = 'a\\'b'; u = 'x'"));
         assertEquals("  u = \"x\";", SourceText.readable("dart", "/* it's /* a ''' */ b */ u = 'x';"));
+        assertEquals("t = \"a${v ? \"video/*\" : {\"x\": \"//b\"}}c\"; u = \"x\"",
+                SourceText.readable("dart", "t = 'a${v ? 'video/*' : {'x': '//b'}}c'; u = 'x'"));
+        assertEquals("/* a\nu = \"x\"", SourceText.readable("dart", "/* a\nu = 'x'"));
+        assertEquals("<a>\"Tap 'Allow' now\"</a><a>\"Coming soon\"</a>",
+                SourceText.readable("xml", "<a>Tap \"Allow\" now</a><a>\"Coming soon\"</a>"));
         assertEquals("# it's\nu = \"x\"", SourceText.readable("py", "# it's\nu = 'x'"));
     }
 
     /// Whatever is in a file, nothing moves to another line and the time grows with its length.
     @Test
     void noLineMovesAndNoFileTakesLong() {
-        String pieces = "<>!-[]='\"\\/*#r\n&a ";
+        String pieces = "<>${}!-[]='\"\\/*#r\n&a ";
         java.util.Random random = new java.util.Random(7);
         for (int i = 0; i < 3000; i++) {
             StringBuilder sb = new StringBuilder(i % 3 == 0 ? "<!DOCTYPE" : i % 3 == 1 ? "<![CDATA[" : "<!--");
@@ -302,14 +307,18 @@ class AdvisorTest {
                 assertEquals(breaks(sb.toString()), breaks(SourceText.readable(type, sb.toString())), type + ": " + sb);
             }
         }
-        for (String s : new String[] {"<!--", "<![CDATA[", "<!DOCTYPE", "<a b='", "1.5-2.3c", "/*", "'''", "'", "<", "x ='a"}) {
+        for (String s : new String[] {"<!--", "<![CDATA[", "<!DOCTYPE", "<a b='", "1.5-2.3c", "/*", "'''", "'", "<", "x ='a", "'${",
+            "<a/> ", "<s n=\"a\">x</s>", "<![CDATA[x]]>", "<!-- -->", "<!DOCTYPE a>", "/* */", "x\n"}) {
             StringBuilder big = new StringBuilder("<a ");
-            while (big.length() < 1000000) {
+            StringBuilder plain = new StringBuilder();
+            while (plain.length() < 2000000) {
                 big.append(s);
+                plain.append(s);
             }
-            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(20), () -> {
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> {
                 for (String type : new String[] {"xml", "py", "dart"}) {
                     SourceText.readable(type, big.toString());
+                    SourceText.readable(type, plain.toString());
                 }
             }, s);
         }
@@ -329,7 +338,9 @@ class AdvisorTest {
 
     @Test
     void anAddressASignInReturnsToIsFineInEitherQuote() throws IOException {
-        Report r = new Fixture(dir).file("common/src/main/python/a.py", "callback = 'http://localhost:8080/x'\n").review();
+        Report r = new Fixture(dir).file("common/src/main/python/a.py", "callback = 'http://localhost:8080/x'\n")
+                .file("common/src/main/android/res/values/s.xml", "<string name='callback_url'>http://localhost:80/</string>\n")
+                .review();
         assertEquals(Outcome.PASS, first(r, "LOCAL-BACKEND").outcome());
     }
 
