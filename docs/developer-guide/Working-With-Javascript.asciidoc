@@ -644,7 +644,7 @@ Selection costs nothing until it's used. The app is asked once, when a press lan
 
 Editable fields use a persistent native input or textarea, including before focus, so the first drag or right click works in them too. Password fields don't.
 
-The hint also calls `TextSelection.setDefaultSelectable(true)` and enables `Form.getTextSelection()` for text that is painted on the canvas. An individual read-only component still decides for itself with `setTextSelectionEnabled()`.
+The hint also calls `TextSelection.setDefaultSelectable(true)` and enables `Form.getTextSelection()` for text that's painted on the canvas. An individual read-only component still decides for itself with `setTextSelectionEnabled()`.
 
 Customize the highlight in the generated application's CSS with the stable `.cn1-native-selection::selection` selector, or override its color variables:
 
