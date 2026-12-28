@@ -119,8 +119,8 @@ public final class Account {
                 return;
             }
             Api.account().profile(Net.to(described -> {
-                if (signedInAs(owner)) {
-                    if (described != null && isUnsent(UNSENT_PROFILE, owner)) {
+                if (!profileLoaded && signedInAs(owner) && isAnswer(described)) {
+                    if (isUnsent(UNSENT_PROFILE, owner)) {
                         // The device has a change the server never took:
                         // the server's name and phone are kept, the rest is
                         // the device's, and is sent.
@@ -130,7 +130,7 @@ public final class Account {
                         schedule(SETTLE_MILLIS);
                     } else {
                         apply(described);
-                        profileLoaded = described != null;
+                        profileLoaded = true;
                     }
                 }
                 done.run();
@@ -141,15 +141,18 @@ public final class Account {
             return;
         }
         Api.account().preferences(Net.to(preferences -> {
-            if (signedInAs(owner)) {
-                if (preferences != null && isUnsent(UNSENT_PREFERENCES, owner)) {
+            // Asked for twice, only the first answer counts: what was chosen since
+            // must not go back to what the second says.
+            if (!preferencesLoaded && signedInAs(owner) && isAnswer(preferences)) {
+                if (isUnsent(UNSENT_PREFERENCES, owner) || preferencesChanged && Prefs.isAccountSeen()) {
                     // As for the profile: the device's are newer.
                     preferencesLoaded = true;
                     preferencesChanged = true;
                     schedule(SETTLE_MILLIS);
                 } else {
                     apply(preferences);
-                    preferencesLoaded = preferences != null;
+                    preferencesLoaded = true;
+                    Prefs.setAccountSeen();
                 }
             }
             thenProfile.run();
@@ -239,6 +242,11 @@ public final class Account {
             // replace on the server what was never seen here. They are asked
             // for again instead, and the change that brought this about gives
             // way to them. A later change is saved as usual once they are in.
+            // Only where an earlier session brought them -- a phone started
+            // without a network -- are the device's known to be the newer.
+            if (preferencesChanged && !preferencesLoaded && Prefs.isAccountSeen()) {
+                Preferences.set(UNSENT_PREFERENCES, Session.owner());
+            }
             preferencesChanged = preferencesChanged && preferencesLoaded;
             profileChanged = profileChanged && profileLoaded;
             fetch(() -> { });
@@ -251,11 +259,7 @@ public final class Account {
             // then the device's values are the account's newest.
             Preferences.set(UNSENT_PREFERENCES, owner);
             final int send = ++preferencesSends;
-            Api.account().savePreferences(sent, Net.to(saved -> {
-                if (send == preferencesSends) {
-                    sentFor(UNSENT_PREFERENCES, owner);
-                }
-            }, (status, message) -> {
+            final Net.Failed notSaved = (status, message) -> {
                 if (refused(status)) {
                     // Refused: sent again, it would be refused again.
                     if (send == preferencesSends) {
@@ -265,14 +269,35 @@ public final class Account {
                     preferencesChanged = true;
                     schedule(RETRY_MILLIS);
                 }
-            }));
+            };
+            Api.account().savePreferences(sent, Net.to(saved -> {
+                if (!isAnswer(saved)) {
+                    notSaved.failed(0, "");
+                } else if (send == preferencesSends) {
+                    sentFor(UNSENT_PREFERENCES, owner);
+                }
+            }, notSaved));
         }
         if (profileChanged) {
             profileChanged = false;
             final ProfileDto wanted = described();
             Preferences.set(UNSENT_PROFILE, owner);
             final int send = ++profileSends;
+            final Net.Failed notSaved = (status, message) -> {
+                if (refused(status)) {
+                    if (send == profileSends) {
+                        sentFor(UNSENT_PROFILE, owner);
+                    }
+                } else if (signedInAs(owner)) {
+                    profileChanged = true;
+                    schedule(RETRY_MILLIS);
+                }
+            };
             Api.account().saveProfile(wanted, Net.to(user -> {
+                if (!Session.isSomebody(user)) {
+                    notSaved.failed(0, "");
+                    return;
+                }
                 if (send == profileSends) {
                     sentFor(UNSENT_PROFILE, owner);
                 }
@@ -283,16 +308,27 @@ public final class Account {
                 if (signedInAs(owner)) {
                     profile = wanted;
                 }
-            }, (status, message) -> {
-                if (refused(status)) {
-                    if (send == profileSends) {
-                        sentFor(UNSENT_PROFILE, owner);
-                    }
-                } else if (signedInAs(owner)) {
-                    profileChanged = true;
-                    schedule(RETRY_MILLIS);
-                }
-            }));
+            }, notSaved));
+        }
+    }
+
+    /// Whether these are an account's. The page of a network that wants a password
+    /// first reads as an answer with nothing in it.
+    private static boolean isAnswer(PreferencesDto described) {
+        return described != null && described.theme() != null;
+    }
+
+    private static boolean isAnswer(ProfileDto described) {
+        return described != null && described.name() != null;
+    }
+
+    /// The account `owner` was closed: nothing of it is sent any more.
+    public static void forget(String owner) {
+        sentFor(UNSENT_PREFERENCES, owner);
+        sentFor(UNSENT_PROFILE, owner);
+        if (signedInAs(owner)) {
+            preferencesChanged = false;
+            profileChanged = false;
         }
     }
 

@@ -24,10 +24,13 @@ import com.codename1.io.JSONParser;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.RequestAuthorizer;
 import com.codename1.ui.CN;
+import com.codenameone.examples.fieldline.api.JobDto;
 import com.codenameone.examples.fieldline.net.Session;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /// The other person in a test. The app on screen is one user; a dispatcher
@@ -129,6 +132,36 @@ public final class Actor {
         } catch (IOException malformed) {
             return new HashMap<String, Object>();
         }
+    }
+
+    /// Gives `job` to whoever can take it, as a dispatcher.
+    ///
+    /// @return whether somebody could
+    static boolean giveAway(JobDto job) {
+        Actor dispatcher = signIn(E2e.DISPATCH);
+        for (int tech = 101; tech <= 112; tech++) {
+            if (!job.techId().equals("t" + tech)) {
+                Map<String, Object> answer = dispatcher.post("/api/dispatch/move", "{\"jobId\":\"" + job.id()
+                        + "\",\"techId\":\"t" + tech + "\",\"start\":" + job.plannedStart() + ",\"apply\":true}");
+                if ("true".equals(String.valueOf(answer.get("ok")))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// The jobs of `techId` nobody has set off for, of any day: today may have only
+    /// one left.
+    static List<String> scheduled(String techId) {
+        List<String> out = new ArrayList<String>();
+        for (Object each : (List<?>) signIn(E2e.DISPATCH).get("/api/dispatch/board?day=0&days=7").get("jobs")) {
+            Map<?, ?> found = (Map<?, ?>) each;
+            if (techId.equals(found.get("techId")) && "SCHEDULED".equals(found.get("status"))) {
+                out.add(String.valueOf(found.get("id")));
+            }
+        }
+        return out;
     }
 
     public static String text(Map<String, Object> json, String key) {

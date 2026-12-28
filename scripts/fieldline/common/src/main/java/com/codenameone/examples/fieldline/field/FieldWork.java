@@ -192,7 +192,10 @@ public final class FieldWork {
     }
 
     static String databaseOf(UserDto user) {
-        String owner = com.codenameone.examples.fieldline.net.Session.owner(user.username());
+        return databaseOf(com.codenameone.examples.fieldline.net.Session.owner(user.username()));
+    }
+
+    private static String databaseOf(String owner) {
         try {
             return "fieldline-" + Hash.toHex(Hash.sha256(owner.getBytes("UTF-8"))).substring(0, 16);
         } catch (IOException impossible) {
@@ -352,15 +355,19 @@ public final class FieldWork {
         }
     }
 
-    /// Deletes the account's copy from this phone: the account was closed.
-    public static void forget(UserDto user) {
-        stop();
-        if (user == null) {
+    /// Deletes the copy of the account `owner` from this phone, which was closed.
+    /// See [com.codenameone.examples.fieldline.net.Session#owner(String)].
+    public static void forget(String owner) {
+        if (owner == null) {
+            stop();
             return;
         }
         // Not only the open one: the copy of somebody who is no technician any
         // more is still here if it had something unsent in it.
-        String name = databaseOf(user);
+        String name = databaseOf(owner);
+        if (current != null && current.name.equals(name)) {
+            stop();
+        }
         FieldWork work = OPENED.get(name);
         if (work != null) {
             work.close();

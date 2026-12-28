@@ -12,7 +12,7 @@ from java.com.codename1.ui.geom import Dimension
 from java.com.codename1.ui.layouts import BorderLayout, BoxLayout, FlowLayout, GridLayout
 from java.com.codename1.util import Base64
 from java.com.codenameone.examples.fieldline.api import CheckDto, ChecklistDto, PhotoUploadDto
-from java.com.codenameone.examples.fieldline.domain import Catalog
+from java.com.codenameone.examples.fieldline.domain import Catalog, Work
 from java.java.lang import System
 from java.java.util import ArrayList
 
@@ -43,8 +43,21 @@ def touched():
 
 def moved(a, b):
     """Whether the job changed in a way the screen shows: who, when, status."""
+    return _replanned(a, b) or a.photos() != b.photos()
+
+
+def _replanned(a, b):
     return (a.status() != b.status() or a.techId() != b.techId() or a.plannedStart() != b.plannedStart()
-            or a.plannedEnd() != b.plannedEnd() or a.signed() != b.signed() or a.photos() != b.photos())
+            or a.plannedEnd() != b.plannedEnd() or a.signed() != b.signed())
+
+
+def _isHome(f):
+    from fieldline.ui import nav
+    return nav.isHome(f)
+
+
+def _same(a, b):
+    return a.result() == b.result() and (a.note() or "") == (b.note() or "")
 
 
 class _Live(livechannel.Adapter):
@@ -103,6 +116,12 @@ class JobForm:
         self._twoColumns = twoColumns
         # A live frame arrived while another form covered this one.
         self._stale = False
+        # Counts what was stored, to tell an answer from before it, and the
+        # questions for the photos: only the last is answered.
+        self._writes = 0
+        self._photoReads = 0
+        # The notes under the checklist lines, by the index of the line.
+        self._checkNotes = {}
         self.root = Container(BorderLayout())
         self._bar.setUIID("FlActionBar")
         if on is not None:
@@ -161,22 +180,72 @@ class JobForm:
                 livechannel.unlisten(owner)
                 self._stale = True
                 return
-        elif owner.getComponentForm() is None:
+        elif owner.getComponentForm() is None or not _isHome(self._form):
+            # The route shows another job, or the whole day was built again.
             livechannel.unlisten(owner)
             return
         before = self._job
         if before is None:
             # It could not be read when the screen was opened.
-            api.field().job(self._jobId, Net.to(self._first, lambda status, message: None))
+            api.field().job(self._jobId, Net.to(self._first, self._unread))
             return
+        writes = self._writes
 
         def answered(now):
+            if writes != self._writes:
+                # From before something was stored here.
+                self._check(owner)
+                return
             if moved(before, now):
-                self._fill(now)
+                self._update(now)
                 if System.currentTimeMillis() - _local.changeAt > 8000:
                     ui.say(lang.tr("This job was updated"))
 
-        api.field().job(before.id(), Net.to(answered, lambda status, message: None))
+        api.field().job(before.id(), Net.to(answered, self._unread))
+
+    def _unread(self, status, message):
+        # News of the job could not be read. The next asks again, unless the job
+        # is somebody else's by now, or gone.
+        if status != 403 and status != 404:
+            return
+        if self._changed is None:
+            if CN.getCurrentForm() is self._form:
+                self._close()
+                ui.fail(status, message)
+            return
+        livechannel.unlisten(self.root)
+        self._page.removeAll()
+        self._bar.removeAll()
+        self._page.add(ui.text(message, "WlMuted"))
+        self._form.revalidate()
+
+    def _update(self, now):
+        # Shows the job as it is now, keeping what the user typed since it was
+        # last read.
+        was = self._job
+        self._takeCheckNotes()
+        typed = None if self._notes is None else self._notes.getText()
+        mine = self._checks
+        self._fill(now)
+        if self._isClosed():
+            # What is shown now is the record, and nothing is added to it.
+            return
+        kept = False
+        for i in range(min(mine.size(), was.checklist().size(), self._checks.size())):
+            if not _same(mine.get(i), was.checklist().get(i)):
+                self._checks.set(i, mine.get(i))
+                kept = True
+        if kept:
+            self._fill(now, self._checks)
+        if typed is not None and typed != (was.notes() or ""):
+            self._notes.setText(typed)
+
+    def _takeCheckNotes(self):
+        # What is typed under the lines, also before the field is left.
+        for index, note in self._checkNotes.items():
+            was = self._checks.get(index)
+            if note.getText() != (was.note() or ""):
+                self._checks.set(index, CheckDto(was.index(), was.label(), was.result(), note.getText()))
 
     def _first(self, loaded):
         # The job is here, unless an earlier question for it was answered before.
@@ -186,9 +255,9 @@ class JobForm:
     def _isClosed(self):
         return self._job.signed() or self._job.status() == "COMPLETED"
 
-    def _fill(self, loaded):
+    def _fill(self, loaded, answered=None):
         self._job = loaded
-        self._checks = ArrayList(loaded.checklist())
+        self._checks = ArrayList(loaded.checklist()) if answered is None else answered
         if self._changed is None:
             self._form.setTitle(lang.tr(todayform.kind(loaded.kind())))
         page = self._page
@@ -244,6 +313,7 @@ class JobForm:
         self._notes.setUIID("WlField")
         self._notes.setHint(lang.tr("What you found and what you did"))
         self._notes.setName("notes")
+        self._notes.setMaxSize(Work.MAX_NOTES)
         self._notes.setEditable(not self._isClosed())
         self._notes.setGrowByContent(True)
         self._notes.addActionListener(lambda e: self._saveChecklist(None))
@@ -309,6 +379,7 @@ class JobForm:
     def _checklist(self):
         job = self._job
         lst = ui.card()
+        self._checkNotes = {}
         lst.setName("checklist")
         locked = job.signed() or job.status() == "COMPLETED"
         self._progress = ui.label(self._answeredText(), "FlCardCaption")
@@ -329,14 +400,11 @@ class JobForm:
                 note.setUIID("WlField")
                 note.setHint(lang.tr("What failed?"))
                 note.setName("checkNote-" + str(i))
+                note.setMaxSize(Work.MAX_NOTE)
                 note.setEditable(not locked)
-
-                def noted(e, index=i, note=note):
-                    was = self._checks.get(index)
-                    self._checks.set(index, CheckDto(was.index(), was.label(), was.result(), note.getText()))
-                    self._saveChecklist(None)
-
-                note.addActionListener(noted)
+                note.addActionListener(lambda e: self._saveChecklist(None))
+                if not locked:
+                    self._checkNotes[i] = note
                 line.add(note)
             lst.add(line)
         return lst
@@ -375,23 +443,29 @@ class JobForm:
         if job is None or job.signed() or job.status() == "COMPLETED":
             return
         words = job.notes() if self._notes is None else self._notes.getText()
+        self._takeCheckNotes()
         touched()
 
         def saved(answer):
+            self._writes += 1
+            drawn = not _replanned(self._job, answer)
             self._job = answer
             if done is not None:
                 done()
+            if not drawn and self._job is answer:
+                # News of the plan came with the answer.
+                self._fill(answer)
 
-        def failed(status, message):
-            if refused is not None:
-                refused(status, message)
-            elif status != 409:
-                ui.fail(status, message)
-
-        api.field().saveChecklist(job.id(), ChecklistDto(self._checks, words), Net.to(saved, failed))
+        api.field().saveChecklist(job.id(), ChecklistDto(self._checks, words),
+                                 Net.to(saved, ui.fail if refused is None else refused))
 
     def _loadPhotos(self):
+        self._photoReads += 1
+        mine = self._photoReads
+
         def loaded(lst):
+            if mine != self._photoReads:
+                return
             self._photoGrid.removeAll()
             self._findings.removeAll()
             shown = 0
@@ -422,6 +496,8 @@ class JobForm:
         touched()
 
         def added(photo):
+            # A list that was asked for before does not have it.
+            self._photoReads += 1
             thinking.remove()
             telemetry.photoTaken()
             if photo.diagnosis() is not None:
@@ -470,7 +546,8 @@ class JobForm:
             if r.findings() is not None:
                 for f in r.findings():
                     words += "\n- " + f
-            self._notes.setText(words)
+            # As much as is stored, for them to see.
+            self._notes.setText(Work.notes(words))
             self._saveChecklist(lambda: ui.say("Added to your notes"), ui.fail)
 
         card.add(ui.link("Use as my notes", "useReport", use))
@@ -568,23 +645,41 @@ class JobForm:
             words.add(ui.label(missing, "FlBarHint"))
         label = "Complete job" if status == "ON_SITE" else todayform.action(status)
 
-        def go(e):
-            self._saveChecklist(None)
+        def advance():
             now = self._job.status()
             to = "COMPLETED" if now == "ON_SITE" else "ON_SITE" if now == "EN_ROUTE" else "EN_ROUTE"
 
             def updated(answer):
                 if self._changed is not None:
-                    self._fill(answer)
+                    self._update(answer)
                     self._changed()
                 elif to == "COMPLETED":
                     self._close()
                 else:
-                    self._fill(answer)
+                    self._update(answer)
 
             jobactions.set_(self._job.id(), to, updated)
 
-        button = ui.primary(label, "jobAction", go)
+        button = ui.primary(label, "jobAction", None)
+
+        def saved():
+            button.setEnabled(True)
+            advance()
+
+        def refused(status, message):
+            button.setEnabled(True)
+            ui.fail(status, message)
+
+        def go(e):
+            if self._isClosed():
+                # Signed off, which left nothing to save.
+                advance()
+                return
+            # Saved before: finishing the job closes its record.
+            button.setEnabled(False)
+            self._saveChecklist(saved, refused)
+
+        button.addActionListener(go)
         button.setEnabled(status != "ON_SITE" or missing is None)
         bar.add(BorderLayout.NORTH, words)
         bar.add(BorderLayout.CENTER, button)

@@ -40,7 +40,7 @@ _onSignedOut = None
 _session = 0
 
 
-def _signInRequired(source, reason):
+def _ended():
     global _session
     setUser(None)
     _session += 1
@@ -80,12 +80,15 @@ def start(baseUrl):
                .setStoreKey(storeKey(_base)))
     _authorizer = OidcRequestAuthorizer(_client)
     _authorizer.install(_base + "/api")
-    # Not tied to this start(). A request to an earlier server still in
-    # flight when the app switched, answered 401 with its refresh refused,
-    # signs the new server out too: one more sign-in, after a server
-    # switch that already asked for one, and nothing of either account is
-    # exposed by it.
-    _authorizer.addSignInRequiredListener(_signInRequired)
+    mine = _authorizer
+
+    # Not when a request to an earlier server, still on its way when the app
+    # switched, is refused: that session is over, and this one is not.
+    def refused(source, reason):
+        if mine is _authorizer:
+            _ended()
+
+    mine.addSignInRequiredListener(refused)
     api.connect(_base)
 
 
@@ -304,8 +307,13 @@ def authenticate(email, password, got, failed):
         if login.status == 429:
             failed(429, "Too many attempts. Wait a minute and try again.")
             return
-        if login.status != 200 if web else login.session is None:
+        if login.status == 401:
             failed(401, "That e-mail and password do not match an account.")
+            return
+        if login.status != 200 if web else login.session is None:
+            # A server that fails, or the page of a network that wants a
+            # password first: it says nothing about this one.
+            failed(login.status, "Signing in failed. Try again.")
             return
         # 2. The session, for an authorization code.
         authorize = _Step("GET", server + "/oauth2/authorize")

@@ -270,7 +270,8 @@ public final class SettingsForm {
         go.addActionListener(e -> {
             go.setEnabled(false);
             AccountClosureDto closure = new AccountClosureDto(password.getText());
-            Api.account().deleteAccount(closure, Net.to(gone -> Nav.deleted(), (status, message) -> {
+            Runnable deleted = Nav.deleting();
+            Api.account().deleteAccount(closure, Net.to(gone -> deleted.run(), (status, message) -> {
                 go.setEnabled(true);
                 error.setText(message);
                 Ui.refresh(form);

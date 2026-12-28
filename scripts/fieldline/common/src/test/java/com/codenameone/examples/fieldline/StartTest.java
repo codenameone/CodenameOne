@@ -20,15 +20,21 @@ package com.codenameone.examples.fieldline;
 
 import com.codename1.io.oidc.OidcException;
 import com.codename1.io.oidc.OidcTokens;
+import com.codename1.ui.CN;
+import com.codename1.ui.Form;
 import com.codename1.util.AsyncResource;
 import com.codenameone.examples.fieldline.field.FieldWork;
 import com.codenameone.examples.fieldline.live.LiveChannel;
 import com.codenameone.examples.fieldline.net.Session;
 import com.codenameone.examples.fieldline.ui.Nav;
 
+import java.util.Map;
+
 /// Starting the app where nothing can be heard about the session: a technician
 /// goes on with the copy of their work, and stays signed in.
 public class StartTest extends E2e {
+    private static final String PREFERENCES = "/api/account/preferences";
+
     /// A keychain that is locked at times.
     private static final class Keychain extends MemoryStore {
         private boolean locked;
@@ -46,7 +52,7 @@ public class StartTest extends E2e {
 
     @Override
     public int getTimeoutMillis() {
-        return 240000;
+        return 480000;
     }
 
     @Override
@@ -83,11 +89,60 @@ public class StartTest extends E2e {
             } finally {
                 stall(false);
             }
+            settingsMeanwhile();
         }
         startAgain();
         signOut();
         assertTrue(Session.remembered() == null, "nobody is remembered after signing out");
         return true;
+    }
+
+    /// The account's settings after a start without a server: what was chosen on
+    /// another device comes, and what was chosen here meanwhile is not lost to it.
+    private void settingsMeanwhile() throws Exception {
+        final Actor tablet = Actor.signIn(TECH);
+        final Map<String, Object> was = tablet.get(PREFERENCES);
+        tablet.put(PREFERENCES, "{\"language\":\"en\",\"theme\":\"dark\",\"notifyAssignments\":true,"
+                + "\"notifyScheduleChanges\":true,\"calendarSync\":false,\"aiAssist\":true}");
+        final Form[] first = new Form[1];
+        stall(true);
+        try {
+            startAgain();
+            first[0] = CN.getCurrentForm();
+        } finally {
+            stall(false);
+        }
+        until(() -> Prefs.THEME_DARK.equals(Prefs.theme()), 90000, "the tablet's theme");
+        until(() -> CN.getCurrentForm() != first[0], 20000, "the day to be drawn in it");
+        waitForForm("Today");
+
+        stall(true);
+        try {
+            startAgain();
+            onEdt(() -> {
+                Prefs.setTheme(Prefs.THEME_LIGHT);
+                Prefs.setNotifyScheduleChanges(false);
+            });
+            // Longer than a change waits to be sent.
+            waitFor(4000);
+        } finally {
+            stall(false);
+        }
+        until(() -> {
+            Map<String, Object> kept = tablet.get(PREFERENCES);
+            return "false".equals(String.valueOf(kept.get("notifyScheduleChanges")))
+                    && Prefs.THEME_LIGHT.equals(kept.get("theme"));
+        }, 90000, "what was chosen on the phone to reach the account");
+        assertFalse(Prefs.notifyScheduleChanges(), "and to stay on the phone");
+        onEdt(() -> {
+            Prefs.setNotifyScheduleChanges(true);
+            Prefs.setTheme(String.valueOf(was.get("theme")));
+        });
+        until(() -> {
+            Map<String, Object> kept = tablet.get(PREFERENCES);
+            return "true".equals(String.valueOf(kept.get("notifyScheduleChanges")))
+                    && was.get("theme").equals(kept.get("theme"));
+        }, 30000, "the settings to be put back");
     }
 
     /// Signing in to a server that cannot be reached is answered too.

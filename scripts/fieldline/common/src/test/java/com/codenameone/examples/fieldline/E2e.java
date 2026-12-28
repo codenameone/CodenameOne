@@ -185,7 +185,10 @@ public abstract class E2e extends AbstractTest {
     private void reset() {
         onEdt(() -> {
             LiveChannel.stop();
-            FieldWork.forget(signedIn);
+            FieldWork.stop();
+            if (signedIn != null) {
+                FieldWork.forget(Session.owner(signedIn.username()));
+            }
             Session.start(AppConfig.serverUrl());
         });
     }

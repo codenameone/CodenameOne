@@ -89,7 +89,9 @@ class TodayForm:
 
     def _show(self, today):
         from fieldline.ui import nav
-        if not nav.isHome(self._form) and self._form is not CN.getCurrentForm():
+        if not nav.isHome(self._form):
+            # Also while signing out, with this screen still up: the location
+            # must not be watched again.
             return
         self._day = today
         underWay = False
@@ -354,10 +356,6 @@ def summary(today):
 
 
 def _isToday(dayStart):
-    c = Calendar.getInstance()
-    c.set(Calendar.HOUR_OF_DAY, 0)
-    c.set(Calendar.MINUTE, 0)
-    c.set(Calendar.SECOND, 0)
-    c.set(Calendar.MILLISECOND, 0)
-    start = c.getTime().getTime()
-    return dayStart <= 0 or (start - 3600000 <= dayStart < start + 82800000)
+    """Whether that day has begun, where the company is, and is not over. Any
+    other is still to come. The clocks may change in it."""
+    return dayStart <= 0 or dayStart <= System.currentTimeMillis() < dayStart + 90000000

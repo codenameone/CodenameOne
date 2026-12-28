@@ -303,15 +303,26 @@ public final class Nav {
         CN.setTimeout(SENDING, go);
     }
 
-    /// The account was closed: signed out, and what the device kept for the
-    /// usage reports forgotten with it.
-    public static void deleted() {
-        // Closing the account already made the server forget its devices.
-        FieldWork.forget(Session.user());
-        leave("deleted", false, WelcomeForm::show);
-        Telemetry.forget();
-        // Nobody is coming back for where that account went.
-        Prefs.ownedBy("");
+    /// What to do once the server has closed the account that is signed in now:
+    /// it is signed out, and what the device kept of it is forgotten. The answer
+    /// can come when the session has ended, or is somebody else's.
+    public static Runnable deleting() {
+        final String owner = Session.owner();
+        final int number = Session.number();
+        return () -> {
+            FieldWork.forget(owner);
+            Account.forget(owner);
+            AppConfig.forgetMode(owner);
+            if (Session.number() == number) {
+                // Closing the account already made the server forget its devices.
+                leave("deleted", false, WelcomeForm::show);
+            } else if (Session.user() != null) {
+                return;
+            }
+            Telemetry.forget();
+            // Nobody is coming back for where that account went.
+            Prefs.ownedBy("");
+        };
     }
 
     private static void leave(final String reason, boolean forgetDevice, final Runnable then) {
@@ -326,10 +337,14 @@ public final class Nav {
         homeMode = "";
         // The server forgets this phone for the account first, while there is
         // still a session to ask with.
-        final String owner = Session.owner();
+        final int number = Session.number();
         Runnable out = () -> {
-            if (Session.user() != null && !Session.owner().equals(owner)) {
-                // The session ended by itself, and somebody else signed in.
+            if (Session.number() != number) {
+                // The session ended by itself, which was told and shown, and
+                // somebody may have signed in since.
+                if (Session.user() == null && "server".equals(reason)) {
+                    then.run();
+                }
                 return;
             }
             Telemetry.signedOut(reason);

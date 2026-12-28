@@ -125,7 +125,9 @@ public final class TodayForm implements Nav.Home {
     }
 
     private void show(TodayDto today) {
-        if (!Nav.isHome(form) && form != CN.getCurrentForm()) {
+        if (!Nav.isHome(form)) {
+            // Also while signing out, with this screen still up: the location
+            // must not be watched again.
             return;
         }
         // Before the rest: it may have been switched on since.
@@ -461,13 +463,10 @@ public final class TodayForm implements Nav.Home {
                 + Lang.tr("{0} on the road", Ui.duration(today.driveMinutes()));
     }
 
+    /// Whether that day has begun, where the company is, and is not over. Any
+    /// other is still to come. The clocks may change in it.
     private static boolean isToday(long dayStart) {
-        Calendar c = Calendar.getInstance();
-        c.set(Calendar.HOUR_OF_DAY, 0);
-        c.set(Calendar.MINUTE, 0);
-        c.set(Calendar.SECOND, 0);
-        c.set(Calendar.MILLISECOND, 0);
-        long start = c.getTime().getTime();
-        return dayStart <= 0 || (dayStart >= start - 3600000L && dayStart < start + 82800000L);
+        long now = System.currentTimeMillis();
+        return dayStart <= 0 || dayStart <= now && now < dayStart + 90000000L;
     }
 }

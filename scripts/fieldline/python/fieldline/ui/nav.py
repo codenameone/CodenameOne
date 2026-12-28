@@ -130,9 +130,10 @@ def build():
         else:
             from fieldline.dispatch import boardform
             h = boardform.BoardForm()
-    h.start()
+    # Before it starts: an answer is for the home screen only.
     _homeForm = h.form()
     _homeMode = m
+    h.start()
     return _homeForm
 
 
@@ -172,14 +173,26 @@ def signOut():
     _leave("user", True)
 
 
-def deleted():
-    """The account was closed: signed out, and what the device kept for the
-    usage reports forgotten with it."""
-    # Closing the account already made the server forget its devices.
-    _leave("deleted", False)
-    telemetry.forget()
-    # Nobody is coming back for where that account went.
-    prefs.ownedBy("")
+def deleting():
+    """What to do once the server has closed the account that is signed in now:
+    it is signed out, and what the device kept of it is forgotten. The answer
+    can come when the session has ended, or is somebody else's."""
+    owner = session.owner()
+    number = session.number()
+
+    def deleted():
+        account.forget(owner)
+        appconfig.forgetMode(owner)
+        if session.number() == number:
+            # Closing the account already made the server forget its devices.
+            _leave("deleted", False)
+        elif session.user() is not None:
+            return
+        telemetry.forget()
+        # Nobody is coming back for where that account went.
+        prefs.ownedBy("")
+
+    return deleted
 
 
 def _leave(reason, forgetDevice):
@@ -192,7 +205,13 @@ def _leave(reason, forgetDevice):
 
     # The server forgets this phone for the account first, while there is
     # still a session to ask with.
+    number = session.number()
+
     def out():
+        if session.number() != number:
+            # The session ended by itself, which was told and shown, and
+            # somebody may have signed in since.
+            return
         telemetry.signedOut(reason)
         session.signOut(_welcome)
 
@@ -227,7 +246,13 @@ def changeServer(url):
     _homeForm = None
     _homeMode = ""
 
+    number = session.number()
+
     def out():
+        if session.number() != number:
+            if session.user() is None:
+                switchOver()
+            return
         telemetry.signedOut("server")
         session.signOut(switchOver)
 

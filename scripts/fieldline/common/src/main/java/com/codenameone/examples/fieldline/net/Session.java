@@ -82,6 +82,8 @@ public final class Session {
     /// Whether the device did not give the tokens out when it was asked. See
     /// [#unlock].
     private static boolean locked;
+    /// Counts the questions for the tokens of a locked device.
+    private static int unlocks;
 
     private Session() {
     }
@@ -121,12 +123,14 @@ public final class Session {
                 .setStoreKey(storeKey(base));
         authorizer = new OidcRequestAuthorizer(client);
         authorizer.install(base + "/api");
-        // Not tied to this start(). A request to an earlier server still in
-        // flight when the app switched, answered 401 with its refresh refused,
-        // signs the new server out too: one more sign-in, after a server
-        // switch that already asked for one, and nothing of either account is
-        // exposed by it.
-        authorizer.addSignInRequiredListener((source, reason) -> ended());
+        // Not when a request to an earlier server, still on its way when the app
+        // switched, is refused: that session is over, and this one is not.
+        final OidcRequestAuthorizer mine = authorizer;
+        mine.addSignInRequiredListener((source, reason) -> {
+            if (mine == authorizer) {
+                ended();
+            }
+        });
         Api.connect(base);
     }
 
@@ -292,16 +296,22 @@ public final class Session {
             return;
         }
         final int asked = session;
+        final int mine = ++unlocks;
         authorizer.load().ready(new SuccessCallback<OidcTokens>() {
             @Override
             public void onSucess(OidcTokens tokens) {
                 if (asked != session) {
                     return;
                 }
-                if (tokens != null && tokens.getAccessToken() != null) {
+                if (!locked || authorizer.getTokens() != null) {
+                    // Also when it was a later question that brought them, which
+                    // leaves this one without an answer.
                     locked = false;
                     ready.run();
-                } else if (authorizer.getTokens() == null) {
+                } else if (mine != unlocks) {
+                    // The later one is still waiting.
+                    failed.run();
+                } else {
                     locked = false;
                     ended();
                 }
@@ -418,8 +428,14 @@ public final class Session {
                 failed.failed(429, "Too many attempts. Wait a minute and try again.");
                 return;
             }
-            if (web ? login.status != 200 : login.session == null) {
+            if (login.status == 401) {
                 failed.failed(401, "That e-mail and password do not match an account.");
+                return;
+            }
+            if (web ? login.status != 200 : login.session == null) {
+                // A server that fails, or the page of a network that wants a
+                // password first: it says nothing about this one.
+                failed.failed(login.status, "Signing in failed. Try again.");
                 return;
             }
             // 2. The session, for an authorization code.

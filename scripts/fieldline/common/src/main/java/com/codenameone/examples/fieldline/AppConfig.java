@@ -52,7 +52,7 @@ public final class AppConfig {
 
     private static final String SERVER_KEY = "fieldline.server";
     private static final String MODE_KEY = "fieldline.mode";
-    private static final String MODE_OWNER_KEY = "fieldline.mode.owner";
+    static final String MODE_OWNER_KEY = "fieldline.mode.owner";
 
     private AppConfig() {
     }
@@ -130,6 +130,14 @@ public final class AppConfig {
     public static void setMode(String mode, String username) {
         Preferences.set(MODE_KEY, mode == null ? "" : mode);
         Preferences.set(MODE_OWNER_KEY, username == null ? "" : username);
+    }
+
+    /// Forgets the mode the account `owner` chose, and with it their address.
+    public static void forgetMode(String owner) {
+        if (owner != null && owner.equals(Preferences.get(MODE_OWNER_KEY, ""))) {
+            Preferences.delete(MODE_KEY);
+            Preferences.delete(MODE_OWNER_KEY);
+        }
     }
 
     /// Whether `url` names the server `current` does, as [#setServerUrl]

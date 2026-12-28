@@ -44,7 +44,7 @@ public final class Work {
     /// No picture with a line in it is smaller, in bytes.
     public static final int MIN_SIGNATURE = 75;
     public static final int MAX_NOTE = 500;
-    private static final int MAX_NOTES = 2000;
+    public static final int MAX_NOTES = 2000;
     public static final String INCOMPLETE = "Something is missing from that change";
     /// The length of a SHA-256 in hexadecimal digits.
     private static final int HASH = 64;

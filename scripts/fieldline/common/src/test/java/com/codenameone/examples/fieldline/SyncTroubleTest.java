@@ -27,7 +27,6 @@ import com.codenameone.examples.fieldline.live.LiveChannel;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /// Two things a phone without a signal runs into: a job the dispatcher gave to
 /// somebody else in the meantime, and notes that were written elsewhere too.
@@ -115,33 +114,20 @@ public class SyncTroubleTest extends E2e {
         return true;
     }
 
-    /// The technician's jobs nobody has set off for, of any day: today may have
-    /// only one left.
     private List<JobDto> open(String techId) {
         final List<JobDto> out = new ArrayList<JobDto>();
-        for (Object each : (List<?>) Actor.signIn(DISPATCH).get("/api/dispatch/board?day=0&days=7").get("jobs")) {
-            Map<?, ?> found = (Map<?, ?>) each;
-            if (techId.equals(found.get("techId")) && "SCHEDULED".equals(found.get("status"))) {
-                onEdt(() -> FieldWork.job(String.valueOf(found.get("id")), out::add, this::failed));
-            }
+        for (String id : Actor.scheduled(techId)) {
+            onEdt(() -> FieldWork.job(id, out::add, this::failed));
         }
         check();
         return out;
     }
 
     /// Gives one of the jobs to whoever can take it.
-    private JobDto reassign(List<JobDto> open) {
-        Actor dispatcher = Actor.signIn(DISPATCH);
+    private static JobDto reassign(List<JobDto> open) {
         for (JobDto each : open) {
-            for (int tech = 101; tech <= 112; tech++) {
-                if (each.techId().equals("t" + tech)) {
-                    continue;
-                }
-                Map<String, Object> answer = dispatcher.post("/api/dispatch/move", "{\"jobId\":\"" + each.id()
-                        + "\",\"techId\":\"t" + tech + "\",\"start\":" + each.plannedStart() + ",\"apply\":true}");
-                if ("true".equals(String.valueOf(answer.get("ok")))) {
-                    return each;
-                }
+            if (Actor.giveAway(each)) {
+                return each;
             }
         }
         throw new RuntimeException("Nobody can take one of the jobs");

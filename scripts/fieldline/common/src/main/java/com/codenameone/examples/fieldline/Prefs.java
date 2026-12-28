@@ -44,6 +44,8 @@ public final class Prefs {
     /// The ids of the events this device put in the calendar, by job.
     public static final String CALENDAR_EVENTS = "calendarEvents";
     private static final String OWNER = "owner";
+    /// Set once the server gave the values of the account they belong to.
+    private static final String ACCOUNT_SEEN = "accountSeen";
 
     public static final String THEME_SYSTEM = "system";
     public static final String THEME_LIGHT = "light";
@@ -52,7 +54,7 @@ public final class Prefs {
     private static final String PREFIX = "fieldline.pref.";
     /// The plain values that are a copy of the account's; see [#ownedBy].
     private static final String[] ACCOUNT_OWNED = {NOTIFY_ASSIGNMENTS, NOTIFY_SCHEDULE,
-        CALENDAR_SYNC, AI_ASSIST, CALENDAR_EVENTS};
+        CALENDAR_SYNC, AI_ASSIST, CALENDAR_EVENTS, ACCOUNT_SEEN};
 
     private static Listener listener;
 
@@ -149,6 +151,16 @@ public final class Prefs {
             Preferences.delete(PREFIX + name);
         }
         Preferences.set(PREFIX + OWNER, owner);
+    }
+
+    /// Whether the values here are the account's own, with what was changed since,
+    /// and not only the defaults a new sign-in starts with.
+    public static boolean isAccountSeen() {
+        return flag(ACCOUNT_SEEN, false);
+    }
+
+    public static void setAccountSeen() {
+        Preferences.set(PREFIX + ACCOUNT_SEEN, true);
     }
 
     // ------------------------------------------------------------- the store

@@ -47,8 +47,9 @@ import java.util.List;
 ///
 /// Work done offline can meet a plan that changed meanwhile. What the server
 /// refused stays on the phone with the reason, to send again or to take back;
-/// where both sides wrote the same thing, the office's stands and the
-/// technician's is kept here until they have looked at it.
+/// where both sides wrote the same thing, one of them stands -- the office's,
+/// but for the end of a shift -- and the other is kept here until the technician
+/// has looked at it.
 public final class SyncForm implements EntitySyncListener {
     private interface Step {
         void run() throws IOException;
@@ -196,7 +197,14 @@ public final class SyncForm implements EntitySyncListener {
             card.add(Ui.text("The office removed this while you were changing it.", "WlText"));
         } else {
             side(card, "Yours", value(field, conflict.getDeviceValue()));
-            side(card, "The office's", value(field, conflict.getServerValue()));
+            // The server does not say what is in a job that is somebody else's.
+            Object office = conflict.getServerValue();
+            if (office != null) {
+                side(card, "The office's", value(field, office));
+            }
+            if (conflict.isDeviceKept()) {
+                card.add(Ui.text("Yours was kept.", "WlText"));
+            }
         }
         // A value has nowhere to go once the row has left this phone, with a job
         // that is somebody else's by now.
