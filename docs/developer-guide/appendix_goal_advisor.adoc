@@ -47,13 +47,13 @@ image::img/app-advisor-rules.png[The Store rules view with passed and failed rul
 
 Every finding shows the file to change, the line in it and a suggested fix where one is known. When something else is the cause, such as the class that opens the camera, the finding links to that too.
 
-* *Fix it* is there when the suggestion settles the finding by itself, such as a misspelled hint to remove. It makes the change you see in the row.
+* *Fix it* appears when the suggestion settles the finding by itself, such as a misspelled hint to remove. It makes the change you see in the row.
 * *Fix...* opens the file in the editor, with the suggestion in it, when only you can finish it. A permission text has to say what your app does.
 * Some findings need code that only you can place, such as a button that restores purchases. *Insert at the cursor* puts it where you want it and adds the imports.
 
 image::img/app-advisor-fix.png[The suggested fix above the editor with the settings file,scaledwidth=90%]
 
-The editor completes Java members and the names of build hints, and marks compile errors as you type. *Save and check* writes the file, compiles it and reviews the app again. The finding turns into a check mark only when its rule passes. *Undo my change* puts the file back as it was.
+The editor completes Java members and the names of build hints, and marks compile errors as you type. *Save and check* writes the file, compiles it and reviews the app again. The finding turns into a check mark only when its rule passes. The undo button puts the file back as it was.
 
 image::img/app-advisor-fixed.png[A finding that has turned into a check mark,scaledwidth=90%]
 

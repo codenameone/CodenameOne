@@ -91,12 +91,12 @@ public final class Suggestion {
     }
 
     /// The lines it takes out.
-    public List<String> removed() {
+    public List<String> before() {
         return Collections.unmodifiableList(removed);
     }
 
     /// The lines it puts in.
-    public List<String> added() {
+    public List<String> after() {
         return Collections.unmodifiableList(added);
     }
 
@@ -124,7 +124,7 @@ public final class Suggestion {
 
     /// `text` with the code put in before the line `offset` is on, in that line's indentation, and its
     /// imports added.
-    String insert(String text, int offset) {
+    String placed(String text, int offset) {
         List<String> lines = lines(text);
         int at = lines(text.substring(0, Math.max(0, Math.min(offset, text.length())))).size() - 1;
         String indent = "";

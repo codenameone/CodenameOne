@@ -47,7 +47,7 @@ class SuggestedCodeTest {
             assertTrue(code.size() > 5);
             for (Map.Entry<String, Suggestion> s : code.entrySet()) {
                 RuleCatalog.get(s.getKey());
-                String text = s.getValue().insert(SCREEN, SCREEN.indexOf("    }", SCREEN.indexOf("void place()")));
+                String text = s.getValue().placed(SCREEN, SCREEN.indexOf("    }", SCREEN.indexOf("void place()")));
                 List<SourceCompiler.Mark> errors = compiler.check("Screen.java", text);
                 assertEquals(0, errors.size(), () -> s.getKey() + ": " + errors.get(0).text + "\n" + text);
             }

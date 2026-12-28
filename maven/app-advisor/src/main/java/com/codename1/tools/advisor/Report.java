@@ -222,11 +222,11 @@ public final class Report {
         if (s != null) {
             w.name("suggestion").beginObject().name("title").value(s.title()).name("ready").value(s.isReady())
                     .name("code").value(s.isCode()).name("removed").beginArray();
-            for (String l : s.removed()) {
+            for (String l : s.before()) {
                 w.value(l);
             }
             w.endArray().name("added").beginArray();
-            for (String l : s.added()) {
+            for (String l : s.after()) {
                 w.value(l);
             }
             w.endArray().endObject();

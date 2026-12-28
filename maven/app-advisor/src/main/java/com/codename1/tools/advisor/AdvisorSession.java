@@ -173,10 +173,10 @@ public final class AdvisorSession implements java.io.Closeable {
             if (s == null || !s.isCode()) {
                 throw new IllegalArgumentException("There is no code to insert");
             }
-            String after = s.insert(text, offset);
+            String after = s.placed(text, offset);
             int line = 1;
             for (String l : Suggestion.lines(after)) {
-                if (l.trim().equals(s.added().get(0).trim())) {
+                if (l.trim().equals(s.after().get(0).trim())) {
                     break;
                 }
                 line++;

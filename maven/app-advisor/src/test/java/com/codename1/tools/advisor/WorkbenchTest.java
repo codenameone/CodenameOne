@@ -237,8 +237,8 @@ class WorkbenchTest {
     void codeGoesWhereTheCursorIsWithItsImports() {
         Suggestion s = Suggestion.code("t", Collections.singletonList("a.b.C"), Arrays.asList("C c = new C();", "c.go();"));
         assertEquals("package p;\nimport a.b.C;\nclass X {\n    void m() {\n        C c = new C();\n        c.go();\n    }\n}\n",
-                s.insert("package p;\nclass X {\n    void m() {\n    }\n}\n", "package p;\nclass X {\n    void m() {\n".length()));
-        assertEquals("import a.b.*;\nC c = new C();\nc.go();\nint i;", s.insert("import a.b.*;\nint i;", 16));
+                s.placed("package p;\nclass X {\n    void m() {\n    }\n}\n", "package p;\nclass X {\n    void m() {\n".length()));
+        assertEquals("import a.b.*;\nC c = new C();\nc.go();\nint i;", s.placed("import a.b.*;\nint i;", 16));
     }
 
     @Test
