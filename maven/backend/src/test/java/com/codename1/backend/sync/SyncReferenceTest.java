@@ -838,6 +838,56 @@ class SyncReferenceTest {
         }
     }
 
+    /// Of two edits that lost, the user keeps the first: not half of each.
+    @Test
+    void keepingTheOlderOfTwoLostReferences() throws Exception {
+        device(ann -> {
+            ann.edit(session -> {
+                Note note = new Note();
+                note.id = "n1";
+                note.owner = "ann";
+                note.place = place(session, "acme", 1);
+                session.persist(note);
+            });
+            ann.settle(server);
+            office(s -> s.find(Note.class, "n1").relate(1, place(s, "acme", 2)));
+            ann.edit(session -> session.find(Note.class, "n1").relate(1, place(session, "other", 1)));
+            ann.settle(server);
+            office(s -> s.find(Note.class, "n1").relate(1, place(s, "acme", 3)));
+            ann.edit(session -> session.find(Note.class, "n1").relate(1, place(session, "other", 3)));
+            ann.settle(server);
+            ann.store(store -> {
+                assertEquals(4, store.conflicts().size());
+                store.keepDevice(store.conflicts().get(0));
+                assertEquals(0, store.conflicts().size());
+                return null;
+            });
+            ann.settle(server);
+            assertEquals("other/1", at("n1"));
+        });
+    }
+
+    /// Two updates of the app, before the device was online: the second finds what
+    /// a row of the first refers to.
+    @Test
+    void whatALaterUpdateFindsGoesFirst() throws Exception {
+        device(ann -> {
+            ann.execute("INSERT INTO sync_job (id, title, tech, status, used_parts, version) VALUES"
+                    + " ('o1', 'Old', 'ann', 'open', 0, 0)");
+            ann.execute("INSERT INTO sync_note (id, owner, job_id) VALUES ('n9', 'ann', 'o1')");
+            for (String entity : new String[] {"Note", "Job"}) {
+                ann.execute("DELETE FROM cn1_sync_state WHERE name = 'synced " + entity + "'");
+                ann.store(store -> {
+                    store.open("ann");
+                    return null;
+                });
+            }
+            ann.settle(server);
+            assertEquals(0, ann.store(store -> store.refused()).size());
+            assertEquals("o1", stored("n9", "job"));
+        });
+    }
+
     /// A row takes a unique value that another gives up later in the transaction,
     /// and a third refers to it.
     @Test

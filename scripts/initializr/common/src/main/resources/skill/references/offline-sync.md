@@ -106,7 +106,8 @@ them from both. Protect `cn1.sync.path` (default
 
 The server's own writes through a session or a repository are sent to the
 devices with no extra code. A plain `Dao` and native SQL updates of a synced
-entity are refused. SQL databases only.
+entity are refused; one of another table may read it in a subquery. SQL
+databases only.
 
 - `dependentsOf(row, session)` in the rules: the rows whose scope follows this
   one's, such as the checklist of an order. Without it they stay with the old

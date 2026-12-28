@@ -28,7 +28,9 @@ import com.codename1.ui.events.ActionListener;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /// File downloads and uploads with progress and a completion listener.
 ///
@@ -56,6 +58,11 @@ import java.util.List;
 public final class BackgroundTransfer {
     private static final List<Transfer> ACTIVE = new ArrayList<Transfer>();
     private static final ProgressHolder PROGRESS = new ProgressHolder();
+    /// The temporary files of downloads that were cancelled, which are not used
+    /// again while the application runs.
+    private static final Set<String> ABANDONED = new HashSet<String>();
+    /// How many temporary files of one target are looked for.
+    private static final int MAX_PARTS = 10;
 
     private BackgroundTransfer() {
     }
@@ -93,7 +100,8 @@ public final class BackgroundTransfer {
         private final Listener listener;
         private ConnectionRequest request;
         private boolean done;
-        private String part;
+        /// Where a download goes until it is complete.
+        String part;
 
         Transfer(String url, String path, boolean upload, Listener listener) {
             this.url = url;
@@ -164,6 +172,10 @@ public final class BackgroundTransfer {
             if (!upload && !commitDownload(part, path, ok) && ok) {
                 status = -1;
             }
+            if (part != null && request != null && request.isKilled()) {
+                // Its network thread can be at it still, and deletes it then.
+                ABANDONED.add(part);
+            }
             ACTIVE.remove(this);
             if (ACTIVE.isEmpty() && PROGRESS.listener != null) {
                 NetworkManager.getInstance().removeProgressListener(PROGRESS.listener);
@@ -192,10 +204,11 @@ public final class BackgroundTransfer {
     /// - `url`: the URL to fetch
     ///
     /// - `destinationPath`: the `FileSystemStorage` path to write. The data
-    ///   goes to the same path plus `.part` first and replaces the target only
-    ///   when the response succeeded; a failed or cancelled download leaves
-    ///   the target as it was. While it is replaced the old file has the same
-    ///   path plus `.old`
+    ///   goes to the same path plus `.part` first, or `.part2` and so on while
+    ///   another download uses that, and replaces the target only when the
+    ///   response succeeded; a failed or cancelled download leaves the target
+    ///   as it was. While it is replaced the old file has the same path plus
+    ///   `.part.old`
     ///
     /// - `listener`: progress and completion listener; may be null
     ///
@@ -212,6 +225,7 @@ public final class BackgroundTransfer {
         r.setPost(false);
         recover(destinationPath);
         t.part = freePart(destinationPath);
+        deleteOldParts(destinationPath);
         r.setDestinationFile(t.part);
         start(t, r);
         return t;
@@ -255,10 +269,16 @@ public final class BackgroundTransfer {
         return destinationPath + ".part";
     }
 
+    /// Where the old file is while it is replaced. A name of ours: an application
+    /// can keep a `.old` of its own.
+    static String asidePath(String destinationPath) {
+        return partPath(destinationPath) + ".old";
+    }
+
     /// Puts the old file back when the process ended while it was replaced.
     private static void recover(String destinationPath) {
         FileSystemStorage fs = FileSystemStorage.getInstance();
-        String aside = destinationPath + ".old";
+        String aside = asidePath(destinationPath);
         if (fs.exists(aside) && !fs.exists(destinationPath)) {
             fs.rename(aside, nameOf(destinationPath));
         }
@@ -273,7 +293,22 @@ public final class BackgroundTransfer {
         return result;
     }
 
+    /// Deletes what an application that ended left of downloads to this target,
+    /// those behind the first, which the next download overwrites.
+    private static void deleteOldParts(String destinationPath) {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        for (int i = 2; i < MAX_PARTS; i++) {
+            String path = partPath(destinationPath) + i;
+            if (!isPart(path) && fs.exists(path)) {
+                fs.delete(path);
+            }
+        }
+    }
+
     private static boolean isPart(String path) {
+        if (ABANDONED.contains(path)) {
+            return true;
+        }
         for (Transfer t : ACTIVE) {
             if (path.equals(t.part)) {
                 return true;
@@ -303,7 +338,7 @@ public final class BackgroundTransfer {
             }
             // Not every port replaces a file by renaming another one to it. The
             // old one is only put aside, and comes back when that fails.
-            String aside = destinationPath + ".old";
+            String aside = asidePath(destinationPath);
             boolean replaces = fs.exists(destinationPath);
             if (replaces) {
                 if (fs.exists(aside)) {

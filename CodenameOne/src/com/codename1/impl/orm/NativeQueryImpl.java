@@ -55,9 +55,7 @@ public final class NativeQueryImpl<T> implements JpqlQuery<T> {
         if (!mutation && !keyword(start, "SELECT")) {
             throw new IllegalArgumentException("Native query must start with SELECT, UPDATE or DELETE followed by whitespace");
         }
-        if (mutation) {
-            session.refuseSyncedTarget(start);
-        }
+        session.refuseSyncedTarget(start);
         kind = type == String.class ? Attribute.TEXT : type == Long.class || type == Object.class && mutation ? Attribute.BIGINT
                 : type == Integer.class ? Attribute.INTEGER : type == Double.class ? Attribute.REAL
                 : type == Boolean.class ? Attribute.BOOLEAN : type == byte[].class ? Attribute.BLOB : -1;

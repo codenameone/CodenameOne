@@ -227,10 +227,23 @@ public final class FileStore {
     ///
     /// One of which a part is missing here cannot be sent, ever, and is refused.
     public Part nextUpload(Collection<String> skip) throws IOException {
-        for (Object[] row : sql.query("SELECT ref, sent FROM cn1_sync_file WHERE state = 0 ORDER BY created, rowid",
-                NONE, TEXT_NUMBER)) {
+        // This is asked for every part, and whether a file has to wait takes a look
+        // at all edits and tables. So first the one that is under way, then those no
+        // edit speaks of, all at once, and what edits speak of when nothing else is
+        // left.
+        Part part = nextUpload("sent > 0", false, skip);
+        if (part == null) {
+            part = nextUpload("sent = 0 AND ref IN (" + inRows() + ") AND NOT EXISTS (SELECT 1 FROM cn1_sync_op"
+                    + " WHERE now LIKE '%' || cn1_sync_file.ref || '%')", true, skip);
+        }
+        return part != null ? part : nextUpload("sent = 0", false, skip);
+    }
+
+    private Part nextUpload(String which, boolean confirmed, Collection<String> skip) throws IOException {
+        for (Object[] row : sql.query("SELECT ref, sent FROM cn1_sync_file WHERE state = " + NEW + " AND " + which
+                + " ORDER BY created, rowid", NONE, TEXT_NUMBER)) {
             String ref = (String) row[0];
-            if (!skip.contains(ref) && isConfirmed(ref)) {
+            if (!skip.contains(ref) && (confirmed || isConfirmed(ref))) {
                 long sent = ((Number) row[1]).longValue();
                 byte[] content = from(ref, sent);
                 if (content.length > 0 || sent == SyncCodec.fileSize(ref)) {
@@ -430,11 +443,13 @@ public final class FileStore {
         boolean good = true;
         boolean done = false;
         try {
-            part(ref, have, content);
             if (have == 0) {
+                // Its parts, which an attempt to keep it here can have left.
+                sql.execute("DELETE FROM cn1_sync_part WHERE ref = ?", new Object[] {ref});
                 sql.execute("DELETE FROM cn1_sync_file WHERE ref = ?", new Object[] {ref});
                 file(ref, size, content.length, COMING);
             }
+            part(ref, have, content);
             have += content.length;
             if (have == size) {
                 Hash hash = Hash.create(Hash.SHA256);

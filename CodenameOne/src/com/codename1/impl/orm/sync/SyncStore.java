@@ -111,7 +111,7 @@ public final class SyncStore {
                 + " PRIMARY KEY (entity, row_key))",
             "cn1_sync_conflict (id INTEGER PRIMARY KEY AUTOINCREMENT, entity TEXT NOT NULL, row_key TEXT NOT NULL,"
                 + " kind TEXT NOT NULL, field TEXT, base TEXT, device TEXT, server TEXT, won TEXT, content TEXT,"
-                + " found INTEGER NOT NULL)"
+                + " found INTEGER NOT NULL, tx INTEGER NOT NULL)"
         };
         // The conflict table is last: when it is there, all of them are.
         for (String table : tables) {
@@ -184,7 +184,9 @@ public final class SyncStore {
             return;
         }
         final Map<String, Found> rows = found;
-        // By the transaction they follow; 0 is in front of all.
+        // By the transaction they follow. This is in front of all: rows an earlier
+        // update found can be waiting still, with numbers of 0 and below.
+        final long front = Math.min(0, count("COALESCE(MIN(id), 1) FROM cn1_sync_tx") - 1);
         final TreeMap<Long, List<Edit>> places = new TreeMap<Long, List<Edit>>();
         final Map<String, Long> placed = new HashMap<String, Long>();
         new InOrder(models) {
@@ -203,12 +205,12 @@ public final class SyncStore {
             @Override
             void next(Edit edit) throws IOException {
                 String own = edit.model.syncName() + "|" + edit.key;
-                long place = placed.containsKey(own) ? placed.get(own).longValue() : 0;
+                long place = placed.containsKey(own) ? placed.get(own).longValue() : front;
                 for (Relationship relation : edit.model.relationships()) {
                     String other = SyncCodec.target(models, edit.model, relation, edit.now);
                     if (other != null && !other.equals(own)) {
                         place = Math.max(place, placed.containsKey(other) ? placed.get(other).longValue()
-                                : madeBy(other));
+                                : madeBy(other, front));
                     }
                 }
                 if (rows.get(own).edited) {
@@ -233,10 +235,10 @@ public final class SyncStore {
         }
     }
 
-    /// The last transaction here that makes the row of this name, or 0.
-    private long madeBy(String name) throws IOException {
+    /// The last transaction here that makes the row of this name, or `none`.
+    private long madeBy(String name, long none) throws IOException {
         int bar = name.indexOf('|');
-        return count("COALESCE(MAX(tx), 0) FROM cn1_sync_op WHERE entity = ? AND row_key = ? AND was IS NULL"
+        return count("COALESCE(MAX(tx), " + none + ") FROM cn1_sync_op WHERE entity = ? AND row_key = ? AND was IS NULL"
                 + " AND now IS NOT NULL", name.substring(0, bar), name.substring(bar + 1));
     }
 
@@ -1010,11 +1012,11 @@ public final class SyncStore {
                 }
             }
             sql.execute("INSERT INTO cn1_sync_conflict (entity, row_key, kind, field, base, device, server, won,"
-                    + " content, found) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    + " content, found, tx) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     new Object[] {text(conflict.get("e")), text(conflict.get("k")), text(conflict.get("kind")),
                         text(conflict.get("f")), base, edited,
                         text(conflict.get("server")), text(conflict.get("won")), pack(content),
-                        Long.valueOf(System.currentTimeMillis())});
+                        Long.valueOf(System.currentTimeMillis()), tx});
         }
         int rows = 0;
         for (Object item : list(result.get("rows"))) {
@@ -1138,7 +1140,7 @@ public final class SyncStore {
 
     /// Takes the server's version of a row, null for none, under the edits the
     /// server has not confirmed.
-    private void serverRow(EntityModel<?> model, String key, Map<String, String> row) throws IOException {
+    private int serverRow(EntityModel<?> model, String key, Map<String, String> row) throws IOException {
         List<Edit> edits = edits("entity = ? AND row_key = ?", model.syncName(), key);
         if (row == null && !edits.isEmpty()) {
             keepWhole(model, key, edits);
@@ -1154,6 +1156,7 @@ public final class SyncStore {
             sql.execute("DELETE FROM cn1_sync_shadow WHERE entity = ? AND row_key = ?",
                     new Object[] {model.syncName(), key});
         }
+        return stored;
     }
 
     /// The server has no such row any more, and it is about to go from here. The
@@ -1369,17 +1372,16 @@ public final class SyncStore {
         boolean done = false;
         try {
             Set<String> rows = new HashSet<String>();
-            // Rows of what stays where it is although it follows on these.
-            Set<String> held = new HashSet<String>();
             Map<String, Edit> merged = new LinkedHashMap<String, Edit>();
             List<Tx> joined = new ArrayList<Tx>();
             for (Tx tx : transactions()) {
-                if (joined.isEmpty() ? tx.id != id || !tx.refused : !tx.follows(rows) && !tx.follows(held)) {
+                if (joined.isEmpty() ? tx.id != id || !tx.refused : !tx.follows(rows)) {
                     continue;
                 }
-                if (!joined.isEmpty() && (tx.refused || tx.follows(held))) {
-                    held.addAll(tx.rows);
-                    continue;
+                if (!joined.isEmpty() && tx.refused) {
+                    // It builds on these, so they have to stay before it, and what
+                    // comes later is sent by itself.
+                    break;
                 }
                 rows.addAll(tx.rows);
                 joined.add(tx);
@@ -1403,14 +1405,16 @@ public final class SyncStore {
                     }
                 }
                 boolean any = false;
+                List<Edit> gone = new ArrayList<Edit>();
                 for (Edit edit : inOrder(merged)) {
                     if (!edit.isEmpty()) {
                         add(place, edit);
                         any = true;
                     } else if (edit.model != null) {
-                        refetch(edit.model, edit.key);
+                        gone.add(edit);
                     }
                 }
+                refetch(gone);
                 if (any) {
                     // A new uid, as the content is new.
                     sql.execute("UPDATE cn1_sync_tx SET refused = 0, reason = NULL, uid = ?, created = ? WHERE id = ?",
@@ -1441,13 +1445,14 @@ public final class SyncStore {
                 sql.execute("DELETE FROM cn1_sync_op WHERE tx = ?", new Object[] {Long.valueOf(id)});
                 sql.execute("DELETE FROM cn1_sync_tx WHERE id = ?", new Object[] {Long.valueOf(id)});
             }
+            List<Edit> known = new ArrayList<Edit>();
             for (Edit edit : dropped) {
-                if (edit.model == null) {
-                    continue;
+                if (edit.model != null) {
+                    rebase(edit);
+                    known.add(edit);
                 }
-                rebase(edit);
-                refetch(edit.model, edit.key);
             }
+            refetch(known);
             sql.execute("DELETE FROM cn1_sync_tx WHERE NOT EXISTS (SELECT 1 FROM cn1_sync_op WHERE tx ="
                     + " cn1_sync_tx.id)", NONE);
             sql.commit();
@@ -1509,21 +1514,35 @@ public final class SyncStore {
         }
     }
 
-    /// Shows the last known version of a row and asks for the current one.
-    private void refetch(EntityModel<?> model, String key) throws IOException {
-        Map<String, String> last = shadowOf(model, key);
-        serverRow(model, key, last);
-        shadow(model, key, last, WANTED);
+    /// Shows the last known version of the rows of `edits` and asks for the current
+    /// ones.
+    private void refetch(List<Edit> edits) throws IOException {
+        List<Edit> left = edits;
+        int before = -1;
+        // One can need a unique value that another gives back only after it.
+        while (!left.isEmpty() && left.size() != before) {
+            before = left.size();
+            List<Edit> out = new ArrayList<Edit>();
+            for (Edit edit : left) {
+                Map<String, String> last = shadowOf(edit.model, edit.key);
+                if (serverRow(edit.model, edit.key, last) != STORED) {
+                    out.add(edit);
+                }
+                shadow(edit.model, edit.key, last, WANTED);
+            }
+            left = out;
+        }
     }
 
     /// The recorded conflicts, oldest first.
     public List<Conflict> conflicts() throws IOException {
         List<Conflict> result = new ArrayList<Conflict>();
         for (Object[] row : sql.query("SELECT id, entity, row_key, kind, field, " + piece("base") + ", "
-                + piece("device") + ", " + piece("server") + ", won, " + piece("content") + ", found FROM cn1_sync_conflict ORDER BY id", NONE,
+                + piece("device") + ", " + piece("server") + ", won, " + piece("content")
+                + ", found, tx FROM cn1_sync_conflict ORDER BY id", NONE,
                 new int[] {Attribute.BIGINT, Attribute.TEXT, Attribute.TEXT, Attribute.TEXT, Attribute.TEXT,
                     Attribute.TEXT, Attribute.TEXT, Attribute.TEXT, Attribute.TEXT, Attribute.TEXT,
-                    Attribute.BIGINT})) {
+                    Attribute.BIGINT, Attribute.BIGINT})) {
             String[] texts = {"base", "device", "server", null, "content"};
             for (int i = 0; i < texts.length; i++) {
                 if (texts[i] != null) {
@@ -1542,8 +1561,18 @@ public final class SyncStore {
 
     /// Forgets a conflict: what the server has stands.
     public void dismiss(Conflict conflict) throws IOException {
-        for (Conflict one : together(conflict)) {
-            sql.execute("DELETE FROM cn1_sync_conflict WHERE id = ?", new Object[] {Long.valueOf(one.id)});
+        sql.beginReplica();
+        boolean done = false;
+        try {
+            for (Conflict one : together(conflict)) {
+                sql.execute("DELETE FROM cn1_sync_conflict WHERE id = ?", new Object[] {Long.valueOf(one.id)});
+            }
+            sql.commit();
+            done = true;
+        } finally {
+            if (!done) {
+                rollback();
+            }
         }
     }
 
@@ -1602,11 +1631,12 @@ public final class SyncStore {
                 throw new IOException("The item is not on this device now, so its value cannot be kept");
             } else {
                 now = new LinkedHashMap<String, String>(was);
-                // The newest last, and of its own field the one that was chosen.
+                // Those of other edits are settled with it, but not mixed in.
                 for (Conflict one : settled) {
-                    now.put(one.field, one.device);
+                    if (one.tx == conflict.tx) {
+                        now.put(one.field, one.device);
+                    }
                 }
-                now.put(conflict.field, conflict.device);
             }
             Edit edit = new Edit(conflict.model, conflict.key, was, now);
             if (!edit.isEmpty()) {
@@ -1717,6 +1747,8 @@ public final class SyncStore {
     }
 
     /// Fields as one text: each name and value behind its length, `-` for null.
+    /// Half of a surrogate pair, which cutting a text can leave, is replaced: a
+    /// database that keeps UTF-8 loses it, or takes the next length for the rest.
     static String pack(Map<String, String> row) {
         if (row == null) {
             return null;
@@ -1727,10 +1759,29 @@ public final class SyncStore {
             if (field.getValue() == null) {
                 result.append('-');
             } else {
-                result.append(field.getValue().length()).append(':').append(field.getValue());
+                result.append(field.getValue().length()).append(':');
+                appendWhole(result, field.getValue());
             }
         }
         return result.toString();
+    }
+
+    private static void appendWhole(StringBuilder result, String value) {
+        int from = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < 0xd800 || c > 0xdfff) {
+                continue;
+            }
+            if (c < 0xdc00 && i + 1 < value.length() && value.charAt(i + 1) >= 0xdc00
+                    && value.charAt(i + 1) <= 0xdfff) {
+                i++;
+                continue;
+            }
+            result.append(value.substring(from, i)).append((char) 0xfffd);
+            from = i + 1;
+        }
+        result.append(from == 0 ? value : value.substring(from));
     }
 
     static Map<String, String> unpack(String text) {
@@ -1787,7 +1838,8 @@ public final class SyncStore {
     }
 
     /// What one transaction did to one row: null `was` creates it, null `now`
-    /// deletes it, and otherwise both hold the fields that changed.
+    /// deletes it, and otherwise `now` holds the fields that changed and `was` what
+    /// they were, with the rest of the row in some cases, see [#keepWhole].
     public static final class Edit {
         public final EntityModel<?> model;
         public final String key;
@@ -1936,6 +1988,8 @@ public final class SyncStore {
         public final boolean deviceWon;
         public final Map<String, String> row;
         public final long found;
+        /// The transaction that met it.
+        final long tx;
 
         /// `row`, which came back, with what was edited here made to it again.
         Map<String, String> over(Map<String, String> row) throws IOException {
@@ -1966,6 +2020,7 @@ public final class SyncStore {
             this.deviceWon = "device".equals(values[8]);
             this.row = row;
             this.found = number(values[10]);
+            this.tx = number(values[11]);
         }
     }
 }

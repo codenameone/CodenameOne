@@ -496,15 +496,19 @@ public class OrmAnnotationProcessorTest {
             sources.put("nat.Item","package nat; import com.codename1.annotations.*; @Entity(table=\"item\") public class Item { @Id public long id; public String name; }");
             sources.put("nat.Items","package nat; import com.codename1.orm.repository.*; @Repository(entity=Item.class,key=Long.class) public interface Items extends CrudRepository<Item,Long> { "
                 + "@Modifying @Query(value=\"UPDATE job SET title = 'x'\",nativeSql=true) int lost(); "
-                + "@Modifying @Query(value=\"DELETE FROM item WHERE name NOT IN (SELECT job.title FROM job)\",nativeSql=true) int fine(); }");
+                + "@Modifying @Query(value=\"DELETE FROM item WHERE name NOT IN (SELECT job.title FROM job)\",nativeSql=true) int fine(); "
+                + "@Query(value=\"SELECT name FROM item UPDATE job SET title = 'x'\",nativeSql=true) String behind(); "
+                + "@Query(value=\"SELECT title FROM job\",nativeSql=true) String read(); }");
             JavaSourceCompiler.compile(sources,classes,Arrays.asList(testClassesDir()));
             String errors=runProcessor(classes,backend ? backendClasspath() : Collections.<String>emptyList()).getErrors().toString();
             assertTrue(errors,errors.contains("nat.Items.lost: Native SQL cannot change the @Synced entity nat.Job"));
+            assertTrue(errors,errors.contains("nat.Items.behind: Native SQL cannot change the @Synced entity nat.Job"));
             assertFalse(errors,errors.contains("nat.Items.fine"));
+            assertFalse(errors,errors.contains("nat.Items.read"));
             ProcessorContext ctx = new ProcessorContext(classes, tmp.newFolder(), ClassScanner.scan(classes), new SystemStreamLog(),
                     null, null, null, Collections.<String>emptyList(), "UTF-8", Collections.<String>emptyList());
             assertEquals(0, new OrmAnnotationProcessor().analyze(ctx, backend).getQueries().size());
-            assertEquals(1, ctx.getErrors().size());
+            assertEquals(2, ctx.getErrors().size());
             assertTrue(ctx.getErrors().toString(), ctx.getErrors().toString().contains("nat.Items.lost: Native SQL cannot change"));
         }
     }

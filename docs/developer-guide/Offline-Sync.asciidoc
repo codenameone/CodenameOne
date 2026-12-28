@@ -80,7 +80,8 @@ scope.
 The server's own code needs no changes. Whatever it writes through a session or
 a repository is recorded and sent. JPQL updates are recorded too. A plain `Dao`
 and native SQL updates of a synced entity are refused, because nothing could
-record them.
+record them. A native update of another table may read a synced one in a
+subquery.
 
 The endpoint takes these settings:
 

@@ -677,6 +677,57 @@ class SyncFilesTest {
         }
     }
 
+    /// Every part asks for the next one, so files that wait must not be looked at
+    /// each time.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE"})
+    void whatIsUnderWayIsSentBeforeWhatWaits(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        try {
+            ann.settle(server);
+            String waits = ann.files(f -> f.add(photo(20, 3000)));
+            String large = ann.files(f -> f.add(photo(21, 300 * 1000)));
+            String small = ann.files(f -> f.add(photo(22, 3000)));
+            check(ann, "c2", large);
+            check(ann, "c3", small);
+            ann.settle(server);
+            check(ann, "c1", waits);
+            assertEquals(large, ann.files(f -> f.nextUpload(NONE)).ref);
+            ann.execute("UPDATE cn1_sync_file SET created = 9999999999999 WHERE ref = '" + large + "'");
+            assertEquals(small, ann.files(f -> f.nextUpload(NONE)).ref);
+            ann.files(f -> {
+                f.sent(large, FileStore.PART);
+                return null;
+            });
+            assertEquals(large, ann.files(f -> f.nextUpload(NONE)).ref);
+            assertEquals(FileStore.PART, ann.files(f -> f.nextUpload(NONE)).start);
+            assertNull(ann.files(f -> f.nextUpload(Arrays.asList(large, small))));
+        } finally {
+            ann.close();
+        }
+    }
+
+    /// Adding it failed half way in a transaction the application committed.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE"})
+    void partsLeftOfAFileDoNotGetIntoTheDownload(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        try {
+            byte[] content = photo(23, 300 * 1000);
+            String ref = ann.files(f -> f.add(content));
+            ann.execute("UPDATE cn1_sync_file SET have = 0, state = 3 WHERE ref = '" + ref + "'");
+            assertFalse(ann.files(f -> f.isHere(ref)).booleanValue());
+            assertTrue(ann.files(f -> f.receive(ref, Arrays.copyOf(content, 200 * 1000))).booleanValue());
+            assertTrue(ann.files(f -> f.receive(ref, Arrays.copyOfRange(content, 200 * 1000, content.length)))
+                    .booleanValue());
+            assertArrayEquals(content, ann.files(f -> f.read(ref)));
+        } finally {
+            ann.close();
+        }
+    }
+
     /// Given up it stays readable here, and chosen again it is sent after all.
     @ParameterizedTest
     @ValueSource(strings = {"SQLITE"})

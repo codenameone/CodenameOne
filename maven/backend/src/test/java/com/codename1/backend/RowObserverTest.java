@@ -494,6 +494,41 @@ class RowObserverTest {
         }
     }
 
+    /// Removing one removes another in its callback, after the deletes began.
+    @Test
+    void aRowRemovedByACallbackIsTold() throws Exception {
+        final Session[] current = new Session[1];
+        Models.register(new VisitModel() {
+            @Override
+            public void lifecycle(Visit visit, int event) {
+                if (event == 4 && "a".equals(visit.id)) {
+                    current[0].remove(current[0].find(Visit.class, "b"));
+                }
+            }
+        });
+        Session s = entities.openSession();
+        current[0] = s;
+        s.beginTransaction();
+        for (String id : new String[] {"a", "b"}) {
+            Visit visit = new Visit();
+            visit.id = id;
+            visit.note = "of " + id;
+            s.persist(visit);
+        }
+        s.commitTransaction();
+        seen.clear();
+        s.beginTransaction();
+        s.find(Visit.class, "b");
+        s.remove(s.find(Visit.class, "a"));
+        s.commitTransaction();
+        s.close();
+        assertEquals(2, seen.size());
+        for (RowChange change : seen) {
+            assertEquals("of " + change.key(), change.before[1]);
+            assertNull(change.after);
+        }
+    }
+
     @Test
     void theTargetOfANativeStatementIsFound() {
         Map<String, String> synced = Collections.singletonMap("jobs", "Job");
@@ -518,7 +553,24 @@ class RowObserverTest {
             "UPDATE items SET x = 1 WHERE id = 1 DELETE FROM jobs",
             "UPDATE items SET x = 1 UPDATE jobs SET x = 1",
             "DELETE FROM items WHERE id = 1 INSERT INTO dbo.jobs (id) VALUES (1)",
-            "UPDATE dbo.jobs SET x = 1"
+            "UPDATE dbo.jobs SET x = 1",
+            "UPDATE j SET x = 1 FROM (SELECT x, ROW_NUMBER() OVER (ORDER BY id) AS rn FROM jobs) AS j WHERE j.rn = 1",
+            "UPDATE (SELECT x FROM jobs WHERE id = 1) SET x = 2",
+            "UPDATE app.jobs JOIN app.app ON app.app.id = app.jobs.id SET app.jobs.x = 1",
+            "UPDATE shop.jobs, shop SET x = 1",
+            "UPDATE items i JOIN crew c ON c.id = i.crew, jobs SET jobs.x = 1",
+            "DELETE jobs FROM items",
+            "DELETE jobs.* FROM jobs JOIN items ON items.id = jobs.item",
+            "DELETE FROM j USING (jobs AS j JOIN crew)",
+            "WITH j AS (SELECT * FROM jobs) UPDATE j SET x = 1",
+            "WITH j AS (DELETE FROM jobs RETURNING id) SELECT id FROM j",
+            "MERGE INTO jobs USING crew ON jobs.id = crew.id WHEN MATCHED THEN DELETE",
+            "SELECT 1 DELETE FROM jobs",
+            "SELECT 1 UPDATE j SET x = 1 FROM jobs j",
+            "SELECT id INTO jobs FROM crew",
+            // Which of these are written is not told apart from those that are read.
+            "DELETE FROM items USING jobs WHERE jobs.item = items.id",
+            "UPDATE items SET x = jobs.x FROM jobs WHERE jobs.item = items.id"
         }) {
             assertThrows(PersistenceException.class, () -> SessionImpl.checkNativeTarget(writes, synced), writes);
         }
@@ -526,7 +578,6 @@ class RowObserverTest {
             "UPDATE items SET x = (SELECT COUNT(*) FROM jobs)",
             "UPDATE #jobless SET x = 1",
             "UPDATE items SET x = '# jobs' WHERE id = 1",
-            "DELETE FROM items USING jobs WHERE jobs.item = items.id",
             "DELETE FROM items WHERE name NOT IN (SELECT title FROM jobs)",
             "DELETE FROM items WHERE owner IN (SELECT jobs FROM crew)",
             "INSERT INTO items (name) VALUES ('jobs')",
@@ -535,9 +586,23 @@ class RowObserverTest {
             "UPDATE dbo.items JOIN crew ON crew.[jobs] = items.id SET x = 1",
             "MERGE INTO items USING crew ON items.id = crew.id WHEN MATCHED THEN UPDATE SET x = 1 "
                     + "WHEN NOT MATCHED THEN INSERT (id, jobs) VALUES (crew.id, 1)",
-            "UPDATE items SET x = INSERT(jobs, 1, 1, 'x')"
+            "UPDATE items SET x = INSERT(jobs, 1, 1, 'x')",
+            "UPDATE c SET n = 1 FROM customer c WHERE EXISTS (SELECT 1 FROM jobs c WHERE c.x = 1)",
+            "UPDATE items SET x = REPLACE(y, 'a', 'b'), jobs = 1 WHERE jobs IS DISTINCT FROM jobs",
+            "INSERT INTO items (id, jobs) VALUES (1, 2) ON DUPLICATE KEY UPDATE x = 1, jobs = 2",
+            "UPDATE items SET x = 1 FROM crew WITH (NOLOCK) WHERE crew.jobs = 1",
+            "UPDATE jobs.items SET x = 1",
+            "UPDATE [jobs].items SET x = 1",
+            "SELECT id FROM jobs FOR UPDATE",
+            "SELECT j.id FROM jobs j JOIN crew c ON c.id = j.crew ORDER BY j.id",
+            "SELECT REPLACE(title, 'a', 'b') FROM jobs",
+            "WITH j AS (SELECT * FROM jobs) SELECT id FROM j"
         }) {
-            SessionImpl.checkNativeTarget(reads, synced);
+            try {
+                SessionImpl.checkNativeTarget(reads, synced);
+            } catch (PersistenceException refused) {
+                throw new AssertionError(reads, refused);
+            }
         }
     }
 
@@ -553,11 +618,11 @@ class RowObserverTest {
             assertThrows(PersistenceException.class,
                     () -> s.createNativeQuery("UPDATE v SET note = 'x' " + target, Object.class), target);
         }
-        s.createNativeQuery("UPDATE o SET n = v.id FROM other o, visit v", Object.class);
+        s.createNativeQuery("UPDATE o SET n = (SELECT MAX(id) FROM visit) FROM other o", Object.class);
+        assertThrows(PersistenceException.class,
+                () -> s.createNativeQuery("SELECT 1 DELETE FROM visit", Long.class));
         // A column, or the next table in a list, is no alias.
         s.createNativeQuery("UPDATE customer SET n = (SELECT COUNT(*) FROM visit WHERE visit.customer = customer.id)",
-                Object.class);
-        s.createNativeQuery("UPDATE customer SET n = visit.id FROM visit, customer WHERE visit.x = customer.id",
                 Object.class);
         s.createNativeQuery("DELETE FROM customer WHERE id NOT IN (SELECT visit.customer FROM visit)", Object.class);
         assertEquals(Long.valueOf(0), s.createNativeQuery("SELECT COUNT(*) FROM visit", Long.class).first());

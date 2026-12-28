@@ -64,4 +64,71 @@ class BackgroundTransferPartialTest extends UITestBase {
         assertEquals(3L, fs.getLength(target));
         fs.delete(target);
     }
+
+    /// The process ended while the old file was replaced.
+    @Test
+    void anInterruptedReplacementIsUndone() throws Exception {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String target = fs.getAppHomePath() + "bt-target3.bin";
+        write(BackgroundTransfer.asidePath(target), "old");
+        write(target + ".old", "the application's");
+        write(target + ".part3", "left");
+        BackgroundTransfer.Transfer transfer = BackgroundTransfer.download("http://localhost/a", target, null);
+        transfer.cancel();
+        assertEquals(3L, fs.getLength(target));
+        assertFalse(fs.exists(BackgroundTransfer.asidePath(target)));
+        assertTrue(fs.exists(target + ".old"));
+        assertFalse(fs.exists(target + ".part3"));
+        fs.delete(target);
+        fs.delete(target + ".old");
+    }
+
+    @Test
+    void aReplacementLeavesTheApplicationsOldFile() throws Exception {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String target = fs.getAppHomePath() + "bt-target4.bin";
+        String part = BackgroundTransfer.partPath(target);
+        write(target, "old");
+        write(target + ".old", "the application's");
+        write(part, "newer");
+        assertTrue(BackgroundTransfer.commitDownload(part, target, true));
+        assertEquals(5L, fs.getLength(target));
+        assertTrue(fs.exists(target + ".old"));
+        assertFalse(fs.exists(BackgroundTransfer.asidePath(target)));
+        fs.delete(target);
+        fs.delete(target + ".old");
+    }
+
+    @Test
+    void aFileThatCannotBeReplacedStays() throws Exception {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String target = fs.getAppHomePath() + "bt-target5.bin";
+        String part = BackgroundTransfer.partPath(target);
+        write(target, "old");
+        write(part, "newer");
+        implementation.setRenameDisabled(true);
+        try {
+            assertFalse(BackgroundTransfer.commitDownload(part, target, true));
+        } finally {
+            implementation.setRenameDisabled(false);
+        }
+        assertEquals(3L, fs.getLength(target));
+        assertFalse(fs.exists(part));
+        fs.delete(target);
+    }
+
+    /// The network thread of a cancelled download can still be at its file.
+    @Test
+    void twoDownloadsNeverShareATemporaryFile() {
+        String target = FileSystemStorage.getInstance().getAppHomePath() + "bt-target6.bin";
+        BackgroundTransfer.Transfer first = BackgroundTransfer.download("http://localhost/a", target, null);
+        BackgroundTransfer.Transfer second = BackgroundTransfer.download("http://localhost/b", target, null);
+        first.cancel();
+        BackgroundTransfer.Transfer third = BackgroundTransfer.download("http://localhost/c", target, null);
+        assertEquals(target + ".part", first.part);
+        assertEquals(target + ".part2", second.part);
+        assertEquals(target + ".part3", third.part);
+        second.cancel();
+        third.cancel();
+    }
 }

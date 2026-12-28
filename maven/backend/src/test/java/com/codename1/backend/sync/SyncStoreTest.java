@@ -328,6 +328,73 @@ class SyncStoreTest {
         assertEquals("Fixed/open/2", server());
     }
 
+    /// Another refused edit builds on the one that is sent again, and stays behind.
+    @Test
+    void whatIsSentAgainStaysBeforeWhatBuildsOnIt() throws Exception {
+        office("j2", "Pump", "open");
+        ann.settle(server);
+        ann.edit(s -> {
+            s.find(Job.class, "j1").title = "";
+            s.find(Job.class, "j2").title = "";
+        });
+        ann.settle(server);
+        long first = refused().get(0).id;
+        set("Second", null, 0);
+        ann.execute("UPDATE cn1_sync_tx SET refused = 1 WHERE id > " + first);
+        long second = refused().get(1).id;
+        ann.edit(s -> s.find(Job.class, "j2").status = "done");
+        ann.store(store -> {
+            store.retry(first);
+            return null;
+        });
+        assertEquals(1, refused().size());
+        List<?> sent = (List<?>) ann.request(20, 100).get("push");
+        assertEquals(2, sent.size());
+        ann.store(store -> {
+            store.discard(second);
+            return null;
+        });
+        assertEquals("/open/0", device());
+        assertTrue(ann.queued("j1").contains("title0:"), ann.queued("j1"));
+    }
+
+    /// Two rows traded a unique value, and the user gives that up offline.
+    @Test
+    void discardingATradeShowsBothRows() throws Exception {
+        office("j2", "Pump", "open");
+        ann.settle(server);
+        ann.execute("CREATE UNIQUE INDEX one_title ON sync_job (title)");
+        ann.edit(s -> {
+            s.find(Job.class, "j1").title = "tmp";
+            s.flush();
+            s.find(Job.class, "j2").title = "Boiler";
+        });
+        ann.execute("UPDATE cn1_sync_tx SET refused = 1");
+        long id = refused().get(0).id;
+        ann.store(store -> {
+            store.discard(id);
+            return null;
+        });
+        List<String> titles = new java.util.ArrayList<String>();
+        for (Job job : ann.all(Job.class)) {
+            titles.add(job.id + job.title);
+        }
+        java.util.Collections.sort(titles);
+        assertEquals(java.util.Arrays.asList("j1Boiler", "j2Pump"), titles);
+    }
+
+    /// Android's database joins half an emoji with what follows it.
+    @Test
+    void aTextCutInAnEmojiIsQueuedWhole() throws Exception {
+        String emoji = new String(Character.toChars(0x1f600));
+        set("ab" + emoji.charAt(0), emoji + emoji.charAt(1) + "c", 0);
+        String queued = ann.queued("j1");
+        assertTrue(queued.contains("title3:ab" + (char) 0xfffd), queued);
+        assertTrue(queued.contains("status4:" + emoji + (char) 0xfffd + "c"), queued);
+        ann.settle(server);
+        assertEquals("ab" + (char) 0xfffd + "/" + emoji + (char) 0xfffd + "c/0", server());
+    }
+
     /// The delete names the row as the device had it, the increments included.
     @Test
     void aDroppedIncrementIsNotInALaterDelete() throws Exception {

@@ -427,7 +427,7 @@ final class RepositoryGenerator {
         if (!nativeSql && statements != null) {
             statements.add(new String[]{methodName, statement, "Object".equals(valueType) ? "java.lang.Object"
                     : "Long".equals(valueType) ? "java.lang.Long" : valueType});
-        } else if (nativeSql && mutation && statements != null) {
+        } else if (nativeSql && statements != null) {
             statements.add(new String[]{methodName, statement, null});
         }
         String returned = list ? "java.util.List<" + scalar + ">" : optional ? "java.util.Optional<" + scalar + ">" : scalar;

@@ -854,13 +854,10 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     }
 
     /// Native SQL is run as it is written, so what it changes cannot be
-    /// recorded: refuses one that names the table of a `@Synced` entity where its
-    /// target stands: before SET, or before USING or WHERE in a DELETE, those in
-    /// parentheses aside, and the same in a statement that follows, which SQL
-    /// Server takes without a semicolon. A table joined there may be
-    /// written or only read, which takes a parser of each dialect to tell, so it
-    /// is refused as well, and so is a table of that name in another schema, and
-    /// a column of that name that does not say which table it is of.
+    /// recorded: refuses a write that names the table of a `@Synced` entity where a
+    /// table stands. Which of the tables it names a statement writes takes a parser
+    /// of each dialect to tell, so a write may name a synced one only in a subquery
+    /// of a condition or of a value, which nothing writes through.
     void refuseSyncedTarget(String statement) {
         if (rowObserver != null) {
             Map<String, String> synced = new LinkedHashMap<String, String>();
@@ -883,136 +880,120 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         }
     }
 
-    /// The keywords a statement that writes can begin with.
-    private static final String[] HEAD = {"UPDATE", "DELETE", "FROM", "INSERT", "INTO", "MERGE", "REPLACE", "OR",
-        "IGNORE", "ONLY", "TOP", "WITH", "AS", "SELECT", "JOIN", "ON"};
-    /// What the name of a table can stand after.
-    private static final String[] BEFORE_TABLE = {"UPDATE", "FROM", "INTO", "JOIN", "IGNORE", "REPLACE", "ABORT",
-        "FAIL", "ROLLBACK", "."};
-
-    /// What another write can begin with behind the first.
+    /// What a write begins with. A SELECT can have one behind it, which SQL Server
+    /// takes without a semicolon, and one with INTO is a write itself.
     private static final String[] WRITES = {"UPDATE", "DELETE", "INSERT", "MERGE", "INTO", "TRUNCATE"};
-    /// What makes one of `WRITES` a clause of the same statement: MERGE ... WHEN
-    /// MATCHED THEN UPDATE, ON DUPLICATE KEY UPDATE, ON CONFLICT DO UPDATE, FOR UPDATE.
-    private static final String[] CLAUSE = {"THEN", "KEY", "DO", "FOR"};
+    /// Before one of `WRITES` that begins no statement: MERGE ... THEN UPDATE, ON
+    /// DUPLICATE KEY UPDATE, ON CONFLICT DO UPDATE, FOR UPDATE, and a column of that
+    /// name.
+    private static final String[] CLAUSE = {"THEN", "KEY", "DO", "FOR", "AS", "."};
+    /// Behind these stand tables.
+    private static final String[] TABLES = {"UPDATE", "DELETE", "INSERT", "MERGE", "INTO", "TRUNCATE", "FROM",
+        "JOIN", "STRAIGHT_JOIN", "USING", "APPLY", "WITH"};
+    /// Behind these stand columns and values.
+    private static final String[] VALUES = {"SET", "WHERE", "SELECT", "VALUES", "VALUE", "HAVING", "GROUP", "ORDER",
+        "WHEN", "RETURNING", "OUTPUT", "LIMIT", "WINDOW"};
+    /// A parenthesis behind one of these, or behind a comma or another parenthesis,
+    /// has tables in it where tables stand. Others there have columns or hints.
+    private static final String[] NESTS = {"UPDATE", "DELETE", "INTO", "MERGE", "FROM", "JOIN", "STRAIGHT_JOIN",
+        "USING", "APPLY", "AS", "MATERIALIZED", "ONLY", "LATERAL", "TABLE", ",", "("};
 
     private static void checkNativeTarget(String statement, Map<String, String> synced, boolean comments) {
-        int length = statement.length();
-        int end = length;
+        // Whether tables stand here, or the condition of a join, behind which a
+        // comma leads to the next.
+        boolean tables = false;
+        boolean condition = false;
+        // How deep in a parenthesis that nothing is written through, and in others.
+        int skipped = 0;
+        int nested = 0;
         List<String> names = new ArrayList<String>();
-        // What stands before a dot in front of each of `names`, or null, and those
-        // of them that stand before none: a table or its alias, not a schema.
-        List<String> owners = new ArrayList<String>();
-        List<String> tables = new ArrayList<String>();
-        String owner = null;
-        String latest = null;
-        // Those of `names` that can be the alias of a table: no keywords.
-        List<String> targets = new ArrayList<String>();
-        List<String> read = new ArrayList<String>();
-        // The word just before, or a dot, where SQLite takes a string for a name.
+        // How many of `names` stand before the first write.
+        int read = -1;
+        String first = null;
         String last = "";
-        // Of each in `read`, whether only blanks separate it from the one before.
-        List<Boolean> adjacent = new ArrayList<Boolean>();
-        boolean blanks = false;
-        boolean update = false;
-        int depth = 0;
+        int length = statement.length();
         for (int i = 0; i < length; i++) {
             char c = statement.charAt(i);
-            int known = read.size();
-            if (c == '\'') {
-                int close = statement.indexOf(c, i + 1);
-                if (end == length && contains(BEFORE_TABLE, last)) {
-                    names.add(statement.substring(i + 1, close < 0 ? length : close));
-                    owners.add(null);
-                }
-                i = close < 0 ? length : close;
-                last = "";
-                owner = null;
-            } else if (comments && c == '#') {
+            if (c <= ' ') {
+                continue;
+            }
+            if (comments && c == '#') {
                 int close = statement.indexOf('\n', i);
                 i = close < 0 ? length : close;
-            } else if (c == '"' || c == '`' || c == '[') {
+            } else if (c == '\'' || c == '"' || c == '`' || c == '[') {
+                // SQLite takes a string for a name.
                 int close = statement.indexOf(c == '[' ? ']' : c, i + 1);
-                String name = statement.substring(i + 1, close < 0 ? length : close);
-                (end == length ? names : read).add(name);
-                i = close < 0 ? length : close;
-                if (end == length) {
-                    targets.add(name);
-                    owners.add(owner);
-                    if (next(statement, i) != '.') {
-                        tables.add(name);
-                    }
+                int end = close < 0 ? length : close;
+                if (skipped == 0 && tables && next(statement, end) != '.') {
+                    names.add(statement.substring(i + 1, end));
                 }
+                i = end;
                 last = "";
-                owner = null;
-                latest = name;
             } else if (isWord(c)) {
                 int start = i;
                 while (i + 1 < length && isWord(statement.charAt(i + 1))) {
                     i++;
                 }
                 String word = statement.substring(start, i + 1);
-                if (end < length && depth == 0 && contains(WRITES, word) && !contains(CLAUSE, last)
-                        && next(statement, i) != '(') {
-                    // Another statement, or the table that OUTPUT writes INTO.
-                    end = length;
-                    update = false;
+                if (first == null) {
+                    first = word;
                 }
-                if (end == length && depth == 0) {
-                    update |= "UPDATE".equalsIgnoreCase(word);
-                    // An UPDATE can join tables with USING before its SET.
-                    if ("SET".equalsIgnoreCase(word) || !update
-                            && ("WHERE".equalsIgnoreCase(word) || "USING".equalsIgnoreCase(word))) {
-                        end = start;
+                if (skipped == 0) {
+                    boolean clause = contains(CLAUSE, last);
+                    boolean call = next(statement, i) == '(';
+                    if (contains(WRITES, word) && !clause && (!call || contains(NESTS, word)) && read < 0) {
+                        read = names.size();
                     }
-                }
-                (end == length ? names : read).add(word);
-                if (end == length) {
-                    owners.add(owner);
-                    if (next(statement, i) != '.') {
-                        tables.add(word);
-                    }
-                    if (!contains(HEAD, word)) {
-                        targets.add(word);
+                    if (contains(TABLES, word) && !".".equals(last)) {
+                        if (clause && contains(WRITES, word)) {
+                            tables = false;
+                            condition = false;
+                        } else if (!"DISTINCT".equalsIgnoreCase(last) && (!call || contains(NESTS, word))) {
+                            // Not IS DISTINCT FROM, nor MySQL's function INSERT.
+                            tables = true;
+                            condition = false;
+                        }
+                    } else if (contains(VALUES, word) && !".".equals(last)) {
+                        tables = false;
+                        condition = false;
+                    } else if ("ON".equalsIgnoreCase(word) && tables) {
+                        tables = false;
+                        condition = true;
+                    } else if (tables && next(statement, i) != '.') {
+                        // Before a dot it is a schema.
+                        names.add(word);
                     }
                 }
                 last = word;
-                owner = null;
-                latest = word;
-            } else if (c > ' ') {
-                owner = c == '.' ? latest : null;
-                blanks = false;
-                last = c == '.' ? "." : "";
+            } else {
                 if (c == '(') {
-                    depth++;
+                    if (skipped > 0 || !tables || !contains(NESTS, last)) {
+                        skipped++;
+                    } else {
+                        nested++;
+                    }
                 } else if (c == ')') {
-                    depth--;
+                    if (skipped > 0) {
+                        skipped--;
+                    } else if (nested > 0) {
+                        // Only where tables stand is one gone into.
+                        nested--;
+                        tables = true;
+                        condition = false;
+                    }
+                } else if (c == ',' && skipped == 0 && condition) {
+                    tables = true;
+                    condition = false;
                 }
-            }
-            if (read.size() > known) {
-                adjacent.add(Boolean.valueOf(blanks));
-                blanks = true;
+                last = String.valueOf(c);
             }
         }
-        for (int i = 0; i < names.size(); i++) {
-            // Behind the name of a table it is a column.
-            if (owners.get(i) == null || !contains(tables.toArray(new String[tables.size()]), owners.get(i))) {
-                refuseSynced(names.get(i), synced);
-            }
+        if ("WITH".equalsIgnoreCase(first) && read >= 0) {
+            // What it reads there can be what it writes to by another name.
+            read = 0;
         }
-        // SQL Server names what it updates by the alias of a table that follows:
-        // UPDATE j SET ... FROM job j.
-        for (int i = 1; i < read.size(); i++) {
-            int alias = "AS".equalsIgnoreCase(read.get(i)) && i + 1 < read.size() ? i + 1 : i;
-            if (!adjacent.get(i).booleanValue() || !adjacent.get(alias).booleanValue()) {
-                // A column of a table, or the next one in a list.
-                continue;
-            }
-            for (String name : targets) {
-                if (name.equalsIgnoreCase(read.get(alias))) {
-                    refuseSynced(read.get(i - 1), synced);
-                }
-            }
+        for (int i = read < 0 ? names.size() : read; i < names.size(); i++) {
+            refuseSynced(names.get(i), synced);
         }
     }
 
@@ -1043,8 +1024,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         for (Map.Entry<String, String> entity : synced.entrySet()) {
             if (entity.getKey().equalsIgnoreCase(table)) {
                 throw new PersistenceException("Native SQL cannot change the @Synced entity "
-                        + entity.getValue() + ", and this names its table where the target stands: the change"
-                        + " would not be sent. Use JPQL or the entity itself.");
+                        + entity.getValue() + ", and this names its table outside of a subquery in a condition"
+                        + " or a value: a change would not be sent. Use JPQL or the entity itself.");
             }
         }
     }
@@ -4884,29 +4865,34 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     }
     private void prepareDeletes() {
         for (Entry entry : new ArrayList<Entry>(entries.values())) {
+            entry.prepared = false;
             if (entry.removed) {
-                checkManagedIdentity(entry);
-                // Before its references are cleared, which is no change of its own.
-                entry.deleted = storedRow(entry);
-                StringBuilder changes = new StringBuilder();
-                for (Relationship relation : entry.model.relationships()) {
-                    if (relation.column >= 0 && entry.model.attributes()[relation.column].nullable) {
-                        for (String column : foreignColumns(entry.model, relation)) {
-                            if (changes.length() > 0) {
-                                changes.append(", ");
-                            }
-                            changes.append(q(column)).append(" = NULL");
-                        }
+                prepareDelete(entry);
+            }
+        }
+    }
+    private void prepareDelete(Entry entry) {
+        checkManagedIdentity(entry);
+        entry.prepared = true;
+        // Before its references are cleared, which is no change of its own.
+        entry.deleted = storedRow(entry);
+        StringBuilder changes = new StringBuilder();
+        for (Relationship relation : entry.model.relationships()) {
+            if (relation.column >= 0 && entry.model.attributes()[relation.column].nullable) {
+                for (String column : foreignColumns(entry.model, relation)) {
+                    if (changes.length() > 0) {
+                        changes.append(", ");
                     }
+                    changes.append(q(column)).append(" = NULL");
                 }
-                if (changes.length() > 0) {
-                    List<Object> args = new ArrayList<Object>();
-                    String where = condition(entry, args);
-                    if (write("UPDATE " + q(entry.model.table()) + " SET " + changes + " WHERE " + where,
-                                args.toArray()) != 1) {
-                        throw new OptimisticLockException("Stale row during deletion: " + entry.model.table());
-                    }
-                }
+            }
+        }
+        if (changes.length() > 0) {
+            List<Object> args = new ArrayList<Object>();
+            String where = condition(entry, args);
+            if (write("UPDATE " + q(entry.model.table()) + " SET " + changes + " WHERE " + where,
+                        args.toArray()) != 1) {
+                throw new OptimisticLockException("Stale row during deletion: " + entry.model.table());
             }
         }
     }
@@ -4921,6 +4907,10 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             throw new PersistenceException("Cyclic non-nullable delete dependencies");
         }
         entry.deleting = true;
+        if (!entry.prepared) {
+            // Removed since, by a callback of another entity.
+            prepareDelete(entry);
+        }
         for (Entry dependent : new ArrayList<Entry>(entries.values())) {
             if (!sameInstance(dependent, entry) && dependent.removed) {
                 for (Relationship relation : dependent.model.relationships()) {
@@ -5245,6 +5235,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         Object[] stored;
         /// The row of a `@Synced` entity that is being deleted, as it was before.
         Object[] deleted;
+        /// Whether [#prepareDelete] saw it in this pass.
+        boolean prepared;
         Object initialId;
         boolean fresh;
         boolean removed;
