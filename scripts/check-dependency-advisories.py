@@ -1255,9 +1255,11 @@ def newer(version, releases, today, ecosystem=""):
             continue
         if theirs.epoch == mine.epoch and begun and a_date != from_date:
             above = None if begun == 1 else 1
-        if above == 1 and theirs.numbers == mine.numbers and published and since and published[:10] <= since[:10] and \
-                all(re.search(r"[^\W\d_]", v.suffix) for v in (theirs, mine)) and not sooner:
-            continue  # -hadoop3 beside -hadoop2: a number that names a variant
+        # -hadoop3 beside -hadoop2: the number names a variant. Of a word that counts what was added to a release it does not.
+        words = [re.fullmatch(r"([a-z]{4,})\d+", v.suffix) for v in (theirs, mine)]
+        if above == 1 and theirs.numbers == mine.numbers and published and since and published[:10] <= since[:10] and not sooner and \
+                all(words) and words[0].group(1) == words[1].group(1) and words[0].group(1) not in ("post", "patch", "build", "update", "revision", "hotfix"):
+            continue
         entry = ((theirs.epoch, theirs.numbers), name, (published or "")[:10])
         if above is None and not (published and since and published[:10] <= since[:10]):
             unsure.append(entry)
@@ -1757,6 +1759,8 @@ def self_test_versions(check):
     for version, releases, want in (  # the newer one, one with no date, one nobody can order
             ("1.17.2", out, ("1.23.2", None, None)), ("1.23.2", out, (None, None, None)), ("1.24.0-beta1", out, ("2.0-rc1", None, None)), ("1.23.2-rc1", out, ("1.23.2", None, None)),
             ("1.0-hadoop2", [("1.0-hadoop2", "2020-01-02"), ("1.0-hadoop3", "2020-01-02"), ("1.0-hadoop4", "2020-01-01")], (None, None, None)), ("1.0-hadoop2", [("1.0-hadoop2", None), ("1.0-hadoop3", "2020-01-01")], ("1.0-hadoop3", None, None)),
+            ("1.0-RC1", [("1.0-RC1", "2020-01-01"), ("1.0.Final", "2020-01-01")], ("1.0.Final", None, None)), ("1.0.post1", [("1.0.post1", "2020-01-01"), ("1.0.post2", "2020-01-01")], ("1.0.post2", None, None)),
+            ("1.0.SP1", [("1.0.SP1", "2020-01-01"), ("1.0.SP2", "2020-01-01")], ("1.0.SP2", None, None)),
             ("1.0-hadoop2", [("1.0-hadoop2", "2020-01-02"), ("1.0-hadoop3", "2020-01-03")], ("1.0-hadoop3", None, None)),
             ("33.0.0-jre", guava, ("33.8.0-jre", None, None)), ("33.0.0-android", guava, ("33.8.0-android", None, None)), ("33.7.0-jre", guava[:3], ("33.8.0-android", None, None)),
             ("2.9.0", [("2.9.0.post0", "2026-01-01")], ("2.9.0.post0", None, None)), ("1!2.0", [("1!3.0", "2026-01-01"), ("9.0", "2026-01-01")], ("1!3.0", None, None)),

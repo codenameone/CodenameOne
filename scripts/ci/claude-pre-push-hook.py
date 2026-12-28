@@ -58,33 +58,9 @@ def strip_heredocs(command):
     return HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command)
 
 
-# A $ and a ` that the shell does not expand, as segments() hands them on.
-LITERAL = {"$": "\x01", "`": "\x02"}
-
-
-def literal(command):
-    """The command with every $ and ` behind a backslash or in single quotes replaced: '$(git push)' runs nothing."""
-    result, quote, k = [], "", 0
-    while k < len(command):
-        c = command[k]
-        if c == "\\" and quote != "'":
-            result.append(c + LITERAL.get(command[k + 1:k + 2], command[k + 1:k + 2]))
-            k += 2
-            continue
-        if c in "'\"" and quote in ("", c):
-            quote = "" if quote else c
-        result.append(LITERAL.get(c, c) if quote == "'" else c)
-        k += 1
-    return "".join(result)
-
-
-def as_written(word):
-    return word.replace(LITERAL["$"], "$").replace(LITERAL["`"], "`")
-
-
 def segments(command):
     """Split a shell command line into simple commands at ; && || | and newlines."""
-    command = literal(strip_heredocs(command))
+    command = strip_heredocs(command)
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|\n")
         lexer.whitespace = " \t\r"  # a newline separates commands, as ; does
@@ -134,14 +110,6 @@ def repository(where):
     return git(where, "rev-parse", "--path-format=absolute", "--git-common-dir") or os.path.realpath(where)
 
 
-def outer_too(split):
-    """The one inside a $( ), and then the command around it as well: gh pr create --body $(cat file)."""
-    for words in split:
-        yield words
-        if any(k and re.match(r"^(\$\(|`)+", w) for k, w in enumerate(words)):
-            yield [w for w in words if not re.match(r"^(\$\(|`)+", w)]
-
-
 def pushes(command, cwd, depth=0, moved=None):
     """Yield (directory, refs) for every `git push` (or `gh pr create`) in the line."""
     moved = [] if moved is None else moved  # the directories in which one of MOVERS ran
@@ -153,15 +121,11 @@ def pushes(command, cwd, depth=0, moved=None):
         if RAW_PUSH.search(strip_heredocs(command)):
             yield cwd, ["HEAD"]  # unparsable but looks like a push: check HEAD
         return
-    for words in outer_too(split):
-        for w in words:  # "said: $(git push)", quoted, is one word
-            inner = re.search(r"(?s)\$\((.*\s.*)\)|`(.*\s.*)`", w)
-            if inner and depth < 3:
-                for found in pushes(inner.group(1) or inner.group(2), cwd, depth + 1, moved):
-                    yield found
-        words = [re.sub(r"^[A-Za-z_][A-Za-z0-9_]*=(?=\$\(|`)", "", words[0])] + words[1:] if words else words  # out=$(git push)
-        if any("$(" in w or "`" in w for w in words):
-            # a command substitution: judge the command inside it
+    for words in split:
+        words = [re.sub(r"^[A-Za-z_][A-Za-z0-9_]*=(?=\$\(|`)", "", words[0])] + words[1:]  # out=$(git push)
+        if any("$(" in w or "`" in w for w in words) and words[:3] != ["gh", "pr", "create"]:
+            # A command substitution: judge the command inside it. The shell is not parsed any further, on purpose:
+            # this is for a gate that was forgotten, and each closer reading of quotes had holes of its own.
             for k, w in enumerate(words):
                 if k and re.match(r"^(\$\(|`)+", w):
                     words = words[k:]
@@ -187,7 +151,7 @@ def pushes(command, cwd, depth=0, moved=None):
         if name in SHELLS and "-c" in words[1:] and depth < 3:
             idx = words.index("-c")
             if idx + 1 < len(words):
-                for found in pushes(as_written(words[idx + 1]), cwd, depth + 1, moved):
+                for found in pushes(words[idx + 1], cwd, depth + 1, moved):
                     yield found
             continue
         if name == "gh" and words[1:3] == ["pr", "checkout"]:

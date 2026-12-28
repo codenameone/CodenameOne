@@ -672,7 +672,8 @@ class Reader:
                     path, after = path_in(line, paths)
                     version = re.match(r"[\W_]*" + ALONE, after) if path else None
                     if version:
-                        found.append((i, "FINDING", path, re.search(ALONE, after).group(0), line.strip()))
+                        if not NONE.match(after[version.end():]):
+                            found.append((i, "FINDING", path, re.search(ALONE, after).group(0), line.strip()))
                         continue
                 if not m or re.match(r"[\W_]*<path>", m.group(2)):
                     # With its file before the word, it is one when the version stands there as well.
@@ -717,7 +718,7 @@ NO = re.compile(r"(?i)\b(?:no|zero|0|without)(?:[\W_]+(?:new|other|further|more|
 
 def examples(text):
     """The numbers of the lines that show what a verdict looks like: under a line that says "example" and ends in a colon,
-    up to the next empty line or the end of its block of code; and in a block of code behind which verdicts follow outside of one."""
+    up to the next empty line or the end of its block of code. Without those words a verdict is one, wherever it stands."""
     lines, blocks, begun, fence = text.split("\n"), [], 0, ""
     for n, line in enumerate(lines):
         ticks = re.match(r"[ \t>*+\-]*(`{3,}|~{3,})([^`]*)$", line)
@@ -726,9 +727,7 @@ def examples(text):
         elif ticks and ticks.group(1).startswith(fence) and not ticks.group(2).strip():
             blocks.append(range(begun, n + 1))
             fence = ""
-    fenced = {n for block in blocks for n in block}
-    last = max((n for n, line in enumerate(lines) if n not in fenced and re.match(r"[\W_]*(?:CLEAN|FINDING)\b", line)), default=-1)
-    found = {n for block in blocks if block[0] < last for n in block}
+    found = set()
     for n, line in enumerate(lines):
         if re.search(r"(?i)\bexamples?\b.*:[\s*_]*$", line):
             at = next((k for k in range(n + 1, len(lines)) if lines[k].strip()), len(lines))
@@ -999,7 +998,7 @@ def judge(root, base, readers):
             name = os.path.join(*image_file(root, s.change))
             image = name, pdf_pages(content(root, s.change.new, s.change.new_mode)) if name.lower().endswith(".pdf") else None
         # What the overview shows is wrong in a file: a finding on that file is a verdict on the overview too.
-        verdicts = [(r, [(i, w, v) for i, w, p, v, _ in answers if p == s.path or s is whole and w == "FINDING"]) for r, answers in good]
+        verdicts = [(r, [(i, w, v if p == s.path else "") for i, w, p, v, _ in answers if p == s.path or s is whole and w == "FINDING"]) for r, answers in good]
         verdicts = [(r, at) for r, at in verdicts if at]
 
         def needs(pieces, image, version):
@@ -1044,8 +1043,9 @@ def digest(bodies):
 
 
 def last_word(said, version):
-    """Where the last verdict stands that is on this version. CLEAN has to name it; a finding shows by itself that somebody looked."""
-    return max((i for i, word, v in said if word == "FINDING" or v == version), default=-1)
+    """Where the last verdict stands that is on this version. A finding may name none, or leave the mode out; for the
+    overview every finding is one, and those on a file come here with no version."""
+    return max((i for i, word, v in said if v == version or word == "FINDING" and version.startswith(v)), default=-1)
 
 
 def overview_was_read(root, verdicts, answered, found):
@@ -1457,12 +1457,16 @@ def self_test():
         assert left(agent("c", fine.replace("CLEAN a.txt " + a, "- **CLEAN** `a.txt` `%s`." % a), everything)) == {}
         ours = BRIEF + "\n" + "\n".join(heading(root, "base"))
         assert left(one, two, agent("g", "FINDING it is broken", everything)) == {}, "of another branch"
-        for some in ("Example of an invalid report (not a finding):\nFINDING a.txt 0123456789ab 3 x\n\n", "It says:\n```\nFINDING gone.c 0123456789ab 3 x\n```\n",
+        for some in ("Example of an invalid report (not a finding):\nFINDING a.txt 0123456789ab 3 x\n\n", "For example:\n```\nFINDING gone.c 0123456789ab 3 x\n```\n",
                      "Two examples:\n\n```text\nFINDING nowhere it is bad\n\nCLEAN x\n```\n"):
             shows = agent("c", some + fine, everything, (ours,))
             assert left(shows) == {} and shows.unsure, some
         for some in ("It fails on empty input, for example:\nFINDING a.txt %s 1 it crashes\n\n" % a, "```\nFINDING a.txt %s 1 it crashes\n```\n" % a):
             assert "a.txt" in left(agent("c", some + fine, everything)), some
+        caller = "```\nFINDING old.txt %s 1 it crashes\n```\n" % version_at(root, "old.txt")
+        assert "old.txt" in "".join(left(agent("c", caller + fine, everything, (ours,)))["BRANCH"].findings), "in a block of code, before the verdicts"
+        assert agent("f", "## Findings\n- old.txt 0123456789ab: no defects\n- old.txt 0123456789ab: none", []).answers({"old.txt"}, root) == []
+        assert last_word([(3, "FINDING", "0" * 12)], a) == -1 and last_word([(3, "FINDING", "")], a) == last_word([(3, "FINDING", a[:12])], a + "-100755") == 3, "a finding on another version"
         for some in ("FINDINGS:\n\n- old.txt 0123456789ab 1 crashes", "**FINDING**\nold.txt 0123456789ab crashes", "## Findings\n1. `old.txt` `0123456789ab` line 3"):
             assert [x[1:4] for x in agent("f", some, []).answers({"old.txt"}, root)] == [("FINDING", "old.txt", "0123456789ab")], some
         assert agent("f", "## Findings\nold.txt is long.\n## Files\nold.txt 0123456789ab", []).answers({"old.txt"}, root) == []

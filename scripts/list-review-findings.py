@@ -520,7 +520,7 @@ def self_test():
     assert printable("a\x1b\u200b\U000e0001b  c") == "a\\x1b\\u200b\\U000e0001b c"
     assert unfenced("a\n```java\n# b\n```\nc\n> ````\n```\n> ````\n~~~\nd") == "a\nc\n~~~\nd"
     assert entries("a\n- b\n```yaml\n- c\n```\n- d\n~~~\n- e\n") == ["a\n", "- b\n```yaml\n- c\n```\n", "- d\n~~~\n", "- e\n"]
-    assert entries("- a\n````\n```\n- b\n````\nReview comments at @c") == ["", "- a\n````\n```\n- b\n````\n", "Review comments at @c"][1:] or entries("- a") == ["- a"]
+    assert entries("- a\n````\n```\n- b\n````\nReview comments at @c") == ["", "- a\n````\n```\n- b\n````\n", "Review comments at @c"][1:] and entries("- a") == ["- a"]
     fold = "<summary>Minor comments (2)</summary>\n<summary>Prompt to fix all issues</summary>\n````\n\nMinor comments:\nReview comments at @a.yml:\n- Line 1: Build it:\n```yaml\n- build\n```\n````\n"
     assert unread(fold) == ['1 of 2 under "Minor comments"'], unread(fold)
     assert strange("```\n### Fresh\nx\n```\n### Other\ny\n") == ["the section \"Other\""]
