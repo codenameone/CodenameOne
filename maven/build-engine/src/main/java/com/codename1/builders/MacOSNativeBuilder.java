@@ -2753,6 +2753,9 @@ public class MacOSNativeBuilder extends Executor {
         String base = multiChannel ? appName + "-" + suffix : appName;
         File bundle = new File(resultDir, base + ".app");
         collectBundle(built, bundle);
+        if (signingIdentity == null) {
+            seal(bundle);
+        }
         if (appBundle == null) {
             appBundle = bundle;
         }
@@ -2787,6 +2790,31 @@ public class MacOSNativeBuilder extends Executor {
             }
         }
         return true;
+    }
+
+    /**
+     * Gives an unsigned bundle an ad-hoc signature over all of it.
+     *
+     * <p>CODE_SIGNING_ALLOWED=NO leaves only what the linker puts into the arm64
+     * executable, which names no resources: codesign says of the bundle "code
+     * object is not signed at all". Once such an application was downloaded, macOS
+     * calls it damaged and offers nothing but the Trash. Sealed ad hoc it is an
+     * application from somebody unknown, which its user can allow in System
+     * Settings. No certificate is involved, so this needs no keychain.</p>
+     */
+    private void seal(File bundle) throws BuildException {
+        try {
+            if (exec(resultDir, 600000, sealCommand(bundle))) {
+                return;
+            }
+        } catch (Exception ex) {
+            throw new BuildException("Failed to seal " + bundle.getName(), ex);
+        }
+        throw new BuildException("Failed to seal " + bundle.getName());
+    }
+
+    static String[] sealCommand(File bundle) {
+        return new String[]{"codesign", "--force", "--deep", "--sign", "-", bundle.getAbsolutePath()};
     }
 
     /**

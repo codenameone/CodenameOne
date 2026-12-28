@@ -24,6 +24,7 @@ package com.codename1.builders;
 
 import org.junit.Test;
 
+import java.io.File;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -911,5 +912,13 @@ public class MacOSBuildHintsTest {
         assertTrue(out.usesMicrophone);
         assertTrue(out.usesLocation);
         assertFalse(out.usesBluetooth);
+    }
+
+    /** Without a certificate the bundle is sealed as a whole: unsealed, macOS calls a downloaded one damaged. */
+    @Test
+    public void anUnsignedBundleIsSealedAdHoc() {
+        File app = new File("/tmp/A.app");
+        assertEquals(Arrays.asList("codesign", "--force", "--deep", "--sign", "-", app.getAbsolutePath()),
+                Arrays.asList(MacOSNativeBuilder.sealCommand(app)));
     }
 }
