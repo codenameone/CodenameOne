@@ -122,7 +122,7 @@ class SyncReferenceTest {
 
         @Override
         public Relationship[] relationships() {
-            return relations;
+            return anew(relations);
         }
 
         @Override
@@ -275,7 +275,7 @@ class SyncReferenceTest {
 
         @Override
         public Relationship[] relationships() {
-            return relations;
+            return anew(relations);
         }
 
         @Override
@@ -368,7 +368,7 @@ class SyncReferenceTest {
 
         @Override
         public Relationship[] relationships() {
-            return relations;
+            return anew(relations);
         }
 
         @Override
@@ -402,6 +402,17 @@ class SyncReferenceTest {
                 row.owner = (String) value;
             }
         }
+    }
+
+    /// Generated models answer new relationships at each call.
+    private static Relationship[] anew(Relationship[] relations) {
+        Relationship[] result = new Relationship[relations.length];
+        for (int i = 0; i < result.length; i++) {
+            Relationship each = relations[i];
+            result[i] = new Relationship(each.field, each.target, each.many, each.lazy, each.column, each.mappedBy,
+                    each.joinTable, each.joinColumn, each.inverseJoinColumn, each.cascade, each.orphanRemoval);
+        }
+        return result;
     }
 
     private static class Rules extends Fixture.Rules {
@@ -649,6 +660,17 @@ class SyncReferenceTest {
         assertEquals("refused", change("n1", place("acme", "2"), place("acme", "3")).get("status"));
         assertEquals("ok", change("n1", place("acme", "2"), place("other", "2")).get("status"));
         assertEquals("other/2", at("n1"));
+    }
+
+    /// A rule that lets the device have the first column lets it have both.
+    @Test
+    void aReferenceOfTwoColumnsIsOneQuestionInAnUpdate() throws Exception {
+        assertEquals("ok", push(server, "n1", null).get("status"));
+        assertEquals("ok", change("n1", place(null, null), place("acme", "2")).get("status"));
+        rules.companies = new java.util.ArrayList<String>();
+        assertEquals("ok", change("n1", place("acme", "1"), place("other", "1")).get("status"));
+        assertEquals(Arrays.asList("place.company"), rules.companies);
+        assertEquals("other/1", at("n1"));
     }
 
     /// Whoever deletes a row is asked about such a reference once as well.

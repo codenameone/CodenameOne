@@ -1238,6 +1238,14 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         List<Object[]> rows = read(select(model) + " WHERE " + keyCondition(model, null), keyValues, kinds(model));
         return rows.isEmpty() ? null : hydrate(model, rows.get(0));
     }
+    /// Finds a row by its key in the table itself. [#tableSource] makes a subquery
+    /// of it for a tenant or a subtype, whose rows MySQL does not lock and SQL
+    /// Server has no place for a lock in, so those conditions stand here.
+    private String selectToLock(EntityModel model) {
+        String filter = discriminatorCondition(model, null);
+        return select(model, q(model.table())) + " WHERE " + keyCondition(model, null)
+                + (filter.length() == 0 ? "" : " AND " + filter);
+    }
     /// Reads or locks a row inside this session's transaction.
     @Override
     public <T> T find(Class<T> type, Object id, LockMode mode) {
@@ -1253,7 +1261,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         Object[] keyValues = model.keyValues(id);
         autoFlush();
         List<Object[]> rows =
-                read(locked(select(model) + " WHERE " + keyCondition(model, null), clause), keyValues, kinds(model));
+                read(locked(selectToLock(model), clause), keyValues, kinds(model));
         if (rows.isEmpty()) {
             return null;
         }
@@ -4869,10 +4877,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             return null;
         }
         EntityModel model = entry.model;
-        // Of the table itself: rows of a subquery, which a tenant makes of it, are
-        // not locked. The condition has the tenant as well.
-        List<Object[]> rows = affected(model, select(model, q(model.table())) + " WHERE "
-                + keyCondition(model, null), model.keyValues(model.identifier(entry.entity)));
+        List<Object[]> rows = affected(model, selectToLock(model),
+                model.keyValues(model.identifier(entry.entity)));
         // Without a row the statement changes none, which its caller reports.
         return rows.isEmpty() ? entry.row() : rows.get(0);
     }

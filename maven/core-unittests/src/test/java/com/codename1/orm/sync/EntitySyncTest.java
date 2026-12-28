@@ -140,7 +140,7 @@ class EntitySyncTest extends UITestBase {
         implementation.setNetworkMockHandler(new TestCodenameOneImplementation.NetworkMockHandler() {
             @Override
             public void handle(TestCodenameOneImplementation.TestConnection connection) {
-                if (connection.getUrl().startsWith(URL + "/file?ref=")) {
+                if (connection.getUrl().startsWith(URL + "/file?")) {
                     file(connection);
                     return;
                 }
@@ -199,19 +199,20 @@ class EntitySyncTest extends UITestBase {
         }
         syncingFiles = sync.isSyncing();
         byte[] sent = connection.getOutputData();
+        String ref = connection.getHeaders().get("X-Sync-File");
+        assertFalse(connection.getUrl().contains(ref), "an address ends up in logs");
         // The next request to this address would add to it.
         connection.clearRequest();
         if (fileType != null) {
             connection.setHeader("Content-Type", fileType);
         }
-        askedFiles.add(connection.getUrl());
-        if (fileStatus != 200 && (fileFails == null || connection.getUrl().contains(fileFails))) {
+        askedFiles.add(ref);
+        if (fileStatus != 200 && (fileFails == null || ref.equals(fileFails))) {
             connection.respond(fileStatus, "no", fileWords.getBytes());
             return;
         }
-        String query = connection.getUrl().substring((URL + "/file?ref=").length());
-        String ref = query.substring(0, query.indexOf('&'));
-        if (!query.contains("&by=" + MARK + "&")) {
+        String query = connection.getUrl().substring((URL + "/file?").length());
+        if (!query.startsWith("by=" + MARK + "&")) {
             // As the real one does for a file of somebody else.
             connection.respond(409, "no", new byte[0]);
             return;

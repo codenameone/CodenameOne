@@ -529,6 +529,111 @@ class SyncFilesTest {
         }
     }
 
+    /// What the server stored has no limit, and a device that has it asks whether
+    /// it is there still.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE"})
+    void aFileThatIsHereIsNotTooLarge(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        try {
+            ann.settle(server);
+            String made = files.store(photo(15, 3000));
+            check(ann, "c1", made);
+            ann.settle(server);
+            assertEquals(3000, files.put("ann", rules, made, 3000, new byte[0], 1000));
+        } finally {
+            ann.close();
+        }
+    }
+
+    /// A row lets go of a file that came long ago: it is kept as long again, for
+    /// somebody to put it back.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aFileIsKeptForATimeAfterItsLastRow(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        try {
+            ann.settle(server);
+            for (boolean deleted : new boolean[] {false, true}) {
+                String made = files.store(photo(deleted ? 16 : 17, 3000));
+                check(ann, "c1", made);
+                ann.settle(server);
+                age(made);
+                server.prune(HOUR);
+                assertNotNull(files.read(made));
+                if (deleted) {
+                    ann.edit(session -> session.remove(session.find(Check.class, "c1")));
+                } else {
+                    check(ann, "c1", null);
+                }
+                ann.settle(server);
+                server.prune(HOUR);
+                assertNotNull(files.read(made));
+                age(made);
+                server.prune(HOUR);
+                assertNull(files.read(made));
+            }
+        } finally {
+            ann.close();
+        }
+    }
+
+    /// A row of a tenant has the same picture as the one that is sent for no tenant.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE"})
+    void aTenantsRowDoesNotKeepTheRulesFromAFile(String engine) throws Exception {
+        open(engine);
+        com.codename1.impl.orm.Models.register(new Fixture.JobModel() {
+            @Override
+            public int tenantIndex() {
+                return 3;
+            }
+
+            @Override
+            public boolean syncFile(int index) {
+                return index == 1;
+            }
+        });
+        Fixture.Rules everybody = new Fixture.Rules() {
+            @Override
+            public java.util.Collection<String> scopesFor(String user, Session session) {
+                return Collections.singletonList("all");
+            }
+
+            @Override
+            public java.util.Collection<String> scopesOf(Object row, Session session) {
+                return Collections.singletonList("all");
+            }
+        };
+        server = SyncServer.open(fixture.entities, everybody);
+        byte[] content = photo(18, 3000);
+        String ref = com.codename1.impl.orm.sync.SyncCodec.fileReference(content);
+        com.codename1.backend.tenancy.TenantContext.runAs("a", () -> {
+            Session s = fixture.entities.openSession();
+            s.beginTransaction();
+            Job job = new Job();
+            job.id = "of-a";
+            job.title = ref;
+            s.persist(job);
+            s.commitTransaction();
+            s.close();
+            return null;
+        });
+        Session s = fixture.entities.openSession();
+        s.beginTransaction();
+        Check check = new Check();
+        check.id = "c1";
+        check.job = "none";
+        check.photo = ref;
+        s.persist(check);
+        s.commitTransaction();
+        s.close();
+        assertEquals(3000, files.put("ann", everybody, ref, 0, content, MAX));
+        assertEquals(Arrays.asList("ann " + ref), everybody.arrived);
+    }
+
     private static void collect(Device device) throws Exception {
         device.files(f -> {
             f.collect(System.currentTimeMillis() - HOUR);

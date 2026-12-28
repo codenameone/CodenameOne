@@ -112,7 +112,7 @@ class FieldSyncTest {
     }
 
     private static MockRequestBuilder send(byte[] file, String ref) {
-        return People.asTechnician(put("/api/sync/file").queryParam("ref", ref).queryParam("at", "0")
+        return People.asTechnician(put("/api/sync/file").header("X-Sync-File", ref).queryParam("at", "0")
                 .contentType("application/octet-stream").content(file), ME);
     }
 

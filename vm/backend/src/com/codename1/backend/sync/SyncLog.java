@@ -614,7 +614,7 @@ final class SyncLog {
     }
 
     /// Forgets once more who was forgotten more than [#GRACE] ago, with what was
-    /// recorded until then. Whoever has the name since keeps their own.
+    /// recorded until then. Whoever has the name since keeps what came later.
     private static void forgetLate(SessionImpl session) throws IOException {
         SqlAccess sql = session.sqlAccess();
         long now = System.currentTimeMillis();

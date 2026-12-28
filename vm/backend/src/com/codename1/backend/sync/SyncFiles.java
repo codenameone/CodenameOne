@@ -26,6 +26,7 @@ import com.codename1.backend.ConcurrencyFailureException;
 import com.codename1.backend.DataIntegrityViolationException;
 import com.codename1.backend.log.Logger;
 import com.codename1.backend.orm.EntityManager;
+import com.codename1.backend.tenancy.MissingTenantException;
 import com.codename1.impl.orm.Attribute;
 import com.codename1.impl.orm.BackendSqlAccess;
 import com.codename1.impl.orm.EntityModel;
@@ -41,6 +42,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 /// The content of the files that `@SyncedFile` fields refer to, as the devices
 /// sent it and as they will read it. It is kept in the application's database,
@@ -169,7 +171,7 @@ public final class SyncFiles {
         if (size < 1 || !isReadable(user, rules, reference)) {
             return NOT_READABLE;
         }
-        if (size > maxSize) {
+        if (size > maxSize && !isComplete(reference)) {
             return TOO_LARGE;
         }
         if (content.length > MAX_PART) {
@@ -185,14 +187,30 @@ public final class SyncFiles {
             try {
                 rules.fileArrived(user, reference, referring(reference));
             } catch (IOException error) {
-                LOG.error("sync: SyncRules.fileArrived was not called for {}", reference, error);
+                LOG.error("sync: SyncRules.fileArrived was not called for {}", brief(reference), error);
             } catch (RuntimeException error) {
                 // The file is stored. Failing here, the device would send it
                 // again, and none of its other files would get their turn.
-                LOG.error("sync: SyncRules.fileArrived failed for {}", reference, error);
+                LOG.error("sync: SyncRules.fileArrived failed for {}", brief(reference), error);
             }
         }
         return received;
+    }
+
+    /// Whether all of a file is here, as one the server stored itself, which has no
+    /// limit.
+    private boolean isComplete(String reference) throws IOException {
+        SessionImpl session = session();
+        try {
+            return received(session.sqlAccess(), reference) == SyncCodec.fileSize(reference);
+        } finally {
+            session.close();
+        }
+    }
+
+    /// Enough of a reference to find the file by, and too little to read it with.
+    private static String brief(String reference) {
+        return reference.substring(0, 8) + "...";
     }
 
     /// The part from `at` on, or null when there is none for this user.
@@ -234,10 +252,15 @@ public final class SyncFiles {
                     + sql.quote(REFERENCES) + " WHERE " + sql.quote("ref") + " = ?", new Object[] {reference},
                     new int[] {Attribute.TEXT, Attribute.TEXT})) {
                 EntityModel model = SyncCodec.named(session.models(), (String) row[0]);
-                Object entity = model == null ? null
-                        : session.find(model.type(), SyncCodec.id(model, (String) row[1]));
-                if (entity != null) {
-                    result.add(entity);
+                try {
+                    Object entity = model == null ? null
+                            : session.find(model.type(), SyncCodec.id(model, (String) row[1]));
+                    if (entity != null) {
+                        result.add(entity);
+                    }
+                } catch (MissingTenantException error) {
+                    // A tenant's, and this request is of none.
+                    continue;
                 }
             }
             return result;
@@ -356,7 +379,7 @@ public final class SyncFiles {
             for (long start : starts(sql, reference)) {
                 byte[] stored = part(sql, reference, start);
                 if (stored == null) {
-                    throw new IOException("A part of the file " + reference + " is missing");
+                    throw new IOException("A part of the file " + brief(reference) + " is missing");
                 }
                 hash.update(stored);
             }
@@ -371,6 +394,9 @@ public final class SyncFiles {
                         + " WHERE " + sql.quote("ref") + " = ?", new Object[] {reference}, TEXT);
                 return sender != null && sender.equals(senders.get(0)[0]) ? DAMAGED : 0;
             }
+            // Of use only while a part can be wrong.
+            sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("sender") + " = NULL WHERE "
+                    + sql.quote("ref") + " = ?", new Object[] {reference});
         }
         return now;
     }
@@ -419,6 +445,20 @@ public final class SyncFiles {
             // the row and goes with it: another server may know the field yet.
             return;
         }
+        // One that is let go of is kept as long from now on as one that came now.
+        // In one order for every transaction, since each locks its rows.
+        Set<String> gone = new TreeSet<String>();
+        for (Object[] each : sql.query("SELECT " + sql.quote("ref") + " FROM " + sql.quote(REFERENCES) + " WHERE "
+                + sql.quote("entity") + " = ? AND " + sql.quote("row_key") + " = ?",
+                new Object[] {model.syncName(), key}, TEXT)) {
+            if (!references.contains(each[0])) {
+                gone.add((String) each[0]);
+            }
+        }
+        for (String reference : gone) {
+            sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("created") + " = ? WHERE "
+                    + sql.quote("ref") + " = ?", new Object[] {Long.valueOf(System.currentTimeMillis()), reference});
+        }
         sql.execute("DELETE FROM " + sql.quote(REFERENCES) + " WHERE " + sql.quote("entity") + " = ? AND "
                 + sql.quote("row_key") + " = ?", new Object[] {model.syncName(), key});
         for (String reference : references) {
@@ -435,7 +475,7 @@ public final class SyncFiles {
                 new Object[] {user, Long.valueOf(time)});
     }
 
-    /// Deletes the files stored before `time` that no row refers to, each in a
+    /// Deletes the files that no row refers to since `time` or longer, each in a
     /// transaction of its own: there may be many, and writers wait.
     static void prune(SessionImpl session, long time) throws IOException {
         SqlAccess sql = session.sqlAccess();

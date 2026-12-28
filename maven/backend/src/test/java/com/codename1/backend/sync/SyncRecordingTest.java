@@ -1039,6 +1039,14 @@ class SyncRecordingTest {
                 "id", "CN1:forgotten/x", "ops", Arrays.asList(op("Job", "j1", SyncServerTest.map("title", "One"),
                         SyncServerTest.map("title", "Two")))))));
         assertEquals("refused", ((Map<?, ?>) ((List<?>) answer.get("results")).get(0)).get("status"));
+        answer = server.sync("ann", SyncServerTest.map("push", Arrays.asList(
+                SyncServerTest.map("id", "u1 ", "ops", Arrays.asList(op("Job", "j1", SyncServerTest.map("title", "One"),
+                        SyncServerTest.map("title", "Two")))),
+                SyncServerTest.map("id", "u2", "ops", Arrays.asList(op("Job", "j1 ", null,
+                        SyncServerTest.map("title", "Two")))))));
+        for (Object result : (List<?>) answer.get("results")) {
+            assertEquals("refused", ((Map<?, ?>) result).get("status"));
+        }
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> server.sync("ann ", SyncServerTest.map("limit", "10")));
         org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
@@ -1095,8 +1103,11 @@ class SyncRecordingTest {
         TenantContext.runAs("a", () -> server.sync("ann", SyncServerTest.map("seen", Arrays.asList("u1"))));
         assertEquals(0, count(SyncLog.APPLIED, "confirmed", "0"));
         // Nor is one whose name ends in a space.
-        SyncServer.forgetUser(db.entities, "ann ");
+        for (String nobody : new String[] {"ann ", "", String.join("", Collections.nCopies(300, "n"))}) {
+            SyncServer.forgetUser(db.entities, nobody);
+        }
         assertEquals(1, count(SyncLog.APPLIED, "who", "ann"));
+        assertEquals(0, count(SyncLog.APPLIED, "who", ""));
     }
 
     /// A connection that is closed is let go of like a pool.

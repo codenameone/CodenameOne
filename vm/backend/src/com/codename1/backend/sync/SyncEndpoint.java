@@ -153,8 +153,9 @@ public final class SyncEndpoint implements HttpServer.Handler {
         return HttpServer.Response.json(200, answer);
     }
 
-    /// `GET ?ref=&by=&at=` answers the part of a file from `at` on, `PUT` stores one
-    /// and answers how much there is.
+    /// `GET ?by=&at=` answers the part of a file from `at` on, `PUT` stores one
+    /// and answers how much there is. The reference of the file is a header, since
+    /// addresses end up in logs. So no cache may go by the address.
     private HttpServer.Response file(String user, HttpServer.Request request) throws IOException {
         boolean get = "GET".equals(request.getMethod());
         if (!get && !"PUT".equals(request.getMethod())) {
@@ -165,7 +166,7 @@ public final class SyncEndpoint implements HttpServer.Handler {
             // As for the rows: it waited while somebody else signed in there.
             return HttpServer.Response.text(409, "This file belongs to another user");
         }
-        String ref = request.queryParam("ref");
+        String ref = request.getHeader(SyncCodec.FILE_HEADER);
         long at;
         try {
             at = Long.parseLong(String.valueOf(request.queryParam("at")));
@@ -175,7 +176,8 @@ public final class SyncEndpoint implements HttpServer.Handler {
         if (get) {
             byte[] part = files.get(user, rules, ref, at);
             return part == null ? HttpServer.Response.text(404, "No such file")
-                    : new HttpServer.Response(200, "application/octet-stream", part);
+                    : new HttpServer.Response(200, "application/octet-stream", part)
+                            .header("Cache-Control", "no-store");
         }
         // None at all when the device only asks how much there is.
         byte[] body = request.getBodyBytes();

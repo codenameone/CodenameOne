@@ -42,6 +42,7 @@ import com.codename1.orm.session.Session;
 import com.codename1.impl.orm.sync.SyncCodec;
 import java.io.IOException;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Properties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -129,6 +130,11 @@ class SyncEndpointTest {
         return endpoint.handle(HttpServer.Request.of(method, target, null, body));
     }
 
+    private HttpServer.Response file(String method, String ref, String query, byte[] body) throws Exception {
+        return endpoint.handle(HttpServer.Request.of(method, "/sync/file?" + query,
+                Collections.singletonMap(SyncCodec.FILE_HEADER, ref), body));
+    }
+
     @Test
     void onlyASignedInUserIsAnswered() throws Exception {
         byte[] body = "{}".getBytes("UTF-8");
@@ -137,13 +143,19 @@ class SyncEndpointTest {
         as(new AnonymousAuthenticationToken("key", "anonymousUser",
                 Collections.singletonList(new SimpleGrantedAuthority("ROLE_ANONYMOUS"))));
         assertEquals(401, send("POST", "/sync", body).getStatus());
-        assertEquals(401, send("GET", "/sync/file?ref=x&at=0", null).getStatus());
+        assertEquals(401, send("GET", "/sync/file?at=0", null).getStatus());
         as(user(""));
         assertEquals(401, send("POST", "/sync", body).getStatus());
         as(user("ann"));
         assertEquals(200, send("POST", "/sync", body).getStatus());
         assertEquals(400, send("POST", "/sync", null).getStatus());
         assertEquals(409, send("POST", "/sync", "{\"user\":\"bob\"}".getBytes("UTF-8")).getStatus());
+    }
+
+    private static Map<?, ?> headers(HttpServer.Response response) throws Exception {
+        java.lang.reflect.Field field = HttpServer.Response.class.getDeclaredField("extraHeaders");
+        field.setAccessible(true);
+        return (Map<?, ?>) field.get(response);
     }
 
     private static String text(HttpServer.Response response) throws Exception {
@@ -174,21 +186,23 @@ class SyncEndpointTest {
         String ref = new SyncFiles(db.entities).store(content);
         refer(ref);
         as(user("ann"));
-        HttpServer.Response response = send("PUT", "/sync/file?ref=" + ref + "&at=4", null);
+        HttpServer.Response response = file("PUT", ref, "at=4", null);
         assertEquals(200, response.getStatus());
         assertEquals("4", text(response));
-        response = send("GET", "/sync/file?ref=" + ref + "&at=1", null);
+        response = file("GET", ref, "at=1", null);
         assertEquals(200, response.getStatus());
         assertEquals("application/octet-stream", response.getContentType());
         assertArrayEquals(new byte[] {2, 3, 4}, response.getBody());
-        String anns = "/sync/file?ref=" + ref + "&by=" + SyncCodec.mark("ann") + "&at=0";
-        assertEquals(200, send("GET", anns, null).getStatus());
+        assertEquals("no-store", headers(response).get("Cache-Control"));
+        assertEquals(404, send("GET", "/sync/file?at=1", null).getStatus());
+        String anns = "by=" + SyncCodec.mark("ann") + "&at=0";
+        assertEquals(200, file("GET", ref, anns, null).getStatus());
         as(user("bob"));
         // Queued by ann's device, sent when bob had signed in there.
-        assertEquals(409, send("GET", anns, null).getStatus());
-        assertEquals(409, send("PUT", anns, content).getStatus());
-        assertEquals(404, send("GET", "/sync/file?ref=" + ref + "&at=0", null).getStatus());
-        assertEquals(404, send("PUT", "/sync/file?ref=" + ref + "&at=4", null).getStatus());
+        assertEquals(409, file("GET", ref, anns, null).getStatus());
+        assertEquals(409, file("PUT", ref, anns, content).getStatus());
+        assertEquals(404, file("GET", ref, "at=0", null).getStatus());
+        assertEquals(404, file("PUT", ref, "at=4", null).getStatus());
     }
 
     @Test
@@ -197,13 +211,13 @@ class SyncEndpointTest {
         as(user("ann"));
         String large = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.1048577";
         refer(large);
-        HttpServer.Response response = send("PUT", "/sync/file?ref=" + large + "&at=0", new byte[10]);
+        HttpServer.Response response = file("PUT", large, "at=0", new byte[10]);
         assertEquals(413, response.getStatus());
         assertEquals("The file is larger than this server takes", text(response));
-        assertEquals(405, send("POST", "/sync/file?ref=" + large + "&at=0", new byte[10]).getStatus());
-        assertEquals(405, send("DELETE", "/sync/file?ref=" + large, null).getStatus());
+        assertEquals(405, file("POST", large, "at=0", new byte[10]).getStatus());
+        assertEquals(405, file("DELETE", large, "", null).getStatus());
         assertEquals(405, send("GET", "/sync", null).getStatus());
-        assertEquals(400, send("GET", "/sync/file?ref=" + large, null).getStatus());
+        assertEquals(400, file("GET", large, "", null).getStatus());
     }
 
     /// A device gives a file up after 413, so a part that is too large is not one.
@@ -212,9 +226,8 @@ class SyncEndpointTest {
         String ref = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.2000000";
         refer(ref);
         as(user("ann"));
-        String target = "/sync/file?ref=" + ref + "&at=0";
-        assertEquals(400, send("PUT", target, new byte[SyncFiles.MAX_PART + 1]).getStatus());
-        assertEquals(200, send("PUT", target, new byte[SyncFiles.MAX_PART]).getStatus());
+        assertEquals(400, file("PUT", ref, "at=0", new byte[SyncFiles.MAX_PART + 1]).getStatus());
+        assertEquals(200, file("PUT", ref, "at=0", new byte[SyncFiles.MAX_PART]).getStatus());
     }
 
     @Test
@@ -238,8 +251,8 @@ class SyncEndpointTest {
         assertEquals(1, db.forget(ref));
         refer(ref);
         as(user("ann"));
-        assertEquals(422, send("PUT", "/sync/file?ref=" + ref + "&at=0", new byte[] {4, 3, 2, 1}).getStatus());
-        assertEquals("4", text(send("PUT", "/sync/file?ref=" + ref + "&at=0", new byte[] {1, 2, 3, 4})));
+        assertEquals(422, file("PUT", ref, "at=0", new byte[] {4, 3, 2, 1}).getStatus());
+        assertEquals("4", text(file("PUT", ref, "at=0", new byte[] {1, 2, 3, 4})));
     }
 
     @Test
@@ -247,10 +260,10 @@ class SyncEndpointTest {
         open("cn1.sync.path", "/api/sync");
         assertNull(send("POST", "/sync", new byte[0]));
         assertEquals(401, send("POST", "/api/sync", new byte[0]).getStatus());
-        assertEquals(401, send("GET", "/api/sync/file?ref=x&at=0", null).getStatus());
+        assertEquals(401, send("GET", "/api/sync/file?at=0", null).getStatus());
         open("cn1.sync.path", "/api/sync/");
         assertEquals(401, send("POST", "/api/sync", new byte[0]).getStatus());
-        assertEquals(401, send("GET", "/api/sync/file?ref=x&at=0", null).getStatus());
+        assertEquals(401, send("GET", "/api/sync/file?at=0", null).getStatus());
         for (String path : new String[] {"sync", "/", "//", "/sync?x", "/sync#x"}) {
             assertThrows(IOException.class, () -> open("cn1.sync.path", path), path);
         }

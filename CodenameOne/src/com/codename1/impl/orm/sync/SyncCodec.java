@@ -310,6 +310,9 @@ public final class SyncCodec {
         return Hash.toHex(Hash.sha256(user.getBytes("UTF-8"))).substring(0, 16);
     }
 
+    /// The header of a request for a file that has its reference.
+    public static final String FILE_HEADER = "X-Sync-File";
+
     /// The size a reference tells, or -1 for a text that is none.
     public static long fileSize(String ref) {
         if (ref == null || ref.length() < 66 || ref.length() > 75 || ref.charAt(64) != '.' || ref.charAt(65) == '0') {

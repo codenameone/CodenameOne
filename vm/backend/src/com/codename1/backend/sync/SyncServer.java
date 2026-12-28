@@ -84,6 +84,8 @@ public final class SyncServer {
     private static final int REPEATS = 10000;
     /// How often a clean-up is tried that others get in the way of.
     private static final int PRUNES = 3;
+    /// How often it is tried to note what a device has.
+    private static final int CONFIRMS = 3;
     /// The name comes last in what the user may read, so that an application can
     /// translate the words before the colon.
     private static final String UNKNOWN = "This server does not know: ";
@@ -407,7 +409,9 @@ public final class SyncServer {
     /// rows are the application's to
     /// delete, and scopes named after the user go once they hold no row. The name
     /// itself stays in one record until the first [#prune] that comes more than ten
-    /// minutes later, which also removes what a request still under way left behind.
+    /// minutes later, which also removes what a request still under way left behind. So do not give the
+    /// name to a new account in those ten minutes: what that one sent would be
+    /// forgotten as well, and a change it sends again applied twice.
     ///
     /// A file the user sent belongs to the rows that refer to it, and other users
     /// may read it with them. Once no row does, because the application deleted
@@ -421,9 +425,10 @@ public final class SyncServer {
         if (user == null) {
             throw new IllegalArgumentException("Which user is to be forgotten?");
         }
-        if (user.endsWith(" ")) {
-            // Such a user cannot sync, so there is nothing, and SQL Server would
-            // forget the one whose name is the same without the space.
+        if (user.length() == 0 || user.length() > SyncLog.MAX_NAME || user.endsWith(" ")) {
+            // Such a user cannot sync, so there is nothing. The columns do not hold
+            // every one of these, and SQL Server would take one that ends in a
+            // space for the user whose name is the same without it.
             return;
         }
         SessionImpl session = (SessionImpl) entities.openSession();
@@ -517,18 +522,39 @@ public final class SyncServer {
     }
 
     /// Notes which outcomes the device has, so that they can be forgotten.
+    ///
+    /// The changes of the request are applied, so others in the way do not keep the
+    /// device from its answer: without `seen` it tells the same again next time.
     private void confirm(String user, List<?> seen, Map<String, Object> answer) throws IOException {
         if (seen.isEmpty()) {
             return;
         }
+        // In one order for every request, since each locks its rows.
+        TreeSet<String> uids = new TreeSet<String>();
+        for (Object uid : seen) {
+            uids.add(String.valueOf(uid));
+        }
+        for (int attempt = 1; attempt <= CONFIRMS; attempt++) {
+            try {
+                confirm(user, uids);
+                answer.put("seen", new ArrayList<Object>(uids));
+                return;
+            } catch (IOException error) {
+                if (!ConcurrencyFailureException.isCauseOf(error)) {
+                    throw error;
+                }
+            } catch (PersistenceException error) {
+                if (!ConcurrencyFailureException.isCauseOf(error)) {
+                    throw error;
+                }
+            }
+        }
+    }
+
+    private void confirm(String user, Collection<String> uids) throws IOException {
         SessionImpl session = session();
         try {
             SqlAccess sql = session.sqlAccess();
-            // In one order for every request, since each locks its rows.
-            TreeSet<String> uids = new TreeSet<String>();
-            for (Object uid : seen) {
-                uids.add(String.valueOf(uid));
-            }
             session.beginTransaction();
             String tenant = SyncLog.tenant(sql);
             String theirs = "UPDATE " + sql.quote(SyncLog.APPLIED) + " SET " + sql.quote("confirmed") + " = 1 WHERE "
@@ -538,7 +564,6 @@ public final class SyncServer {
                 sql.execute(theirs, tenant == null ? new Object[] {uid, user} : new Object[] {uid, user, tenant});
             }
             session.commitTransaction();
-            answer.put("seen", new ArrayList<Object>(uids));
         } finally {
             session.close();
         }
@@ -609,7 +634,7 @@ public final class SyncServer {
 
     private Map<String, Object> push(String user, Map<?, ?> transaction, Room room) {
         String uid = text(transaction.get("id"));
-        if (uid == null || uid.length() == 0 || uid.length() > SyncLog.MAX_NAME
+        if (uid == null || uid.length() == 0 || uid.length() > SyncLog.MAX_NAME || uid.endsWith(" ")
                 || uid.regionMatches(true, 0, SyncLog.OWN, 0, SyncLog.OWN.length())) {
             return result(String.valueOf(uid), "refused", "The change has no usable id.");
         }
@@ -637,10 +662,12 @@ public final class SyncServer {
                 return refused(session, user, uid, refusal.getMessage(), refusal.recorded);
             } catch (IOException error) {
                 if (!ops.isWorthAnother(error, attempt, session.models())) {
+                    room.left = left;
                     return failed(session, user, uid, error, ops.begun);
                 }
             } catch (RuntimeException error) {
                 if (!ops.isWorthAnother(error, attempt, session.models())) {
+                    room.left = left;
                     return failed(session, user, uid, error, ops.begun);
                 }
             } finally {
@@ -848,7 +875,8 @@ public final class SyncServer {
             if (model == null) {
                 throw new Refusal(UNKNOWN + name);
             }
-            if (key == null || key.length() == 0 || key.length() > SyncLog.MAX_NAME) {
+            // To some databases a key that ends in a space is the one without it.
+            if (key == null || key.length() == 0 || key.length() > SyncLog.MAX_NAME || key.endsWith(" ")) {
                 throw new Refusal("The item has no usable identifier.");
             }
             write(session, user, scopes, model, key, op, conflicts);
@@ -1048,14 +1076,16 @@ public final class SyncServer {
                     SyncLog.attached(session, model, stored), target, stored);
             SyncWrite proposal = new SyncWrite(user, model.hydrate(stored.clone()), proposed,
                     new ArrayList<String>(assigned), scopes, before, SyncLog.scopesOf(rules, proposed, session));
-            Map<Relationship, Boolean> decided = new HashMap<Relationship, Boolean>();
+            // By the relationship's first column: a model answers new ones each time.
+            Map<Integer, Boolean> decided = new HashMap<Integer, Boolean>();
             for (String field : contested) {
                 // The columns of one reference win or lose together.
                 Relationship relation = relationOf(session, model, model.index(field));
-                Boolean known = decided.get(relation);
+                Integer column = Integer.valueOf(relation == null ? -1 : relation.column);
+                Boolean known = decided.get(column);
                 boolean device = relation != null && known != null ? known.booleanValue()
                         : rules.deviceWins(proposal, field, model.syncClientWins(), session);
-                decided.put(relation, Boolean.valueOf(device));
+                decided.put(column, Boolean.valueOf(device));
                 conflicts.field(model, key, field, base, wanted, current.get(field), read, device);
                 if (!device) {
                     target.remove(field);
@@ -1180,11 +1210,11 @@ public final class SyncServer {
         refuse(write, session);
         // Only what the device knew: an older app does not have every field.
         List<String> changed = SyncCodec.changed(model, current, base);
-        Set<Relationship> asked = new HashSet<Relationship>();
+        Set<Integer> asked = new HashSet<Integer>();
         for (String field : changed) {
             // A reference of several columns is one value, as in an update.
             Relationship relation = relationOf(session, model, model.index(field));
-            if (relation != null && !asked.add(relation)) {
+            if (relation != null && !asked.add(Integer.valueOf(relation.column))) {
                 continue;
             }
             String name = field;
@@ -1569,7 +1599,8 @@ public final class SyncServer {
         return row.get("r") == null ? null : row;
     }
 
-    /// Rows a device asks for by name, because it gave up an edit to them.
+    /// Rows a device asks for by name, because it gave up an edit to them or an
+    /// answer had no room for them.
     private void wanted(String user, List<?> want, Room room, Map<String, Object> answer) throws IOException {
         if (want.isEmpty()) {
             return;

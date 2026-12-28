@@ -498,7 +498,11 @@ public final class SyncFiles {
             this.reference = reference;
             this.start = start;
             this.content = content;
-            setUrl(url + "/file?ref=" + reference + "&by=" + mark + "&at=" + start);
+            setUrl(url + "/file?by=" + mark + "&at=" + start);
+            // Not in the address, which ends up in logs: who has it has the file.
+            addRequestHeader(SyncCodec.FILE_HEADER, reference);
+            // To the network queue two files are one request otherwise.
+            setDuplicateSupported(true);
             setPost(content != null);
             setHttpMethod(content == null ? "GET" : "PUT");
             // It has the reason of a refusal.
