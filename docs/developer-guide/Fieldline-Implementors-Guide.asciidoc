@@ -407,7 +407,7 @@ The app keeps a WebSocket open, and `LiveHub` sends small JSON objects down it:
 [only=jvm]
 --
 * `sync`, when rows that phones keep a copy of changed. It goes to the technicians
-  whose rows they are, whose apps then sync, and to the dispatchers.
+  who have those rows, whose apps then sync, and to the dispatchers.
 --
 
 A browser's WebSocket can't carry a bearer token, and a token in the address ends up

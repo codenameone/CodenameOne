@@ -110,8 +110,8 @@ The conflict is then about a whole row. `getKind()` tells them apart, and
 server stays deleted.
 
 An edit that `refuse` turned down stays on the device with the reason. Later
-edits to the same row wait behind it until the user has corrected or discarded
-it, and everything else goes on. Show both lists to the user:
+edits to the same row, or that refer to a row it creates, wait behind it until
+the user has corrected or discarded it. Everything else goes on. Show both lists to the user:
 
 [source,java,role=cn1-no-try]
 ----
