@@ -18,6 +18,9 @@ public final class Horizon {
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH);
 
+    /// The days the scheduler can look ahead.
+    public static final int LONGEST = 14;
+
     private final ZoneId zone;
     private final LocalDate first;
     private final int days;
@@ -30,10 +33,10 @@ public final class Horizon {
         this.origin = first.atStartOfDay(zone).toInstant().toEpochMilli();
     }
 
-    /// The `days` days starting with the one `millis` falls in.
+    /// The `days` days starting with the one `millis` falls in, [#LONGEST] at most.
     public static Horizon of(long millis, int days, ZoneId zone) {
         LocalDate day = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate();
-        return new Horizon(zone, day, Math.max(1, Math.min(14, days)));
+        return new Horizon(zone, day, Math.max(1, Math.min(LONGEST, days)));
     }
 
     public long origin() {
@@ -65,6 +68,16 @@ public final class Horizon {
     /// The midnight that starts day `d` of the span.
     public long dayStart(int d) {
         return first.plusDays(d).atStartOfDay(zone).toInstant().toEpochMilli();
+    }
+
+    /// The day of the span `millis` falls in, the first or the last for a time
+    /// outside it.
+    public int day(long millis) {
+        int d = 0;
+        while (d < days - 1 && millis >= dayStart(d + 1)) {
+            d++;
+        }
+        return d;
     }
 
     /// The weekday of day `d`, 1 for Monday to 7 for Sunday.

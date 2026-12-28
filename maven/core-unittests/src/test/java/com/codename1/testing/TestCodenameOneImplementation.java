@@ -1642,6 +1642,9 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     }
 
     public void reset() {
+        refusingImages = false;
+        renameDisabled = false;
+        unrenamable = null;
         dipScale = 1f;
         setFold(com.codename1.ui.DevicePosture.POSTURE_UNKNOWN,
                 com.codename1.ui.DevicePosture.FOLD_ORIENTATION_NONE, null);
@@ -2808,13 +2811,12 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         if (file == null) {
             throw new IOException("Missing file " + path);
         }
-        return TestImage.fromEncoded(file.content);
+        return decoded(file.content);
     }
 
     @Override
     public Object createImage(InputStream i) throws IOException {
-        byte[] data = Util.readInputStream(i);
-        return TestImage.fromEncoded(data);
+        return decoded(Util.readInputStream(i));
     }
 
     @Override
@@ -2827,6 +2829,13 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     /// Has image data fail to decode, as a port does with what is no image.
     public void setRefusingImages(boolean refusingImages) {
         this.refusingImages = refusingImages;
+    }
+
+    private Object decoded(byte[] data) throws IOException {
+        if (refusingImages) {
+            throw new IOException("Not an image");
+        }
+        return TestImage.fromEncoded(data);
     }
 
     @Override

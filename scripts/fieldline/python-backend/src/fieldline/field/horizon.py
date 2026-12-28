@@ -79,6 +79,10 @@ def parse_date(text):
     return datetime(int(text[0:4]), int(text[5:7]), int(text[8:10])).date()
 
 
+# The days the scheduler can look ahead.
+LONGEST = 14
+
+
 class Horizon:
     def __init__(self, z, first, days):
         self._zone = z
@@ -90,7 +94,7 @@ class Horizon:
     def of(millis, days, z=None):
         z = z if z is not None else zone()
         day = local(millis, z).date()
-        return Horizon(z, day, max(1, min(14, days)))
+        return Horizon(z, day, max(1, min(LONGEST, days)))
 
     def origin(self):
         return self._origin
@@ -115,6 +119,14 @@ class Horizon:
 
     def day_start(self, d):
         return start_of_day(self.first + timedelta(days=d), self._zone)
+
+    def day(self, millis):
+        """The day of the span ``millis`` falls in, the first or the last for a
+        time outside it."""
+        d = 0
+        while d < self._days - 1 and millis >= self.day_start(d + 1):
+            d += 1
+        return d
 
     def weekday(self, d):
         return (self.first + timedelta(days=d)).isoweekday()

@@ -349,8 +349,7 @@ def weekly(per_week, h, worked_so_far):
 def worked_this_week(s, h):
     out = {}
     back = h.weekday(0) - 1
-    monday = h.origin() - back * 24 * 3600000
-    for job in jobs_in_span(s, monday, h.origin() + 24 * 3600000):
+    for job in jobs_in_span(s, h.day_start(-back), h.day_start(1)):
         if len(job.tech_id) == 0 or job.actual_start <= 0:
             continue
         end = job.actual_end if job.actual_end > 0 else clock.wall()
@@ -453,7 +452,7 @@ def _parse_int(text):
 
 def staffing(s, days):
     from fieldline.field import crew, timekeeping
-    h = horizon(max(1, min(28, days)))
+    h = horizon(days)
     m = model(s, None, h)
     plan, _ = scheduler.replan(m.problem, m.published, 104729, max(200, iterations() // 3))
     n = h.days()
@@ -463,13 +462,13 @@ def staffing(s, days):
     open_ = [0] * n
     skill_demand = {}
     for job in m.jobs.values():
-        d = _day_of(h, max(job.window_start, h.origin()))
+        d = h.day(job.window_start)
         demand[d] += job.duration_minutes
         for skill in catalog.split(job.skills):
             skill_demand[skill] = skill_demand.get(skill, 0) + job.duration_minutes
     per_tech = {}
     for v in plan.visits:
-        d = max(0, min(n - 1, jdiv(v.start, 24 * 60)))
+        d = h.day(h.millis(v.start))
         work[d] += v.end - v.start
         drive[d] += v.travel_before
         t = per_tech.setdefault(v.tech_id, [0, 0, 0])
@@ -479,7 +478,7 @@ def staffing(s, days):
     for job_id in plan.unassigned:
         job = m.jobs.get(job_id)
         if job is not None:
-            open_[_day_of(h, max(job.window_start, h.origin()))] += job.duration_minutes
+            open_[h.day(job.window_start)] += job.duration_minutes
     day_rows = [{"day": h.day_start(d), "capacityMinutes": m.capacity[d], "demandMinutes": demand[d],
                  "workMinutes": work[d], "driveMinutes": drive[d], "unassignedMinutes": open_[d]} for d in range(n)]
     skill_rows = []
@@ -531,10 +530,6 @@ def staffing(s, days):
     return {"from": h.origin(), "lowPct": LOW_PCT, "highPct": HIGH_PCT, "days": day_rows, "skills": skill_rows,
             "technicians": tech_rows, "jobsDue": due + unplaced, "onTime": due - late, "late": late,
             "unassigned": unplaced, "reasons": reason_rows, "plannedCostCents": cost}
-
-
-def _day_of(h, millis):
-    return max(0, min(h.days() - 1, jdiv(h.minute(millis), 24 * 60)))
 
 
 # ----------------------------------------------------------------------------- solving and writing
@@ -820,7 +815,8 @@ def hard_rule(s, job, tech, start, h):
     if catalog.is_held(job.status):
         return "That job is on hold; release it on the intake board first"
     if catalog.is_under_way(job.status):
-        return "That job has started; it stays with " + job.tech_id
+        theirs = s.get(Technician, job.tech_id)
+        return "That job has started; it stays with " + ("its technician" if theirs is None else theirs.name)
     need = catalog.mask(job.skills)
     missing = need & ~catalog.mask(tech.skills)
     if missing != 0:

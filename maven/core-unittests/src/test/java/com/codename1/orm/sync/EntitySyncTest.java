@@ -51,6 +51,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 
 /// When [EntitySync] sends, waits, tries again and tells the app. The server is
 /// a script here; both halves together are the backend's SyncConvergenceTest.
@@ -191,6 +192,8 @@ class EntitySyncTest extends UITestBase {
     /// The edits that arrived, as text, and the files that came before theirs.
     private volatile String sentRows = "";
     private int tooEarly;
+    /// An address that names a file or a user, which ends up in logs.
+    private volatile String wrongAddress;
 
     private void file(TestCodenameOneImplementation.TestConnection connection) {
         fileRequests++;
@@ -201,7 +204,12 @@ class EntitySyncTest extends UITestBase {
         byte[] sent = connection.getOutputData();
         String ref = connection.getHeaders().get("X-Sync-File");
         String user = connection.getHeaders().get("X-Sync-User");
-        assertFalse(connection.getUrl().contains(ref) || connection.getUrl().contains(MARK), "an address ends up in logs");
+        // Told by close(): an error thrown here would end the network thread.
+        if (ref == null || connection.getUrl().contains(ref) || connection.getUrl().contains(MARK)) {
+            wrongAddress = connection.getUrl() + " for " + ref;
+            connection.respond(400, "no", new byte[0]);
+            return;
+        }
         // The next request to this address would add to it.
         connection.clearRequest();
         if (fileType != null) {
@@ -382,17 +390,25 @@ class EntitySyncTest extends UITestBase {
 
     @AfterEach
     void close() throws Exception {
-        if (sync != null) {
-            // The database has to be open until it is at rest.
-            sync.stop();
-            assertTrue(waitUntil(() -> !sync.isSyncing()));
+        boolean atRest = true;
+        try {
+            if (sync != null) {
+                // The database has to be open until it is at rest.
+                sync.stop();
+                atRest = waitUntil(() -> !sync.isSyncing());
+            }
+        } finally {
+            implementation.clearNetworkMocks();
+            Models.observeRows(null);
+            Models.unregister(Note.class);
+            if (entities != null) {
+                entities.close();
+            }
         }
-        implementation.clearNetworkMocks();
-        Models.observeRows(null);
-        Models.unregister(Note.class);
-        if (entities != null) {
-            entities.close();
-        }
+        int early = tooEarly;
+        String wrong = wrongAddress;
+        sync = null;
+        entities = null;
         requests.clear();
         files.clear();
         fileStatus = 200;
@@ -404,11 +420,14 @@ class EntitySyncTest extends UITestBase {
         keepsFiles = true;
         losesFiles = false;
         onFile = null;
+        syncingFiles = false;
         broken = false;
         sentRows = "";
-        int early = tooEarly;
         tooEarly = 0;
+        wrongAddress = null;
+        assertTrue(atRest, "still syncing");
         assertEquals(0, early, "a file was sent before its row");
+        assertNull(wrong);
     }
 
     private void save(String id, String text) {
@@ -438,9 +457,17 @@ class EntitySyncTest extends UITestBase {
         boolean met() throws Exception;
     }
 
+    /// When a wait gives up: before the five seconds of the whole test are over,
+    /// which would not say what was waited for.
+    private static long deadline;
+
+    @BeforeEach
+    void startTheClock() {
+        deadline = System.currentTimeMillis() + 4500;
+    }
+
     private static void await(String what, Condition condition) throws Exception {
-        // Before the test's own time is over, which would not say what was waited for.
-        long end = System.currentTimeMillis() + 4000;
+        long end = deadline;
         while (System.currentTimeMillis() < end) {
             if (condition.met()) {
                 return;
@@ -1320,26 +1347,29 @@ class EntitySyncTest extends UITestBase {
                 super.commitTransaction();
             }
         };
-        com.codename1.impl.orm.SessionSqlAccess access = new com.codename1.impl.orm.SessionSqlAccess(database, true);
-        access.execute("CREATE TABLE a (id INTEGER PRIMARY KEY)", new Object[0]);
-        access.execute("CREATE TABLE b (id INTEGER PRIMARY KEY, a INTEGER REFERENCES a (id))", new Object[0]);
-        access.beginReplica();
-        access.execute("INSERT INTO b VALUES (1, 7)", new Object[0]);
-        access.commit();
-        assertEquals(1, foreignKeys(database), "after a commit");
-        access.beginReplica();
-        assertEquals(0, foreignKeys(database));
-        access.rollback();
-        assertEquals(1, foreignKeys(database), "after a rollback");
-        access.beginReplica();
-        full[0] = true;
-        assertThrows(IOException.class, access::commit);
-        access.rollback();
-        assertEquals(1, foreignKeys(database), "after a failed commit");
-        locked[0] = true;
-        assertThrows(IOException.class, access::beginReplica);
-        assertEquals(1, foreignKeys(database), "after one that did not begin");
-        database.close();
+        try {
+            com.codename1.impl.orm.SessionSqlAccess access = new com.codename1.impl.orm.SessionSqlAccess(database, true);
+            access.execute("CREATE TABLE a (id INTEGER PRIMARY KEY)", new Object[0]);
+            access.execute("CREATE TABLE b (id INTEGER PRIMARY KEY, a INTEGER REFERENCES a (id))", new Object[0]);
+            access.beginReplica();
+            access.execute("INSERT INTO b VALUES (1, 7)", new Object[0]);
+            access.commit();
+            assertEquals(1, foreignKeys(database), "after a commit");
+            access.beginReplica();
+            assertEquals(0, foreignKeys(database));
+            access.rollback();
+            assertEquals(1, foreignKeys(database), "after a rollback");
+            access.beginReplica();
+            full[0] = true;
+            assertThrows(IOException.class, access::commit);
+            access.rollback();
+            assertEquals(1, foreignKeys(database), "after a failed commit");
+            locked[0] = true;
+            assertThrows(IOException.class, access::beginReplica);
+            assertEquals(1, foreignKeys(database), "after one that did not begin");
+        } finally {
+            database.close();
+        }
     }
 
     private static int foreignKeys(JdbcDatabase database) throws IOException {

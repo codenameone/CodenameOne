@@ -116,8 +116,11 @@ class WorkTest {
     @Test
     void theNameOfWhoSignsIsMeasuredAsItIsStored() {
         job.setStatus(Catalog.ON_SITE);
-        assertNull(Work.refuseSignature(job, checks, false, repeat('a', 119) + "  ", 10));
-        assertEquals("Who is signing?", Work.refuseSignature(job, checks, false, repeat('a', 121), 10));
+        assertNull(Work.refuseSignature(job, checks, false, repeat('a', 119) + " ", 75));
+        // As it is stored: the column has no room for more, spaces or not.
+        assertEquals("Who is signing?", Work.refuseSignature(job, checks, false, repeat('a', 119) + "  ", 75));
+        assertEquals("Who is signing?", Work.refuseSignature(job, checks, false, "   ", 75));
+        assertEquals("No signature", Work.refuseSignature(job, checks, false, "Chris", 74));
     }
 
     /// Its record is closed then, and the job could never be finished.
@@ -129,9 +132,9 @@ class WorkTest {
         open.setResult("");
         checks.add(open);
         assertEquals("Answer every checklist line first: Filter",
-                Work.refuseSignature(job, checks, false, "Chris", 10));
+                Work.refuseSignature(job, checks, false, "Chris", 100));
         open.setResult(Catalog.NA);
-        assertNull(Work.refuseSignature(job, checks, false, "Chris", 10));
+        assertNull(Work.refuseSignature(job, checks, false, "Chris", 100));
     }
 
     @Test

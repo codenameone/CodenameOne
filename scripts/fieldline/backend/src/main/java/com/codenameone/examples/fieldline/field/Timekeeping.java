@@ -44,6 +44,7 @@ import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -432,11 +433,12 @@ public class Timekeeping {
             if (dow == DayOfWeek.SUNDAY || (dow == DayOfWeek.SATURDAY && !saturday)) {
                 continue;
             }
-            ZonedDateTime base = d.atStartOfDay(zone);
+            // What the clocks show, also on the day they change.
+            LocalDateTime base = d.atStartOfDay();
             int start = saturday ? 9 * 60 : firstHour * 60 - 10 + random.nextInt(25);
             int end = saturday ? 13 * 60 : lastHour * 60 - 20 + random.nextInt(index % 3 == 0 ? 110 : 45);
-            long s = base.plusMinutes(start).toInstant().toEpochMilli() / 60000L * 60000L;
-            long e = base.plusMinutes(end).toInstant().toEpochMilli() / 60000L * 60000L;
+            long s = base.plusMinutes(start).atZone(zone).toInstant().toEpochMilli() / 60000L * 60000L;
+            long e = base.plusMinutes(end).atZone(zone).toInstant().toEpochMilli() / 60000L * 60000L;
             entry(t.getId(), SHIFT, "", s, e);
             long at = s + (5 + random.nextInt(10)) * 60000L;
             boolean drive = true;

@@ -17,14 +17,14 @@
 #
 """``Timekeeping``: labour rates, the shift and job clock, rounding, the
 weekly timesheets and their cost, and the demo's past fortnight."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 
 from fieldline import clock, ids
 from fieldline.domain import LabourRate, Technician, TimeEntry, WorkWindow
 from fieldline.field import catalog, planner
-from fieldline.field.horizon import local, start_of_day, zone
+from fieldline.field.horizon import local, start_of_day, to_millis, zone
 from fieldline.field.java_random import JavaRandom
 from fieldline.web import Status, number
 
@@ -339,11 +339,12 @@ def seed_history(s, t, first_hour, last_hour, index):
         if dow == 7 or (dow == 6 and not saturday):
             d += timedelta(days=1)
             continue
-        base = start_of_day(d, z)
+        # What the clocks show, also on the day they change.
+        base = datetime(d.year, d.month, d.day)
         start = 9 * 60 if saturday else first_hour * 60 - 10 + random.next_int(25)
         end = 13 * 60 if saturday else last_hour * 60 - 20 + random.next_int(110 if index % 3 == 0 else 45)
-        sm = (base + start * 60000) // 60000 * 60000
-        em = (base + end * 60000) // 60000 * 60000
+        sm = to_millis((base + timedelta(minutes=start)).replace(tzinfo=z)) // 60000 * 60000
+        em = to_millis((base + timedelta(minutes=end)).replace(tzinfo=z)) // 60000 * 60000
         _entry(s, t.id, SHIFT, "", sm, em)
         at = sm + (5 + random.next_int(10)) * 60000
         drive = True

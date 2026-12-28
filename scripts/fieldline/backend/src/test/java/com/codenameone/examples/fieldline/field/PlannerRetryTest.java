@@ -18,6 +18,8 @@
  */
 package com.codenameone.examples.fieldline.field;
 
+import com.codename1.backend.ResponseStatusException;
+import com.codename1.backend.DataIntegrityViolationException;
 import com.codename1.backend.ConcurrencyFailureException;
 import com.codename1.backend.DataSource;
 import com.codename1.backend.TransactionException;
@@ -37,6 +39,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -158,5 +161,19 @@ class PlannerRetryTest {
             }
         }
         assertTrue(same > 0);
+    }
+
+    /// The second of two who sign at once finds out as the transaction ends.
+    @Test
+    void aSecondSignatureIsAConflict() {
+        for (RuntimeException twice : new RuntimeException[] {
+            new TransactionException("no", new DataIntegrityViolationException("duplicate key")),
+            new PersistenceException("no", new DataIntegrityViolationException("duplicate key"))}) {
+            RuntimeException told = Jobs.signedMeanwhile(twice);
+            assertEquals(409, ((ResponseStatusException) told).getStatus());
+            assertTrue(told.getMessage().contains("already signed"));
+        }
+        RuntimeException other = new TransactionException("no", new java.io.IOException("disk full"));
+        assertSame(other, Jobs.signedMeanwhile(other));
     }
 }

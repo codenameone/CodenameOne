@@ -27,6 +27,7 @@ import com.codename1.flutter.testsupport.RasterDisplay;
 import com.codename1.io.ConnectionRequestFailureTestAccess;
 import com.codename1.io.Util;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -80,5 +81,33 @@ class GeocodingFailureTest {
         ConnectionRequestFailureTestAccess.simulateErrorResponseCode(lookup, 500, "no");
         assertEquals(Arrays.asList("NoResultFoundException"), heard);
         assertFalse(lookup.isReadResponseForErrors());
+    }
+
+    @Test
+    void oneThatIsKilledIsAnsweredOnce() {
+        lookup.kill();
+        lookup.kill();
+        ConnectionRequestFailureTestAccess.simulateSilentFailure(lookup, new IOException("closed"));
+        assertEquals(Arrays.asList("NoResultFoundException"), heard);
+    }
+
+    /// The parser gives what it could read, and the status is the last of it.
+    @Test
+    void anAnswerThatWasCutShortIsNoResult() throws Exception {
+        for (String text : new String[] {
+            "{\"results\":[{\"geometry\":{\"location\":{\"lat\":12.3,\"lng\":4",
+            "{\"results\":[{}]}", "{\"results\":[{}],\"status\":\"REQUEST_DENIED\"}",
+            "{\"results\":[],\"status\":\"ZERO_RESULTS\"}", ""}) {
+            heard.clear();
+            installNetworkImplementation();
+            lookup.readResponse(new ByteArrayInputStream(text.getBytes("UTF-8")));
+            lookup.postResponse();
+            assertEquals(Arrays.asList("NoResultFoundException"), heard, text);
+        }
+        heard.clear();
+        installNetworkImplementation();
+        lookup.readResponse(new ByteArrayInputStream("{\"results\":[{}],\"status\":\"OK\"}".getBytes("UTF-8")));
+        lookup.postResponse();
+        assertEquals(Arrays.asList("results"), heard);
     }
 }

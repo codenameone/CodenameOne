@@ -3,6 +3,7 @@ package com.codenameone.examples.fieldline.field;
 import com.codename1.backend.Json;
 import com.codename1.backend.DataIntegrityViolationException;
 import com.codename1.backend.ResponseStatusException;
+import com.codename1.backend.TransactionException;
 import com.codename1.backend.annotations.Async;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
@@ -73,9 +74,11 @@ import java.util.Set;
 /// is.
 ///
 /// The signature is verifiable. What the customer signs is the report as it
-/// stood -- job, site, every checklist answer, the notes, the photos by id,
-/// who signed, when and where -- reduced to one SHA-256. Anything changed
-/// afterwards no longer hashes to the stored value, and [#signature] says so.
+/// stood -- the job with its title, site, technician and arrival, every
+/// checklist line and its answer, the notes, the photos with their notes, who
+/// signed, when and where -- reduced to one SHA-256. When any of that changed
+/// afterwards it no longer hashes to the stored value, and [#signature] says so.
+/// What a photo shows by its diagnosis is no part of it: that may be asked later.
 @Component
 public class Jobs {
     private static final Logger LOG = Logger.getLogger(Jobs.class);
@@ -751,10 +754,13 @@ public class Jobs {
     /// The customer signs. The report as it stands is hashed with the
     /// signature's own facts, and both are kept.
     public SignatureDto sign(UserDto user, String id, SignatureDto wanted) throws IOException {
-        if (wanted == null || wanted.png() == null || wanted.png().length() < 100) {
+        if (wanted == null || wanted.png() == null) {
             throw new ResponseStatusException(400, "No signature");
         }
         byte[] png = picture(wanted.png());
+        if (png.length < Work.MIN_SIGNATURE) {
+            throw new ResponseStatusException(400, "No signature");
+        }
         if (png.length > Work.MAX_SIGNATURE) {
             throw new ResponseStatusException(413, "That signature is too large");
         }
@@ -774,13 +780,20 @@ public class Jobs {
         try {
             storeSignature(user, id, s);
         } catch (PersistenceException error) {
-            if (DataIntegrityViolationException.isCauseOf(error)) {
-                throw new ResponseStatusException(409, Work.refuseSignature(null, null, true, s.getSignerName(), png.length));
-            }
-            throw error;
+            throw signedMeanwhile(error);
+        } catch (TransactionException error) {
+            // The row is written as the transaction ends, so this is the usual one.
+            throw signedMeanwhile(error);
         }
         return new SignatureDto(id, s.getSignerName(), wanted.png(), s.getSignedAt(), s.getLat(), s.getLng(),
                 s.getReportHash(), true);
+    }
+
+    /// What the caller is told when storing a signature failed: a job has one, so
+    /// a second row means that somebody else signed since it was checked.
+    static RuntimeException signedMeanwhile(RuntimeException error) {
+        return DataIntegrityViolationException.isCauseOf(error)
+                ? new ResponseStatusException(409, "This job is already signed") : error;
     }
 
     @Transactional(rollbackFor = IOException.class)

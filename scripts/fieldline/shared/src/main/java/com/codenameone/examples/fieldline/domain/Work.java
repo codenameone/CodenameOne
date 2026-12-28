@@ -41,6 +41,8 @@ public final class Work {
     /// The largest photo and the largest signature, in bytes.
     public static final int MAX_PHOTO = 1500000;
     public static final int MAX_SIGNATURE = 300000;
+    /// No picture with a line in it is smaller, in bytes.
+    public static final int MIN_SIGNATURE = 75;
     public static final int MAX_NOTE = 500;
     private static final int MAX_NOTES = 2000;
     public static final String INCOMPLETE = "Something is missing from that change";
@@ -205,13 +207,13 @@ public final class Work {
     /// Signing closes the record, so a line still open then could never be
     /// answered, nor the job finished.
     public static String refuseSignature(Job job, List<JobCheck> checks, boolean signed, String signer, int size) {
-        if (size <= 0) {
+        if (size < MIN_SIGNATURE) {
             return "No signature";
         }
         if (size > MAX_SIGNATURE) {
             return "That signature is too large";
         }
-        if (signer == null || signer.trim().length() == 0 || signer.trim().length() > 120) {
+        if (signer == null || signer.trim().length() == 0 || signer.length() > 120) {
             return "Who is signing?";
         }
         if (signed) {

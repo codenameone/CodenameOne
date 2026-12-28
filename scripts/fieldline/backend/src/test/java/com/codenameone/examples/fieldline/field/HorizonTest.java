@@ -34,6 +34,21 @@ class HorizonTest {
                 ZONE);
     }
 
+    /// A day has 23 or 25 hours then, and its last one is still its own.
+    @Test
+    void aDayEndsAtItsMidnight() {
+        for (Horizon h : new Horizon[] {of(2027, 3, 13), of(2026, 10, 31), of(2026, 7, 1)}) {
+            for (int day = 0; day < 3; day++) {
+                assertEquals(day, h.day(h.dayStart(day)));
+                assertEquals(day, h.day(h.millis(h.at(day, 23 * 60 + 30))));
+                assertEquals(day, h.day(h.dayStart(day + 1) - 1));
+            }
+            assertEquals(0, h.day(0));
+            assertEquals(2, h.day(h.end() + 86400000L));
+            assertEquals("00:00", h.time(h.dayStart(-6)));
+        }
+    }
+
     @Test
     void eightIsEightOnTheDayTheClocksChange() {
         for (Horizon h : new Horizon[] {of(2027, 3, 13), of(2026, 10, 31), of(2026, 7, 1)}) {

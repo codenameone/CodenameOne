@@ -51,6 +51,7 @@ public interface DispatchApi {
     @POST("/api/dispatch/timeoff/{id}")
     void decide(@Path("id") String id, @Body DecisionDto decision, OnComplete<Response<ScheduleRunDto>> callback);
 
+    /// The load of each of the next `days` days, 14 at most.
     @GET("/api/dispatch/staffing")
     void staffing(@Query("days") int days, OnComplete<Response<StaffingDto>> callback);
 

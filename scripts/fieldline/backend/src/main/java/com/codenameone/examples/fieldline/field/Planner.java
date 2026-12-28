@@ -524,8 +524,7 @@ public class Planner {
     private Map<String, Integer> workedThisWeek(Horizon h) {
         Map<String, Integer> out = new HashMap<String, Integer>();
         int back = h.weekday(0) - 1;
-        long monday = h.origin() - back * 24L * 3600000L;
-        for (Job job : jobs.inSpan(monday, h.origin() + 24L * 3600000L)) {
+        for (Job job : jobs.inSpan(h.dayStart(-back), h.dayStart(1))) {
             if (job.getTechId().length() == 0 || job.getActualStart() <= 0) {
                 continue;
             }
@@ -646,10 +645,11 @@ public class Planner {
     /// Capacity against demand for the next `days` days. Past the published
     /// horizon nothing is planned yet, so the report plans that far itself --
     /// a forecast, never written to the jobs -- and that is what tells a
-    /// manager whether next week's work fits the people rostered for it.
+    /// manager whether next week's work fits the people rostered for it. It covers
+    /// [Horizon#LONGEST] days at most, and has a row for each day it does cover.
     @Transactional(readOnly = true)
     public StaffingDto staffing(int days) throws IOException {
-        Horizon h = horizon(Math.max(1, Math.min(28, days)));
+        Horizon h = horizon(days);
         Model m = model(null, h);
         Plan plan = Reoptimizer.replan(m.problem, m.published, 104729L, Math.max(200, iterations / 3)).plan;
         int n = h.days();
@@ -659,7 +659,7 @@ public class Planner {
         int[] open = new int[n];
         Map<String, int[]> skillDemand = new HashMap<String, int[]>();
         for (Job job : m.jobs.values()) {
-            int d = dayOf(h, Math.max(job.getWindowStart(), h.origin()));
+            int d = h.day(job.getWindowStart());
             demand[d] += job.getDurationMinutes();
             for (String skill : Catalog.split(job.getSkills())) {
                 int[] v = skillDemand.get(skill);
@@ -672,7 +672,7 @@ public class Planner {
         }
         Map<String, int[]> perTech = new HashMap<String, int[]>();
         for (Plan.Visit v : plan.getVisits()) {
-            int d = Math.max(0, Math.min(n - 1, v.start / (24 * 60)));
+            int d = h.day(h.millis(v.start));
             work[d] += v.end - v.start;
             drive[d] += v.travelBefore;
             int[] t = perTech.get(v.techId);
@@ -687,7 +687,7 @@ public class Planner {
         for (String id : plan.getUnassigned()) {
             Job job = m.jobs.get(id);
             if (job != null) {
-                open[dayOf(h, Math.max(job.getWindowStart(), h.origin()))] += job.getDurationMinutes();
+                open[h.day(job.getWindowStart())] += job.getDurationMinutes();
             }
         }
         List<DayLoadDto> dayRows = new ArrayList<DayLoadDto>();
@@ -759,10 +759,6 @@ public class Planner {
         }
         return new StaffingDto(h.origin(), LOW_PCT, HIGH_PCT, dayRows, skillRows, techRows,
                 due + unplaced, due - late, late, unplaced, reasonRows, cost);
-    }
-
-    private static int dayOf(Horizon h, long millis) {
-        return Math.max(0, Math.min(h.days() - 1, h.minute(millis) / (24 * 60)));
     }
 
     // ------------------------------------------------------------ runs
@@ -1231,7 +1227,8 @@ public class Planner {
             return "That job is on hold; release it on the intake board first";
         }
         if (Catalog.isUnderWay(job.getStatus())) {
-            return "That job has started; it stays with " + job.getTechId();
+            Technician theirs = technicians.findById(job.getTechId());
+            return "That job has started; it stays with " + (theirs == null ? "its technician" : theirs.getName());
         }
         long need = Catalog.mask(job.getSkills());
         long missing = need & ~Catalog.mask(tech.getSkills());

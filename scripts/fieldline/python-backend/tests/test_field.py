@@ -207,3 +207,6 @@ def test_who_a_sentence_names_and_when_a_time_is():
         for day in range(3):
             assert h.time(h.millis(h.at(day, 8 * 60))) == "08:00"
             assert h.millis(h.at(day, 1440)) == h.day_start(day + 1)
+            # A day has 23 or 25 hours then, and its last one is still its own.
+            assert h.day(h.day_start(day)) == h.day(h.day_start(day + 1) - 1) == day
+        assert (h.day(0), h.day(h.end() + 86400000)) == (0, 2)
