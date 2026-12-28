@@ -39,6 +39,7 @@ final class StoreRules {
             + "|comments?Endpoint)\\b|/(posts|comments|messages|reviews)\\b";
     private static final Pattern ANY_POST = Pattern.compile(POSTS);
     private static final String FRAMEWORK_MAIL = "com/codename1/(ui/(Display|CN)|messaging/Message)#sendMessage";
+    private static final String MODEL = "com/codename1/ai/(Llm\\w*|\\w+Client)(#.*)?";
     /// What may do so.
     private static final String OPEN_POSTS = "\\b(sendMessage|ChatView)\\b";
     private static final Pattern CHAT_VIEW = Pattern.compile("(?i)\\bChatView\\b");
@@ -239,6 +240,12 @@ final class StoreRules {
 
     private void userContent() {
         List<Sources.Hit> posts = sources.grep(POSTS + "|" + OPEN_POSTS);
+        // Whether every sendMessage the application declares is in a file that opens the mail application.
+        List<Sources.Hit> own = sources.grep("\\b(void|boolean|fun|def)\\s+sendMessage\\s*\\(");
+        boolean mails = !own.isEmpty();
+        for (Sources.Hit h : own) {
+            mails &= isIn(h, FRAMEWORK_MAIL);
+        }
         Sources.Hit open = null;
         for (Iterator<Sources.Hit> it = posts.iterator(); it.hasNext();) {
             Sources.Hit h = it.next();
@@ -246,11 +253,11 @@ final class StoreRules {
                 continue;
             }
             boolean chat = CHAT_VIEW.matcher(h.read).find();
-            // The framework's chat view also shows a model's answers, and its sendMessage opens the mail application.
-            boolean harmless = chat ? isIn(h, "com/codename1/ai/LlmChatBinding(#.*)?") : MAIL.matcher(h.before + h.read).find()
-                    || isIn(h, FRAMEWORK_MAIL) && !h.read.matches(".*\\w\\s*\\.\\s*sendMessage\\b.*");
-            boolean unclear = chat ? !index.find("com/codename1/ai/(Llm\\w*|\\w+Client)(#.*)?").isEmpty()
-                    : isIn(h, FRAMEWORK_MAIL);
+            // The framework's chat view also shows a model's answers, and its sendMessage opens the mail
+            // application; a method of the application's own by that name may do either.
+            boolean harmless = chat ? isIn(h, "com/codename1/ai/LlmChatBinding(#.*)?")
+                    : MAIL.matcher(h.before + h.read).find();
+            boolean unclear = chat ? !index.find(MODEL).isEmpty() : isIn(h, FRAMEWORK_MAIL) || isIn(h, MODEL) || mails;
             if (harmless || unclear) {
                 open = harmless || open != null ? open : h;
                 it.remove();
