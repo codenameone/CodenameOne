@@ -39,6 +39,7 @@ import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /// Codename One App Advisor: what the application will ask its users for, what its build hints
 /// do and what each store will object to, with a check mark or a finding for every rule.
@@ -59,6 +60,10 @@ public class AppAdvisor extends Lifecycle {
 
     private Map<String, Object> report;
     private String failure;
+    /// Numbers the reviews in the order they start, on whichever thread.
+    private final AtomicInteger started = new AtomicInteger();
+    /// The number of the one that is shown.
+    private int shown;
     private String view = "loading";
     private String target = "";
     private Component current;
@@ -147,8 +152,14 @@ public class AppAdvisor extends Lifecycle {
 
     /// Reviews on the calling thread, which must not be the EDT.
     void review(boolean again) {
+        final int mine = started.incrementAndGet();
         final Map<String, Object> answer = Data.parse(service.report(again));
         CN.callSeriallyAndWait(() -> {
+            if (mine < shown) {
+                // The window and an assistant can ask at once, and the later answer is already here.
+                return;
+            }
+            shown = mine;
             failure = Data.error(answer);
             report = failure == null ? answer : null;
             if ("loading".equals(view)) {

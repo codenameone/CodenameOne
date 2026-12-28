@@ -195,11 +195,9 @@ final class SourceText {
         StringBuilder sb = new StringBuilder();
         int done = 0;
         for (; from >= 0; from = t.indexOf('&', from + 1)) {
-            int end = t.indexOf(';', from);
-            if (end < 0) {
-                break;
-            }
-            int c = end - from > 9 ? -1 : character(t.substring(from + 1, end));
+            // The longest is &#1114111; so no more is looked at: a text can be all ampersands.
+            int end = t.substring(from, Math.min(t.length(), from + 10)).indexOf(';') + from;
+            int c = end < from ? -1 : character(t.substring(from + 1, end));
             if (c > 0) {
                 sb.append(t, done, from);
                 sb.appendCodePoint(c == '\n' || c == '\r' ? ' ' : c);

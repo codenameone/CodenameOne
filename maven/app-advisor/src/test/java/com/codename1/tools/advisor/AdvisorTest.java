@@ -382,7 +382,7 @@ class AdvisorTest {
         }
         for (String s : new String[] {"<!--", "<![CDATA[", "<!DOCTYPE", "<a b='", "1.5-2.3c", "/*", "'''", "'", "<", "x ='a", "'${",
             "<a/> ", "<s n=\"a\">x</s>", "<![CDATA[x]]>", "<!-- -->", "<!DOCTYPE a>", "/* */", "x\n",
-            "<b ", "<b '", "<b>", " <b>x", "<a h='x'>", "<?"}) {
+            "&", "&#1", "<b ", "<b '", "<b>", " <b>x", "<a h='x'>", "<?"}) {
             StringBuilder big = new StringBuilder("<a ");
             StringBuilder plain = new StringBuilder();
             while (plain.length() < 2000000) {
@@ -508,6 +508,16 @@ class AdvisorTest {
             open += "UNUSED-ENTITLEMENT".equals(c.rule().id()) && c.isOpen() ? 1 : 0;
         }
         assertEquals(1, open);
+    }
+
+    @Test
+    void aTextEndsWhereItsLanguageEndsIt() throws IOException {
+        String cs = "common/src/main/unity/Assets/Net.cs";
+        assertEquals(Outcome.BLOCKER, first(new Fixture(new File(dir, "a")).file(cs, "class N { void F() {\n"
+                + "string redirect = @\"C:\\\"; Get(\"http://localhost/api\");\n} }\n").review(), "LOCAL-BACKEND").outcome());
+        assertEquals(Outcome.BLOCKER, first(new Fixture(new File(dir, "b")).source(
+                "String redirect = \"a\\\";b\"; get(\"http://localhost/api\");").review(), "LOCAL-BACKEND").outcome());
+        assertFalse(LocalAddress.isOpen("f(\"\"\"C:\\\"\"\")"));
     }
 
     @Test

@@ -189,12 +189,12 @@ final class Workbench {
         if (!f.isFile() || !Arrays.equals(Files.readAllBytes(f.toPath()), u[1])) {
             throw new IOException(path + " was changed since, so it is left alone");
         }
-        String type = path.endsWith(".java") ? SourceCompiler.type(path, read(path)) : null;
         if (u[0] == null) {
             Files.delete(f.toPath());
-            if (type != null) {
-                // Nothing compiles it any more, so nothing else would take its classes away.
-                compiler.forget(type);
+            if (path.endsWith(".java") && isCompiledHere(path)) {
+                // Nothing compiles it any more, so nothing else would take its classes away. A test of the
+                // same name never had any here: those are the application's.
+                compiler.forget(SourceCompiler.type(path, new String(u[1], charset(path))));
                 changed.remove(path);
             }
         } else {

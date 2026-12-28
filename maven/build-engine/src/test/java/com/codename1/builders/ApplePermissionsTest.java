@@ -191,6 +191,10 @@ class ApplePermissionsTest {
         assertRefused(r, "ios.NSHealthShareUsageDescription");
         assertDefault(r, "NSContactsUsageDescription");
         assertEntitled(r, DEV + "healthkit", "true");
+        assertRefused(ios("ios.NSHealthShareUsageDescription", "FALSE", "ios.NSHealthUpdateUsageDescription", "Runs"),
+                "ios.NSHealthShareUsageDescription");
+        assertTrue(ios("ios.NSHealthShareUsageDescription", "false", "ios.plistInject",
+                "<key>NSHealthShareUsageDescription</key><string>Steps</string>").messages().isEmpty());
         r = ios("ios.NSHealthShareUsageDescription", "Steps", "ios.health.backgroundDelivery", "true");
         assertTrue(r.messages().isEmpty(), r.messages().toString());
         assertSupplied(r, "NSHealthShareUsageDescription", "Steps");

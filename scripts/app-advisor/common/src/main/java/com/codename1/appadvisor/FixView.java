@@ -206,7 +206,12 @@ final class FixView extends Container {
 
     // ------------------------------------------------------------------ the file
 
-    private void open(final String to, final int line, final boolean apply) {
+    private void open(String to, int line, boolean apply) {
+        open(to, line, apply, null);
+    }
+
+    /// @param then what is done once the file is shown, or null
+    private void open(final String to, final int line, final boolean apply, final Runnable then) {
         if (busy) {
             // A change is being written, and its answer is about the file that is open.
             return;
@@ -218,6 +223,9 @@ final class FixView extends Container {
                 busy = false;
                 path = to;
                 show(f, line, apply);
+                if (then != null) {
+                    then.run();
+                }
             });
         });
     }
@@ -340,10 +348,11 @@ final class FixView extends Container {
         final int ask = asked;
         final String of = path;
         final String now = text;
+        final CodeEditor on = editor;
         AppAdvisor.off(() -> {
             final Map<String, Object> answer = Data.parse(AppAdvisor.getService().check(of, now));
             CN.callSerially(() -> {
-                if (ask == asked && of.equals(path) && editor != null && Data.error(answer) == null) {
+                if (ask == asked && on != null && on == editor && Data.error(answer) == null) {
                     errors(answer);
                 }
             });
@@ -352,6 +361,11 @@ final class FixView extends Container {
 
     /// Marks the errors in this file and answers the first one's text, or null.
     private String errors(Map<String, Object> answer) {
+        return errors(answer, true);
+    }
+
+    /// @param clear whether no error takes the marks there are away
+    private String errors(Map<String, Object> answer, boolean clear) {
         List<CodeDiagnostic> marks = new ArrayList<CodeDiagnostic>();
         String first = null;
         for (Map<String, Object> e : Data.maps(answer, "errors")) {
@@ -364,7 +378,7 @@ final class FixView extends Container {
                 marks.add(new CodeDiagnostic(line, Data.i(e, "column", 1), message));
             }
         }
-        if (editor != null) {
+        if (editor != null && (clear || first != null)) {
             editor.setDiagnostics(marks);
         }
         return first;
@@ -457,6 +471,12 @@ final class FixView extends Container {
         busy = true;
         asked++;
         save.setEnabled(false);
+        final CodeEditor on = editor;
+        final boolean again = change != null && to == null;
+        if (again && on != null) {
+            // The file is read again after this, and what is typed until then would be gone.
+            on.setReadOnly(true);
+        }
         say("Checking...", false);
         AppAdvisor.off(() -> {
             final Map<String, Object> answer = change == null ? null : Data.parse(change.make());
@@ -472,6 +492,9 @@ final class FixView extends Container {
                     return;
                 }
                 if (answer != null && Data.error(answer) != null) {
+                    if (again && on != null) {
+                        on.setReadOnly(false);
+                    }
                     say(Data.error(answer), true);
                     return;
                 }
@@ -479,8 +502,15 @@ final class FixView extends Container {
                     base = to;
                 }
                 done(answer, change != null);
-                if (change != null && to == null) {
-                    open(path, 1, false);
+                if (again) {
+                    // The new editor starts empty of all that was just said about the file.
+                    final String said = status.getText();
+                    final String look = status.getTextUIID();
+                    open(path, 1, false, () -> {
+                        if (errors(answer, false) != null || !isDirty()) {
+                            say(said, "AdvisorProblem".equals(look));
+                        }
+                    });
                 }
             });
         });

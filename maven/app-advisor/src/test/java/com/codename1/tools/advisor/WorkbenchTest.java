@@ -246,6 +246,31 @@ class WorkbenchTest {
     }
 
     @Test
+    void aTestThatIsTakenBackLeavesTheApplicationsClass() throws IOException {
+        String test = "common/src/test/java/com/acme/fixture/Shot.java";
+        try (AdvisorSession s = open(new Fixture(dir).file(SHOT, WITHOUT))) {
+            assertTrue(s.save(SHOT, WITHOUT, WITH).contains("\"errors\":[]"));
+            assertFalse(s.save(test, "", WITHOUT).contains("\"error\""));
+            assertFalse(s.undo(test).contains("\"error\""));
+            assertTrue(s.report().contains("NSCameraUsageDescription is not set"), s.report());
+        }
+    }
+
+    @Test
+    void aFileThatGrewTooLargeIsTakenBack() throws IOException {
+        StringBuilder big = new StringBuilder(WITHOUT);
+        while (big.length() < 2000000) {
+            big.append("// Every line of this is only here to make the file large.\n");
+        }
+        try (AdvisorSession s = open(new Fixture(dir).file(SHOT, WITHOUT))) {
+            s.save(SHOT, WITHOUT, big.toString());
+            assertTrue(new File(dir, SHOT).length() > 2000000);
+            s.undo(SHOT);
+            assertEquals(WITHOUT, text(SHOT));
+        }
+    }
+
+    @Test
     void aClassBesideTheMainOneGoesWithItsSource() throws IOException {
         try (AdvisorSession s = open(new Fixture(dir).file(SHOT, WITHOUT))) {
             String two = WITHOUT + "class Helper { String s = com.codename1.capture.Capture.capturePhoto(); }\n";

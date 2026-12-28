@@ -72,15 +72,12 @@ final class LocalAddress {
 
     /// What of the statement is before the address.
     private static String statement(String line, Sources.Hit hit) {
-        boolean text = false;
         int start = 0;
         for (int i = 0; i < line.length() - 1; i++) {
             char c = line.charAt(i);
-            if (c == '\\' && text) {
-                i++;
-            } else if (c == '"') {
-                text = !text;
-            } else if (c == ';' && !text) {
+            if (c == '"') {
+                i = end(line, i);
+            } else if (c == ';') {
                 start = i + 1;
             }
         }
@@ -101,18 +98,31 @@ final class LocalAddress {
     /// Whether what follows `code` is still in its statement: in its brackets, or after an operator.
     static boolean isOpen(String code) {
         String t = code.trim();
-        boolean text = false;
         int depth = 0;
         for (int i = 0; i < t.length(); i++) {
             char c = t.charAt(i);
-            if (c == '\\' && text) {
-                i++;
-            } else if (c == '"') {
-                text = !text;
-            } else if (!text) {
+            if (c == '"') {
+                i = end(t, i);
+            } else {
                 depth += "([{".indexOf(c) >= 0 ? 1 : ")]}".indexOf(c) >= 0 ? -1 : 0;
             }
         }
         return depth > 0 || !t.isEmpty() && "=+?,.&|".indexOf(t.charAt(t.length() - 1)) >= 0;
+    }
+
+    /// Where the text that opens at `open` closes, or the end of the line. A backslash hides a quote but
+    /// in C#'s `@"C:\"` and between three quotes, where it is a character like any other.
+    private static int end(String line, int open) {
+        String quotes = line.startsWith("\"\"\"", open) ? "\"\"\"" : "\"";
+        boolean plain = quotes.length() > 1 || open > 0 && line.charAt(open - 1) == '@'
+                || open > 1 && line.startsWith("@$", open - 2);
+        for (int i = open + quotes.length(); i < line.length(); i++) {
+            if (line.charAt(i) == '\\' && !plain) {
+                i++;
+            } else if (line.startsWith(quotes, i)) {
+                return i + quotes.length() - 1;
+            }
+        }
+        return line.length();
     }
 }
