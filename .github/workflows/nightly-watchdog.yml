@@ -4,12 +4,15 @@ name: Nightly watchdog
 # integrations, the benchmarks, the full Maven reactor -- run on a pull request
 # only when their own tree changes, and on master once a night at 00:11 UTC
 # (each carries `cron: '11 0 * * *'`, off the top of the hour, where GitHub
-# delays and may drop scheduled runs). Shared code (core, ports, builders,
+# delays and may drop scheduled runs). Some that need an Apple silicon Mac
+# start at 03:11 or 05:11, so that they do not all wait for one at once.
+# Shared code (core, ports, builders,
 # backend) therefore reaches them only through that nightly run, so a failure
 # there must not go unread the way a red master push did.
 #
 # This job reads the nightly set from the workflow files themselves -- every
-# workflow with an uncommented `- cron: '11 0 * * *'` -- so adding a suite to the
+# workflow with an uncommented `- cron: '11 H * * *'`, H from 0 to 5 --
+# so adding a suite to the
 # nightly is one cron line, with no list here to keep in sync. It then finds
 # the newest scheduled run of each on master, re-runs the failed jobs of a
 # suite's first failure once (see RETRY below), and keeps ONE issue open,
@@ -62,7 +65,7 @@ jobs:
             const { owner, repo } = context.repo;
             const title = 'Nightly CI failures';
             const marker = '<!-- nightly-watchdog -->';
-            const NIGHTLY = /^\s*-\s*cron:\s*['"]11 0 \* \* \*['"]/m;
+            const NIGHTLY = /^\s*-\s*cron:\s*['"]11 [0-5] \* \* \*['"]/m;
 
             const dir = '.github/workflows';
             const nightly = fs.readdirSync(dir)
@@ -70,7 +73,7 @@ jobs:
               .filter(f => NIGHTLY.test(fs.readFileSync(path.join(dir, f), 'utf8')))
               .sort();
             if (nightly.length === 0) {
-              core.setFailed(`No workflow in ${dir} is scheduled at '11 0 * * *'; the watchdog would report every night clean.`);
+              core.setFailed(`No workflow in ${dir} is scheduled at '11 H * * *'; the watchdog would report every night clean.`);
               return;
             }
 

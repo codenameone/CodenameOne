@@ -35,7 +35,7 @@ jobs:
     needs: [build-port]
     permissions:
       contents: read
-    runs-on: macos-15
+    runs-on: macos-15-intel
     env:
       # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
       # .github/actions/select-xcode).
@@ -61,9 +61,9 @@ jobs:
             ~/.gem
             ~/Library/Caches/CocoaPods
             ~/.cocoapods/repos
-          key: ${{ runner.os }}-pods-v1-${{ hashFiles('scripts/setup-workspace.sh') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-pods-v1-${{ hashFiles('scripts/setup-workspace.sh') }}
           restore-keys: |
-            ${{ runner.os }}-pods-v1-
+            ${{ runner.os }}-${{ runner.arch }}-pods-v1-
 
       - name: Ensure CocoaPods tooling
         run: |

@@ -52,7 +52,7 @@ jobs:
     # move under these sources with no commit here, and
     # scripts/check-cn1lib-native-coverage.py requires the nightly run.
     if: ${{ github.event.pull_request.draft != true && ((needs.select.outputs.libraries != '')) }}
-    runs-on: macos-15
+    runs-on: macos-15-intel
     env:
       # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
       # .github/actions/select-xcode).
@@ -65,7 +65,7 @@ jobs:
         uses: ./.github/actions/maven-central-mirror
       - name: Install xcodegen once
         if: needs.select.outputs.libraries != ''
-        run: command -v xcodegen || brew install xcodegen
+        run: scripts/ci/install-xcodegen.sh
       - name: Compile cn1-ai-whisper (MRR and ARC)
         if: ${{ !cancelled() && contains(needs.select.outputs.libraries, 'cn1-ai-whisper') }}
         run: python3 scripts/ci/check-ios-cn1lib.py cn1-ai-whisper
