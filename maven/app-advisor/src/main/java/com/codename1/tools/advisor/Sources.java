@@ -49,9 +49,12 @@ final class Sources {
         final String text;
         /// The line as the rules read it, every text in double quotes.
         final String read;
+        /// The line above, as the rules read it.
+        final String before;
 
-        Hit(String path, int line, String text, String read) {
+        Hit(String path, int line, String text, String read, String before) {
             this.read = read;
+            this.before = before;
             this.path = path;
             this.where = path + ':' + line;
             this.text = text;
@@ -169,60 +172,25 @@ final class Sources {
             boolean bundle = "properties".equals(type);
             List<String> written = files.get(e.getKey());
             int number = 0;
+            String before = "";
             for (String line : e.getValue()) {
                 number++;
-                String read = bundle ? quoted(line) : isCode(type) ? withoutComment(afterComment(line)) : line;
+                String read = bundle ? quoted(line) : line;
                 if (!isComment(type, read.trim()) && p.matcher(read).find()) {
-                    out.add(new Hit(e.getKey(), number, written.get(number - 1).trim(), read.trim()));
+                    out.add(new Hit(e.getKey(), number, written.get(number - 1).trim(), read.trim(), before));
                 }
+                before = read;
             }
         }
         return out;
     }
 
-    /// Whether a line is a comment or an import. In markup the comments are gone already.
+    /// Whether a line is a comment or an import. In all but a bundle the comments are gone already.
     private static boolean isComment(String type, String t) {
         if ("properties".equals(type)) {
             return t.startsWith("#") || t.startsWith("!");
         }
-        if ("py".equals(type)) {
-            return t.startsWith("#") || t.startsWith("import ");
-        }
-        return isCode(type) && (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*") || t.startsWith("import "));
-    }
-
-    /// Whether comments are the ones of Java.
-    private static boolean isCode(String type) {
-        return !"properties".equals(type) && !"py".equals(type) && !SourceText.isMarkup(type);
-    }
-
-    /// What follows the comments a line starts with.
-    private static String afterComment(String line) {
-        String t = line.trim();
-        while (t.startsWith("/*") && t.indexOf("*/", 2) > 0) {
-            t = t.substring(t.indexOf("*/", 2) + 2).trim();
-        }
-        return t;
-    }
-
-    /// The line without a comment that ends it. One within a text is none, nor is the `//` of an
-    /// address: a text of several lines has no quotes on most of them.
-    private static String withoutComment(String line) {
-        boolean text = false;
-        for (int i = 0; i < line.length() - 1; i++) {
-            char c = line.charAt(i);
-            if (c == '\\') {
-                i++;
-            } else if (!text && line.startsWith("'\"'", i)) {
-                i += 2;
-            } else if (c == '"') {
-                text = !text;
-            } else if (!text && i > 0 && line.charAt(i - 1) != ':' && (line.startsWith("//", i) || line.startsWith("/* ", i)
-                    && line.indexOf("*/", i) < 0)) {
-                return line.substring(0, i);
-            }
-        }
-        return line;
+        return !SourceText.isMarkup(type) && t.startsWith("import ");
     }
 
     /// A line of a bundle as code would have it: a text in quotes.

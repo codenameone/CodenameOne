@@ -305,7 +305,7 @@ class AdvisorTest {
             for (int j = 0; j < 60; j++) {
                 sb.append(pieces.charAt(random.nextInt(pieces.length())));
             }
-            for (String type : new String[] {"xml", "py", "dart"}) {
+            for (String type : new String[] {"xml", "py", "dart", "java", "kt", "cs"}) {
                 assertEquals(breaks(sb.toString()), breaks(SourceText.readable(type, sb.toString())), type + ": " + sb);
             }
         }
@@ -319,7 +319,7 @@ class AdvisorTest {
                 plain.append(s);
             }
             org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> {
-                for (String type : new String[] {"xml", "py", "dart"}) {
+                for (String type : new String[] {"xml", "py", "dart", "java", "kt", "cs"}) {
                     SourceText.readable(type, big.toString());
                     SourceText.readable(type, plain.toString());
                 }
@@ -344,7 +344,7 @@ class AdvisorTest {
         Report r = new Fixture(dir).file("common/src/main/python/a.py", "callback = 'http://localhost:8080/x'\n")
                 .file("common/src/main/android/res/values/s.xml", "<string name='callback_url'>http://localhost:80/</string>\n")
                 .review();
-        assertEquals(Outcome.PASS, first(r, "LOCAL-BACKEND").outcome());
+        assertEquals(Outcome.NOTE, first(r, "LOCAL-BACKEND").outcome());
     }
 
     @Test
@@ -381,6 +381,40 @@ class AdvisorTest {
         Files.copy(new File(made, "common/target/classes/com/acme/fixture/Main.class").toPath(),
                 new File(kotlin, "Photo.class").toPath());
         assertTrue(s.reload().contains("RECORD_AUDIO"));
+    }
+
+    @Test
+    void whatCannotBeReadIsNoCleanReport() throws IOException {
+        AdvisorSession s = AdvisorSession.open(new Fixture(dir).write());
+        File settings = new File(dir, "common/codenameone_settings.properties");
+        File aside = new File(dir, "aside");
+        assertTrue(settings.renameTo(aside));
+        assertTrue(s.reload().contains("\"error\""));
+        assertTrue(s.markdown().contains("\"error\""), s.markdown());
+        assertTrue(aside.renameTo(settings));
+        assertFalse(s.reload().contains("\"error\""));
+        Files.delete(new File(dir, "common/target/classes/com/acme/fixture/Main.class").toPath());
+        assertTrue(s.reload().contains("Compile the project first"), s.report());
+    }
+
+    @Test
+    void theVersionOfJavaALibraryNeedsIsAMinimum() throws IOException {
+        Fixture f = new Fixture(dir).hint("java.version", "17")
+                .file("lib/META-INF/codenameone/a/codenameone_library_required.properties", "codename1.arg.java.version=17\n");
+        f.argument("--libraries", new File(dir, "lib").getPath());
+        AdvisorSession s = AdvisorSession.open(f.write());
+        assertTrue(s.preview("java.version", "8").contains("needs Java 17"), s.preview("java.version", "8"));
+        assertTrue(s.preview("java.version", null).contains("needs Java 17"));
+        assertTrue(s.preview("java.version", "21").contains("added"));
+    }
+
+    @Test
+    void theCommentsOfCodeAreLeftOut() {
+        assertEquals("a(\"/*\", '\"');  b", SourceText.readable("java", "a(\"/*\", '\"');/* \"x */ b// c"));
+        assertEquals("a = @\"c:\\\"; ", SourceText.readable("cs", "a = @\"c:\\\"; // \"b\""));
+        assertEquals("a = \"\"\"\n// \"x\"\n\"\"\" ", SourceText.readable("kt", "a = \"\"\"\n// \"x\"\n\"\"\" // y"));
+        assertEquals("\n  b", SourceText.readable("kt", "/* a /* c */\n */ b"));
+        assertEquals("x /* y", SourceText.readable("java", "x /* y"));
     }
 
     @Test

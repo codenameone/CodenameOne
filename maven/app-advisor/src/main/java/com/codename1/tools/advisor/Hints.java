@@ -27,6 +27,7 @@ import com.codename1.build.Log;
 import com.codename1.build.shared.BuildHints;
 import com.codename1.maven.AnnotationBuildHints;
 import com.codename1.maven.AppBuilder;
+import com.codename1.maven.JavaVersionUtil;
 import com.codename1.maven.LibraryHintMerger;
 
 import java.io.File;
@@ -50,6 +51,7 @@ import java.util.zip.ZipFile;
 final class Hints {
     private static final String ANNOTATIONS = "META-INF/codenameone/build-hints.properties";
     private static final String APPENDED = "codenameone_library_appended.properties";
+    private static final String JAVA_VERSION = BuildHints.ARG_PREFIX + "java.version";
     private static final String REQUIRED = "codenameone_library_required.properties";
     private static final String ORIGIN = "cn1.buildHints.origin.";
 
@@ -168,10 +170,18 @@ final class Hints {
         return p.getProperty(BuildHints.ARG_PREFIX + hint) != null;
     }
 
-    /// Why the project cannot set a hint to `value`, or null: a build stops when a library requires another.
-    String refused(String hint, String value) {
-        String[] by = required.get(BuildHints.ARG_PREFIX + hint);
-        return by == null || by[1].equals(value) ? null : hint + " is " + by[1] + " in " + by[0]
+    /// Why the project cannot give a setting `value`, or null: a build stops when a library requires another.
+    String refused(String key, String value) {
+        String[] by = required.get(key);
+        if (by == null) {
+            return null;
+        }
+        if (JAVA_VERSION.equals(key)) {
+            // A minimum. Without the hint a project has 8.
+            return JavaVersionUtil.parseJavaVersion(value, 8) >= JavaVersionUtil.parseJavaVersion(by[1], 5) ? null
+                    : by[0] + " needs Java " + by[1] + " or newer. A build stops when the project has an older one.";
+        }
+        return value == null || by[1].equals(value) ? null : key + " is " + by[1] + " in " + by[0]
                 + ", which requires it. A build stops when the project says otherwise.";
     }
 
@@ -231,8 +241,9 @@ final class Hints {
                 LibraryHintMerger.mergeAppended(out, p);
             } else {
                 for (String key : p.stringPropertyNames()) {
-                    // The version of Java is a minimum, and is compared as one.
-                    if (!key.endsWith(".java.version") && !required.containsKey(key)) {
+                    String[] other = required.get(key);
+                    if (other == null || JAVA_VERSION.equals(key) && JavaVersionUtil.parseJavaVersion(other[1], 5)
+                            < JavaVersionUtil.parseJavaVersion(p.getProperty(key), 5)) {
                         required.put(key, new String[] {lib.getName(), p.getProperty(key)});
                     }
                 }

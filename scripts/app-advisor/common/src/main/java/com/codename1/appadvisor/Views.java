@@ -150,14 +150,19 @@ final class Views {
                     mine.add(p);
                 }
             }
-            if (mine.isEmpty()) {
+            boolean chosen = target.equals(id);
+            if (mine.isEmpty() && !chosen) {
                 continue;
             }
             filters.add(filter(app, "permissions", Data.s(t, "label", id), id, target));
-            if (target.length() > 0 && !target.equals(id)) {
+            if (target.length() > 0 && !chosen) {
                 continue;
             }
             body.add(new Label(Data.s(t, "label", id), "StudioHeading"));
+            if (mine.isEmpty()) {
+                text(body, Data.b(t, "active") ? "The application asks for nothing here."
+                        : "This project does not build for it.", "StudioHint");
+            }
             for (String level : new String[] {"RESTRICTED", "PROMPT", "UNKNOWN", "NORMAL"}) {
                 for (Map<String, Object> p : mine) {
                     if (level.equals(Data.s(p, "level"))) {
@@ -165,6 +170,9 @@ final class Views {
                     }
                 }
             }
+        }
+        if (all.isEmpty() && target.length() == 0) {
+            text(body, "The application asks for nothing on any platform.", "StudioHint");
         }
         return page("Permissions", "What the application asks for on each platform, and what in it is the reason.",
                 filters, body);

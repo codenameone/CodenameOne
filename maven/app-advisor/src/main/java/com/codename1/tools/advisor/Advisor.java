@@ -44,6 +44,10 @@ public final class Advisor {
         Findings out = new Findings();
         Hints hints = Hints.read(project, log);
         ClassIndex index = ClassIndex.read(project.classes(), project.libraries());
+        if (index.applicationClasses() == 0) {
+            // A build that failed leaves the resources it copied. Nothing asks for anything there.
+            throw new UsageException("There is no class in " + project.classes() + ". Compile the project first.");
+        }
         Sources sources = Sources.read(project.root(), project.sourceDirs());
         Permissions permissions = Permissions.read(project, hints, index, sources, log);
         new PermissionRules(out, hints, index, sources, permissions).run();

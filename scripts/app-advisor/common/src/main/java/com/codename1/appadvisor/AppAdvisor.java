@@ -217,6 +217,11 @@ public class AppAdvisor extends Lifecycle {
         Command copy = Command.create("Copy Checklist as Markdown", null, e -> off(() -> {
             final String text = service.markdown();
             CN.callSerially(() -> {
+                String failed = text.startsWith("{") ? Data.error(Data.parse(text)) : null;
+                if (failed != null) {
+                    status.setText("Nothing was copied. " + failed);
+                    return;
+                }
                 Display.getInstance().copyToClipboard(text);
                 status.setText("The checklist is on the clipboard.");
             });

@@ -38,6 +38,8 @@ public final class AdvisorSession {
     private final String[] args;
     private Options options;
     private Report report;
+    /// Why the project could not be read again. What was read before is not it any more.
+    private String gone;
 
     private AdvisorSession(String... args) {
         this.args = args.clone();
@@ -51,6 +53,9 @@ public final class AdvisorSession {
 
     /// The report, reviewed on the first call.
     public synchronized String report() {
+        if (gone != null) {
+            return gone;
+        }
         try {
             if (report == null) {
                 report = Advisor.review(options.project(), options.network(), options.urls(), Options.quiet());
@@ -67,8 +72,9 @@ public final class AdvisorSession {
         report = null;
         try {
             options = Options.parse(args);
+            gone = null;
         } catch (IllegalArgumentException e) {
-            return error(e);
+            gone = error(e);
         }
         return report();
     }
@@ -163,16 +169,15 @@ public final class AdvisorSession {
     }
 
     private SettingsFile.Edit edit(String hint, String value) throws IOException {
+        if (!options.project().settings().isFile()) {
+            throw new IllegalArgumentException("There is no " + options.project().settings());
+        }
         if (hint == null || !hint.matches("[A-Za-z0-9_.-]+")) {
             throw new IllegalArgumentException("Not the name of a build hint: " + hint);
         }
         Project p = options.project();
         Hints hints = Hints.read(p, Options.quiet());
         Hints.Origin o = hints.originOf(hint);
-        String refused = value == null ? null : hints.refused(hint, value);
-        if (refused != null) {
-            throw new IllegalArgumentException(refused);
-        }
         if (o != null && "annotation".equals(o.kind())) {
             throw new IllegalArgumentException(hint + " is set by an annotation. Change it there: " + o.where());
         }
@@ -190,9 +195,18 @@ public final class AdvisorSession {
                 throw new IllegalArgumentException(o == null ? hint + " is not set." : hint + " is set by " + o.where()
                         + ", not by this project.");
             }
+            allowed(hints.refused(arg, null));
             return file.apply(null, arg, beside);
         }
-        return file.apply(value, library || file.lineOf(arg) > 0 ? arg : beside);
+        String key = library || file.lineOf(arg) > 0 ? arg : beside;
+        allowed(hints.refused(key, value));
+        return file.apply(value, key);
+    }
+
+    private static void allowed(String refused) {
+        if (refused != null) {
+            throw new IllegalArgumentException(refused);
+        }
     }
 
     private String json(SettingsFile.Edit e) {

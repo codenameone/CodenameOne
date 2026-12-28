@@ -172,6 +172,8 @@ class AppAdvisorTest {
         int blockers = Data.i(Data.map(app.getReport(), "counts"), "BLOCKER", 0);
         assertTrue(blockers > 0 && blockers < all);
         assertEquals(blockers, count("AdvisorTitle"));
+        show("permissions", "LINUX");
+        assertTrue(texts().contains("The application asks for nothing here."), texts().toString());
         show("permissions", "IOS");
         assertFalse(texts().contains("android.permission.READ_CONTACTS"));
     }

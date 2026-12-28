@@ -43,6 +43,8 @@ final class SourceText {
     private final StringBuilder out;
     private int at;
     private boolean unclosed;
+    /// How many brackets of Python are open.
+    private int depth;
 
     private SourceText(String text) {
         this.text = text;
@@ -58,7 +60,10 @@ final class SourceText {
         if (isMarkup(type)) {
             return new SourceText(text).markup();
         }
-        return "py".equals(type) || "dart".equals(type) ? new SourceText(text).quotes("dart".equals(type)) : text;
+        if ("py".equals(type) || "dart".equals(type)) {
+            return new SourceText(text).quotes("dart".equals(type));
+        }
+        return "java".equals(type) || "kt".equals(type) || "cs".equals(type) ? new SourceText(text).code(type) : text;
     }
 
     private String markup() {
@@ -268,6 +273,57 @@ final class SourceText {
     }
 
     /// Python and Dart write a text in either quote. A quote of the other kind within one changes places.
+    /// Java, Kotlin and C#, which have their texts in double quotes, without the comments.
+    private String code(String type) {
+        while (at < text.length()) {
+            char c = text.charAt(at);
+            int end = at + 1;
+            if (text.startsWith("//", at)) {
+                end = text.indexOf('\n', at);
+                at = end < 0 ? text.length() : end;
+                continue;
+            } else if (!unclosed && text.startsWith("/*", at)) {
+                int close = "kt".equals(type) ? nestedComment() : text.indexOf("*/", at + 2) + 2;
+                unclosed = close < 2;
+                if (!unclosed) {
+                    skip(close);
+                    continue;
+                }
+            } else if (c == '"') {
+                end = literalEnd(type);
+            } else if (c == '\'' && at + 2 < text.length()) {
+                // A character can be a quote.
+                int close = text.indexOf('\'', at + (text.charAt(at + 1) == '\\' ? 3 : 2));
+                end = close > 0 && close - at < 10 && (close == at + 2 || text.charAt(at + 1) == '\\') ? close + 1 : end;
+            }
+            out.append(text, at, end);
+            at = end;
+        }
+        return out.toString();
+    }
+
+    /// The end of the text that starts here.
+    private int literalEnd(String type) {
+        boolean block = text.startsWith("\"\"\"", at);
+        boolean verbatim = "cs".equals(type) && !block && at > 0
+                && (text.charAt(at - 1) == '@' || at > 1 && text.startsWith("@$", at - 2));
+        // In these a backslash is one.
+        boolean raw = verbatim || block && !"java".equals(type);
+        for (int i = at + (block ? 3 : 1); i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\\' && !raw) {
+                i++;
+            } else if (c == '"' && verbatim && text.startsWith("\"\"", i)) {
+                i++;
+            } else if (c == '"' && (!block || text.startsWith("\"\"\"", i))) {
+                return i + (block ? 3 : 1);
+            } else if (c == '\n' && !block && !verbatim) {
+                return i;
+            }
+        }
+        return text.length();
+    }
+
     private String quotes(boolean dart) {
         Deque<Literal> open = new ArrayDeque<Literal>();
         while (at < text.length()) {
@@ -291,6 +347,13 @@ final class SourceText {
             at = end < 0 ? text.length() : end;
         } else if (c == '\'' || c == '"') {
             String three = "" + c + c + c;
+            int doc = !dart && depth <= 0 && text.startsWith(three, at) && isStatement() ? text.indexOf(three, at + 3) : -1;
+            if (doc > 0) {
+                skip(doc + 3);
+                // Without its space: the next one starts the line as well.
+                out.setLength(out.length() - 1);
+                return;
+            }
             Literal l = new Literal(text.startsWith(three, at) ? three : String.valueOf(c), dart && isRaw());
             open.push(l);
             out.append(l.written());
@@ -299,9 +362,22 @@ final class SourceText {
             if (!open.isEmpty()) {
                 open.peek().braces += c == '{' ? 1 : c == '}' ? -1 : 0;
             }
+            depth += "([{".indexOf(c) >= 0 ? 1 : ")]}".indexOf(c) >= 0 ? -1 : 0;
             out.append(c);
             at++;
         }
+    }
+
+    /// Whether a text of Python starts its line, so it is documentation and no value.
+    private boolean isStatement() {
+        int i = out.length();
+        if (i > 0 && "rRuU".indexOf(out.charAt(i - 1)) >= 0) {
+            i--;
+        }
+        while (i > 0 && (out.charAt(i - 1) == ' ' || out.charAt(i - 1) == '\t')) {
+            i--;
+        }
+        return i == 0 || out.charAt(i - 1) == '\n' && !out.substring(Math.max(0, i - 3), i).trim().endsWith("\\");
     }
 
     private void literal(boolean dart, Deque<Literal> open) {

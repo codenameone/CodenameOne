@@ -26,49 +26,55 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/// The addresses on the developer's own machine, and which of them the application fetches.
+/// The addresses on the developer's own machine, and which of them the application may not fetch.
 ///
-/// A sign-in page returns to an address the application catches: it may be a local one, and is
-/// never fetched. What takes the address says so, `redirectUri = "http://localhost/"`. A word like
-/// it elsewhere in the statement says nothing: `callback() { get("http://localhost/api"); }`.
+/// A sign-in page returns to an address the application catches, which may be a local one. Whether
+/// one is that is known only to who wrote the code, so this does not guess: a statement that speaks
+/// of a sign-in before the address makes a note to look at, and every other one is a finding.
 final class LocalAddress {
     /// The host, and not a longer name that starts with it.
     static final String REGEX = "(?i)https?://(localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0)(?![\\w-]|\\.\\w)";
 
-    private static final String WORD = "(?<!follow|follow_)(redirect|callback)";
-    private static final String ATTRIBUTES = "(\\s+[\\w:.-]+\\s*=\\s*\"[^\"]*\")*";
-    /// `redirectUri =`, `redirectUri: String =`, `setRedirectUri(`, `"redirect_uri":` and `["redirect"] =`.
-    private static final String CODE = WORD + "\\w{0,20}\"?(\\[)?\\]?(\\s*:\\s*[\\w.<>\\[\\]]+\\??(?=\\s*=))?\\s*[=:(]=?\\s*";
-    /// `put("redirect_uri", ` and `put(REDIRECT_URI, `. A callback alone is an argument of its own.
-    private static final String ARGUMENT = "((?<!follow|follow_)redirect\\w{0,20}\"?|callback_?ur[il]\\w{0,10}\"?|callback\")\\s*,\\s*";
-    /// `<string name="redirect_uri" translatable="false">`, `<add key="redirect" value=` and `<redirect-uri>`.
-    private static final String MARKUP = WORD + "[\\w-]{0,20}\"" + ATTRIBUTES + "(\\s*>|\\s+[\\w:.-]+\\s*=)\\s*"
-            + "|<[\\w:.-]{0,40}" + WORD + "[\\w-]{0,20}" + ATTRIBUTES + "\\s*>\\s*";
-    /// What can stand between the two: a list with others before it, a URI made of it, or a condition.
-    private static final String VALUE = "(((new\\s+[\\w.]+\\s*(\\[\\s*\\]\\s*)?[({]|[\\w.]{0,60}(parse|create|of|list|uri|url)\\s*\\(|[\\[{])"
-            + "\\s*(\"[^\"]*\"\\s*,\\s*){0,8})"
-            + "|[^\"?;{},]{0,80}\\?\\s*(\"[^\"]*\"\\s*:\\s*)?"
-            + "|if\\s*\\([^\"{};]{0,80}\\)\\s*(\"[^\"]*\"\\s*else\\s*)?"
-            + "|\"[^\"]*\"\\s*if\\s[^\"]{0,80}else\\s*){0,3}\"?$";
-    private static final Pattern RETURNS = Pattern.compile("(?i)(" + CODE + '|' + ARGUMENT + '|' + MARKUP + ')' + VALUE);
     private static final Pattern ADDRESS = Pattern.compile(REGEX + "[^\"\\s?]*");
-    /// How far back the name is looked for: a line can be generated, and long.
+    /// A sign-in, or a comparison with the address.
+    private static final Pattern SIGN_IN = Pattern.compile("(?i)(?<!follow|follow_)(redirect|callback)|oauth|return[_-]?ur[il]"
+            + "|(startsWith|equals\\w*|indexOf|contains)\\s*\\(\\s*\"?$");
+    /// How far back is read: a line can be generated, and long.
     private static final int WINDOW = 300;
 
     private LocalAddress() {
     }
 
-    /// Whether a line, with its texts in double quotes, has one that the application fetches.
-    static boolean isFetched(String line) {
+    /// A blocker for a line with an address the application fetches, a note when each may be one a
+    /// sign-in returns to. `before` is the line above, which a formatter can leave the name on.
+    static Outcome of(String line, String before) {
         Matcher m = ADDRESS.matcher(line);
         while (m.find()) {
             // Its parameters are not its name: `/authorize?redirect_uri=` is fetched.
             String address = m.group().toLowerCase(Locale.ROOT);
             if (!address.contains("redirect") && !address.contains("callback")
-                    && !RETURNS.matcher(line.substring(Math.max(0, m.start() - WINDOW), m.start())).find()) {
-                return true;
+                    && !SIGN_IN.matcher(statement(line.substring(Math.max(0, m.start() - WINDOW), m.start()), before)).find()) {
+                return Outcome.BLOCKER;
             }
         }
-        return false;
+        return Outcome.NOTE;
+    }
+
+    /// What of the statement is before the address.
+    private static String statement(String line, String before) {
+        boolean text = false;
+        int start = 0;
+        for (int i = 0; i < line.length() - 1; i++) {
+            char c = line.charAt(i);
+            if (c == '"') {
+                text = !text;
+            } else if (c == ';' && !text) {
+                start = i + 1;
+            }
+        }
+        String own = line.substring(start);
+        String above = before.trim();
+        return start == 0 && own.replace("\"", "").trim().isEmpty() && !above.endsWith(";") && !above.endsWith("}")
+                ? above.substring(Math.max(0, above.length() - WINDOW)) + ' ' + own : own;
     }
 }

@@ -306,9 +306,12 @@ final class StoreRules {
         }
         out.settle("PLACEHOLDER", read());
         for (Sources.Hit h : sources.grep(LocalAddress.REGEX)) {
-            if (LocalAddress.isFetched(h.read)) {
+            if (LocalAddress.of(h.read, h.before) == Outcome.BLOCKER) {
                 out.blocker("LOCAL-BACKEND", h.where, "The application talks to the developer's own machine, which the "
                         + "reviewer cannot reach.", "Deploy the server and use its public https address.");
+            } else {
+                out.note("LOCAL-BACKEND", h.where, "An address on the developer's own machine. It looks like one a sign-in "
+                        + "returns to, which is fine.", "Check that the application never fetches it.");
             }
         }
         out.settle("LOCAL-BACKEND", read());
