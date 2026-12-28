@@ -13430,6 +13430,13 @@ public abstract class CodenameOneImplementation {
         return new String[0];
     }
 
+    /// The name the device's accessibility settings show for one of the ids returned by
+    /// `getEnabledAccessibilityServices()`. Null when the service is not enabled, has no readable
+    /// name, or on platforms where this concept does not apply.
+    public String getAccessibilityServiceName(String serviceId) {
+        return null;
+    }
+
     /// The platform id of the keyboard (input method) the user has selected, `package/.Service` on
     /// Android. Null where the app cannot know it (iOS and most other ports).
     public String getActiveInputMethod() {

@@ -25,6 +25,7 @@ package com.codename1.security;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -89,5 +90,12 @@ class DeviceIntegrityTest {
         assertTrue(DeviceIntegrity.containsUntrustedService(
                 new String[] { null, "", MALWARE },
                 new String[] { "com.google.android.marvin.talkback" }));
+    }
+
+    @Test
+    void serviceNameWithoutAnIdIsNull() {
+        // Answered before the platform is asked, so no Display is needed here.
+        assertNull(DeviceIntegrity.getAccessibilityServiceName(null));
+        assertNull(DeviceIntegrity.getAccessibilityServiceName(""));
     }
 }
