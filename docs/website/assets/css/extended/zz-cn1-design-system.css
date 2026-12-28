@@ -1873,7 +1873,7 @@ body.dark .cn1-footer-logo {
 .cn1-tabs__panel p { margin: 0 0 16px; color: var(--cn1-muted); font-size: 16px; line-height: 1.6; }
 .cn1-tabs__panel img { display: block; width: 100%; height: auto; border-radius: 12px; }
 .cn1-tabs__panel + .cn1-tabs__panel { margin-top: 24px; }
-@media (max-width: 640px) { .cn1-tabs__list { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .cn1-tabs__list { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .cn1-tabs__list button:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 
 /* Product pages (layouts/_default/product.html). */
 .cn1-product .cn1-v2-section { padding: 84px 24px; }
