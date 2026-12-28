@@ -35,7 +35,11 @@ jobs:
     needs: [build-port]
     permissions:
       contents: read
-    runs-on: macos-15-intel
+    # Not macos-15-intel: the hello app's TensorFlowLiteObjC pod is a git clone of
+    # TensorFlow, and there `pod install` ended without an error three times, in
+    # line with the builder's 5 minute limit on it. A failed job saves no pod
+    # cache, so the next one starts from nothing again.
+    runs-on: macos-15
     env:
       # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
       # .github/actions/select-xcode).
@@ -46,7 +50,7 @@ jobs:
     # The hello app also translates the Android compatibility gallery and Kotlin stdlib.
     # Above its steps' own caps (build 30 + XCTest 70) plus setup and upload; at 90 the
     # Xcode 27 runs passed all their tests and were cancelled during the artifact upload.
-    timeout-minutes: 150
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/select-xcode
@@ -61,9 +65,9 @@ jobs:
             ~/.gem
             ~/Library/Caches/CocoaPods
             ~/.cocoapods/repos
-          key: ${{ runner.os }}-${{ runner.arch }}-pods-v1-${{ hashFiles('scripts/setup-workspace.sh') }}
+          key: ${{ runner.os }}-pods-v1-${{ hashFiles('scripts/setup-workspace.sh') }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-pods-v1-
+            ${{ runner.os }}-pods-v1-
 
       - name: Ensure CocoaPods tooling
         run: |
@@ -135,9 +139,8 @@ jobs:
           IOS_DEPENDENCY_ARGS: '-Dcodename1.watchMain='
         run: ./scripts/build-ios-app.sh -q -DskipTests
         # 21-22 minutes on green runs; the same build timed out at 30 in packaging when
-        # a runner translated slowly (see ios-packaging.yml). Those were Apple silicon;
-        # an Intel Mac is slower.
-        timeout-minutes: 60
+        # a runner translated slowly (see ios-packaging.yml).
+        timeout-minutes: 45
 
       - name: Run native iOS notification tests (XCTest)
         env:
