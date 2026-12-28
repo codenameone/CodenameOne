@@ -45,16 +45,22 @@ final class CapabilityRules {
         {"photos", "ios.NSPhotoLibraryUsageDescription", "(?i)photo", "picking from the photo library"},
         {"photos-add", "ios.NSPhotoLibraryAddUsageDescription", "(?i)photo", "saving to the photo library"},
         {"location", "ios.locationUsageDescription|ios.NSLocationWhenInUseUsageDescription",
-            "(?i)\\blocation", "location while in use"},
+            "(?i)(\\b|geo)location|\\bgps\\b",
+            "location while in use"},
         {"location-background", "ios.NSLocationAlwaysAndWhenInUseUsageDescription",
-            "(?i)location[^.]*(background|always|closed|not in use|not using|not open)"
-                + "|(background|always|closed|not in use|not using|not open)[^.]*location", "background location and geofences"},
+            "(?i)location[^.]*((app|application|it) (is|are)?[^.]{0,20}(closed|minimi[sz]ed|not (in use"
+                + "|open|running|being used))|not (actively )?using|background|always)|((app|application|it) "
+                + "(is|are)?[^.]{0,20}(closed|minimi[sz]ed|not (in use|open|running|being used))|not (activel"
+                + "y )?using|background|always)[^.]*location",
+            "background location and geofences"},
         {"contacts", "ios.NSContactsUsageDescription", "(?i)contacts", "address book"},
         {"calendar", "ios.NSCalendarsFullAccessUsageDescription", "(?i)calendar(?! (year|month|quarter|day))", "device calendar"},
         {"reminders", "ios.NSRemindersFullAccessUsageDescription", "(?i)reminder", "reminders"},
         {"biometrics", "ios.NSFaceIDUsageDescription", "(?i)face ?id|biometric", "Face ID / Touch ID"},
-        {"motion", "ios.NSMotionUsageDescription", 
-            "(?i)\\bmotion|physical activity|pedometer|step count|(count|number of|daily) steps",
+        {"motion", "ios.NSMotionUsageDescription",
+            "(?i)\\bmotion|physical activity|pedometer|\\bstep (count|goal)|(?<!take )(?<!taken )(?<!reas"
+                + "onable )(?<!appropriate )(?<!following )(?<!these )(?<!security )(?<!necessary )(?<!techni"
+                + "cal )(?<!organizational )(?<!all )(?<!further )(?<!additional )(?<!legal )\\bsteps (?!to\\b)",
             "motion sensors, VR head tracking"},
         {"bluetooth", "ios.NSBluetoothAlwaysUsageDescription", "(?i)bluetooth", "Bluetooth"},
         {"nfc", "ios.NFCReaderUsageDescription", "(?i)nfc", "NFC tag reading"},
@@ -62,8 +68,14 @@ final class CapabilityRules {
             "(?i)speech", "speech recognition (may use Apple's servers)"},
         {"local-network", "ios.NSLocalNetworkUsageDescription", "(?i)local network", "local network"},
         {"nearby", "ios.NSNearbyInteractionUsageDescription", "(?i)nearby", "Nearby Interaction, peer to peer"},
-        {"health", "ios.NSHealthShareUsageDescription;ios.NSHealthUpdateUsageDescription", "(?i)health", "HealthKit"},
-        {"home", "ios.NSHomeKitUsageDescription", "(?i)home ?kit|smart home|\\bmatter (device|accessor)", "HomeKit and Matter"},
+        {"health", "ios.NSHealthShareUsageDescription;ios.NSHealthUpdateUsageDescription",
+            "(?i)health|heart rate|sleep|workout|fitness|blood|body weight|\\bsteps you|(your|daily|coun"
+                + "t) steps",
+            "HealthKit and Health Connect"},
+        {"home", "ios.NSHomeKitUsageDescription",
+            "(?i)home ?kit|smart home|\\bhome (accessor|automation|device)|\\bmatter (device|accessor)|(u"
+                + "se|using|with|over|through|support|supports) (?-i:Matter)\\b",
+            "HomeKit and Matter"},
         {"siri", "ios.NSSiriUsageDescription", "(?i)\\bsiri\\b", "Siri and App Intents"},
         {"notifications", "", "(?i)notification", "local notifications"},
         {"push", "ios.includePush",
@@ -75,7 +87,10 @@ final class CapabilityRules {
         {"analytics", "", "(?i)analytics", "analytics providers"},
         {"crash-reporting", "", "(?i)crash", "crash reports sent to a server"},
         {"telemetry", "", "(?i)telemetry", "telemetry export"},
-        {"cloud-ai", "", "(?i)\\bAI\\b|language model|artificial intelligence|LLM", "cloud AI providers"},
+        {"cloud-ai", "",
+            "(?i)(\\b|open)AI\\b|language model|artificial intelligence|machine learning|LLM|GPT|(?-i:Gem"
+                + "ini|Claude|Anthropic)",
+            "cloud AI providers"},
         {"app-review", "", "(?i)review|rating", "store rating prompt (rates the host app)"},
         {"calls", "", "(?i)call", "CallKit and VoIP"},
         {"wifi", "", "(?i)wi-?fi", "Wi-Fi information and hotspot configuration"},
@@ -91,7 +106,11 @@ final class CapabilityRules {
     /// As AREAS, for what only Android asks for. No hint has a text for it.
     private static final String[][] ANDROID_ONLY = {
         {"sms", "", "(?i)\\bsms\\b|text message", "text messages"},
-        {"phone", "", "(?i)phone calls?|call (log|history)|\\bcalls (you|that)|(make|place|answer)s? (a )?calls?", "phone calls and the call log"},
+        {"phone", "",
+            "(?i)phone calls?|call (log|history)|\\bdial|\\b(can|may|to|you|and) call (a|an|the|your)\\b|("
+                + "incoming|outgoing|making|make|placing|place|answering|answer|receiving|receive) (and \\w+ )"
+                + "?(a |the )?calls?\\b|\\bcalls (you|that)",
+            "phone calls and the call log"},
         {"phone-state", "", "(?i)\\bphone\\b|device (id|information|data)", "the state and number of the phone"},
         {"accounts", "", "(?i)\\baccounts?\\b", "the accounts on the device"},
         {"wifi-devices", "", "(?i)wi-?fi|nearby", "devices found over Wi-Fi"},
@@ -145,7 +164,8 @@ final class CapabilityRules {
 
     void run() throws IOException {
         String policy = project.policy() == null ? null
-                : new String(Files.readAllBytes(project.policy().toPath()), StandardCharsets.UTF_8);
+                : new String(Files.readAllBytes(project.policy().toPath()), StandardCharsets.UTF_8)
+                        .replaceAll("\\s+", " ");
         if (policy == null) {
             out.notChecked("POLICY-OMITS", "The advisor was not given the privacy policy.",
                     "Pass its text with -Dadvisor.policy=<file>.");
@@ -188,8 +208,9 @@ final class CapabilityRules {
     /// Compares the policy with the permissions, which a hint need not have set.
     private void asked(String policy) {
         for (Permission p : permissions.all()) {
-            // The Mac build writes the text for reminders beside the one for the calendar, for nobody to ask.
-            if (p.target() == Target.MAC && p.name().startsWith("NSReminders") && !asksOnPhone("NSReminders")) {
+            // The Mac build writes the texts for the calendar and for reminders together: only the one
+            // the phone asks for is used.
+            if (p.target() == Target.MAC && (isSpare(p, "NSReminders", "NSCalendars") || isSpare(p, "NSCalendars", "NSReminders"))) {
                 continue;
             }
             if (p.level() == Permission.Level.PROMPT || p.level() == Permission.Level.RESTRICTED) {
@@ -199,6 +220,10 @@ final class CapabilityRules {
                 }
             }
         }
+    }
+
+    private boolean isSpare(Permission p, String key, String other) {
+        return p.name().startsWith(key) && !asksOnPhone(key) && asksOnPhone(other);
     }
 
     private boolean asksOnPhone(String key) {
@@ -232,8 +257,20 @@ final class CapabilityRules {
         return new String[0];
     }
 
+    /// Whether a policy, on one line, mentions an area.
+    static boolean mentions(String area, String policy) {
+        for (String[][] table : new String[][][] {AREAS, ANDROID_ONLY}) {
+            for (String[] c : table) {
+                if (c[0].equals(area)) {
+                    return Pattern.compile(c[2]).matcher(policy).find();
+                }
+            }
+        }
+        throw new IllegalArgumentException(area);
+    }
+
     private void omits(String[] area, String policy) {
-        if (!Pattern.compile(area[2]).matcher(policy).find()) {
+        if (!mentions(area[0], policy)) {
             for (Check c : out.all()) {
                 if ("POLICY-OMITS".equals(c.rule().id()) && c.message().startsWith("It never mentions " + area[0] + ' ')) {
                     return;
