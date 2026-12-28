@@ -90,11 +90,12 @@ async function run(browser, label, options, cases) {
   }));
 }
 
-const boxOf = (page, role, index) => page.evaluate(([role, index]) => {
+// The worker describes the form when it gets to it, which on a busy machine is after the splash went.
+const boxOf = async (page, role, index) => (await page.waitForFunction(([role, index]) => {
   const el = [...document.querySelectorAll(`#cn1-accessibility-tree [role="${role}"]`)][index];
-  const r = el.getBoundingClientRect();
-  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-}, [role, index]);
+  const r = el && el.getBoundingClientRect();
+  return r && r.width > 0 && { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+}, [role, index])).jsonValue();
 const FIRST = 0, UPPER = 1, LINES = 2, LINES_DONE = 3;
 const active = page => page.evaluate(() => {
   const el = document.activeElement;
@@ -223,6 +224,17 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           }
         }],
         ...device.startsWith('iPhone') ? [
+          ['a quick tap on a busy page is no long press', async page => {
+            // The finger is up at once, and the page hears of it 700ms later.
+            await page.evaluate(() => document.addEventListener('touchstart', () => {
+              const until = performance.now() + 700;
+              while (performance.now() < until);
+            }, { capture: true, once: true }));
+            await tap(page, FIRST);
+            await editorOpen(page);
+            assert.ok((await page.evaluate(() => window.__focused)).length > 0,
+              'something is focused while the finger lifts');
+          }],
           ['what is typed before the editor is open is not lost', async page => {
             await page.evaluate(() => { window.__lag = 15; });
             await tap(page, FIRST);
@@ -293,7 +305,9 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           await editorOpen(page);
           await page.keyboard.type('abc');
           await tap(page, LINES);
-          await page.waitForFunction(() => document.activeElement.tagName === 'TEXTAREA');
+          // The editor itself: letters typed before it is open wait for it, and the button below does not.
+          await page.waitForFunction(() => document.activeElement.tagName === 'TEXTAREA'
+            && document.activeElement.classList.contains('cn1-edit-string'));
           await page.keyboard.type('def');
           await press(page, 'Report fields');
           await status(page, 'First=abc upper= lines=def ');
