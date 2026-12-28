@@ -218,8 +218,7 @@ final class Sources {
             }
         }
         // Kotlin and Python end a statement with its line, unless it is open or the next one goes on.
-        String all = (LocalAddress.isOpen(before, type) || LocalAddress.goesOn(t) ? before : "") + t + ' ';
-        return all.substring(Math.max(0, all.length() - LocalAddress.WINDOW));
+        return LocalAddress.brief((LocalAddress.isOpen(before, type) || LocalAddress.goesOn(t) ? before : "") + t + ' ', type);
     }
 
     /// The host names of the https and wss URLs in the sources, sorted.

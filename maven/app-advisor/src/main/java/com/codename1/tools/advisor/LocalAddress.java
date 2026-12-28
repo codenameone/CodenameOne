@@ -57,38 +57,64 @@ final class LocalAddress {
     /// sign-in returns to.
     static Outcome of(Sources.Hit hit) {
         String line = hit.read;
+        String type = hit.path.substring(hit.path.lastIndexOf('.') + 1);
         Matcher m = ADDRESS.matcher(line);
+        // What of the statement is before the address. Texts are passed over from the start of the line,
+        // so that a cut never lands within one, and each part of the line is looked at once.
+        String own = "";
+        boolean first = true;
+        int read = 0;
+        int at = 0;
         while (m.find()) {
+            while (at < m.start()) {
+                char c = line.charAt(at);
+                at = c == '"' ? SourceText.end(type, line, at) : at + 1;
+                if (c == ';') {
+                    own = "";
+                    first = false;
+                    read = at;
+                }
+            }
+            own += line.substring(read, m.start());
+            read = m.start();
             // Its parameters are not its name: `/authorize?redirect_uri=` is fetched.
             String address = m.group().toLowerCase(Locale.ROOT);
             String rest = line.substring(m.end(), Math.min(line.length(), m.end() + WINDOW)) + ' ' + hit.after;
             if (!address.contains("redirect") && !address.contains("callback") && !COMPARED.matcher(rest).lookingAt()
-                    && !SIGN_IN.matcher(statement(line.substring(Math.max(0, m.start() - WINDOW), m.start()), hit)).find()) {
+                    && !SIGN_IN.matcher(first ? above(own, type, hit) + own : own).find()) {
                 return Outcome.BLOCKER;
+            }
+            if (own.length() > WINDOW) {
+                // How it starts is all that is asked of it from here on.
+                String t = own.trim();
+                own = t.substring(0, Math.min(5, t.length())) + marker(own);
             }
         }
         return Outcome.NOTE;
     }
 
-    /// What of the statement is before the address.
-    private static String statement(String line, Sources.Hit hit) {
-        String type = hit.path.substring(hit.path.lastIndexOf('.') + 1);
-        int start = 0;
-        for (int i = 0; i < line.length() - 1; i++) {
-            char c = line.charAt(i);
-            if (c == '"') {
-                i = end(line, i, type);
-            } else if (c == ';') {
-                start = i + 1;
-            }
-        }
-        String own = line.substring(start);
+    /// What the lines above say about a statement that is the first of its line.
+    private static String above(String own, String type, Sources.Hit hit) {
         // Of a line that starts with the address or goes on from the one above, the name is there.
         boolean starts = own.replace("\"", "").trim().isEmpty();
-        if (start > 0) {
-            return own;
+        return hit.head + ' ' + (starts || goesOn(own.trim()) || isOpen(hit.before, type) ? hit.before : "");
+    }
+
+    /// The sign-in a text speaks of, if it does.
+    private static String marker(String text) {
+        return SIGN_IN.matcher(text).find() ? " oauth " : " ";
+    }
+
+    /// The start of a statement in few characters, for one that goes on for many lines: whether it speaks
+    /// of a sign-in, whether it is open, and how it ends.
+    static String brief(String code, String type) {
+        if (code.length() <= WINDOW) {
+            return code;
         }
-        return hit.head + ' ' + (starts || goesOn(own.trim()) || isOpen(hit.before, type) ? hit.before : "") + own;
+        boolean open = isOpen(code, type);
+        String tail = code.substring(Math.max(code.lastIndexOf('"') + 1, code.length() - WINDOW / 3));
+        String all = marker(code) + (open ? "(" : "") + tail;
+        return isOpen(all, type) == open ? all : marker(code) + (open ? "( " : "");
     }
 
     /// Whether a line belongs to the statement above it.
@@ -103,31 +129,11 @@ final class LocalAddress {
         for (int i = 0; i < t.length(); i++) {
             char c = t.charAt(i);
             if (c == '"') {
-                i = end(t, i, type);
+                i = SourceText.end(type, t, i) - 1;
             } else {
                 depth += "([{".indexOf(c) >= 0 ? 1 : ")]}".indexOf(c) >= 0 ? -1 : 0;
             }
         }
         return depth > 0 || !t.isEmpty() && "=+?,.&|".indexOf(t.charAt(t.length() - 1)) >= 0;
-    }
-
-    /// Where the text that opens at `open` closes, or the end of the line. A backslash hides a quote but
-    /// in C#'s `@"C:\"`, Dart's `r"C:\"` and between three quotes of Kotlin and C#, where it is a
-    /// character like any other. Between three of Java, Python and Dart it hides one.
-    private static int end(String line, int open, String type) {
-        String quotes = line.startsWith("\"\"\"", open) ? "\"\"\"" : "\"";
-        boolean cs = "cs".equals(type);
-        char prefix = open > 0 ? line.charAt(open - 1) : ' ';
-        boolean plain = quotes.length() > 1 && (cs || type.startsWith("kt"))
-                || cs && (prefix == '@' || open > 1 && line.startsWith("@$", open - 2))
-                || "dart".equals(type) && prefix == 'r' && (open < 2 || !Character.isJavaIdentifierPart(line.charAt(open - 2)));
-        for (int i = open + quotes.length(); i < line.length(); i++) {
-            if (line.charAt(i) == '\\' && !plain) {
-                i++;
-            } else if (line.startsWith(quotes, i)) {
-                return i + quotes.length() - 1;
-            }
-        }
-        return line.length();
     }
 }

@@ -519,6 +519,28 @@ class AdvisorTest {
                 "String redirect = \"a\\\";b\"; get(\"http://localhost/api\");").review(), "LOCAL-BACKEND").outcome());
         assertEquals(Outcome.NOTE, first(new Fixture(new File(dir, "c")).file("common/src/main/python/net.py",
                 "redirect = \"\"\"a\\\"\"\"; get(\"http://localhost/api\")\n\"\"\"\n").review(), "LOCAL-BACKEND").outcome());
+        assertEquals("a = \"\"\"\"x\"\"\"y\"\"\"\"; ", SourceText.readable("cs", "a = \"\"\"\"x\"\"\"y\"\"\"\"; // z"));
+        assertEquals("a = \"\"\"x\"\"\"\"; ", SourceText.readable("kt", "a = \"\"\"x\"\"\"\"; // z"));
+        assertEquals("a = @\"\"\"x\"\"\"; ", SourceText.readable("cs", "a = @\"\"\"x\"\"\"; // z"));
+        StringBuilder pad = new StringBuilder();
+        while (pad.length() < 350) {
+            pad.append("x, ");
+        }
+        String kt = "common/src/main/kotlin/A.kt";
+        String get = "; get(\"http://localhost/api\")";
+        String[][] cases = {
+            {"BLOCKER", "common/src/main/java/A.java", "String p = \"" + pad + "redirect\"" + get + ";"},
+            {"BLOCKER", kt, "val redirect = \"\"\"a\"\"\"\"" + get},
+            {"BLOCKER", cs, "string redirect = \"\"\"\"a\"\"\"b\"\"\"\"" + get + ";"},
+            {"BLOCKER", cs, "string redirect = @\"\"\"a\"\"\"" + get + ";"},
+            {"NOTE", "common/src/main/java/A.java", "String u = oauthUrl(\n" + pad + "\n" + pad + "\n\"http://localhost/api\");"},
+            {"NOTE", "common/src/main/java/A.java", "String u = oauthUrl(" + pad + "\"http://localhost/a\", " + pad + "\"http://localhost/b\");"},
+            {"BLOCKER", "common/src/main/java/A.java", "String u = url(\n" + pad + "\n\"http://localhost/api\");"},
+            {"BLOCKER", "common/src/main/java/A.java", "oauth(" + pad + "); u = \"http://localhost/api\";"}};
+        for (int i = 0; i < cases.length; i++) {
+            assertEquals(cases[i][0], first(new Fixture(new File(dir, "case" + i)).file(cases[i][1], cases[i][2] + "\n").review(),
+                    "LOCAL-BACKEND").outcome().name(), cases[i][1] + ": " + i);
+        }
         String kept = "f(\"\"\"C:\\\"\"\")";
         assertFalse(LocalAddress.isOpen(kept, "kt") || LocalAddress.isOpen(kept, "cs"));
         assertTrue(LocalAddress.isOpen(kept, "py") && LocalAddress.isOpen(kept, "java"));

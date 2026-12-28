@@ -372,8 +372,8 @@ final class SourceText {
             } else if (c == '\\' && !in.raw || c == '"' && in.verbatim && text.startsWith("\"\"", i)
                     || c == '{' && in.holes && text.startsWith("{{", i)) {
                 i += 2;
-            } else if (c == '"' && (in.quotes == 1 || text.startsWith("\"\"\"", i))) {
-                i += in.quotes;
+            } else if (c == '"' && (in.quotes == 1 || quotes(text, i) >= in.quotes)) {
+                i += closing(type, text, i, in.quotes);
                 lines -= in.isLine() ? 1 : 0;
                 open.pop();
                 if (open.isEmpty()) {
@@ -387,6 +387,46 @@ final class SourceText {
             }
         }
         return text.length();
+    }
+
+    /// How many quotes are at `at`.
+    private static int quotes(String text, int at) {
+        int i = at;
+        while (i < text.length() && text.charAt(i) == '"') {
+            i++;
+        }
+        return i - at;
+    }
+
+    /// How many quotes open the text at `at`. C# has as many as its text needs, from three on.
+    private static int opening(String type, String text, int at) {
+        int n = quotes(text, at);
+        return n < 3 ? 1 : "cs".equals(type) ? n : 3;
+    }
+
+    /// How many quotes end it at `at`. Kotlin's last three do, and those before them are of the text.
+    private static int closing(String type, String text, int at, int opened) {
+        return opened == 3 && type.startsWith("kt") ? quotes(text, at) : opened;
+    }
+
+    /// Where the text that opens at `at` of a line is over, or the end of the line. This is what
+    /// `readable` answered: every text is in double quotes.
+    static int end(String type, String line, int at) {
+        String before = line.substring(Math.max(0, at - 2), at);
+        boolean verbatim = "cs".equals(type) && (before.endsWith("@") || before.endsWith("@$"));
+        int opened = verbatim ? 1 : opening(type, line, at);
+        boolean raw = verbatim || opened > 2 && ("cs".equals(type) || type.startsWith("kt"))
+                || "dart".equals(type) && before.endsWith("r")
+                        && (before.length() < 2 || !Character.isJavaIdentifierPart(before.charAt(0)));
+        for (int i = at + opened; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '\\' && !raw || c == '"' && verbatim && line.startsWith("\"\"", i)) {
+                i++;
+            } else if (c == '"' && quotes(line, i) >= opened) {
+                return i + closing(type, line, i, opened);
+            }
+        }
+        return line.length();
     }
 
     /// A text in double quotes that is open.
@@ -403,9 +443,9 @@ final class SourceText {
         Quoted(String type, String text, int at) {
             String before = text.substring(Math.max(0, at - 2), at);
             boolean sharp = "cs".equals(type);
-            quotes = text.startsWith("\"\"\"", at) ? 3 : 1;
-            verbatim = sharp && quotes == 1 && (before.endsWith("@") || before.endsWith("@$"));
-            raw = verbatim || quotes == 3 && !"java".equals(type);
+            verbatim = sharp && (before.endsWith("@") || before.endsWith("@$"));
+            quotes = verbatim ? 1 : opening(type, text, at);
+            raw = verbatim || quotes > 2 && !"java".equals(type);
             holes = sharp && (before.endsWith("$") || before.endsWith("$@"));
         }
 

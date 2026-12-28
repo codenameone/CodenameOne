@@ -417,7 +417,7 @@ abstract class ApplePermissionDecisions extends Executor {
                 }
                 // Apple Pay natives, PassKit and the in-app-payments
                 // entitlement only for apps that reference PlatformPay.
-                if (!usesPlatformPay && cls.indexOf("com/codename1/payment/PlatformPay") == 0) {
+                if (cls.indexOf("com/codename1/payment/PlatformPay") == 0) {
                     usesPlatformPay = true;
                     trace.saw("applePay", cls);
                 }
@@ -451,7 +451,7 @@ abstract class ApplePermissionDecisions extends Executor {
                 // framework, where Display alone carries openOrCreate(String, DatabaseConfig)
                 // -- so both database gates would answer yes for every application ever built.
                 // scanForDatabaseUsage below attributes the reference instead.
-                if (!usesNfc && cls.indexOf("com/codename1/nfc/") == 0) {
+                if (cls.indexOf("com/codename1/nfc/") == 0) {
                     usesNfc = true;
                     trace.saw("nfc", cls);
                     if (cls.equals("com/codename1/nfc/HostCardEmulationService")) {
@@ -586,7 +586,7 @@ abstract class ApplePermissionDecisions extends Executor {
                 // Apple CarPlay (com.codename1.car.*). Gated on actual usage so the
                 // CarPlay scene/entitlement/framework are only added for apps that
                 // build an in-car experience.
-                if (!usesCar && cls.indexOf("com/codename1/car/") == 0) {
+                if (cls.indexOf("com/codename1/car/") == 0) {
                     usesCar = true;
                     trace.saw("carPlay", cls);
                 }
@@ -635,7 +635,7 @@ abstract class ApplePermissionDecisions extends Executor {
                 // and live activities. Gated on actual usage so the CN1Widgets
                 // extension / app group / CN1_USE_WIDGETS natives are only added for
                 // apps that publish external surfaces.
-                if (!usesSurfaces && cls.indexOf("com/codename1/surfaces/") == 0) {
+                if (cls.indexOf("com/codename1/surfaces/") == 0) {
                     usesSurfaces = true;
                     trace.saw("surfaces", cls);
                 }
@@ -643,15 +643,14 @@ abstract class ApplePermissionDecisions extends Executor {
                 // the system file browser. Gated on actual usage so the CN1Documents
                 // extension / app group / CN1_USE_DOCUMENTS natives are only added for apps
                 // that publish documents.
-                if (!usesDocuments && cls.indexOf("com/codename1/documents/") == 0) {
+                if (cls.indexOf("com/codename1/documents/") == 0) {
                     usesDocuments = true;
                     trace.saw("documents", cls);
                 }
                 // Invite attribution (com.codename1.analytics.invite). Both entry points,
                 // because an app can reference either alone: the button without the facade,
                 // or the facade without the button.
-                if (!usesInvites
-                        && (cls.indexOf("com/codename1/analytics/invite/") == 0
+                if ((cls.indexOf("com/codename1/analytics/invite/") == 0
                             || "com/codename1/components/InviteButton".equals(cls))) {
                     usesInvites = true;
                     trace.saw("invites", cls);
@@ -677,8 +676,7 @@ abstract class ApplePermissionDecisions extends Executor {
                 // package, so this prefix is a strict extension of the one above and both
                 // flags are set for an app that uses it -- which is correct: the store needs
                 // the native define too.
-                if (!usesContinuitySync
-                        && cls.indexOf("com/codename1/continuity/sync/") == 0) {
+                if (cls.indexOf("com/codename1/continuity/sync/") == 0) {
                     usesContinuitySync = true;
                     trace.saw("continuitySync", cls);
                 }
@@ -704,8 +702,7 @@ abstract class ApplePermissionDecisions extends Executor {
                 // Sign in with Apple (ASAuthorizationAppleIDProvider) lives
                 // in the same framework and only matters when the user
                 // actually references AppleSignIn.
-                if (!usesAppleSignIn
-                        && cls.indexOf("com/codename1/social/AppleSignIn") == 0) {
+                if (cls.indexOf("com/codename1/social/AppleSignIn") == 0) {
                     usesAppleSignIn = true;
                     trace.saw("appleSignIn", cls);
                 }

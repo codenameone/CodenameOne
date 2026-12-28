@@ -521,7 +521,7 @@ abstract class AndroidPermissionDecisions extends Executor {
                 // App review API -> pull in the Play In-App Review library
                 // (see dependency injection further below). Detected from
                 // actual usage so apps that never review stay lean.
-                if (!usesAppReview && cls.indexOf("com/codename1/appreview") == 0) {
+                if (cls.indexOf("com/codename1/appreview") == 0) {
                     usesAppReview = true;
                     seen("usesAppReview", cls);
                 }
@@ -594,7 +594,7 @@ abstract class AndroidPermissionDecisions extends Executor {
                 // External surfaces (home-screen widgets / live activities). Gated on
                 // actual usage so the widget receivers, the trampoline activity and the
                 // pre-baked layout resources are only added for apps that publish surfaces.
-                if (!usesSurfaces && cls.indexOf("com/codename1/surfaces/") == 0) {
+                if (cls.indexOf("com/codename1/surfaces/") == 0) {
                     usesSurfaces = true;
                     seen("usesSurfaces", cls);
                 }
@@ -616,11 +616,11 @@ abstract class AndroidPermissionDecisions extends Executor {
                 // gate in this scan rather than of this one. Rescanning library bytecode is a
                 // change to that shared machinery, not to this line -- the documented route
                 // for a library is android.documentProvider.enabled.
-                if (!usesDocuments && cls.indexOf("com/codename1/documents/") == 0) {
+                if (cls.indexOf("com/codename1/documents/") == 0) {
                     usesDocuments = true;
                     seen("usesDocuments", cls);
                 }
-                if (!usesIntents && cls.indexOf("com/codename1/intents/") == 0) {
+                if (cls.indexOf("com/codename1/intents/") == 0) {
                     usesIntents = true;
                     seen("usesIntents", cls);
                 }
@@ -628,7 +628,7 @@ abstract class AndroidPermissionDecisions extends Executor {
                 // Phone-to-watch link (com.codename1.wearable.*). Gated on actual usage so the
                 // play-services-wearable dependency, the listener service and the injected Data
                 // Layer glue are only added for apps that talk to their watch app.
-                if (!usesWearable && cls.indexOf("com/codename1/wearable/") == 0) {
+                if (cls.indexOf("com/codename1/wearable/") == 0) {
                     usesWearable = true;
                     seen("usesWearable", cls);
                 }
@@ -645,20 +645,18 @@ abstract class AndroidPermissionDecisions extends Executor {
                 // OidcClient / SystemBrowser drive sign-in through
                 // androidx.browser Custom Tabs on Android. Mark usage so
                 // the gradle dep gets pulled in (see further below).
-                if (!usesOidc && cls.indexOf("com/codename1/io/oidc/") == 0) {
+                if (cls.indexOf("com/codename1/io/oidc/") == 0) {
                     usesOidc = true;
                     seen("usesOidc", cls);
                 }
-                if (!usesAppleSignIn
-                        && cls.indexOf("com/codename1/social/AppleSignIn") == 0) {
+                if (cls.indexOf("com/codename1/social/AppleSignIn") == 0) {
                     usesAppleSignIn = true;
                     seen("usesAppleSignIn", cls);
                 }
                 // WebAuthn / passkeys -- drives the OS through
                 // androidx.credentials.CredentialManager. Mark so the
                 // gradle dep gets injected further below.
-                if (!usesWebauthn
-                        && cls.indexOf("com/codename1/io/webauthn/") == 0) {
+                if (cls.indexOf("com/codename1/io/webauthn/") == 0) {
                     usesWebauthn = true;
                     seen("usesWebauthn", cls);
                 }
@@ -1081,8 +1079,7 @@ abstract class AndroidPermissionDecisions extends Executor {
 
                 // Apps that call the low-level CN/Display review entry point
                 // directly (without the com.codename1.appreview facade).
-                if (!usesAppReview
-                        && (cls.indexOf("com/codename1/ui/CN") == 0 || cls.indexOf("com/codename1/ui/Display") == 0)
+                if ((cls.indexOf("com/codename1/ui/CN") == 0 || cls.indexOf("com/codename1/ui/Display") == 0)
                         && method.indexOf("equestNativeInAppReview") > -1) {
                     usesAppReview = true;
                     seen("usesAppReview", cls + "#" + method);

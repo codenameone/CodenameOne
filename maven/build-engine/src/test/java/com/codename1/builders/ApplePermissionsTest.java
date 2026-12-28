@@ -461,4 +461,15 @@ class ApplePermissionsTest {
     void macosRefusesAnInvalidHintWithAMessage() {
         assertFalse(macos("macos.bundleId", "not a bundle id;").messages().isEmpty());
     }
+
+    @Test
+    void whatIsSeenFirstHidesNothingElse() throws IOException {
+        app(APP, "com/codename1/nfc/Nfc", "com/codename1/nfc/HostCardEmulationService", "com/codename1/social/AppleSignIn");
+        app("com/acme/app/Other", "com/codename1/nfc/HostCardEmulationService", "com/codename1/nfc/Nfc",
+                "com/codename1/social/AppleSignIn");
+        ApplePermissions.Result r = ios("ios.hceAids", "A0");
+        assertEntitled(r, DEV + "nfc.hce", "true");
+        assertTrue(caused(r, DEV + "applesignin", "com/codename1/social/AppleSignIn", APP));
+        assertTrue(caused(r, DEV + "applesignin", "com/codename1/social/AppleSignIn", "com/acme/app/Other"));
+    }
 }
