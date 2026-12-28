@@ -393,11 +393,7 @@ abstract class ApplePermissionDecisions extends Executor {
                         && "com/codename1/contacts/ContactPicker".equals(cls)) {
                     usesContactPicker = true;
                 }
-                boolean contactsBefore = usesContactsApi();
-                contactsScan.usesClass(cls);
-                if (!contactsBefore && usesContactsApi()) {
-                    trace.saw("contacts", cls);
-                }
+                sawContacts(cls, null);
                 if (!usesLocalNotifications && cls.indexOf("com/codename1/notifications/LocalNotification") == 0) {
                     usesLocalNotifications = true;
                 }
@@ -818,11 +814,7 @@ abstract class ApplePermissionDecisions extends Executor {
                             || method.indexOf("isContactPickerSupported") > -1)) {
                     usesContactPicker = true;
                 }
-                boolean contactsBefore = usesContactsApi();
-                contactsScan.usesClassMethod(cls, method);
-                if (!contactsBefore && usesContactsApi()) {
-                    trace.saw("contacts", cls + "#" + method);
-                }
+                sawContacts(cls, method);
                 // Health.getStore()/getWorkouts() mean a real platform
                 // store; Health.getSensors() means BLE only. The class
                 // reference alone cannot tell them apart, so the facade
@@ -1637,6 +1629,21 @@ abstract class ApplePermissionDecisions extends Executor {
     }
 
     /// Whether the application reads or writes the address book.
+    /// Adds a class, or a method of it, to the scan, and records one that needs the contacts whatever came before.
+    private void sawContacts(String cls, String method) {
+        ContactsPermissionScan one = new ContactsPermissionScan();
+        for (ContactsPermissionScan scan : new ContactsPermissionScan[] {contactsScan, one}) {
+            if (method == null) {
+                scan.usesClass(cls);
+            } else {
+                scan.usesClassMethod(cls, method);
+            }
+        }
+        if (one.readPermissionRequired() || one.writePermissionRequired()) {
+            trace.saw("contacts", method == null ? cls : cls + "#" + method);
+        }
+    }
+
     boolean usesContactsApi() {
         return contactsScan.readPermissionRequired()
                 || contactsScan.writePermissionRequired();

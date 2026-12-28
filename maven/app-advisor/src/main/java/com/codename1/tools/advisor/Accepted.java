@@ -35,6 +35,9 @@ import java.util.List;
 /// with the name of a hint or a permission, the one about it.
 final class Accepted {
     private static final String SEPARATOR = " -- ";
+    /// The rules about this file, which it cannot dismiss.
+    private static final List<String> OWN = java.util.Collections.unmodifiableList(
+            java.util.Arrays.asList("ACCEPT-NO-REASON", "STALE-ACCEPT"));
 
     private Accepted() {
     }
@@ -100,14 +103,18 @@ final class Accepted {
         String before;
         do {
             before = p;
-            // Without the line numbers, which change with every edit above them.
-            p = p.replaceAll("(:[0-9]+)+(?=\\s|$)", "").replaceAll("\\s+", " ").trim();
+            // Without the line numbers, which change with every edit above them. In an address it is a port.
+            p = p.replaceAll("(?<!\\S)((?:(?!://)\\S)*?)(:[0-9]+)+(?=\\s|$)", "$1").replaceAll("\\s+", " ").trim();
         } while (!p.equals(before));
         return p;
     }
 
     /// The line that accepts a finding. `where` is its subject, or its place when it has none.
     static String line(String id, String where, String reason) {
+        if (OWN.contains(id)) {
+            // What the file is wrong about is put right in the file. A line that dismissed it would be another.
+            throw new IllegalArgumentException(id + " is about a line of the file itself. Change that line.");
+        }
         String r = reason == null ? "" : reason.replaceAll("\\s+", " ").trim();
         if (r.isEmpty()) {
             throw new IllegalArgumentException("A finding is dismissed with a reason, written for the reviewer.");

@@ -87,14 +87,15 @@ final class ListingRules {
         if (!icon.isAbsolute()) {
             icon = new File(project.module(), named == null || named.trim().isEmpty() ? "icon.png" : named.trim());
         }
-        if (!icon.isFile()) {
-            icon = new File(project.module(), "icon.png");
-        }
-        if (!icon.isFile()) {
+        boolean own = named != null && !named.trim().isEmpty();
+        if (!icon.isFile() && !own) {
             icon = new File(project.root(), "icon.png");
         }
         if (!icon.isFile()) {
-            out.blocker("ICON-MISSING", project.path(new File(project.module(), "icon.png")), "The project has no icon.png.",
+            // The build takes the one the settings name and no other.
+            File missing = own ? icon : new File(project.module(), "icon.png");
+            out.blocker("ICON-MISSING", project.path(missing), own ? "The settings name " + named.trim()
+                    + " as the icon, and it is not there." : "The project has no icon.png.",
                     "Add a square, opaque PNG of 1024 by 1024 pixels, or 512 by 512.");
             for (String id : new String[] {"ICON-FORMAT", "ICON-SIZE", "ICON-ALPHA", "DEFAULT-ICON"}) {
                 out.notApplicable(id, "There is no icon.");
@@ -298,10 +299,20 @@ final class ListingRules {
         return out;
     }
 
+    /// Whether the file is what its name says it can be: the stores look at the file and not at its name.
+    private static boolean isPngOrJpeg(File f) throws IOException {
+        byte[] b = new byte[4];
+        try (java.io.DataInputStream in = new java.io.DataInputStream(Files.newInputStream(f.toPath()))) {
+            in.readFully(b);
+        }
+        return b[0] == (byte) 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G'
+                || b[0] == (byte) 0xff && b[1] == (byte) 0xd8 && b[2] == (byte) 0xff;
+    }
+
     private static String problem(String store, String type, File f) {
         BufferedImage img;
         try {
-            img = ImageIO.read(f);
+            img = isPngOrJpeg(f) ? ImageIO.read(f) : null;
         } catch (IOException | RuntimeException e) {
             img = null;
         }

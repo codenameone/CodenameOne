@@ -115,7 +115,8 @@ final class Suggestions {
                     p.text(), "com.codename1.security.SecureStorage.getInstance().set(" + m.group(1) + ");") : null;
         }
         if ("LOGS-PII".equals(id) && p.isThere() && p.text().matches("([\\w.]+\\.)?Log\\.p\\([^;]*\\);")) {
-            return Suggestion.line("Take the line out", true, p.line(), p.text(), null);
+            // What is left of an if would take the next statement for its own.
+            return Suggestion.line("Take the line out", true, p.line(), p.text(), isBody(text, p.line()) ? "{ }" : null);
         }
         if ("AGE-RATING-DECLARATIONS".equals(id)) {
             Matcher m = NAMES.matcher(c.message());
@@ -166,6 +167,18 @@ final class Suggestions {
                 : "Set the hint", !words, text, new String[] {key}, new String[] {value});
     }
 
+    /// Whether a line is all that a condition or a loop above it does.
+    private static boolean isBody(String text, int line) {
+        List<String> all = Suggestion.lines(text);
+        for (int i = Math.min(line - 1, all.size()) - 1; i >= 0; i--) {
+            String l = all.get(i).replaceAll("//.*|/\\*.*?\\*/", "").trim();
+            if (!l.isEmpty()) {
+                return l.endsWith(")") || l.endsWith("->") || l.matches("(.*\\W)?(else|do)");
+            }
+        }
+        return false;
+    }
+
     private static Suggestion address(Place p, String text) {
         List<String> all = Suggestion.lines(text);
         String line = p.line() <= all.size() ? all.get(p.line() - 1) : "";
@@ -176,7 +189,10 @@ final class Suggestions {
         boolean local = LOCAL.matcher(m.group(2)).matches();
         // A port that answers in the clear does not answer encrypted.
         String to = m.group(1) + "s://" + (local ? "api.example.com" : m.group(2));
+        // Of several addresses this changes the first, so the rest of the line is the developer's.
+        boolean only = !m.find(m.end());
+        m.find(0);
         return Suggestion.line(local ? "Use the public address of your server" : "Use the encrypted address",
-                !local && m.group(3) == null, p.line(), line, line.substring(0, m.start()) + to + line.substring(m.end()));
+                !local && only && m.group(3) == null, p.line(), line, line.substring(0, m.start()) + to + line.substring(m.end()));
     }
 }

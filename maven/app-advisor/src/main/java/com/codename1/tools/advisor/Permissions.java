@@ -31,7 +31,6 @@ import com.codename1.builders.WindowsPermissions;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -39,15 +38,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 /// What the application asks for on each platform, from the builders' own decisions.
 final class Permissions {
@@ -141,21 +137,13 @@ final class Permissions {
                 copyClasses(lib, into);
                 continue;
             }
-            try (ZipFile zip = new ZipFile(lib)) {
-                for (Enumeration<? extends ZipEntry> e = zip.entries(); e.hasMoreElements();) {
-                    ZipEntry entry = e.nextElement();
-                    if (!entry.getName().endsWith(".class") && !SURFACES.equals(entry.getName()) || entry.getName().startsWith("META-INF/")) {
-                        continue;
-                    }
-                    File out = new File(into, entry.getName());
-                    if (!out.toPath().normalize().startsWith(into.toPath()) || out.exists()) {
-                        continue;
-                    }
-                    Files.createDirectories(out.getParentFile().toPath());
-                    try (InputStream in = zip.getInputStream(entry)) {
-                        Files.copy(in, out.toPath());
-                    }
+            for (Map.Entry<String, byte[]> entry : ClassIndex.entries(lib, SURFACES).entrySet()) {
+                File out = new File(into, entry.getKey());
+                if (!out.toPath().normalize().startsWith(into.toPath()) || out.exists()) {
+                    continue;
                 }
+                Files.createDirectories(out.getParentFile().toPath());
+                Files.write(out.toPath(), entry.getValue());
             }
         }
     }

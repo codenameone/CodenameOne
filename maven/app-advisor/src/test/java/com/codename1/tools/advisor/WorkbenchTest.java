@@ -231,6 +231,83 @@ class WorkbenchTest {
         assertEquals("a\nb\r\nnew\nc\r\n", Workbench.merge("a\nb\r\nc\r\n", "a\nb\nnew\nc\n"));
         assertEquals("a\r\n", Workbench.merge("a\r\nb\r\n", "a\n"));
         assertEquals("x\ny\n", Workbench.merge("", "x\ny\n"));
+        assertEquals("A\r\nb\nc\r\nD\r\n", Workbench.merge("a\r\nb\nc\r\nd\n", "A\nb\nc\nD\n"));
+    }
+
+    @Test
+    void aNewSourceThatIsTakenBackLeavesNoClass() throws IOException {
+        try (AdvisorSession s = open(new Fixture(dir))) {
+            assertTrue(s.save(SHOT, "", WITH).contains("\"errors\":[]"));
+            assertTrue(s.report().contains("NSCameraUsageDescription is not set"), s.report());
+            assertTrue(s.undo(SHOT).contains("\"errors\":[]"));
+            assertFalse(new File(dir, SHOT).exists());
+            assertFalse(s.report().contains("NSCameraUsageDescription is not set"), s.report());
+        }
+    }
+
+    @Test
+    void aClassBesideTheMainOneGoesWithItsSource() throws IOException {
+        try (AdvisorSession s = open(new Fixture(dir).file(SHOT, WITHOUT))) {
+            String two = WITHOUT + "class Helper { String s = com.codename1.capture.Capture.capturePhoto(); }\n";
+            assertTrue(s.save(SHOT, WITHOUT, two).contains("\"errors\":[]"));
+            assertTrue(s.report().contains("NSCameraUsageDescription is not set"), s.report());
+            assertTrue(s.save(SHOT, two, WITHOUT).contains("\"errors\":[]"));
+            assertFalse(s.report().contains("NSCameraUsageDescription is not set"), s.report());
+        }
+    }
+
+    @Test
+    void takingAChangeBackSaysWhatDoesNotCompile() throws IOException {
+        String broken = WITHOUT + "class {\n";
+        try (AdvisorSession s = open(new Fixture(dir).file(SHOT, broken))) {
+            assertTrue(s.save(SHOT, broken, WITHOUT).contains("\"errors\":[]"));
+            String answer = s.undo(SHOT);
+            assertTrue(answer.contains("\"message\""), answer);
+        }
+    }
+
+    @Test
+    void aNameInAnyScriptCompiles() throws IOException {
+        String path = SHOT.replace("Shot", "Fl\u00e4che");
+        try (AdvisorSession s = open(new Fixture(dir))) {
+            String answer = s.check(path, WITHOUT.replace("Shot", "Fl\u00e4che"));
+            assertTrue(answer.contains("\"errors\":[]"), answer);
+        }
+    }
+
+    @Test
+    void whatAConditionDoesIsNotTakenFromIt() throws IOException {
+        String key = "{ }";
+        for (String above : new String[] {"if (debug)", "else", "for (;;) // all", "x();"}) {
+            Fixture f = new Fixture(new File(dir, "p" + above.length())).source("void a(boolean debug, String email) {")
+                    .source(above).source("Log.p(\"for \" + email);").source("next(); }");
+            for (Check c : f.review().checks()) {
+                if ("LOGS-PII".equals(c.rule().id()) && c.outcome().isFinding()) {
+                    String text = String.join("\n", Files.readAllLines(new File(f.root(), c.change().path()).toPath()));
+                    assertEquals(!"x();".equals(above), c.suggestion().apply(text).contains(key), above);
+                    key = "{ }";
+                }
+            }
+        }
+    }
+
+    @Test
+    void oneOfTwoAddressesIsNoFinishedFix() throws IOException {
+        Report r = new Fixture(dir).source("String[] s = {\"http://a.acme.com/a\", \"http://b.acme.com/b\"};").review();
+        for (Check c : r.checks()) {
+            if ("CLEARTEXT".equals(c.rule().id())) {
+                assertFalse(c.suggestion().isReady());
+            }
+        }
+    }
+
+    @Test
+    void aPropertyIsNotAddedToTheValueAboveIt() {
+        for (String end : new String[] {"a=b\\", "a=b\\\n"}) {
+            assertEquals("a=b\\\n\nc=d\n", SettingsFile.parse(end).apply("d", "c").text);
+        }
+        assertEquals("# b\\\nc=d\n", SettingsFile.parse("# b\\\n").apply("d", "c").text);
+        assertEquals("a=b\nc=d\n", SettingsFile.parse("a=b").apply("d", "c").text);
     }
 
     @Test

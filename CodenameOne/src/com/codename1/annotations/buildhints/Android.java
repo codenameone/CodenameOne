@@ -82,7 +82,7 @@ public @interface Android {
 
     /// Boolean true/false defaults to true. Allows disabling the proguard
     /// obfuscation even on release builds, notice that this isn't recommended
-    @Hint(riskWhen = "false", risk = "The release ships unshrunk and unobfuscated: a larger download, and class "
+    @Hint(riskWhen = "(?!true$).*", risk = "The release ships unshrunk and unobfuscated: a larger download, and class "
             + "names anyone can read. Keep the classes that break with android.proguardKeep instead.")
     Toggle enableProguard() default Toggle.DEFAULT;
 

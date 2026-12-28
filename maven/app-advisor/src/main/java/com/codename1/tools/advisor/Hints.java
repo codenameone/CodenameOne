@@ -49,7 +49,6 @@ import java.util.zip.ZipFile;
 /// The build hints a build of the application reads, and where each comes from: the settings
 /// file, the annotations on the main class, and the cn1libs, merged by the code the build uses.
 final class Hints {
-    private static final String ANNOTATIONS = "META-INF/codenameone/build-hints.properties";
     private static final String APPENDED = "codenameone_library_appended.properties";
     private static final String JAVA_VERSION = BuildHints.ARG_PREFIX + "java.version";
     private static final String REQUIRED = "codenameone_library_required.properties";
@@ -199,8 +198,9 @@ final class Hints {
         for (File lib : project.libraries()) {
             elements.add(lib.getAbsolutePath());
         }
+        AnnotationBuildHints annotated = new AnnotationBuildHints(log, settings, overrides, new ModuleSources(project));
         try {
-            new AnnotationBuildHints(log, settings, overrides, new ModuleSources(project)).merge(merged, elements);
+            annotated.merge(merged, elements);
         } catch (BuildFailureException e) {
             // The build stops here. The report goes on without the annotations and says so.
             conflicts.add(e.getMessage());
@@ -208,10 +208,8 @@ final class Hints {
             merged.putAll(before);
             return;
         }
-        Properties manifest = new Properties();
-        for (File dir : project.classes()) {
-            manifest.putAll(load(new File(dir, ANNOTATIONS)));
-        }
+        // Of several, the one the values came from: another can be of an older build, or a library's.
+        Properties manifest = annotated.applied();
         for (String key : merged.stringPropertyNames()) {
             if (key.startsWith(BuildHints.ARG_PREFIX) && !merged.getProperty(key).equals(before.getProperty(key))) {
                 String at = manifest.getProperty(ORIGIN + key.substring(BuildHints.ARG_PREFIX.length()));

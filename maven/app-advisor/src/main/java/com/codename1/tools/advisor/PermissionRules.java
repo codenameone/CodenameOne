@@ -94,6 +94,9 @@ final class PermissionRules {
             "NSBluetoothAlwaysUsageDescription"},
         {"calendar", "com/codename1/calendar/(CalendarManager|LocalCalendarSource)#.*",
             "ios.NSCalendarsFullAccessUsageDescription", "NSCalendarsFullAccessUsageDescription"},
+        // The same classes: the build tells from the calls whether they read events, tasks or both.
+        {"reminders", "com/codename1/calendar/(CalendarManager|LocalCalendarSource)#.*",
+            "ios.NSRemindersFullAccessUsageDescription", "NSRemindersFullAccessUsageDescription"},
         // The single pick asks for nothing, but the iOS port leaves openGallery out
         // of the build without the text, so it is needed all the same.
         {"photo library", "com/codename1/(ui/(Display|CN)#(openGallery|openImageGallery)|messaging/support/SupportInbox#.*)",
@@ -168,6 +171,14 @@ final class PermissionRules {
 
     private List<ClassIndex.Use> uses(String[] purpose) {
         List<ClassIndex.Use> uses = index.find(purpose[1]);
+        boolean tasks = "reminders".equals(purpose[0]);
+        if (tasks || "calendar".equals(purpose[0])) {
+            Map<String, ApplePermissions.PurposeString> asked = permissions.ios().purposeStrings();
+            if (tasks ? !asked.containsKey(purpose[3])
+                    : !asked.containsKey(purpose[3]) && asked.containsKey("NSRemindersFullAccessUsageDescription")) {
+                return new ArrayList<ClassIndex.Use>();
+            }
+        }
         // An Android activity picks with a contract, which is handed the kind of file later. Only
         // pictures and videos come from the photo library.
         if (uses.isEmpty() && "photo library".equals(purpose[0]) && !sources.grep(MEDIA).isEmpty()) {
@@ -380,7 +391,8 @@ final class PermissionRules {
     /// Whether a row of the table answers for this text. The calendar has one for each kind of access.
     private boolean inTable(String key) {
         for (String[] p : PURPOSES) {
-            boolean family = key.equals(p[3]) || key.startsWith("NSCalendars") && p[3].startsWith("NSCalendars");
+            boolean family = key.equals(p[3]) || key.startsWith("NSCalendars") && p[3].startsWith("NSCalendars")
+                    || key.startsWith("NSReminders") && p[3].startsWith("NSReminders");
             if (family && !uses(p).isEmpty()) {
                 return true;
             }

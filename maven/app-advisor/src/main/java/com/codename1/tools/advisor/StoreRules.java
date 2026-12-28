@@ -45,9 +45,8 @@ final class StoreRules {
     /// What may do so.
     private static final String OPEN_POSTS = "\\b(sendMessage|ChatView)\\b";
     private static final Pattern CHAT_VIEW = Pattern.compile("(?i)\\bChatView\\b");
-    /// What a sendMessage is called on; a call ends in its bracket.
-    private static final Pattern RECEIVER = Pattern.compile("([\\w)\\]]+)\\s*\\.\\s*sendMessage\\b");
-    private static final Pattern MAIL = Pattern.compile("\\b(Display\\.getInstance\\(\\)|CN|Message)\\s*\\.sendMessage\\b");
+    private static final Pattern SEND = Pattern.compile("\\bsendMessage\\b");
+    private static final Pattern MAIL = Pattern.compile("\\b(Display\\.getInstance\\(\\)|CN|Message)\\s*\\.\\s*sendMessage\\b");
     private final Findings out;
     private final Hints hints;
     private final ClassIndex index;
@@ -242,6 +241,29 @@ final class StoreRules {
         return false;
     }
 
+    /// Whether every sendMessage of a line opens the mail application. One beside another says nothing of it.
+    private boolean mailsOnly(Sources.Hit h) {
+        String statement = h.before + h.read;
+        Set<Integer> mails = new HashSet<Integer>();
+        Matcher m = MAIL.matcher(statement);
+        while (m.find()) {
+            if (!m.group(1).equals("Message") || isIn(h, FRAMEWORK_MAIL)) {
+                mails.add(m.end());
+            }
+        }
+        Matcher call = SEND.matcher(statement);
+        boolean any = false;
+        while (call.find()) {
+            if (call.end() > h.before.length()) {
+                any = true;
+                if (!mails.contains(call.end())) {
+                    return false;
+                }
+            }
+        }
+        return any;
+    }
+
     private void userContent() {
         List<Sources.Hit> posts = sources.grep(POSTS + "|" + OPEN_POSTS);
         // Whether every sendMessage the application declares is in a file that opens the mail application,
@@ -270,11 +292,7 @@ final class StoreRules {
             boolean chat = CHAT_VIEW.matcher(h.read).find();
             // The framework's chat view also shows a model's answers, and its sendMessage opens the mail
             // application; a method of the application's own by that name may do either.
-            String statement = h.before + h.read;
-            Matcher call = RECEIVER.matcher(statement);
-            String on = call.find() ? call.group(1) : "";
-            boolean harmless = chat ? isIn(h, "com/codename1/ai/LlmChatBinding(#.*)?")
-                    : MAIL.matcher(statement).find() && (!on.equals("Message") || isIn(h, FRAMEWORK_MAIL));
+            boolean harmless = chat ? isIn(h, "com/codename1/ai/LlmChatBinding(#.*)?") : mailsOnly(h);
             boolean unclear = chat ? !index.find(MODEL).isEmpty() : isIn(h, FRAMEWORK_MAIL) || isIn(h, MODEL)
                     || callers.contains(h.path);
             if (harmless || unclear) {

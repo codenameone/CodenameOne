@@ -39,6 +39,12 @@ final class Changes {
     private Changes() {
     }
 
+    /// Whether a finding can be dismissed. One about the file of dismissed findings is put right there.
+    static boolean canDismiss(Map<String, Object> check) {
+        String id = Data.s(check, "id", "");
+        return !"ACCEPT-NO-REASON".equals(id) && !"STALE-ACCEPT".equals(id);
+    }
+
     /// Dismisses a finding with a reason: it is right about the code and does not apply.
     static void accept(final AppAdvisor app, Map<String, Object> check) {
         final String id = Data.s(check, "id");

@@ -24,6 +24,7 @@ package com.codename1.appadvisor;
 
 import com.codename1.ui.Component;
 import com.codename1.ui.Display;
+import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.animations.Motion;
 import com.codename1.ui.geom.Dimension;
@@ -33,6 +34,8 @@ final class ProgressBar extends Component {
     private static final int TIME = 700;
     private int value;
     private Motion motion;
+    /// The form that animates it, while one does.
+    private Form animated;
 
     /// @param value the part that is settled, in thousandths
     ProgressBar(int value) {
@@ -44,11 +47,29 @@ final class ProgressBar extends Component {
         motion = Motion.createEaseInOutMotion(value, to, TIME);
         motion.start();
         value = to;
-        getComponentForm().registerAnimated(this);
+        animated = getComponentForm();
+        if (animated != null) {
+            animated.registerAnimated(this);
+        }
     }
 
     int getValue() {
         return value;
+    }
+
+    /// Once it is off the screen there is no form to ask any more, and the form would keep it.
+    @Override
+    protected void deinitialize() {
+        stop();
+        super.deinitialize();
+    }
+
+    private void stop() {
+        motion = null;
+        if (animated != null) {
+            animated.deregisterAnimated(this);
+            animated = null;
+        }
     }
 
     @Override
@@ -58,10 +79,7 @@ final class ProgressBar extends Component {
             return more;
         }
         if (motion.isFinished()) {
-            motion = null;
-            if (getComponentForm() != null) {
-                getComponentForm().deregisterAnimated(this);
-            }
+            stop();
         }
         return true;
     }

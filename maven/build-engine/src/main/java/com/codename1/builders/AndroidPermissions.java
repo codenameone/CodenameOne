@@ -202,7 +202,7 @@ public final class AndroidPermissions {
                 permissions = surfacePermissions(request);
                 surfaces(new File(classesDir, "surfaces.json"));
             }
-            int compileSdk = Math.max(DEFAULT_TARGET_SDK, targetSdk);
+            int compileSdk = compileSdk(request, targetSdk);
             // Which push service a build uses depends on the service files beside the native
             // sources; C2DM is what remains when an application has none of them, and nothing
             // published today works that way.
@@ -230,6 +230,20 @@ public final class AndroidPermissions {
             String all = basePermissions(request, "false") + externalStoragePermission(request) + media
                     + permissions + car + "  " + xPermissions;
             return new Result(entries(all), problems, targetSdk);
+        }
+
+        /// What the build compiles against: the version its build tools are pinned to, raised by the target
+        /// and by what the application uses. Without a pin, the newest platform the build installs.
+        private int compileSdk(BuildRequest request, int targetSdk) {
+            String tools = request.getArg("android.buildToolsVersion", null);
+            if (tools != null && parse(tools.replaceAll("\\..*", ""), DEFAULT_TARGET_SDK) < 29) {
+                // The least AndroidX takes, which every project of today's Gradle has.
+                tools = "29";
+            }
+            boolean nearby = usesNearbyRanging || usesNearbyTransport || usesNearbyCompanion || usesNearbyPresence;
+            int sdk = AndroidGradleBuilder.compileSdkInt(String.valueOf(DEFAULT_TARGET_SDK), tools,
+                    String.valueOf(targetSdk), usesNearbyRanging, nearby, usesCallVoip, usesCustomTunnel);
+            return sdk == 0 ? Math.max(DEFAULT_TARGET_SDK, targetSdk) : sdk;
         }
 
         /// Live activities are notifications on Android, and surfaces.json is what turns them on.

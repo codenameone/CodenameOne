@@ -23,10 +23,15 @@
 package com.codename1.appadvisor;
 
 import com.codename1.impl.javase.JavaSEPort;
+import com.codename1.impl.javase.MCPSocketTransport;
+import com.codename1.mcp.MCP;
+import com.codename1.mcp.MCPTransport;
 import com.codename1.tools.advisor.AdvisorCLI;
 import com.codename1.ui.Display;
 
 import java.awt.Toolkit;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -114,7 +119,7 @@ public final class AppAdvisorStub implements Runnable {
             port = choosePort();
         }
         Display.getInstance().setProperty("advisor.mcp.port", String.valueOf(port));
-        publishPort(new File(root), port);
+        publishWhenOpen(new File(root));
         SwingUtilities.invokeLater(new AppAdvisorStub());
     }
 
@@ -133,6 +138,39 @@ public final class AppAdvisorStub implements Runnable {
         } catch (IOException taken) {
             return false;
         }
+    }
+
+    /// Writes the port once the server listens on it. Another program can take it before that, and an
+    /// assistant sent there would talk to a stranger.
+    private static void publishWhenOpen(final File root) {
+        MCP.setSocketTransportFactory(new MCP.SocketTransportFactory() {
+            @Override
+            public MCPTransport createSocketTransport(final int port) {
+                final MCPTransport socket = new MCPSocketTransport(port);
+                return new MCPTransport() {
+                    @Override
+                    public void open() throws IOException {
+                        socket.open();
+                        publishPort(root, port);
+                    }
+
+                    @Override
+                    public String readMessage() throws IOException {
+                        return socket.readMessage();
+                    }
+
+                    @Override
+                    public void writeMessage(String message) throws IOException {
+                        socket.writeMessage(message);
+                    }
+
+                    @Override
+                    public void close() {
+                        socket.close();
+                    }
+                };
+            }
+        });
     }
 
     /// Writes the port where an assistant in the project finds it.
@@ -164,7 +202,7 @@ public final class AppAdvisorStub implements Runnable {
 
     @Override
     public void run() {
-        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         frame.setLocationByPlatform(true);
         frame.getContentPane().setPreferredSize(new java.awt.Dimension(1440, 900));
         frame.pack();
@@ -172,9 +210,15 @@ public final class AppAdvisorStub implements Runnable {
         Display.getInstance().callSerially(new Runnable() {
             @Override
             public void run() {
-                AppAdvisor app = new AppAdvisor();
+                final AppAdvisor app = new AppAdvisor();
                 app.init(this);
                 app.start();
+                SwingUtilities.invokeLater(() -> frame.addWindowListener(new WindowAdapter() {
+                    @Override
+                    public void windowClosing(WindowEvent e) {
+                        Display.getInstance().callSerially(app::quit);
+                    }
+                }));
             }
         });
     }

@@ -150,13 +150,26 @@ final class Data {
         return b.toString();
     }
 
-    /// What stays the same of a finding while the lines around it move.
+    /// What stays the same of a finding while the lines around it move and its numbers change: the rule and
+    /// what it is about. Its message is no part of it, or a finding that reads differently would pass for
+    /// a fixed one. Several of a rule in one file share a key, and [#open] counts them.
     static String key(Map<String, Object> check) {
         String subject = s(check, "subject", "");
-        String where = s(check, "where", "");
+        return s(check, "id", "") + '|' + (subject.length() > 0 ? subject : place(s(check, "where", "")));
+    }
+
+    /// A place without its line. In an address, what follows the last colon is no line.
+    private static String place(String where) {
         int colon = where.lastIndexOf(':');
-        return s(check, "id", "") + '|' + (subject.length() > 0 ? subject : (colon < 0 ? where : where.substring(0, colon))
-                + '|' + s(check, "message", ""));
+        if (colon < 0 || colon == where.length() - 1 || where.indexOf("://") >= 0) {
+            return where;
+        }
+        for (int i = colon + 1; i < where.length(); i++) {
+            if (where.charAt(i) < '0' || where.charAt(i) > '9') {
+                return where;
+            }
+        }
+        return where.substring(0, colon);
     }
 
     /// How many open findings have this key, or how many there are for null.
@@ -168,15 +181,30 @@ final class Data {
         return n;
     }
 
-    /// The number of the first open finding with this key, or -1.
-    static int number(Map<String, Object> report, String key) {
+    /// Where this finding is in a new report: the open one with its key and its message, else the first
+    /// with its key, else -1.
+    static int number(Map<String, Object> report, Map<String, Object> check) {
         int i = 0;
+        int first = -1;
         for (Map<String, Object> c : maps(report, "checks")) {
-            if (Views.isOpen(c) && key.equals(key(c))) {
-                return i;
+            if (Views.isOpen(c) && key(check).equals(key(c))) {
+                if (s(check, "message", "").equals(s(c, "message", ""))) {
+                    return i;
+                }
+                first = first < 0 ? i : first;
             }
             i++;
         }
-        return -1;
+        return first;
+    }
+
+    /// Whether the review could not answer a rule: that a finding is gone then says nothing.
+    static boolean isUnanswered(Map<String, Object> report, String id) {
+        for (Map<String, Object> c : maps(report, "checks")) {
+            if (id.equals(s(c, "id")) && "NOT_CHECKED".equals(s(c, "outcome"))) {
+                return true;
+            }
+        }
+        return false;
     }
 }

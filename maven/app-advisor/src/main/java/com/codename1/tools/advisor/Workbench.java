@@ -47,6 +47,8 @@ import java.util.TreeMap;
 final class Workbench {
     private static final long LARGEST = 2000000;
     private static final int KEYS = 200;
+    /// Lines before times lines after, above which only the ends of a file are compared.
+    private static final long LARGEST_CHANGE = 4000000;
 
     private final Project project;
     private final SourceCompiler compiler;
@@ -176,7 +178,9 @@ final class Workbench {
     }
 
     /// Puts back what the last change of a file replaced.
-    void undo(String path) throws IOException {
+    ///
+    /// Answers what the compiler says of the text that is back.
+    List<SourceCompiler.Mark> undo(String path) throws IOException {
         byte[][] u = undo.get(path);
         File f = file(path);
         if (u == null) {
@@ -185,15 +189,19 @@ final class Workbench {
         if (!f.isFile() || !Arrays.equals(Files.readAllBytes(f.toPath()), u[1])) {
             throw new IOException(path + " was changed since, so it is left alone");
         }
+        String type = path.endsWith(".java") ? SourceCompiler.type(path, read(path)) : null;
         if (u[0] == null) {
             Files.delete(f.toPath());
+            if (type != null) {
+                // Nothing compiles it any more, so nothing else would take its classes away.
+                compiler.forget(type);
+                changed.remove(path);
+            }
         } else {
             Files.write(f.toPath(), u[0]);
         }
         undo.remove(path);
-        if (path.endsWith(".java")) {
-            compile(path);
-        }
+        return !path.endsWith(".java") ? new ArrayList<SourceCompiler.Mark>() : f.isFile() ? compile(path) : compile();
     }
 
     boolean canUndo(String path) {
@@ -294,15 +302,45 @@ final class Workbench {
                 && before.get(before.size() - 1 - tail).equals(after.get(after.size() - 1 - tail))) {
             tail++;
         }
+        int[] middle = same(before.subList(head, before.size() - tail), after.subList(head, after.size() - tail));
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < after.size(); i++) {
             sb.append(after.get(i));
             if (i + 1 < after.size()) {
-                int from = i < head ? i : i >= after.size() - tail ? i + before.size() - after.size() : -1;
+                int from = i < head ? i : i >= after.size() - tail ? i + before.size() - after.size()
+                        : middle[i - head] < 0 ? -1 : middle[i - head] + head;
                 sb.append(from >= 0 && from < ends.size() ? ends.get(from) : usual);
             }
         }
         return sb.toString();
+    }
+
+    /// For each line of `b` the line of `a` it is, or -1: the longest common part of two texts.
+    private static int[] same(List<String> a, List<String> b) {
+        int[] out = new int[b.size()];
+        Arrays.fill(out, -1);
+        if ((long) a.size() * b.size() > LARGEST_CHANGE) {
+            return out;
+        }
+        int[][] common = new int[a.size() + 1][b.size() + 1];
+        for (int i = a.size() - 1; i >= 0; i--) {
+            for (int j = b.size() - 1; j >= 0; j--) {
+                common[i][j] = a.get(i).equals(b.get(j)) ? common[i + 1][j + 1] + 1
+                        : Math.max(common[i + 1][j], common[i][j + 1]);
+            }
+        }
+        int i = 0;
+        int j = 0;
+        while (i < a.size() && j < b.size()) {
+            if (a.get(i).equals(b.get(j))) {
+                out[j++] = i++;
+            } else if (common[i + 1][j] >= common[i][j + 1]) {
+                i++;
+            } else {
+                j++;
+            }
+        }
+        return out;
     }
 
     /// What a properties file cannot hold as it is.

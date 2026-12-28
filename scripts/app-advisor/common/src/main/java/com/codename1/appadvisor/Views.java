@@ -490,7 +490,9 @@ final class Views {
             buttons.add(link(s != null && Data.b(s, "ready") ? "Edit..." : "Fix...", s != null && Data.b(s, "ready")
                     ? "AdvisorAction" : "AdvisorUse", () -> fix(app, number, false)));
         }
-        buttons.add(link("Dismiss...", "AdvisorAction", () -> Changes.accept(app, c)));
+        if (Changes.canDismiss(c)) {
+            buttons.add(link("Dismiss...", "AdvisorAction", () -> Changes.accept(app, c)));
+        }
         return buttons;
     }
 

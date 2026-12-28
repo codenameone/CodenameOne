@@ -123,8 +123,8 @@ final class Sources {
         try {
             return from.relativize(to).toString().replace(File.separatorChar, '/');
         } catch (IllegalArgumentException e) {
-            // Between two drives of Windows there is no path.
-            return f.getName();
+            // Between two drives of Windows there is no path, and a name alone would open another file.
+            return to.toString().replace(File.separatorChar, '/');
         }
     }
 

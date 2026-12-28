@@ -214,9 +214,9 @@ public final class AdvisorSession implements java.io.Closeable {
     /// Takes the last change of a file back: `{errors, needsBuild}`.
     public synchronized String undo(String path) {
         try {
-            bench().undo(path);
+            String answer = marks(bench().undo(path), path);
             refresh();
-            return marks(Collections.<SourceCompiler.Mark>emptyList(), path);
+            return answer;
         } catch (IOException | RuntimeException e) {
             return error(e);
         }

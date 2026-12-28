@@ -57,11 +57,13 @@ final class NetworkRules {
             out.notChecked(IDS[0], "No address is known.", "Put them in cn1-metadata, or pass -Dadvisor.urls=<url>,<url>.");
         }
         out.settle(IDS[0], "Fetched " + urls.size() + " addresses.");
+        int asked = 0;
         int resolved = 0;
         for (String h : hosts) {
             if (isOf(h, "example.com") || isOf(h, "w3.org") || isOf(h, "codenameone.com")) {
                 continue;
             }
+            asked++;
             try {
                 boolean six = false;
                 for (InetAddress a : InetAddress.getAllByName(h)) {
@@ -76,6 +78,13 @@ final class NetworkRules {
                 out.warning(IDS[1], h, "The host does not exist, so the reviewer sees an application that does not work.",
                         "Correct the name, or deploy the server.");
             }
+        }
+        if (asked == 0) {
+            out.notApplicable(IDS[1], "The application names no host of its own.");
+            out.notApplicable(IDS[2], "The application names no host of its own.");
+        } else if (resolved == 0) {
+            out.notChecked(IDS[2], "No host was found, so none was asked for an IPv6 address.",
+                    "Correct the names first, then run this again.");
         }
         out.settle(IDS[1], "Looked up " + resolved + " hosts.");
         out.settle(IDS[2], "Looked up " + resolved + " hosts.");

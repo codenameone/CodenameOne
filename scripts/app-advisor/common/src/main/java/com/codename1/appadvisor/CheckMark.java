@@ -24,6 +24,7 @@ package com.codename1.appadvisor;
 
 import com.codename1.ui.Component;
 import com.codename1.ui.Display;
+import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Stroke;
 import com.codename1.ui.animations.Motion;
@@ -39,6 +40,8 @@ final class CheckMark extends Component {
     private final int open;
     private final int fixed;
     private Motion motion;
+    /// The form that animates it, while one does.
+    private Form animated;
     private boolean done;
 
     /// @param outcome the finding's, for the colour of the cross
@@ -55,20 +58,38 @@ final class CheckMark extends Component {
         setAccessibilityText("Fixed");
         motion = Motion.createEaseInOutMotion(0, 100, TIME);
         motion.start();
-        getComponentForm().registerAnimated(this);
+        animated = getComponentForm();
+        if (animated != null) {
+            animated.registerAnimated(this);
+        }
         repaint();
     }
 
     /// Back to the cross, when the change is taken back.
     void reopen() {
         done = false;
-        motion = null;
+        stop();
         setAccessibilityText("Open");
         repaint();
     }
 
     boolean isFixed() {
         return done;
+    }
+
+    /// Once it is off the screen there is no form to ask any more, and the form would keep it.
+    @Override
+    protected void deinitialize() {
+        stop();
+        super.deinitialize();
+    }
+
+    private void stop() {
+        motion = null;
+        if (animated != null) {
+            animated.deregisterAnimated(this);
+            animated = null;
+        }
     }
 
     @Override
@@ -78,10 +99,7 @@ final class CheckMark extends Component {
             return more;
         }
         if (motion.isFinished()) {
-            motion = null;
-            if (getComponentForm() != null) {
-                getComponentForm().deregisterAnimated(this);
-            }
+            stop();
         }
         return true;
     }

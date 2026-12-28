@@ -125,8 +125,24 @@ public class AppAdvisor extends Lifecycle {
         status.setText("Reviewing...");
         off(() -> {
             review(again);
-            CN.callSerially(() -> show(view, target));
+            CN.callSerially(this::reviewed);
         });
+    }
+
+    /// Draws what is up again with a new report; on the EDT. A file somebody is changing stays open.
+    void reviewed() {
+        FixView f = getFixView();
+        if (f != null && (f.isDirty() || f.isBusy())) {
+            f.reviewed();
+            status.setText((report == null ? "" : Views.counts(report) + ". ") + service.root());
+        } else {
+            show(view, target);
+        }
+    }
+
+    /// Closes the program, after asking when a change is not saved; on the EDT.
+    void quit() {
+        leave(() -> Display.getInstance().exitApplication());
     }
 
     /// Reviews on the calling thread, which must not be the EDT.
@@ -284,7 +300,7 @@ public class AppAdvisor extends Lifecycle {
         copy.setDesktopMenu(Command.DESKTOP_MENU_FILE);
         tb.addCommandToSideMenu(copy);
         tb.addCommandToSideMenu(Command.createDesktopRole(Command.DESKTOP_ROLE_QUIT,
-                e -> Display.getInstance().exitApplication()));
+                e -> quit()));
         for (int i = 0; i < VIEWS.length; i++) {
             final String v = VIEWS[i];
             Command go = Command.create(TITLES[i], null, e -> leave(() -> show(v, "")));

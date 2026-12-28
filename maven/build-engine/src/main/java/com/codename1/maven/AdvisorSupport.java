@@ -57,9 +57,11 @@ public final class AdvisorSupport {
     }
 
     /// Whether a build puts this dependency into the application, so that what it does counts.
-    /// The framework is there for every application, and the builders tell its use from calls to it.
+    /// The framework is there for every application, and the builders tell its use from calls to it. The
+    /// runtime of a Python application is not: only one with Python sources has it, and it ships whole.
     public static boolean isMerged(String group, String artifact) {
         return !("com.codenameone".equals(group)
+                && !PythonProjectBuilder.RUNTIME_ARTIFACT.equals(artifact)
                 && (artifact.startsWith("codenameone-") || "java-runtime".equals(artifact)));
     }
 

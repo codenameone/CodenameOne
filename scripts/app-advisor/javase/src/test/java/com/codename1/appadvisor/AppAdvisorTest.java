@@ -292,6 +292,9 @@ class AppAdvisorTest {
         });
         type(before.replace("    void restore() {", "    void manage() {\n        Purchase.getInAppPurchase().manage(null);\n"
                 + "    }\n\n    void restore() {"));
+        // An assistant asks for a new review meanwhile, which must not take away what is typed.
+        call("advisor_report", "{\"part\":\"summary\",\"again\":true}");
+        assertTrue(fix() != null && fix().isDirty() && editorText().contains("manage(null)"), "the text stays");
         press("Save and check");
         await("the compiler", () -> !fix().isBusy());
         assertFalse(fix().isFixed());
@@ -307,6 +310,37 @@ class AppAdvisorTest {
                 StandardCharsets.ISO_8859_1).contains("manageSubscriptions"), "the build's classes are the build's");
         write(path, before);
         reload();
+    }
+
+    @Test
+    void aFindingIsKnownByWhatItIsAboutAndNotByItsWords() {
+        Map<String, Object> one = Data.parse("{\"id\":\"A\",\"where\":\"src/B.java:12\",\"message\":\"It has 3\"}");
+        Map<String, Object> now = Data.parse("{\"checks\":[{\"id\":\"A\",\"where\":\"src/B.java:9\",\"message\":\"It has 2\","
+                + "\"outcome\":\"WARNING\"},{\"id\":\"C\",\"outcome\":\"NOT_CHECKED\"}]}");
+        assertEquals(1, Data.open(now, Data.key(one)));
+        assertEquals(0, Data.number(now, one));
+        assertTrue(Data.isUnanswered(now, "C") && !Data.isUnanswered(now, "A"));
+        assertEquals("A|https://acme.com", Data.key(Data.parse("{\"id\":\"A\",\"where\":\"https://acme.com\"}")));
+    }
+
+    @Test
+    void aSettingIsColouredAsTheBuildReadsIt() {
+        assertEquals("KEYWORD 0 3, STRING 4 1", tokens("a.b=c"));
+        assertEquals("KEYWORD 0 4, STRING 5 1", tokens("a\\=b=c"));
+        assertEquals("KEYWORD 0 3, STRING 4 1", tokens("a\\\\=c"));
+        assertEquals("KEYWORD 0 1, STRING 4 3", tokens("a = b=c"));
+        assertEquals("KEYWORD 0 1, STRING 2 1", tokens("a b"));
+        assertEquals("COMMENT 0 5", tokens("# a=b"));
+    }
+
+    private static String tokens(String line) {
+        StringBuilder sb = new StringBuilder();
+        for (com.codename1.ui.editor.SyntaxToken t : new SettingsHighlighter().tokenize(line, 0).tokens) {
+            String type = t.kind == com.codename1.ui.editor.SyntaxToken.KEYWORD ? "KEYWORD"
+                    : t.kind == com.codename1.ui.editor.SyntaxToken.STRING ? "STRING" : "COMMENT";
+            sb.append(sb.length() == 0 ? "" : ", ").append(type).append(' ').append(t.start).append(' ').append(t.length);
+        }
+        return sb.toString();
     }
 
     private static void reload() throws Exception {

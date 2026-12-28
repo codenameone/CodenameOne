@@ -435,7 +435,7 @@ final class BuildHintsDesktop {
                 .type(HintType.BOOLEAN)
                 .def("false")
                 .platform("linux")
-                .risk(false, "true",
+                .risk(false, "(?i)true",
                         "A debug build is not the one to publish. Remove it for the release."));
 
         h.add(new Hint("linux.libc")
@@ -495,7 +495,7 @@ final class BuildHintsDesktop {
                         + "to keep debug symbols (a `.pdb` next to the exe, via `RelWithDebInfo` / clang-cl `/Zi` + "
                         + "linker `/DEBUG`) so a native crash address can be symbolized during development. "
                         + "Optimizations stay on in both cases.")
-                .risk(false, "true",
+                .risk(false, "(?i)true",
                         "The executable keeps its debug symbols and is not stripped: a larger download. Remove it "
                         + "before publishing."));
 

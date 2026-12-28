@@ -75,6 +75,9 @@ final class FixView extends Container {
     private String suggested;
     private int suggestedLine;
     private boolean busy;
+    /// How many findings like this one were open, and how many in all, when it was last settled or opened.
+    private int before;
+    private int all;
     /// Counts the texts the compiler was asked about: an answer about an older one is not shown.
     private int asked;
 
@@ -82,8 +85,10 @@ final class FixView extends Container {
         super(new BorderLayout());
         this.app = app;
         this.number = number;
-        List<Map<String, Object>> all = Data.maps(app.getReport(), "checks");
-        check = number < 0 || number >= all.size() ? null : all.get(number);
+        List<Map<String, Object>> checks = Data.maps(app.getReport(), "checks");
+        check = number < 0 || number >= checks.size() ? null : checks.get(number);
+        before = check == null ? 0 : Data.open(app.getReport(), Data.key(check));
+        all = Data.open(app.getReport(), null);
         mark = check == null ? null : new CheckMark(Data.s(check, "outcome", "NOTE"));
         progress = new ProgressBar(Views.settled(app.getReport()));
         add(BorderLayout.NORTH, head());
@@ -126,7 +131,7 @@ final class FixView extends Container {
         save.addActionListener(e -> save());
         undo.addActionListener(e -> undo());
         undo.setVisible(false);
-        accept.setVisible(check != null);
+        accept.setVisible(check != null && Changes.canDismiss(check));
         accept.addActionListener(e -> Changes.accept(app, check));
         next.setHidden(true);
         next.addActionListener(e -> Changes.leave(this, () -> app.fixNext()));
@@ -202,6 +207,10 @@ final class FixView extends Container {
     // ------------------------------------------------------------------ the file
 
     private void open(final String to, final int line, final boolean apply) {
+        if (busy) {
+            // A change is being written, and its answer is about the file that is open.
+            return;
+        }
         busy = true;
         AppAdvisor.off(() -> {
             final Map<String, Object> f = Data.parse(AppAdvisor.getService().edit(to, line, number));
@@ -374,24 +383,39 @@ final class FixView extends Container {
     }
 
     private void insert() {
-        editor.getCursorPosition(at -> {
+        final CodeEditor on = editor;
+        on.getCursorPosition(at -> {
             final String now = text;
             AppAdvisor.off(() -> {
                 final Map<String, Object> answer = Data.parse(AppAdvisor.getService().insert(number, now, at.intValue()));
                 CN.callSerially(() -> {
-                    if (Data.error(answer) != null) {
-                        say(Data.error(answer), true);
-                        return;
+                    if (on == editor) {
+                        on.getText(current -> inserted(on, now, current, answer));
                     }
-                    text = Data.s(answer, "text", now);
-                    editor.setText(text);
-                    goTo(Data.i(answer, "line", 1), false);
-                    say("Fit it to your screen, then save.", false);
-                    asked++;
-                    compile();
                 });
             });
         });
+    }
+
+    /// Shows the text with the code in it, unless somebody typed since: what was typed is not in it.
+    private void inserted(CodeEditor on, String from, String current, Map<String, Object> answer) {
+        if (on != editor) {
+            return;
+        }
+        if (Data.error(answer) != null) {
+            say(Data.error(answer), true);
+            return;
+        }
+        if (current != null && !current.equals(from)) {
+            say("The text changed meanwhile. Insert the code again.", true);
+            return;
+        }
+        text = Data.s(answer, "text", from);
+        editor.setText(text);
+        goTo(Data.i(answer, "line", 1), false);
+        say("Fit it to your screen, then save.", false);
+        asked++;
+        compile();
     }
 
     // ------------------------------------------------------------------ saving
@@ -418,7 +442,8 @@ final class FixView extends Container {
     }
 
     private void undo() {
-        write(() -> AppAdvisor.getService().undo(path), null);
+        // The file is read again after it, so what is only typed would go.
+        Changes.leave(this, () -> write(() -> AppAdvisor.getService().undo(path), null));
     }
 
     /// Makes a change, reviews again and says what came of it.
@@ -433,9 +458,6 @@ final class FixView extends Container {
         asked++;
         save.setEnabled(false);
         say("Checking...", false);
-        final String mine = check == null ? "" : Data.key(check);
-        final int before = Data.open(app.getReport(), mine);
-        final int all = Data.open(app.getReport(), null);
         AppAdvisor.off(() -> {
             final Map<String, Object> answer = change == null ? null : Data.parse(change.make());
             if (answer == null || Data.error(answer) == null) {
@@ -444,6 +466,11 @@ final class FixView extends Container {
             CN.callSerially(() -> {
                 busy = false;
                 save.setEnabled(true);
+                if (app.getFixView() != this) {
+                    // Somebody went on meanwhile: the change is made, and what is up is about the new report.
+                    app.reviewed();
+                    return;
+                }
                 if (answer != null && Data.error(answer) != null) {
                     say(Data.error(answer), true);
                     return;
@@ -451,7 +478,7 @@ final class FixView extends Container {
                 if (to != null) {
                     base = to;
                 }
-                done(answer, mine, before, all, change != null);
+                done(answer, change != null);
                 if (change != null && to == null) {
                     open(path, 1, false);
                 }
@@ -459,7 +486,7 @@ final class FixView extends Container {
         });
     }
 
-    private void done(Map<String, Object> answer, String mine, int before, int all, boolean changed) {
+    private void done(Map<String, Object> answer, boolean changed) {
         String error = answer == null ? null : errors(answer);
         undo.setVisible(undo.isVisible() || changed);
         if (app.getReport() == null) {
@@ -467,31 +494,59 @@ final class FixView extends Container {
             return;
         }
         progress.moveTo(Views.settled(app.getReport()));
-        int left = Data.open(app.getReport(), mine);
-        if (check == null || mark.isFixed() && left < before + 1) {
+        int left = check == null ? 0 : Data.open(app.getReport(), Data.key(check));
+        String wrong = error == null ? null : "Saved, and it does not compile. " + error;
+        if (check == null || mark.isFixed() && left <= before) {
             count();
-            say(error == null ? "Saved" : "Saved, and it does not compile. " + error, error != null);
+            say(error == null ? "Saved" : wrong, error != null);
         } else if (mark.isFixed()) {
             mark.reopen();
             app.reopened();
-            number = Data.number(app.getReport(), mine);
-            check = Data.maps(app.getReport(), "checks").get(number);
+            settle(left);
+            find();
             count();
             next.setHidden(true);
-            accept.setVisible(true);
+            accept.setVisible(Changes.canDismiss(check));
             say("The finding is back.", true);
-        } else if (left < before) {
-            fixed(Data.open(app.getReport(), null) - (all - (before - left)));
+        } else if (left < before && error == null && !Data.isUnanswered(app.getReport(), Data.s(check, "id", ""))) {
+            int more = Data.open(app.getReport(), null) - (all - (before - left));
+            settle(left);
+            fixed(more);
         } else {
-            // Lines move while a file is edited, and the finding may have a new number.
-            number = Data.number(app.getReport(), mine);
-            check = Data.maps(app.getReport(), "checks").get(number);
+            find();
             count();
             String still = answer != null && Data.b(answer, "needsBuild")
                     ? "Saved. This rule reads the compiled classes: build the project, then check again."
+                    : left < before ? "The rule could not be checked after the change."
                     : "The rule still finds this" + (changed ? " after the change." : ".");
-            say(error == null ? still : "Saved, and it does not compile. " + error, true);
+            say(error == null ? still : wrong, true);
         }
+        layout();
+    }
+
+    private void settle(int left) {
+        before = left;
+        all = Data.open(app.getReport(), null);
+    }
+
+    /// Lines move while a file is edited, and the finding may have a new number.
+    private void find() {
+        number = Data.number(app.getReport(), check);
+        if (number >= 0) {
+            check = Data.maps(app.getReport(), "checks").get(number);
+        }
+    }
+
+    /// There is a new report, and the file here is not saved: it stays, with the finding's new number.
+    void reviewed() {
+        if (busy || app.getReport() == null) {
+            return;
+        }
+        if (check != null && !mark.isFixed()) {
+            find();
+        }
+        progress.moveTo(Views.settled(app.getReport()));
+        count();
         layout();
     }
 

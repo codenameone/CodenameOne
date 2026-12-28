@@ -76,7 +76,9 @@ final class LocalAddress {
         int start = 0;
         for (int i = 0; i < line.length() - 1; i++) {
             char c = line.charAt(i);
-            if (c == '"') {
+            if (c == '\\' && text) {
+                i++;
+            } else if (c == '"') {
                 text = !text;
             } else if (c == ';' && !text) {
                 start = i + 1;
@@ -103,7 +105,9 @@ final class LocalAddress {
         int depth = 0;
         for (int i = 0; i < t.length(); i++) {
             char c = t.charAt(i);
-            if (c == '"') {
+            if (c == '\\' && text) {
+                i++;
+            } else if (c == '"') {
                 text = !text;
             } else if (!text) {
                 depth += "([{".indexOf(c) >= 0 ? 1 : ")]}".indexOf(c) >= 0 ? -1 : 0;

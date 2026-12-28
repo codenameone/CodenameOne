@@ -137,7 +137,7 @@ final class SourceText {
                 break;
             }
         }
-        quoted(words.toString(), values);
+        quoted(characters(words.toString()), values);
     }
 
     /// Passes the tag here when it styles text, and adds the values of its attributes to `values`: a
@@ -174,7 +174,8 @@ final class SourceText {
             } else if (quote == c) {
                 quote = 0;
                 if (before > 0) {
-                    values.append(" \"").append(text.substring(before, end).replace('"', '\'').replaceAll("[\r\n]+", " "))
+                    values.append(" \"").append(characters(text.substring(before, end)).replace('"', '\'')
+                            .replaceAll("[\r\n]+", " "))
                             .append('"');
                 }
                 before = end + 1;
@@ -182,6 +183,44 @@ final class SourceText {
         }
         values.setLength(kept);
         return false;
+    }
+
+    /// What a text shows for its references: `&#65;`, `&#x41;` and the five names every document has. One
+    /// for a line break is a space, so that no line moves.
+    private static String characters(String t) {
+        int from = t.indexOf('&');
+        if (from < 0) {
+            return t;
+        }
+        StringBuilder sb = new StringBuilder();
+        int done = 0;
+        for (; from >= 0; from = t.indexOf('&', from + 1)) {
+            int end = t.indexOf(';', from);
+            if (end < 0) {
+                break;
+            }
+            int c = end - from > 9 ? -1 : character(t.substring(from + 1, end));
+            if (c > 0) {
+                sb.append(t, done, from);
+                sb.appendCodePoint(c == '\n' || c == '\r' ? ' ' : c);
+                done = end + 1;
+            }
+        }
+        return sb.append(t, done, t.length()).toString();
+    }
+
+    /// The character a reference is for, or -1.
+    private static int character(String name) {
+        int known = Arrays.asList("lt", "gt", "amp", "quot", "apos").indexOf(name);
+        if (known >= 0) {
+            return "<>&\"'".charAt(known);
+        }
+        boolean hex = name.startsWith("#x");
+        if (!name.matches("#[0-9]{1,7}|#x[0-9a-fA-F]{1,6}")) {
+            return -1;
+        }
+        int c = Integer.parseInt(name.substring(hex ? 2 : 1), hex ? 16 : 10);
+        return Character.isValidCodePoint(c) ? c : -1;
     }
 
     /// Writes `content` as one text on its first line, then `values`, then its line breaks. A break
@@ -225,7 +264,7 @@ final class SourceText {
                 if (isName(text.substring(name, at - 1))) {
                     skip(close);
                 } else {
-                    out.append('"').append(value.replace('"', '\'')).append('"');
+                    out.append('"').append(characters(value).replace('"', '\'')).append('"');
                 }
                 at = close + 1;
                 name = at;

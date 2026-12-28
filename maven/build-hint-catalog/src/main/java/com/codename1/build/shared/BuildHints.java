@@ -539,11 +539,11 @@ public final class BuildHints {
         /** Whether the risk is one that must be removed before publishing. */
         public boolean riskBlocksRelease() { return riskBlocksRelease; }
 
-        /** The risk of setting this hint to a value, or null when there is none. */
+        /** The risk of setting this hint to a value, or null when there is none. What an XML comment holds is not set. */
         public String riskOf(String value) {
             return risk != null && value != null && (riskWhen.length() == 0
                     || java.util.regex.Pattern.compile(riskWhen, java.util.regex.Pattern.DOTALL)
-                            .matcher(value.trim()).matches()) ? risk : null;
+                            .matcher(value.replaceAll("(?s)<!--.*?-->", "").trim()).matches()) ? risk : null;
         }
         public HintGroup group() { return group; }
         public String attr() { return attr; }

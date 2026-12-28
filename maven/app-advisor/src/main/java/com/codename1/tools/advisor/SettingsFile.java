@@ -91,6 +91,15 @@ final class SettingsFile {
         return e;
     }
 
+    /// Whether the last line is one that the next would go on.
+    private boolean isOpen() {
+        int start = 0;
+        for (int i = 0; i < lines.size(); i = end(i)) {
+            start = i;
+        }
+        return !lines.isEmpty() && !isComment(lines.get(start)) && isContinued(lines.get(lines.size() - 1));
+    }
+
     private static boolean isComment(String line) {
         String t = line.trim();
         return t.isEmpty() || t.charAt(0) == '#' || t.charAt(0) == '!';
@@ -162,6 +171,10 @@ final class SettingsFile {
             int last = after.size() - 1;
             if (last >= 0 && stripEnd(after.get(last)).equals(after.get(last))) {
                 after.set(last, after.get(last) + nl);
+            }
+            if (new SettingsFile(after).isOpen()) {
+                // The last value goes on in the next line, which must not be this one.
+                after.add(nl);
             }
             after.add(line);
         }

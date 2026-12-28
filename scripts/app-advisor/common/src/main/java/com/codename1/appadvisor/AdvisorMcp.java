@@ -67,7 +67,7 @@ final class AdvisorMcp {
                         Map<String, Object> a = Data.parse(argumentsJson);
                         if (Data.b(a, "again")) {
                             app.review(true);
-                            CN.callSeriallyAndWait(() -> app.show(app.getView(), app.getTarget()));
+                            CN.callSeriallyAndWait(app::reviewed);
                         }
                         return JSONParser.toJson(part(ready(), Data.s(a, "part", "summary"), Data.s(a, "filter", "")));
                     }

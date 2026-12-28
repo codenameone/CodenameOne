@@ -333,6 +333,8 @@ final class ToolSupport {
             }
         }
         t.getAdvisorOptions().set(options);
+        t.getPythonSources().set(project.provider(() -> AppSupport.pythonDirectory(
+                project.findProperty(AppSupport.PYTHON_SOURCE_DIR_PROPERTY), project.getProjectDir()).getAbsolutePath()));
         t.getCompiledWith().from(main.getCompileClasspath());
         boolean headless;
         try {
@@ -517,6 +519,11 @@ final class ToolSupport {
         @Optional
         public abstract Property<String> getBase();
 
+        /// Where a Python application keeps its sources, for the App Advisor to read.
+        @Input
+        @Optional
+        public abstract Property<String> getPythonSources();
+
         /// Whether the App Advisor prints its review instead of opening.
         @Input
         @Optional
@@ -679,7 +686,12 @@ final class ToolSupport {
                 List<String> args = com.codename1.maven.AdvisorSupport.project(layout.projectDir(),
                         getClassDirs().getFiles(), getCompileClasspath().getFiles(), getUserProperties().get(),
                         options, base);
-                com.codename1.maven.AdvisorSupport.sources(args, layout.projectDir(), getSourceRoots().get(),
+                List<String> roots = new ArrayList<String>(getSourceRoots().get());
+                if (getPythonSources().isPresent()) {
+                    // Transpiled by a task of its own, so no source set has it.
+                    roots.add(getPythonSources().get());
+                }
+                com.codename1.maven.AdvisorSupport.sources(args, layout.projectDir(), roots,
                         layout.buildDir());
                 if (primary == null) {
                     args.addAll(com.codename1.maven.AdvisorSupport.report(options, base, layout.buildDir()));

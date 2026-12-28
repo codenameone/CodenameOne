@@ -373,6 +373,10 @@ final class CapabilityRules {
 
     /// A text that is turned off is not set.
     private boolean isSet(String hint) {
+        if ("ios.includePush".equals(hint)) {
+            // The one switch among them. Every other value builds without push.
+            return hints.get(hint) != null && "true".equalsIgnoreCase(hints.get(hint).trim());
+        }
         return (PURPOSE.matcher(hint).matches() ? hints.text(hint) : hints.get(hint)) != null;
     }
 

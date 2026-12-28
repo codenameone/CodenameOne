@@ -47,6 +47,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 
 /// What the application's compiled classes, and those of its cn1libs, refer to, and on which line.
 final class ClassIndex {
@@ -250,16 +251,43 @@ final class ClassIndex {
             directory(lib);
             return;
         }
+        for (byte[] c : entries(lib, "").values()) {
+            scan(c, lib.getName());
+        }
+    }
+
+    /// The classes of an archive by path, and the file called `other`. Those of an Android library are in
+    /// archives within it.
+    static Map<String, byte[]> entries(File lib, String other) throws IOException {
+        Map<String, byte[]> out = new LinkedHashMap<String, byte[]>();
         try (ZipFile zip = new ZipFile(lib)) {
             for (Enumeration<? extends ZipEntry> e = zip.entries(); e.hasMoreElements();) {
                 ZipEntry entry = e.nextElement();
-                if (entry.getName().endsWith(".class") && !entry.getName().startsWith("META-INF/")) {
+                boolean nested = lib.getName().endsWith(".aar") && entry.getName().matches("classes\\.jar|libs/[^/]+\\.jar");
+                if (nested || isWanted(entry.getName(), other)) {
                     try (InputStream in = zip.getInputStream(entry)) {
-                        scan(bytes(in), lib.getName());
+                        if (nested) {
+                            nested(new ZipInputStream(in), other, out);
+                        } else {
+                            out.put(entry.getName(), bytes(in));
+                        }
                     }
                 }
             }
         }
+        return out;
+    }
+
+    private static void nested(ZipInputStream in, String other, Map<String, byte[]> out) throws IOException {
+        for (ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+            if (isWanted(e.getName(), other) && !out.containsKey(e.getName())) {
+                out.put(e.getName(), bytes(in));
+            }
+        }
+    }
+
+    private static boolean isWanted(String name, String other) {
+        return name.equals(other) || name.endsWith(".class") && !name.startsWith("META-INF/");
     }
 
     static byte[] bytes(InputStream in) throws IOException {

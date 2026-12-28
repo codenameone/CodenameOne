@@ -145,22 +145,41 @@ final class SourceCompiler {
         List<Mark> errors = run(sources, out, null, "-proc:none");
         if (errors.isEmpty() && !staged.isEmpty()) {
             for (Map.Entry<String, String> s : sources.entrySet()) {
-                String type = type(s.getKey(), s.getValue());
-                for (File dir : staged) {
-                    // An anonymous class the source has no more must not stay.
-                    File[] old = new File(dir, type).getParentFile().listFiles();
-                    String name = type.substring(type.lastIndexOf('/') + 1);
-                    for (File f : old == null ? new File[0] : old) {
-                        if (f.getName().equals(name + ".class") || f.getName().startsWith(name + '$')) {
-                            Files.delete(f.toPath());
-                        }
-                    }
-                }
+                // A class the source has no more must not stay.
+                forget(type(s.getKey(), s.getValue()));
             }
             copy(out.toPath(), staged.get(0).toPath());
         }
         delete(out);
         return errors;
+    }
+
+    /// Takes the classes of a source out of the copy: those named after it, and the others that say they
+    /// come from its file. `type` is what the name of the file declares.
+    void forget(String type) throws IOException {
+        String name = type.substring(type.lastIndexOf('/') + 1);
+        for (File dir : staged) {
+            File[] old = new File(dir, type).getParentFile().listFiles();
+            for (File f : old == null ? new File[0] : old) {
+                if (f.isFile() && f.getName().endsWith(".class") && (f.getName().equals(name + ".class")
+                        || f.getName().startsWith(name + '$') || (name + ".java").equals(sourceOf(f)))) {
+                    Files.delete(f.toPath());
+                }
+            }
+        }
+    }
+
+    /// The name of the file a class was compiled from, or null when it does not say.
+    private static String sourceOf(File f) throws IOException {
+        final String[] name = new String[1];
+        new org.objectweb.asm.ClassReader(Files.readAllBytes(f.toPath())).accept(
+                new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                    @Override
+                    public void visitSource(String source, String debug) {
+                        name[0] = source;
+                    }
+                }, org.objectweb.asm.ClassReader.SKIP_CODE);
+        return name[0];
     }
 
     /// The errors of a source that is not saved.
@@ -344,10 +363,18 @@ final class SourceCompiler {
         private final String text;
 
         Text(String path, String text) {
-            super(URI.create("string:///" + path.substring(path.lastIndexOf('/') + 1).replaceAll("[^\\w.$]", "_")),
-                    Kind.SOURCE);
+            super(uri(path.substring(path.lastIndexOf('/') + 1)), Kind.SOURCE);
             this.path = path;
             this.text = text;
+        }
+
+        /// The compiler holds the name of a public class to this, so it is the file's own.
+        private static URI uri(String name) {
+            try {
+                return new URI("string", null, '/' + name, null);
+            } catch (java.net.URISyntaxException e) {
+                throw new IllegalArgumentException(name, e);
+            }
         }
 
         @Override

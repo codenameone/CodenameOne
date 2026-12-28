@@ -511,6 +511,60 @@ class AdvisorTest {
     }
 
     @Test
+    void aPortIsPartOfAnAddressAndALineIsNot() {
+        Check c = new Check(RuleCatalog.get("CLEARTEXT"), Outcome.WARNING, "https://acme.com:8443", "m", "");
+        assertEquals("CLEARTEXT https://acme.com:8443 -- why", Accepted.line("CLEARTEXT", c.where(), "why"));
+        assertTrue(Accepted.matches(c, "https://acme.com:8443"));
+        assertFalse(Accepted.matches(c, "https://acme.com:9443"));
+        assertEquals("CLEARTEXT src/A.java -- why", Accepted.line("CLEARTEXT", "src/A.java:12:3", "why"));
+    }
+
+    @Test
+    void whatIsWrongWithTheFileOfDismissalsIsNotDismissed() throws IOException {
+        AdvisorSession s = AdvisorSession.open(new Fixture(dir).file("store-audit-accepted.txt", "CLEARTEXT x -- why\n").write());
+        assertTrue(s.accept("STALE-ACCEPT", "store-audit-accepted.txt:1", "why").contains("error"));
+        assertTrue(s.accept("ACCEPT-NO-REASON", "store-audit-accepted.txt:1", "why").contains("error"));
+    }
+
+    @Test
+    void theClassesOfAnAndroidLibraryAreRead() throws IOException {
+        java.io.ByteArrayOutputStream jar = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(jar)) {
+            z.putNextEntry(new java.util.zip.ZipEntry("com/acme/A.class"));
+            z.write(7);
+        }
+        File aar = new File(dir, "lib.aar");
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(Files.newOutputStream(aar.toPath()))) {
+            z.putNextEntry(new java.util.zip.ZipEntry("classes.jar"));
+            z.write(jar.toByteArray());
+        }
+        assertEquals(Collections.singleton("com/acme/A.class"), ClassIndex.entries(aar, "").keySet());
+    }
+
+    @Test
+    void aPictureOfAnotherFormatIsAFinding() throws IOException {
+        String at = "common/cn1-metadata/apple/en-US/screenshots/APP_IPHONE_67/1.png";
+        Fixture f = new Fixture(dir).step("png " + at + " 1290 2796");
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(1290, 2796, java.awt.image.BufferedImage.TYPE_INT_RGB),
+                "bmp", new File(dir, at));
+        assertEquals(Outcome.WARNING, first(f.review(), "LISTING-IMAGES").outcome());
+    }
+
+    @Test
+    void aRiskIsAboutWhatTheBuildReads() {
+        assertTrue(risk("linux.debug", "TRUE") && risk("windows.debug", "True"));
+        assertTrue(risk("android.enableProguard", "no") && risk("android.enableProguard", "false"));
+        assertFalse(risk("android.enableProguard", "true"));
+        String off = "<key>NSAllowsArbitraryLoads</key><true/>";
+        assertTrue(risk("ios.plistInject", off));
+        assertFalse(risk("ios.plistInject", "<!-- " + off + " -->"));
+    }
+
+    private static boolean risk(String hint, String value) {
+        return com.codename1.build.shared.BuildHints.byName(hint).riskOf(value) != null;
+    }
+
+    @Test
     void aSubjectWithTheSeparatorIsWrittenAndMatched() {
         Check c = new Check(RuleCatalog.get("BUILD-REFUSES"), Outcome.BLOCKER, "iOS build", "m", "").about("a -- b\n c:12 d");
         String line = Accepted.line("BUILD-REFUSES", c.subject(), "why");
@@ -876,6 +930,8 @@ class AdvisorTest {
             assertEquals(Outcome.BLOCKER, network("URL-UNREACHABLE", base + "/gone", "::1"));
             assertEquals(Outcome.PASS, network("HOST-UNRESOLVED", base + "/privacy", "::1"));
             assertEquals(Outcome.WARNING, network("HOST-UNRESOLVED", base + "/privacy", "nowhere.invalid"));
+            assertEquals(Outcome.NOT_CHECKED, network("NO-IPV6", base + "/privacy", "nowhere.invalid"));
+            assertEquals(Outcome.NOT_APPLICABLE, network("NO-IPV6", base + "/privacy", "www.example.com"));
             assertEquals(Outcome.PASS, network("NO-IPV6", base + "/privacy", "::1"));
             assertEquals(Outcome.NOTE, network("NO-IPV6", base + "/privacy", "127.0.0.1"));
         } finally {

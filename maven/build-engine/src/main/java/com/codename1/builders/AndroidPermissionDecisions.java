@@ -286,12 +286,22 @@ abstract class AndroidPermissionDecisions extends Executor {
         }
     }
 
-    private void sawContacts(String api) {
-        if (!contactsReadPermission && contactsScan.readPermissionRequired()) {
+    /// Adds a class, or a method of it, to the scan, and records what this one needs whatever came before.
+    private void sawContacts(String cls, String method) {
+        ContactsPermissionScan one = new ContactsPermissionScan();
+        for (ContactsPermissionScan scan : new ContactsPermissionScan[] {contactsScan, one}) {
+            if (method == null) {
+                scan.usesClass(cls);
+            } else {
+                scan.usesClassMethod(cls, method);
+            }
+        }
+        String api = method == null ? cls : cls + "#" + method;
+        if (one.readPermissionRequired()) {
             contactsReadPermission = true;
             seen("contactsReadPermission", api);
         }
-        if (!contactsWritePermission && contactsScan.writePermissionRequired()) {
+        if (one.writePermissionRequired()) {
             contactsWritePermission = true;
             seen("contactsWritePermission", api);
         }
@@ -497,8 +507,7 @@ abstract class AndroidPermissionDecisions extends Executor {
                         seen("foregroundServicePermission", cls);
                     }
                 }
-                contactsScan.usesClass(cls);
-                sawContacts(cls);
+                sawContacts(cls, null);
                 // PlatformPay (Google Pay through play-services-wallet) shares
                 // the payment package but is not in-app billing: it needs no
                 // billing library, BILLING permission or android.licenseKey.
@@ -1131,8 +1140,7 @@ abstract class AndroidPermissionDecisions extends Executor {
                     phonePermission = true;
                     seen("phonePermission", cls + "#" + method);
                 }
-                contactsScan.usesClassMethod(cls, method);
-                sawContacts(cls + "#" + method);
+                sawContacts(cls, method);
                 if (cls.indexOf("com/codename1/ui/Display") == 0 && method.indexOf("lockScreen") > -1) {
                     wakeLock = true;
                     seen("wakeLock", cls + "#" + method);

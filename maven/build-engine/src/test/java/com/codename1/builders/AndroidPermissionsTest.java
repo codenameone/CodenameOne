@@ -116,6 +116,26 @@ class AndroidPermissionsTest {
     }
 
     @Test
+    void everyCallerOfTheContactsIsACause() throws IOException {
+        call("com/example/Friends", "com/codename1/contacts/ContactsManager", "getAllContacts");
+        call("com/example/Invite", "com/codename1/ui/Display", "getAllContacts");
+        String causes = "";
+        for (PermissionTrace.Cause c : find(analyze(), "READ_CONTACTS").causes()) {
+            causes += c.from() + ' ';
+        }
+        assertTrue(causes.contains("com/example/Friends") && causes.contains("com/example/Invite"), causes);
+    }
+
+    @Test
+    void theCompileSdkIsTheOneTheBuildToolsArePinnedTo() throws IOException {
+        call("com/example/Main", "com/codename1/location/LocationButton", "<init>");
+        hints.put("android.locationButton.exclusive", "true");
+        assertTrue(analyze().problems().toString().contains("37"), "the default compile SDK is older");
+        hints.put("android.buildToolsVersion", "37.0.0");
+        assertEquals(java.util.Collections.emptyList(), analyze().problems());
+    }
+
+    @Test
     void aPermissionTwoFeaturesNeedNamesBoth() throws IOException {
         call("com/example/Memo", "com/codename1/media/MediaManager", "createMediaRecorder");
         call("com/example/Shot", "com/codename1/capture/Capture", "capturePhoto");
