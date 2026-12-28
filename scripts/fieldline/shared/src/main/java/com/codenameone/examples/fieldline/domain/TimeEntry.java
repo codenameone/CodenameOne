@@ -25,7 +25,9 @@ import com.codename1.annotations.db.Synced;
 
 /// One span of a technician's clocked time. A SHIFT runs from clocking in to
 /// clocking out; TRAVEL and JOB spans inside it come from the job's status
-/// changes. An `endAt` of 0 is a span still open.
+/// changes. An `endAt` of 0 is a span still open. One the server ended by itself,
+/// at the longest a shift may take, gives way to the real end from the phone; the
+/// server's FieldSync says so.
 @Entity
 @Synced
 public class TimeEntry {

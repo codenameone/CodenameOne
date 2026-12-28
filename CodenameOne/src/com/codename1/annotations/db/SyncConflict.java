@@ -24,11 +24,17 @@ package com.codename1.annotations.db;
 
 /// What happens when a device and the server changed the same field of a
 /// [Synced] entity independently. Changes to different fields always merge.
+///
+/// It also decides when a device deletes a row that changed on the server since
+/// the device last saw it. A row that was deleted on the server stays deleted
+/// either way: what a device changed in it goes to the device's conflict list.
 @com.codename1.impl.SharedWithBackend
 public enum SyncConflict {
-    /// The server's value stays, and the device's goes to its conflict list.
+    /// The server's value stays, and the device's goes to its conflict list. A
+    /// changed row is not deleted either, and the device is told in the same way.
     SERVER_WINS,
     /// The device's value is written, and the one it replaced goes to the
-    /// device's conflict list.
+    /// device's conflict list. A device's delete takes the row with whatever
+    /// changed on the server, and nothing is reported.
     CLIENT_WINS
 }

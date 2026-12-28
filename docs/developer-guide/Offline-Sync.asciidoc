@@ -87,7 +87,7 @@ The endpoint takes these settings:
 [cols="2,1,3",options="header"]
 |===
 | Setting | Default | Meaning
-| `cn1.sync.path` | `/sync` | Where devices sync. Protect it like any other path, and what is under it: files travel at `/sync/file`.
+| `cn1.sync.path` | `/sync` | Where devices sync. Protect it like any other path, and what's under it: files travel at `/sync/file`.
 | `cn1.sync.keepDays` | 90 | How long a device can stay away and still receive only what changed. After longer, it reads its rows again and keeps its unsent edits.
 | `cn1.sync.maxFileMegabytes` | 25 | The largest file a device can send.
 |===
@@ -104,8 +104,10 @@ technician writes a note, both changes stand. When both changed the _same_ field
 * Fields named in `counters` are added up instead.
 
 When one side deleted the row that the other changed, the server's side stands too.
-That is a conflict about a whole row. `getKind()` tells them apart, and
-`getRowFields()` and `getRowValue(field)` have what the device had written.
+The conflict is then about a whole row. `getKind()` tells them apart, and
+`getRowFields()` and `getRowValue(field)` have what the device had written. With
+`CLIENT_WINS` the device's delete is carried out, while a row deleted on the
+server stays deleted.
 
 An edit that `refuse` turned down stays on the device with the reason. Later
 edits to the same row wait behind it until the user has corrected or discarded
@@ -155,7 +157,7 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   can both have a `catalog`. An entity without one is shared by all tenants.
 * After a release that puts stored rows into other scopes, and after another
   program or raw SQL changed synced rows on the server, call
-  `SyncServer.touchAll` for the entity. Do the same if a release that did not
+  `SyncServer.touchAll` for the entity. Do the same if a release that didn't
   yet have the entity as `@Synced` wrote rows while the new one was running, or
   after you went back to it for a time.
 * The server keeps which changes a user sent until the user's device has the
@@ -164,7 +166,12 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
 * On MySQL, transactions of the server's connection pool read committed data
   instead of a snapshot while sync is open, unless they ask for another isolation.
   One that asks for `REPEATABLE_READ` can't write synced entities there.
-* Open the server's sessions from the pool that sync uses. What is written through
+* A JPQL `UPDATE` or `DELETE` of a synced entity first reads and locks the rows it
+  changes. When another transaction adds a matching row at that moment, the server
+  throws an `OptimisticLockException`: run the transaction again. Split
+  a change to a large table over several transactions, because the server holds
+  the rows in memory.
+* Open the server's sessions from the pool that sync uses. What's written through
   a second pool isn't recorded, even when both have the same address, and the log
   says so once.
   Don't ask for `REPEATABLE_READ` in one that changes synced rows: it can't see

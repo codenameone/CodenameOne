@@ -676,9 +676,38 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         return new Object[] {rowObserver.beforeCommit(this, changes)};
     }
 
+    /// Runs a bulk statement and records what it does to the rows `affected`
+    /// selects, which are locked so that nobody changes them in between.
+    int writeNoted(EntityModel model, String affected, Object[] affectedArgs, String statement, Object[] args) {
+        boolean locks = !"sqlite".equals(sql.dialect());
+        List<Object[]> before = normalize(model, read(
+                locks ? locked(affected, lockClause(LockMode.PESSIMISTIC_WRITE)) : affected, affectedArgs, kinds(model)));
+        int changed = write(statement, args);
+        if (locks && changed > before.size()) {
+            // Another transaction committed a row that matches after they were
+            // read. Which one cannot be told, and no device would hear of it.
+            rollbackOnly = true;
+            throw new OptimisticLockException("Rows of " + model.type().getName()
+                    + " began to match a bulk statement while it ran; run the transaction again");
+        }
+        noteStatement(model, before);
+        return changed;
+    }
+
     /// Records a statement that wrote rows without going through their
-    /// entities. `before` is what [#rowsOf] answered ahead of it.
-    void noteStatement(EntityModel model, List<Object[]> before) {
+    /// entities. `before` is what [#rowsOf] answered ahead of it. When that fails
+    /// the transaction cannot be committed, since the rows are written.
+    private void noteStatement(EntityModel model, List<Object[]> before) {
+        boolean noted = false;
+        try {
+            noteRows(model, before);
+            noted = true;
+        } finally {
+            rollbackOnly |= !noted;
+        }
+    }
+
+    private void noteRows(EntityModel model, List<Object[]> before) {
         String key = keyCondition(model, null);
         for (int start = 0; start < before.size(); start += NOTED) {
             List<Object[]> some = before.subList(start, Math.min(before.size(), start + NOTED));
@@ -712,12 +741,17 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     }
 
     /// Rows as an entity would hold them. A date column comes back in the
-    /// spelling of its engine, and a recorded value has to be the one the
-    /// entity's own writes record.
+    /// spelling of its engine, and an empty text of Oracle as null; a recorded
+    /// value has to be the one the entity's own writes record.
     List<Object[]> normalize(EntityModel model, List<Object[]> rows) {
         Attribute[] attrs = model.attributes();
         for (Object[] row : rows) {
             Object entity = null;
+            for (int i = 0; i < attrs.length; i++) {
+                if (row[i] == null && looseText(attrs[i])) {
+                    row[i] = "";
+                }
+            }
             for (int i = 0; i < attrs.length; i++) {
                 if (attrs[i].temporal != 0 && row[i] != null) {
                     if (entity == null) {

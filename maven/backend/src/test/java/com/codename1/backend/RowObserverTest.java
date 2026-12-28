@@ -244,7 +244,42 @@ class RowObserverTest {
         assertEquals("again", seen.get(0).after[1]);
         assertNull(seen.get(2).after);
         assertEquals("b", seen.get(2).key());
+        seen.clear();
+
+        // The rows are looked for twice, in a collection that can be read once.
+        final java.util.Iterator<String> once = java.util.Arrays.asList("a", "c").iterator();
+        Iterable<String> ids = () -> once;
+        s.beginTransaction();
+        assertEquals(2, s.createQuery("UPDATE " + visit + " v SET v.note = :n WHERE v.id IN :ids")
+                .setParameter("n", "last").setParameter("ids", ids).executeUpdate());
+        s.commitTransaction();
+        assertEquals(2, seen.size());
         s.close();
+    }
+
+    /// The clock moves on between looking for the rows and writing them.
+    @Test
+    void aBulkStatementReadsTheClockOnce() throws Exception {
+        String visit = Visit.class.getName();
+        Session s = entities.openSession();
+        s.beginTransaction();
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < 3000; i++) {
+            Visit v = visit("t" + i, "new");
+            v.hits = now + i;
+            s.persist(v);
+        }
+        s.commitTransaction();
+        seen.clear();
+        s.beginTransaction();
+        for (int i = 0; i < 2000; i++) {
+            s.persist(visit("p" + i, "new"));
+        }
+        int changed = s.createQuery("UPDATE " + visit + " v SET v.note = 'x' WHERE v.hits >= CURRENT_TIMESTAMP")
+                .executeUpdate();
+        s.commitTransaction();
+        s.close();
+        assertEquals(2000 + changed, seen.size());
     }
 
     @Test

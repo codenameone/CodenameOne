@@ -54,6 +54,7 @@ public class AccountCleanup {
     /// the technician it signed in as. The technician stays, with the history
     /// of the work they did: a job's record belongs to the customer too.
     public void removeEverythingOf(String username) throws IOException {
+        // What a sync still under way leaves behind, the daily clean-up removes.
         SyncServer.forgetUser(entities, username);
         preferences.deleteByUsername(username);
         tickets.deleteByUsername(username);

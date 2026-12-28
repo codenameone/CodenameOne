@@ -185,6 +185,9 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
     /// Bulk DML bypasses cascades/callbacks. Managed entities stay managed with the
     /// values they had, as JPA's executeUpdate leaves the persistence context; a
     /// repository method asks for a clear with `@Modifying(clearAutomatically = true)`.
+    ///
+    /// The rows a statement changes in a `@Synced` entity are read first, whole, and
+    /// held until the commit: change very many of them in several transactions.
     @Override
     public int executeUpdate() {
         if (!plan.mutation) {
@@ -193,18 +196,29 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         if (limit >= 0 || offset > 0) {
             throw new IllegalArgumentException("Bulk mutation pagination is not supported");
         }
-        Bound bound = arguments();
-        session.requireTransaction();
-        session.flush();
         if (!session.observesRows(plan.target)) {
+            Bound bound = arguments();
+            session.requireTransaction();
+            session.flush();
             return session.write(bound.sql, bound.args);
         }
-        Bound affected = arguments(plan.affected);
-        List<Object[]> before = session.normalize(plan.target,
-                session.read(affected.sql, affected.args, session.kinds(plan.target)));
-        int changed = session.write(bound.sql, bound.args);
-        session.noteStatement(plan.target, before);
-        return changed;
+        // Both statements have to find the same rows: one reading of the clock,
+        // and of a collection that may only be read once.
+        for (Map.Entry<String, Object> parameter : parameters.entrySet()) {
+            if (parameter.getValue() instanceof Iterable && !(parameter.getValue() instanceof java.util.Collection)) {
+                List<Object> items = new ArrayList<Object>();
+                for (Object item : (Iterable) parameter.getValue()) {
+                    items.add(item);
+                }
+                parameter.setValue(items);
+            }
+        }
+        long now = System.currentTimeMillis();
+        Bound bound = arguments(plan.sql, now);
+        Bound affected = arguments(plan.affected, now);
+        session.requireTransaction();
+        session.flush();
+        return session.writeNoted(plan.target, affected.sql, affected.args, bound.sql, bound.args);
     }
     private static final class Bound {
         final String sql;
@@ -215,15 +229,15 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         }
     }
     private Bound arguments() {
-        return arguments(plan.sql);
+        return arguments(plan.sql, System.currentTimeMillis());
     }
 
-    private Bound arguments(String template) {
+    private Bound arguments(String template, long now) {
         if (template == null) {
             throw new IllegalStateException("Query has no SQL plan");
         }
         List<Object> values = new ArrayList<Object>();
-        clockMillis = System.currentTimeMillis();
+        clockMillis = now;
         // SQL Server matches a GROUP BY term against the SELECT list by its
         // text, and @p1 and @p2 are different text even when equal; a named
         // parameter repeated there reuses the first occurrence's @p name.

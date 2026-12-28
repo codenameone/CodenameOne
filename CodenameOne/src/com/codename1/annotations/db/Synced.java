@@ -34,8 +34,9 @@ import java.lang.annotation.Target;
 /// transaction that makes it: on a device to be sent to the server, on the
 /// server to be sent to the devices allowed to see the row.
 ///
-/// The entity needs an identifier the application assigns, normally a UUID,
-/// because a device creates rows while it cannot ask the server for a key. It
+/// The entity needs an identifier that no database assigns, because a device
+/// creates rows while it cannot ask the server for a key: normally a UUID, set
+/// by the application or generated with `GenerationType.UUID`. It
 /// is written through a managed session; the plain dao and native SQL updates
 /// are refused, since neither would be recorded.
 @Retention(RetentionPolicy.CLASS)

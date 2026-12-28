@@ -421,6 +421,9 @@ final class BackendWiringWriter {
         }
         graphQL(sb);
         grpc(sb);
+        // Never null, unlike the handlers above: checkSyncRules in
+        // RestControllerAnnotationProcessor refuses rules that are conditional,
+        // and a second one.
         for (BackendBeans.Bean b : model.syncRules()) {
             sb.append("        handlers.add(com.codename1.backend.sync.SyncEndpoint.fromConfig("
                     + "environment.getConfig(),\n                com.codename1.backend.Backend."

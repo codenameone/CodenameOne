@@ -296,10 +296,10 @@ public abstract class BackendAccess {
 
     /// Whether reads of the transaction open on `db` can miss what others
     /// committed since it began, while its writes do not.
-    public abstract boolean readsThePast(com.codename1.backend.Database db);
+    public abstract boolean readsThePast(Database db);
 
     /// The pool a connection was borrowed from, or null for one opened by itself.
-    public abstract DataSource poolOf(com.codename1.backend.Database db);
+    public abstract DataSource poolOf(Database db);
 
     /// Whether a transaction is active on `pool`.
     public abstract boolean isActiveOn(DataSource pool);

@@ -45,9 +45,9 @@ public final class Models {
         }
         REGISTRY.put(model.type().getName(), model);
     }
-    /// Installs what records the writes to `@Synced` entities. The generated
-    /// registration of such an entity calls it, so an application without one
-    /// carries none of the sync code.
+    /// Installs what records the writes to `@Synced` entities. On a device the
+    /// generated registration of such an entity calls it, so an application
+    /// without one carries none of the sync code. On a server SyncServer does.
     public static synchronized void observeRows(RowObserver observer) {
         rowObserver = observer;
     }

@@ -792,6 +792,33 @@ class EntitySyncTest extends UITestBase {
     }
 
     @FormTest
+    void syncingOftenDoesNotPileUpThreads() throws Exception {
+        openAccepting();
+        sync.setPollInterval(3600000);
+        int before = timerThreads();
+        sync.start();
+        await("no first sync", () -> !sync.isSyncing());
+        for (int i = 0; i < 12; i++) {
+            save("n" + i, "x");
+            await("edit " + i, () -> sync.getPendingCount() == 0 && !sync.isSyncing());
+        }
+        // The poll, an edit's, and one that is just ending.
+        assertTrue(timerThreads() <= before + 3, "timers: " + timerThreads() + " after " + before);
+        sync.stop();
+        await("the timers to go", () -> timerThreads() <= before);
+    }
+
+    private static int timerThreads() {
+        int count = 0;
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (thread.isAlive() && thread.getClass().getName().equals("java.util.TimerThread")) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    @FormTest
     void theIntervalIsOnlyAboutPolling() throws Exception {
         openAccepting();
         sync.setPollInterval(200);

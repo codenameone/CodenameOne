@@ -304,6 +304,63 @@ class SyncRecordingTest {
         }
     }
 
+    /// A job arrives between the look for the rows a statement changes and the
+    /// statement: it is recorded as well, or the statement does not commit. The
+    /// look has to wait for a row the other transaction holds, and PostgreSQL then
+    /// answers without the row that came with it.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aBulkUpdateRecordsARowThatArrivesMeanwhile(String engine) throws Exception {
+        open(engine);
+        office(s -> s.persist(job("j1", "One", "ann")));
+        ExecutorService threads = Executors.newFixedThreadPool(1);
+        try {
+            final java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
+            Future<Object> arrives = threads.submit(() -> {
+                office(s -> {
+                    s.find(Job.class, "j1").title = "Two";
+                    s.persist(job("j2", "New", "ann"));
+                    s.flush();
+                    held.countDown();
+                    Thread.sleep(700);
+                });
+                return null;
+            });
+            assertTrue(held.await(20, TimeUnit.SECONDS), "the other transaction did not begin");
+            for (int attempt = 0; ; attempt++) {
+                try {
+                    office(s -> s.createQuery("UPDATE " + Job.class.getName()
+                            + " j SET j.tech = 'bob' WHERE j.tech = 'ann'").executeUpdate());
+                    break;
+                } catch (RuntimeException error) {
+                    if (attempt > 20) {
+                        throw error;
+                    }
+                    Thread.sleep(100);
+                }
+            }
+            arrives.get(60, TimeUnit.SECONDS);
+        } finally {
+            SyncServerTest.end(threads);
+        }
+        for (String tech : new String[] {"ann", "bob"}) {
+            java.util.Set<String> stored = new java.util.TreeSet<String>();
+            office(s -> {
+                for (Job job : s.createQuery("SELECT j FROM " + Job.class.getName() + " j WHERE j.tech = :t", Job.class)
+                        .setParameter("t", tech).list()) {
+                    stored.add("+" + job.id);
+                }
+            });
+            java.util.Set<String> sent = new java.util.TreeSet<String>();
+            for (String key : keys(send(tech, null))) {
+                if (key.startsWith("+")) {
+                    sent.add(key);
+                }
+            }
+            assertEquals(stored, sent, tech);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
     void whatFollowedFromADeletedRowLeavesWithIt(String engine) throws Exception {

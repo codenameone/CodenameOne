@@ -119,7 +119,7 @@ public class SyncTroubleTest extends E2e {
     /// only one left.
     private List<JobDto> open(String techId) {
         final List<JobDto> out = new ArrayList<JobDto>();
-        for (Object each : (List<?>) Actor.signIn(DISPATCH).get("/api/dispatch/board").get("jobs")) {
+        for (Object each : (List<?>) Actor.signIn(DISPATCH).get("/api/dispatch/board?day=0&days=7").get("jobs")) {
             Map<?, ?> found = (Map<?, ?>) each;
             if (techId.equals(found.get("techId")) && "SCHEDULED".equals(found.get("status"))) {
                 onEdt(() -> FieldWork.job(String.valueOf(found.get("id")), out::add, this::failed));

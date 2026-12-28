@@ -48,6 +48,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Timer;
 
 /// Keeps the `@Synced` entities of a device's database and a server in step.
 ///
@@ -132,10 +133,15 @@ public final class EntitySync {
     private String error;
     private int errorCode;
     private Date lastSync;
-    /// Only the newest timer acts; an older one finds another object here.
-    private Object timer;
-    /// When it does.
+    /// The timers that have not gone off. Each has a thread of its own, on iOS
+    /// also after it was cancelled, so a sync put off does not get another: the
+    /// one there is goes off too early and waits for the rest. A new one goes off
+    /// before all the others.
+    private final List<Alarm> alarms = new ArrayList<Alarm>();
+    /// When to sync next, or 0 for not by itself.
     private long due;
+    /// How long that was away when it was decided.
+    private int delay;
     /// Whether that is for the next poll and nothing else.
     private boolean polls;
 
@@ -192,7 +198,11 @@ public final class EntitySync {
         stops++;
         if (started) {
             started = false;
-            timer = null;
+            due = 0;
+            for (Alarm alarm : alarms) {
+                alarm.timer.cancel();
+            }
+            alarms.clear();
             SyncJournal.removeListener(edited);
             NetworkManager.getInstance().removeNetworkTypeListener(network);
         }
@@ -205,8 +215,8 @@ public final class EntitySync {
             throw new IllegalArgumentException("millis < 0");
         }
         pollInterval = millis;
-        if (started && !syncing && (timer == null || polls)) {
-            timer = null;
+        if (started && !syncing && (due == 0 || polls)) {
+            due = 0;
             schedulePoll();
         }
     }
@@ -237,7 +247,7 @@ public final class EntitySync {
         if (done != null) {
             waiting.add(done);
         }
-        timer = null;
+        due = 0;
         asked = stops;
         if (syncing) {
             again = true;
@@ -534,33 +544,59 @@ public final class EntitySync {
 
     /// Syncs after `millis`, or when it was going to if that is earlier. So edits
     /// that follow each other closely do not put it off for ever.
-    private void schedule(int millis) {
+    private boolean schedule(int millis) {
         if (!started || syncing) {
-            return;
+            return false;
         }
         long at = System.currentTimeMillis() + millis;
-        if (timer != null && due <= at) {
-            return;
+        if (due != 0 && due <= at) {
+            return false;
         }
-        final Object mine = new Object();
-        timer = mine;
         due = at;
+        delay = millis;
         polls = false;
-        later(millis, new Runnable() {
-            @Override
-            public void run() {
-                if (timer == mine && started) { //NOPMD CompareObjectsWithEquals - identity is the point
-                    syncNow();
-                }
+        arm(millis);
+        return true;
+    }
+
+    /// Has a timer go off in `millis`, unless one does before the next sync.
+    private void arm(int millis) {
+        for (Alarm pending : alarms) {
+            if (pending.at <= due) {
+                return;
             }
-        });
+        }
+        alarms.add(new Alarm(due, millis));
     }
 
     private void schedulePoll() {
-        if (pollInterval > 0) {
-            Object before = timer;
-            schedule(pollInterval);
-            polls = timer != before; //NOPMD CompareObjectsWithEquals - identity is the point
+        if (pollInterval > 0 && schedule(pollInterval)) {
+            polls = true;
+        }
+    }
+
+    /// Syncs when it is time to, and otherwise waits for the rest of it.
+    private final class Alarm implements Runnable {
+        private final long at;
+        private final Timer timer;
+
+        Alarm(long at, int millis) {
+            this.at = at;
+            timer = CN.setTimeout(millis, this);
+        }
+
+        @Override
+        public void run() {
+            timer.cancel();
+            if (!alarms.remove(this) || due == 0) {
+                return;
+            }
+            if (due <= at) {
+                syncNow();
+            } else {
+                // Never longer than was asked for, whatever became of the clock.
+                arm((int) Math.min(due - at, delay));
+            }
         }
     }
 

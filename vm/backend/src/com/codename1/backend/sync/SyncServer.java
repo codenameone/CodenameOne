@@ -1005,7 +1005,7 @@ public final class SyncServer {
                 }
                 other = read ? other : null;
             }
-            if (other == null && !empty && stored == null && target == model && !model.immutable()
+            if (other == null && !empty && stored == null && relations[i].target.equals(model.type()) && !model.immutable()
                     && Arrays.equals(key, identifier(model, result))) {
                 // The root of a tree that is its own parent. It is not stored yet.
                 other = result;

@@ -329,12 +329,17 @@ public final class SyncFiles {
             } else if (transfer.content != null && (transfer.code == 413 || transfer.code == 422)) {
                 store.refuse(reference, transfer.reason);
                 sync.statusChanged();
-            } else if (transfer.code == 0 || transfer.code == 401 || ++errors >= ERRORS) {
-                // No other file would fare better.
-                last.add(reference);
-                stopped(transfer.reason, transfer.code);
-                return;
             } else {
+                boolean unreachable = transfer.code == 0 || transfer.code == 401;
+                if (!unreachable) {
+                    errors++;
+                }
+                if (unreachable || errors >= ERRORS) {
+                    // No other file would fare better.
+                    last.add(reference);
+                    stopped(transfer.reason, transfer.code);
+                    return;
+                }
                 error = transfer.reason;
                 errorCode = transfer.code;
                 skip.add(reference);
