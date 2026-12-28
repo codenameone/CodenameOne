@@ -254,7 +254,13 @@ final class StoreRules {
             others |= !isIn(h, FRAMEWORK_MAIL);
             mailers.add(h.path.substring(h.path.lastIndexOf('/') + 1).replaceAll("\\.\\w+$", ""));
         }
-        mails &= !others;
+        // The files that name such a class: what they call may be its method.
+        Set<String> callers = new HashSet<String>();
+        if (mails && !others) {
+            for (Sources.Hit h : sources.grep("\\b(" + String.join("|", mailers) + ")\\b")) {
+                callers.add(h.path);
+            }
+        }
         Sources.Hit open = null;
         for (Iterator<Sources.Hit> it = posts.iterator(); it.hasNext();) {
             Sources.Hit h = it.next();
@@ -270,7 +276,7 @@ final class StoreRules {
             boolean harmless = chat ? isIn(h, "com/codename1/ai/LlmChatBinding(#.*)?")
                     : MAIL.matcher(statement).find() && (!on.equals("Message") || isIn(h, FRAMEWORK_MAIL));
             boolean unclear = chat ? !index.find(MODEL).isEmpty() : isIn(h, FRAMEWORK_MAIL) || isIn(h, MODEL)
-                    || mails && (on.isEmpty() || mailers.contains(on));
+                    || callers.contains(h.path);
             if (harmless || unclear) {
                 open = harmless || open != null ? open : h;
                 it.remove();

@@ -146,6 +146,22 @@ class PolicyWordsTest {
         {"location", "We use the location of your device."},
         {"location", "We ask for the location permission."},
         {"location", "Results are based on the location data you share."},
+        {"location", "We contact you with offers based on your location."},
+        {"location", "We use your number to contact you by phone and your location to find stores near you."},
+        {"camera", "<li>contact you by email</li><li>read codes with your camera</li>"},
+        {"calendar", "We contact you with reminders from your calendar."},
+        {"contacts", "We read the contacts you choose."},
+        {"contacts", "Only the contacts you select are sent to our server."},
+        {"contacts", "We upload your business contacts to our server."},
+        {"health", "We collect your age, height and weight."},
+        {"health", "We store weight and other measurements."},
+        {"photos", "You may upload a profile picture."},
+        {"photos", "You can take a picture with the camera or pick one."},
+        {"home", "We control your smart devices, such as lights and locks."},
+        {"phone", "The app can place telephone calls."},
+        {"phone", "We use this permission to make telephone calls."},
+        {"biometrics", "You can sign in with the device fingerprint sensor."},
+        {"cloud-ai", "We use generative-AI services."},
     };
     private static final String[][] NOT_MENTIONED = {
         {"location", "The allocation of costs is ours."},
@@ -219,6 +235,13 @@ class PolicyWordsTest {
         {"contacts", "If someone contacts you claiming to be us, tell us."},
         {"cloud-ai", "We use your address for order fulfillment."},
         {"cloud-ai", "Write to privacy@acme-ai.com with any question."},
+        {"sms", "With your consent we send text messages about your order."},
+        {"sms", "You can stop the text messages at any time by replying STOP."},
+        {"sms", "Message rates apply to the text messages we send you."},
+        {"location-background", "If you are not using GPS, your location is approximated from your IP address."},
+        {"location-background", "We use your location if you are not using Wi-Fi."},
+        {"location-background", "If the service is terminated, we delete your location data."},
+        {"location-background", "We keep your location until the service is terminated."},
     };
 
     @Test

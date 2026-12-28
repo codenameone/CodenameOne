@@ -359,6 +359,8 @@ class RulesTest {
         {"UGC-MODERATION", "WARNING", "src static void sendMessage() { Display.getInstance().sendMessage(to, \"Help\", m); }", "file common/src/main/java/com/acme/fixture/Chat.java|class Chat { AsyncResource<String> sendMessage(String t) { return post(t); } }", "call com/codename1/ui/Display#sendMessage"},
         {"UGC-MODERATION", "WARNING", "src static void sendMessage() { Display.getInstance().sendMessage(to, \"Help\", m); }", "file common/src/main/java/com/acme/fixture/Chat.java|class Chat { void x() { socket.sendMessage(text); } }", "call com/codename1/ui/Display#sendMessage"},
         {"UGC-MODERATION", "WARNING", "src Message.sendMessage(chatId, text);"},
+        {"UGC-MODERATION", "NOTE", "src static void sendMessage() { Display.getInstance().sendMessage(to, \"Help\", m); }", "file common/src/main/java/com/acme/fixture/Chat.java|class Chat { Main main; void x() { main.sendMessage(text); } }", "call com/codename1/ui/Display#sendMessage"},
+        {"UGC-MODERATION", "NOTE", "src static void sendMessage() { Display.getInstance().sendMessage(to, \"Help\", m); }", "file common/src/main/java/com/acme/fixture/Chat.java|class Chat { void x() { new Main().sendMessage(text); } }", "call com/codename1/ui/Display#sendMessage"},
         {"LOCAL-BACKEND", "BLOCKER", "src post(\"http://localhost:8080\", callback);"},
         {"LOCAL-BACKEND", "NOTE", "src String redirect = \"http://localhost:8080/\";"},
         {"LOCAL-BACKEND", "NOTE", "src val redirectUri: String = \"http://localhost:8080/cb1\""},
