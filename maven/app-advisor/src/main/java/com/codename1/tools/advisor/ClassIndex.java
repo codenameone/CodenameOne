@@ -243,7 +243,6 @@ final class ClassIndex {
         private final String library;
         private String name;
         private String source;
-        private String parent;
         private final List<String> header = new ArrayList<String>();
 
         Scanner(String library) {
@@ -283,7 +282,7 @@ final class ClassIndex {
 
         private void member(String owner, String api, int line) {
             if (RUNTIME.matcher(owner).matches() && !RUNTIME.matcher(name).matches()
-                    && !(owner.equals(parent) && FRAME.matcher(owner).matches()) && !called.containsKey(outer(owner))) {
+                    && !FRAME.matcher(outer(owner)).matches() && !called.containsKey(outer(owner))) {
                 called.put(outer(owner), new Use(api, name, source, line, library));
             }
             add(api, line);
@@ -300,7 +299,6 @@ final class ClassIndex {
         public void visit(int version, int access, String cls, String signature, String superName,
                           String[] interfaces) {
             name = cls;
-            parent = superName;
             parents.put(cls, superName);
             if (library == null) {
                 application.add(cls);

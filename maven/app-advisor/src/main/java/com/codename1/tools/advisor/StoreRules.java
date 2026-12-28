@@ -347,7 +347,7 @@ final class StoreRules {
                     + "is a rejection.", "Show the reviewer every feature that will ship, and name the switches in the notes.");
         }
         out.settle("REMOTE-FLAGS", read());
-        List<ClassIndex.Use> web = index.find("com/codename1/ui/BrowserComponent(#.*)?");
+        List<ClassIndex.Use> web = index.find("com/codename1/(ui/BrowserComponent|components/WebBrowser)(#.*)?");
         if (web.isEmpty()) {
             out.notApplicable("WEB-WRAPPER", "No class shows a web page.");
         } else {
@@ -355,7 +355,8 @@ final class StoreRules {
             // The index has one use for each class, and one class can make every screen.
             int forms = Math.max(index.screens(), Math.max(index.find("com/codename1/ui/Form#<init>").size(),
                     sources.grep("(\\bForm\\s*\\(|(extends|:)\\s+Form\\b)").size()));
-            if (forms <= 2) {
+            // The forms of the old GUI builder are in its resource file.
+            if (forms <= 2 && index.find("com/codename1/ui/util/UIBuilder(#.*)?").isEmpty()) {
                 out.warning("WEB-WRAPPER", at(web.get(0)), "A web page, and hardly a screen beside it.",
                         "Build the main screens in the application, and keep the browser for links and documents.");
             }
@@ -443,13 +444,14 @@ final class StoreRules {
         out.settle("ANDROID-DEBUGGABLE", "Read android.onDeviceDebug and " + attr + '.');
         if (!out.has("accounts")) {
             out.notApplicable("ANDROID-BACKUP", "Nothing signs a user in.");
-        } else if (!"false".equals(hints.get("android.allowBackup"))
-                && index.find("com/codename1/(security/SecureStorage|androidcompat/jdk/(KeyStore|KeyGenerator))#.*").isEmpty()) {
+        } else if (!"false".equalsIgnoreCase(hints.get("android.allowBackup"))
+                && index.find("com/codename1/(security/SecureStorage|androidcompat/jdk/KeyGenerator)#.*"
+                        + "|com/codename1/androidcompat/jdk/KeyStore#(setEntry|getKey|getEntry)").isEmpty()) {
             out.note("ANDROID-BACKUP", hints.where("android.allowBackup"), "The application has accounts, and what it keeps "
                     + "in Storage goes to the user's cloud backup.",
                     "Keep credentials in SecureStorage, or turn the backup off.").with(Fix.set("android.allowBackup", "false"));
         }
-        out.settle("ANDROID-BACKUP", "Credentials are in SecureStorage, or the backup is off.");
+        out.settle("ANDROID-BACKUP", "Credentials are in SecureStorage or the Android key store, or the backup is off.");
     }
 
     /// Whether the application falls inside what the stores allow is a judgement, so it is

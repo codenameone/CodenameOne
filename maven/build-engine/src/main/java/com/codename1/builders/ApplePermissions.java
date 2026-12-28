@@ -711,6 +711,7 @@ public final class ApplePermissions {
 
         private static boolean explains(String hint) {
             return hint.startsWith("macos.") || hint.startsWith("macNative.") || hint.startsWith("ios.NS")
+                    || "ios.locationUsageDescription".equals(hint)
                     || hint.endsWith("plistInject");
         }
 

@@ -318,6 +318,20 @@ class ApplePermissionsTest {
     }
 
     @Test
+    void theMacTakesTheGeneralLocationTextAndNoneThatIsTurnedOff() throws IOException {
+        app(APP, "com/codename1/location/LocationButton#<init>", "com/codename1/media/MediaRecorderBuilder#build");
+        ApplePermissions.Result r = macos("ios.locationUsageDescription", "Find shops",
+                "ios.NSMicrophoneUsageDescription", "FALSE");
+        assertSupplied(r, "NSLocationWhenInUseUsageDescription", "Find shops");
+        assertEntitled(r, "com.apple.security.device.audio-input", "true");
+        assertFalse("FALSE".equals(r.purposeStrings().get("NSMicrophoneUsageDescription").text()));
+        assertTrue(macos("ios.locationUsageDescription", "false").purposeStrings()
+                .get("NSLocationWhenInUseUsageDescription").isBuilderDefault());
+        app(APP, "com/codename1/components/AudioRecorderComponent#<init>");
+        assertEntitled(macos(), "com.apple.security.device.audio-input", "true");
+    }
+
+    @Test
     void anEntryOfTheMacWithTwoCausesNamesBoth() throws IOException {
         app(APP, "com/codename1/capture/Capture#capturePhoto");
         ApplePermissions.Result r = macos("macos.entitlements.device.camera", "true", "macNative.enabled", "true",

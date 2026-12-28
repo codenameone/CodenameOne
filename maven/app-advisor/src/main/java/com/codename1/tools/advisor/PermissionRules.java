@@ -35,9 +35,12 @@ import java.util.regex.Pattern;
 
 /// The rules on what the application asks the user and the platform for.
 final class PermissionRules {
-    /// `{part of the key, text}`; the first match counts.
+    /// The type of a picture or a video.
+    private static final String MEDIA = "\"(image|video)/";
+    /// The contracts an Android activity picks a file with.
     private static final String PICKERS = "com/codename1/androidcompat/androidx/activity/result/contract/"
             + "ActivityResultContracts\\$(GetContent|GetMultipleContents%s)#<init>";
+    /// `{part of the key, text}`; the first match counts.
     private static final String[][] EXAMPLES = {
         {"LocationAlways", "Record your walk while the phone is in your pocket"},
         {"HealthClinical", "Show your lab results next to your notes"},
@@ -71,15 +74,16 @@ final class PermissionRules {
 
     /// `{area, API that uses it, hint with the text, the text's Info.plist key}`.
     private static final String[][] PURPOSES = {
-        {"camera", "com/codename1/(capture/Capture#capture(Photo|Video).*|camera/.*|ai/vision/(CodeScanner|BarcodeScanner)#.*"
+        {"camera", "com/codename1/(capture/Capture#capture(Photo|Video).*|camera/.*|ai/vision/(CodeScanner|BarcodeScanner|VisionCameraView)#.*"
                 + "|ui/Display#capture(Photo|Video))|.*#(scanBarCode|scanQRCode)", "ios.NSCameraUsageDescription",
             "NSCameraUsageDescription"},
         {"microphone", "com/codename1/(capture/Capture#capture(Audio|Video).*|media/MediaManager#createMediaRecorder.*"
+                + "|media/MediaRecorderBuilder#build|components/AudioRecorderComponent#"
                 + "|ui/Display#(capture(Audio|Video)|createMediaRecorder)).*", "ios.NSMicrophoneUsageDescription",
             "NSMicrophoneUsageDescription"},
-        {"location", "com/codename1/location/(LocationManager|GeofenceManager)#.*", "ios.locationUsageDescription",
+        {"location", "com/codename1/location/(LocationManager|GeofenceManager|LocationButton)#.*", "ios.locationUsageDescription",
             "NSLocationWhenInUseUsageDescription"},
-        {"contacts", "com/codename1/contacts/ContactsManager#.*|com/codename1/ui/(Display|CN)#get(AllContacts|Contact.*)",
+        {"contacts", "com/codename1/(contacts/Contacts(Manager|Model)|share/(EmailShare|SMSShare))#.*|com/codename1/ui/(Display|CN)#get(AllContacts|Contact.*)",
             "ios.NSContactsUsageDescription", "NSContactsUsageDescription"},
         // The sign-in store asks from within the framework, so its switch is all the application shows.
         {"biometrics", "com/codename1/security/Biometrics#.*|.*/FingerprintScanner#.*"
@@ -91,7 +95,7 @@ final class PermissionRules {
             "ios.NSCalendarsFullAccessUsageDescription", "NSCalendarsFullAccessUsageDescription"},
         // The single pick asks for nothing, but the iOS port leaves openGallery out
         // of the build without the text, so it is needed all the same.
-        {"photo library", "com/codename1/ui/(Display|CN)#(openGallery|openImageGallery)",
+        {"photo library", "com/codename1/(ui/(Display|CN)#(openGallery|openImageGallery)|messaging/support/Support(Chat|InboxScreen)#.*)",
             "ios.NSPhotoLibraryUsageDescription", "NSPhotoLibraryUsageDescription"},
     };
 
@@ -165,11 +169,17 @@ final class PermissionRules {
         List<ClassIndex.Use> uses = index.find(purpose[1]);
         // An Android activity picks with a contract, which is handed the kind of file later. Only
         // pictures and videos come from the photo library.
-        if (uses.isEmpty() && "photo library".equals(purpose[0]) && !sources.grep("\"(image|video)/").isEmpty()) {
+        if (uses.isEmpty() && "photo library".equals(purpose[0]) && !sources.grep(MEDIA).isEmpty()) {
             boolean asked = !sources.grep("\\bACTION_GET_CONTENT\\b").isEmpty();
             return index.find(PICKERS.replace("%s", asked ? "|StartActivityForResult" : ""));
         }
         return uses;
+    }
+
+    /// Whether what `uses` found is certain: a picker, and a picture named somewhere else, is not.
+    private boolean isSure(List<ClassIndex.Use> uses) {
+        return !uses.get(0).api.matches(PICKERS.replace("%s", "|StartActivityForResult"))
+                || !sources.grep("(\\blaunch\\s*\\(|\\bsetType\\s*\\(|\\btype\\s*=).*" + MEDIA).isEmpty();
     }
 
     private void purposes() {
@@ -186,7 +196,11 @@ final class PermissionRules {
             if (!uses.isEmpty()) {
                 used++;
                 out.feature(p[0]);
-                if (!own) {
+                if (!own && !isSure(uses)) {
+                    out.note("PURPOSE-MISSING", permissions.where(uses.get(0)), "A file is picked here, and " + p[2]
+                            + " is not set. Pictures and videos come from the photo library, which needs it.",
+                            "Set it when the user picks a picture or a video here.").with(Fix.write(p[2], example(p[2])));
+                } else if (!own) {
                     out.blocker("PURPOSE-MISSING", permissions.where(uses.get(0)),
                             "The application uses the " + p[0] + ", and " + p[2] + (hints.get(p[2]) == null
                             ? " is not set." : " has no text.")
@@ -351,7 +365,7 @@ final class PermissionRules {
     private boolean inTable(String key) {
         for (String[] p : PURPOSES) {
             boolean family = key.equals(p[3]) || key.startsWith("NSCalendars") && p[3].startsWith("NSCalendars");
-            if (family && !index.find(p[1]).isEmpty()) {
+            if (family && !uses(p).isEmpty()) {
                 return true;
             }
         }
@@ -390,7 +404,7 @@ final class PermissionRules {
     }
 
     private void photos() {
-        List<ClassIndex.Use> gallery = index.find(PURPOSES[PURPOSES.length - 1][1]);
+        List<ClassIndex.Use> gallery = uses(PURPOSES[PURPOSES.length - 1]);
         // Constants are copied into the class file as numbers, so only the source names them.
         List<Sources.Hit> multi = sources.grep("\\bGALLERY_(IMAGE|VIDEO|ALL)_MULTI\\b");
         boolean on = hints.on("ios.enableGalleryMultiselect");

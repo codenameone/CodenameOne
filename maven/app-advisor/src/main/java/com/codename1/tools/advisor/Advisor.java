@@ -65,7 +65,7 @@ public final class Advisor {
         }
         HintRules hintRules = new HintRules(out, hints, index, permissions);
         hintRules.run();
-        orientation(out, hints, index);
+        orientation(out, hints, index, sources);
         for (String[] f : new String[][] {{"nfc", "com/codename1/nfc/.*"}, {"home", "com/codename1/home/.*"},
             {"wearable", "com/codename1/(wearable|wear|watch)/.*"}}) {
             if (!index.find(f[1]).isEmpty()) {
@@ -113,14 +113,16 @@ public final class Advisor {
         out.settle("ANDROID-LIBRARY-PERMISSIONS", "Compared the merged manifest with what the application asks for.");
     }
 
-    private static void orientation(Findings out, Hints hints, ClassIndex index) {
+    private static void orientation(Findings out, Hints hints, ClassIndex index, Sources sources) {
         String hint = "ios.interface_orientation";
         String value = hints.get(hint, "");
         List<ClassIndex.Use> lock = index.find("com/codename1/ui/(Display|CN)#lockOrientation|.*#setRequestedOrientation");
         boolean portrait = value.contains("Portrait");
         boolean landscape = value.contains("Landscape");
-        if (!lock.isEmpty() || portrait != landscape) {
-            out.note("ORIENTATION-LOCK", lock.isEmpty() ? hints.where(hint) : "lockOrientation()",
+        List<Sources.Hit> manifest = sources.grep("android:screenOrientation\\s*=\\s*\"(?!unspecified|full|sensor\"|user\")");
+        if (!lock.isEmpty() || !manifest.isEmpty() || portrait != landscape) {
+            out.note("ORIENTATION-LOCK", !lock.isEmpty() ? Permissions.where(lock.get(0), sources)
+                    : manifest.isEmpty() ? hints.where(hint) : manifest.get(0).where,
                     "The screen is held one way. Android 16 ignores that on tablets and foldables, and Play rates large "
                     + "screens.", "Check the layout on a tablet and a foldable, both ways.");
         }

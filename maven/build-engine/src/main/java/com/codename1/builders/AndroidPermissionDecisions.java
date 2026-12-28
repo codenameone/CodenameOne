@@ -339,6 +339,11 @@ abstract class AndroidPermissionDecisions extends Executor {
 
             @Override
             public void usesClass(String cls) {
+                // It records by itself, and a scan reports no constructor as a method.
+                if ("com/codename1/components/AudioRecorderComponent".equals(cls)) {
+                    recordAudio = true;
+                    seen("recordAudio", cls);
+                }
                 // The catalog matches on a class reference and this callback cannot say which
                 // class made one, so the SQLCipher entry is withheld here and fed from the
                 // attributed scan below instead. Display references DatabaseConfig, so letting
@@ -1136,7 +1141,9 @@ abstract class AndroidPermissionDecisions extends Executor {
                     wakeLock = true;
                     seen("wakeLock", cls + "#" + method);
                 }
-                if (cls.indexOf("com/codename1/media/MediaManager") == 0 && method.indexOf("createMediaRecorder") > -1) {
+                // The builder of the framework records without the application naming MediaManager.
+                if (cls.indexOf("com/codename1/media/MediaManager") == 0 && method.indexOf("createMediaRecorder") > -1
+                        || "com/codename1/media/MediaRecorderBuilder".equals(cls) && "build".equals(method)) {
                     recordAudio = true;
                     seen("recordAudio", cls + "#" + method);
                 }

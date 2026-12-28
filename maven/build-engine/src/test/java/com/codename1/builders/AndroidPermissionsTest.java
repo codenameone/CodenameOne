@@ -95,6 +95,16 @@ class AndroidPermissionsTest {
     }
 
     @Test
+    void theRecordersOfTheFrameworkAskForTheMicrophone() throws IOException {
+        call("com/example/Main", "com/codename1/media/MediaRecorderBuilder", "path");
+        assertNull(find(analyze(), "RECORD_AUDIO"));
+        call("com/example/Main", "com/codename1/media/MediaRecorderBuilder", "build");
+        assertNotNull(find(analyze(), "RECORD_AUDIO"));
+        call("com/example/Main", "com/codename1/components/AudioRecorderComponent", "<init>");
+        assertNotNull(find(analyze(), "RECORD_AUDIO"));
+    }
+
+    @Test
     void aPermissionNamesTheClassAndTheApiThatAskedForIt() throws IOException {
         call("com/example/Main", "com/codename1/ui/Form", "show");
         call("com/example/Memo", "com/codename1/media/MediaManager", "createMediaRecorder");

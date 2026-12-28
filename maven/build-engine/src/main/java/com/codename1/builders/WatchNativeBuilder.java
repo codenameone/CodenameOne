@@ -1711,7 +1711,7 @@ class WatchNativeBuilder {
         // before that translation happens, so a loop over ios.NS* alone leaves the watch bundle
         // with no purpose string while the project is configured correctly.
         String locationFallback = trimToNull(request.getArg("ios.locationUsageDescription", null));
-        if (locationFallback != null && !"false".equals(locationFallback)
+        if (locationFallback != null && !"false".equalsIgnoreCase(locationFallback)
                 && !purposeStrings.containsKey("NSLocationWhenInUseUsageDescription")) {
             // Only when nothing else supplied that key -- from an argument OR from the injected
             // fragment. Checking arguments alone let the fallback be emitted a second time under a
@@ -2098,7 +2098,7 @@ class WatchNativeBuilder {
     /// a watchOS permission prompt -- and in the HealthKit case that string is also what the
     /// entitlement validation reads.
     private static boolean isPurposeStringOptOut(String description) {
-        return "false".equals(description);
+        return description != null && "false".equalsIgnoreCase(description.trim());
     }
 
     private static void plistString(StringBuilder sb, String key, String value) {

@@ -1860,6 +1860,10 @@ public class MacOSNativeBuilder extends Executor {
             if (cls == null) {
                 return;
             }
+            // It records by itself, and a scan reports no constructor as a method.
+            if ("com/codename1/components/AudioRecorderComponent".equals(cls)) {
+                usesMicrophone[0] = true;
+            }
             // The whole com.codename1.notifications package, not just
             // LocalNotification. That package exists for nothing else, and the
             // define gates one thing -- whether the notification code is
@@ -2185,7 +2189,8 @@ public class MacOSNativeBuilder extends Executor {
         // stream. Matched by method for the same reason the Android builder
         // matches createMediaRecorder before adding RECORD_AUDIO.
         if (cls.startsWith("com/codename1/media/")) {
-            return method.indexOf("createMediaRecorder") > -1;
+            return method.indexOf("createMediaRecorder") > -1
+                    || "com/codename1/media/MediaRecorderBuilder".equals(cls) && "build".equals(method);
         }
         // Audio capture, and video capture, which records sound with the picture.
         if (cls.startsWith("com/codename1/capture/")) {
@@ -2435,6 +2440,10 @@ public class MacOSNativeBuilder extends Executor {
             if (cls == null) {
                 return;
             }
+            // It records by itself, and a scan reports no constructor as a method.
+            if ("com/codename1/components/AudioRecorderComponent".equals(cls)) {
+                caps.usesMicrophone = true;
+            }
             // The FACADE class, not the package. This flag decides an
             // entitlement and an Info.plist usage description -- a claim of
             // nearby-device access that has to be justified at review -- and
@@ -2502,6 +2511,7 @@ public class MacOSNativeBuilder extends Executor {
                     || cls.equals("com/codename1/location/GeofenceManager")
                     || cls.startsWith("com/codename1/location/LocationManager$")
                     || cls.startsWith("com/codename1/location/GeofenceManager$")
+                    || cls.equals("com/codename1/location/LocationButton")
                     || cls.equals("com/codename1/maps/MapComponent")) {
                 caps.usesLocation = true;
             }
