@@ -154,10 +154,10 @@ cells:
     src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/wrap-how-to
     at: 2026-12-16
 edge:
-- claim: 'Apps for your customers, not only your organisation: [Vibe](/vibe/) makes compiled apps for the App Store, Google Play and 25 more stores. Microsoft''s wrap FAQ says Power Apps is for business applications and does not make consumer (B2C) mobile apps'
+- claim: 'Apps for your customers, not only your organisation: [Vibe](/vibe/) makes compiled apps for the App Store, Google Play and 25 more stores and channels. Microsoft''s wrap FAQ says Power Apps is for business applications and does not make consumer (B2C) mobile apps'
   src: https://learn.microsoft.com/en-us/power-apps/maker/common/wrap/faq
   at: 2026-12-26
-- claim: 'A builder with a future: Microsoft is retiring its own Power Apps Vibe. Editing there ended on November 30, 2026, and its apps cannot be opened after December 31. A Codename One [Vibe](/vibe/) app is an open source project that you can keep working on without us'
+- claim: 'An app that does not end with its builder: Microsoft retired its own Power Apps Vibe at the end of 2026, and its apps had to be moved or downloaded by then. A Codename One [Vibe](/vibe/) app is an open source project that you can keep working on without us'
   src: https://learn.microsoft.com/en-us/power-apps/vibe/overview
   at: 2026-12-26
 - claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle

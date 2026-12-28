@@ -142,7 +142,7 @@ story:
   body: |-
     v0's own list of what it builds has web apps, dashboards, shops and agents. An app that is on the home screen, gets notifications and is found in a store is not on it.
 
-    A Vibe app is a compiled app for iPhone, Android, Windows, Mac and Linux, and the same app runs on the web. Vibe prepares its store listing and sends it to 27 stores.
+    A Vibe app is a compiled app for iPhone, Android, Windows, Mac and Linux, and the same app runs on the web. Vibe prepares its listing and files for 27 stores and channels, and submits them itself where a store allows that.
 - title: Whose AI does the work
   body: |-
     On v0 the AI is what you buy: $30 a month includes $30 of credits, charged by the token, and more is extra. On Vibe the AI is yours: Claude, ChatGPT, a coding assistant, or a free model inside the browser. Small things need none, because you change them on the page.

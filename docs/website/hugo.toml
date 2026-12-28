@@ -75,7 +75,7 @@ identifier = "vibe"
 name = "Vibe"
 url = "#"
 weight = 15
-params = { badge = "Soon" }
+params = { badge = "Beta" }
 
 [[menu.main]]
 identifier = "vibe-about"

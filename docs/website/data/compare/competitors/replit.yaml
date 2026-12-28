@@ -153,7 +153,7 @@ abstract: |-
 story:
 - title: iPhone and Android
   body: |-
-    Replit's agent builds Expo apps and publishes them to the App Store. Publishing to Google Play isn't supported yet, its documentation says. Vibe publishes to both and to 25 other stores, along with a website and desktop apps, from one project.
+    Replit's agent builds Expo apps and publishes them to the App Store. Publishing to Google Play isn't supported yet, its documentation says. Vibe submits to both, and prepares the app for 25 other stores and channels, along with a website and desktop apps, from one project.
 - title: Whose AI does the work
   body: |-
     Replit's Core plan has a Free Mode for simple work and $20 of credits for stronger models. With Vibe you bring the strong model yourself, on your Claude plan or on ChatGPT Business, Enterprise or Edu, and we add nothing to its price. Without one, a model in your browser does small changes for free.

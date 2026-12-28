@@ -58,7 +58,7 @@ dimensions:
   - {id: own.server, group: own, label: "Taking the server, database and data along", cn1: {v: "Yes: the server and its database code are in the project, and your data is a file that goes into it", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
   - {id: own.free_live, group: own, label: A live app on the free plan, cn1: {v: "Yes: one app with its website, for up to 100 people. It carries a small \"Made with Vibe\" line", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
   - {id: own.store_price, group: own, label: Cheapest plan with apps in the App Store and Google Play, cn1: {v: "$25 a month billed yearly, or $29 monthly: three live apps, with their hosting and submission from Vibe", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
-  - {id: own.stores, group: own, label: Stores it submits to, cn1: {v: "App Store, Google Play and 25 more", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
+  - {id: own.stores, group: own, label: Stores it prepares an app for, cn1: {v: "App Store, Google Play and 25 more stores and channels, submitting where the store allows it", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
   - {id: own.sales_fee, group: own, label: The builder's cut of what the app sells, cn1: {v: "None. Card payments go to your own Stripe account", src: "https://www.codenameone.com/vibe/", at: 2026-12-25}}
 
   - {id: reach.ios, group: reach, label: iOS and iPadOS, cn1: {v: "Yes", src: "ev:doc-ios"}}

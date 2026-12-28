@@ -41,7 +41,7 @@ cells:
     src: https://www.adalo.com/pricing
     at: 2026-12-26
   own.source:
-    v: Code export is not part of the plans; it is a separate, separately priced service on request
+    v: The Business plan shows all the code; exporting it is a separate, separately priced service on request
     r: win
     src: https://www.adalo.com/posts/the-new-adalo/
     at: 2026-12-25
@@ -126,14 +126,14 @@ cells:
     src: https://www.adalo.com/products/iphone-app-builder/
     at: 2026-12-25
 edge:
-- claim: The source is included. On Adalo code export is a separate service with its own price; with Vibe it is
-    a button, on every plan
+- claim: The source is included. On Adalo you see all the code on the Business plan, and exporting it is a separate
+    service with its own price; with Vibe it is a button, on every plan
   src: https://www.adalo.com/posts/the-new-adalo/
   at: 2026-12-25
 - claim: Stores from $25 a month billed yearly instead of $52, and three live apps instead of two
   src: https://www.adalo.com/pricing
   at: 2026-12-25
-- claim: Your own AI without a limit. Adalo's free plan has 5 prompts a month
+- claim: Your own AI, with no limit of ours on it. Adalo's free plan has 5 prompts a month
   src: https://www.adalo.com/pricing
   at: 2026-12-25
 abstract: |-
@@ -143,10 +143,10 @@ abstract: |-
 story:
 - title: Asking for your own code
   body: |-
-    With the new Adalo you can get your app's source code. It isn't part of any plan: you contact the team, and it's priced on its own. In Vibe the project is a download. Take it every evening if you like.
+    With the new Adalo you can view all of your app's code on the Business plan, at $200 a month. Taking it with you is a separate service: you contact the team, and it's priced on its own. In Vibe the project is a download. Take it every evening if you like.
 - title: Whose AI does the work
   body: |-
-    Ada is Adalo's assistant, with 5 prompts a month on the free plan. Vibe opens to Claude, ChatGPT, Claude Code, Codex, Cursor and others, and to a free model in your browser. Nobody counts your prompts.
+    Ada is Adalo's assistant, with 5 prompts a month on the free plan. Vibe opens to Claude, ChatGPT, Claude Code, Codex, Cursor and others, and to a free model in your browser. Vibe does not count your prompts; only the limits of your own AI plan apply.
 - title: Where it goes next
   body: |-
     Adalo publishes to the web, the App Store and Google Play. A Vibe app goes to those, to 25 more stores and to desktops, and as a [Codename One](/introduction/) project it goes on to everything the framework can do.

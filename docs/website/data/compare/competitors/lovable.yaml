@@ -57,10 +57,10 @@ cells:
     src: https://docs.lovable.dev/tips-tricks/deployment-hosting-ownership
     at: 2026-12-25
   own.free_live:
-    v: 'Yes: publishes to lovable.app addresses; removing the Edit with Lovable badge needs Pro or higher'
-    r: par
-    src: https://docs.lovable.dev/introduction/subscription-plans
-    at: 2026-12-25
+    v: 'Only for people you invite, up to 10 per project'
+    r: win
+    src: https://lovable.dev/pricing
+    at: 2026-12-28
   own.store_price:
     v: Mobile apps are native Expo and React Native builds, not wrapped web pages; the mobile apps page names no
       required plan. Apple US$99 a year and Google US$25 once are extra

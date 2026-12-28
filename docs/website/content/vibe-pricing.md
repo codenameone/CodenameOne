@@ -3,6 +3,8 @@ title: "A price for hosting. Never for AI."
 seoTitle: "Codename One Vibe pricing: hosted apps from $0, no AI credits"
 url: /vibe/pricing/
 layout: product
+date: 2026-12-28
+images: ["/img/vibe/range.webp"]
 description: "What Codename One Vibe costs: a free plan with a live app, $12 a month for your own web address and $25 a month for the app stores. Why a hosted app is priced differently from the Codename One framework."
 keywords:
   - "Codename One Vibe pricing"
@@ -95,9 +97,9 @@ product:
     - title: "I already pay for Codename One. Do I pay again?"
       text: "They are two products with two subscriptions. A Vibe plan pays for hosting your Vibe apps, and a framework plan for your own work with the framework. Neither includes the other, and your one account works in both. The free Vibe plan is open to everybody."
     - title: "What happens when I reach a limit?"
-      text: "Nobody is locked out, and nothing is deleted. We write to you when your storage is 80% full. When it is full, new entries and photos wait until you make room or move up."
+      text: "Everybody who is in stays in, and nothing is deleted. We write to you when your storage is 80% full. Once it is full, the app takes no new entries and photos until you make room or move up. When you have as many people as your plan covers, nobody new can sign up until you move up."
     - title: "How far do 5 MB go?"
-      text: "Further than it sounds. An entry such as a booking takes about 1 KB and a photo about 100 KB, so a thousand bookings and thirty photos fit. The pictures that come with Vibe take none. You see what each thing takes, and delete what you don't need any more."
+      text: "Further than it sounds. A booking takes less than 2 KB, a photo from a customer about 60 KB and one on your website about 150 KB. A studio with 100 customers, 300 bookings and 25 photos fits. The pictures that come with Vibe take none. You see what each thing takes, and delete what you don't need any more."
     - title: "What happens to a free app nobody uses?"
       text: "After 90 days without a visit we write to you. If nobody opens it in the 30 days after that, it is deleted. Opening it once keeps it, and you can download the project and your data first. Apps on a paid plan are never deleted for that."
     - title: "Can I host the app myself?"

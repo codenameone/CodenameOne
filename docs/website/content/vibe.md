@@ -3,6 +3,8 @@ title: "Say it. Shape it. Ship it."
 seoTitle: "Codename One Vibe: describe an app and get a real one"
 url: /vibe/
 layout: product
+date: 2026-12-28
+images: ["/img/vibe/range.webp"]
 description: "Describe a business app, a website or a game, and Vibe builds it with the AI you already use. Shape it by hand, publish it, and take it all as a full Codename One project."
 keywords:
   - "vibe coding"
@@ -68,7 +70,7 @@ product:
     body: |-
       Download the whole project: screens, server, database and store listing, in Java. Open it in IntelliJ, VS Code, Eclipse or NetBeans. Debug it, test it, put it in Git, hand it to a developer, or let Claude Code carry on in it. `./run.sh` starts it, and `./build.sh ios_cloud` makes the iPhone app without a Mac.
 
-      From there you have all of [Codename One](/introduction/): Java and Kotlin, native code, maps, payments, on-device AI, [2D and 3D games](/skirmish/), watches and TV. It draws its own interface, so a screen looks and behaves the same everywhere. It's open source and free for commercial use, and your project builds without Vibe.
+      From there you have all of [Codename One](/introduction/): Java, Kotlin and Python, native code, maps, payments, on-device AI, [2D and 3D games](/skirmish/), watches and TV. It draws its own interface, so a screen looks and behaves the same everywhere. It's open source and free for commercial use, and your project builds without Vibe.
     visual:
       img: /img/vibe/project.webp
       alt: "The project behind a yoga studio made in Vibe: its files and what the app does in plain words"
