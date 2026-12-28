@@ -28,7 +28,7 @@
     {{- /* The section was called this first, and links to it are out there. */ -}}
     <span id="lowcode"></span>{{ end }}
     <h2>{{ $label }}</h2>
-    {{- if eq $cat "lowcode" }}<p>Ours is <a href="/vibe/">Codename One Vibe</a>, coming soon. It works with the AI you already have, sells no credits, and every app it makes is a Codename One project you can download and continue in code.</p>{{ end }}
+    {{- if eq $cat "lowcode" }}<p>Ours is <a href="/vibe/">Codename One Vibe</a>, now in public beta. It works with the AI you already have, sells no credits, and every app it makes is a Codename One project you can download and continue in code.</p>{{ end }}
     <dl class="cn1-vs-list">
       {{- range sort . "name" }}
       <dt><a href="/vs/codename-one-vs-{{ .slug }}/">Codename One vs {{ .name }}</a>{{ if index $measured .slug }} <span class="cn1-vs-measured" title="We built the same app or service in both and measured them">Benchmarked</span>{{ end }}</dt>

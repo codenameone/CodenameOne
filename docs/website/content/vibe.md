@@ -10,12 +10,12 @@ keywords:
   - "app builder without AI credits"
   - "Lovable alternative"
 product:
-  eyebrow: "Codename One Vibe. Coming soon, join the beta"
+  eyebrow: "Codename One Vibe, now in public beta"
   sub: "An app for your business with its website, a game, or something for your friends. Describe it and watch it appear, built with the AI you already have. Underneath is a real Codename One app, free to take as far as you like."
   ctas:
-  - label: Join the beta
-    href: https://cloud.codenameone.com/launch/vibe
-    event: vibe-hero-waitlist
+  - label: Start now
+    href: https://cloud.codenameone.com/vibe/
+    event: vibe-hero-start
   - label: See the prices
     href: /vibe/pricing/
     event: vibe-hero-pricing
@@ -83,7 +83,7 @@ product:
     - title: A website
       text: "It comes with the app and shares everything in it. Or make one alone: pages, photos and a form people write to you with."
     - title: A game
-      text: "A platform game, a space shooter or a match-three puzzle that already plays. Change the hero, the levels and the rules until it is yours."
+      text: "A platform game, a space shooter or a match-three puzzle that already plays. Change the hero, the levels and the rules until it is yours, then put it online for everybody to play."
     - title: Your people
       text: "A wedding, a sports club, the neighbors: who is coming, what's new, who lends what."
     - title: Yourself and your team
@@ -143,7 +143,7 @@ product:
     title: Frequently asked questions
     items:
     - title: "Can I use it today?"
-      text: "It is coming soon. [Join the beta](https://cloud.codenameone.com/launch/vibe), and we write to you when it is your turn."
+      text: "Yes. It is a public beta, open to everybody. [Start now](https://cloud.codenameone.com/vibe/): you can build and try an app before you sign in."
     - title: "Do I need to know how to code?"
       text: "No. Describe it and press on things. If you do know, all of the code is there."
     - title: "Which AI is best?"
@@ -151,7 +151,7 @@ product:
     - title: "Can I use Vibe without AI?"
       text: "Yes. Everything the AI does has a button too."
     - title: "Can it make games?"
-      text: "Yes. You start from a platform game, a space shooter or a match-three puzzle that already plays, and make it yours with your AI or by hand. For more there are [complete 2D and 3D games](/demos/) with their source."
+      text: "Yes. You start from a platform game, a space shooter or a match-three puzzle that already plays, and make it yours with your AI or by hand. Publish it like any app: it gets an address of its own, and goes to phones, computers and the stores. For more there are [complete 2D and 3D games](/demos/) with their source."
     - title: "Can I change my app once people use it?"
       text: "Yes, and accounts and data stay as they are. A website or web app changes as soon as you publish. A native app on a phone or computer has to be built again and sent out as an update for a change in the app itself, such as its name, its icon or its code. What it shows from your server, such as classes, prices and bookings, changes without an update."
     - title: "Will Apple and Google accept my app?"
@@ -160,9 +160,9 @@ product:
       text: "Your app goes back to the free plan, and you can download everything at any time. A project you downloaded builds and runs on your own computer without us. Our cloud is there for iPhone builds without a Mac."
   final:
     title: What do you want to build?
-    text: "Vibe is coming soon. Join the beta: leave your email address, and say what you have in mind."
+    text: "Start with a sentence or with something finished. You need no account until you put it online."
     ctas:
-    - label: Join the beta
-      href: https://cloud.codenameone.com/launch/vibe
-      event: vibe-final-waitlist
+    - label: Start now
+      href: https://cloud.codenameone.com/vibe/
+      event: vibe-final-start
 ---

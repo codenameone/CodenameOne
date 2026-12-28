@@ -99,10 +99,10 @@ url = "/vs/#app-builders"
 weight = 18
 
 [[menu.main]]
-identifier = "vibe-beta"
+identifier = "vibe-start"
 parent = "vibe"
-name = "Join the Beta"
-url = "https://cloud.codenameone.com/launch/vibe"
+name = "Start Now"
+url = "https://cloud.codenameone.com/vibe/"
 weight = 19
 
 [[menu.main]]

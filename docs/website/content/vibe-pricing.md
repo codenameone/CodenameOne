@@ -9,12 +9,12 @@ keywords:
   - "app builder pricing"
   - "app builder without AI credits"
 product:
-  eyebrow: "Vibe pricing. Coming soon, join the beta"
+  eyebrow: "Vibe pricing. Now in public beta"
   sub: "Vibe is a hosted product: we run your app's website, server, database, sign-in and email, all day, for everybody who uses it. That is what these plans pay for. The AI is your own, so there are no credits to buy."
   ctas:
-  - label: Join the beta
-    href: https://cloud.codenameone.com/launch/vibe
-    event: vibe-pricing-hero-waitlist
+  - label: Start free
+    href: https://cloud.codenameone.com/vibe/
+    event: vibe-pricing-hero-start
   - label: What is Vibe?
     href: /vibe/
     event: vibe-pricing-hero-about
@@ -31,7 +31,7 @@ product:
       price: "0"
       bill: "Free for as long as you like"
       items:
-      - One live app with its website
+      - One live app with its website, or a game
       - Up to 100 people and 5 MB of data and photos
       - An address from us, like yours.vibe.codenameone.com
       - Emails for signing in only
@@ -45,7 +45,7 @@ product:
       items:
       - Your own web address
       - Up to 1,000 people and 250 MB of data and photos
-      - 300 emails a month, or 5,000 through your own mail server
+      - 300 emails a month, up to 50 a day, or 5,000 through your own mail server
       - 20 builds a month
       - 'No "Made with Vibe" line'
       - Everything in Free
@@ -57,7 +57,7 @@ product:
       items:
       - Three live apps, built for phones and computers
       - Up to 5,000 people in each, and 1 GB of data and photos for all of them
-      - 1,000 emails a month in each, or 25,000 through your own mail server
+      - 1,000 emails a month in each, up to 150 a day, or 25,000 through your own mail server
       - 60 builds and 5 releases a month, to as many stores as you like
       - Everything in Your name
   - kind: table
@@ -111,10 +111,10 @@ product:
     - title: "Do my staff count as people?"
       text: "Up to 100 staff are not counted, on any plan."
   final:
-    title: Be there when it opens
-    text: "Vibe is coming soon. Join the beta, and tell us what you want to build."
+    title: Make something today
+    text: "The free plan needs no card. Build your app first, and decide about the rest later."
     ctas:
-    - label: Join the beta
-      href: https://cloud.codenameone.com/launch/vibe
-      event: vibe-pricing-final-waitlist
+    - label: Start free
+      href: https://cloud.codenameone.com/vibe/
+      event: vibe-pricing-final-start
 ---
