@@ -218,7 +218,195 @@ class SyncReferenceTest {
         }
     }
 
+    /// Has a main contact, once there is one.
+    static class Customer implements ManagedEntity {
+        String id;
+        String owner;
+        Contact main;
+        private EntityState state;
+
+        void refer(Contact value) {
+            if (state != null) {
+                state.beforeWrite(this, 0);
+            }
+            main = value;
+        }
+
+        @Override
+        public EntityState __cn1OrmState() {
+            return state;
+        }
+
+        @Override
+        public void __cn1OrmState(EntityState value) {
+            state = value;
+        }
+    }
+
+    static class CustomerModel extends EntityModel<Customer> {
+        private final Attribute[] attrs = {
+            new Attribute("id", "id", Attribute.TEXT, true, false, false, false),
+            new Attribute("owner", "owner", Attribute.TEXT, false, false, true, false),
+            new Attribute("main", "main_id", Attribute.TEXT, false, false, true, false)
+        };
+        private final Relationship[] relations = {
+            new Relationship("main", Contact.class, false, false, 2, "", "", "", "", 0, false)
+        };
+
+        @Override
+        public Class<Customer> type() {
+            return Customer.class;
+        }
+
+        @Override
+        public String table() {
+            return "sync_customer";
+        }
+
+        @Override
+        public String syncName() {
+            return "Customer";
+        }
+
+        @Override
+        public Attribute[] attributes() {
+            return attrs;
+        }
+
+        @Override
+        public Relationship[] relationships() {
+            return relations;
+        }
+
+        @Override
+        public Object relation(Customer row, int index) {
+            if (row.state != null) {
+                row.state.beforeRead(row, 0);
+            }
+            return row.main;
+        }
+
+        @Override
+        public void relation(Customer row, int index, Object value) {
+            row.refer((Contact) value);
+        }
+
+        @Override
+        public Customer create() {
+            return new Customer();
+        }
+
+        @Override
+        public Object get(Customer row, int index) {
+            return index == 0 ? row.id : index == 1 ? row.owner : Models.foreignKey(row, 0, row.main);
+        }
+
+        @Override
+        public void set(Customer row, int index, Object value) {
+            if (index == 0) {
+                row.id = (String) value;
+            } else if (index == 1) {
+                row.owner = (String) value;
+            }
+        }
+    }
+
+    /// Always has a customer.
+    static class Contact implements ManagedEntity {
+        String id;
+        String owner;
+        Customer customer;
+        private EntityState state;
+
+        void refer(Customer value) {
+            if (state != null) {
+                state.beforeWrite(this, 0);
+            }
+            customer = value;
+        }
+
+        @Override
+        public EntityState __cn1OrmState() {
+            return state;
+        }
+
+        @Override
+        public void __cn1OrmState(EntityState value) {
+            state = value;
+        }
+    }
+
+    static class ContactModel extends EntityModel<Contact> {
+        private final Attribute[] attrs = {
+            new Attribute("id", "id", Attribute.TEXT, true, false, false, false),
+            new Attribute("owner", "owner", Attribute.TEXT, false, false, true, false),
+            new Attribute("customer", "customer_id", Attribute.TEXT, false, false, false, false)
+        };
+        private final Relationship[] relations = {
+            new Relationship("customer", Customer.class, false, false, 2, "", "", "", "", 0, false)
+        };
+
+        @Override
+        public Class<Contact> type() {
+            return Contact.class;
+        }
+
+        @Override
+        public String table() {
+            return "sync_contact";
+        }
+
+        @Override
+        public String syncName() {
+            return "Contact";
+        }
+
+        @Override
+        public Attribute[] attributes() {
+            return attrs;
+        }
+
+        @Override
+        public Relationship[] relationships() {
+            return relations;
+        }
+
+        @Override
+        public Object relation(Contact row, int index) {
+            if (row.state != null) {
+                row.state.beforeRead(row, 0);
+            }
+            return row.customer;
+        }
+
+        @Override
+        public void relation(Contact row, int index, Object value) {
+            row.refer((Customer) value);
+        }
+
+        @Override
+        public Contact create() {
+            return new Contact();
+        }
+
+        @Override
+        public Object get(Contact row, int index) {
+            return index == 0 ? row.id : index == 1 ? row.owner : Models.foreignKey(row, 0, row.customer);
+        }
+
+        @Override
+        public void set(Contact row, int index, Object value) {
+            if (index == 0) {
+                row.id = (String) value;
+            } else if (index == 1) {
+                row.owner = (String) value;
+            }
+        }
+    }
+
     private static class Rules extends Fixture.Rules {
+        private boolean keepsAll;
+
         /// The job a contested change refers to, or null to go by the entity's own
         /// rule.
         private String jobs;
@@ -236,12 +424,14 @@ class SyncReferenceTest {
         public Collection<String> scopesOf(Object row, Session session) {
             return row instanceof Note ? Arrays.asList("tech/" + ((Note) row).owner)
                     : row instanceof Place ? Arrays.asList("tech/" + ((Place) row).owner)
+                    : row instanceof Customer ? Arrays.asList("tech/" + ((Customer) row).owner)
+                    : row instanceof Contact ? Arrays.asList("tech/" + ((Contact) row).owner)
                     : super.scopesOf(row, session);
         }
 
         @Override
         public String refuse(SyncWrite write, Session session) {
-            return null;
+            return keepsAll && write.isDelete() ? "Nothing is deleted." : null;
         }
     }
 
@@ -253,6 +443,8 @@ class SyncReferenceTest {
     void open() throws Exception {
         Models.register(new NoteModel());
         Models.register(new PlaceModel());
+        Models.register(new CustomerModel());
+        Models.register(new ContactModel());
         db = new Fixture("SQLITE");
         rules = new Rules();
         server = SyncServer.open(db.entities, rules);
@@ -282,6 +474,8 @@ class SyncReferenceTest {
     void close() {
         Models.unregister(Note.class);
         Models.unregister(Place.class);
+        Models.unregister(Customer.class);
+        Models.unregister(Contact.class);
         if (db != null) {
             db.close();
         }
@@ -378,6 +572,188 @@ class SyncReferenceTest {
 
     private String at(String key) throws Exception {
         return stored(key, "place.company") + "/" + stored(key, "place.number");
+    }
+
+    interface Use {
+        void with(Device device) throws Exception;
+    }
+
+    private void device(Use use) throws Exception {
+        Device ann = new Device("ann");
+        try {
+            ann.settle(server);
+            use.with(ann);
+            assertEquals(0, ann.store(store -> store.refused()).size());
+            assertEquals(0, ann.store(store -> store.pending()).intValue());
+        } finally {
+            ann.close();
+        }
+    }
+
+    private interface Work {
+        void run(Session session) throws Exception;
+    }
+
+    private void office(Work work) throws Exception {
+        Session s = db.entities.openSession();
+        s.beginTransaction();
+        work.run(s);
+        s.commitTransaction();
+        s.close();
+    }
+
+    private static Job job(String id, String title) {
+        Job job = new Job();
+        job.id = id;
+        job.title = title;
+        job.tech = "ann";
+        return job;
+    }
+
+    private static Place place(Session session, String company, long number) {
+        return session.find(Place.class,
+                com.codename1.orm.session.Identifier.of(new Object[] {company, Long.valueOf(number)}));
+    }
+
+    /// Only one reference of the circle can be made afterwards, and it is not the
+    /// one that closes it.
+    @Test
+    void aCircleIsOpenedWhereItCanBe() throws Exception {
+        device(ann -> {
+            ann.edit(session -> {
+                Customer customer = new Customer();
+                customer.id = "cu";
+                customer.owner = "ann";
+                session.persist(customer);
+                session.flush();
+                Contact contact = new Contact();
+                contact.id = "co";
+                contact.owner = "ann";
+                contact.customer = customer;
+                session.persist(contact);
+                session.flush();
+                customer.refer(contact);
+            });
+            ann.settle(server);
+            office(s -> {
+                assertEquals("co", s.find(Customer.class, "cu").main.id);
+                assertEquals("cu", s.find(Contact.class, "co").customer.id);
+            });
+        });
+    }
+
+    /// An update of the app syncs an entity whose rows refer to one that is on
+    /// its way, with an edit behind it.
+    @Test
+    void aFoundRowWaitsForWhatItRefersTo() throws Exception {
+        device(ann -> {
+            ann.edit(session -> session.persist(job("j1", "first")));
+            ann.edit(session -> session.persist(job("j2", "second")));
+            ann.edit(session -> session.find(Job.class, "j2").title = "changed");
+            ann.execute("INSERT INTO sync_note (id, owner, job_id) VALUES ('n1', 'ann', 'j1')");
+            ann.execute("INSERT INTO sync_note (id, owner, job_id) VALUES ('n2', 'ann', 'j2')");
+            ann.execute("INSERT INTO sync_note (id, owner, peer_id) VALUES ('n3', 'ann', 'n1')");
+            ann.execute("INSERT INTO sync_note (id, owner) VALUES ('n4', 'ann')");
+            ann.execute("DELETE FROM cn1_sync_state WHERE name = 'synced Note'");
+            ann.store(store -> {
+                store.open("ann");
+                return null;
+            });
+            StringBuilder order = new StringBuilder();
+            for (Object push : (List<?>) ann.request(20, 100).get("push")) {
+                for (Object op : (List<?>) ((Map<?, ?>) push).get("ops")) {
+                    order.append(((Map<?, ?>) op).get("k")).append(' ');
+                }
+            }
+            assertEquals("n4 j1 n1 n3 j2 ", order.substring(0, 15));
+            ann.edit(session -> session.persist(job("j3", "third")));
+            ann.settle(server);
+            assertEquals("j1", stored("n1", "job"));
+            assertEquals("j2", stored("n2", "job"));
+            assertEquals("n1", stored("n3", "peer"));
+            office(s -> assertEquals("changed", s.find(Job.class, "j2").title));
+        });
+    }
+
+    /// Settling the conflict about one column settles the reference.
+    @Test
+    void keepingAReferenceOfTwoColumnsKeepsBoth() throws Exception {
+        for (boolean keep : new boolean[] {true, false}) {
+            String id = "keep" + keep;
+            device(ann -> {
+                ann.edit(session -> {
+                    Note note = new Note();
+                    note.id = id;
+                    note.owner = "ann";
+                    note.place = place(session, "acme", 1);
+                    session.persist(note);
+                });
+                ann.settle(server);
+                office(s -> s.find(Note.class, id).relate(1, place(s, "acme", 2)));
+                ann.edit(session -> session.find(Note.class, id).relate(1, place(session, "other", 1)));
+                ann.settle(server);
+                ann.store(store -> {
+                    List<com.codename1.impl.orm.sync.SyncStore.Conflict> found = store.conflicts();
+                    assertEquals(2, found.size());
+                    if (keep) {
+                        store.keepDevice(found.get(0));
+                    } else {
+                        store.dismiss(found.get(1));
+                    }
+                    assertEquals(0, store.conflicts().size());
+                    return null;
+                });
+                ann.settle(server);
+                assertEquals(keep ? "other/1" : "acme/2", at(id));
+            });
+        }
+    }
+
+    /// A row takes a unique value that another gives up later in the transaction,
+    /// and a third refers to it.
+    @Test
+    void whatRefersToAPostponedRowWaitsWithIt() throws Exception {
+        office(s -> s.remove(s.find(Job.class, "of-bob")));
+        db.pool.inTransaction(database -> {
+            database.execute("CREATE UNIQUE INDEX one_title ON sync_job (title)", null);
+            return null;
+        });
+        device(ann -> {
+            ann.edit(session -> {
+                Job made = job("made", "for now");
+                session.persist(made);
+                session.flush();
+                Note note = new Note();
+                note.id = "n1";
+                note.owner = "ann";
+                note.job = made;
+                session.persist(note);
+                session.flush();
+                session.remove(session.find(Job.class, "of-ann"));
+                session.flush();
+                made.title = "x";
+            });
+            ann.settle(server);
+            assertEquals("made", stored("n1", "job"));
+        });
+    }
+
+    /// The server's own changes to a row show, although it was made anew here
+    /// after a deletion the server refused.
+    @Test
+    void aRowMadeAnewAfterARefusedDeletionShowsWhatTheOfficeChanges() throws Exception {
+        rules.keepsAll = true;
+        device(ann -> {
+            ann.edit(session -> session.remove(session.find(Job.class, "of-ann")));
+            ann.settle(server);
+            ann.edit(session -> session.persist(job("of-ann", "mine")));
+            ann.store(store -> {
+                store.discard(store.refused().get(0).id);
+                return null;
+            });
+            assertEquals("5:title4:mine ", ann.queued("of-ann"));
+            ann.settle(server);
+        });
     }
 
     /// Two rows made in one transaction may refer to each other. Neither can be

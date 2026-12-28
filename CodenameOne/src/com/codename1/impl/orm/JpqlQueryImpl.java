@@ -204,20 +204,33 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         }
         // Both statements have to find the same rows: one reading of the clock,
         // and of a collection that may only be read once.
-        for (Map.Entry<String, Object> parameter : parameters.entrySet()) {
-            if (parameter.getValue() instanceof Iterable && !(parameter.getValue() instanceof java.util.Collection)) {
-                List<Object> items = new ArrayList<Object>();
-                for (Object item : (Iterable) parameter.getValue()) {
-                    items.add(item);
+        Map<String, Object> given = new LinkedHashMap<String, Object>(parameters);
+        Bound bound;
+        Bound affected;
+        try {
+            for (Map.Entry<String, Object> parameter : parameters.entrySet()) {
+                if (parameter.getValue() instanceof Iterable
+                        && !(parameter.getValue() instanceof java.util.Collection)) {
+                    List<Object> items = new ArrayList<Object>();
+                    for (Object item : (Iterable) parameter.getValue()) {
+                        items.add(item);
+                    }
+                    parameter.setValue(items);
                 }
-                parameter.setValue(items);
             }
+            long now = System.currentTimeMillis();
+            bound = arguments(plan.keyed == null ? plan.sql : plan.keyed, now);
+            affected = arguments(plan.affected, now);
+        } finally {
+            // The next execution asks the caller's own object again.
+            parameters.putAll(given);
         }
-        long now = System.currentTimeMillis();
-        Bound bound = arguments(plan.sql, now);
-        Bound affected = arguments(plan.affected, now);
         session.requireTransaction();
         session.flush();
+        if (plan.keyed != null) {
+            return session.writeNotedByKey(plan.target, affected.sql, affected.args, bound.sql, bound.args,
+                    plan.targetAlias, plan.readsTarget);
+        }
         return session.writeNoted(plan.target, affected.sql, affected.args, bound.sql, bound.args);
     }
     private static final class Bound {
@@ -612,6 +625,13 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         /// for an entity whose writes are recorded.
         EntityModel target;
         String affected;
+        /// The mutation without its WHERE, when that one asks other tables: their
+        /// rows are not locked, so it may answer differently the second time. Null
+        /// for any other statement.
+        String keyed;
+        String targetAlias;
+        /// Whether the values of an UPDATE are read from the table it changes.
+        boolean readsTarget;
         boolean singleRow;
         boolean guaranteedRow;
         final List<Object> bindings;
@@ -747,9 +767,12 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 if (filter.length() > 0) {
                     where = where.length() == 0 ? " WHERE " + filter : where + " AND " + filter;
                 }
-                plan.sql = session.updateTable(root.model.table(), root.rootAlias) + " SET " + assignments +
-                           session.updateFrom(root.model.table(), root.rootAlias) + where;
-                affected(plan, where);
+                String update = session.updateTable(root.model.table(), root.rootAlias) + " SET " + assignments +
+                                session.updateFrom(root.model.table(), root.rootAlias);
+                plan.sql = update + where;
+                plan.readsTarget = assignments.indexOf("SELECT ") >= 0
+                        && assignments.indexOf(session.q(root.model.table())) >= 0;
+                affected(plan, update, where);
                 refuseImplicitBulkJoins();
                 return plan;
             }
@@ -763,8 +786,9 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 if (filter.length() > 0) {
                     where = where.length() == 0 ? " WHERE " + filter : where + " AND " + filter;
                 }
-                plan.sql = session.deleteFrom(root.model.table(), root.rootAlias) + where;
-                affected(plan, where);
+                String delete = session.deleteFrom(root.model.table(), root.rootAlias);
+                plan.sql = delete + where;
+                affected(plan, delete, where);
                 refuseImplicitBulkJoins();
                 return plan;
             }
@@ -1059,10 +1083,16 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             }
             return result.toString();
         }
-        private void affected(Plan plan, String where) {
+        private void affected(Plan plan, String statement, String where) {
             plan.target = root.model;
             if (root.model.syncName() != null) {
-                plan.affected = "SELECT " + root.rootColumns() + root.from() + where;
+                // The table itself, which can be locked: `where` has the tenant.
+                plan.affected = "SELECT " + root.rootColumns() + " FROM " + session.q(root.model.table())
+                        + ' ' + root.rootAlias + where;
+                if (where.indexOf("SELECT ") >= 0) {
+                    plan.keyed = statement;
+                    plan.targetAlias = root.rootAlias;
+                }
             }
         }
 

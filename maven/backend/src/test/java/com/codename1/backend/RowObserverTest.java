@@ -257,6 +257,51 @@ class RowObserverTest {
         s.close();
     }
 
+    /// A query keeps the caller's own collection, and asks it each time it runs.
+    @Test
+    void aStatementRunAgainReadsItsCollectionAgain() {
+        save("a", "b");
+        final List<String> wanted = new ArrayList<String>(java.util.Arrays.asList("a"));
+        Iterable<String> live = () -> wanted.iterator();
+        Session s = entities.openSession();
+        s.beginTransaction();
+        com.codename1.orm.session.JpqlQuery<Object> update = s.createQuery("UPDATE " + Visit.class.getName()
+                + " v SET v.note = 'x' WHERE v.id IN :ids").setParameter("ids", live);
+        assertEquals(1, update.executeUpdate());
+        wanted.add("b");
+        assertEquals(2, update.executeUpdate());
+        s.commitTransaction();
+        s.close();
+        assertEquals(3, seen.size());
+    }
+
+    /// More rows than one statement names by their keys.
+    @Test
+    void aStatementWithASubqueryChangesEveryRowItFound() {
+        String visit = Visit.class.getName();
+        Session s = entities.openSession();
+        s.beginTransaction();
+        for (int i = 0; i < 1201; i++) {
+            s.persist(visit("v" + i, "new"));
+        }
+        s.commitTransaction();
+        seen.clear();
+        String found = " WHERE v.id IN (SELECT o.id FROM " + visit + " o WHERE o.note = :o)";
+        s.beginTransaction();
+        assertEquals(1201, s.createQuery("UPDATE " + visit + " v SET v.note = :n" + found)
+                .setParameter("n", "x").setParameter("o", "new").executeUpdate());
+        assertThrows(PersistenceException.class, () -> s.createQuery("UPDATE " + visit
+                + " v SET v.hits = (SELECT COUNT(o) FROM " + visit + " o)" + found)
+                .setParameter("o", "x").executeUpdate());
+        assertEquals(1201, s.createQuery("DELETE FROM " + visit + " v" + found)
+                .setParameter("o", "x").executeUpdate());
+        s.commitTransaction();
+        assertEquals(2402, seen.size());
+        assertEquals("x", seen.get(1200).after[1]);
+        assertNull(seen.get(2401).after);
+        s.close();
+    }
+
     /// The clock moves on between looking for the rows and writing them.
     @Test
     void aBulkStatementReadsTheClockOnce() throws Exception {
@@ -346,6 +391,12 @@ class RowObserverTest {
                     () -> s.createNativeQuery("UPDATE v SET note = 'x' " + target, Object.class), target);
         }
         s.createNativeQuery("UPDATE o SET n = v.id FROM other o, visit v", Object.class);
+        // A column, or the next table in a list, is no alias.
+        s.createNativeQuery("UPDATE customer SET n = (SELECT COUNT(*) FROM visit WHERE visit.customer = customer.id)",
+                Object.class);
+        s.createNativeQuery("UPDATE customer SET n = visit.id FROM visit, customer WHERE visit.x = customer.id",
+                Object.class);
+        s.createNativeQuery("DELETE FROM customer WHERE id NOT IN (SELECT visit.customer FROM visit)", Object.class);
         assertEquals(Long.valueOf(0), s.createNativeQuery("SELECT COUNT(*) FROM visit", Long.class).first());
         assertThrows(IllegalStateException.class, () -> entities.dao(Visit.class));
         assertFalse(s.isTransactionActive());
@@ -398,6 +449,52 @@ class RowObserverTest {
                 v.first = (String) value;
             }
         }
+    }
+
+    /// The same for a second write in the session that made the first.
+    @Test
+    void whatWasNotWrittenIsNotReportedLaterEither() {
+        Models.register(new StampModel());
+        try {
+            Session s = entities.openSession();
+            s.createTables();
+            s.beginTransaction();
+            Stamp stamp = new Stamp();
+            stamp.id = "s";
+            stamp.made = "not stored";
+            stamp.first = "one";
+            s.persist(stamp);
+            s.flush();
+            stamp.first = "not written";
+            stamp.made = "1";
+            s.flush();
+            stamp.made = "2";
+            s.commitTransaction();
+            s.close();
+            assertEquals(3, seen.size());
+            assertArrayEquals(new Object[] {"s", null, "one"}, seen.get(0).after);
+            assertArrayEquals(new Object[] {"s", null, "one"}, seen.get(1).before);
+            assertArrayEquals(new Object[] {"s", "1", "one"}, seen.get(1).after);
+            assertArrayEquals(new Object[] {"s", "2", "one"}, seen.get(2).after);
+        } finally {
+            Models.unregister(Stamp.class);
+        }
+    }
+
+    /// An entity keeps its values over a bulk statement, but not the row.
+    @Test
+    void aWriteAfterABulkStatementReportsBoth() {
+        save("a");
+        Session s = entities.openSession();
+        s.beginTransaction();
+        Visit a = s.find(Visit.class, "a");
+        s.createQuery("UPDATE " + Visit.class.getName() + " v SET v.note = 'bulk'").executeUpdate();
+        a.hits = 5;
+        s.commitTransaction();
+        s.close();
+        assertEquals(2, seen.size());
+        assertArrayEquals(new Object[] {"a", "bulk", 0L}, seen.get(1).before);
+        assertArrayEquals(new Object[] {"a", "bulk", 5L}, seen.get(1).after);
     }
 
     /// What is reported is what the table holds, not what the object says: some

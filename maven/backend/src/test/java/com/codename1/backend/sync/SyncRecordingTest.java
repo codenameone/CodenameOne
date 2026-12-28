@@ -361,6 +361,102 @@ class SyncRecordingTest {
         }
     }
 
+    /// The rows a subquery names change between the look and the statement, one
+    /// for one: what is written is recorded all the same.
+    @ParameterizedTest
+    @ValueSource(strings = {"POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aBulkUpdateRecordsARowThatTookTheOthersPlace(String engine) throws Exception {
+        open(engine);
+        office(s -> {
+            s.persist(job("j1", "One", "ann"));
+            s.persist(job("j2", "Two", "ann"));
+            s.persist(check("c1", "j1"));
+        });
+        Object cursor = send("ann", null).get("scopes");
+        ExecutorService threads = Executors.newFixedThreadPool(1);
+        try {
+            final java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
+            Future<Object> swaps = threads.submit(() -> {
+                office(s -> {
+                    s.find(Job.class, "j1").status = "held";
+                    s.find(Check.class, "c1").job = "j2";
+                    s.flush();
+                    held.countDown();
+                    Thread.sleep(700);
+                });
+                return null;
+            });
+            assertTrue(held.await(20, TimeUnit.SECONDS), "the other transaction did not begin");
+            for (int attempt = 0; ; attempt++) {
+                try {
+                    office(s -> s.createQuery("UPDATE " + Job.class.getName()
+                            + " j SET j.title = 'Bulk' WHERE j.id IN (SELECT c.job FROM " + Check.class.getName()
+                            + " c)").executeUpdate());
+                    break;
+                } catch (RuntimeException error) {
+                    if (attempt > 20) {
+                        throw error;
+                    }
+                    Thread.sleep(100);
+                }
+            }
+            swaps.get(60, TimeUnit.SECONDS);
+        } finally {
+            SyncServerTest.end(threads);
+        }
+        java.util.Set<String> stored = new java.util.TreeSet<String>();
+        office(s -> {
+            for (Job job : s.createQuery("SELECT j FROM " + Job.class.getName() + " j", Job.class).list()) {
+                if ("Bulk".equals(job.title)) {
+                    stored.add(job.id);
+                }
+            }
+        });
+        java.util.Set<String> sent = new java.util.TreeSet<String>();
+        for (Object item : (List<?>) send("ann", cursor).get("rows")) {
+            Map<?, ?> row = (Map<?, ?>) item;
+            if (row.get("r") != null && "Bulk".equals(((Map<?, ?>) row.get("r")).get("title"))) {
+                sent.add((String) row.get("k"));
+            }
+        }
+        assertEquals(1, stored.size());
+        assertEquals(stored, sent);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aBulkStatementOfATenantIsRecorded(String engine) throws Exception {
+        db = new Fixture(engine);
+        rules = new Told();
+        Models.register(new Fixture.JobModel() {
+            @Override
+            public int tenantIndex() {
+                return 3;
+            }
+        });
+        server = SyncServer.open(db.entities, rules);
+        for (String tenant : new String[] {"ann", "bob"}) {
+            TenantContext.runAs(tenant, () -> {
+                office(s -> s.persist(job("of-" + tenant, "One", null)));
+                return null;
+            });
+        }
+        String job = Job.class.getName();
+        TenantContext.runAs("ann", () -> {
+            office(s -> assertEquals(1, s.createQuery("UPDATE " + job + " j SET j.title = 'Two'").executeUpdate()));
+            office(s -> assertEquals(1, s.createQuery("UPDATE " + job + " j SET j.title = 'Three'"
+                    + " WHERE NOT EXISTS (SELECT c.id FROM " + Check.class.getName() + " c)").executeUpdate()));
+            Object cursor = send("ann", null).get("scopes");
+            office(s -> assertEquals(1, s.createQuery("DELETE FROM " + job + " j").executeUpdate()));
+            assertEquals("[-of-ann]", sorted(keys(send("ann", cursor))));
+            return null;
+        });
+        TenantContext.runAs("bob", () -> {
+            office(s -> assertEquals("One", s.find(Job.class, "of-bob").title));
+            return null;
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
     void whatFollowedFromADeletedRowLeavesWithIt(String engine) throws Exception {

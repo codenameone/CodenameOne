@@ -28,7 +28,9 @@ import com.codename1.io.NetworkEvent;
 import com.codename1.ui.CN;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.util.OnComplete;
+import com.codename1.util.StringUtil;
 
+import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -149,10 +151,11 @@ public final class GrpcWeb {
                     | ((response[pos + 3] & 0xFF) << 8)
                     | (response[pos + 4] & 0xFF);
             pos += 5;
-            if (pos + len > response.length) {
+            // The length is unsigned, and what is no frame at all can say anything.
+            if (len < 0 || len > response.length - pos) {
                 return new GrpcResponse<Resp>(GrpcResponse.STATUS_TRANSPORT_FAILURE,
                         httpCode, null, "Truncated gRPC-Web frame (need "
-                                + len + " bytes, have " + (response.length - pos) + ")");
+                                + (len & 0xFFFFFFFFL) + " bytes, have " + (response.length - pos) + ")");
             }
             if ((flags & FLAG_TRAILER) != 0) {
                 String trailer;
@@ -210,7 +213,44 @@ public final class GrpcWeb {
             return null;
         }
         int eol = endOfLine(trailer, idx);
-        return trailer.substring(idx, eol).trim();
+        return decodeMessage(trailer.substring(idx, eol).trim());
+    }
+
+    /// The content of an answer that has only a status, as the frame it would
+    /// otherwise be in.
+    private static byte[] trailer(String status, String message) {
+        String text = "grpc-status:" + status + "\r\n" + (message == null ? "" : "grpc-message:" + message + "\r\n");
+        byte[] content = StringUtil.getBytes(text);
+        byte[] result = new byte[content.length + 5];
+        result[0] = (byte) FLAG_TRAILER;
+        for (int i = 0; i < 4; i++) {
+            result[i + 1] = (byte) (content.length >> (24 - i * 8));
+        }
+        System.arraycopy(content, 0, result, 5, content.length);
+        return result;
+    }
+
+    /// The message is percent encoded UTF-8. An escape that is none stays as it
+    /// is: this is for people, and losing it helps nobody.
+    private static String decodeMessage(String value) {
+        if (value.indexOf('%') < 0) {
+            return value;
+        }
+        byte[] bytes = StringUtil.getBytes(value);
+        ByteArrayOutputStream out = new ByteArrayOutputStream(bytes.length);
+        for (int i = 0; i < bytes.length; i++) {
+            if (bytes[i] == '%' && i + 2 < bytes.length) {
+                int high = Character.digit((char) bytes[i + 1], 16);
+                int low = Character.digit((char) bytes[i + 2], 16);
+                if (high >= 0 && low >= 0) {
+                    out.write(high << 4 | low);
+                    i += 2;
+                    continue;
+                }
+            }
+            out.write(bytes[i]);
+        }
+        return StringUtil.newString(out.toByteArray());
     }
 
     /// Returns the character index just past the `<name>:` prefix,
@@ -295,6 +335,11 @@ public final class GrpcWeb {
         private final OnComplete callback;
         private boolean failed;
         private int failedCode;
+        /// The status that came with a content, whole or not.
+        private int receivedCode;
+        /// What a proxy sent in the headers when there is nothing but a status.
+        private String headerStatus;
+        private String headerMessage;
         private String failedMessage;
 
         /// Two calls of one method are two calls, whatever they send.
@@ -323,9 +368,22 @@ public final class GrpcWeb {
                     Exception error = evt.getError();
                     // It may have been lost after the status had arrived.
                     callback.completed(new GrpcResponse(GrpcResponse.STATUS_TRANSPORT_FAILURE,
-                            failedCode, null, error.getMessage() == null ? error.toString() : error.getMessage()));
+                            failed ? failedCode : receivedCode, null, error.getMessage() == null ? error.toString() : error.getMessage()));
                 }
             });
+        }
+
+        @Override
+        protected void readHeaders(Object connection) throws IOException {
+            super.readHeaders(connection);
+            headerStatus = getHeader(connection, "grpc-status");
+            headerMessage = getHeader(connection, "grpc-message");
+        }
+
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+            receivedCode = getResponseCode();
+            super.readResponse(input);
         }
 
         @Override
@@ -348,6 +406,9 @@ public final class GrpcWeb {
                 return;
             }
             byte[] body = getResponseData();
+            if ((body == null || body.length == 0) && headerStatus != null) {
+                body = trailer(headerStatus, headerMessage);
+            }
             GrpcResponse parsed = decode(body, getResponseCode(), respCodec);
             callback.completed(parsed);
         }

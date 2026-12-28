@@ -32,6 +32,7 @@ import com.codename1.io.ConnectionRequest;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.io.NetworkEvent;
 import com.codename1.io.NetworkManager;
+import com.codename1.io.Util;
 import com.codename1.io.Storage;
 import com.codename1.ui.Component;
 import com.codename1.ui.Display;
@@ -46,6 +47,7 @@ import com.codename1.ui.list.DefaultListModel;
 import com.codename1.ui.list.ListModel;
 import com.codename1.ui.util.EventDispatcher;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
@@ -745,6 +747,7 @@ public class ImageDownloadService extends ConnectionRequest {
         ImageDownloadService i = new ImageDownloadService(url, callback);
         i.cacheImages = true;
         i.cacheId = cacheId;
+        i.keep = keep;
         i.setFailSilently(true);
         NetworkManager.getInstance().addToQueue(i);
     }
@@ -840,12 +843,14 @@ public class ImageDownloadService extends ConnectionRequest {
     private void init(String url) {
         setUrl(url);
         setPost(false);
+        // The page that comes with an error is no image, and would be cached as one.
+        setReadResponseForErrors(false);
         // The downloads fail silently, which keeps handleException from being
         // called. The listeners of this class are to be told all the same.
         addExceptionListener(new ActionListener<NetworkEvent>() {
             @Override
             public void actionPerformed(NetworkEvent event) {
-                handleException((Exception) event.getError());
+                handleException(event.getError());
             }
         });
         if (defaultTimeout > -1) {
@@ -874,7 +879,10 @@ public class ImageDownloadService extends ConnectionRequest {
     /// {@inheritDoc}
     @Override
     protected void postResponse() {
-        // trigger an exception in case of an invalid image
+        if (result == null) {
+            return;
+        }
+        // Decoded now rather than while something is painted
         result.getWidth();
         Image image = result;
 
@@ -942,7 +950,13 @@ public class ImageDownloadService extends ConnectionRequest {
 
     /// {@inheritDoc}
     @Override
-    protected void readResponse(InputStream input) throws IOException {
+    protected void readResponse(InputStream response) throws IOException {
+        // Whole, before any of it is cached: one that is killed just ends early.
+        byte[] content = Util.readInputStream(response);
+        if (shouldStop()) {
+            return;
+        }
+        InputStream input = new ByteArrayInputStream(content);
         int imageScaleWidth = -1;
         int imageScaleHeight = -1;
         if (fastScale) {

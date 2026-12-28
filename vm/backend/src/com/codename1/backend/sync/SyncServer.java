@@ -475,11 +475,11 @@ public final class SyncServer {
             } catch (Refusal refusal) {
                 return refused(session, user, uid, refusal.getMessage(), refusal.recorded);
             } catch (IOException error) {
-                if (!ops.isWorthAnother(error, attempt)) {
+                if (!ops.isWorthAnother(error, attempt, session.models())) {
                     return failed(session, user, uid, error);
                 }
             } catch (RuntimeException error) {
-                if (!ops.isWorthAnother(error, attempt)) {
+                if (!ops.isWorthAnother(error, attempt, session.models())) {
                     return failed(session, user, uid, error);
                 }
             } finally {
@@ -491,7 +491,8 @@ public final class SyncServer {
     /// The changes of a transaction in the order they are made. The device made
     /// them in one it does not tell, since it sends one change per row: one row may
     /// take a unique value that another only gives up afterwards. So one the
-    /// database does not accept is made last, and all of them are tried again.
+    /// database does not accept is made last, with what builds on it behind it, and
+    /// all of them are tried again.
     private static final class Ops {
         final List<Object> all;
         /// Which one is being made.
@@ -503,22 +504,68 @@ public final class SyncServer {
             this.all = new ArrayList<Object>(all);
         }
 
-        boolean isWorthAnother(Exception error, int attempt) {
+        boolean isWorthAnother(Exception error, int attempt, Map<String, EntityModel<?>> models) {
             if (again(error)) {
                 return attempt - moves < ATTEMPTS;
             }
             if (DataIntegrityViolationException.isCauseOf(error)) {
                 repeats += at + 1;
-                if (at >= all.size() - 1 || moves >= all.size() || repeats > REPEATS) {
+                if (moves >= all.size() || repeats > REPEATS || !postpone(models)) {
                     return false;
                 }
-                all.add(all.remove(at));
                 moves++;
                 return true;
             }
             // A connection that was lost, say. The same again is for good.
             return !(error instanceof ResponseStatusException && ((ResponseStatusException) error).getStatus() < 500)
                     && attempt - moves < 2;
+        }
+
+        /// Moves the change that is being made behind the others, and those to the
+        /// same row or to one that refers to it, in their order, behind that.
+        /// False when no other one is left to go first.
+        private boolean postpone(Map<String, EntityModel<?>> models) {
+            if (at >= all.size()) {
+                return false;
+            }
+            Set<String> names = new HashSet<String>();
+            List<Object> later = new ArrayList<Object>();
+            List<Object> sooner = new ArrayList<Object>(all.subList(0, at));
+            for (int i = at; i < all.size(); i++) {
+                Map<?, ?> op = map(all.get(i));
+                String name = text(op.get("e")) + "|" + text(op.get("k"));
+                if (i == at || names.contains(name) || refers(models, op, names)) {
+                    names.add(name);
+                    later.add(all.get(i));
+                } else {
+                    sooner.add(all.get(i));
+                }
+            }
+            if (sooner.size() == at) {
+                return false;
+            }
+            all.clear();
+            all.addAll(sooner);
+            all.addAll(later);
+            return true;
+        }
+
+        private static boolean refers(Map<String, EntityModel<?>> models, Map<?, ?> op, Set<String> names) {
+            EntityModel<?> model = SyncCodec.named(models, text(op.get("e")));
+            if (model == null || op.get("a") == null) {
+                return false;
+            }
+            for (Relationship relation : model.relationships()) {
+                try {
+                    if (names.contains(SyncCodec.target(models, model, relation, map(op.get("a"))))) {
+                        return true;
+                    }
+                } catch (IOException error) {
+                    // It is refused for this value when its turn comes.
+                    LOG.debug("sync: a reference that cannot be read", error);
+                }
+            }
+            return false;
         }
     }
 
@@ -773,7 +820,7 @@ public final class SyncServer {
                 throw new Refusal("The identifier of an item cannot change.");
             }
             if (model.syncCounter(index)) {
-                target.put(field, count(current.get(field), base.get(field), wanted.get(field)));
+                target.put(field, count(attribute, current.get(field), base.get(field), wanted.get(field)));
             } else {
                 target.put(field, wanted.get(field));
                 if (!SyncCodec.same(attribute, current.get(field), base.get(field))) {
@@ -885,9 +932,9 @@ public final class SyncServer {
         }
     }
 
-    private static String count(String current, String before, String after) {
+    private static String count(Attribute attribute, String current, String before, String after) {
         try {
-            return SyncCodec.add(current, before, after);
+            return SyncCodec.add(attribute, current, before, after);
         } catch (IOException error) {
             throw new Refusal("A value of this item is not valid.", error);
         }

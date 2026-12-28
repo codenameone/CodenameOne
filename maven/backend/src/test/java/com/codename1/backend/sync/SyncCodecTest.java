@@ -49,19 +49,42 @@ class SyncCodecTest {
         }
         assertThrows(IOException.class, () -> decode(Attribute.BLOB, "?"));
         assertNull(decode(Attribute.INTEGER, null));
+        for (String text : new String[] {"NaN", "Infinity", "-Infinity", "1e999"}) {
+            assertThrows(IOException.class, () -> decode(Attribute.REAL, text), text);
+        }
+        assertThrows(IOException.class, () -> decode(Attribute.TEXT, "a\0b"));
+    }
+
+    /// The server and the device know a row by one text.
+    @Test
+    void aRowHasOneName() throws Exception {
+        Fixture.JobModel job = new Fixture.JobModel();
+        assertEquals("a|b", SyncCodec.id(job, "a%7Cb"));
+        assertThrows(IOException.class, () -> SyncCodec.id(job, "a|b"));
+        assertThrows(IOException.class, () -> SyncCodec.id(job, "5%"));
+        SyncReferenceTest.PlaceModel place = new SyncReferenceTest.PlaceModel();
+        assertEquals(Long.valueOf(7), SyncCodec.keyValues(place, "acme|7")[1]);
+        for (String key : new String[] {"acme|+7", "acme|007", "acme|7|", "acme"}) {
+            assertThrows(IOException.class, () -> SyncCodec.keyValues(place, key), key);
+        }
     }
 
     @Test
     void aCounterDoesNotRunOver() throws Exception {
+        Attribute count = new Attribute("f", "f", Attribute.BIGINT, false, false, true, false);
         String most = String.valueOf(Long.MAX_VALUE);
         String least = String.valueOf(Long.MIN_VALUE);
-        assertEquals("7", SyncCodec.add("5", "1", "3"));
-        assertEquals("2", SyncCodec.add(null, null, "2"));
-        assertEquals(most, SyncCodec.add(most, "3", "3"));
-        assertEquals("-1", SyncCodec.add(most, "0", least));
-        assertThrows(IOException.class, () -> SyncCodec.add(most, "0", "1"));
-        assertThrows(IOException.class, () -> SyncCodec.add(least, "1", "0"));
-        assertThrows(IOException.class, () -> SyncCodec.add("0", least, most));
-        assertThrows(IOException.class, () -> SyncCodec.add("x", "0", "1"));
+        assertEquals("7", SyncCodec.add(count, "5", "1", "3"));
+        assertEquals("2", SyncCodec.add(count, null, null, "2"));
+        assertEquals(most, SyncCodec.add(count, most, "3", "3"));
+        assertEquals("-1", SyncCodec.add(count, most, "0", least));
+        assertThrows(IOException.class, () -> SyncCodec.add(count, most, "0", "1"));
+        assertThrows(IOException.class, () -> SyncCodec.add(count, least, "1", "0"));
+        assertThrows(IOException.class, () -> SyncCodec.add(count, "0", least, most));
+        assertThrows(IOException.class, () -> SyncCodec.add(count, "x", "0", "1"));
+        Attribute small = new Attribute("f", "f", Attribute.INTEGER, false, false, true, false);
+        assertEquals("2147483647", SyncCodec.add(small, "2147483644", "0", "3"));
+        assertThrows(IOException.class, () -> SyncCodec.add(small, "2147483644", "0", "10"));
+        assertThrows(IOException.class, () -> SyncCodec.add(small, "-2147483648", "1", "0"));
     }
 }

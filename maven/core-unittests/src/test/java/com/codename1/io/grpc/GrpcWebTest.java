@@ -315,6 +315,63 @@ class GrpcWebTest extends UITestBase {
         assertEquals(GrpcResponse.STATUS_TRANSPORT_FAILURE, r.getResponseCode());
     }
 
+    /** A captive portal answers with a page, and a page starts with any bytes. */
+    @Test
+    void whatIsNoFrameIsAFailure() {
+        for (byte[] body : new byte[][] {
+                {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF, '<', '!', 'D', 'O'},
+                {0, 0x7F, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, 1},
+                {0, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF}}) {
+            GrpcResponse<String> r = GrpcWeb.decode(body, 200, STRING_CODEC);
+            assertEquals(GrpcResponse.STATUS_TRANSPORT_FAILURE, r.getResponseCode());
+            assertTrue(r.getResponseErrorMessage().contains("Truncated"), r.getResponseErrorMessage());
+        }
+    }
+
+    @Test
+    void theMessageIsPercentDecoded() throws IOException {
+        String[][] cases = {{"caf%C3%A9", "caf\u00e9"}, {"100%", "100%"}, {"5%zz%2", "5%zz%2"}, {"a%25b", "a%b"}};
+        for (String[] one : cases) {
+            GrpcResponse<String> r = GrpcWeb.decode(trailerFrame("grpc-status:3\r\ngrpc-message:" + one[0] + "\r\n"),
+                    200, STRING_CODEC);
+            assertEquals(one[1], r.getResponseErrorMessage());
+        }
+    }
+
+    /** Without a message there may be nothing but headers. */
+    @Test
+    void aStatusInTheHeadersCounts() {
+        TestCodenameOneImplementation.getInstance().setNetworkMockHandler(connection -> {
+            connection.setHeader("grpc-status", "16");
+            connection.setHeader("grpc-message", "no%20auth");
+            connection.respond(200, "OK", new byte[0]);
+        });
+        GrpcResponse<String> r = await("ping").get();
+        assertEquals(GrpcResponse.STATUS_UNAUTHENTICATED, r.getResponseCode());
+        assertEquals("no auth", r.getResponseErrorMessage());
+        assertEquals(200, r.getHttpCode());
+    }
+
+    /** The queue drops a request that equals a waiting one. */
+    @Test
+    void twoEqualCallsAreBothAnswered() throws IOException {
+        TestCodenameOneImplementation.getInstance().addNetworkMockResponse(URL, 200, "OK",
+                concat(dataFrame(encodeStringMessage("pong")), trailerFrame("grpc-status:0\r\n")));
+        final java.util.concurrent.atomic.AtomicInteger answers = new java.util.concurrent.atomic.AtomicInteger();
+        GrpcWeb.<String, String>invokeUnary(BASE_URL, SERVICE, METHOD, null, "ping", STRING_CODEC, STRING_CODEC,
+                value -> answers.incrementAndGet());
+        assertTrue(await("ping").get().isOk());
+        for (int i = 0; i < 200 && answers.get() == 0; i++) {
+            DisplayTest.flushEdt();
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        assertEquals(1, answers.get());
+    }
+
     /** Fires invokeUnary and blocks (driving the EDT) until the callback runs. */
     private Holder await(String request) {
         final AtomicReference<GrpcResponse<String>> ref =

@@ -94,11 +94,75 @@ class SilentFailureTest extends UITestBase {
         request.kill();
         request.failedSilently(new IOException("closed"));
         assertTrue(request.heard.isEmpty());
-        request.timedOut();
+        request.ended("The request timed out");
         request.failedSilently(new IOException("closed"));
         flushSerialCalls();
         assertEquals(Arrays.asList("The request timed out"), request.heard);
         assertEquals(request.heard, listener);
+    }
+
+    /// The thread that watches the time can look just when the answer is there.
+    @EdtTest
+    void whatWasAnsweredDoesNotTimeOut() {
+        implementation.addNetworkMockResponse(URL, 200, "OK", new byte[] {1});
+        Handler request = new Handler();
+        NetworkManager.getInstance().addToQueueAndWait(request);
+        assertEquals(0, request.getTimeSinceLastActivity());
+        request.ended("The request timed out");
+        assertTrue(request.heard.isEmpty());
+    }
+
+    /// Nobody asked for the end of the request that makes way.
+    @EdtTest
+    void aRequestEndedByAnUrgentOneIsTold() {
+        NetworkManager.getInstance().updateThreadCount(1);
+        final ConnectionRequest urgent = new ConnectionRequest("https://urgent.example.com/", false);
+        urgent.setPriority(ConnectionRequest.PRIORITY_CRITICAL);
+        implementation.setNetworkMockHandler(connection -> {
+            if (URL.equals(connection.getUrl())) {
+                NetworkManager.getInstance().addToQueue(urgent);
+            }
+            connection.respond(200, "OK", new byte[] {1});
+        });
+        Handler request = new Handler();
+        NetworkManager.getInstance().addToQueueAndWait(request);
+        assertEquals(Arrays.asList("The request was ended by an urgent one"), request.heard);
+    }
+
+    /// Once each, and what came with an error is no image.
+    @EdtTest
+    void aFailedImageIsReportedAndNotKept() {
+        final List<String> heard = new ArrayList<String>();
+        com.codename1.ui.events.ActionListener listener = event -> {
+            NetworkEvent failure = (NetworkEvent) event;
+            heard.add(failure.getError() == null ? String.valueOf(failure.getResponseCode())
+                    : failure.getError().getMessage());
+        };
+        final List<Object> images = new ArrayList<Object>();
+        com.codename1.io.services.ImageDownloadService.addErrorListener(listener);
+        try {
+            refuseConnections();
+            com.codename1.io.services.ImageDownloadService.createImageToStorage(URL, images::add, "silentImage");
+            for (int i = 0; i < 400 && heard.isEmpty(); i++) {
+                TestUtils.waitFor(5);
+            }
+            assertEquals(Arrays.asList("refused"), heard);
+            implementation.setConnectionResponseProvider(null);
+            implementation.setNetworkMockHandler(connection -> {
+                connection.respond(404, "No", "a page".getBytes());
+                connection.failReading(new IOException("lost"));
+            });
+            com.codename1.io.services.ImageDownloadService.createImageToStorage(URL, images::add, "silentImage");
+            for (int i = 0; i < 400 && heard.size() < 2; i++) {
+                TestUtils.waitFor(5);
+            }
+            TestUtils.waitFor(50);
+            assertEquals(Arrays.asList("refused", "404"), heard);
+            assertTrue(images.isEmpty());
+            assertTrue(!Storage.getInstance().exists("silentImage"));
+        } finally {
+            com.codename1.io.services.ImageDownloadService.removeErrorListener(listener);
+        }
     }
 
     /// A transfer has a handler of its own for what is no connection problem.

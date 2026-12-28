@@ -6098,8 +6098,24 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
             this.url = url;
         }
 
+        private IOException readFailure;
+
+        /// Loses the connection after the status and what there is of the content.
+        public void failReading(IOException failure) {
+            readFailure = failure;
+        }
+
         InputStream openInputStream() {
             byte[] data = inputData == null ? new byte[0] : inputData;
+            if (readFailure != null) {
+                final IOException failure = readFailure;
+                return new java.io.SequenceInputStream(new ByteArrayInputStream(data), new InputStream() {
+                    @Override
+                    public int read() throws IOException {
+                        throw failure;
+                    }
+                });
+            }
             return new ByteArrayInputStream(Arrays.copyOf(data, data.length));
         }
 

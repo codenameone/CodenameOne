@@ -30,8 +30,9 @@ package com.codename1.impl;
 /// these. A request of the framework that somebody waits for has to say that it
 /// failed all the same.
 ///
-/// It is told once, on the network thread, or for a timeout on the thread that
-/// watches for those, while the network thread may still be busy with the request.
-/// It is not told of a request that the application killed.
+/// It is told once, and not after an answer. That is on the network thread, or for
+/// a timeout on the thread that watches for those, or on the one that queues an
+/// urgent request that ends this one; the network thread may still be busy with it
+/// then. It is not told of a request that the application killed.
 public interface HandlesSilentFailure {
 }

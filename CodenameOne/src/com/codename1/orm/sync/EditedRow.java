@@ -64,9 +64,10 @@ public final class EditedRow {
     }
 
     /// The value of a field before the change, null for a created row. Numbers
-    /// come as `Long` or `Double`, a boolean as 0 or 1, a date as milliseconds,
-    /// an enum as its name, bytes as `byte[]` and a field with a converter as what
-    /// that makes of it for the database.
+    /// come as `Long` or `Double`, a boolean as 0 or 1, a `Date` as milliseconds,
+    /// an enum as its name, bytes as `byte[]`, and anything else as the database
+    /// has it: a `LocalDate` as the days since 1970, a `@Temporal` field as text in
+    /// the ISO format, and a field with a converter as what that makes of it.
     public Object getOldValue(String field) throws IOException {
         return value(edit.was, field);
     }

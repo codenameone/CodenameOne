@@ -70,8 +70,9 @@ public final class GraphQLResponse<T> {
     }
 
     /// The underlying HTTP status code. `0` signals a transport-level
-    /// failure (network error, unparseable body) that never produced
-    /// an HTTP response.
+    /// failure that never produced an HTTP response. When the connection was
+    /// lost after the status had arrived it is that status, and the server may
+    /// have done what it was asked.
     public int getResponseCode() {
         return httpCode;
     }

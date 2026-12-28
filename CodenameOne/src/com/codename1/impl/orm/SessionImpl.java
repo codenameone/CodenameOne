@@ -49,6 +49,10 @@ import java.util.Map;
 public final class SessionImpl implements com.codename1.orm.session.Session {
     /// How many rows are read again at once after a statement changed them.
     private static final int NOTED = 100;
+    /// Rows changed with one statement when they are named by their keys; SQLite
+    /// takes no condition much more than a thousand terms deep.
+    private static final int KEYED = 500;
+    private static final int MAX_PARAMETERS = 999;
 
     private final SqlAccess sql;
     private final Map<String, EntityModel<?>> models;
@@ -157,8 +161,9 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         return sql.likeExpression(expression);
     }
     static void checkParameterCount(int count) {
-        if (count > 999) {
-            throw new IllegalArgumentException("Query exceeds the portable limit of 999 bound parameters");
+        if (count > MAX_PARAMETERS) {
+            throw new IllegalArgumentException("Query exceeds the portable limit of " + MAX_PARAMETERS
+                    + " bound parameters");
         }
     }
     /// Whether ORDER BY may name a selected expression by its position. Only
@@ -676,22 +681,76 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         return new Object[] {rowObserver.beforeCommit(this, changes)};
     }
 
+    /// The rows a bulk statement is about to change, locked so that nobody
+    /// changes them in between.
+    private List<Object[]> affected(EntityModel model, String select, Object[] args) {
+        String locking = "sqlite".equals(sql.dialect()) ? select
+                : locked(select, lockClause(LockMode.PESSIMISTIC_WRITE));
+        return normalize(model, read(locking, args, kinds(model)));
+    }
+
     /// Runs a bulk statement and records what it does to the rows `affected`
-    /// selects, which are locked so that nobody changes them in between.
+    /// selects.
     int writeNoted(EntityModel model, String affected, Object[] affectedArgs, String statement, Object[] args) {
-        boolean locks = !"sqlite".equals(sql.dialect());
-        List<Object[]> before = normalize(model, read(
-                locks ? locked(affected, lockClause(LockMode.PESSIMISTIC_WRITE)) : affected, affectedArgs, kinds(model)));
+        return noted(model, affected(model, affected, affectedArgs), statement, args);
+    }
+
+    private int noted(EntityModel model, List<Object[]> before, String statement, Object[] args) {
         int changed = write(statement, args);
-        if (locks && changed > before.size()) {
+        if (changed > before.size()) {
             // Another transaction committed a row that matches after they were
             // read. Which one cannot be told, and no device would hear of it.
             rollbackOnly = true;
             throw new OptimisticLockException("Rows of " + model.type().getName()
                     + " began to match a bulk statement while it ran; run the transaction again");
         }
-        noteStatement(model, before);
+        if (changed > 0) {
+            noteStatement(model, before);
+        }
         return changed;
+    }
+
+    /// As [#writeNoted] for a statement whose WHERE asks other tables. Those may
+    /// have changed when it is asked again, and as many other rows match, so it is
+    /// asked once and exactly the rows it found are changed. `statement` has no
+    /// WHERE.
+    int writeNotedByKey(EntityModel model, String affected, Object[] affectedArgs, String statement, Object[] args,
+            String alias, boolean readsTarget) {
+        List<Object[]> before = affected(model, affected, affectedArgs);
+        int batch = Math.max(1, Math.min(KEYED, (MAX_PARAMETERS - args.length) / model.idIndexes().length));
+        if (readsTarget && before.size() > batch) {
+            throw new PersistenceException("This bulk update reads the table of " + model.type().getName()
+                    + " that it changes, and selects its rows with a subquery: it can change " + batch
+                    + " rows at a time, not " + before.size());
+        }
+        int changed = 0;
+        boolean done = false;
+        try {
+            for (int start = 0; start < before.size(); start += batch) {
+                List<Object> bound = new ArrayList<Object>(Arrays.asList(args));
+                String where = whereKeys(model, alias, before.subList(start, Math.min(before.size(), start + batch)),
+                        bound);
+                changed += write(statement + where, bound.toArray());
+            }
+            noteRows(model, before);
+            done = true;
+        } finally {
+            rollbackOnly |= !done;
+        }
+        return changed;
+    }
+
+    /// The condition that finds `rows` by their keys, which are added to `bound`.
+    private String whereKeys(EntityModel model, String alias, List<Object[]> rows, List<Object> bound) {
+        String key = keyCondition(model, alias);
+        StringBuilder where = new StringBuilder(" WHERE ");
+        for (int i = 0; i < rows.size(); i++) {
+            where.append(i == 0 ? "((" : " OR (").append(key).append(')');
+            for (Object value : model.keyValues(model.identifierFromRow(rows.get(i)))) {
+                bound.add(value);
+            }
+        }
+        return where.append(')').toString();
     }
 
     /// Records a statement that wrote rows without going through their
@@ -708,25 +767,28 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     }
 
     private void noteRows(EntityModel model, List<Object[]> before) {
-        String key = keyCondition(model, null);
-        for (int start = 0; start < before.size(); start += NOTED) {
-            List<Object[]> some = before.subList(start, Math.min(before.size(), start + NOTED));
-            StringBuilder where = new StringBuilder();
+        int batch = Math.max(1, Math.min(NOTED, MAX_PARAMETERS / model.idIndexes().length));
+        for (int start = 0; start < before.size(); start += batch) {
+            List<Object[]> some = before.subList(start, Math.min(before.size(), start + batch));
             List<Object> ids = new ArrayList<Object>();
-            for (Object[] row : some) {
-                where.append(where.length() == 0 ? "(" : " OR (").append(key).append(')');
-                for (Object value : model.keyValues(model.identifierFromRow(row))) {
-                    ids.add(value);
-                }
-            }
+            String where = whereKeys(model, null, some, ids);
             Map<String, Object[]> now = new HashMap<String, Object[]>();
             try {
                 for (Object[] row : normalize(model,
-                        read(select(model) + " WHERE " + where, ids.toArray(), kinds(model)))) {
+                        read(select(model) + where, ids.toArray(), kinds(model)))) {
                     now.put(SyncCodec.key(model, model.identifierFromRow(row)), row);
                 }
                 for (Object[] row : some) {
-                    noteRow(model, row, now.get(SyncCodec.key(model, model.identifierFromRow(row))));
+                    Object id = model.identifierFromRow(row);
+                    Object[] after = now.get(SyncCodec.key(model, id));
+                    noteRow(model, row, after);
+                    Object managed = identities.get(new Key(model.hierarchyRoot().getName(), id));
+                    Entry entry = managed == null ? null : entries.get(managed);
+                    if (entry != null && after != null) {
+                        // The object keeps its values, and what it writes later
+                        // goes on top of these.
+                        entry.stored = after;
+                    }
                 }
             } catch (IOException error) {
                 throw failure(error);
@@ -768,7 +830,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     /// session does not manage it.
     public Object[] storedRow(Object entity) {
         Entry entry = entries.get(entity);
-        return entry == null || entry.snapshot == null ? null : entry.snapshot.clone();
+        return entry == null || entry.snapshot == null ? null : entry.row().clone();
     }
 
     /// The mappings this session knows, by class name.
@@ -780,17 +842,26 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     /// recorded: refuses one that names the table of a `@Synced` entity where its
     /// target stands, before SET, USING or WHERE. A table joined there may be
     /// written or only read, which takes a parser of each dialect to tell, so it
-    /// is refused as well.
+    /// is refused as well, and so is a table of that name in another schema.
     void refuseSyncedTarget(String statement) {
-        if (rowObserver == null) {
-            return;
+        if (rowObserver != null) {
+            checkNativeTarget(statement);
         }
+    }
+
+    /// The refusal itself. The build calls it as well, for a `@Query` in a
+    /// repository, where nothing observes yet.
+    public void checkNativeTarget(String statement) {
         int length = statement.length();
         int end = length;
         List<String> names = new ArrayList<String>();
         List<String> read = new ArrayList<String>();
+        // Of each in `read`, whether only blanks separate it from the one before.
+        List<Boolean> adjacent = new ArrayList<Boolean>();
+        boolean blanks = false;
         for (int i = 0; i < length; i++) {
             char c = statement.charAt(i);
+            int known = read.size();
             if (c == '\'') {
                 int close = statement.indexOf(c, i + 1);
                 i = close < 0 ? length : close;
@@ -809,6 +880,12 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                     end = start;
                 }
                 (end == length ? names : read).add(word);
+            } else if (c > ' ') {
+                blanks = false;
+            }
+            if (read.size() > known) {
+                adjacent.add(Boolean.valueOf(blanks));
+                blanks = true;
             }
         }
         for (String name : names) {
@@ -818,18 +895,13 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         // UPDATE j SET ... FROM job j.
         for (int i = 1; i < read.size(); i++) {
             int alias = "AS".equalsIgnoreCase(read.get(i)) && i + 1 < read.size() ? i + 1 : i;
+            if (!adjacent.get(i).booleanValue() || !adjacent.get(alias).booleanValue()) {
+                // A column of a table, or the next one in a list.
+                continue;
+            }
             for (String name : names) {
                 if (name.equalsIgnoreCase(read.get(alias))) {
                     refuseSynced(read.get(i - 1));
-                }
-            }
-        }
-        // A name with a schema in it is several words.
-        for (EntityModel model : models.values()) {
-            String table = model.table();
-            for (int i = 0; table.indexOf('.') >= 0 && i + table.length() <= end; i++) {
-                if (statement.regionMatches(true, i, table, 0, table.length())) {
-                    refuseSynced(table);
                 }
             }
         }
@@ -1529,6 +1601,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             assign(model, entity, rows.get(0));
         }
         entry.snapshot = snapshot(model, entity);
+        entry.stored = null;
         Relationship[] relations = model.relationships();
         loading++;
         try {
@@ -1682,10 +1755,12 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         arguments.addAll(Arrays.asList(keyValues));
         arguments.add(Long.valueOf(lower));
         arguments.add(Long.valueOf(upper));
-        List<Object[]> before = observesRows(model) ? rowsOf(model, id) : null;
-        int changed = write(statement, arguments.toArray());
-        if (before != null && changed > 0) {
-            noteStatement(model, before);
+        int changed;
+        if (observesRows(model)) {
+            String row = select(model, q(model.table())) + " WHERE " + keyCondition(model, null);
+            changed = noted(model, affected(model, row, keyValues), statement, arguments.toArray());
+        } else {
+            changed = write(statement, arguments.toArray());
         }
         Object managed = identities.get(new Key(
                 model.hierarchyRoot().getName(), keyValues.length == 1 ? keyValues[0] : Identifier.of(keyValues)));
@@ -4221,6 +4296,9 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                                     : "(SELECT * FROM " + q(model.table()) + " WHERE " + filter + ")";
     }
     String select(EntityModel model) {
+        return select(model, tableSource(model));
+    }
+    private String select(EntityModel model, String source) {
         StringBuilder out = new StringBuilder("SELECT ");
         Attribute[] attrs = model.attributes();
         for (int i = 0; i < attrs.length; i++) {
@@ -4229,7 +4307,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             }
             out.append(q(attrs[i].column));
         }
-        return out.append(" FROM ").append(tableSource(model)).append(" cn1_entity").toString();
+        return out.append(" FROM ").append(source).append(" cn1_entity").toString();
     }
     int[] kinds(EntityModel model) {
         Attribute[] attrs = model.attributes();
@@ -4317,6 +4395,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         claim(model, entity);
         entries.put(entity, entry);
         entry.snapshot = snapshot(model, entity);
+        entry.stored = null;
         Relationship[] relations = model.relationships();
         loading++;
         try {
@@ -4420,6 +4499,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         entry.fresh = false;
         entry.inserting = false;
         entry.snapshot = snapshot(model, entry.entity);
+        entry.stored = null;
         int arg = 0;
         for (int i = 0; i < attrs.length; i++) {
             if (inserted(attrs[i])) {
@@ -4544,6 +4624,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         for (Attribute attribute : entry.model.attributes()) {
             if (!attribute.insertable) {
                 after = rowsOf(entry.model, entry.model.identifierFromRow(entry.snapshot)).get(0);
+                entry.stored = after;
                 break;
             }
         }
@@ -4629,16 +4710,20 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         if (version >= 0) {
             replace(entry, model.with(entry.entity, version, next));
         }
-        Object[] before = entry.snapshot;
+        Object[] previous = entry.snapshot;
         entry.snapshot = snapshot(model, entry.entity);
-        Object[] after = entry.snapshot.clone();
-        for (int i = 0; i < attrs.length; i++) {
-            if (!attrs[i].updatable && !attrs[i].id && !attrs[i].version) {
-                // The object has another value, but it was not written.
-                after[i] = before[i];
+        if (observesRows(model)) {
+            Object[] before = entry.stored == null ? previous : entry.stored;
+            Object[] after = before.clone();
+            for (int i = 0; i < attrs.length; i++) {
+                // The object may have other values that were not written.
+                if (attrs[i].version || attrs[i].updatable && !same(now[i], previous[i])) {
+                    after[i] = entry.snapshot[i];
+                }
             }
+            entry.stored = after;
+            noteRow(model, before, after);
         }
-        noteRow(model, before, after);
         return true;
     }
     private void prepareDeletes() {
@@ -4723,7 +4808,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         detachOne(entry.entity);
         entry.model.lifecycle(entry.entity, 5);
         noteWritten(entry.model, entry.entity, CommitObserver.REMOVED);
-        noteRow(entry.model, entry.snapshot, null);
+        noteRow(entry.model, entry.row(), null);
     }
     private void checkManagedIdentity(Entry entry) {
         if (entry.snapshot == null) {
@@ -4996,6 +5081,10 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         // session changes it. See replace.
         Object entity;
         Object[] snapshot;
+        /// The row of a `@Synced` entity where it can differ from `snapshot`: a
+        /// column the object has a value for that is not written, or that a bulk
+        /// statement wrote. Null while they are the same.
+        Object[] stored;
         Object initialId;
         boolean fresh;
         boolean removed;
@@ -5009,6 +5098,9 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             this.model = model;
             this.entity = entity;
             this.snapshot = snapshot;
+        }
+        Object[] row() {
+            return stored == null ? snapshot : stored;
         }
     }
     private static final class Key {

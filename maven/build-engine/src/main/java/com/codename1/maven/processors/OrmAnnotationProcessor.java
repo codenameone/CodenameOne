@@ -969,7 +969,8 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
                     ctx.error(repository.getBinaryName() + ": " + error.getMessage());
                 }
                 for (String[] statement : statements) {
-                    queries.add(new String[]{repository.getBinaryName(), statement[0], statement[1]});
+                    // Native SQL is none of a mapping's queries.
+                    if (statement[2] != null) queries.add(new String[]{repository.getBinaryName(), statement[0], statement[1]});
                 }
             }
             return OrmMappingSnapshot.of(accepted.values(), backend, queries);

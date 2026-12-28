@@ -740,7 +740,7 @@ class SyncStoreTest {
             assertEquals(much + " mine", conflict.device);
             assertEquals(much + " office", conflict.server);
             ann.store(store -> {
-                store.dismiss(conflict.id);
+                store.dismiss(conflict);
                 return null;
             });
         }

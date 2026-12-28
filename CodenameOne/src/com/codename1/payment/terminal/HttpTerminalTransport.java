@@ -51,17 +51,6 @@ public class HttpTerminalTransport implements TerminalTransport {
         this.timeout = timeout;
     }
 
-    /// Makes sure a request can run while a long one holds a network thread.
-    /// Adyen's `/sync` payment stays open until the customer taps; with the
-    /// default single network thread, the abort that cancels it would wait
-    /// behind it and arrive only after the payment had ended, and every other
-    /// request of the app would wait too. Raises the thread count to two,
-    /// only while the queue is idle, because restarting the threads drops
-    /// whatever they are running. The count stays at two afterwards.
-    ///
-    /// #### Returns
-    ///
-    /// true when two or more network threads are running
     /// Skips the platform's certificate check, for a terminal on the shop's
     /// network whose certificate names no host a device can verify. Only for
     /// a protocol that authenticates its messages itself, as Adyen's local
@@ -75,6 +64,17 @@ public class HttpTerminalTransport implements TerminalTransport {
         this.insecure = insecure;
     }
 
+    /// Makes sure a request can run while a long one holds a network thread.
+    /// Adyen's `/sync` payment stays open until the customer taps; with the
+    /// default single network thread, the abort that cancels it would wait
+    /// behind it and arrive only after the payment had ended, and every other
+    /// request of the app would wait too. Raises the thread count to two,
+    /// only while the queue is idle, because restarting the threads drops
+    /// whatever they are running. The count stays at two afterwards.
+    ///
+    /// #### Returns
+    ///
+    /// true when two or more network threads are running
     public boolean prepareForLongRequest() {
         NetworkManager nm = NetworkManager.getInstance();
         if (nm.getThreadCount() >= 2) {

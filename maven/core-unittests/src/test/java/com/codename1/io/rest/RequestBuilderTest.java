@@ -181,6 +181,30 @@ class RequestBuilderTest extends UITestBase {
         assertTrue(told, heard.toString());
     }
 
+    /// The server may have done what it was asked, which 0 would deny.
+    @EdtTest
+    void aConnectionLostAfterTheStatusHasThatStatus() throws Exception {
+        for (int status : new int[] {200, 500}) {
+            implementation.setNetworkMockHandler(connection -> {
+                connection.respond(status, "x", new byte[] {'{'});
+                connection.failReading(new IOException("reset"));
+            });
+            final List<String> heard = new ArrayList<String>();
+            com.codename1.io.graphql.GraphQL.execute(BASE_URL, null, "Op", "query { x }", null, Object.class,
+                    value -> heard.add("graphql " + value.getResponseCode() + " " + value.getResponseErrorMessage()));
+            com.codename1.io.grpc.GrpcWeb.invokeUnary(BASE_URL, "Service", "Method", null, "x", new NoCodec(),
+                    new NoCodec(),
+                    value -> heard.add("grpc " + value.getHttpCode() + " " + value.getResponseErrorMessage()));
+            for (int i = 0; i < 400 && heard.size() < 2; i++) {
+                com.codename1.testing.TestUtils.waitFor(5);
+            }
+            com.codename1.testing.TestUtils.waitFor(20);
+            java.util.Collections.sort(heard);
+            assertEquals("[graphql " + status + " reset, grpc " + status + " reset]", heard.toString());
+        }
+        implementation.clearNetworkMocks();
+    }
+
     @EdtTest
     void anErrorCodeReachesTheCallerOfFetchJsonAsync() throws Exception {
         implementation.addNetworkMockResponse(BASE_URL, 404, "Not found", new byte[0]);

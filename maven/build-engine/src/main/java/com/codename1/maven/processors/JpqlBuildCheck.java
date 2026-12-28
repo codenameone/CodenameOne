@@ -56,7 +56,8 @@ final class JpqlBuildCheck {
     }
 
     /// @param statements `{method, JPQL, result class}` per statement, as
-    ///     [RepositoryGenerator] records them
+    ///     [RepositoryGenerator] records them; native SQL has no result class and
+    ///     is only checked for writing to a `@Synced` entity
     static void check(ProcessorContext ctx, Iterable<String> modelClasses, List<String[]> statements) {
         if (statements.isEmpty()) return;
         List<URL> urls = new ArrayList<URL>();
@@ -101,7 +102,21 @@ final class JpqlBuildCheck {
             } catch (NoSuchMethodException older) {
                 ctx.getLog().debug("cn1: the runtime on the classpath has no query result check");
             }
+            Method nativeTarget = null;
+            try {
+                nativeTarget = sessionType.getMethod("checkNativeTarget", String.class);
+            } catch (NoSuchMethodException older) {
+                ctx.getLog().debug("cn1: the runtime on the classpath has no @Synced entities");
+            }
             for (String[] s : statements) {
+                if (s[2] == null) {
+                    try {
+                        if (nativeTarget != null) nativeTarget.invoke(session, s[1].trim());
+                    } catch (InvocationTargetException e) {
+                        ctx.error(s[0] + ": " + e.getCause().getMessage() + " -- in \"" + s[1] + "\"");
+                    }
+                    continue;
+                }
                 try {
                     Class<?> type = "java.lang.Object[]".equals(s[2]) ? Object[].class
                             : Class.forName(s[2], false, loader);

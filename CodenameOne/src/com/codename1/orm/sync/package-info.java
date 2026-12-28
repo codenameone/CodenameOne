@@ -46,13 +46,16 @@
 /// // Works the same in a basement:
 /// void finish(EntityManager entities, String jobId) {
 ///     Session session = entities.openSession();
-///     session.beginTransaction();
-///     Job job = session.find(Job.class, jobId);
-///     if (job != null) {   // it may have been given to somebody else
-///         job.status = "done";
+///     try {
+///         session.beginTransaction();
+///         Job job = session.find(Job.class, jobId);
+///         if (job != null) {   // it may have been given to somebody else
+///             job.status = "done";
+///         }
+///         session.commitTransaction();
+///     } finally {
+///         session.close();   // rolls back what was not committed
 ///     }
-///     session.commitTransaction();
-///     session.close();
 /// }
 /// ```
 ///

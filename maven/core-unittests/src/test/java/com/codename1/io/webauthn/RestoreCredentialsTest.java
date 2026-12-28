@@ -317,4 +317,27 @@ public class RestoreCredentialsTest extends UITestBase {
         }
         return (WebAuthnException) t;
     }
+
+    /// Only a refusal is a reason to give up the key.
+    @Test
+    void anAnswerThatSaysNothingIsNoRefusal() throws Exception {
+        String url = "https://restore.example.com";
+        RestoreCredentials.BackendServer server = new RestoreCredentials.BackendServer(url);
+        com.codename1.testing.TestCodenameOneImplementation mocks =
+                com.codename1.testing.TestCodenameOneImplementation.getInstance();
+        final AtomicReference<String> body = new AtomicReference<String>();
+        mocks.setNetworkMockHandler(c -> c.respond(200, "OK", body.get().getBytes()));
+        try {
+            for (String nothing : new String[] {"", "{\"authenticated\":", "<html></html>"}) {
+                body.set(nothing);
+                org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> server.signIn("x"), nothing);
+            }
+            body.set("{\"authenticated\":false}");
+            assertFalse(server.signIn("x"));
+            body.set("{\"authenticated\":true}");
+            assertTrue(server.signIn("x"));
+        } finally {
+            mocks.clearNetworkMocks();
+        }
+    }
 }

@@ -63,10 +63,14 @@ class EntitySyncTest extends UITestBase {
         String photo;
     }
 
+    /// Whether the entity's own code fails. A model made meanwhile has a text that
+    /// is never null, which a new object is asked for when none was sent.
+    private static boolean broken;
+
     static class NoteModel extends EntityModel<Note> {
         private final Attribute[] attrs = {
             new Attribute("id", "id", Attribute.TEXT, true, false, false, false),
-            new Attribute("text", "text", Attribute.TEXT, false, false, true, false),
+            new Attribute("text", "text", Attribute.TEXT, false, false, !broken, false),
             new Attribute("photo", "photo", Attribute.TEXT, false, false, true, false)
         };
         @Override
@@ -91,6 +95,9 @@ class EntitySyncTest extends UITestBase {
         }
         @Override
         public Note create() {
+            if (broken) {
+                throw new IllegalStateException("The constructor failed");
+            }
             return new Note();
         }
         @Override
@@ -170,6 +177,9 @@ class EntitySyncTest extends UITestBase {
     private volatile String fileWords = "";
     private volatile String fileType;
     private int fileRequests;
+    private volatile boolean keepsFiles = true;
+    /// Runs when a file request arrives, on the network thread.
+    private volatile Runnable onFile;
     /// Whether the sync said it was under way while a file was.
     private volatile boolean syncingFiles;
     /// The edits that arrived, as text, and the files that came before theirs.
@@ -178,6 +188,9 @@ class EntitySyncTest extends UITestBase {
 
     private void file(TestCodenameOneImplementation.TestConnection connection) {
         fileRequests++;
+        if (onFile != null) {
+            onFile.run();
+        }
         syncingFiles = sync.isSyncing();
         byte[] sent = connection.getOutputData();
         // The next request to this address would add to it.
@@ -210,8 +223,10 @@ class EntitySyncTest extends UITestBase {
         if (at == there.length) {
             byte[] now = java.util.Arrays.copyOf(there, at + sent.length);
             System.arraycopy(sent, 0, now, at, sent.length);
-            files.put(ref, now);
-            there = now;
+            if (keepsFiles) {
+                files.put(ref, now);
+            }
+            there = keepsFiles ? now : there;
         }
         connection.respond(200, "OK", String.valueOf(there.length).getBytes());
     }
@@ -737,6 +752,8 @@ class EntitySyncTest extends UITestBase {
     /// Something urgent of the application ends the request that is running.
     @FormTest
     void aRequestThatWasEndedIsMadeAgain() throws Exception {
+        // With two the urgent one can go beside it.
+        NetworkManager.getInstance().updateThreadCount(1);
         final boolean[] urgent = {true};
         open(new Script() {
             @Override
@@ -907,6 +924,223 @@ class EntitySyncTest extends UITestBase {
         assertEquals(1, sync.files().getPendingCount());
     }
 
+    private String attached(String id, int seed) throws Exception {
+        String ref = sync.files().add(photo(seed, 1000));
+        save(id, "x");
+        attach(id, ref);
+        return ref;
+    }
+
+    @FormTest
+    void aFileTheServerRefusesIsKeptWithTheReason() throws Exception {
+        openAccepting();
+        String ref = attached("n1", 1);
+        fileStatus = 422;
+        fileType = "text/plain";
+        fileWords = "Not a picture";
+        assertEquals("[true]", syncAndWait().toString());
+        assertEquals("[" + ref + "]", sync.files().getRefused().toString());
+        assertEquals("Not a picture", sync.files().getRefusal(ref));
+        assertEquals(0, sync.files().getPendingCount());
+        final int[] told = {0};
+        sync.addListener(new EntitySyncListener() {
+            @Override
+            public void rowsChanged(List<Class<?>> entities) {
+            }
+
+            @Override
+            public void statusChanged(EntitySync source) {
+                told[0]++;
+            }
+        });
+        sync.files().retry(ref);
+        assertEquals(1, told[0], "a list of refused files is not up to date");
+        fileStatus = 200;
+        fileType = null;
+        assertEquals("[true]", syncAndWait().toString());
+        assertTrue(files.containsKey(ref));
+    }
+
+    @FormTest
+    void aServerThatFailsAtEveryFileIsLeftAlone() throws Exception {
+        openAccepting();
+        for (int i = 0; i < 5; i++) {
+            attached("n" + i, i);
+        }
+        fileStatus = 500;
+        assertEquals("[false]", syncAndWait().toString());
+        assertEquals(3, fileRequests);
+        assertEquals(500, sync.getErrorCode());
+        fileStatus = 200;
+        assertEquals("[true]", syncAndWait().toString());
+        assertNull(sync.getError());
+        assertEquals(5, files.size());
+    }
+
+    /// Two servers without one database behind them, say.
+    @FormTest
+    void aServerThatKeepsNothingIsNotSentItForEver() throws Exception {
+        openAccepting();
+        String ref = attached("n1", 1);
+        keepsFiles = false;
+        assertEquals("[false]", syncAndWait().toString());
+        assertEquals(2, fileRequests);
+        assertNotNull(sync.getError());
+        assertEquals(1, sync.files().getPendingCount());
+        keepsFiles = true;
+        assertEquals("[true]", syncAndWait().toString());
+        assertTrue(files.containsKey(ref));
+
+        // It has one part of three, then none, and so on.
+        String large = sync.files().add(photo(2, 300000));
+        save("n2", "x");
+        attach("n2", large);
+        fileRequests = 0;
+        onFile = () -> {
+            if (files.containsKey(large)) {
+                files.remove(large);
+            }
+        };
+        assertEquals("[false]", syncAndWait().toString());
+        assertTrue(fileRequests < 6, fileRequests + " requests");
+    }
+
+    @FormTest
+    void aFileThatArrivesDamagedIsAFailure() throws Exception {
+        openAccepting();
+        byte[] content = photo(1, 1000);
+        String ref = com.codename1.impl.orm.sync.SyncCodec.fileReference(content);
+        files.put(ref, photo(2, 1000));
+        save("n1", "x");
+        attach("n1", ref);
+        sync.files().setDownloadAll(true);
+        assertEquals("[false]", syncAndWait().toString());
+        assertNotNull(sync.getError());
+        assertFalse(sync.files().isHere(ref));
+        files.put(ref, content);
+        assertEquals("[true]", syncAndWait().toString());
+        assertArrayEquals(content, sync.files().read(ref));
+    }
+
+    /// The database is busy for a moment when a part is there.
+    @FormTest
+    void aPartWaitsForTheOpenTransaction() throws Exception {
+        openAccepting();
+        String ref = attached("n1", 1);
+        Session s = entities.openSession();
+        final boolean[] open = {false};
+        onFile = () -> {
+            onFile = null;
+            com.codename1.ui.CN.callSeriallyAndWait(() -> {
+                s.beginTransaction();
+                open[0] = true;
+            });
+        };
+        final List<Boolean> done = new ArrayList<Boolean>();
+        int before = timerThreads();
+        sync.syncNow(done::add);
+        await("no request", () -> open[0]);
+        TestUtils.waitFor(600);
+        assertTrue(done.isEmpty());
+        assertTrue(timerThreads() <= before + 2, "timers: " + timerThreads() + " after " + before);
+        s.commitTransaction();
+        s.close();
+        await("not told", () -> done.size() == 1);
+        assertTrue(done.get(0).booleanValue());
+        assertTrue(files.containsKey(ref));
+    }
+
+    @FormTest
+    void aFileThatWasEndedIsSentAgain() throws Exception {
+        NetworkManager.getInstance().updateThreadCount(1);
+        openAccepting();
+        String ref = attached("n1", 1);
+        onFile = () -> {
+            onFile = null;
+            com.codename1.io.ConnectionRequest other = new com.codename1.io.ConnectionRequest(
+                    "http://localhost/urgent", false);
+            other.setPriority(com.codename1.io.ConnectionRequest.PRIORITY_CRITICAL);
+            other.setFailSilently(true);
+            NetworkManager.getInstance().addToQueue(other);
+        };
+        assertEquals("[false]", syncAndWait().toString());
+        assertEquals(1, sync.files().getPendingCount());
+        assertEquals("[true]", syncAndWait().toString());
+        assertTrue(files.containsKey(ref));
+    }
+
+    /// Neither after a stop while the last rows arrived, nor after one between
+    /// two parts, nor because somebody looks at one picture then.
+    @FormTest
+    void noFileIsSentAfterAStop() throws Exception {
+        final boolean[] rows = {true};
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return rows[0] ? accept(request).replace("\"rows\":[],\"end\"", "\"rows\":[{\"e\":\"Note\","
+                        + "\"k\":\"r\",\"s\":\"s\",\"r\":{\"id\":\"r\",\"text\":\"t\"}}],\"end\"") : accept(request);
+            }
+        });
+        String large = sync.files().add(photo(2, 300000));
+        save("n1", "x");
+        attach("n1", large);
+        EntitySyncListener stops = new EntitySyncListener() {
+            @Override
+            public void rowsChanged(List<Class<?>> entities) {
+                sync.stop();
+            }
+
+            @Override
+            public void statusChanged(EntitySync source) {
+            }
+        };
+        sync.addListener(stops);
+        assertEquals("[false]", syncAndWait().toString());
+        assertEquals(0, fileRequests);
+        assertEquals("t", text("r"));
+
+        byte[] content = photo(3, 100);
+        String asked = com.codename1.impl.orm.sync.SyncCodec.fileReference(content);
+        files.put(asked, content);
+        final List<byte[]> got = new ArrayList<byte[]>();
+        sync.files().fetch(asked, got::add);
+        await("not answered", () -> got.size() == 1 && !sync.isSyncing());
+        assertArrayEquals(content, got.get(0));
+        assertEquals(1, fileRequests);
+
+        rows[0] = false;
+        sync.removeListener(stops);
+        onFile = () -> {
+            onFile = null;
+            com.codename1.ui.CN.callSeriallyAndWait(() -> sync.stop());
+        };
+        assertEquals("[false]", syncAndWait().toString());
+        assertEquals(2, fileRequests);
+        assertEquals("[true]", syncAndWait().toString());
+        assertEquals(300000, files.get(large).length);
+    }
+
+    /// The code of an entity fails, which is not the end of all syncing.
+    @FormTest
+    void anEntityThatFailsDoesNotEndSyncingForGood() throws Exception {
+        broken = true;
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return accept(request).replace("\"rows\":[],\"end\"", "\"rows\":[{\"e\":\"Note\","
+                        + "\"k\":\"r\",\"s\":\"s\",\"r\":{\"id\":\"r\"}}],\"end\"");
+            }
+        });
+        try {
+            assertEquals("[false]", syncAndWait().toString());
+            assertEquals(-1, sync.getErrorCode());
+            assertFalse(sync.isSyncing());
+        } finally {
+            broken = false;
+        }
+        assertEquals("[true]", syncAndWait().toString());
+    }
+
     /// The network of a hotel answers every address with the page to sign in.
     @FormTest
     void aPageIsNotAFile() throws Exception {
@@ -929,6 +1163,8 @@ class EntitySyncTest extends UITestBase {
     void filesAreBelowTheAddress() throws Exception {
         openAccepting();
         assertThrows(IllegalArgumentException.class, () -> EntitySync.open(entities, URL + "?a=b", "ann"));
+        assertThrows(IllegalArgumentException.class, () -> EntitySync.open(entities, "", "ann"));
+        assertThrows(IllegalArgumentException.class, () -> EntitySync.open(entities, "/", "ann"));
         sync = EntitySync.open(entities, URL + "/", "ann");
         byte[] content = photo(1, 100);
         String ref = com.codename1.impl.orm.sync.SyncCodec.fileReference(content);

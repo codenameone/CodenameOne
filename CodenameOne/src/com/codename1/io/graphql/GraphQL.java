@@ -32,6 +32,7 @@ import com.codename1.ui.CN;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.util.OnComplete;
 
+import java.io.InputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -270,6 +271,8 @@ public final class GraphQL {
         private final OnComplete<GraphQLResponse<T>> callback;
         private boolean failed;
         private int failedCode;
+        /// The status that came with a content, whole or not.
+        private int receivedCode;
         private String failedMessage;
 
         GraphQLConnection(Class<T> dataType, final OnComplete<GraphQLResponse<T>> callback) {
@@ -283,10 +286,16 @@ public final class GraphQL {
                 public void actionPerformed(NetworkEvent evt) {
                     Exception error = evt.getError();
                     // It may have been lost after the status had arrived.
-                    callback.completed(new GraphQLResponse<T>(failedCode, null,
+                    callback.completed(new GraphQLResponse<T>(failed ? failedCode : receivedCode, null,
                             Collections.<GraphQLError>emptyList(), error.getMessage() == null ? error.toString() : error.getMessage()));
                 }
             });
+        }
+
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+            receivedCode = getResponseCode();
+            super.readResponse(input);
         }
 
         @Override

@@ -27,7 +27,7 @@ import java.util.List;
 
 /// Told what a session wrote to `@Synced` entities while the transaction is
 /// still open, so that what it records commits or rolls back with the rows.
-/// [CommitObserver] is the one told afterwards.
+/// A [CommitObserver] is told of entities instead, and only afterwards.
 ///
 /// Internal ORM runtime; not an application API.
 /// @hidden
@@ -45,7 +45,12 @@ public interface RowObserver {
     /// @throws IOException when the changes cannot be recorded
     Object beforeCommit(SessionImpl session, List<RowChange> changes) throws IOException;
 
-    /// Called once the transaction is committed, with what [#beforeCommit]
+    /// Called once the session has committed, with what [#beforeCommit]
     /// answered. It must not throw: the rows are stored whatever it does.
+    ///
+    /// A session that joined a transaction commits nothing by itself: this is then
+    /// called while that transaction is open and can still be rolled back. An
+    /// observer that announces what was stored has to ask the connection for the
+    /// end of the transaction, and answer null to have nothing to do here.
     void committed(Object note);
 }

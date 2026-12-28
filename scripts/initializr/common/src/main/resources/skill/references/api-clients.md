@@ -125,13 +125,14 @@ CatalogClient.of(baseUrl).getProduct(req, response -> {
     if (response.isOk()) {
         Product p = response.getResponseData();
     } else {
-        Log.p("grpc-status " + response.getStatus() + ": " + response.getStatusMessage());
+        Log.p("grpc-status " + response.getResponseCode() + ": " + response.getResponseErrorMessage());
     }
 });
 ```
 
-`GrpcResponse<T>` carries the decoded message plus the gRPC `status`/`statusMessage`
-trailer and `isOk()`.
+`GrpcResponse<T>` carries the decoded message (`getResponseData()`), the gRPC status
+and message (`getResponseCode()`, `getResponseErrorMessage()`), the HTTP status
+(`getHttpCode()`) and `isOk()`.
 
 ## GraphQL
 
@@ -200,7 +201,7 @@ GraphQLSubscription sub = CatalogGraphApi.of(endpoint).onRated("p-1", new GraphQ
 
 `GraphQLResponse<T>` is unusual in that GraphQL can return **data and errors at
 once**: `getData()`, `getErrors()` (list of `GraphQLError`), `hasErrors()`,
-`getHttpCode()`, `getResponseErrorMessage()` (first error), and `isOk()` (no
+`getResponseCode()` (the HTTP status), `getResponseErrorMessage()` (first error), and `isOk()` (no
 errors; the data can still be null). Subscriptions need the WebSocket support in the runtime;
 queries and mutations are plain HTTPS POST.
 

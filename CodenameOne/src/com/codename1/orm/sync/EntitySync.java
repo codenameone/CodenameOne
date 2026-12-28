@@ -89,7 +89,7 @@ public final class EntitySync {
     private static final int MAX_BACKOFF = 300000;
     /// A connection that is silent for this long is taken for lost.
     static final int READ_TIMEOUT = 120000;
-    private static final String STOPPED = "Stopped";
+    static final String STOPPED = "Stopped";
 
     private final Database database;
     private final SyncStore store;
@@ -161,6 +161,14 @@ public final class EntitySync {
         if (entities == null || url == null || user == null || user.length() == 0) {
             throw new IllegalArgumentException("entities/url/user is missing");
         }
+        // The files are at an address below it.
+        String address = url;
+        while (address.endsWith("/")) {
+            address = address.substring(0, address.length() - 1);
+        }
+        if (address.length() == 0) {
+            throw new IllegalArgumentException("The address of the sync server is empty");
+        }
         if (url.indexOf('?') >= 0 || url.indexOf('#') >= 0) {
             throw new IllegalArgumentException("The address of the sync server takes no query: " + url);
         }
@@ -169,11 +177,6 @@ public final class EntitySync {
         FileStore files = new FileStore(new SessionSqlAccess(entities.database(), true), Models.snapshot());
         files.open();
         files.collect(System.currentTimeMillis() - SyncFiles.UNUSED);
-        // The files are at an address below it.
-        String address = url;
-        while (address.endsWith("/")) {
-            address = address.substring(0, address.length() - 1);
-        }
         return new EntitySync(entities.database(), store, files, address);
     }
 
@@ -285,7 +288,9 @@ public final class EntitySync {
         return errorCode;
     }
 
-    /// How many local transactions the server has not confirmed yet.
+    /// How many local transactions are waiting for the server to confirm them.
+    /// Those it refused are not counted, see [#getRefused()]: only when there are
+    /// none of either does the server have everything that was done here.
     public int getPendingCount() throws IOException {
         return store.pending();
     }
@@ -325,15 +330,20 @@ public final class EntitySync {
         return result;
     }
 
-    /// Accepts what was stored and forgets the conflict.
+    /// Accepts what was stored and forgets the conflict. Conflicts about the other
+    /// columns of one reference go with it.
     public void dismiss(EditConflict conflict) throws IOException {
         requireIdle();
-        store.dismiss(conflict.conflict().id);
+        store.dismiss(conflict.conflict());
         statusChanged();
     }
 
     /// Makes this device's side of a conflict a new edit: stores its value,
-    /// brings back the row it had changed, or deletes the one it had deleted.
+    /// brings back the row it had changed, or deletes the one it had deleted. A
+    /// reference that takes several columns is settled whole.
+    ///
+    /// Fails, and keeps the conflict, when it is about a field of a row that is not
+    /// on this device any more; there is only [#dismiss(EditConflict)] then.
     public void keepDevice(EditConflict conflict) throws IOException {
         requireIdle();
         store.keepDevice(conflict.conflict());
@@ -363,7 +373,7 @@ public final class EntitySync {
         }
         if (database.isInTransaction()) {
             // The app is in the middle of an edit it will finish shortly.
-            later(BUSY_DELAY, new Runnable() {
+            later(new Runnable() {
                 @Override
                 public void run() {
                     round();
@@ -375,9 +385,10 @@ public final class EntitySync {
         Map<String, Object> request;
         try {
             request = store.request(transactions, PAGE_ROWS);
-        } catch (IOException failure) {
+        } catch (IOException | RuntimeException failure) {
+            // Also of an entity's constructor or converter.
             Log.e(failure);
-            finish(failure.getMessage(), ON_DEVICE);
+            finish(reason(failure), ON_DEVICE);
             return;
         }
         List<?> push = (List<?>) request.get("push");
@@ -404,8 +415,26 @@ public final class EntitySync {
         return true;
     }
 
-    private static void later(int millis, Runnable what) {
-        CN.setTimeout(millis, what);
+    /// Runs `what` when the transaction that is open may be over.
+    static void later(Runnable what) {
+        new Later(what);
+    }
+
+    /// A timer has a thread, which is there until it is cancelled.
+    private static final class Later implements Runnable {
+        private final Runnable what;
+        private final Timer timer;
+
+        Later(Runnable what) {
+            this.what = what;
+            timer = CN.setTimeout(BUSY_DELAY, this);
+        }
+
+        @Override
+        public void run() {
+            timer.cancel();
+            what.run();
+        }
     }
 
     private void answered(Map<?, ?> answer, boolean pushed, int asked) {
@@ -416,9 +445,10 @@ public final class EntitySync {
                 finish("Stopped before the first sync was done", ON_DEVICE);
                 return;
             }
-        } catch (IOException failure) {
+        } catch (IOException | RuntimeException failure) {
+            // Also of an entity's constructor or converter.
             Log.e(failure);
-            finish(failure.getMessage(), ON_DEVICE);
+            finish(reason(failure), ON_DEVICE);
             return;
         }
         if (!(answer.get("scopes") instanceof Map) || !(answer.get("results") instanceof List)
@@ -438,7 +468,7 @@ public final class EntitySync {
 
     private void apply(final SyncStore.Reply reply) {
         if (database.isInTransaction()) {
-            later(BUSY_DELAY, new Runnable() {
+            later(new Runnable() {
                 @Override
                 public void run() {
                     apply(reply);
@@ -467,9 +497,10 @@ public final class EntitySync {
                     || (!pushed || reply.isSettled()) && store.canPush()
                     || missing > 0 && (wanted == 0 || missing < wanted));
             wanted = missing;
-        } catch (IOException failure) {
+        } catch (IOException | RuntimeException failure) {
+            // Also of an entity's constructor or converter.
             Log.e(failure);
-            finish(failure.getMessage(), ON_DEVICE);
+            finish(reason(failure), ON_DEVICE);
             return;
         }
         statusChanged();
@@ -503,7 +534,7 @@ public final class EntitySync {
         List<SuccessCallback<Boolean>> told = waiting;
         waiting = new ArrayList<SuccessCallback<Boolean>>();
         if (failure == null) {
-            files.run(told);
+            files.run(told, asked);
         } else {
             for (SuccessCallback<Boolean> callback : told) {
                 tell(callback, false);
@@ -523,9 +554,10 @@ public final class EntitySync {
 
     /// A file could not be moved; the next sync goes on with it.
     void filesFailed(String failure, int code) {
-        if (!syncing && failures == 0) {
+        if (failures == 0) {
             error = failure;
             errorCode = code;
+            // A sync that is under way gets to the files itself.
             schedule(FILE_RETRY);
         }
     }

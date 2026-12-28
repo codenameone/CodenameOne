@@ -437,6 +437,25 @@ public class OrmAnnotationProcessorTest {
         finally { session.close();if(server!=null)server.close();if(client!=null)client.close();loader.close(); }
     }
 
+    /// Native SQL that changes a @Synced entity is refused at run time, so the
+    /// build says it first.
+    @Test
+    public void nativeSqlThatWritesASyncedTableFailsTheBuild() throws Exception {
+        for (boolean backend : new boolean[]{false, true}) {
+            File classes=tmp.newFolder();
+            Map<String,String> sources=new java.util.LinkedHashMap<String,String>();
+            sources.put("nat.Job","package nat; import com.codename1.annotations.*; import com.codename1.annotations.db.*; @Entity(table=\"job\") @Synced public class Job { @Id(autoIncrement=false) public String id; public String title; }");
+            sources.put("nat.Item","package nat; import com.codename1.annotations.*; @Entity(table=\"item\") public class Item { @Id public long id; public String name; }");
+            sources.put("nat.Items","package nat; import com.codename1.orm.repository.*; @Repository(entity=Item.class,key=Long.class) public interface Items extends CrudRepository<Item,Long> { "
+                + "@Modifying @Query(value=\"UPDATE job SET title = 'x'\",nativeSql=true) int lost(); "
+                + "@Modifying @Query(value=\"DELETE FROM item WHERE name NOT IN (SELECT job.title FROM job)\",nativeSql=true) int fine(); }");
+            JavaSourceCompiler.compile(sources,classes,Arrays.asList(testClassesDir()));
+            String errors=runProcessor(classes,backend ? backendClasspath() : Collections.<String>emptyList()).getErrors().toString();
+            assertTrue(errors,errors.contains("nat.Items.lost: Native SQL cannot change the @Synced entity nat.Job"));
+            assertFalse(errors,errors.contains("nat.Items.fine"));
+        }
+    }
+
     /// A JPQL @Query the runtime parser rejects fails the build, naming the method,
     /// instead of failing the first request that reaches it.
     @Test

@@ -120,6 +120,27 @@ class MCPHttpClientTest extends UITestBase {
         assertEquals("Bearer tok", auth.get(0));
     }
 
+    /// Both wait for `initialize`, and are queued together then.
+    @Test
+    void twoCallsAtOnceAreBothAnswered() throws Exception {
+        TestCodenameOneImplementation.getInstance().setNetworkMockHandler(c -> {
+            String[] calls = new String(c.getOutputData(), StandardCharsets.UTF_8).split("(?<=\\})(?=\\{\"jsonrpc)");
+            Map<String, Object> req;
+            try {
+                req = MCPJson.parse(calls[calls.length - 1]);
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+            c.respond(200, "OK", ("{\"jsonrpc\":\"2.0\",\"id\":" + req.get("id") + ",\"result\":{\"tools\":[],"
+                    + "\"content\":[]}}").getBytes(StandardCharsets.UTF_8));
+        });
+        MCPHttpClient mcp = new MCPHttpClient(URL);
+        AsyncResource<List<Tool>> tools = mcp.listTools();
+        AsyncResource<Map<String, Object>> call = mcp.callTool("edit", new LinkedHashMap<String, Object>());
+        assertTrue(await(tools).isEmpty());
+        assertTrue(await(call).containsKey("content"));
+    }
+
     @Test
     void findResponsePicksTheMatchingIdFromAStream() throws Exception {
         String sse = "data: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"a\":1}}\r\n\r\n"

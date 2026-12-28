@@ -28,7 +28,8 @@ import com.codename1.annotations.Id;
 import com.codename1.annotations.db.Synced;
 import com.codename1.annotations.db.SyncedFile;
 
-// tag::offline-sync-entity[]
+// The server's copy of the class the guide shows, which is in docs/demos/common.
+// An application has it once, in the module its app and server share.
 @Entity
 @Synced(counters = "visits")
 public class WorkOrder {
@@ -45,4 +46,3 @@ public class WorkOrder {
     @Column(type = "VARCHAR(80)")
     public String photo;
 }
-// end::offline-sync-entity[]

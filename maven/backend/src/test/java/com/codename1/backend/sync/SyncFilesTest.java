@@ -173,6 +173,9 @@ class SyncFilesTest {
             assertEquals(ref, tablet.files(f -> f.nextDownload(NONE)));
             byte[] first = files.get("ann", rules, ref, 0);
             assertTrue(tablet.files(f -> f.receive(ref, first)).booleanValue());
+            // An answer with nothing in it takes nothing away.
+            assertFalse(tablet.files(f -> f.receive(ref, new byte[0])).booleanValue());
+            assertEquals(first.length, tablet.files(f -> f.have(ref)).longValue());
             assertNull(tablet.files(f -> f.read(ref)));
             assertTrue(download(tablet, ref));
             assertArrayEquals(content, tablet.files(f -> f.read(ref)));
@@ -262,6 +265,7 @@ class SyncFilesTest {
             assertEquals(SyncFiles.DAMAGED, files.put("ann", rules, ref, 0, new byte[3001], MAX));
             assertEquals(content.length, upload(ann, 9));
             Device tablet = new Device("ann");
+            assertFalse(tablet.files(f -> f.receive(ref, new byte[0])).booleanValue());
             assertFalse(tablet.files(f -> f.receive(ref, wrong)).booleanValue());
             assertFalse(tablet.files(f -> f.isHere(ref)).booleanValue());
             assertTrue(tablet.files(f -> f.receive(ref, content)).booleanValue());

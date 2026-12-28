@@ -25,6 +25,7 @@ package com.codename1.impl.orm.sync;
 import com.codename1.impl.backend.StrictBase64;
 import com.codename1.impl.orm.Attribute;
 import com.codename1.impl.orm.EntityModel;
+import com.codename1.impl.orm.Relationship;
 import com.codename1.security.Hash;
 import com.codename1.impl.orm.Values;
 import com.codename1.orm.session.Identifier;
@@ -97,7 +98,12 @@ public final class SyncCodec {
                     }
                     return Long.valueOf("1".equals(text) ? 1 : 0);
                 case Attribute.REAL:
-                    return Double.valueOf(Double.parseDouble(text));
+                    double real = Double.parseDouble(text);
+                    if (Double.isNaN(real) || Double.isInfinite(real)) {
+                        // A device's database takes neither.
+                        throw new IOException("Not a number for " + attribute.field + ": " + text);
+                    }
+                    return Double.valueOf(real);
                 case Attribute.BLOB:
                     byte[] bytes = StrictBase64.decode(text);
                     if (bytes == null) {
@@ -105,6 +111,9 @@ public final class SyncCodec {
                     }
                     return bytes;
                 default:
+                    if (text.indexOf('\0') >= 0) {
+                        throw new IOException("A text with a NUL character: " + attribute.field);
+                    }
                     return text;
             }
         } catch (NumberFormatException error) {
@@ -160,8 +169,9 @@ public final class SyncCodec {
         return result;
     }
 
-    /// A counter that went from `before` to `after` elsewhere, applied to `current`.
-    public static String add(String current, String before, String after) throws IOException {
+    /// A counter that went from `before` to `after` elsewhere, applied to
+    /// `current`. A sum that `attribute` cannot hold is an error.
+    public static String add(Attribute attribute, String current, String before, String after) throws IOException {
         try {
             long value = current == null ? 0 : Long.parseLong(current);
             long from = before == null ? 0 : Long.parseLong(before);
@@ -169,6 +179,9 @@ public final class SyncCodec {
             long step = to - from;
             long sum = value + step;
             if (((to ^ from) & (to ^ step)) < 0 || ((value ^ sum) & (step ^ sum)) < 0) {
+                throw new IOException("The counter is full");
+            }
+            if (attribute.kind == Attribute.INTEGER && (sum < Integer.MIN_VALUE || sum > Integer.MAX_VALUE)) {
                 throw new IOException("The counter is full");
             }
             return String.valueOf(sum);
@@ -206,7 +219,8 @@ public final class SyncCodec {
     }
 
     /// The column values of an identifier written by [#key], in the order of
-    /// the model's identifier columns.
+    /// the model's identifier columns. Any other text is an error, also one that
+    /// means the same row: it would have two names.
     public static Object[] keyValues(EntityModel model, String key) throws IOException {
         int[] indexes = model.idIndexes();
         Object[] result = new Object[indexes.length];
@@ -219,7 +233,30 @@ public final class SyncCodec {
             result[i] = decode(model.attributes()[indexes[i]], unescape(key.substring(start, end)));
             start = end + 1;
         }
+        if (!key.equals(key(model, result.length == 1 ? result[0] : Identifier.of(result)))) {
+            throw new IOException("Not an identifier of " + model.syncName() + ": " + key);
+        }
         return result;
+    }
+
+    /// The name of the row `row` refers to through `relation`, which is its
+    /// entity and key joined by `|`; null when it refers to no synced one.
+    public static String target(Map<String, EntityModel<?>> models, EntityModel<?> model, Relationship relation,
+                                Map<?, ?> row) throws IOException {
+        EntityModel<?> target = relation.column < 0 ? null : models.get(relation.target.getName());
+        if (target == null || target.syncName() == null) {
+            return null;
+        }
+        Object[] id = new Object[target.idIndexes().length];
+        for (int part = 0; part < id.length; part++) {
+            Attribute column = model.attributes()[relation.column + part];
+            Object value = row.get(column.field);
+            id[part] = decode(column, value == null ? null : String.valueOf(value));
+            if (id[part] == null) {
+                return null;
+            }
+        }
+        return target.syncName() + "|" + key(target, id.length == 1 ? id[0] : Identifier.of(id));
     }
 
     /// The identifier written by [#key], as `Session.find` takes it.

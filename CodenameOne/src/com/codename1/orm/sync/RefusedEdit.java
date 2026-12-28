@@ -33,7 +33,8 @@ import java.util.List;
 ///
 /// Its changes are still shown on the device. Edits to the same rows wait
 /// behind it until it is settled with [EntitySync#retry(RefusedEdit)] or
-/// [EntitySync#discard(RefusedEdit)]; edits to other rows go on.
+/// [EntitySync#discard(RefusedEdit)], and with them the whole of any transaction
+/// that made one, along with later edits to its other rows. All the rest goes on.
 public final class RefusedEdit {
     private final SyncStore.Tx tx;
 

@@ -45,6 +45,8 @@ public final class FileStore {
     public static final int PART = 128 * 1024;
 
     /// To be sent to the server.
+    /// How many missing files are looked at together.
+    private static final int LOOK = 50;
     private static final int NEW = 0;
     /// On the server too.
     private static final int SENT = 1;
@@ -211,13 +213,19 @@ public final class FileStore {
 
     /// The next part to send, or null. The server takes a file once it has the
     /// row that refers to it, so one whose edit is still queued has to wait.
+    ///
+    /// One of which a part is missing here cannot be sent, ever, and is refused.
     public Part nextUpload(Collection<String> skip) throws IOException {
         for (Object[] row : sql.query("SELECT ref, sent FROM cn1_sync_file WHERE state = 0 ORDER BY created, rowid",
                 NONE, TEXT_NUMBER)) {
             String ref = (String) row[0];
             if (!skip.contains(ref) && isConfirmed(ref)) {
                 long sent = ((Number) row[1]).longValue();
-                return new Part(ref, sent, from(ref, sent));
+                byte[] content = from(ref, sent);
+                if (content.length > 0 || sent == SyncCodec.fileSize(ref)) {
+                    return new Part(ref, sent, content);
+                }
+                refuse(ref, "A part of the file is missing on this device");
             }
         }
         return null;
@@ -348,12 +356,21 @@ public final class FileStore {
     public String nextDownload(Collection<String> skip) throws IOException {
         for (EntityModel<?> model : models.values()) {
             for (String column : columns(model)) {
-                for (Object[] row : sql.query("SELECT DISTINCT t." + column + " FROM " + sql.quote(model.table())
-                        + " t LEFT JOIN cn1_sync_file f ON f.ref = t." + column + " WHERE t." + column
-                        + " <> '' AND (f.ref IS NULL OR f.state = " + COMING + ")", NONE, TEXT)) {
-                    String ref = (String) row[0];
-                    if (!skip.contains(ref) && SyncCodec.fileSize(ref) > 0) {
-                        return ref;
+                // Few at a time: there can be thousands, and the first will do.
+                int from = 0;
+                boolean more = true;
+                while (more) {
+                    List<Object[]> some = sql.query("SELECT DISTINCT t." + column + " FROM " + sql.quote(model.table())
+                            + " t LEFT JOIN cn1_sync_file f ON f.ref = t." + column + " WHERE t." + column
+                            + " <> '' AND (f.ref IS NULL OR f.state = " + COMING + ")"
+                            + sql.limit(LOOK, from), NONE, TEXT);
+                    more = some.size() == LOOK;
+                    from += LOOK;
+                    for (Object[] row : some) {
+                        String ref = (String) row[0];
+                        if (!skip.contains(ref) && SyncCodec.fileSize(ref) > 0) {
+                            return ref;
+                        }
                     }
                 }
             }
@@ -362,14 +379,18 @@ public final class FileStore {
     }
 
     /// Stores a part that begins where this device's copy ends. False when the
-    /// file is complete and not what its reference says: it is dropped then.
+    /// file is complete and not what its reference says, or longer: it is dropped
+    /// then. An empty part is false as well, and leaves what is there.
     public boolean receive(String ref, byte[] content) throws IOException {
         long size = SyncCodec.fileSize(ref);
         long have = have(ref);
         if (isHere(ref)) {
             return true;
         }
-        if (size < 1 || content.length == 0 || have + content.length > size) {
+        if (content.length == 0) {
+            return false;
+        }
+        if (size < 1 || have + content.length > size) {
             forget(ref);
             return false;
         }
@@ -404,6 +425,13 @@ public final class FileStore {
             }
         }
         return good;
+    }
+
+    /// Lets go of a file the server has, so that it can be read again.
+    public void forgetSent(String ref) throws IOException {
+        if (state(ref) == SENT) {
+            forget(ref);
+        }
     }
 
     private void forget(String ref) throws IOException {

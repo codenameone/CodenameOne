@@ -65,14 +65,17 @@ sync.start();
     public static void edit(EntityManager entities, String id) {
 // tag::offline-sync-edit[]
 Session session = entities.openSession();
-session.beginTransaction();
-WorkOrder order = session.find(WorkOrder.class, id);
-if (order != null) {   // the office may have given it to somebody else
-    order.status = "DONE";
-    order.notes = "Replaced the pump seal";
+try {
+    session.beginTransaction();
+    WorkOrder order = session.find(WorkOrder.class, id);
+    if (order != null) {   // the office may have given it to somebody else
+        order.status = "DONE";
+        order.notes = "Replaced the pump seal";
+    }
+    session.commitTransaction();
+} finally {
+    session.close();       // rolls back what was not committed
 }
-session.commitTransaction();
-session.close();
 // end::offline-sync-edit[]
     }
 
@@ -106,13 +109,16 @@ for (EditConflict conflict : sync.getConflicts()) {
 // tag::offline-sync-file[]
 String reference = sync.files().add(jpeg);
 Session session = entities.openSession();
-session.beginTransaction();
-WorkOrder order = session.find(WorkOrder.class, id);
-if (order != null) {
-    order.photo = reference;
+try {
+    session.beginTransaction();
+    WorkOrder order = session.find(WorkOrder.class, id);
+    if (order != null) {
+        order.photo = reference;
+    }
+    session.commitTransaction();
+} finally {
+    session.close();
 }
-session.commitTransaction();
-session.close();
 // end::offline-sync-file[]
     }
 

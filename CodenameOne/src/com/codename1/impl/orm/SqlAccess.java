@@ -93,7 +93,9 @@ public interface SqlAccess {
     /// without enforcing foreign keys. Only where [#partialCopy] is true.
     void beginReplica() throws IOException;
 
-    /// Whether this adapter still owns a transaction, including after a failed boundary operation.
+    /// Whether a transaction is open on the connection, including after a failed
+    /// boundary operation. An adapter that joins the transaction of its caller
+    /// answers true for that one too, which it can neither commit nor roll back.
     boolean isTransactionActive();
     /// Commits the reserved connection and releases the transaction reservation.
     void commit() throws IOException;

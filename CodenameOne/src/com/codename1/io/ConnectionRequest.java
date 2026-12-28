@@ -163,7 +163,9 @@ public class ConnectionRequest implements IOProgressListener {
     private boolean paused;
     @SuppressWarnings("PMD.AvoidUsingVolatile") // Cancellation is observed by the EDT and network threads.
     private volatile boolean killed = false;
-    private final AtomicBoolean failureTold = new AtomicBoolean();
+    /// Whether somebody has the outcome of this attempt: its answer or its failure,
+    /// never both. The thread that watches for timeouts can be just too late.
+    private final AtomicBoolean told = new AtomicBoolean();
     private boolean followRedirects = defaultFollowRedirects;
     private int timeout = -1;
     private int readTimeout = -1;
@@ -1253,7 +1255,7 @@ public class ConnectionRequest implements IOProgressListener {
 
     void prepare() {
         complete = false;
-        failureTold.set(false);
+        told.set(false);
         timeSinceLastUpdate = System.currentTimeMillis();
     }
 
@@ -1934,7 +1936,7 @@ public class ConnectionRequest implements IOProgressListener {
             connection = null;
             _connection = null;
         }
-        if (!isKilled()) {
+        if (!isKilled() && !told.getAndSet(true)) {
             Display.getInstance().callSerially(new Runnable() {
                 @Override
                 public void run() {
@@ -3113,6 +3115,10 @@ public class ConnectionRequest implements IOProgressListener {
 
     /// Returns the time since the last activity update
     int getTimeSinceLastActivity() {
+        if (timeSinceLastUpdate < 0) {
+            // It is over, and only its thread is still tidying up.
+            return 0;
+        }
         if (input instanceof BufferedInputStream) {
             long t = ((BufferedInputStream) input).getLastActivityTime();
             if (t > timeSinceLastUpdate) {
@@ -3257,17 +3263,18 @@ public class ConnectionRequest implements IOProgressListener {
     /// that somebody is waiting for.
     void failedSilently(Exception err) {
         if (isKilled()) {
-            // Whoever killed it knows, and a timeout is told by timedOut().
+            // Whoever killed it knows, and ended() tells of the rest.
             failureException = err;
         } else {
             tell(err);
         }
     }
 
-    /// The word of the thread that watches for timeouts, on a port that has none
-    /// of its own, about a request that fails silently and that it has killed.
-    void timedOut() {
-        tell(new IOException("The request timed out"));
+    /// The word of the network manager about a request that fails silently and that
+    /// it is going to kill: for a timeout, on a port that has none of its own, or
+    /// to make way for an urgent one.
+    void ended(String why) {
+        tell(new IOException(why));
     }
 
     private void tell(Exception err) {
@@ -3276,7 +3283,7 @@ public class ConnectionRequest implements IOProgressListener {
         boolean handles = this instanceof HandlesSilentFailure;
         if (listeners == null && !handles) {
             failureException = err;
-        } else if (!failureTold.getAndSet(true)) {
+        } else if (!told.getAndSet(true)) {
             if (listeners != null) {
                 listeners.fireActionEvent(new NetworkEvent(this, err));
             }
@@ -3467,7 +3474,9 @@ public class ConnectionRequest implements IOProgressListener {
     /// Indicates that we are uninterested in error handling: no dialog appears,
     /// and neither [#handleException] nor the error listeners of the
     /// [NetworkManager] are called when there is no connection. A listener added to
-    /// this request with [#addExceptionListener] still is.
+    /// this request with [#addExceptionListener] still is, and a request whose
+    /// result somebody waits for can pass that on to its own [#handleException], as
+    /// `ImageDownloadService` does for its error listeners.
     ///
     /// #### Parameters
     ///

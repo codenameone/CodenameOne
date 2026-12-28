@@ -170,7 +170,8 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   changes. When another transaction adds a matching row at that moment, the server
   throws an `OptimisticLockException`: run the transaction again. Split
   a change to a large table over several transactions, because the server holds
-  the rows in memory.
+  the rows in memory. An `UPDATE` that selects its rows with a subquery and also
+  sets a value read from the same table changes up to 500 rows at a time.
 * Open the server's sessions from the pool that sync uses. What's written through
   a second pool isn't recorded, even when both have the same address, and the log
   says so once.

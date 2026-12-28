@@ -93,10 +93,16 @@ public interface JpqlQuery<T> {
     /// wrote, call `Session.refresh(entity)` or `Session.clear()` and read again. A
     /// managed entity whose row a bulk DELETE removed fails with an
     /// `OptimisticLockException` if it is changed or removed afterwards.
+    ///
+    /// For a `@Synced` entity the affected rows are read first, locked, and held
+    /// in memory until the commit: change very many in several transactions.
     /// @return number of affected rows
     /// @throws IllegalStateException if this is a select
     /// @throws IllegalArgumentException if pagination is set or a parameter is unbound
     /// @throws PersistenceException if no usable transaction is active or SQL fails
+    /// @throws OptimisticLockException if another transaction added a row of a
+    ///     `@Synced` entity that matches while the statement ran; this transaction
+    ///     can only be rolled back, and run again
     int executeUpdate();
 
 }

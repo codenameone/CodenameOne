@@ -608,6 +608,11 @@ public final class RestoreCredentials {
                 return false;
             }
             Map<String, Object> answer = new JSONParser().parseJSON(new StringReader(ok(r)));
+            if (answer.get("authenticated") == null) {
+                // Cut off, or not from the server at all. No reason to give up
+                // the key, as a refusal is.
+                throw new IOException("The answer to the restore request says nothing");
+            }
             return Boolean.TRUE.equals(answer.get("authenticated"))
                     || "true".equals(String.valueOf(answer.get("authenticated")));
         }

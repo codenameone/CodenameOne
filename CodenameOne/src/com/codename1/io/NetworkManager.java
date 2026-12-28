@@ -390,7 +390,7 @@ public final class NetworkManager {
                                         // Its own thread says nothing about a
                                         // request that was killed. Before that,
                                         // since whoever waits goes on after it.
-                                        c.timedOut();
+                                        c.ended("The request timed out");
                                     }
                                     c.kill();
                                     networkThreads[iter].interrupt();
@@ -405,6 +405,9 @@ public final class NetworkManager {
                                         if (c.getTimeSinceLastActivity() > cTimeout) {
                                             // we need to create a whole new network thread and abandon this one!
                                             if (running) {
+                                                // Should it ever come back, it is not to
+                                                // take requests beside the new one.
+                                                networkThreads[iter].stopped = true;
                                                 networkThreads[iter] = createNetworkThread();
                                                 networkThreads[iter].start();
                                             }
@@ -1383,6 +1386,7 @@ public final class NetworkManager {
             }
         }
         request.validateImpl();
+        ConnectionRequest inTheWay = null;
         synchronized (LOCK) {
             int i = request.getPriority();
             if (!retry) {
@@ -1432,7 +1436,7 @@ public final class NetworkManager {
                             currentRequest.pause();
                             pending.insertElementAt(currentRequest, 1);
                         } else {
-                            currentRequest.kill();
+                            inTheWay = currentRequest;
                         }
                     }
                     break;
@@ -1447,6 +1451,14 @@ public final class NetworkManager {
                     break;
             }
             LOCK.notifyAll();
+        }
+        if (inTheWay != null) {
+            if (!inTheWay.isKilled() && inTheWay.isFailSilently()) {
+                // The application did not end it, and does not know. First, since
+                // whoever waits goes on after it.
+                inTheWay.ended("The request was ended by an urgent one");
+            }
+            inTheWay.kill();
         }
     }
 
