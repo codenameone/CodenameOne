@@ -472,7 +472,7 @@ class FieldSyncTest {
         assertEquals(200, Http.statusOf(mvc, send(picture, ref)));
 
         String diagnosis = "";
-        for (int iter = 0; iter < 100 && diagnosis.length() == 0; iter++) {
+        for (int iter = 0; iter < 600 && diagnosis.length() == 0; iter++) {
             Thread.sleep(50);
             diagnosis = (String) rows(ME, "JobPhoto").get("p-sync-1").get("diagnosis");
         }

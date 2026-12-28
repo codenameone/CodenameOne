@@ -53,7 +53,9 @@ call `syncNow()`. Requests carry the app's own sign-in: an authorizer installed
 for the server's address covers sync as well.
 
 A session that has already loaded a row keeps the values it loaded. Read again
-in a new session when `rowsChanged` is called.
+in a new session when `rowsChanged` is called. A change made to the old values
+of a field that somebody else changed in the meantime is a conflict, like one made
+offline. A counter goes on from its newest value.
 
 === The server
 

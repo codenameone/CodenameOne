@@ -198,6 +198,103 @@ class SyncStoreTest {
         assertEquals("Boiler/urgent/0", device());
     }
 
+    private interface Held {
+        void write(com.codename1.impl.orm.SessionImpl session, Job job) throws Exception;
+    }
+
+    /// Writes a job as it was read before the office changed it and that came here.
+    private void withOldObject(Held write) throws Exception {
+        com.codename1.impl.orm.SessionImpl held = ann.session();
+        try {
+            Job job = held.find(Job.class, "j1");
+            Session s = db.entities.openSession();
+            s.beginTransaction();
+            Job theirs = s.find(Job.class, "j1");
+            theirs.title = "Pump";
+            theirs.used = 3;
+            s.commitTransaction();
+            s.close();
+            ann.settle(server);
+            assertEquals("Pump/open/3", device());
+            held.beginTransaction();
+            write.write(held, job);
+            held.commitTransaction();
+        } finally {
+            held.close();
+        }
+    }
+
+    @Test
+    void anEditOfAnOldObjectIsAConflict() throws Exception {
+        withOldObject((session, job) -> job.title = "Boiler 2");
+        assertEquals("Boiler 2/open/3", device());
+        ann.settle(server);
+        assertEquals("Pump/open/3", server());
+        assertEquals("Pump/open/3", device());
+        SyncStore.Conflict conflict = ann.store(store -> store.conflicts()).get(0);
+        assertEquals("Boiler", conflict.base);
+        assertEquals("Boiler 2", conflict.device);
+    }
+
+    @Test
+    void aCounterOfAnOldObjectCountsOn() throws Exception {
+        withOldObject((session, job) -> {
+            job.used += 1;
+            session.flush();
+            job.used += 1;
+        });
+        assertEquals("Pump/open/5", device());
+        ann.settle(server);
+        assertEquals("Pump/open/5", server());
+        assertEquals("Pump/open/5", device());
+    }
+
+    /// Counted to the very value the table has by now.
+    @Test
+    void aCounterOfAnOldObjectCountsOnFromTheSameValue() throws Exception {
+        withOldObject((session, job) -> job.used += 3);
+        assertEquals("Pump/open/6", device());
+        ann.settle(server);
+        assertEquals("Pump/open/6", server());
+    }
+
+    @Test
+    void deletingAnOldObjectKeepsWhatItDidNotShow() throws Exception {
+        withOldObject((session, job) -> session.remove(job));
+        assertEquals(null, device());
+        ann.settle(server);
+        assertEquals("Pump/open/3", server());
+        assertEquals("Pump/open/3", device());
+        assertEquals(1, ann.store(store -> store.conflicts()).size());
+    }
+
+    /// Two objects of one device are not two people.
+    @Test
+    void anOldObjectGoesOnTopOfAnEditStillToBeSent() throws Exception {
+        office("j2", "Pump", "open");
+        office("j3", "Valve", "open");
+        ann.edit(s -> {
+            Check check = new Check();
+            check.id = "c1";
+            check.job = "j1";
+            s.persist(check);
+        });
+        ann.settle(server);
+        com.codename1.impl.orm.SessionImpl held = ann.session();
+        try {
+            Check check = held.find(Check.class, "c1");
+            ann.edit(s -> s.find(Check.class, "c1").job = "j2");
+            held.beginTransaction();
+            check.job = "j3";
+            held.commitTransaction();
+        } finally {
+            held.close();
+        }
+        ann.settle(server);
+        assertEquals("j3", ann.all(Check.class).get(0).job);
+        assertEquals(0, ann.store(store -> store.conflicts()).size());
+    }
+
     @Test
     void theLosingValueCanStillBeChosen() throws Exception {
         office("j1", "Boiler", "cancelled");

@@ -2319,7 +2319,8 @@ class _Dialect:
 
     def isolation_statement(self, level):
         """What sets the isolation level of a connection, None when it has it."""
-        if level == "SERIALIZABLE":
+        if level in ("SERIALIZABLE", "READ UNCOMMITTED"):
+            # Without a shared cache SQLite is serializable whatever was asked for.
             return None
         raise exc.ArgumentError("Isolation level %s is not supported on %s here" % (level, self.name))
 

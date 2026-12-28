@@ -337,6 +337,8 @@ public class FieldSync extends SyncRules {
         }
         boolean known = TimeClock.SHIFT.equals(entry.getKind()) || TimeClock.TRAVEL.equals(entry.getKind())
                 || TimeClock.JOB.equals(entry.getKind());
+        // The job is not looked up: hours worked offline count although the office
+        // gave the job to somebody else, or removed it, in the meantime.
         if (!known || entry.getJobId() == null) {
             return Work.INCOMPLETE;
         }

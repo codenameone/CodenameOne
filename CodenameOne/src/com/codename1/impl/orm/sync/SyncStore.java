@@ -645,13 +645,21 @@ public final class SyncStore {
             String key = SyncCodec.key(change.model, change.key());
             Edit edit = edits.get(change.model.syncName() + "|" + key);
             Map<String, String> now = change.after == null ? null : SyncCodec.row(change.model, change.after);
+            Map<String, String> before = change.before == null ? null : SyncCodec.row(change.model, change.before);
+            Map<String, String> last = before;
             if (edit == null) {
-                edit = new Edit(change.model, key,
-                        change.before == null ? null : SyncCodec.row(change.model, change.before), now);
+                edit = new Edit(change.model, key, before, now);
                 edits.put(change.model.syncName() + "|" + key, edit);
             } else {
+                last = edit.now;
                 edit.now = now;
             }
+            if (before != null) {
+                edit.written(last, before, SyncCodec.row(change.model, change.seen));
+            }
+        }
+        for (Edit edit : edits.values()) {
+            count(edit);
         }
         List<Edit> kept = new ArrayList<Edit>();
         for (Edit edit : inOrder(edits)) {
@@ -665,17 +673,65 @@ public final class SyncStore {
         }
     }
 
+    /// Stores the counters of an edit that somebody else had counted on since they
+    /// were read for it.
+    private void count(Edit edit) throws IOException {
+        if (edit.now == null || edit.counted.isEmpty()) {
+            return;
+        }
+        StringBuilder statement = new StringBuilder("UPDATE ").append(sql.quote(edit.model.table())).append(" SET ");
+        List<Object> values = new ArrayList<Object>();
+        for (String field : edit.counted) {
+            Attribute attribute = edit.model.attributes()[edit.model.index(field)];
+            statement.append(values.isEmpty() ? "" : ", ").append(sql.quote(attribute.column)).append(" = ?");
+            values.add(SyncCodec.decode(attribute, edit.now.get(field)));
+        }
+        int[] ids = edit.model.idIndexes();
+        for (int i = 0; i < ids.length; i++) {
+            statement.append(i == 0 ? " WHERE " : " AND ")
+                    .append(sql.quote(edit.model.attributes()[ids[i]].column)).append(" = ?");
+        }
+        for (Object part : SyncCodec.keyValues(edit.model, edit.key)) {
+            values.add(part);
+        }
+        sql.execute(statement.toString(), values.toArray());
+    }
+
+    /// Has an edit start from the values it was made on. The table may have newer
+    /// ones, which the server then finds in the way, as if they had not come here
+    /// yet. What an edit made here is still to be sent is built on in any case.
+    private void startFromSeen(Edit edit, boolean first) throws IOException {
+        if (edit.was == null || edit.seen.isEmpty()) {
+            return;
+        }
+        if (!first) {
+            for (Edit earlier : edits("entity = ? AND row_key = ?", edit.model.syncName(), edit.key)) {
+                if (earlier.was == null || earlier.now == null) {
+                    return;
+                }
+                edit.seen.keySet().removeAll(earlier.now.keySet());
+            }
+        }
+        for (Map.Entry<String, String> field : edit.seen.entrySet()) {
+            if (edit.was.containsKey(field.getKey()) && !edit.isCounter(field.getKey())) {
+                edit.was.put(field.getKey(), field.getValue());
+            }
+        }
+    }
+
     /// Queues edits whose `was` holds the whole row.
     private void record(List<Edit> edits) throws IOException {
         long tx = sql.insert("INSERT INTO cn1_sync_tx (uid, created, refused) VALUES (?, ?, 0)",
                 new Object[] {sql.nextIdentifier(1, null, Attribute.TEXT), Long.valueOf(System.currentTimeMillis())},
                 "id");
         for (Edit edit : edits) {
-            if (count("COUNT(*) FROM cn1_sync_op WHERE entity = ? AND row_key = ?", edit.model.syncName(),
-                    edit.key) == 0) {
+            boolean first = count("COUNT(*) FROM cn1_sync_op WHERE entity = ? AND row_key = ?",
+                    edit.model.syncName(), edit.key) == 0;
+            if (first) {
                 shadow(edit.model, edit.key, edit.was, STORED);
             }
             edit.trim(models);
+            startFromSeen(edit, first);
             add(tx, edit);
             files(edit);
         }
@@ -1873,6 +1929,7 @@ public final class SyncStore {
     /// Fields as one text: each name and value behind its length, `-` for null.
     /// Half of a surrogate pair, which cutting a text can leave, is replaced: a
     /// database that keeps UTF-8 loses it, or takes the next length for the rest.
+    /// So is a NUL, where SQLite's SUBSTR ends the text; see [#piece].
     static String pack(Map<String, String> row) {
         if (row == null) {
             return null;
@@ -1894,10 +1951,10 @@ public final class SyncStore {
         int from = 0;
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
-            if (c < 0xd800 || c > 0xdfff) {
+            if (c != 0 && (c < 0xd800 || c > 0xdfff)) {
                 continue;
             }
-            if (c < 0xdc00 && i + 1 < value.length() && value.charAt(i + 1) >= 0xdc00
+            if (c != 0 && c < 0xdc00 && i + 1 < value.length() && value.charAt(i + 1) >= 0xdc00
                     && value.charAt(i + 1) <= 0xdfff) {
                 i++;
                 continue;
@@ -1972,6 +2029,12 @@ public final class SyncStore {
         String name;
         long id;
         long tx;
+        /// The values it was made on, by field, where the table had others.
+        final Map<String, String> seen = new LinkedHashMap<String, String>();
+        /// The fields a write of its transaction changed so far.
+        private final Set<String> began = new LinkedHashSet<String>();
+        /// The counters whose value in `now` is not yet in the table.
+        final Set<String> counted = new LinkedHashSet<String>();
 
         Edit(EntityModel<?> model, String key, Map<String, String> was, Map<String, String> now) {
             this.model = model;
@@ -2008,6 +2071,40 @@ public final class SyncStore {
             }
             return was == null && now == null
                     || was != null && now != null && SyncCodec.changed(model, was, now).isEmpty();
+        }
+
+        /// Takes in one write of the transaction: `last` is what the row was with the
+        /// ones before it, `before` what the table had, and `known` what the
+        /// writer saw.
+        void written(Map<String, String> last, Map<String, String> before, Map<String, String> known) {
+            List<String> changed = now == null ? new ArrayList<String>(before.keySet())
+                    : SyncCodec.changed(model, before, now);
+            for (String field : changed) {
+                if (!isCounter(field) && !began.contains(field)) {
+                    began.add(field);
+                    if (!SyncCodec.same(model.attributes()[model.index(field)], before.get(field), known.get(field))) {
+                        seen.put(field, known.get(field));
+                    }
+                }
+            }
+            for (int i = 0; now != null && last != null && i < model.attributes().length; i++) {
+                String field = model.attributes()[i].field;
+                if (!model.syncCounter(i) || same(last.get(field), known.get(field))) {
+                    continue;
+                }
+                // Without a sum that fits, what was written stays.
+                String sum = exact(model, field, last.get(field), known.get(field), now.get(field));
+                if (sum != null && !sum.equals(now.get(field))) {
+                    now.put(field, sum);
+                    counted.add(field);
+                } else {
+                    counted.remove(field);
+                }
+            }
+        }
+
+        private static boolean same(String a, String b) {
+            return a == null ? b == null : a.equals(b);
         }
 
         boolean isCounter(String field) {

@@ -82,10 +82,10 @@ import java.util.Set;
 @Component
 public class Jobs {
     private static final Logger LOG = Logger.getLogger(Jobs.class);
-    /// The caller the dispatch endpoint reads jobs as: the path's own role
-    /// check has already admitted a dispatcher.
     /// What the column of the technicians a customer does not want holds.
     private static final int MAX_EXCLUDED = 255;
+    /// The caller the dispatch endpoint reads jobs as: the path's own role
+    /// check has already admitted a dispatcher.
     static final UserDto DISPATCHER = new UserDto("", "", "", false, true, false, false, "", "en");
 
     private final JobRepository jobs;

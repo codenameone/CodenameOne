@@ -680,8 +680,12 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     }
 
     private void noteRow(EntityModel model, Object[] before, Object[] after) {
+        noteRow(model, before, after, before);
+    }
+
+    private void noteRow(EntityModel model, Object[] before, Object[] after, Object[] seen) {
         if (observesRows(model)) {
-            rowChanges.add(new RowChange(model, before, after == null ? null : after.clone()));
+            rowChanges.add(new RowChange(model, before, after == null ? null : after.clone(), seen));
         }
     }
 
@@ -4742,6 +4746,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                     if (entry.deferredForeignKeys[field]) {
                         if (change.before != null) {
                             change.before[field] = entry.snapshot[field];
+                            change.seen[field] = entry.snapshot[field];
                         }
                         if (change.after != null) {
                             change.after[field] = entry.snapshot[field];
@@ -4905,19 +4910,34 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             replace(entry, model.with(entry.entity, version, next));
         }
         Object[] previous = entry.snapshot;
+        Object[] known = observesRows(model) ? known(entry) : null;
         entry.snapshot = snapshot(model, entry.entity);
         if (observesRows(model)) {
             Object[] after = before.clone();
+            Object[] seen = before.clone();
             for (int i = 0; i < attrs.length; i++) {
                 // The object may have other values that were not written.
                 if (attrs[i].version || attrs[i].updatable && !same(now[i], previous[i])) {
                     after[i] = entry.snapshot[i];
+                    seen[i] = known[i];
                 }
             }
             entry.stored = after;
-            noteRow(model, before, after);
+            noteRow(model, before, after, seen);
         }
         return true;
+    }
+    /// The row as the object of `entry` shows it. A column its insert left out is
+    /// not in the object, but was read when the row was written.
+    private static Object[] known(Entry entry) {
+        Object[] result = entry.snapshot.clone();
+        Attribute[] attributes = entry.model.attributes();
+        for (int i = 0; i < result.length; i++) {
+            if (!attributes[i].insertable) {
+                result[i] = entry.row()[i];
+            }
+        }
+        return result;
     }
     /// The row of a `@Synced` entity as it is now, which this session is about to
     /// write: others may have written its other columns since it was read here,
@@ -4946,6 +4966,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         entry.prepared = true;
         // Before its references are cleared, which is no change of its own.
         entry.deleted = storedRow(entry);
+        entry.known = entry.deleted == null ? null : known(entry);
         StringBuilder changes = new StringBuilder();
         for (Relationship relation : entry.model.relationships()) {
             if (relation.column >= 0 && entry.model.attributes()[relation.column].nullable) {
@@ -5026,7 +5047,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         detachOne(entry.entity);
         entry.model.lifecycle(entry.entity, 5);
         noteWritten(entry.model, entry.entity, CommitObserver.REMOVED);
-        noteRow(entry.model, entry.deleted, null);
+        noteRow(entry.model, entry.deleted, null, entry.known);
     }
     private void checkManagedIdentity(Entry entry) {
         if (entry.snapshot == null) {
@@ -5305,6 +5326,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         Object[] stored;
         /// The row of a `@Synced` entity that is being deleted, as it was before.
         Object[] deleted;
+        /// The same row as its object showed it.
+        Object[] known;
         /// Whether [#prepareDelete] saw it in this pass.
         boolean prepared;
         Object initialId;

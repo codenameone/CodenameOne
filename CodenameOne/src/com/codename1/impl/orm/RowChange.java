@@ -33,11 +33,16 @@ public final class RowChange {
     public final Object[] before;
     /// The row after the write, or null when it was deleted.
     public final Object[] after;
+    /// The values the write replaced as its session knew them, which are older
+    /// than `before` when somebody else wrote the row since it was read there.
+    /// The same as `before` in the columns that were not written.
+    public final Object[] seen;
 
-    public RowChange(EntityModel model, Object[] before, Object[] after) {
+    public RowChange(EntityModel model, Object[] before, Object[] after, Object[] seen) {
         this.model = model;
         this.before = before;
         this.after = after;
+        this.seen = seen;
     }
 
     /// The identifier of the row.
