@@ -765,7 +765,7 @@ A store submission that goes live fills in its store by itself when no hint name
 that store.
 
 The QR code is also at `https://cn1.co/<slug>/qr.svg`. A desktop visitor sees it
-on the page, to continue on a phone.
+on the page and can scan it with a phone.
 
 ==== Invites through the install link
 

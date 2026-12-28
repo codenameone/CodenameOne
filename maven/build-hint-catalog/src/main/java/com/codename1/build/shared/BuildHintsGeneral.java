@@ -141,7 +141,7 @@ final class BuildHintsGeneral {
                 .doc("The name in the app's install link, `+https://cn1.co/<slug>+`: lower-case "
                         + "letters, digits and dashes. Left out, an app with invites uses its "
                         + "invite slug and any other is named after the app. A link can be renamed for a "
-                        + "day after it is created."));
+                        + "day after it's created."));
 
         h.add(new Hint("install.appstore")
                 .group(HintGroup.GENERAL)
