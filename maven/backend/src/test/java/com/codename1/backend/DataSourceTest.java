@@ -28,6 +28,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -105,6 +107,68 @@ class DataSourceTest {
             assertTrue(err.getMessage().contains("became free"), err.getMessage());
             pool.release(held);
             // And the pool still works once the connection comes back.
+            pool.release(pool.borrow());
+        } finally {
+            pool.close();
+        }
+    }
+
+    @Test
+    @DisplayName("whoever waited longest gets the connection, and a newcomer does not get in between")
+    void servesInTheOrderOfArrival() throws Exception {
+        DataSource pool = DataSource.open(":memory:", 1, 0, 20000);
+        List<Integer> served = Collections.synchronizedList(new ArrayList<Integer>());
+        List<Thread> all = new ArrayList<Thread>();
+        try {
+            Database held = pool.borrow();
+            for (int i = 0; i < 12; i++) {
+                final int me = i;
+                Thread t = new Thread(() -> {
+                    try {
+                        Database db = pool.borrow();
+                        served.add(Integer.valueOf(me));
+                        // Comes back at once, as a request with several statements does: behind the others.
+                        pool.release(db);
+                        db = pool.borrow();
+                        served.add(Integer.valueOf(me + 100));
+                        pool.release(db);
+                    } catch (IOException err) {
+                        served.add(Integer.valueOf(-1));
+                    }
+                });
+                all.add(t);
+                t.start();
+                while (pool.getPendingCount() <= i) {
+                    Thread.sleep(1);
+                }
+            }
+            pool.release(held);
+            for (Thread t : all) {
+                t.join();
+            }
+            for (int i = 0; i < 12; i++) {
+                assertEquals(i, served.get(i).intValue(), served.toString());
+            }
+            assertEquals(24, served.size());
+            assertEquals(0, pool.getPendingCount());
+        } finally {
+            pool.close();
+        }
+    }
+
+    @Test
+    @DisplayName("one that gives up leaves the queue to those behind it")
+    void givingUpLeavesTheQueue() throws Exception {
+        DataSource pool = DataSource.open(":memory:", 1, 0, 300);
+        try {
+            Database held = pool.borrow();
+            assertThrows(IOException.class, () -> pool.borrow());
+            Thread t = new Thread(() -> assertThrows(IOException.class, () -> pool.borrow()));
+            t.start();
+            t.join();
+            assertEquals(0, pool.getPendingCount());
+            assertEquals(2, pool.getTimeoutCount());
+            pool.release(held);
             pool.release(pool.borrow());
         } finally {
             pool.close();

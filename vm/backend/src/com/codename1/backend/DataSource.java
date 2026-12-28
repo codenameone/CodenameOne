@@ -100,7 +100,8 @@ public final class DataSource {
     /// waiting since the pool opened. The pool's saturation, which the open and
     /// idle counts cannot show: a full pool nobody waits for is busy, and one with
     /// a queue is too small.
-    private int pending;
+    /// In the order they came, and served in it: see [#served].
+    private final List waiting = new ArrayList();
     private long timeouts;
 
     private DataSource(String url, String describedAs, int maxSize, int busyTimeoutMillis,
@@ -308,17 +309,26 @@ public final class DataSource {
         long deadline = borrowTimeoutMillis == 0 ? Long.MAX_VALUE
                 : AsyncTask.deadline(System.currentTimeMillis(), borrowTimeoutMillis);
         boolean virtual = VirtualThread.isVirtual();
+        // This borrower's place in the queue, once it has to wait. It keeps the
+        // place over a nap, which is outside the monitor, and leaves it below.
+        Object place = new Object();
+        try {
+            return borrowInTurn(place, deadline, virtual);
+        } finally {
+            synchronized (this) {
+                if (leave(place) && !waiting.isEmpty()) {
+                    // The one behind it is a place further on, and may be served now.
+                    notifyAll();
+                }
+            }
+        }
+    }
+
+    private Database borrowInTurn(Object place, long deadline, boolean virtual) throws IOException {
         long nap = 1;
-        // A virtual thread naps OUTSIDE the monitor, so its place in the queue is
-        // given back when it comes back in rather than around the nap.
-        boolean napping = false;
         while (true) {
             boolean reserved = false;
             synchronized (this) {
-                if (napping) {
-                    napping = false;
-                    pending--;
-                }
                 // Checked before the idle list rather than only when it is
                 // empty: close() can run while a borrower still holds a
                 // connection, and that borrower's finally releases afterwards,
@@ -326,7 +336,8 @@ public final class DataSource {
                 if (closed) {
                     throw new IOException("This pool is closed");
                 }
-                while (!idle.isEmpty()) {
+                boolean served = served(place);
+                while (served && !idle.isEmpty()) {
                     Database candidate = (Database) idle.remove(idle.size() - 1);
                     if (candidate.isOpen()) {
                         return candidate;
@@ -337,7 +348,7 @@ public final class DataSource {
                     // failed request and every request that borrows it afterwards.
                     discard(candidate);
                 }
-                if (url != null && all.size() + opening < maxSize) {
+                if (served && url != null && all.size() + opening < maxSize) {
                     opening++;
                     reserved = true;
                 } else {
@@ -360,7 +371,7 @@ public final class DataSource {
                                 + " and they are all in use. Either the work holding them is "
                                 + "too slow or " + Config.DATASOURCE_POOL_SIZE + " is too low.");
                     }
-                    pending++;
+                    int ahead = place(place);
                     if (!virtual) {
                         try {
                             wait(deadline == Long.MAX_VALUE ? 0 : left);
@@ -368,12 +379,12 @@ public final class DataSource {
                             Thread.currentThread().interrupt();
                             throw new IOException("Interrupted while waiting for a database "
                                     + "connection", err);
-                        } finally {
-                            pending--;
                         }
                         continue;
                     }
-                    napping = true;
+                    // Whoever is served next looks often, so that a connection does
+                    // not lie idle while it sleeps. Those further back have time.
+                    nap = ahead < maxSize ? Math.min(2, nap) : nap;
                 }
             }
             if (reserved) {
@@ -381,16 +392,51 @@ public final class DataSource {
             }
             // A virtual thread, outside the monitor: give the host back.
             long now = System.currentTimeMillis();
-            try {
-                HttpServer.napUntil(Math.min(deadline, now + nap));
-            } catch (RuntimeException err) {
-                synchronized (this) {
-                    pending--;
-                }
-                throw err;
-            }
+            HttpServer.napUntil(Math.min(deadline, now + nap));
             nap = Math.min(20, nap * 2);
         }
+    }
+
+    /// Whether it is this borrower's turn: as many connections can be had as there
+    /// are borrowers that came before it, and one more.
+    ///
+    /// FIRST COME, FIRST SERVED. A borrower that naps looks only now and then, so a
+    /// connection given back used to go to whoever arrived in the meantime. On a
+    /// pool everybody waits for, half of the requests were answered at once and the
+    /// others waited until they gave up. Called with the monitor held.
+    private boolean served(Object place) {
+        int free = idle.size() + (url == null ? 0 : Math.max(0, maxSize - all.size() - opening));
+        if (waiting.size() < free) {
+            return true;
+        }
+        for (int i = 0; i < free; i++) {
+            if (waiting.get(i) == place) { //NOPMD CompareObjectsWithEquals - identity
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The borrower's place in the queue, taken at its end the first time. Answers
+    /// how many are ahead of it.
+    private int place(Object place) {
+        for (int i = 0; i < waiting.size(); i++) {
+            if (waiting.get(i) == place) { //NOPMD CompareObjectsWithEquals - identity
+                return i;
+            }
+        }
+        waiting.add(place);
+        return waiting.size() - 1;
+    }
+
+    private boolean leave(Object place) {
+        for (int i = 0; i < waiting.size(); i++) {
+            if (waiting.get(i) == place) { //NOPMD CompareObjectsWithEquals - identity
+                waiting.remove(i);
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Opens the connection a borrower reserved a slot for, outside the monitor,
@@ -614,7 +660,7 @@ public final class DataSource {
     /// How many borrowers are waiting for a connection right now, because every
     /// one the pool may hold is in use.
     public synchronized int getPendingCount() {
-        return pending;
+        return waiting.size();
     }
 
     /// How many borrows gave up since the pool opened, because no connection

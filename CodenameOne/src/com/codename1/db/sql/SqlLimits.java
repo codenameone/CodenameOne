@@ -42,11 +42,19 @@ import java.io.IOException;
 /// over a process that can be killed by a hostile DNS answer.
 @com.codename1.impl.SharedWithBackend
 final class SqlLimits {
+    /// Read once: this is asked for every message, and so for every row of an
+    /// answer, and reading the environment makes a string each time.
+    private static final long MAX_MESSAGE_BYTES = readMaxMessageBytes();
+
     private SqlLimits() {
     }
 
     /// CN1_DB_MAX_MESSAGE_MB, or 64. A value outside 1..2047 is ignored.
     static long maxMessageBytes() {
+        return MAX_MESSAGE_BYTES;
+    }
+
+    private static long readMaxMessageBytes() {
         long mb = 64;
         String text = System.getenv("CN1_DB_MAX_MESSAGE_MB");
         if (text != null && text.length() > 0 && text.length() <= 4) {

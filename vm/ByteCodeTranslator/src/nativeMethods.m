@@ -5992,11 +5992,10 @@ static void cn1_zone_state(long long seconds, int* offset, int* dst) {
     struct tm resolved;
     memset(&resolved, 0, sizeof(resolved));
     localtime_r(&epoch, &resolved);
-#if defined(__APPLE__) || defined(__USE_MISC)
+    /* No condition and no fallback. This once asked for __USE_MISC, a name inside glibc
+     * that musl does not have, and every zone was UTC on a static musl server. A C library
+     * without the field has to fail the build, not answer 0. */
     *offset = (int)resolved.tm_gmtoff;
-#else
-    *offset = 0;
-#endif
     *dst = resolved.tm_isdst > 0;
 }
 
@@ -6113,7 +6112,7 @@ JAVA_OBJECT java_util_TimeZone_getTimezoneId___R_java_lang_String(CODENAME_ONE_T
     time_t now = time(NULL);
     struct tm localTm;
     localtime_r(&now, &localTm);
-#if defined(__APPLE__) || defined(__USE_MISC)
+#ifndef _WIN32
     if (localTm.tm_zone != NULL) {
         return newStringFromCString(threadStateData, localTm.tm_zone);
     }
