@@ -244,9 +244,11 @@ class SearchIndexerTest {
         }
     }
 
-    /// The older write is under way, and slow, when the newer comes.
-    @Test
-    void aSlowWriteDoesNotReplaceANewerOne() throws Exception {
+    /// The older write is under way, and slow, when the newer comes. It may fail
+    /// for good then.
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void aSlowWriteDoesNotReplaceANewerOne(boolean fails) throws Exception {
         final java.util.concurrent.CountDownLatch begun = new java.util.concurrent.CountDownLatch(1);
         final java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
         final Map<String, Object> stored = new java.util.concurrent.ConcurrentHashMap<String, Object>();
@@ -257,6 +259,9 @@ class SearchIndexerTest {
                         if ("old".equals(name)) {
                             begun.countDown();
                             go.await(60, java.util.concurrent.TimeUnit.SECONDS);
+                            if (fails) {
+                                throw new StackOverflowError("on purpose");
+                            }
                         }
                         stored.put((String) args[1], name);
                         return null;
@@ -275,6 +280,8 @@ class SearchIndexerTest {
         changed.name = "new";
         Object second = indexer.noted(null, model);
         Thread slow = new Thread(() -> indexer.committed(model, old, com.codename1.impl.orm.CommitObserver.UPDATED, first));
+        final Throwable[] thrown = new Throwable[1];
+        slow.setUncaughtExceptionHandler((thread, error) -> thrown[0] = error);
         slow.setDaemon(true);
         slow.start();
         try {
@@ -285,6 +292,7 @@ class SearchIndexerTest {
         }
         slow.join(60000);
         assertEquals("new", stored.get("7"));
+        assertEquals(fails, thrown[0] instanceof StackOverflowError);
     }
 
     /// What somebody outside the transaction finds.

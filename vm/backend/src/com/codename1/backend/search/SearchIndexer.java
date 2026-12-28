@@ -117,20 +117,19 @@ public final class SearchIndexer implements CommitObserver {
                 }
                 busy = true;
             }
+            Error failure = null;
             Runnable next = next();
             while (next != null) {
-                boolean done = false;
                 try {
                     next.run();
-                    done = true;
-                } finally {
-                    if (!done) {
-                        synchronized (this) {
-                            busy = false;
-                        }
-                    }
+                } catch (Error err) {
+                    // Whoever left the next one here is gone, so that has its turn first.
+                    failure = failure == null ? err : failure;
                 }
                 next = next();
+            }
+            if (failure != null) {
+                throw failure;
             }
         }
 
