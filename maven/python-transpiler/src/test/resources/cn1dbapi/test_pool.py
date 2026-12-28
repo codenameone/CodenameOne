@@ -246,23 +246,92 @@ raws = [both.raw_connection(), both.raw_connection()]
 raws[0].isolation_level = None
 meet = threading.Barrier(2)
 unhold = sa._Lent.unhold
+closed = []
 
 
-def together(self, turn):
-    attempt(lambda: meet.wait(5))
-    unhold(self, turn)
+def together(self):
+    meet.wait(5)
+    unhold(self)
 
 
 sa._Lent.unhold = together
-closers = [threading.Thread(target=r.close) for r in raws]
+closers = [threading.Thread(target=lambda r=r: closed.append(attempt(r.close))) for r in raws]
 for t in closers:
     t.start()
 for t in closers:
     t.join(20)
 sa._Lent.unhold = unhold
+check("both met and closed", closed, [None, None])
 raw = both.raw_connection()
 check("mode after both at once", raw.isolation_level is None, False)
 raw.close()
+
+
+
+class Paused:
+    """The driver's connection, whose first call of ``name`` stops before it starts."""
+
+    def __init__(self, dbapi, name):
+        self._dbapi = dbapi
+        self._name = name
+        self.reached = threading.Event()
+        self.go = threading.Event()
+
+    def __getattr__(self, name):
+        if name == self._name and not self.reached.is_set():
+            self.reached.set()
+            self.go.wait(20)
+        return getattr(self._dbapi, name)
+
+
+def overtaken(opened, name, slow, quick):
+    """What a third thread gets while ``slow`` has begun to use the turn that it
+    shares with ``quick``, and ``quick`` has finished; and once both have."""
+    e = sa.create_engine("sqlite://", pool_timeout=0.3)
+    with e.begin() as c:
+        c.execute(sa.text("create table x (a int)"))
+    pair = [opened(e), opened(e)]
+    slot = pair[0]._slot
+    paused = slot.dbapi = Paused(slot.dbapi, name)
+    out = []
+    t = threading.Thread(target=lambda: out.append(attempt(lambda: slow(pair[0]))))
+    t.start()
+    check("reached " + name, paused.reached.wait(20), True)
+    check("the quick one", elsewhere(lambda: quick(pair[1])), None)
+
+    def write():
+        with e.begin() as c:
+            c.execute(PUT)
+
+    got = [elsewhere(write)]
+    paused.go.set()
+    t.join(20)
+    check("the slow one", out, [None])
+    for c in pair:
+        c.close()
+    return got + [elsewhere(write), elsewhere(lambda: one_of(e, "select count(*) from x"))]
+
+
+def opened_raw(e):
+    raw = e.raw_connection()
+    raw.execute(WRITE)
+    return raw
+
+
+def opened_connection(e):
+    c = e.connect()
+    c.execute(PUT)
+    return c
+
+
+# Whoever uses a turn keeps it until done: a rollback that starts late would
+# undo the next one's work, and a statement would run in its transaction.
+LATE = ["TimeoutError", None, 1]
+check("raw close", overtaken(opened_raw, "rollback", lambda c: c.close(), lambda c: c.close()), LATE)
+check("rollback", overtaken(opened_connection, "rollback", lambda c: c.rollback(), lambda c: c.close()), LATE)
+check("commit", overtaken(opened_connection, "commit", lambda c: c.commit(), lambda c: c.rollback()), LATE)
+check("statement", overtaken(opened_connection, "cursor", lambda c: c.execute(ONE) and None,
+                             lambda c: c.rollback()), LATE)
 
 # One whose user closed the driver's connection is not handed out again.
 for made in (mine, pg(pool_size=2)):

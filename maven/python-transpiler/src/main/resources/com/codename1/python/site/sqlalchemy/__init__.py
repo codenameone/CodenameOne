@@ -2136,7 +2136,7 @@ class Connection:
         except _sqlite3.Error as e:
             raise self.engine._wrapped(e, sql, params)
         finally:
-            self._slot.end(self._turn)
+            self._slot.end()
         return cur
 
     def execute(self, statement, parameters=None, execution_options=None):
@@ -2158,22 +2158,22 @@ class Connection:
         return self.execute(statement, parameters).scalars()
 
     def commit(self):
-        if not self.closed and self._slot.has(self._turn):
+        if not self.closed and self._slot.keep(self._turn):
             try:
                 self._slot.dbapi.commit()
             except _sqlite3.Error as e:
                 raise self.engine._wrapped(e)
             finally:
-                self._slot.end(self._turn)
+                self._slot.end()
 
     def rollback(self):
-        if not self.closed and self._slot.has(self._turn):
+        if not self.closed and self._slot.keep(self._turn):
             try:
                 self._slot.dbapi.rollback()
             except _sqlite3.Error as e:
                 raise self.engine._wrapped(e)
             finally:
-                self._slot.end(self._turn)
+                self._slot.end()
 
     def begin(self):
         return _Tx(self, False)
@@ -2564,7 +2564,7 @@ class _RawConnection:
         self._engine = engine
         self._slot = engine._checkout()
         try:
-            self._turn = self._slot.hold()
+            self._slot.hold()
         except BaseException:
             engine._checkin(self._slot)
             raise
@@ -2631,7 +2631,7 @@ class _RawConnection:
         if self.driver_connection is not None:
             self.driver_connection = None
             try:
-                self._slot.unhold(self._turn)
+                self._slot.unhold()
             finally:
                 self._engine._checkin(self._slot)
 
@@ -2646,7 +2646,10 @@ class _Lent:
         self.turns = turns
         self.owner = None
         self.turn = 0
+        # Who is using the turn right now. It stays theirs until all are done,
+        # so nothing they are about to do can land in the next turn.
         self.holds = 0
+        self.raws = 0
         # Who has it, for a connection of several users: dispose() leaves it to
         # them, and the last closes it.
         self.users = 0
@@ -2658,7 +2661,7 @@ class _Lent:
             self.modes = (dbapi.isolation_level, dbapi.autocommit, dbapi.row_factory)
 
     def take(self, mine):
-        """Starts a statement; answers the turn it runs in, for ``has``. ``mine`` is
+        """Starts a statement, which ``end`` ends; answers the turn it runs in. ``mine`` is
         the caller's last one: if that is still open it goes on, whichever thread
         the session has moved to."""
         if not self.turns:
@@ -2669,18 +2672,30 @@ class _Lent:
             if self.owner is None:
                 self.owner = me
                 self.turn += 1
+            self.holds += 1
             return self.turn
 
     def has(self, turn):
         """Whether what the connection has open is that turn's, not a later one's."""
         return not self.turns or (self.owner is not None and self.turn == turn)
 
-    def end(self, turn):
-        """After a statement, commit or rollback: the next thread's turn, unless a
-        transaction is open."""
+    def keep(self, turn):
+        """Starts a commit or rollback, which ``end`` ends, if the turn is still that one."""
+        if not self.turns:
+            return True
+        with self.engine._free:
+            if not self.has(turn):
+                return False
+            self.holds += 1
+            return True
+
+    def end(self):
+        """After ``take`` or ``keep``: the next thread's turn, unless somebody
+        is still using this one or a transaction is open."""
         if self.turns:
             with self.engine._free:
-                if self.has(turn) and self.holds == 0 and not self._transaction_open():
+                self.holds -= 1
+                if self.holds == 0 and not self._transaction_open():
                     self.owner = None
                     self.engine._free.notify_all()
 
@@ -2701,24 +2716,23 @@ class _Lent:
 
     def hold(self):
         """A turn that lasts until ``unhold``, transaction or not."""
-        turn = self.take(0)
+        self.take(0)
         with self.engine._free:
-            self.holds += 1
-        return turn
+            self.raws += 1
 
-    def unhold(self, turn):
+    def unhold(self):
         """Leaves nothing of a raw connection to the next user, who would lose a
         rollback without implicit transactions, or a turn's end with one always
         open. The modes go first: each has its own idea of rollback()."""
         try:
             with self.engine._free:
-                self.holds -= 1
-                if self.modes is not None and self.holds == 0 and not self.dead():
+                self.raws -= 1
+                if self.modes is not None and self.raws == 0 and not self.dead():
                     self.dbapi.isolation_level, self.dbapi.autocommit, self.dbapi.row_factory = self.modes
             if not self.dead() and self.dbapi.in_transaction:
                 self.dbapi.rollback()
         finally:
-            self.end(turn)
+            self.end()
 
 
 class Engine:
