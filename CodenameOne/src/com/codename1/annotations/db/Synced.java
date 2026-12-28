@@ -37,8 +37,9 @@ import java.lang.annotation.Target;
 /// The entity needs an identifier that no database assigns, because a device
 /// creates rows while it cannot ask the server for a key: normally a UUID, set
 /// by the application or generated with `GenerationType.UUID`. It
-/// is written through a managed session; the plain dao and native SQL updates
-/// are refused, since neither would be recorded.
+/// is written through a managed session. The plain dao and a session's native SQL
+/// updates are refused, since neither would be recorded. SQL that goes to the
+/// `Database` itself is not looked at: what it changes in the table reaches nobody.
 ///
 /// Devices and server know the entity by its simple class name and its fields by
 /// their Java names. After a rename the server refuses the edits of an installed

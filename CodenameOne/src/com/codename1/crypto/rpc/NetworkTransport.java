@@ -77,7 +77,8 @@ public class NetworkTransport implements RpcTransport {
             r.setRequestBody(body);
         }
         NetworkManager.getInstance().addToQueueAndWait(r);
-        if (r.failure != null) {
+        // A status the server refused with stands, also when its text was lost.
+        if (r.failure != null && r.errorCode == 0) {
             if (r.failure instanceof IOException) {
                 throw (IOException) r.failure;
             }

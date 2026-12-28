@@ -885,8 +885,11 @@ public final class NetworkManager {
 
             @Override
             public void actionPerformed(NetworkEvent e) {
+                if (e.getConnectionRequest() != request) { //NOPMD CompareObjectsWithEquals
+                    // Of another request, which says nothing of this one.
+                    return;
+                }
                 if (e.getError() != null) {
-
                     removeProgressListener(this);
                     removeErrorListener(this);
                     if (!out.isDone()) {
@@ -894,18 +897,16 @@ public final class NetworkManager {
                     }
                     return;
                 }
-                if (e.getConnectionRequest() == request) { //NOPMD CompareObjectsWithEquals
-                    if (e.getProgressType() == NetworkEvent.PROGRESS_TYPE_COMPLETED) {
-                        if (request.retrying) {
-                            request.retrying = false;
-                            return;
-                        }
+                if (e.getProgressType() == NetworkEvent.PROGRESS_TYPE_COMPLETED) {
+                    if (request.retrying) {
+                        request.retrying = false;
+                        return;
+                    }
 
-                        removeProgressListener(this);
-                        removeErrorListener(this);
-                        if (!out.isDone()) {
-                            out.complete(request);
-                        }
+                    removeProgressListener(this);
+                    removeErrorListener(this);
+                    if (!out.isDone()) {
+                        out.complete(request);
                     }
                 }
             }
@@ -951,22 +952,24 @@ public final class NetworkManager {
 
             @Override
             public void actionPerformed(NetworkEvent e) {
+                if (e.getConnectionRequest() != request) { //NOPMD CompareObjectsWithEquals
+                    // Of another request, which says nothing of this one.
+                    return;
+                }
                 if (e.getError() != null) {
                     finishedWaiting = true;
                     removeProgressListener(this);
                     removeErrorListener(this);
                     return;
                 }
-                if (e.getConnectionRequest() == request) { //NOPMD CompareObjectsWithEquals
-                    if (e.getProgressType() == NetworkEvent.PROGRESS_TYPE_COMPLETED) {
-                        if (request.retrying) {
-                            request.retrying = false;
-                            return;
-                        }
-                        finishedWaiting = true;
-                        removeProgressListener(this);
-                        removeErrorListener(this);
+                if (e.getProgressType() == NetworkEvent.PROGRESS_TYPE_COMPLETED) {
+                    if (request.retrying) {
+                        request.retrying = false;
+                        return;
                     }
+                    finishedWaiting = true;
+                    removeProgressListener(this);
+                    removeErrorListener(this);
                 }
             }
         }

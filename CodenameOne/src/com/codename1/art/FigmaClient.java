@@ -169,13 +169,14 @@ public final class FigmaClient {
             }
         }
         NetworkManager.getInstance().addToQueueAndWait(r);
-        if (r.failure != null) {
+        int code = r.getResponseCode();
+        // What the server said stands, also when the rest of its answer was lost.
+        if (r.failure != null && code < 300) {
             IOException e = new IOException("Figma request failed: "
                     + (r.failure.getMessage() == null ? r.failure.toString() : r.failure.getMessage()));
             e.initCause(r.failure);
             throw e;
         }
-        int code = r.getResponseCode();
         byte[] data = r.getResponseData();
         if (code == 403) {
             throw new IOException("Figma refused the token (403)");

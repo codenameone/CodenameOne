@@ -77,7 +77,7 @@ public class ConnectionRequestHttpTransport implements CloudHttpTransport {
     private static final class Req extends ConnectionRequest implements HandlesSilentFailure {
         private final Handler handler;
         private final byte[] body;
-        private final Map<String, String> respHeaders = new HashMap<String, String>();
+        private Map<String, String> respHeaders = new HashMap<String, String>();
         private byte[] data = new byte[0];
         private int status;
         private boolean done;
@@ -90,17 +90,20 @@ public class ConnectionRequestHttpTransport implements CloudHttpTransport {
         @Override
         protected void readHeaders(Object connection) throws IOException {
             super.readHeaders(connection);
+            Map<String, String> read = new HashMap<String, String>();
             String[] names = getHeaderFieldNames(connection);
             if (names != null) {
                 for (String e : names) {
                     if (e != null) {
                         String v = getHeader(connection, e);
                         if (v != null) {
-                            respHeaders.put(StringUtil.asciiLowerCase(e), v);
+                            read.put(StringUtil.asciiLowerCase(e), v);
                         }
                     }
                 }
             }
+            // Whole, since a timeout is told on another thread.
+            respHeaders = read;
         }
 
         @Override
@@ -123,14 +126,15 @@ public class ConnectionRequestHttpTransport implements CloudHttpTransport {
         @Override
         protected void handleException(Exception err) {
             // Status 0 with the error text as the body, so the caller's
-            // exception says why the request never reached the server.
-            data = StringUtil.getBytes(String.valueOf(err));
-            CN.callSerially(new Finisher(this));
+            // exception says why the request never reached the server. A status the
+            // server refused with stands, also when the rest was lost. Not by way
+            // of the fields: the network thread can still be reading an answer.
+            CN.callSerially(new Finisher(this, status, StringUtil.getBytes(String.valueOf(err)), respHeaders));
         }
 
         @Override
         protected void postResponse() {
-            finish(status == 0 ? getResponseCode() : status);
+            finish(status == 0 ? getResponseCode() : status, data, respHeaders);
         }
 
         @Override
@@ -143,25 +147,31 @@ public class ConnectionRequestHttpTransport implements CloudHttpTransport {
             return super.hashCode();
         }
 
-        void finish(int code) {
+        void finish(int code, byte[] content, Map<String, String> headers) {
             if (done) {
                 return;
             }
             done = true;
-            handler.onResponse(code, data == null ? new byte[0] : data, respHeaders);
+            handler.onResponse(code, content == null ? new byte[0] : content, headers);
         }
     }
 
     private static final class Finisher implements Runnable {
         private final Req req;
+        private final int code;
+        private final byte[] content;
+        private final Map<String, String> headers;
 
-        Finisher(Req req) {
+        Finisher(Req req, int code, byte[] content, Map<String, String> headers) {
             this.req = req;
+            this.code = code;
+            this.content = content;
+            this.headers = headers;
         }
 
         @Override
         public void run() {
-            req.finish(0);
+            req.finish(code, content, headers);
         }
     }
 }

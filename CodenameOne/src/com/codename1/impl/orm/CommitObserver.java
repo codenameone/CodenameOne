@@ -38,6 +38,9 @@ public interface CommitObserver {
     /// order of the writes of several sessions can be told, and whether the
     /// transaction is the session's own. One that it joined, as that of a
     /// `@Transactional` method, can still roll back after the session committed.
+    ///
+    /// `session` is null for a write to a document store. That one has no
+    /// transaction and is final already.
     Object noted(SessionImpl session, EntityModel<?> model);
 
     /// `entity` of `model` was written with `event` by a session that has

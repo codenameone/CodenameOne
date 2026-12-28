@@ -85,10 +85,11 @@ public abstract class EntityModel<T> {
         return relationships().length > 0 || versionIndex() >= 0 || generation() != 0 || idIndexes().length > 1 ||
                 indexes().length > 0 || discriminatorIndex() >= 0 || tenantIndex() >= 0 || syncName() != null;
     }
-    /// 0: assigned/identity, 1: UUID, 2: native sequence with table fallback, 3: table.
+    /// The indexes the table has beside that of its key.
     public Index[] indexes() {
         return new Index[0];
     }
+    /// 0: assigned/identity, 1: UUID, 2: native sequence with table fallback, 3: table.
     public int generation() {
         return 0;
     }

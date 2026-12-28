@@ -272,6 +272,92 @@ class SilentFailureTest extends UITestBase {
         }
     }
 
+    /// The server refused, and the connection broke before the end of what it said.
+    private void refuseAndBreak(int status) {
+        implementation.setConnectionResponseProvider(null);
+        implementation.setNetworkMockHandler(connection -> {
+            connection.respond(status, "No", "a page".getBytes());
+            connection.failReading(new IOException("lost"));
+        });
+    }
+
+    @EdtTest
+    void aFigmaRequestSaysWhyItFailed() {
+        com.codename1.art.FigmaClient client = new com.codename1.art.FigmaClient("token");
+        refuseConnections();
+        assertEquals("Figma request failed: refused",
+                assertThrows(IOException.class, () -> client.get("files/a")).getMessage());
+        refuseAndBreak(403);
+        assertEquals("Figma refused the token (403)",
+                assertThrows(IOException.class, () -> client.get("files/a")).getMessage());
+        refuseAndBreak(200);
+        assertEquals("Figma request failed: lost",
+                assertThrows(IOException.class, () -> client.get("files/a")).getMessage());
+    }
+
+    @EdtTest
+    void anRpcCallSaysWhyItFailed() {
+        com.codename1.crypto.rpc.NetworkTransport transport = new com.codename1.crypto.rpc.NetworkTransport();
+        refuseConnections();
+        assertEquals("refused", assertThrows(IOException.class,
+                () -> transport.send("POST", URL, "application/json", "{}")).getMessage());
+        implementation.setConnectionResponseProvider(url -> {
+            throw new IllegalStateException();
+        });
+        IOException wrapped = assertThrows(IOException.class,
+                () -> transport.send("POST", URL, "application/json", "{}"));
+        assertEquals("java.lang.IllegalStateException", wrapped.getMessage());
+        assertTrue(wrapped.getCause() instanceof IllegalStateException);
+        refuseAndBreak(429);
+        assertThrows(com.codename1.crypto.rpc.RpcException.class,
+                () -> transport.send("POST", URL, "application/json", "{}"));
+    }
+
+    @EdtTest
+    void aCloudCallIsAnswered() {
+        final List<String> heard = new ArrayList<String>();
+        com.codename1.cloud.ConnectionRequestHttpTransport transport =
+                new com.codename1.cloud.ConnectionRequestHttpTransport();
+        com.codename1.cloud.CloudHttpTransport.Handler handler = (status, body, headers) ->
+                heard.add(status + " " + new String(body));
+        refuseConnections();
+        transport.send("GET", URL, null, null, handler);
+        waitUntil(() -> heard.size() == 1);
+        assertTrue(heard.get(0).startsWith("0 ") && heard.get(0).endsWith("refused"), heard.get(0));
+        // Credentials are renewed for this one.
+        refuseAndBreak(401);
+        transport.send("GET", URL, null, null, handler);
+        waitUntil(() -> heard.size() == 2);
+        assertTrue(heard.get(1).startsWith("401 "), heard.get(1));
+    }
+
+    /// Whoever waits is not done because something else failed.
+    @EdtTest
+    void aWaitIsNotEndedByAnotherRequest() {
+        final ConnectionRequest other = new ConnectionRequest(URL + "/other", false);
+        other.setFailSilently(true);
+        final com.codename1.util.AsyncResource<?>[] async = new com.codename1.util.AsyncResource<?>[1];
+        implementation.setNetworkMockHandler(connection -> {
+            try {
+                java.lang.reflect.Method fire = NetworkManager.class.getDeclaredMethod("handleException",
+                        ConnectionRequest.class, Exception.class);
+                fire.setAccessible(true);
+                fire.invoke(NetworkManager.getInstance(), other, new IOException("other"));
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException(error);
+            }
+            TestUtils.waitFor(100);
+            connection.respond(200, "OK", "whole".getBytes());
+        });
+        ConnectionRequest request = new ConnectionRequest(URL, false);
+        NetworkManager.getInstance().addToQueueAndWait(request);
+        assertEquals(200, request.getResponseCode());
+        assertEquals("whole", new String(request.getResponseData()));
+        async[0] = NetworkManager.getInstance().addToQueueAsync(new ConnectionRequest(URL + "/async", false));
+        waitUntil(() -> async[0].isDone());
+        assertTrue(async[0].isReady());
+    }
+
     /// A transfer has a handler of its own for what is no connection problem.
     @EdtTest
     void aTransferHearsOfAnUnexpectedFailure() {

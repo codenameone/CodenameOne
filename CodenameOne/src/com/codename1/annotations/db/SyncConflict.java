@@ -28,13 +28,17 @@ package com.codename1.annotations.db;
 /// It also decides when a device deletes a row that changed on the server since
 /// the device last saw it. A row that was deleted on the server stays deleted
 /// either way: what a device changed in it goes to the device's conflict list.
+///
+/// This is the default of the entity. The server's `SyncRules.deviceWins` can
+/// decide otherwise for a single write and field.
 @com.codename1.impl.SharedWithBackend
 public enum SyncConflict {
     /// The server's value stays, and the device's goes to its conflict list. A
     /// changed row is not deleted either, and the device is told in the same way.
     SERVER_WINS,
     /// The device's value is written, and the one it replaced goes to the
-    /// device's conflict list. A device's delete takes the row with whatever
+    /// device's conflict list. Only a reference to a row that is gone, or that the
+    /// user does not read, is not written: there the server's stays. A device's delete takes the row with whatever
     /// changed on the server, and nothing is reported.
     CLIENT_WINS
 }

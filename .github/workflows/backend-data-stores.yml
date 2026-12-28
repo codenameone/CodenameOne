@@ -38,6 +38,7 @@ on:
       - 'vm/backend/src/com/codename1/backend/mongo/**'
       - 'vm/backend/src/com/codename1/backend/search/**'
       - 'vm/backend/src/com/codename1/backend/sync/**'
+      - 'vm/backend/src/com/codename1/backend/tenancy/**'
       # The SQL clients the full-text search steps run over.
       - 'CodenameOne/src/com/codename1/db/sql/**'
       - 'vm/backend/src/com/codename1/backend/Database.java'
@@ -61,6 +62,7 @@ on:
       - 'vm/backend/src/com/codename1/backend/orm/EntityManager.java'
       - 'maven/build-engine/src/main/java/com/codename1/maven/processors/OrmAnnotationProcessor.java'
       - 'CodenameOne/src/com/codename1/impl/orm/**'
+      - 'CodenameOne/src/com/codename1/orm/session/**'
       - 'CodenameOne/src/com/codename1/annotations/db/**'
       - 'vm/backend/src/com/codename1/backend/annotations/Search*.java'
       - 'vm/backend/src/com/codename1/backend/annotations/SortKey.java'
