@@ -4933,10 +4933,27 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
     private static native int requestAnimationFrameNative(JavaScriptAnimationFrameCallback handler);
     
+    /**
+     * Queues work for the EDT, in the order the browser's events arrived.
+     *
+     * <p>A listener has a green thread of its own already, so it may take the lock of the EDT's
+     * queue. A further thread here ran after every listener that was waiting by then: on a busy
+     * page a button pressed right after a letter was typed acted on the text without it.</p>
+     */
     public static void callSerially(final Runnable r) {
+        Display.getInstance().callSerially(r);
+    }
+
+    /**
+     * Queues a check that queues itself again until something has happened.
+     *
+     * <p>From a thread of its own, so that it is never in the queue the moment it has run: a
+     * dialog empties the queue before it shows, and would wait for as long as the check does.</p>
+     */
+    private static void pollSerially(final Runnable r) {
         new Thread() {
             public void run() {
-                Display.getInstance().callSerially(r);
+                callSerially(r);
             }
         }.start();
     }
@@ -5479,7 +5496,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private static final long SEMANTIC_STILLNESS_TIMEOUT_MILLIS = 2000;
 
     private void awaitStillForSemantics(final long deadline) {
-        callSerially(new Runnable() {
+        pollSerially(new Runnable() {
             @Override
             public void run() {
                 if (System.currentTimeMillis() < deadline
@@ -13371,7 +13388,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
     }
 
     private void awaitSuppressionConsumed() {
-        callSerially(new Runnable() {
+        pollSerially(new Runnable() {
             @Override
             public void run() {
                 long now = System.currentTimeMillis();
@@ -13581,7 +13598,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
      * @param deadline when to stop waiting and take the command as refused
      */
     private void awaitBackOutcome(final Form before, final int outstanding, final long deadline) {
-        callSerially(new Runnable() {
+        pollSerially(new Runnable() {
             @Override
             public void run() {
                 if (Display.getInstance().getCurrent() != before) {
