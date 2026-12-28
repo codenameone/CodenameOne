@@ -24,6 +24,7 @@ package com.codename1.backend.sync;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -58,9 +59,59 @@ class SyncEndpointTest {
     }
 
     @AfterEach
-    void close() {
+    void close() throws Exception {
         SecurityContextHolder.clearContext();
+        cleanedUp();
         db.close();
+    }
+
+    /// Waits for the clean-up that a request starts.
+    private static void cleanedUp() throws Exception {
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if ("cn1-sync-prune".equals(thread.getName())) {
+                thread.join(60000);
+                assertFalse(thread.isAlive(), "The clean-up does not end");
+            }
+        }
+    }
+
+    /// Nobody waits for it, and it is done once a day, also by another server.
+    @Test
+    void aRequestStartsTheCleanUp() throws Exception {
+        SyncFiles files = new SyncFiles(db.entities);
+        String unused = files.store(new byte[] {1, 2, 3, 4});
+        String recent = files.store(new byte[] {5, 6});
+        age(unused);
+        as(user("ann"));
+        // The first one counts from here on.
+        sync();
+        assertEquals(4, files.read(unused).length);
+        set("UPDATE cn1_sync_scope SET seq = 1 WHERE scope = ?", SyncLog.OWN + "pruned");
+        sync();
+        assertNull(files.read(unused));
+        assertEquals(2, files.read(recent).length);
+        age(recent);
+        sync();
+        assertEquals(2, files.read(recent).length);
+    }
+
+    /// A request to a server that has just started.
+    private void sync() throws Exception {
+        open("cn1.sync.keepDays", "1");
+        assertEquals(200, send("POST", "/sync", "{}".getBytes("UTF-8")).getStatus());
+        cleanedUp();
+    }
+
+    private void age(String ref) throws Exception {
+        set("UPDATE cn1_sync_file SET created = 1 WHERE ref = ?", ref);
+    }
+
+    private void set(String statement, String key) throws Exception {
+        Session s = db.entities.openSession();
+        s.beginTransaction();
+        assertEquals(1, ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute(statement, new Object[] {key}));
+        s.commitTransaction();
+        s.close();
     }
 
     private static void as(Authentication who) {
@@ -141,7 +192,7 @@ class SyncEndpointTest {
     }
 
     @Test
-    void aFileThatIsTooLargeOrDamagedIsRefusedInWords() throws Exception {
+    void aFileThatIsTooLargeIsRefusedInWords() throws Exception {
         open("cn1.sync.maxFileMegabytes", "1");
         as(user("ann"));
         String large = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.1048577";
@@ -153,6 +204,31 @@ class SyncEndpointTest {
         assertEquals(405, send("DELETE", "/sync/file?ref=" + large, null).getStatus());
         assertEquals(405, send("GET", "/sync", null).getStatus());
         assertEquals(400, send("GET", "/sync/file?ref=" + large, null).getStatus());
+    }
+
+    /// A device gives a file up after 413, so a part that is too large is not one.
+    @Test
+    void aPartThatIsTooLargeIsNotAFileThatIs() throws Exception {
+        String ref = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.2000000";
+        refer(ref);
+        as(user("ann"));
+        String target = "/sync/file?ref=" + ref + "&at=0";
+        assertEquals(400, send("PUT", target, new byte[SyncFiles.MAX_PART + 1]).getStatus());
+        assertEquals(200, send("PUT", target, new byte[SyncFiles.MAX_PART]).getStatus());
+    }
+
+    @Test
+    void whatIsNoRequestIsRefused() throws Exception {
+        as(user("ann"));
+        for (String body : new String[] {"", "{", "[]", "1", "null", "\"x\"", "{} {}"}) {
+            assertEquals(400, send("POST", "/sync", body.getBytes("UTF-8")).getStatus(), body);
+        }
+        char[] name = new char[SyncLog.MAX_NAME + 1];
+        java.util.Arrays.fill(name, 'n');
+        as(user(new String(name)));
+        assertEquals(400, send("POST", "/sync", "{}".getBytes("UTF-8")).getStatus());
+        as(user(new String(name, 0, SyncLog.MAX_NAME)));
+        assertEquals(200, send("POST", "/sync", "{}".getBytes("UTF-8")).getStatus());
     }
 
     @Test

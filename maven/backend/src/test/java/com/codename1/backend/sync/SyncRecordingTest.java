@@ -143,18 +143,20 @@ class SyncRecordingTest {
 
     /// As [#office], from another thread.
     private void elsewhere(Work work) throws Exception {
-        final Exception[] failed = new Exception[1];
+        final Throwable[] failed = new Throwable[1];
         Thread other = new Thread(() -> {
             try {
                 office(work);
-            } catch (Exception error) {
+            } catch (Throwable error) {
                 failed[0] = error;
             }
         });
+        other.setDaemon(true);
         other.start();
-        other.join();
+        other.join(60000);
+        assertFalse(other.isAlive(), "The other thread is still waiting");
         if (failed[0] != null) {
-            throw failed[0];
+            throw new AssertionError("In the other thread: " + failed[0], failed[0]);
         }
     }
 
@@ -750,7 +752,7 @@ class SyncRecordingTest {
     void anEditWaitsForAConnection() throws Exception {
         db = new Fixture("SQLITE");
         java.io.File file = java.io.File.createTempFile("small", ".db");
-        com.codename1.backend.DataSource small = com.codename1.backend.DataSource.open(file.getPath(), 1, 5000, 100);
+        com.codename1.backend.DataSource small = com.codename1.backend.DataSource.open(file.getPath(), 1, 5000, 1000);
         try {
             com.codename1.backend.orm.EntityManager entities = com.codename1.backend.orm.EntityManager.open(small);
             Session s = entities.openSession();
@@ -758,15 +760,20 @@ class SyncRecordingTest {
             s.close();
             server = SyncServer.open(entities, new Fixture.Rules());
             com.codename1.backend.Database held = small.borrow();
-            // It comes back after both attempts and before the refusal would be stored.
+            // It comes back once every attempt was made and the server is on to the
+            // changes, which wait for a connection as well.
+            final Thread syncing = Thread.currentThread();
             Thread back = new Thread(() -> {
                 try {
-                    Thread.sleep(250);
+                    while (!isPulling(syncing)) {
+                        Thread.sleep(5);
+                    }
                 } catch (InterruptedException error) {
                     Thread.currentThread().interrupt();
                 }
                 small.release(held);
             });
+            back.setDaemon(true);
             back.start();
             Map<?, ?> push = SyncServerTest.map("push", Arrays.asList(SyncServerTest.map("id", "one", "ops",
                     Arrays.asList(op("Job", "j1", null, SyncServerTest.map("title", "Mine", "tech", "ann"))))));
@@ -777,8 +784,17 @@ class SyncRecordingTest {
             assertEquals("ok", ((Map<?, ?>) results.get(0)).get("status"));
         } finally {
             small.close();
-            assertTrue(file.delete());
+            Fixture.drop(file);
         }
+    }
+
+    private static boolean isPulling(Thread thread) {
+        for (StackTraceElement frame : thread.getStackTrace()) {
+            if (frame.getClassName().equals(SyncServer.class.getName()) && "pull".equals(frame.getMethodName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Another database, with sync tables of its own.
@@ -797,7 +813,7 @@ class SyncRecordingTest {
             work.with(entities);
         } finally {
             pool.close();
-            assertTrue(file.delete());
+            Fixture.drop(file);
         }
     }
 
@@ -818,7 +834,9 @@ class SyncRecordingTest {
     @Test
     void twoDatabasesAreRecordedApart() throws Exception {
         open("SQLITE");
+        final Object[] closed = new Object[1];
         second(entities -> {
+            closed[0] = source(entities);
             // Its entities were there in an earlier run, so opening looks for nothing.
             SyncServer.open(entities, new Fixture.Rules());
             ((SyncObserver) Models.rowObserver()).serve(source(entities), null);
@@ -831,7 +849,10 @@ class SyncRecordingTest {
             assertEquals(Arrays.asList("+there", "+later"), all(other));
         });
         // The pool of the second one is closed, and nothing holds on to it.
+        SyncObserver observer = (SyncObserver) Models.rowObserver();
+        assertTrue(observer.hears(closed[0]));
         SyncServer.prepare();
+        assertFalse(observer.hears(closed[0]));
         office(s -> s.persist(job("last", "Last", "ann")));
         assertEquals(Arrays.asList("+here", "+last"), all(server));
     }
@@ -1004,15 +1025,32 @@ class SyncRecordingTest {
                 return null;
             });
         }
+        assertEquals(0, markers("a"));
         TenantContext.runAs("a", () -> {
             SyncServer.forgetUser(db.entities, "ann");
             return null;
         });
-        // The marker of the first, and what the second sent.
+        // The marker of the first and nothing else, and what the second sent.
         assertEquals(1, count(SyncLog.APPLIED, "tenant", "a"));
+        assertEquals(1, markers("a"));
         assertEquals(1, count(SyncLog.APPLIED, "tenant", "b"));
+        assertEquals(0, markers("b"));
         SyncServer.forgetUser(db.entities, "ann");
         assertEquals(0, count(SyncLog.APPLIED, "tenant", "b"));
+    }
+
+    /// How many records there are that a user of the tenant was forgotten.
+    private int markers(String tenant) throws Exception {
+        Session s = db.entities.openSession();
+        try {
+            com.codename1.impl.orm.SqlAccess sql = ((com.codename1.impl.orm.SessionImpl) s).sqlAccess();
+            return ((Number) sql.query("SELECT COUNT(*) FROM " + sql.quote(SyncLog.APPLIED) + " WHERE "
+                    + sql.quote("tenant") + " = ? AND " + sql.quote("uid") + " LIKE ?",
+                    new Object[] {tenant, SyncLog.OWN + "%"}, new int[] {com.codename1.impl.orm.Attribute.BIGINT})
+                    .get(0)[0]).intValue();
+        } finally {
+            s.close();
+        }
     }
 
     @Test
@@ -1510,14 +1548,14 @@ class SyncRecordingTest {
     void aRowTouchedAndThenDeletedIsGone() throws Exception {
         open("SQLITE");
         office(s -> s.persist(job("j1", "One", "ann")));
-        assertEquals(Arrays.asList("+j1"), keys(send("ann", null)));
+        Map<?, ?> first = send("ann", null);
+        assertEquals(Arrays.asList("+j1"), keys(first));
         Transactions.execute(() -> {
             SyncServer.touchAll(db.entities, Job.class);
             office(s -> s.remove(s.find(Job.class, "j1")));
             return null;
         });
-        assertEquals(Arrays.asList("-j1"), keys(send("ann", SyncServerTest.map("tech/ann",
-                SyncServerTest.map("seq", "1", "from", "1")))));
+        assertEquals(Arrays.asList("-j1"), keys(send("ann", first.get("scopes"))));
     }
 
     /// Changes the database never accepts, in any order, are not tried in all.

@@ -354,8 +354,9 @@ public final class SyncServer {
 
     /// Forgets what sync itself keeps about a user, for when an account is
     /// deleted: which changes were sent under this name, and which values lost a
-    /// conflict. That record is otherwise kept until the user's device has the
-    /// outcome, which a lost one never does. The rows are the application's to
+    /// conflict. That record is otherwise kept for the time given to [#prune], and
+    /// until the user's device has the outcome, which a lost one never does. The
+    /// rows are the application's to
     /// delete, and scopes named after the user go once they hold no row. The name
     /// itself stays in one record until the first [#prune] that comes more than ten
     /// minutes later, which also removes what a request still under way left behind.

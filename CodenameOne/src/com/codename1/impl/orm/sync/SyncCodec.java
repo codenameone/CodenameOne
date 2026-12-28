@@ -135,7 +135,8 @@ public final class SyncCodec {
         }
         if (attribute.kind == Attribute.REAL) {
             try {
-                return Double.compare(Double.parseDouble(a), Double.parseDouble(b)) == 0;
+                // Some engines store -0.0 as 0, which adding 0 makes of it here.
+                return Double.compare(Double.parseDouble(a) + 0.0, Double.parseDouble(b) + 0.0) == 0;
             } catch (NumberFormatException error) {
                 return false;
             }

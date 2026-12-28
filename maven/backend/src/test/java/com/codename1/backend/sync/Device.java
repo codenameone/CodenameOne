@@ -34,6 +34,8 @@ import com.codename1.impl.orm.sync.FileStore;
 import com.codename1.impl.orm.sync.SyncStore;
 import com.codename1.orm.session.LockMode;
 import java.io.IOException;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -51,15 +53,18 @@ final class Device {
     Device(String user) throws IOException {
         this.user = user;
         pool = DataSource.open(":memory:", 1);
-        entities = EntityManager.open(pool);
-        SessionImpl session = session();
         boolean open = false;
         try {
-            session.createTables();
-            new SyncStore(session.sqlAccess(), Models.snapshot()).open(user);
+            entities = EntityManager.open(pool);
+            SessionImpl session = session();
+            try {
+                session.createTables();
+                new SyncStore(session.sqlAccess(), Models.snapshot()).open(user);
+            } finally {
+                session.close();
+            }
             open = true;
         } finally {
-            session.close();
             if (!open) {
                 pool.close();
             }
@@ -132,8 +137,21 @@ final class Device {
         }
     }
 
+    @SuppressWarnings("unchecked")
     Map<?, ?> request(final int transactions, final int rows) throws IOException {
-        return (Map<?, ?>) Json.parse(Json.write(store(store -> store.request(transactions, rows))));
+        Map<?, ?> request = (Map<?, ?>) Json.parse(Json.write(store(store -> store.request(transactions, rows))));
+        // In no order, which would make a seed run differently each time.
+        Collections.sort((List<Object>) request.get("want"), new Comparator<Object>() {
+            @Override
+            public int compare(Object a, Object b) {
+                return name(a).compareTo(name(b));
+            }
+        });
+        return request;
+    }
+
+    private static String name(Object wanted) {
+        return ((Map<?, ?>) wanted).get("e") + "|" + ((Map<?, ?>) wanted).get("k");
     }
 
     void execute(String statement) throws IOException {

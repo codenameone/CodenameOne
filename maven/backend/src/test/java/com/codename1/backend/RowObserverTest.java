@@ -302,29 +302,38 @@ class RowObserverTest {
         s.close();
     }
 
-    /// The clock moves on between looking for the rows and writing them.
+    /// The clock moves on between looking for the rows and writing them. It has to
+    /// be within the times of the rows then, so a slow machine tries again with
+    /// later ones.
     @Test
     void aBulkStatementReadsTheClockOnce() throws Exception {
         String visit = Visit.class.getName();
         Session s = entities.openSession();
-        s.beginTransaction();
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < 3000; i++) {
-            Visit v = visit("t" + i, "new");
-            v.hits = now + i;
-            s.persist(v);
+        long lead = 0;
+        int changed = 0;
+        for (int attempt = 0; attempt < 5 && (changed == 0 || changed == 3000); attempt++) {
+            s.beginTransaction();
+            long began = System.currentTimeMillis();
+            for (int i = 0; i < 3000; i++) {
+                Visit v = visit("t" + attempt + "-" + i, "new");
+                v.hits = began + lead + i;
+                s.persist(v);
+            }
+            s.commitTransaction();
+            seen.clear();
+            s.beginTransaction();
+            for (int i = 0; i < 2000; i++) {
+                s.persist(visit("p" + attempt + "-" + i, "new"));
+            }
+            long took = System.currentTimeMillis() - began;
+            changed = s.createQuery("UPDATE " + visit + " v SET v.note = 'x' WHERE v.hits >= CURRENT_TIMESTAMP")
+                    .executeUpdate();
+            s.commitTransaction();
+            assertEquals(2000 + changed, seen.size());
+            lead = Math.max(0, took - 1500);
         }
-        s.commitTransaction();
-        seen.clear();
-        s.beginTransaction();
-        for (int i = 0; i < 2000; i++) {
-            s.persist(visit("p" + i, "new"));
-        }
-        int changed = s.createQuery("UPDATE " + visit + " v SET v.note = 'x' WHERE v.hits >= CURRENT_TIMESTAMP")
-                .executeUpdate();
-        s.commitTransaction();
         s.close();
-        assertEquals(2000 + changed, seen.size());
+        assertTrue(changed > 0 && changed < 3000, "The clock was never within the times: " + changed);
     }
 
     @Test
@@ -515,7 +524,8 @@ class RowObserverTest {
         }
     }
 
-    /// The same for a second write in the session that made the first.
+    /// As [#aColumnThatIsNotWrittenIsReportedAsItIs], for a second write in the
+    /// session that made the first.
     @Test
     void whatWasNotWrittenIsNotReportedLaterEither() {
         Models.register(new StampModel());

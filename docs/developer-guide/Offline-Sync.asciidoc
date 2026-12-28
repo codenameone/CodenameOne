@@ -161,8 +161,8 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   yet have the entity as `@Synced` wrote rows while the new one was running, or
   after you went back to it for a time.
 * The server keeps a record of the changes that a user sent, with the values that
-  lost a conflict, for `cn1.sync.keepDays` after the device has the answer, and
-  until then if it never gets it. When you delete an account, call `SyncServer.forgetUser` as well.
+  lost a conflict, for `cn1.sync.keepDays`, and until the device has the answer if
+  that takes longer. When you delete an account, call `SyncServer.forgetUser` as well.
   With a tenant in `TenantContext` that's the user of the name in this tenant.
 * An edit can only refer to a synced row that its user reads. For an entity that
   isn't synced the server only checks that the row exists, so decide in

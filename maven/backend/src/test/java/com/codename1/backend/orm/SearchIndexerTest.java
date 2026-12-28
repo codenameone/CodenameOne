@@ -75,11 +75,11 @@ class SearchIndexerTest {
     }
 
     /// A session opened inside a transaction is done before that is, which can
-    /// still roll back. The index is in the same database here.
+    /// still roll back. The index is elsewhere, so what gets there stays.
     @Test
     void aSessionInsideATransactionIndexesWhenThatCommits() throws Exception {
         DataSource pool = DataSource.open(":memory:", 1);
-        SearchEngine engine = new SqlSearchEngine(pool, true);
+        SearchEngine engine = new SqlSearchEngine(DataSource.open(":memory:", 1), true);
         Map<String, EntityModel<?>> models = new LinkedHashMap<String, EntityModel<?>>();
         models.put(ManagedSessionTest.Record.class.getName(), new Searchable());
         try {
@@ -97,6 +97,7 @@ class SearchIndexerTest {
                     session.persist(record);
                     session.commitTransaction();
                     session.close();
+                    assertNull(elsewhere(engine, String.valueOf(record.id)));
                     record.name = "changed later";
                     if (fails) {
                         throw new java.io.IOException("undone");
@@ -117,6 +118,18 @@ class SearchIndexerTest {
             engine.close();
             pool.close();
         }
+    }
+
+    /// What somebody outside the transaction finds.
+    private static Object elsewhere(SearchEngine engine, String id) throws Exception {
+        java.util.concurrent.FutureTask<Object> look = new java.util.concurrent.FutureTask<Object>(() -> {
+            engine.refresh("records");
+            return engine.get("records", id);
+        });
+        Thread thread = new Thread(look);
+        thread.setDaemon(true);
+        thread.start();
+        return look.get(60, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     @Test

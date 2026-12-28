@@ -68,32 +68,47 @@ public final class Convergence {
     Convergence(String engine, long seed) throws Exception {
         random = new Random(seed);
         db = new Fixture(engine);
-        server = SyncServer.open(db.entities, new Fixture.Rules());
-        final com.codename1.impl.orm.RowObserver log = com.codename1.impl.orm.Models.rowObserver();
-        com.codename1.impl.orm.Models.observeRows(new com.codename1.impl.orm.RowObserver() {
-            @Override
-            public Object beforeCommit(SessionImpl session, List<com.codename1.impl.orm.RowChange> changes)
-                    throws java.io.IOException {
-                Object note = log.beforeCommit(session, changes);
-                List<String> texts = new ArrayList<String>();
-                for (com.codename1.impl.orm.RowChange change : changes) {
-                    if (change.after != null && change.model.type() == Job.class) {
-                        texts.add((String) change.after[1]);
-                        texts.add((String) change.after[2]);
+        boolean open = false;
+        try {
+            server = SyncServer.open(db.entities, new Fixture.Rules());
+            final com.codename1.impl.orm.RowObserver log = com.codename1.impl.orm.Models.rowObserver();
+            com.codename1.impl.orm.Models.observeRows(new com.codename1.impl.orm.RowObserver() {
+                @Override
+                public Object beforeCommit(SessionImpl session, List<com.codename1.impl.orm.RowChange> changes)
+                        throws java.io.IOException {
+                    Object note = log.beforeCommit(session, changes);
+                    List<String> texts = new ArrayList<String>();
+                    for (com.codename1.impl.orm.RowChange change : changes) {
+                        if (change.after != null && change.model.type() == Job.class) {
+                            texts.add((String) change.after[1]);
+                            texts.add((String) change.after[2]);
+                        }
                     }
+                    return new Object[] {note, texts};
                 }
-                return new Object[] {note, texts};
+                @Override
+                @SuppressWarnings("unchecked")
+                public void committed(Object note) {
+                    stored.addAll((List<String>) ((Object[]) note)[1]);
+                    log.committed(((Object[]) note)[0]);
+                }
+            });
+            for (int i = 0; i < 6; i++) {
+                devices.add(new Device(USERS[i % USERS.length]));
             }
-            @Override
-            @SuppressWarnings("unchecked")
-            public void committed(Object note) {
-                stored.addAll((List<String>) ((Object[]) note)[1]);
-                log.committed(((Object[]) note)[0]);
+            open = true;
+        } finally {
+            if (!open) {
+                close();
             }
-        });
-        for (int i = 0; i < 6; i++) {
-            devices.add(new Device(USERS[i % USERS.length]));
         }
+    }
+
+    private void close() {
+        for (Device device : devices) {
+            device.close();
+        }
+        db.close();
     }
 
     String text(String who) {
@@ -131,10 +146,7 @@ public final class Convergence {
             }
             finish();
         } finally {
-            for (Device device : devices) {
-                device.close();
-            }
-            db.close();
+            close();
         }
     }
 

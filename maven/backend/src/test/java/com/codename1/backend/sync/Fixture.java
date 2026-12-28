@@ -215,17 +215,30 @@ final class Fixture {
         boolean local = "SQLITE".equals(engine);
         // First: nobody closes what a skipped test left.
         Assumptions.assumeTrue(local || url != null && url.length() > 0, "CN1_TX_" + engine + " is unset");
-        Models.register(new JobModel());
-        Models.register(new CheckModel());
-        if (local) {
-            file = File.createTempFile("sync", ".db");
-            pool = DataSource.open(file.getPath(), 4);
-        } else {
-            file = null;
-            pool = DataSource.open(url, 4, 5000, 30000);
+        file = local ? File.createTempFile("sync", ".db") : null;
+        DataSource opened = null;
+        boolean whole = false;
+        try {
+            Models.register(new JobModel());
+            Models.register(new CheckModel());
+            opened = local ? DataSource.open(file.getPath(), 4) : DataSource.open(url, 4, 5000, 30000);
+            entities = EntityManager.open(opened);
+            Session s = entities.openSession();
+            try {
+                empty(s);
+            } finally {
+                s.close();
+            }
+            whole = true;
+        } finally {
+            if (!whole) {
+                close(opened, file);
+            }
         }
-        entities = EntityManager.open(pool);
-        Session s = entities.openSession();
+        pool = opened;
+    }
+
+    private static void empty(Session s) throws IOException {
         List<String> tables = new ArrayList<String>(Arrays.asList("sync_job", "sync_check", SyncLog.CHANGES,
                 SyncLog.SCOPES, SyncLog.APPLIED, SyncFiles.FILES, SyncFiles.PARTS, SyncFiles.REFERENCES));
         for (String table : tables) {
@@ -235,7 +248,6 @@ final class Fixture {
             }
         }
         s.createTables();
-        s.close();
     }
 
     /// Takes a file off the server, as if it had never come.
@@ -253,12 +265,28 @@ final class Fixture {
     }
 
     void close() {
+        close(pool, file);
+    }
+
+    private static void close(DataSource pool, File file) {
         Models.observeRows(null);
         Models.unregister(Job.class);
         Models.unregister(Check.class);
-        pool.close();
-        if (file != null && !file.delete()) {
-            file.deleteOnExit();
+        if (pool != null) {
+            pool.close();
+        }
+        if (file != null) {
+            drop(file);
+        }
+    }
+
+    /// Deletes a database and what SQLite keeps beside it while it is open.
+    static void drop(File database) {
+        for (String end : new String[] {"", "-wal", "-shm"}) {
+            File file = new File(database.getPath() + end);
+            if (file.exists() && !file.delete()) {
+                file.deleteOnExit();
+            }
         }
     }
 }

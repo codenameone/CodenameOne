@@ -44,6 +44,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -73,6 +74,13 @@ class SyncFilesTest {
         }
         s.commitTransaction();
         s.close();
+    }
+
+    @AfterEach
+    void close() {
+        if (fixture != null) {
+            fixture.close();
+        }
     }
 
     private static byte[] photo(int seed, int size) {
@@ -213,7 +221,6 @@ class SyncFilesTest {
             ann.close();
             tablet.close();
             bob.close();
-            fixture.close();
         }
     }
 
@@ -245,7 +252,6 @@ class SyncFilesTest {
         } finally {
             threads.shutdown();
             ann.close();
-            fixture.close();
         }
     }
 
@@ -277,7 +283,6 @@ class SyncFilesTest {
             }
         } finally {
             ann.close();
-            fixture.close();
         }
     }
 
@@ -322,7 +327,6 @@ class SyncFilesTest {
             assertEquals(0, senders());
         } finally {
             ann.close();
-            fixture.close();
         }
     }
 
@@ -373,7 +377,6 @@ class SyncFilesTest {
             assertEquals(10, upload(ann, 9));
         } finally {
             ann.close();
-            fixture.close();
         }
     }
 
@@ -403,7 +406,6 @@ class SyncFilesTest {
         } finally {
             ann.close();
             bob.close();
-            fixture.close();
         }
     }
 
@@ -423,7 +425,6 @@ class SyncFilesTest {
             assertArrayEquals(content, files.read(ref));
         } finally {
             ann.close();
-            fixture.close();
         }
     }
 
@@ -447,7 +448,6 @@ class SyncFilesTest {
             assertEquals(100, files.put("ann", broken, ref, 0, content, MAX));
         } finally {
             ann.close();
-            fixture.close();
         }
     }
 
@@ -493,7 +493,6 @@ class SyncFilesTest {
             server.prune(HOUR);
             assertNotNull(files.read(made));
         } finally {
-            fixture.close();
         }
     }
 
@@ -526,7 +525,6 @@ class SyncFilesTest {
             assertArrayEquals(content, files.read(ref));
         } finally {
             ann.close();
-            fixture.close();
         }
     }
 
@@ -554,13 +552,17 @@ class SyncFilesTest {
             collect(ann);
             assertFalse(ann.files(f -> f.isHere(ref)).booleanValue());
 
-            // An app that ended in the middle left a part of it.
-            ann.files(f -> f.add(content));
-            ann.execute("DELETE FROM cn1_sync_part WHERE start > 0");
+            // A database that lost a part of one: it is neither read nor sent.
+            ann.settle(server);
+            check(ann, "c1", ann.files(f -> f.add(content)));
+            ann.settle(server);
+            ann.execute("DELETE FROM cn1_sync_part WHERE start = 0");
             org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class, () -> ann.files(f -> f.read(ref)));
+            assertNull(ann.files(f -> f.nextUpload(NONE)));
+            assertEquals("A part of the file is missing on this device", ann.files(f -> f.reason(ref)));
+            assertEquals(Collections.singletonList(ref), ann.files(f -> f.refused()));
         } finally {
             ann.close();
-            fixture.close();
         }
     }
 }

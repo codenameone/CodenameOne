@@ -22,19 +22,91 @@
  */
 package com.codename1.backend.sync;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.codename1.impl.orm.Attribute;
 import com.codename1.impl.orm.sync.SyncCodec;
 import java.io.IOException;
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 /// Values as they travel. One that does not fit is an error, never another value.
 class SyncCodecTest {
     private static Object decode(int kind, String text) throws IOException {
         return SyncCodec.decode(new Attribute("f", "f", kind, false, false, true, false), text);
+    }
+
+    private static void travels(int kind, String text, Object value) throws IOException {
+        Attribute attribute = new Attribute("f", "f", kind, false, false, true, false);
+        assertEquals(text, SyncCodec.encode(attribute, value));
+        assertEquals(text, SyncCodec.encode(attribute, SyncCodec.decode(attribute, text)));
+    }
+
+    @Test
+    void everyKindArrivesAsItWasSent() throws Exception {
+        travels(Attribute.INTEGER, "-2147483648", Integer.valueOf(Integer.MIN_VALUE));
+        travels(Attribute.BIGINT, "9223372036854775807", Long.valueOf(Long.MAX_VALUE));
+        travels(Attribute.BOOLEAN, "1", Boolean.TRUE);
+        travels(Attribute.BOOLEAN, "0", Boolean.FALSE);
+        travels(Attribute.TIMESTAMP, "-1", Long.valueOf(-1));
+        travels(Attribute.TEXT, "caf\u00e9 \ud83d\ude00\n", "caf\u00e9 \ud83d\ude00\n");
+        travels(Attribute.TEXT, "", "");
+        travels(Attribute.TEXT, null, null);
+        for (double real : new double[] {0.1, -1.5, 1e300, Double.MIN_VALUE, Double.MAX_VALUE, 0}) {
+            travels(Attribute.REAL, String.valueOf(real), Double.valueOf(real));
+            assertEquals(Double.valueOf(real), decode(Attribute.REAL, String.valueOf(real)));
+        }
+        byte[] all = new byte[256];
+        for (int i = 0; i < all.length; i++) {
+            all[i] = (byte) i;
+        }
+        for (int length : new int[] {0, 1, 2, 3, 256}) {
+            byte[] some = Arrays.copyOf(all, length);
+            String text = SyncCodec.encode(new Attribute("f", "f", Attribute.BLOB, false, false, true, false), some);
+            assertArrayEquals(some, (byte[]) decode(Attribute.BLOB, text));
+        }
+    }
+
+    private static boolean same(int kind, String a, String b) {
+        Attribute attribute = new Attribute("f", "f", kind, false, false, true, false);
+        boolean result = SyncCodec.same(attribute, a, b);
+        assertEquals(result, SyncCodec.same(attribute, b, a));
+        return result;
+    }
+
+    @Test
+    void oneValueCanHaveTwoTexts() {
+        assertTrue(same(Attribute.TEXT, null, ""));
+        assertFalse(same(Attribute.TEXT, "a", "A"));
+        assertFalse(same(Attribute.TEXT, "1", "1.0"));
+        assertTrue(same(Attribute.INTEGER, null, null));
+        assertFalse(same(Attribute.INTEGER, null, "0"));
+        assertTrue(same(Attribute.REAL, "1.0", "1"));
+        assertTrue(same(Attribute.REAL, "-0.0", "0"));
+        assertFalse(same(Attribute.REAL, "1.0", "1.0000001"));
+        assertFalse(same(Attribute.REAL, "x", "1"));
+        assertFalse(same(Attribute.REAL, null, "0"));
+    }
+
+    @Test
+    void aFileReferenceTellsItsSize() {
+        byte[] content = new byte[1234];
+        String ref = SyncCodec.fileReference(content);
+        String hash = ref.substring(0, 64);
+        assertEquals(1234, SyncCodec.fileSize(ref));
+        assertEquals(1, SyncCodec.fileSize(hash + ".1"));
+        assertEquals(Integer.MAX_VALUE, SyncCodec.fileSize(hash + ".2147483647"));
+        for (String wrong : new String[] {null, "", hash, hash + ".", hash + ".0", hash + ".01", hash + ".-1",
+            hash + ".2147483648", hash + ".99999999999", hash + ".12a", hash + "-12", hash.substring(1) + ".1234",
+            "A" + hash.substring(1) + ".12", "g" + hash.substring(1) + ".12", hash + "0.12"}) {
+            assertEquals(-1, SyncCodec.fileSize(wrong), String.valueOf(wrong));
+        }
+        assertThrows(IllegalArgumentException.class, () -> SyncCodec.fileReference(new byte[0]));
     }
 
     @Test

@@ -832,6 +832,10 @@ class SyncReferenceTest {
             });
             assertEquals("5:title4:mine ", ann.queued("of-ann"));
             ann.settle(server);
+            office(s -> assertEquals("mine", s.find(Job.class, "of-ann").title));
+            office(s -> s.find(Job.class, "of-ann").title = "theirs");
+            ann.settle(server);
+            ann.edit(session -> assertEquals("theirs", session.find(Job.class, "of-ann").title));
         });
     }
 
