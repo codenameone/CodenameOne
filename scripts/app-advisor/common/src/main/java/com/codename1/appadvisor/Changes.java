@@ -161,10 +161,8 @@ final class Changes {
     }
 
     private static Dialog dialog(String title) {
-        // The window's native title bar mode leaves a dialog's own title blank, so the title is content.
-        Dialog d = new Dialog(BoxLayout.y());
+        Dialog d = new Dialog(title, BoxLayout.y());
         d.setDisposeWhenPointerOutOfBounds(false);
-        d.add(new Label(title, "StudioHeading"));
         return d;
     }
 

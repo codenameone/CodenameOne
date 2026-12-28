@@ -131,7 +131,11 @@ final class SettingsFile {
 
     /// The file after `fix`, whose value is `value`, and the lines that change.
     Edit apply(Fix fix, String value) {
-        String key = BuildHints.ARG_PREFIX + fix.hint();
+        return apply(BuildHints.ARG_PREFIX + fix.hint(), value);
+    }
+
+    /// The file with `key` set to `value`, or without it for null, and the lines that change.
+    Edit apply(String key, String value) {
         List<String> after = new ArrayList<String>();
         List<String> removed = new ArrayList<String>();
         String first = lines.isEmpty() ? "" : lines.get(0);

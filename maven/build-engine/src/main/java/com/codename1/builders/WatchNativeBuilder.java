@@ -1634,14 +1634,9 @@ class WatchNativeBuilder {
         // out of HealthKit cannot be honoured either way round: the plist
         // still declares the workout-processing background mode while the
         // bundle goes unentitled, and the session fails at runtime.
-        if ("false".equalsIgnoreCase(healthHint)
-                && "true".equalsIgnoreCase(workoutProcessingHint)) {
-            owner.error("watchNative.health=false contradicts"
-                    + " watchNative.health.workoutProcessing=true. A"
-                    + " workout session is HealthKit, so the watch cannot"
-                    + " record one without the entitlement. Drop one of"
-                    + " the two hints.",
-                    new RuntimeException("contradictory watch health hints"));
+        String contradiction = contradiction();
+        if (contradiction != null) {
+            owner.error(contradiction, new RuntimeException("contradictory watch health hints"));
         }
         // The detected usage, not the purpose strings. A string can outlive the code that needed
         // it, and treating it as evidence entitled the watch bundle for an app that no longer
@@ -1960,6 +1955,15 @@ class WatchNativeBuilder {
                 request.getMainClass() + "-Watch.entitlements"),
                 watchEntitlementsPlist(request, workoutProcessingHint, usesHealth,
                         surfacesAppGroup).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /// What is wrong with the two health hints together, or null.
+    String contradiction() {
+        return "false".equalsIgnoreCase(healthHint) && "true".equalsIgnoreCase(workoutProcessingHint)
+                ? "watchNative.health=false contradicts watchNative.health.workoutProcessing=true. A workout session"
+                        + " is HealthKit, so the watch cannot record one without the entitlement. Drop one of the two"
+                        + " hints."
+                : null;
     }
 
     /// Whether the watch bundle needs an entitlements file at all.

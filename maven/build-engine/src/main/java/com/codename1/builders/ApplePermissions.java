@@ -25,8 +25,13 @@ package com.codename1.builders;
 import com.codename1.build.shared.PlatformFeatureCatalog;
 import com.codename1.builders.MacOSXcodeProject.MacOSCapabilities;
 import com.codename1.build.Log;
+import com.codename1.builders.util.JSONParser;
+import com.codename1.util.SurfaceKindFamilies;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -94,6 +99,8 @@ public final class ApplePermissions {
         private final Map<String, String> entitlements = new LinkedHashMap<String, String>();
         private final List<String> backgroundModes = new ArrayList<String>();
         private final List<String> messages = new ArrayList<String>();
+        private final List<String> errors = new ArrayList<String>();
+        private final List<String> missing = new ArrayList<String>();
         private final List<String> notes = new ArrayList<String>();
         private final PermissionTrace trace;
         private Result watch;
@@ -124,9 +131,20 @@ public final class ApplePermissions {
             return trace;
         }
 
-        /// What the build would refuse, or report as an error, in the words it would use.
+        /// What the build would refuse, in the words it would use.
         public List<String> messages() {
             return Collections.unmodifiableList(messages);
+        }
+
+        /// What the build would report as an error and then go on, so the application lacks it.
+        public List<String> errors() {
+            return Collections.unmodifiableList(errors);
+        }
+
+        /// The purpose strings a watch application is built without, although watchOS refuses the
+        /// feature then. One is enough where the build cannot tell which it needs.
+        public List<String> missing() {
+            return Collections.unmodifiableList(missing);
         }
 
         /// What this result cannot show, or what the build sets and then never writes.
@@ -211,6 +229,7 @@ public final class ApplePermissions {
         private final BuildRequest request;
         private final Properties original = new Properties();
         private final Result result = new Result(trace);
+        private String watchAppGroup;
 
         IosPlan(BuildRequest request, Log log) {
             this.request = request;
@@ -236,7 +255,7 @@ public final class ApplePermissions {
                     }
                 }
             });
-            collected();
+            collected(classesDir);
             connectivity();
             personalData();
             calls();
@@ -247,11 +266,48 @@ public final class ApplePermissions {
             return result;
         }
 
-        private void collected() {
+        /// The app group the widgets and the application meet in, which surfaces.json names.
+        private void surfaces(File classesDir) throws IOException {
+            File json = new File(classesDir, "surfaces.json");
+            if (!json.isFile()) {
+                throw new IOException("This app uses com.codename1.surfaces but the project has no surfaces.json"
+                        + " resource.");
+            }
+            Map<String, Object> parsed;
+            try (InputStreamReader in = new InputStreamReader(Files.newInputStream(json.toPath()),
+                    StandardCharsets.UTF_8)) {
+                parsed = new JSONParser().parseJSON(in);
+            }
+            boolean phone = "true".equals(String.valueOf(parsed.get("liveActivities")));
+            boolean watch = false;
+            Object kinds = parsed.get("kinds");
+            if (kinds instanceof List) {
+                for (Object kind : (List<?>) kinds) {
+                    if (kind instanceof Map) {
+                        @SuppressWarnings("unchecked")
+                        List<String> families = SurfaceKindFamilies.read((Map<String, Object>) kind);
+                        phone |= !SurfaceKindFamilies.isWatchOnly(families);
+                        watch |= SurfaceKindFamilies.hasWatchFamily(families);
+                    }
+                }
+            }
+            watch &= IPhoneBuilder.watchTargetEnabled(request);
+            if (!phone && !watch) {
+                return;
+            }
+            String group = IPhoneBuilder.surfacesAppGroup(request, parsed);
+            if (!group.startsWith("group.")) {
+                throw new IOException("The surfaces app group must start with 'group.' (Apple requirement); found '"
+                        + group + "'");
+            }
+            entitleAppGroup(request, group);
+            watchAppGroup = watch ? group : null;
+        }
+
+        private void collected(final File classesDir) {
             step("calendar", () -> calendarPurposeStrings(request));
             if (usesSurfaces && !"false".equals(request.getArg("ios.surfaces.extension", "true"))) {
-                result.notes.add("The app group of com.codename1.surfaces comes from surfaces.json, which is"
-                        + " not read here: the build adds it to " + APP_GROUPS + ".");
+                step("surfaces", () -> surfaces(classesDir));
             }
             step("documents", () -> parseDocumentProviderHints(request));
             for (final PlatformFeatureCatalog.Entry entry : aiAcc.hits()) {
@@ -332,7 +388,7 @@ public final class ApplePermissions {
         /// The build reports these and carries on, which is no comfort to the application.
         @Override
         protected synchronized void error(String s, Throwable ex) {
-            result.messages.add(s);
+            result.errors.add(s);
             super.error(s, ex);
         }
 
@@ -524,12 +580,23 @@ public final class ApplePermissions {
                     out.entitlements.put(key, "true");
                 }
             }
+            if (watchAppGroup != null) {
+                out.entitlements.put(APP_GROUPS, watchAppGroup);
+            }
+            String contradiction = watch.contradiction();
+            if (contradiction != null) {
+                out.errors.add(contradiction);
+            }
             String share = strings.get("NSHealthShareUsageDescription");
             String update = strings.get("NSHealthUpdateUsageDescription");
             boolean writes = usesHealthWrite || usesHealthWorkout || workout;
             if (WatchNativeBuilder.needsPurposeString(health, share, update, workout, usesHealthRead, writes)) {
-                out.messages.add("The watch application's Info.plist is missing "
-                        + WatchNativeBuilder.missingPurposeStrings(share, update, usesHealthRead, writes) + ".");
+                String missing = WatchNativeBuilder.missingPurposeStrings(share, update, usesHealthRead, writes);
+                for (String key : new String[] {"NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription"}) {
+                    if (missing.contains(key) && (usesHealthRead || writes || out.missing.isEmpty())) {
+                        out.missing.add(key);
+                    }
+                }
             }
             return out;
         }

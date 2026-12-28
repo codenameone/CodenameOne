@@ -176,11 +176,16 @@ public final class AdvisorSession {
                     + "which win over the settings file. Change it there.");
         }
         SettingsFile file = SettingsFile.read(p.settings());
-        if (value == null && file.lineOf(com.codename1.build.shared.BuildHints.ARG_PREFIX + hint) == 0) {
+        String key = com.codename1.build.shared.BuildHints.ARG_PREFIX + hint;
+        if (file.lineOf(key) == 0 && Hints.isEntryPoint(hint)) {
+            // Declared beside the main class. A second one with the prefix would silently win over it.
+            key = "codename1." + hint;
+        }
+        if (value == null && file.lineOf(key) == 0) {
             throw new IllegalArgumentException(o == null ? hint + " is not set." : hint + " is set by " + o.where()
                     + ", not by this project.");
         }
-        return file.apply(value == null ? Fix.remove(hint) : Fix.set(hint, value), value);
+        return file.apply(key, value);
     }
 
     private String json(SettingsFile.Edit e) {

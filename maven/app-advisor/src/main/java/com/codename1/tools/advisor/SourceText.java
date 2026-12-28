@@ -23,7 +23,10 @@
 package com.codename1.tools.advisor;
 
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Deque;
+import java.util.HashSet;
+import java.util.Set;
 
 /// A source file as the rules read it: every text in double quotes, whatever the language writes, and
 /// markup without what is not content. No line moves, so a line's number holds in both.
@@ -31,6 +34,10 @@ import java.util.Deque;
 /// Each reader goes over the characters once. A file can be generated and large.
 final class SourceText {
     private final String text;
+    /// The tags a text of Android has within it.
+    private static final Set<String> STYLES = new HashSet<String>(Arrays.asList("b", "i", "u", "s", "em", "strong", "tt",
+            "big", "small", "sup", "sub", "strike", "font", "xliff:g"));
+
     private final StringBuilder out;
     private int at;
     private boolean unclosed;
@@ -59,15 +66,19 @@ final class SourceText {
             } else if (text.startsWith("<![CDATA[", at)) {
                 at += "<![CDATA[".length();
                 int end = text.indexOf("]]>", at);
-                content(end < 0 ? text.length() : end);
-                at = Math.min(text.length(), at + 3);
+                end = end < 0 ? text.length() : end;
+                quoted(text.substring(at, end));
+                at = Math.min(text.length(), end + 3);
             } else if (text.startsWith("<!DOCTYPE", at)) {
                 doctype();
-            } else if (text.charAt(at) == '<') {
+            } else if (!unclosed && text.startsWith("<?", at)) {
+                int end = text.indexOf("?>", at);
+                unclosed = end < 0;
+                skip(end < 0 ? at : end + 2);
+            } else if (text.charAt(at) == '<' && styleEnd() < 0) {
                 tag();
             } else {
-                int end = text.indexOf('<', at);
-                content(end < 0 ? text.length() : end);
+                content();
             }
         }
         return out.toString();
@@ -101,14 +112,52 @@ final class SourceText {
         skip(Math.min(text.length(), end + 1));
     }
 
-    /// Text between tags, each of its lines in quotes.
-    private void content(int end) {
-        while (at < end) {
-            int line = at;
-            while (line < end && text.charAt(line) != '\n') {
-                line++;
+    /// Text between tags. What only styles some of its words does not end it: a sentence stays one.
+    private void content() {
+        StringBuilder sb = new StringBuilder();
+        while (at < text.length()) {
+            char c = text.charAt(at);
+            int end = c == '<' ? styleEnd() : -1;
+            if (c == '<' && end < 0) {
+                break;
             }
-            String s = text.substring(at, line);
+            for (int stop = end < 0 ? at + 1 : end; at < stop; at++) {
+                if (end < 0 || text.charAt(at) == '\n') {
+                    sb.append(text.charAt(at));
+                }
+            }
+        }
+        quoted(sb.toString());
+    }
+
+    /// The end of the tag here when it styles text, or -1. One is short, so the search is too.
+    private int styleEnd() {
+        int name = at + (text.startsWith("</", at) ? 2 : 1);
+        int end = name;
+        while (end < text.length() && end - name < 10 && (Character.isLetter(text.charAt(end)) || text.charAt(end) == ':')) {
+            end++;
+        }
+        if (!STYLES.contains(text.substring(Math.min(name, end), end))) {
+            return -1;
+        }
+        while (end < text.length() && end - at < 200) {
+            char c = text.charAt(end++);
+            if (c == '>') {
+                return end;
+            } else if (c == '<') {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    /// Writes each line of `content` in quotes.
+    private void quoted(String content) {
+        int from = 0;
+        while (from < content.length()) {
+            int line = content.indexOf('\n', from);
+            line = line < 0 ? content.length() : line;
+            String s = content.substring(from, line);
             String t = s.trim();
             if (t.isEmpty()) {
                 out.append(s);
@@ -119,10 +168,10 @@ final class SourceText {
                 out.append(s, 0, start).append('"').append(inner.replace('"', '\'')).append('"')
                         .append(s, start + t.length(), s.length());
             }
-            at = line;
-            if (at < end) {
+            from = line;
+            if (from < content.length()) {
                 out.append('\n');
-                at++;
+                from++;
             }
         }
     }

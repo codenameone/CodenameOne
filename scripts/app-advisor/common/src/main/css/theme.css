@@ -408,17 +408,7 @@ AdvisorCodeOn {
     margin: 0;
 }
 
-/* Over a white page the platform's own dialog has no edge. */
-Dialog {
-    background-color: var(--card-bg-color);
-    border: 1px solid var(--text-secondary-color);
-    padding: 2mm;
-}
-DialogBody {
-    background-color: transparent;
-}
 @media (prefers-color-scheme: dark) {
-    Dialog { background-color: var(--card-bg-color-dark); border: 1px solid var(--text-secondary-color-dark); }
     StudioPane, StudioSidebar, StudioStatusBar { background-color: var(--window-bg-color-dark); }
     StudioSidebar { border-right: 1px solid var(--separator-color-dark); }
     StudioStatusBar { border-top: 1px solid var(--separator-color-dark); }

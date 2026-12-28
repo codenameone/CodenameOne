@@ -197,8 +197,8 @@ class ApplePermissionsTest {
         assertTrue(caused(r, "NSHealthShareUsageDescription",
                 "com/codename1/health/HealthStore#readSamples", APP));
         assertEntitled(r, DEV + "healthkit.background-delivery", "true");
-        assertRefused(ios("ios.NSHealthShareUsageDescription", "Steps",
-                "ios.entitlements.com.apple.developer.healthkit", "false"), "cannot be used without that");
+        assertTrue(ios("ios.NSHealthShareUsageDescription", "Steps",
+                "ios.entitlements.com.apple.developer.healthkit", "false").errors().toString().contains("cannot be used without that"));
     }
 
     @Test
@@ -369,6 +369,16 @@ class ApplePermissionsTest {
                 "<key>UIBackgroundModes</key><array><string>audio</string></array>"), "UIBackgroundModes");
         assertEquals(Arrays.asList("processing"),
                 ios("ios.usesBackgroundProcessing", "true").backgroundModes());
+    }
+
+    @Test
+    void theWatchSaysWhatItIsBuiltWithout() {
+        ApplePermissions.Result w = ios("watchMain", "com.acme.app.Watch", "watchNative.health", "true").watch();
+        assertEquals(Arrays.asList("NSHealthShareUsageDescription"), w.missing());
+        assertTrue(w.messages().isEmpty(), "the build goes on");
+        w = ios("watchMain", "com.acme.app.Watch", "watchNative.health", "false",
+                "watchNative.health.workoutProcessing", "true").watch();
+        assertTrue(w.errors().toString().contains("contradicts"), w.errors().toString());
     }
 
     @Test

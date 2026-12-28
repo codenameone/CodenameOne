@@ -77,6 +77,8 @@ final class Hints {
 
     private final Map<String, String> values = new TreeMap<String, String>();
     private final Map<String, Origin> origins = new TreeMap<String, Origin>();
+    /// The library each setting that no project file has comes from.
+    private final Map<String, String> declaredBy = new TreeMap<String, String>();
     private final List<String> conflicts = new ArrayList<String>();
     private final Properties overrides;
     private Properties settings = new Properties();
@@ -144,11 +146,24 @@ final class Hints {
         for (String key : merged.stringPropertyNames()) {
             if (!merged.getProperty(key).equals(before.getProperty(key))) {
                 String declared = "codename1." + key.substring(BuildHints.ARG_PREFIX.length());
-                boolean given = overrides.getProperty(declared) != null;
-                origin(key, given ? OVERRIDE : "settings",
-                        given ? "command line or build script" : settingsPath + ':' + file.lineOf(declared));
+                int line = file.lineOf(declared);
+                if (overrides.getProperty(declared) != null) {
+                    origin(key, OVERRIDE, "command line or build script");
+                } else if (line > 0) {
+                    origin(key, "settings", settingsPath + ':' + line);
+                } else {
+                    origin(key, "library", String.valueOf(declaredBy.get(declared)));
+                }
             }
         }
+    }
+
+    /// Whether a hint is one a project declares as `codename1.<hint>`, beside its main class.
+    static boolean isEntryPoint(String hint) {
+        Properties p = new Properties();
+        p.setProperty("codename1." + hint, "x");
+        AppBuilder.mirrorSecondaryEntryPointsToBuildArgs(p);
+        return p.getProperty(BuildHints.ARG_PREFIX + hint) != null;
     }
 
     private void annotations(Project project, Properties merged, Log log) throws IOException {
@@ -237,6 +252,7 @@ final class Hints {
             String was = before.getProperty(key);
             if (was == null) {
                 origin(key, "library", library);
+                declaredBy.put(key, library);
             } else if (!was.equals(after.getProperty(key)) && key.startsWith(BuildHints.ARG_PREFIX)) {
                 Origin o = origins.get(key.substring(BuildHints.ARG_PREFIX.length()));
                 origin(key, o.kind(), o.where() + " and " + library);

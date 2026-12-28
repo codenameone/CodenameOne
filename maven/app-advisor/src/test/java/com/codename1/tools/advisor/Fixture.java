@@ -88,7 +88,7 @@ final class Fixture {
         return this;
     }
 
-    /// Makes the application's class call `owner#method`.
+    /// Makes the application's class call `owner#method`, with null for `owner#method(null)`.
     Fixture call(String api) {
         calls.add(api);
         return this;
@@ -160,7 +160,13 @@ final class Fixture {
             m.visitLineNumber(i + 1, l);
             String api = calls.get(i);
             int hash = api.indexOf('#');
-            m.visitMethodInsn(Opcodes.INVOKESTATIC, api.substring(0, hash), api.substring(hash + 1), "()V", false);
+            boolean nothing = api.endsWith("(null)");
+            if (nothing) {
+                m.visitInsn(Opcodes.ACONST_NULL);
+                api = api.substring(0, api.length() - "(null)".length());
+            }
+            m.visitMethodInsn(Opcodes.INVOKESTATIC, api.substring(0, hash), api.substring(hash + 1),
+                    nothing ? "(Ljava/lang/String;)V" : "()V", false);
         }
         m.visitInsn(Opcodes.RETURN);
         m.visitMaxs(0, 0);

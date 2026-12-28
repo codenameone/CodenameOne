@@ -307,7 +307,7 @@ final class StoreRules {
         out.settle("PLACEHOLDER", read());
         for (Sources.Hit h : sources.grep("(?i)https?://(localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0)\\b")) {
             // An address a sign-in page returns to is caught by the application, never fetched.
-            if (!h.read.matches("(?i).*(redirect.*|callback\\w*\"?\\s*[=(:>]?\\s*\"?)https?://.*|(?i).*https?://[^\"\\s]*"
+            if (!h.read.matches("(?i).*(redirect|callback)\\w*\"?\\s*[=(:>,]?\\s*(value=)?\\s*\"?https?://.*|(?i).*https?://[^\"\\s]*"
                     + "(redirect|callback).*")) {
                 out.blocker("LOCAL-BACKEND", h.where, "The application talks to the developer's own machine, which the "
                         + "reviewer cannot reach.", "Deploy the server and use its public https address.");

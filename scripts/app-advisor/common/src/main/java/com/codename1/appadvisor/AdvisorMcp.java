@@ -50,7 +50,8 @@ final class AdvisorMcp {
         MCP.addTool(new Tool("advisor_report",
                 "The review of the application, the same for the same project. part is one of: checks (every rule, with id, "
                         + "outcome BLOCKER|WARNING|NOTE|NOT_CHECKED|PASS|NOT_APPLICABLE, where, message, advice, and fix "
-                        + "when a build hint solves it), permissions (what each platform asks for, with the classes that "
+                        + "when a build hint solves it: with needsText the developer writes the text and value is only an "
+                        + "example, else a null value removes the hint), permissions (what each platform asks for, with the classes that "
                         + "are the reason), hints (the build hints in effect), manual (what only the developer can "
                         + "confirm), or summary (the default). filter narrows checks to open, ACCEPTED, an outcome, a "
                         + "platform such as IOS or ANDROID, an area or a rule id. Rows with accepted count as no "

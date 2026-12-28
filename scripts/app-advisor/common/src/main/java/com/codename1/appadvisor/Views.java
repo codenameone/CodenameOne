@@ -203,8 +203,10 @@ final class Views {
             for (Map<String, Object> reason : reasons) {
                 String where = Data.s(reason, "where", "");
                 String title = Data.s(reason, "text", "") + (where.length() == 0 ? "" : ", " + shortPlace(where));
-                if (isSource(where) == (pass == 0) && !out.containsKey(title)) {
-                    out.put(title, where);
+                if (isSource(where) == (pass == 0)) {
+                    // Two files of one name: the second says which it is.
+                    boolean taken = out.containsKey(title) && !where.equals(out.get(title));
+                    out.put(taken ? Data.s(reason, "text", "") + ", " + where : title, where);
                 }
             }
         }

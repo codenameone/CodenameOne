@@ -1696,6 +1696,17 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
         return keep;
     }
 
+    /** The app group of the surfaces: what surfaces.json says, else the hint, else the package's own. */
+    static String surfacesAppGroup(BuildRequest request, Map<String, Object> manifest) {
+        String manifestAppGroup = manifest.get("appGroup") instanceof String
+                ? (String) manifest.get("appGroup") : null;
+        String hintAppGroup = request.getArg("ios.surfaces.appGroup", null);
+        return manifestAppGroup != null && manifestAppGroup.length() > 0
+                ? manifestAppGroup
+                : (hintAppGroup != null && hintAppGroup.length() > 0
+                        ? hintAppGroup : "group." + request.getPackageName());
+    }
+
     /** True when this build ships a watchOS slice (watchNative.enabled or a watchMain entry point). */
     static boolean watchTargetEnabled(BuildRequest request) {
         return "true".equals(request.getArg("watchNative.enabled", "false"))
@@ -12658,13 +12669,7 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
         } catch (IOException ex) {
             throw new BuildException("Failed to parse surfaces.json", ex);
         }
-        String manifestAppGroup = parsed.get("appGroup") instanceof String
-                ? (String) parsed.get("appGroup") : null;
-        String hintAppGroup = request.getArg("ios.surfaces.appGroup", null);
-        surfacesAppGroup = manifestAppGroup != null && manifestAppGroup.length() > 0
-                ? manifestAppGroup
-                : (hintAppGroup != null && hintAppGroup.length() > 0
-                        ? hintAppGroup : "group." + request.getPackageName());
+        surfacesAppGroup = surfacesAppGroup(request, parsed);
         // Validated further down, AFTER the kinds are parsed and it is known whether anything in
         // this manifest reaches iOS at all. A watch-only manifest produces no iOS extension and no
         // application-groups entitlement, so nothing consumes this value -- and failing the whole

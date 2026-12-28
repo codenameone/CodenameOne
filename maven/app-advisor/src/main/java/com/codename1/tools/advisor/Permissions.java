@@ -85,6 +85,8 @@ final class Permissions {
     private final List<String> androidProblems = new ArrayList<String>();
     private final List<String> iosProblems = new ArrayList<String>();
     private final List<String> macProblems = new ArrayList<String>();
+    private final List<String> reported = new ArrayList<String>();
+    private final List<String> macNotes = new ArrayList<String>();
     private ApplePermissions.Result ios;
 
     private Permissions(Hints hints, ClassIndex index, Sources sources) {
@@ -107,9 +109,10 @@ final class Permissions {
             p.ios = ApplePermissions.ios(merged, null, args, pkg == null ? "" : pkg, log);
             p.apple(Target.IOS, p.ios);
             p.iosProblems.addAll(p.ios.messages());
+            p.reported.addAll(p.ios.errors());
             if (p.ios.watch() != null) {
                 p.apple(Target.WATCH, p.ios.watch());
-                p.iosProblems.addAll(p.ios.watch().messages());
+                p.reported.addAll(p.ios.watch().errors());
             }
             if (p.ios.tv() != null) {
                 p.apple(Target.TV, p.ios.tv());
@@ -117,6 +120,7 @@ final class Permissions {
             ApplePermissions.Result mac = ApplePermissions.macos(merged, null, args, pkg == null ? "" : pkg, log);
             p.apple(Target.MAC, mac);
             p.macProblems.addAll(mac.messages());
+            p.macNotes.addAll(mac.notes());
             p.windows();
             p.web();
         } finally {
@@ -335,6 +339,16 @@ final class Permissions {
 
     List<Permission> all() {
         return Collections.unmodifiableList(entries);
+    }
+
+    /// What an iOS build reports as an error and then goes on.
+    List<String> reported() {
+        return Collections.unmodifiableList(reported);
+    }
+
+    /// What the settings of the Mac build ask for and do not get.
+    List<String> macNotes() {
+        return Collections.unmodifiableList(macNotes);
     }
 
     /// The iOS decision, for the rules on its texts.

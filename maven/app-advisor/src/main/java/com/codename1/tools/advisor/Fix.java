@@ -54,7 +54,8 @@ public final class Fix {
         return hint;
     }
 
-    /// The new value, an example of it when [#needsText], or null to remove the hint.
+    /// The new value, an example of it when [#needsText], or null: to remove the hint, or with [#needsText] because
+    /// there is no example.
     public String value() {
         return value;
     }

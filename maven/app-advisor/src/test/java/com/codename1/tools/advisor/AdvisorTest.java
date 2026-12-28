@@ -459,8 +459,52 @@ class AdvisorTest {
         f.setting("codename1.watchMain=com.acme.fixture.Main").setting("codename1.tvMain=com.acme.fixture.Main");
         Report r = f.review();
         assertTrue(r.targets().contains(Target.WATCH) && r.targets().contains(Target.TV), r.targets().toString());
-        assertTrue(first(r, "BUILD-REFUSES").message().contains("watch"), first(r, "BUILD-REFUSES").message());
-        assertTrue(r.toJson().contains("codenameone_settings.properties:"), "where the watch application is declared");
+        // The phone's build stops for the same text, and one hint settles both.
+        assertTrue(first(r, "BUILD-REFUSES").message().contains("NSHealth"), first(r, "BUILD-REFUSES").message());
+        assertFalse(r.toText().contains("The watch application uses health data"), r.toText());
+        r = new Fixture(dir).setting("codename1.watchMain=com.acme.fixture.Main").hint("watchNative.health", "true").review();
+        Check c = first(r, "PURPOSE-MISSING");
+        assertTrue(c.message().startsWith("The watch application"), c.message());
+        assertEquals("common/codenameone_settings.properties:5", c.where());
+    }
+
+    @Test
+    void theGroupOfTheWidgetsIsRead() throws IOException {
+        Fixture f = new Fixture(dir).call("com/codename1/surfaces/Surfaces#publish")
+                .setting("codename1.watchMain=com.acme.fixture.Main");
+        assertTrue(f.review().toText().contains("has no surfaces.json"), f.review().toText());
+        f.file("common/target/classes/surfaces.json",
+                "{\"appGroup\":\"group.com.acme.shared\",\"kinds\":[{\"id\":\"now\",\"iosFamilies\":[\"small\",\"watchCircular\"]}]}");
+        String json = f.review().toJson();
+        int phone = json.indexOf("group.com.acme.shared");
+        assertTrue(phone > 0 && json.indexOf("group.com.acme.shared", phone + 1) > 0, "the phone and the watch have it");
+    }
+
+    @Test
+    void anEntryPointIsChangedWhereItIsDeclared() throws IOException {
+        AdvisorSession s = AdvisorSession.open(new Fixture(dir).setting("codename1.watchMain=com.acme.A").write());
+        String changed = s.preview("watchMain", "com.acme.B");
+        assertTrue(changed.contains("codename1.watchMain=com.acme.B") && changed.contains("codename1.watchMain=com.acme.A"),
+                changed);
+        assertTrue(s.preview("watchMain", null).contains("codename1.watchMain=com.acme.A"));
+        assertTrue(s.preview("tvMain", null).contains("not set"), s.preview("tvMain", null));
+    }
+
+    @Test
+    void anEntryPointOfALibraryNamesTheLibrary() throws IOException {
+        Fixture f = new Fixture(dir).file("lib/META-INF/codenameone/a/codenameone_library_required.properties",
+                "codename1.watchMain=com.lib.Watch\n");
+        f.argument("--libraries", new File(dir, "lib").getPath());
+        String json = f.review().toJson();
+        assertTrue(json.contains("com.lib.Watch"), json);
+        assertFalse(json.contains("codenameone_settings.properties:0"), json);
+    }
+
+    @Test
+    void aTextWithoutAnExampleIsNotARemoval() throws IOException {
+        String json = new Fixture(dir).hint("ios.NSGKFriendListUsageDescription", "This app needs access").review().toJson();
+        assertTrue(json.contains("\"needsText\":true"), json);
+        assertFalse(json.contains("\"value\":null,\"needsText\":true"), json);
     }
 
     @Test

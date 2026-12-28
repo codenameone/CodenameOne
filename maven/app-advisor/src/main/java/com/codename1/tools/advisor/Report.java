@@ -207,8 +207,12 @@ public final class Report {
             w.name("accepted").value(c.accepted());
         }
         if (c.fix() != null) {
-            w.name("fix").beginObject().name("hint").value(c.fix().hint()).name("value").value(c.fix().value())
-                    .name("needsText").value(c.fix().needsText()).endObject();
+            w.name("fix").beginObject().name("hint").value(c.fix().hint());
+            // Without a value it removes the hint, so one that needs a text and has no example says nothing.
+            if (c.fix().value() != null || !c.fix().needsText()) {
+                w.name("value").value(c.fix().value());
+            }
+            w.name("needsText").value(c.fix().needsText()).endObject();
         }
         w.endObject();
     }

@@ -37,6 +37,8 @@ import java.util.regex.Pattern;
 final class PermissionRules {
     /// `{part of the key, text}`; the first match counts.
     private static final String[][] EXAMPLES = {
+        {"LocationAlways", "Record your walk while the phone is in your pocket"},
+        {"HealthClinical", "Show your lab results next to your notes"},
         {"Camera", "Scan a receipt to add an expense"},
         {"Contacts", "Find friends who already walk with us"},
         {"ocation", "Show the trails near you"},
@@ -144,6 +146,13 @@ final class PermissionRules {
                 out.warning("BUILD-REFUSES", "Mac build", m, "Fix it before building for the Mac.").about(first(m));
             }
         }
+        for (String m : permissions.reported()) {
+            out.blocker("BUILD-REFUSES", "iOS build", m, "Fix it as the message says. The build reports it and goes on, "
+                    + "and the feature fails on the device.").about(first(m));
+        }
+        for (String m : permissions.macNotes()) {
+            out.note("BUILD-REFUSES", "Mac build", m, "The build goes on without it.").about(first(m));
+        }
         for (String m : hints.conflicts()) {
             out.blocker("BUILD-REFUSES", SETTINGS, m, "Fix it as the message says; the build stops there.").about(first(m));
         }
@@ -181,7 +190,7 @@ final class PermissionRules {
                 }
             }
         }
-        used += defaults();
+        used += defaults() + watch();
         int texts = 0;
         List<String> unknown = new ArrayList<String>();
         for (Map.Entry<String, String> h : hints.all().entrySet()) {
@@ -250,6 +259,24 @@ final class PermissionRules {
                             + s.key() + " is not set. The build would write \"" + s.text() + "\"",
                             "Set it to what this application does with the access.")
                             .with(Fix.write("ios." + s.key(), example(s.key())));
+                }
+            }
+        }
+        return used;
+    }
+
+    /// The texts the watch application lacks. The phone's build stops for its own, which are the same hints.
+    private int watch() {
+        int used = 0;
+        ApplePermissions.Result watch = permissions.ios().watch();
+        if (watch != null) {
+            for (String key : watch.missing()) {
+                used++;
+                if (!permissions.iosProblems().toString().contains(key)) {
+                    out.blocker("PURPOSE-MISSING", hints.where("watchMain"), "The watch application uses health data, and "
+                            + "ios." + key + " is not set. The build goes on, and watchOS refuses every request.",
+                            "Set it to what the watch application does with the data.")
+                            .with(Fix.write("ios." + key, example(key)));
                 }
             }
         }
@@ -450,7 +477,6 @@ final class PermissionRules {
         out.settle("UNUSED-ENTITLEMENT", "Compared ios.background_modes (" + modes + ") with the classes.");
     }
 
-    /// A text of the kind a prompt should have, for the permission a hint or a plist key names.
     /// A text of the kind that passes a review, or null for a prompt this knows none for.
     static String example(String key) {
         for (String[] e : EXAMPLES) {

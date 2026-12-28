@@ -275,6 +275,8 @@ final class ClassIndex {
                                          String[] exceptions) {
             return new MethodVisitor(Opcodes.ASM9) {
                 private int line;
+                /// Whether a null was the last thing put on the stack.
+                private boolean nothing;
 
                 @Override
                 public void visitLineNumber(int number, Label start) {
@@ -288,13 +290,27 @@ final class ClassIndex {
 
                 @Override
                 public void visitFieldInsn(int opcode, String owner, String field, String fieldDescriptor) {
+                    nothing = false;
                     add(owner + '#' + field, line);
                 }
 
                 @Override
                 public void visitMethodInsn(int opcode, String owner, String called, String calledDescriptor,
                                             boolean itf) {
-                    add(owner + '#' + called, line);
+                    // Null puts the store back to asking nothing.
+                    boolean off = nothing && "requireBiometrics".equals(called);
+                    nothing = false;
+                    add(owner + '#' + called + (off ? "(null)" : ""), line);
+                }
+
+                @Override
+                public void visitInsn(int opcode) {
+                    nothing = opcode == Opcodes.ACONST_NULL;
+                }
+
+                @Override
+                public void visitVarInsn(int opcode, int variable) {
+                    nothing = false;
                 }
 
                 @Override
@@ -310,6 +326,7 @@ final class ClassIndex {
 
                 @Override
                 public void visitLdcInsn(Object value) {
+                    nothing = false;
                     if (value instanceof Type && ((Type) value).getSort() != Type.METHOD) {
                         type((Type) value, line);
                     }
