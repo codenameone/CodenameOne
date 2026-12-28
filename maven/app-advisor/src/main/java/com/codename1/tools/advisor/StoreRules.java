@@ -337,7 +337,7 @@ final class StoreRules {
         }
         out.settle("STAGING-BACKEND", read());
         if (hints.setting("codename1.version") == null) {
-            out.note("NO-VERSION", PermissionRules.SETTINGS, "codename1.version is not set.",
+            out.note("NO-VERSION", hints.settingsPath(), "codename1.version is not set.",
                     "Set it, and raise it with every upload.");
         }
         out.settle("NO-VERSION", "Version " + hints.setting("codename1.version") + '.');

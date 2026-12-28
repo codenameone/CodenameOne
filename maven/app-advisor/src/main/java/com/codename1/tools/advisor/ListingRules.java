@@ -269,13 +269,13 @@ final class ListingRules {
         if (hints.on("ios.interpHost")) {
             why.add("runs code the user writes or sends from a computer");
         }
-        for (String f : new String[] {"bluetooth", "nfc", "home", "wearable", "accounts"}) {
+        for (String f : new String[] {"bluetooth", "nfc", "home", "wearable"}) {
             if (out.has(f)) {
                 why.add("uses " + f);
             }
         }
         if (why.isEmpty()) {
-            out.notApplicable("REVIEW-VIDEO", "Nothing needs hardware, an account or a second device.");
+            out.notApplicable("REVIEW-VIDEO", "Nothing needs hardware or a second device.");
             return;
         }
         StringBuilder sb = new StringBuilder();

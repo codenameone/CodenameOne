@@ -58,6 +58,11 @@ import java.util.Map;
 public class AdvisorMojo extends AbstractCN1Mojo {
     private static final DesktopTool TOOL = DesktopTool.APP_ADVISOR;
 
+    /// The project as the forked build left it: only this copy has a source directory that a plugin
+    /// added while it ran.
+    @Parameter(defaultValue = "${executedProject}", readonly = true)
+    private MavenProject executedProject;
+
     @Parameter(defaultValue = "${session}", readonly = true)
     private MavenSession mavenSession;
 
@@ -137,7 +142,8 @@ public class AdvisorMojo extends AbstractCN1Mojo {
             List<String> args = AdvisorSupport.project(project.getBasedir(),
                     Collections.singletonList(new File(project.getBuild().getOutputDirectory())), libraries, settings,
                     options, base);
-            AdvisorSupport.sources(args, project.getBasedir(), project.getCompileSourceRoots(),
+            AdvisorSupport.sources(args, project.getBasedir(),
+                    (executedProject == null ? project : executedProject).getCompileSourceRoots(),
                     new File(project.getBuild().getDirectory()));
             if (AdvisorSupport.isHeadless(headless, options)) {
                 args.addAll(AdvisorSupport.report(options, base, target));

@@ -260,13 +260,27 @@ final class Permissions {
     private void web() {
         for (String[] row : BROWSER) {
             List<ClassIndex.Use> uses = index.find(row[1]);
+            if ("Microphone".equals(row[0]) && index.find("com/codename1/camera/CameraSessionOptions#captureAudio").isEmpty()) {
+                // The page opens a camera with its sound unless the application turns that off.
+                uses.addAll(index.find("com/codename1/camera/Camera#open"));
+            }
             if (!uses.isEmpty()) {
                 List<Permission.Reason> why = new ArrayList<Permission.Reason>();
-                why.add(reason(uses.get(0)));
+                why.add(reason(call(uses)));
                 add(new Permission(Target.WEB, "Prompt", row[0], Permission.Level.PROMPT, "The browser words the question",
                         row[2] + " The page has to be served over https.", "Ask when the user opens the feature.", why));
             }
         }
+    }
+
+    /// The first call among some uses, which says more than a type or a constant, else the first use.
+    private static ClassIndex.Use call(List<ClassIndex.Use> uses) {
+        for (ClassIndex.Use u : uses) {
+            if (u.api.matches(".*#[a-z<].*")) {
+                return u;
+            }
+        }
+        return uses.get(0);
     }
 
     private void add(Permission p) {
@@ -308,7 +322,7 @@ final class Permissions {
 
     /// `com/x/Type#member` as `Type.member`.
     static String readable(String api) {
-        return api.substring(api.lastIndexOf('/') + 1).replace('#', '.').replace('$', '.');
+        return api.replace(ClassIndex.HERE, "").substring(api.lastIndexOf('/') + 1).replace('#', '.').replace('$', '.');
     }
 
     /// `path:line` of a use, or the library and class it is in.

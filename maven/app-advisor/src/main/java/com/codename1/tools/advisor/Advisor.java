@@ -72,7 +72,7 @@ public final class Advisor {
                 out.feature(f[0]);
             }
         }
-        new CapabilityRules(out, project, hints).run();
+        new CapabilityRules(out, project, hints, permissions).run();
         new ListingRules(out, project, hints).run();
         if (network) {
             List<String> all = new ArrayList<String>(urls);

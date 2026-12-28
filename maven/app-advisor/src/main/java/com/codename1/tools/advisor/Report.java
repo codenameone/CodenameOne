@@ -274,7 +274,7 @@ public final class Report {
 
     /// What it does that a privacy policy has to name.
     private String uses() {
-        return "Uses: " + (features.isEmpty() ? "nothing a privacy policy has to name" : String.join(", ", features));
+        return "Uses: " + (features.isEmpty() ? "nothing beyond the permissions listed here" : String.join(", ", features));
     }
 
     private static String why(Permission p) {

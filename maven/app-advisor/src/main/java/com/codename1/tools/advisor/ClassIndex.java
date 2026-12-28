@@ -86,6 +86,9 @@ final class ClassIndex {
             + "|com/codename1/(android|desktop|fx)compat/.*(Activity|Fragment|JFrame|JDialog|Stage|Scene)");
     /// Where the application first calls a class of a runtime, by the outermost class around it.
     private final Map<String, Use> called = new HashMap<String, Use>();
+    /// The constructors of a map that take no centre, so it opens where the user is.
+    private static final Pattern CENTRES_ITSELF = Pattern.compile("<init>\\((Lcom/codename1/maps/providers/MapProvider;)?\\)V");
+    static final String HERE = "(here)";
     private final Map<String, String> parents = new HashMap<String, String>();
 
     private ClassIndex() {
@@ -361,7 +364,9 @@ final class ClassIndex {
                     // Null puts the store back to asking nothing.
                     boolean off = nothing && "requireBiometrics".equals(called);
                     nothing = false;
-                    member(owner, owner + '#' + called + (off ? "(null)" : ""), line);
+                    boolean here = "com/codename1/maps/MapComponent".equals(owner)
+                            && CENTRES_ITSELF.matcher(called + calledDescriptor).matches();
+                    member(owner, owner + '#' + called + (off ? "(null)" : here ? HERE : ""), line);
                 }
 
                 @Override

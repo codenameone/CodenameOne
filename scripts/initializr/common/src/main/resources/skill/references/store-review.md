@@ -102,7 +102,7 @@ description) is built with `store-launch.md`.
   `ios.NSPhotoLibraryUsageDescription`, `ios.NSMicrophoneUsageDescription`,
   `ios.NSLocationWhenInUseUsageDescription`,
   `ios.NSContactsUsageDescription`, `ios.NSFaceIDUsageDescription`,
-  `ios.NSBluetoothAlwaysUsageDescription`, `ios.NSCalendarsUsageDescription`.
+  `ios.NSBluetoothAlwaysUsageDescription`, `ios.NSCalendarsFullAccessUsageDescription`.
   A missing one crashes on first use and is an automatic rejection; one for an
   API the app never calls is a NOTE (reviewers ask why).
 - **Privacy manifest**: the cloud iOS build writes `PrivacyInfo.xcprivacy`,

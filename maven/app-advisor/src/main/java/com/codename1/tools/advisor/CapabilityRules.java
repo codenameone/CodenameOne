@@ -84,6 +84,12 @@ final class CapabilityRules {
         {"webrtc", "", "(?i)webrtc|stun|turn", "WebRTC peers and relay servers"},
     };
 
+    /// As AREAS, for what only Android asks for. The second column is empty: no hint has a text for it.
+    private static final String[][] ANDROID_ONLY = {
+        {"sms", "", "(?i)\\bsms\\b|text message", "text messages"},
+        {"phone", "", "(?i)\\bphone\\b|\\bcalls?\\b", "phone calls and the call log"},
+        {"accounts", "", "(?i)\\baccounts?\\b", "the accounts on the device"},
+    };
     private static final Pattern LINE = Pattern.compile("([\\w-]+)\\s+(declare|simulate)\\s+--\\s*(\\S.*)");
     private static final Pattern PURPOSE = Pattern.compile("ios\\.((NS|NFC)\\w+|location)UsageDescription");
     private static final String[] IDS = {"CAPABILITIES-MISSING", "CAPABILITY-SYNTAX", "CAPABILITY-UNKNOWN",
@@ -93,7 +99,10 @@ final class CapabilityRules {
     private final Project project;
     private final Hints hints;
 
-    CapabilityRules(Findings out, Project project, Hints hints) {
+    private final Permissions permissions;
+
+    CapabilityRules(Findings out, Project project, Hints hints, Permissions permissions) {
+        this.permissions = permissions;
         this.out = out;
         this.project = project;
         this.hints = hints;
@@ -132,10 +141,30 @@ final class CapabilityRules {
             }
         }
         if (policy != null) {
-            out.settle("POLICY-OMITS", "Read " + project.path(project.policy()) + '.');
+            asked(policy);
+            out.settle("POLICY-OMITS", "Compared " + project.path(project.policy())
+                    + " with the texts of the prompts and with the permissions.");
         }
         for (String id : IDS) {
             out.settle(id, "Read " + project.path(file) + '.');
+        }
+    }
+
+    /// Compares the policy with the permissions no prompt text stands for.
+    private void asked(String policy) {
+        for (Permission p : permissions.all()) {
+            if (p.level() != Permission.Level.PROMPT && p.level() != Permission.Level.RESTRICTED) {
+                continue;
+            }
+            for (String[][] table : new String[][][] {AREAS, ANDROID_ONLY}) {
+                for (String[] c : table) {
+                    if ((table == ANDROID_ONLY || PURPOSE.matcher(c[1].split("[;|]")[0]).matches())
+                            && Pattern.compile(c[2]).matcher(p.name().replace('_', ' ')).find()) {
+                        omits(c, policy);
+                        break;
+                    }
+                }
+            }
         }
     }
 

@@ -87,6 +87,9 @@ final class Hints {
     private final Properties overrides;
     private Properties settings = new Properties();
 
+    /// The settings file, as a report names it.
+    private String settingsPath = PermissionRules.SETTINGS;
+
     private Hints(Properties overrides) {
         this.overrides = overrides;
     }
@@ -95,6 +98,7 @@ final class Hints {
     static Hints read(Project project, Log log) throws IOException {
         Hints h = new Hints(project.overrides());
         String settingsPath = Sources.relative(project.root(), project.settings());
+        h.settingsPath = settingsPath;
         h.settings = load(project.settings());
         SettingsFile file = SettingsFile.read(project.settings());
         for (String key : h.settings.stringPropertyNames()) {
@@ -309,9 +313,13 @@ final class Hints {
     }
 
     /// Where a hint is set; the settings file when it is not set at all.
+    String settingsPath() {
+        return settingsPath;
+    }
+
     String where(String name) {
         Origin o = origins.get(name);
-        return o == null ? "codenameone_settings.properties" : o.where();
+        return o == null ? settingsPath : o.where();
     }
 
     /// The origin of a hint that is set.

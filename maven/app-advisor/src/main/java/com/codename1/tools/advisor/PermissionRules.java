@@ -82,7 +82,7 @@ final class PermissionRules {
                 + "|ui/Display#(capture(Audio|Video)|createMediaRecorder)).*", "ios.NSMicrophoneUsageDescription",
             "NSMicrophoneUsageDescription"},
         {"location", "com/codename1/location/(LocationManager|GeofenceManager|LocationButton)#.*"
-                + "|com/codename1/maps/MapComponent#<init>", "ios.locationUsageDescription",
+                + "|com/codename1/maps/MapComponent#<init>\\(here\\)", "ios.locationUsageDescription",
             "NSLocationWhenInUseUsageDescription"},
         {"contacts", "com/codename1/(contacts/Contacts(Manager|Model)|share/(EmailShare|SMSShare))#.*|com/codename1/ui/(Display|CN)#get(AllContacts|Contact.*)",
             "ios.NSContactsUsageDescription", "NSContactsUsageDescription"},
@@ -161,7 +161,7 @@ final class PermissionRules {
             out.note("BUILD-REFUSES", "Mac build", m, "The build goes on without it.").about(first(m));
         }
         for (String m : hints.conflicts()) {
-            out.blocker("BUILD-REFUSES", SETTINGS, m, "Fix it as the message says; the build stops there.").about(first(m));
+            out.blocker("BUILD-REFUSES", hints.settingsPath(), m, "Fix it as the message says; the build stops there.").about(first(m));
         }
         out.settle("BUILD-REFUSES", "Ran the permission decisions of the Android, iOS and Mac builds.");
     }

@@ -74,6 +74,39 @@ class AdvisorTest {
     }
 
     @Test
+    void aMapWithACentreAsksForNoLocation(@TempDir File classes) throws IOException {
+        for (String[] c : new String[][] {{"()V", "1"}, {"(Lcom/codename1/maps/providers/MapProvider;)V", "1"},
+            {"(Lcom/codename1/maps/providers/MapProvider;Lcom/codename1/maps/Coord;I)V", "0"}}) {
+            org.objectweb.asm.ClassWriter w = new org.objectweb.asm.ClassWriter(0);
+            w.visit(52, 1, "a/B", null, "java/lang/Object", null);
+            org.objectweb.asm.MethodVisitor m = w.visitMethod(9, "x", "()V", null, null);
+            m.visitMethodInsn(183, "com/codename1/maps/MapComponent", "<init>", c[0], false);
+            m.visitMaxs(9, 9);
+            m.visitEnd();
+            Files.write(new File(classes, "B.class").toPath(), w.toByteArray());
+            assertEquals(Integer.parseInt(c[1]), ClassIndex.read(Collections.singletonList(classes),
+                    Collections.<File>emptyList()).find(PermissionRules.reaches("location")).size(), c[0]);
+        }
+    }
+
+    private static boolean webAsksFor(Report r, String name) {
+        for (Permission p : r.permissions()) {
+            if (p.target() == Target.WEB && p.name().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
+    void aPageOpensTheCameraWithItsSound(@TempDir File dir) throws IOException {
+        Fixture f = new Fixture(dir).call("com/codename1/camera/Camera#open");
+        assertTrue(webAsksFor(f.review(), "Microphone"));
+        f.call("com/codename1/camera/CameraSessionOptions#captureAudio");
+        assertFalse(webAsksFor(f.review(), "Microphone"));
+    }
+
+    @Test
     void aBrowserAsksForWhatTheComponentsReach(@TempDir File dir) throws IOException {
         String json = new Fixture(dir).call("com/codename1/components/AudioRecorderComponent#<init>")
                 .call("com/codename1/location/LocationButton#<init>").call("com/codename1/ui/Display#capturePhoto")
