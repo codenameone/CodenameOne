@@ -4,8 +4,8 @@ name: Nightly watchdog
 # integrations, the benchmarks, the full Maven reactor -- run on a pull request
 # only when their own tree changes, and on master once a night at 00:11 UTC
 # (each carries `cron: '11 0 * * *'`, off the top of the hour, where GitHub
-# delays and may drop scheduled runs). Some that need an Apple silicon Mac
-# start at 03:11 or 05:11, so that they do not all wait for one at once.
+# delays and may drop scheduled runs). Two that need an Apple silicon Mac
+# start at 03:11, so that not every suite waits for one at once.
 # Shared code (core, ports, builders,
 # backend) therefore reaches them only through that nightly run, so a failure
 # there must not go unread the way a red master push did.

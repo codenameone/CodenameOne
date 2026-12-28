@@ -28,6 +28,7 @@ on:
       - '.github/workflows/ad-cn1lib-ios-native-check.yml'
       - 'scripts/ci/select-cn1lib-checks.py'
       - 'scripts/ci/check-ios-cn1lib.py'
+      - 'scripts/ci/install-xcodegen.sh'
   schedule:
     - cron: '11 0 * * *'
 
