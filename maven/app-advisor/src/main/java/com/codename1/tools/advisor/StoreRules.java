@@ -24,11 +24,13 @@ package com.codename1.tools.advisor;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.regex.Pattern;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /// The rules of the stores on what the application does and says.
 final class StoreRules {
@@ -43,6 +45,8 @@ final class StoreRules {
     /// What may do so.
     private static final String OPEN_POSTS = "\\b(sendMessage|ChatView)\\b";
     private static final Pattern CHAT_VIEW = Pattern.compile("(?i)\\bChatView\\b");
+    /// What a sendMessage is called on; a call ends in its bracket.
+    private static final Pattern RECEIVER = Pattern.compile("([\\w)\\]]+)\\s*\\.\\s*sendMessage\\b");
     private static final Pattern MAIL = Pattern.compile("\\b(Display\\.getInstance\\(\\)|CN|Message)\\s*\\.sendMessage\\b");
     private final Findings out;
     private final Hints hints;
@@ -240,12 +244,17 @@ final class StoreRules {
 
     private void userContent() {
         List<Sources.Hit> posts = sources.grep(POSTS + "|" + OPEN_POSTS);
-        // Whether every sendMessage the application declares is in a file that opens the mail application.
-        List<Sources.Hit> own = sources.grep("\\b(void|boolean|fun|def)\\s+sendMessage\\s*\\(");
-        boolean mails = !own.isEmpty();
-        for (Sources.Hit h : own) {
-            mails &= isIn(h, FRAMEWORK_MAIL);
+        // Whether every sendMessage the application declares is in a file that opens the mail application,
+        // and the classes that do.
+        boolean mails = false;
+        boolean others = false;
+        Set<String> mailers = new HashSet<String>();
+        for (Sources.Hit h : sources.grep("\\b(?!(return|new|else|throw|await)\\b)\\w+(<[^;(]*>)?(\\[\\])*\\s+sendMessage\\s*\\(")) {
+            mails = true;
+            others |= !isIn(h, FRAMEWORK_MAIL);
+            mailers.add(h.path.substring(h.path.lastIndexOf('/') + 1).replaceAll("\\.\\w+$", ""));
         }
+        mails &= !others;
         Sources.Hit open = null;
         for (Iterator<Sources.Hit> it = posts.iterator(); it.hasNext();) {
             Sources.Hit h = it.next();
@@ -255,9 +264,13 @@ final class StoreRules {
             boolean chat = CHAT_VIEW.matcher(h.read).find();
             // The framework's chat view also shows a model's answers, and its sendMessage opens the mail
             // application; a method of the application's own by that name may do either.
+            String statement = h.before + h.read;
+            Matcher call = RECEIVER.matcher(statement);
+            String on = call.find() ? call.group(1) : "";
             boolean harmless = chat ? isIn(h, "com/codename1/ai/LlmChatBinding(#.*)?")
-                    : MAIL.matcher(h.before + h.read).find();
-            boolean unclear = chat ? !index.find(MODEL).isEmpty() : isIn(h, FRAMEWORK_MAIL) || isIn(h, MODEL) || mails;
+                    : MAIL.matcher(statement).find() && (!on.equals("Message") || isIn(h, FRAMEWORK_MAIL));
+            boolean unclear = chat ? !index.find(MODEL).isEmpty() : isIn(h, FRAMEWORK_MAIL) || isIn(h, MODEL)
+                    || mails && (on.isEmpty() || mailers.contains(on));
             if (harmless || unclear) {
                 open = harmless || open != null ? open : h;
                 it.remove();

@@ -42,47 +42,57 @@ final class CapabilityRules {
     private static final String[][] AREAS = {
         {"camera", "ios.NSCameraUsageDescription", "(?i)camera", "camera, capture, barcode scanning, AR"},
         {"microphone", "ios.NSMicrophoneUsageDescription",
-            "(?i)microphone|record(s|ing)? (audio|sound|your voice)|audio record|voice (note|message|re"
-                + "cord)",
+            "(?i)microphone|record(s|ing)? (video and )?(audio|sound|your voice)|audio (and video )?rec"
+                + "ord|voice (note|message|record|input)|speech recognition",
             "audio and video recording"},
         {"photos", "ios.NSPhotoLibraryUsageDescription",
-            "(?i)photo|picture|\\bimages|gallery",
+            "(?i)photo|pictures|your picture|\\bimages|(pick|choose|select|save)\\w* (an |the |your )?ima"
+                + "ge|image (you|to your)|gallery|media files",
             "picking from the photo library"},
         {"photos-add", "ios.NSPhotoLibraryAddUsageDescription",
-            "(?i)photo|picture|\\bimages|gallery",
+            "(?i)photo|pictures|your picture|\\bimages|(pick|choose|select|save)\\w* (an |the |your )?ima"
+                + "ge|image (you|to your)|gallery|media files",
             "saving to the photo library"},
         {"location", "ios.locationUsageDescription|ios.NSLocationWhenInUseUsageDescription",
-            "(?i)(\\b|geo-?)location(?!s outside)|\\bgps\\b|latitude|geographic position",
+            "(?i)(?<!regardless of your )(\\b|geo-?)location(?!s outside| of our)|\\bgps\\b|latitude|geogr"
+                + "aphic position",
             "location while in use"},
         {"location-background", "ios.NSLocationAlwaysAndWhenInUseUsageDescription",
             "(?i)location[^.]{0,300}((?<!account )(?<!account is )(?<!account has been )closed or not i"
-                + "n use|(?<!with the )(app|application|it|services?) (is|are|has|was)?( been)? ?(closed|mini"
-                + "mi[sz]ed|not (in use|open|running|being used))|not in use|(isn|aren).t (open|running|in us"
-                + "e)|(after|when) you (close|leave) the app|screen is (off|locked)|(not|n.t) (actively )?usi"
-                + "ng (the|our|this) (app|application|service)|background|all the time|\\ballow[^.]{0,60}alway"
-                + "s|always[^.]{0,20}(allow|\\bon\\b|access)|access always)|((?<!account )(?<!account is )(?<!a"
-                + "ccount has been )closed or not in use|(?<!with the )(app|application|it|services?) (is|are"
-                + "|has|was)?( been)? ?(closed|minimi[sz]ed|not (in use|open|running|being used))|not in use|"
-                + "(isn|aren).t (open|running|in use)|(after|when) you (close|leave) the app|screen is (off|l"
-                + "ocked)|(not|n.t) (actively )?using (the|our|this) (app|application|service)|background|all"
-                + " the time|\\ballow[^.]{0,60}always|always[^.]{0,20}(allow|\\bon\\b|access)|access always)[^.]"
-                + "{0,300}location",
+                + "n use|(?<!with the )(app|application|it|services?) (is|are|has|was)?( been| fully| complet"
+                + "ely| currently)* ?(closed|minimi[sz]ed|terminated|not (active|(currently )?in use|open|run"
+                + "ning|being used))|not (currently )?in use|(isn|aren).t (open|running|in use)|(after|when|i"
+                + "f) you (close|leave) the app|(screen|phone|device) is (off|locked)|(not|n.t) (actively )?u"
+                + "sing ((the|our|this) (\\w+ )?(app|application|service)|it\\b|(?-i:[A-Z])\\w+)|background(?! ("
+                + "check|screening))|all the time|\\ballow[^.]{0,60}always|(set to|select|choose|with|permissi"
+                + "on:?) .?always|always[^.]{0,20}(allow|\\bon\\b|access)|access always|\\(always)|((?<!account "
+                + ")(?<!account is )(?<!account has been )closed or not in use|(?<!with the )(app|application"
+                + "|it|services?) (is|are|has|was)?( been| fully| completely| currently)* ?(closed|minimi[sz]"
+                + "ed|terminated|not (active|(currently )?in use|open|running|being used))|not (currently )?i"
+                + "n use|(isn|aren).t (open|running|in use)|(after|when|if) you (close|leave) the app|(screen"
+                + "|phone|device) is (off|locked)|(not|n.t) (actively )?using ((the|our|this) (\\w+ )?(app|app"
+                + "lication|service)|it\\b|(?-i:[A-Z])\\w+)|background(?! (check|screening))|all the time|\\ball"
+                + "ow[^.]{0,60}always|(set to|select|choose|with|permission:?) .?always|always[^.]{0,20}(allo"
+                + "w|\\bon\\b|access)|access always|\\(always)[^.]{0,300}location",
             "background location and geofences"},
         {"contacts", "ios.NSContactsUsageDescription",
-            "(?i)\\bcontacts\\b(?! are listed| us\\b)|(address|phone) ?book|contact list",
+            "(?i)(?<!business )(?<!person )(?<!someone )(?<!who )\\bcontacts\\b(?! are listed| us\\b| our"
+                + "\\b| you\\b)|(address|phone) ?book|contact list",
             "address book"},
         {"calendar", "ios.NSCalendarsFullAccessUsageDescription",
             "(?i)calendar(?![ -](years?|months?|quarters?|weeks?|days?)\\b)",
             "device calendar"},
         {"reminders", "ios.NSRemindersFullAccessUsageDescription", "(?i)reminder", "reminders"},
         {"biometrics", "ios.NSFaceIDUsageDescription",
-            "(?i)(face|touch) ?id|biometric|fingerprint",
+            "(?i)(face|touch) ?id|face recognition|biometric|(?<!device )(?<!browser )fingerprint(?!ing"
+                + ")",
             "Face ID / Touch ID"},
         {"motion", "ios.NSMotionUsageDescription",
-            "(?i)\\bmotion|physical activity|activity recognition|pedometer|acceleromet|gyroscope|\\bstep"
-                + " (count|goal)|\\b(counts?|counting|tracks?|records?|reads?|number of|daily|your) (the |your"
-                + " |daily )*steps\\b(?! (designed|to)\\b)|\\bsteps (you take|you walk|walked|taken)\\b(?! to\\b)|"
-                + "\\bsteps,? (and |or )?(your )?(distance|sleep|calories|heart)",
+            "(?i)\\bmotion|physical activity|activity recognition|pedometer|acceleromet|gyroscope|walkin"
+                + "g and running|\\bstep (count|goal|data)|\\b(counts?|counting|tracks?|records?|reads?|number "
+                + "of|daily|your) (the |your |daily ){0,3}steps\\b(?! (designed|to|needed|required)\\b)|\\bsteps"
+                + " (you take|you walk|walked|taken)\\b(?! to\\b)|\\bsteps,? (and |or )?(your )?(distance|sleep|"
+                + "calories|heart)",
             "motion sensors, VR head tracking"},
         {"bluetooth", "ios.NSBluetoothAlwaysUsageDescription", "(?i)bluetooth", "Bluetooth"},
         {"nfc", "ios.NFCReaderUsageDescription", "(?i)nfc", "NFC tag reading"},
@@ -91,14 +101,15 @@ final class CapabilityRules {
         {"local-network", "ios.NSLocalNetworkUsageDescription", "(?i)local network", "local network"},
         {"nearby", "ios.NSNearbyInteractionUsageDescription", "(?i)nearby", "Nearby Interaction, peer to peer"},
         {"health", "ios.NSHealthShareUsageDescription;ios.NSHealthUpdateUsageDescription",
-            "(?i)\\bhealth(?! (and|or) safety)|heart rate|sleep|workout|exercise session|calories|fitnes"
-                + "s(?! for (a|any) particular)|blood|\\bweight|body mass|\\bsteps you (take|walk)\\b(?! to\\b)|("
-                + "your|daily|count) steps",
+            "(?i)(?<!public )\\bhealth(?!,? (and|or) safety|, safety| insurance)|heart rate|sleep|workou"
+                + "t|exercise (session|data)|calories|fitness(?! for (a|any) particular)(?<!merchantability o"
+                + "r fitness)|blood|\\byour (body )?weight|\\bweight,? (and |or )?(height|body)|body mass|step "
+                + "count|\\bsteps you (take|walk)\\b(?! to\\b)|(your|daily|count) steps",
             "HealthKit and Health Connect"},
         {"home", "ios.NSHomeKitUsageDescription",
-            "(?i)home ?kit|apple home|smart (home|device)|\\bhome (accessor|automation|devices? (?!setti"
-                + "ngs))|\\bmatter (device|accessor)|(use|using|with|over|through|support|supports|control) (?"
-                + "-i:Matter)\\b",
+            "(?i)home ?kit|apple home|smart home|smart devices? (in|at|of) your home|\\bhome (accessor|a"
+                + "utomation|devices?\\b(?! settings))|\\bmatter (device|accessor)|(use|using|with|over|through"
+                + "|support|supports|control) (?-i:Matter)\\b",
             "HomeKit and Matter"},
         {"siri", "ios.NSSiriUsageDescription", "(?i)\\bsiri\\b", "Siri and App Intents"},
         {"notifications", "", "(?i)notification", "local notifications"},
@@ -112,8 +123,8 @@ final class CapabilityRules {
         {"crash-reporting", "", "(?i)crash", "crash reports sent to a server"},
         {"telemetry", "", "(?i)telemetry", "telemetry export"},
         {"cloud-ai", "",
-            "(?i)(?<![.@])(\\b|open)AI\\b|\\bA\\.I\\.|language model|artificial intelligence|LLM|GPT|(?-i:Ge"
-                + "mini|Claude|Anthropic|Mistral)",
+            "(?i)(?<![.@-])(\\b|open)AI\\b|\\bA\\.I\\.|language model|artificial intelligence|\\bLLMs?\\b|GPT|"
+                + "(?-i:Gemini|Claude|Anthropic|Mistral)",
             "cloud AI providers"},
         {"app-review", "", "(?i)review|rating", "store rating prompt (rates the host app)"},
         {"calls", "", "(?i)call", "CallKit and VoIP"},
@@ -130,12 +141,14 @@ final class CapabilityRules {
     /// As AREAS, for what only Android asks for. No hint has a text for it.
     private static final String[][] ANDROID_ONLY = {
         {"sms", "",
-            "(?i)\\bsms\\b|(your|read|reads|receive|receives|incoming) text messages?",
+            "(?i)\\bsms\\b|(your|the|and|reads?|receives?|incoming|sends?|access(es)?) text messages\\b",
             "text messages"},
         {"phone", "",
-            "(?i)phone calls?|call (logs?|history)|caller id|\\bdial(s|ing|er)?\\b|\\bcan call (a|an|the|y"
-                + "our) (?!number|toll)|(incoming|outgoing|making|makes?|placing|places?|answering|answers?|r"
-                + "eceiving|receives?) ((and|or) \\w+ )?(a |the )?calls?\\b(?! to our)|\\bcalls (you|that)",
+            "(?i)(?<!tele)(phone|voice|emergency) calls?|call (logs?|history|records?)|caller id|\\bdial"
+                + "(s|ing|er)?\\b|\\bcan call (a|an|the|your) (?!number|toll)|(permission to|lets you|allows yo"
+                + "u to) call (a|an|the|your)\\b|(incoming|outgoing|making|makes?|placing|places?|answering|an"
+                + "swers?|receiving|receives?) ((and|or) \\w+ )?(a |the )?calls?\\b(?! to our)|\\bcalls (you|tha"
+                + "t)",
             "phone calls and the call log"},
         {"phone-state", "", "(?i)\\bphone\\b|device (id|information|data)", "the state and number of the phone"},
         {"accounts", "", "(?i)\\baccounts?\\b", "the accounts on the device"},
@@ -190,8 +203,7 @@ final class CapabilityRules {
 
     void run() throws IOException {
         String policy = project.policy() == null ? null
-                : new String(Files.readAllBytes(project.policy().toPath()), StandardCharsets.UTF_8)
-                        .replace("&nbsp;", " ").replaceAll("[\\s\\u00a0]+", " ").replace('\u2019', '\'');
+                : plain(new String(Files.readAllBytes(project.policy().toPath()), StandardCharsets.UTF_8));
         if (policy == null) {
             out.notChecked("POLICY-OMITS", "The advisor was not given the privacy policy.",
                     "Pass its text with -Dadvisor.policy=<file>.");
@@ -281,6 +293,14 @@ final class CapabilityRules {
             }
         }
         return new String[0];
+    }
+
+    /// A policy as the words are looked for in it: on one line, without the entities of a page, and
+    /// without the ways it names to reach the user, which say nothing of what the application reads.
+    static String plain(String policy) {
+        return policy.replace("&nbsp;", " ").replaceAll("&(rsquo|apos|#8217|#0?39);", "'").replace('\u2019', '\'')
+                .replaceAll("[\\s\\u00a0]+", " ")
+                .replaceAll("(?i)\\bcontact(ing)? you (by|via|through|with)\\b[^.]{0,120}", "contact you");
     }
 
     /// Whether a policy, on one line, mentions an area.

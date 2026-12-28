@@ -25,6 +25,7 @@ package com.codename1.tools.advisor;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /// Sentences of the kind privacy policies contain, held against the words the advisor looks for. A
 /// change to a pattern adds the sentence that asked for it, so that no later one takes it back.
@@ -110,6 +111,41 @@ class PolicyWordsTest {
         {"sms", "We read your SMS messages."},
         {"contacts", "Contacts are read from your device to find friends."},
         {"contacts", "We access your contacts."},
+        {"home", "We control your home devices."},
+        {"home", "We read your home devices, locks and lights."},
+        {"location-background", "We collect your location if the location permission is set to \"Always\"."},
+        {"location-background", "If you select \"Always\" we use your location to find friends."},
+        {"location-background", "With Always location permission we record your route."},
+        {"location-background", "Location (Always and When In Use)"},
+        {"location-background", "We read your location when you are not using our mobile app."},
+        {"location-background", "We read your location even when you are not using MyRun."},
+        {"location-background", "We read your location even if you are not using it."},
+        {"location-background", "We read your location when the app is fully closed."},
+        {"location-background", "We read your location even if you close the app."},
+        {"location-background", "We read your location when the app is not currently in use."},
+        {"location-background", "We read your location when your phone is locked."},
+        {"location-background", "We read your location even when the app isn&rsquo;t running."},
+        {"sms", "The app sends text messages on your behalf."},
+        {"sms", "We need permission to read and send text messages."},
+        {"sms", "We read the text messages on your device."},
+        {"sms", "We access text messages to verify your number."},
+        {"phone", "We use this permission to call the number you tap."},
+        {"phone", "The app lets you call your contacts."},
+        {"phone", "This app needs permission to call the restaurant directly."},
+        {"phone", "The app can make voice calls."},
+        {"phone", "We read your call records."},
+        {"microphone", "We record video and audio."},
+        {"microphone", "Audio and video recordings stay on the device."},
+        {"microphone", "We use speech recognition."},
+        {"photos", "We read the image you choose."},
+        {"photos", "We read media files on your device."},
+        {"photos-add", "We save the image to your device."},
+        {"biometrics", "We use face recognition to unlock the app."},
+        {"health", "We read your exercise data."},
+        {"motion", "We read your step data."},
+        {"location", "We use the location of your device."},
+        {"location", "We ask for the location permission."},
+        {"location", "Results are based on the location data you share."},
     };
     private static final String[][] NOT_MENTIONED = {
         {"location", "The allocation of costs is ours."},
@@ -167,6 +203,22 @@ class PolicyWordsTest {
         {"calendar", "In the preceding calendar-year."},
         {"contacts", "For questions, the contacts are listed below."},
         {"sms", "We may send you a text message."},
+        {"biometrics", "We use device fingerprinting to prevent fraud."},
+        {"biometrics", "We collect browser fingerprints and cookies."},
+        {"home", "You may use smart devices such as smartphones to visit us."},
+        {"health", "We do not give weight to such requests."},
+        {"health", "We protect the health, safety or rights of others."},
+        {"health", "There is no warranty of merchantability or fitness."},
+        {"photos", "The full picture of our practices is given here."},
+        {"sms", "To contact You by email, telephone calls, SMS, or other equivalent forms of electronic communication."},
+        {"phone", "To contact You by email, telephone calls, SMS, or other equivalent forms of electronic communication."},
+        {"phone", "We may contact you by phone call or email."},
+        {"location", "This applies regardless of your location."},
+        {"location", "We do not disclose the location of our servers."},
+        {"contacts", "When a person contacts our support, we keep the mail."},
+        {"contacts", "If someone contacts you claiming to be us, tell us."},
+        {"cloud-ai", "We use your address for order fulfillment."},
+        {"cloud-ai", "Write to privacy@acme-ai.com with any question."},
     };
 
     @Test
@@ -179,10 +231,24 @@ class PolicyWordsTest {
         assertEquals("", wrong(NOT_MENTIONED, false));
     }
 
+    @Test
+    void aLongPolicyIsReadQuickly() {
+        StringBuilder b = new StringBuilder();
+        while (b.length() < 100000) {
+            b.append("your daily app location always making use of the image, ");
+        }
+        String text = CapabilityRules.plain(b.toString());
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(20), () -> {
+            for (String[] c : MENTIONED) {
+                CapabilityRules.mentions(c[0], text);
+            }
+        });
+    }
+
     private static String wrong(String[][] sentences, boolean expected) {
         StringBuilder out = new StringBuilder();
         for (String[] c : sentences) {
-            if (CapabilityRules.mentions(c[0], c[1]) != expected) {
+            if (CapabilityRules.mentions(c[0], CapabilityRules.plain(c[1])) != expected) {
                 out.append(c[0]).append(": ").append(c[1]).append('\n');
             }
         }
