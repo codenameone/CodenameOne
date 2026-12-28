@@ -772,7 +772,12 @@ public class Component implements Animation, StyleListener, Editable {
     // Native text controls and promoted labels share eligibility across the form.
     void repaintTextSelection() {
         TopLevelContainer top = getTopLevelContainer();
-        if (top != null) {
+        if (top instanceof Form && !((Form) top).isTextSelectionActive()) {
+            // Nothing but the native text controls depends on it then, and a port brings all of
+            // them up to date with any frame, however little of the form it paints. A name given
+            // to a container must not draw a whole window again.
+            repaint();
+        } else if (top != null) {
             top.asContainer().repaint();
         }
         // Unattached components have no overlay. Avoid virtual repaint calls

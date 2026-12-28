@@ -404,6 +404,25 @@ public class JavaScriptSelectionApp extends Lifecycle {
             com.codename1.ui.util.UITimer.timer(100, true, form, () -> status.setText("Old padding "
                 + form.getContentPane().getUnselectedStyle().getPadding(Component.BOTTOM)));
             form.addAll(new Button("Initial focus"), field, start, swap, status);
+        } else if (query.indexOf("review=replacepage") >= 0) {
+            final Container middle = new Container(BoxLayout.y());
+            middle.add(new com.codename1.components.SpanLabel("The page that is replaced"));
+            Button replace = new Button("Replace page");
+            replace.addActionListener(e -> {
+                middle.removeAll();
+                // A page that takes a while to build. The event thread paints nothing meanwhile.
+                long until = System.currentTimeMillis() + 700;
+                while (System.currentTimeMillis() < until) {
+                    try {
+                        Thread.sleep(20);
+                    } catch (InterruptedException ex) {
+                        break;
+                    }
+                }
+                middle.add(new com.codename1.components.SpanLabel("The page that takes its place"));
+                form.revalidate();
+            });
+            form.add(replace).add(middle);
         } else if (query.indexOf("review=ignorepointer") >= 0) {
             Label label = new Label("Ignore pointer label");
             TextArea area = new TextArea("Ignore pointer area", 2, 24); area.setName("ignorePointerArea");

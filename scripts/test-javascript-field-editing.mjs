@@ -142,6 +142,26 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
       await press(page, 'Report fields');
       await status(page, 'upper=ABCDEFGHIJABCDEFGHIJ ');
     }],
+    ['a replaced page keeps its texts until the new one is painted', async page => {
+      await page.goto(base.replace('fieldediting&selection=off', 'replacepage'));
+      await page.waitForFunction(() => !document.getElementById('cn1-splash'), null, { timeout: 60000 });
+      await page.evaluate(() => {
+        const shown = text => [...document.querySelectorAll('.cn1-selection-editor')]
+          .some(el => el.value === text && getComputedStyle(el).display !== 'none');
+        window.__pages = [];
+        const look = () => {
+          window.__pages.push((shown('The page that is replaced') ? 'old' : '')
+            + (shown('The page that takes its place') ? 'new' : ''));
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+      await page.waitForFunction(() => window.__pages.at(-1) === 'old');
+      await page.evaluate(() => { window.__pages.length = 0; });
+      await press(page, 'Replace page');
+      await page.waitForFunction(() => window.__pages.at(-1) === 'new');
+      assert.ok((await page.evaluate(() => window.__pages)).every(shown => shown !== ''), 'no frame is without a text');
+    }],
     ['stopEditing right after the field opened ends the editing', async page => {
       await press(page, 'Open and stop');
       await status(page, 'Stopped editing=false ended=1');

@@ -1351,6 +1351,18 @@ public class HTML5Implementation extends CodenameOneImplementation {
             else picture.getStyle().setCssText(css);
         }
 
+        /** Takes the picture off the page along with the pixels of the next frame. */
+        void detachPicture() {
+            if (picture != null && picture.getParentNode() != null) {
+                graphics.recordTextLayerOp(SurfaceCommandRecorder.OP_TEXT_DETACH,
+                        (HTMLElement) picture.getParentNode(), picture, null);
+            }
+            picture = null;
+            pictureImage = null;
+            pictureKey = null;
+            pictureCss = null;
+        }
+
         void removePicture() {
             if (picture != null && picture.getParentNode() != null) picture.getParentNode().removeChild(picture);
             picture = null;
@@ -1949,8 +1961,16 @@ public class HTML5Implementation extends CodenameOneImplementation {
             ta.removeDataChangedListener(changes);
             ta.removeFocusListener(focus);
             selectionTextOverlays.remove(this);
-            hint.removePicture();
-            if (el.getParentNode() != null) el.getParentNode().removeChild(el);
+            if (el.getParentNode() == null) {
+                hint.removePicture();
+                return;
+            }
+            // With the frame that paints over the component, not now: what is on the canvas still
+            // shows it, and a page that is replaced by another would lose its texts first and the
+            // rest of itself when the new one is ready. Until then nothing can be typed or picked.
+            el.setAttribute("inert", "");
+            graphics.recordTextLayerOp(SurfaceCommandRecorder.OP_TEXT_DETACH, selectionEditorContainer, el, null);
+            hint.detachPicture();
         }
     }
 

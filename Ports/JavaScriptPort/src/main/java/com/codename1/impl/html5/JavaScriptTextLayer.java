@@ -749,13 +749,22 @@ public final class JavaScriptTextLayer {
         if (covered == null) {
             return;
         }
+        boolean hidden = false;
         for (int i = 0; i < covered.size(); i++) {
             Component component = covered.get(i);
-            canvasOnly.add(component);
             ComponentRuns runs = byComponent.remove(component);
             if (runs != null) {
                 releaseFrom(runs, 0);
             }
+            // One that was taken off its form has nothing to be drawn again: what covers it is
+            // what took its place. Its text would have gone at the end of this frame anyway.
+            if (component.getComponentForm() != null) {
+                canvasOnly.add(component);
+                hidden = true;
+            }
+        }
+        if (!hidden) {
+            return;
         }
         // The text has to be drawn again, and this time on the canvas, so the whole form is
         // asked for rather than the dirty region: the flush already carries the reattach flag

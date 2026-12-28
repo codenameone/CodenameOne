@@ -493,6 +493,11 @@ public class Form extends Container implements TopLevelContainer {
         return textSelection;
     }
 
+    /// Whether text selection was turned on for this form, without creating the object that says so.
+    boolean isTextSelectionActive() {
+        return textSelection != null && textSelection.isEnabled();
+    }
+
     /// Checks if custom cursors are enabled on this form.  They are turned off by default since
     /// they incur some overhead.
     ///
