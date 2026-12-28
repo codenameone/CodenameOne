@@ -221,6 +221,24 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
       await drag(page, 'Alpha beta gamma', 10, 6);
       await selected(page, 'beta');
     }],
+    ['the page stays where it is while a drag selects and after it', async page => {
+      await selectable(page);
+      const from = await letter(page, 'Alpha beta gamma', 0), to = await letter(page, 'Row number 3', 5);
+      await page.evaluate(() => {
+        const row = [...document.querySelectorAll('[data-cn1-run]')].find(el => el.textContent === 'Row number 3');
+        window.__tops = new Set();
+        (function look() { window.__tops.add(row.getBoundingClientRect().top); requestAnimationFrame(look); })();
+      });
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 20, (from.y + to.y) / 2);
+      await page.mouse.move(to.x, to.y);
+      await page.mouse.up();
+      await page.waitForFunction(() => /^Alpha[^]*Row n/.test(String(getSelection())));
+      await page.waitForTimeout(1500);
+      assert.equal(await page.evaluate(() => [...window.__tops].join(' ')), String(await page.evaluate(() => [...window.__tops][0])));
+      assert.match(await page.evaluate(() => String(getSelection())), /^Alpha[^]*Row n/);
+    }],
     ['a selection across texts leaves out the icon between them', async page => {
       await selectable(page);
       const first = 'The first para';
@@ -341,6 +359,9 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           ['what is typed before the editor is open is not lost', async page => {
             await page.evaluate(() => { window.__lag = 15; });
             await tap(page, FIRST);
+            // The tap has been handled: a busy machine types before that.
+            await page.waitForFunction(() => /cn1-keyboard-keeper/.test(document.activeElement.className)
+              || document.activeElement.tagName === 'INPUT');
             await page.keyboard.type('early');
             await editorOpen(page);
             await page.waitForTimeout(1500);

@@ -3272,7 +3272,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         nativeCallSerially(new Runnable() {
                             public void run() {
                                 int session = editingSessionCount;
-                                HTML5Implementation.this.pointerReleased(new int[]{x}, new int[]{y});
+                                if (selectingText) {
+                                    // The application did not hear of the drag. A release away from
+                                    // its press is taken for a flick whose moves were lost, and
+                                    // would pull the page along after all.
+                                    Display.getInstance().pointerReleased(new int[]{x}, new int[]{y});
+                                } else {
+                                    HTML5Implementation.this.pointerReleased(new int[]{x}, new int[]{y});
+                                }
                                 releaseHeldKeys(session);
                             }
                         });
