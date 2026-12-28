@@ -294,7 +294,7 @@ final class Hints {
     /// The text a hint gives a prompt, or null: a blank one is none, and `false` leaves it out.
     String text(String name) {
         String v = values.get(name);
-        return v == null || v.trim().isEmpty() || "false".equals(v.trim()) ? null : v;
+        return v == null || v.trim().isEmpty() || "false".equalsIgnoreCase(v.trim()) ? null : v;
     }
 
     /// The value, or `def`.

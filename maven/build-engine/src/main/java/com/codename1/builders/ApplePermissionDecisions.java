@@ -3090,7 +3090,7 @@ abstract class ApplePermissionDecisions extends Executor {
 
     /// Whether a text is turned off. A settings file keeps the spaces after a value.
     private static boolean isOff(String hint) {
-        return hint != null && "false".equals(hint.trim());
+        return hint != null && "false".equalsIgnoreCase(hint.trim());
     }
 
     /// The Info.plist fragment with the location purpose strings.

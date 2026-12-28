@@ -304,7 +304,7 @@ final class Permissions {
             return "";
         }
         ClassIndex.Use any = index.anyIn(from);
-        String path = any == null || any.library != null ? null : sources.pathOf(from, any.sourceFile);
+        String path = any == null || any.library != null ? null : sources.pathOf(any.from, any.sourceFile);
         return path == null ? from.replace('/', '.') : path;
     }
 

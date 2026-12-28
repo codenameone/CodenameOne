@@ -33,6 +33,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import javax.imageio.ImageIO;
@@ -50,6 +51,7 @@ final class Fixture {
     private final List<String> arguments = new ArrayList<String>();
     private final List<String> calls = new ArrayList<String>();
     private final List<String> interfaces = new ArrayList<String>();
+    private final List<String> classes = new ArrayList<String>();
     private final List<String> runtime = new ArrayList<String>();
     private final StringBuilder source = new StringBuilder("package com.acme.fixture;\nclass Main {\n"
             + "    String privacy = \"Privacy policy\";\n");
@@ -109,7 +111,7 @@ final class Fixture {
         return this;
     }
 
-    /// One step of a case: `call x`, `runtime x` (the runtime of a layer calls it), `src x`, `hint k=v`, `set k=v`, `file path|text`, `rm path` or
+    /// One step of a case: `call x`, `class Name parent [x]` (another class of it, which calls x), `runtime x` (the runtime of a layer calls it), `src x`, `hint k=v`, `set k=v`, `file path|text`, `rm path` or
     /// `arg --name value`, where `@` in a value stands for the project's directory.
     Fixture step(String step) throws IOException {
         int space = step.indexOf(' ');
@@ -119,6 +121,9 @@ final class Fixture {
             return call(rest);
         } else if ("runtime".equals(what)) {
             runtime.add(rest);
+            return this;
+        } else if ("class".equals(what)) {
+            classes.add(rest);
             return this;
         } else if ("src".equals(what)) {
             return source(rest);
@@ -141,10 +146,16 @@ final class Fixture {
     String[] write() throws IOException {
         file("common/codenameone_settings.properties", settings.toString());
         file("common/src/main/java/com/acme/fixture/Main.java", source + "}\n");
-        Files.write(at("common/target/classes/com/acme/fixture/Main.class").toPath(), classFile("com/acme/fixture/Main", interfaces, calls));
+        Files.write(at("common/target/classes/com/acme/fixture/Main.class").toPath(), classFile("com/acme/fixture/Main", "java/lang/Object", interfaces, calls));
+        for (String c : classes) {
+            String[] parts = c.split(" ");
+            String name = "com/acme/fixture/" + parts[0];
+            Files.write(at("common/target/classes/" + name + ".class").toPath(), classFile(name, parts[1],
+                    Collections.<String>emptyList(), Arrays.asList(parts).subList(2, parts.length)));
+        }
         if (!runtime.isEmpty()) {
             Files.write(at("common/target/classes/" + RUNTIME + ".class").toPath(),
-                    classFile(RUNTIME, Collections.<String>emptyList(), runtime));
+                    classFile(RUNTIME, "java/lang/Object", Collections.<String>emptyList(), runtime));
         }
         List<String> all = new ArrayList<String>();
         all.add("--project");
@@ -158,9 +169,9 @@ final class Fixture {
         return Advisor.review(o.project(), o.network(), o.urls(), Options.quiet());
     }
 
-    private static byte[] classFile(String name, List<String> interfaces, List<String> calls) {
+    private static byte[] classFile(String name, String parent, List<String> interfaces, List<String> calls) {
         ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-        w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object",
+        w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, name, null, parent,
                 interfaces.toArray(new String[0]));
         w.visitSource("Main.java", null);
         MethodVisitor m = w.visitMethod(Opcodes.ACC_STATIC, "run", "()V", null, null);

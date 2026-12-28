@@ -36,6 +36,8 @@ import java.util.regex.Pattern;
 /// The rules on what the application asks the user and the platform for.
 final class PermissionRules {
     /// `{part of the key, text}`; the first match counts.
+    private static final String PICKERS = "com/codename1/androidcompat/androidx/activity/result/contract/"
+            + "ActivityResultContracts\\$(GetContent|GetMultipleContents%s)#<init>";
     private static final String[][] EXAMPLES = {
         {"LocationAlways", "Record your walk while the phone is in your pocket"},
         {"HealthClinical", "Show your lab results next to your notes"},
@@ -159,15 +161,26 @@ final class PermissionRules {
         out.settle("BUILD-REFUSES", "Ran the permission decisions of the Android, iOS and Mac builds.");
     }
 
+    private List<ClassIndex.Use> uses(String[] purpose) {
+        List<ClassIndex.Use> uses = index.find(purpose[1]);
+        // An Android activity picks with a contract, which is handed the kind of file later. Only
+        // pictures and videos come from the photo library.
+        if (uses.isEmpty() && "photo library".equals(purpose[0]) && !sources.grep("\"(image|video)/").isEmpty()) {
+            boolean asked = !sources.grep("\\bACTION_GET_CONTENT\\b").isEmpty();
+            return index.find(PICKERS.replace("%s", asked ? "|StartActivityForResult" : ""));
+        }
+        return uses;
+    }
+
     private void purposes() {
         int used = 0;
         List<String> compared = new ArrayList<String>();
         for (String[] p : PURPOSES) {
-            List<ClassIndex.Use> uses = index.find(p[1]);
+            List<ClassIndex.Use> uses = uses(p);
             String text = hints.text(p[2]);
             ApplePermissions.PurposeString written = permissions.ios().purposeStrings().get(p[3]);
             boolean own = text != null || written != null && !written.isBuilderDefault()
-                    && !written.text().trim().isEmpty() && !"false".equals(written.text());
+                    && !written.text().trim().isEmpty() && !"false".equalsIgnoreCase(written.text().trim());
             compared.add(p[2]);
             compared.add("ios." + p[3]);
             if (!uses.isEmpty()) {
@@ -194,7 +207,8 @@ final class PermissionRules {
         int texts = 0;
         List<String> unknown = new ArrayList<String>();
         for (Map.Entry<String, String> h : hints.all().entrySet()) {
-            if (h.getKey().matches("ios\\.(NS\\w+|NFC\\w+|location)UsageDescription") && !"false".equals(h.getValue())) {
+            if (h.getKey().matches("ios\\.(NS\\w+|NFC\\w+|location)UsageDescription")
+                    && !"false".equalsIgnoreCase(h.getValue().trim())) {
                 texts++;
                 if (!compared.contains(h.getKey()) && !asked("", h.getKey().substring("ios.".length()))) {
                     unknown.add(h.getKey());

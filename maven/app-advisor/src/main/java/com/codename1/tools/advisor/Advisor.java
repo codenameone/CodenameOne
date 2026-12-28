@@ -116,7 +116,7 @@ public final class Advisor {
     private static void orientation(Findings out, Hints hints, ClassIndex index) {
         String hint = "ios.interface_orientation";
         String value = hints.get(hint, "");
-        List<ClassIndex.Use> lock = index.find("com/codename1/ui/(Display|CN)#lockOrientation");
+        List<ClassIndex.Use> lock = index.find("com/codename1/ui/(Display|CN)#lockOrientation|.*#setRequestedOrientation");
         boolean portrait = value.contains("Portrait");
         boolean landscape = value.contains("Landscape");
         if (!lock.isEmpty() || portrait != landscape) {

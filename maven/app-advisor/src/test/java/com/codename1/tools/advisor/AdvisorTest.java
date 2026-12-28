@@ -74,6 +74,17 @@ class AdvisorTest {
     }
 
     @Test
+    void whatARuntimeUsesIsShownWhereTheApplicationCallsIt(@TempDir File dir) throws IOException {
+        Fixture f = new Fixture(dir).step("runtime com/codename1/ui/BrowserComponent#setURL")
+                .step("call com/codename1/androidcompat/android/Web#show");
+        for (Check c : f.review().checks()) {
+            if ("WEB-WRAPPER".equals(c.rule().id())) {
+                assertEquals("common/src/main/java/com/acme/fixture/Main.java:1", c.where());
+            }
+        }
+    }
+
+    @Test
     void theIconIsTheOneTheSettingsName(@TempDir File dir) throws IOException {
         File icon = new File(dir, "common/icon.png");
         Fixture f = new Fixture(dir).setting("codename1.icon=branding/app.png");

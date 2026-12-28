@@ -353,8 +353,8 @@ final class StoreRules {
         } else {
             out.feature("web");
             // The index has one use for each class, and one class can make every screen.
-            int forms = Math.max(index.find("com/codename1/ui/Form#<init>").size(),
-                    sources.grep("(\\bForm\\s*\\(|(extends|:)\\s+Form\\b)").size());
+            int forms = Math.max(index.screens(), Math.max(index.find("com/codename1/ui/Form#<init>").size(),
+                    sources.grep("(\\bForm\\s*\\(|(extends|:)\\s+Form\\b)").size()));
             if (forms <= 2) {
                 out.warning("WEB-WRAPPER", at(web.get(0)), "A web page, and hardly a screen beside it.",
                         "Build the main screens in the application, and keep the browser for links and documents.");
@@ -444,7 +444,7 @@ final class StoreRules {
         if (!out.has("accounts")) {
             out.notApplicable("ANDROID-BACKUP", "Nothing signs a user in.");
         } else if (!"false".equals(hints.get("android.allowBackup"))
-                && index.find("com/codename1/security/SecureStorage#.*").isEmpty()) {
+                && index.find("com/codename1/(security/SecureStorage|androidcompat/jdk/(KeyStore|KeyGenerator))#.*").isEmpty()) {
             out.note("ANDROID-BACKUP", hints.where("android.allowBackup"), "The application has accounts, and what it keeps "
                     + "in Storage goes to the user's cloud backup.",
                     "Keep credentials in SecureStorage, or turn the backup off.").with(Fix.set("android.allowBackup", "false"));

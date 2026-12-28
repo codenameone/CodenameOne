@@ -79,8 +79,14 @@ final class ClassIndex {
     private int applicationClasses;
     /// The runtime of a compatibility layer, which the build copies among the application's classes.
     private static final Pattern RUNTIME = Pattern.compile("com/codename1/(android|desktop|fx|unity)compat/.*");
-    /// The classes of a runtime the application calls, without the classes nested in them.
-    private final Set<String> called = new HashSet<String>();
+    /// What an application has to extend: that alone says nothing of what it uses.
+    private static final Pattern FRAME = Pattern.compile(".*(Activity|Fragment|Application|Service|Lifecycle|BroadcastReceiver"
+            + "|ContentProvider)");
+    private static final Pattern SCREEN = Pattern.compile("com/codename1/ui/Form"
+            + "|com/codename1/(android|desktop|fx)compat/.*(Activity|Fragment|JFrame|JDialog|Stage|Scene)");
+    /// Where the application first calls a class of a runtime, by the outermost class around it.
+    private final Map<String, Use> called = new HashMap<String, Use>();
+    private final Map<String, String> parents = new HashMap<String, String>();
 
     private ClassIndex() {
     }
@@ -107,10 +113,33 @@ final class ClassIndex {
         return application.contains(cls);
     }
 
-    /// Whether a reference is there because of the application. Its runtime holds everything the layer
-    /// can do, and an application that extends a class of it does not use all of that.
-    private boolean counts(Use u) {
-        return !RUNTIME.matcher(u.from).matches() || called.contains(outer(u.from));
+    /// The reference itself, or for one in a runtime the place where the application calls that class,
+    /// and null when it calls it nowhere: a runtime holds everything its layer can do.
+    private Use inApplication(Use u) {
+        if (!RUNTIME.matcher(u.from).matches()) {
+            return u;
+        }
+        Use c = called.get(outer(u.from));
+        return c == null ? null : new Use(u.api, c.from, c.sourceFile, c.line, c.library);
+    }
+
+    private Use located(Use u) {
+        Use here = u == null ? null : inApplication(u);
+        return here == null ? u : here;
+    }
+
+    /// How many classes of the application are a screen.
+    int screens() {
+        int n = 0;
+        for (String cls : application) {
+            String c = cls;
+            // A class cannot be its own ancestor, but the files of two builds can say so.
+            for (int i = 0; c != null && i < 50 && !SCREEN.matcher(c).matches(); i++) {
+                c = parents.get(c);
+            }
+            n += c != null && SCREEN.matcher(c).matches() ? 1 : 0;
+        }
+        return n;
     }
 
     private static String outer(String cls) {
@@ -126,8 +155,9 @@ final class ClassIndex {
         for (Map.Entry<String, List<Use>> e : uses.entrySet()) {
             if (p.matcher(e.getKey()).matches()) {
                 for (Use u : e.getValue()) {
-                    if (counts(u)) {
-                        (u.library == null ? own : libs).add(u);
+                    Use here = inApplication(u);
+                    if (here != null) {
+                        (here.library == null ? own : libs).add(here);
                     }
                 }
             }
@@ -143,20 +173,20 @@ final class ClassIndex {
         if (all != null) {
             for (Use u : all) {
                 if (u.api.equals(api)) {
-                    return u;
+                    return located(u);
                 }
                 if (typeOnly == null && u.api.startsWith(api)) {
                     typeOnly = u;
                 }
             }
         }
-        return typeOnly;
+        return located(typeOnly);
     }
 
     /// Something class `from` refers to, or null when the application has no such class.
     Use anyIn(String from) {
         List<Use> all = byClass.get(from);
-        return all == null || all.isEmpty() ? null : all.get(0);
+        return all == null || all.isEmpty() ? null : located(all.get(0));
     }
 
     private void directory(File dir) throws IOException {
@@ -252,8 +282,9 @@ final class ClassIndex {
         }
 
         private void member(String owner, String api, int line) {
-            if (!owner.equals(parent) && RUNTIME.matcher(owner).matches() && !RUNTIME.matcher(name).matches()) {
-                called.add(outer(owner));
+            if (RUNTIME.matcher(owner).matches() && !RUNTIME.matcher(name).matches()
+                    && !(owner.equals(parent) && FRAME.matcher(owner).matches()) && !called.containsKey(outer(owner))) {
+                called.put(outer(owner), new Use(api, name, source, line, library));
             }
             add(api, line);
         }
@@ -270,6 +301,7 @@ final class ClassIndex {
                           String[] interfaces) {
             name = cls;
             parent = superName;
+            parents.put(cls, superName);
             if (library == null) {
                 application.add(cls);
             }
