@@ -114,6 +114,11 @@ class MCPHttpClientTest extends UITestBase {
         args.put("code", "engine.block.findAll()");
         Map<String, Object> r = await(mcp.callTool("edit", args));
         assertEquals("{\"design\":\"d42\"}", MCPHttpClient.textOf(r));
+        // Both wait at once, and to the network queue they look the same.
+        AsyncResource<Map<String, Object>> one = mcp.callTool("edit", args);
+        AsyncResource<Map<String, Object>> two = mcp.callTool("edit", args);
+        assertEquals("{\"design\":\"d42\"}", MCPHttpClient.textOf(await(one)));
+        assertEquals("{\"design\":\"d42\"}", MCPHttpClient.textOf(await(two)));
         assertEquals("initialize", methods.get(0));
         assertTrue(methods.contains("notifications/initialized"));
         assertEquals("s-42", sessions.get(sessions.size() - 1), "the session id is sent after initialize");

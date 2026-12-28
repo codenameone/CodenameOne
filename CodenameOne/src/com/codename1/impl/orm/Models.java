@@ -47,7 +47,7 @@ public final class Models {
     }
     /// Installs what records the writes to `@Synced` entities. On a device the
     /// generated registration of such an entity calls it, so an application
-    /// without one carries none of the sync code. On a server SyncServer does.
+    /// without one carries no sync engine. On a server SyncServer does.
     public static synchronized void observeRows(RowObserver observer) {
         rowObserver = observer;
     }

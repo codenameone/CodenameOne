@@ -26,7 +26,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /// [Convergence] on every engine, for many seeds. A failing one reproduces
-/// with -Dcn1.sync.seed=N.
+/// with -Dcn1.sync.seed=N, in a few tries when many rows are missing at once: a
+/// device asks for those in random order.
 class SyncConvergenceTest {
     @ParameterizedTest
     @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})

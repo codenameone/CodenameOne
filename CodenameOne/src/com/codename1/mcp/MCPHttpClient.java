@@ -426,6 +426,9 @@ public final class MCPHttpClient {
         }
         r.setFailSilently(true);
         r.setReadResponseForErrors(true);
+        // All calls go to one address and differ only in the body, which is not
+        // compared: a second one would be taken for a duplicate and never answered.
+        r.setDuplicateSupported(true);
         NetworkManager.getInstance().addToQueue(r);
         return r;
     }
