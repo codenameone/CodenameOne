@@ -65,8 +65,15 @@ def signingOut(then):
             over.append(True)
             then()
 
+    def answered():
+        # One that was not waited for can reach the server after the same
+        # account signed in again, and takes its new row away: it is put back.
+        if over:
+            signedIn()
+        once()
+
     CN.setTimeout(_PATIENCE, once)
-    api.account().unregisterPush(device, Net.to(lambda gone: once(), lambda status, message: once()))
+    api.account().unregisterPush(device, Net.to(lambda gone: answered(), lambda status, message: answered()))
 
 
 def available():

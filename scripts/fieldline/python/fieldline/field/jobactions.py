@@ -1,11 +1,10 @@
 """Moving a job along: leave for it, arrive at it, finish it. The position goes
 with every step, because the server notes a check-in made far from the site
 and the signed record carries where it was signed."""
-from java.com.codename1.appkit import Net
 from java.com.codenameone.examples.fieldline.api import StatusDto
 
 from fieldline import telemetry
-from fieldline.field import tracker
+from fieldline.field import answers, tracker
 from fieldline.map import locator
 from fieldline.net import api
 from fieldline.ui import lang, ui
@@ -19,10 +18,10 @@ def advance(source, job, done):
         from fieldline.field import jobform
         jobform.show(source, job.id())
         return
-    set_(job.id(), "ON_SITE" if status == "EN_ROUTE" else "EN_ROUTE", lambda updated: done())
+    set_(job.id(), "ON_SITE" if status == "EN_ROUTE" else "EN_ROUTE", lambda updated: done(), ui.fail)
 
 
-def set_(jobId, status, updated):
+def set_(jobId, status, updated, failed):
     """Moves ``jobId`` to ``status`` and calls ``updated(job)`` with what the
     server answers."""
     from fieldline.field import jobform
@@ -40,4 +39,4 @@ def set_(jobId, status, updated):
         tracker.start(status != "COMPLETED")
         updated(job)
 
-    api.field().setStatus(jobId, StatusDto(status, lat, lng), Net.to(answered, ui.fail))
+    api.field().setStatus(jobId, StatusDto(status, lat, lng), answers.job(answered, failed))

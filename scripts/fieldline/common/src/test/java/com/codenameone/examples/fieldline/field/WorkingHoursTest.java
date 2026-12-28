@@ -28,6 +28,7 @@ import com.codenameone.examples.fieldline.E2e;
 import com.codenameone.examples.fieldline.Prefs;
 import com.codenameone.examples.fieldline.api.CheckDto;
 import com.codenameone.examples.fieldline.api.JobDto;
+import com.codenameone.examples.fieldline.live.LiveChannel;
 import com.codenameone.examples.fieldline.net.Session;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -61,30 +62,34 @@ public class WorkingHoursTest extends E2e {
                 others += "," + window(number(window, "day"), number(window, "start"), number(window, "end"));
             }
         }
-        save(tech, before, window(day + 1, 480, 720) + "," + window(day + 1, 780, 1020) + others);
-
-        click("menu-open");
-        click("menu-settings");
-        waitForForm("Settings");
-        click("availability");
-        until(() -> findByName("to-" + day + "-1") instanceof Picker, 20000, "the second window");
-        assertEqual(780, ((Picker) findByName("from-" + day + "-1")).getTime());
-        onEdt(() -> ((Picker) findByName("to-" + day + "-1")).setTime(960));
-        click("saveAvailability");
-        waitForForm("Settings");
-        String after = "";
-        for (Object window : (List<?>) tech.get("/api/my/availability").get("week")) {
-            if (number(window, "day") == day + 1) {
-                after += window(day + 1, number(window, "start"), number(window, "end"));
-            }
-        }
-        assertEqual(window(day + 1, 480, 720) + window(day + 1, 780, 960), after, "both windows, one of them changed");
         String week = "";
         for (Object window : (List<?>) before.get("week")) {
             week += (week.length() == 0 ? "" : ",")
                     + window(number(window, "day"), number(window, "start"), number(window, "end"));
         }
-        save(tech, before, week);
+        try {
+            save(tech, before, window(day + 1, 480, 720) + "," + window(day + 1, 780, 1020) + others);
+
+            click("menu-open");
+            click("menu-settings");
+            waitForForm("Settings");
+            click("availability");
+            until(() -> findByName("to-" + day + "-1") instanceof Picker, 20000, "the second window");
+            assertEqual(780, ((Picker) findByName("from-" + day + "-1")).getTime());
+            onEdt(() -> ((Picker) findByName("to-" + day + "-1")).setTime(960));
+            click("saveAvailability");
+            waitForForm("Settings");
+            String after = "";
+            for (Object window : (List<?>) tech.get("/api/my/availability").get("week")) {
+                if (number(window, "day") == day + 1) {
+                    after += window(day + 1, number(window, "start"), number(window, "end"));
+                }
+            }
+            assertEqual(window(day + 1, 480, 720) + window(day + 1, 780, 960), after, "both windows, one of them changed");
+        } finally {
+            // For the tests after this one.
+            save(tech, before, week);
+        }
         back();
         waitForForm("Today");
     }
@@ -109,7 +114,9 @@ public class WorkingHoursTest extends E2e {
     private void dayOfTheCompany() {
         long hour = 3600000L;
         long midnight = FieldWork.dayBegins(System.currentTimeMillis(), 0);
-        assertEqual(midnight - 21 * hour, FieldWork.dayBegins(midnight + hour, 3 * hour), "still yesterday there");
+        // Not 24 hours earlier, when the clocks changed in between.
+        long yesterday = FieldWork.dayBegins(midnight - 1, 0);
+        assertEqual(yesterday + 3 * hour, FieldWork.dayBegins(midnight + hour, 3 * hour), "still yesterday there");
         assertEqual(midnight + 3 * hour, FieldWork.dayBegins(midnight + 3 * hour, 3 * hour), "and now today");
         assertEqual(midnight, FieldWork.dayBegins(midnight + hour, 0));
     }
@@ -140,6 +147,12 @@ public class WorkingHoursTest extends E2e {
     }
 
     private void calendar() {
+        // Or news of the plans made above has the day write its own jobs meanwhile.
+        settled();
+        onEdt(() -> {
+            LiveChannel.stop();
+            FieldWork.sync().stop();
+        });
         final long start = System.currentTimeMillis() + 3600000L;
         onEdt(() -> {
             Prefs.setCalendarSync(true);

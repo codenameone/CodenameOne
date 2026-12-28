@@ -17,11 +17,15 @@ from java.java.lang import System
 from java.java.util import ArrayList
 
 from fieldline import prefs, telemetry
-from fieldline.field import jobactions, todayform
+from fieldline.field import answers, jobactions, todayform
 from fieldline.live import livechannel
 from fieldline.net import api
 from fieldline.ui import lang, photos, ui
 
+# How many photos are shown.
+_PICTURES = 6
+# How long the button for the next step waits after the one before it.
+_REST = 1000
 _RESULTS = ["PASS", "FAIL", "NA"]
 _RESULT_NAMES = ["Pass", "Fail", "N/A"]
 
@@ -42,8 +46,12 @@ def touched():
 
 
 def moved(a, b):
-    """Whether the job changed in a way the screen shows: who, when, status."""
-    return _replanned(a, b) or a.photos() != b.photos()
+    """Whether the job changed in a way the screen shows: who, when, status, or
+    what was recorded."""
+    if (_replanned(a, b) or a.photos() != b.photos() or (a.notes() or "") != (b.notes() or "")
+            or a.checklist().size() != b.checklist().size()):
+        return True
+    return any(not _same(a.checklist().get(i), b.checklist().get(i)) for i in range(a.checklist().size()))
 
 
 def _replanned(a, b):
@@ -57,7 +65,13 @@ def _isHome(f):
 
 
 def _same(a, b):
-    return a.result() == b.result() and (a.note() or "") == (b.note() or "")
+    # Notes as they are stored, trimmed and cut.
+    return (a.index() == b.index() and a.label() == b.label() and (a.result() or "") == (b.result() or "")
+            and Work.note(a.note()) == Work.note(b.note()))
+
+
+def _closed(job):
+    return job.signed() or job.status() == "COMPLETED"
 
 
 class _Live(livechannel.Adapter):
@@ -107,6 +121,7 @@ class JobForm:
         self._job = None
         self._checks = ArrayList()
         self._photoGrid = Container(GridLayout(1, 3))
+        self._photoCount = ui.label("", "FlCardDetail")
         self._findings = Container(BoxLayout.y())
         self._report = Container(BoxLayout.y())
         self._signature = Container(BoxLayout.y())
@@ -120,6 +135,13 @@ class JobForm:
         # questions for the photos: only the last is answered.
         self._writes = 0
         self._photoReads = 0
+        # Whether a photo was added that the grid was not read again for, and
+        # the pictures being stored, each with its card.
+        self._photoDue = False
+        self._uploads = []
+        # Whether the next step was asked for and not answered yet, or only
+        # just.
+        self._advancing = False
         # The notes under the checklist lines, by the index of the line.
         self._checkNotes = {}
         self.root = Container(BorderLayout())
@@ -184,24 +206,34 @@ class JobForm:
             # The route shows another job, or the whole day was built again.
             livechannel.unlisten(owner)
             return
-        before = self._job
-        if before is None:
+        if self._job is None:
             # It could not be read when the screen was opened.
-            api.field().job(self._jobId, Net.to(self._first, self._unread))
+            api.field().job(self._jobId, answers.job(self._first, self._unread))
             return
-        writes = self._writes
 
         def answered(now):
-            if writes != self._writes:
-                # From before something was stored here.
-                self._check(owner)
-                return
-            if moved(before, now):
+            if moved(self._job, now):
                 self._update(now)
                 if System.currentTimeMillis() - _local.changeAt > 8000:
                     ui.say(lang.tr("This job was updated"))
+            elif self._photoDue:
+                # News of the photo came before the answer to the upload.
+                self._loadPhotos(lambda status, message: None)
 
-        api.field().job(before.id(), Net.to(answered, self._unread))
+        self._read(answered, self._unread)
+
+    def _read(self, ok, failed):
+        # Reads the job, again when something was stored meanwhile: the answer
+        # may be from before that, and would take it off the screen.
+        before = self._writes
+
+        def answered(now):
+            if before == self._writes:
+                ok(now)
+            else:
+                self._read(ok, failed)
+
+        api.field().job(self._job.id(), answers.job(answered, failed))
 
     def _unread(self, status, message):
         # News of the job could not be read. The next asks again, unless the job
@@ -221,30 +253,36 @@ class JobForm:
 
     def _update(self, now):
         # Shows the job as it is now, keeping what the user typed since it was
-        # last read.
+        # last read: saving sends the whole record, and must not send old
+        # answers. Compared as they are stored, trimmed and cut.
         was = self._job
-        self._takeCheckNotes()
         typed = None if self._notes is None else self._notes.getText()
-        mine = self._checks
-        self._fill(now)
-        if self._isClosed():
+        if typed is not None and Work.notes(typed) == Work.notes(was.notes()):
+            typed = None
+        self._takeCheckNotes()
+        closed = _closed(now)
+        lost = closed and typed is not None and Work.notes(typed) != Work.notes(now.notes())
+        answered = ArrayList(now.checklist())
+        for i in range(min(self._checks.size(), was.checklist().size(), answered.size())):
+            mine = self._checks.get(i)
+            if not _same(mine, was.checklist().get(i)):
+                if not closed:
+                    answered.set(i, mine)
+                elif not _same(mine, answered.get(i)):
+                    lost = True
+        if closed:
             # What is shown now is the record, and nothing is added to it.
+            self._fill(now)
+            if lost:
+                ui.say("This job is signed off; its record is closed")
             return
-        kept = False
-        for i in range(min(mine.size(), was.checklist().size(), self._checks.size())):
-            if not _same(mine.get(i), was.checklist().get(i)):
-                self._checks.set(i, mine.get(i))
-                kept = True
-        if kept:
-            self._fill(now, self._checks)
-        if typed is not None and typed != (was.notes() or ""):
-            self._notes.setText(typed)
+        self._fill(now, answered, typed)
 
     def _takeCheckNotes(self):
         # What is typed under the lines, also before the field is left.
         for index, note in self._checkNotes.items():
             was = self._checks.get(index)
-            if note.getText() != (was.note() or ""):
+            if Work.note(note.getText()) != Work.note(was.note()):
                 self._checks.set(index, CheckDto(was.index(), was.label(), was.result(), note.getText()))
 
     def _first(self, loaded):
@@ -253,9 +291,9 @@ class JobForm:
             self._fill(loaded)
 
     def _isClosed(self):
-        return self._job.signed() or self._job.status() == "COMPLETED"
+        return _closed(self._job)
 
-    def _fill(self, loaded, answered=None):
+    def _fill(self, loaded, answered=None, written=None):
         self._job = loaded
         self._checks = ArrayList(loaded.checklist()) if answered is None else answered
         if self._changed is None:
@@ -266,6 +304,7 @@ class JobForm:
         # status change fills the page again) and are still inside the cards
         # of the last one: they are taken out before they go into the new.
         self._photoGrid.remove()
+        self._photoCount.remove()
         self._findings.remove()
         self._report.remove()
         self._signature.remove()
@@ -295,9 +334,8 @@ class JobForm:
         left.add(self._checklist())
         ui.section(right, "Photos")
         pics = ui.card()
-        self._photoGrid.removeAll()
         pics.add(self._photoGrid)
-        self._findings.removeAll()
+        pics.add(self._photoCount)
         pics.add(self._findings)
         add = Container(GridLayout(1, 2))
         add.add(ui.secondary("Take photo", "takePhoto", lambda e: photos.camera(self._upload)))
@@ -307,9 +345,9 @@ class JobForm:
             pics.add(ui.text("AI diagnosis is off in Settings: photos are kept with the "
                              "job but not looked at.", "WlMuted"))
         right.add(pics)
-        self._loadPhotos()
+        self._loadPhotos(ui.fail)
         ui.section(left, "Notes")
-        self._notes = TextArea("" if loaded.notes() is None else loaded.notes(), 3, 30)
+        self._notes = TextArea((loaded.notes() if written is None else written) or "", 3, 30)
         self._notes.setUIID("WlField")
         self._notes.setHint(lang.tr("What you found and what you did"))
         self._notes.setName("notes")
@@ -328,7 +366,9 @@ class JobForm:
         draft.setEnabled(not self._isClosed())
         aiButtons.add(draft)
         ai.add(aiButtons)
-        self._report.removeAll()
+        if self._isClosed():
+            # A draft has nowhere to go any more.
+            self._report.removeAll()
         ai.add(self._report)
         right.add(ai)
         ui.section(right, "Sign-off")
@@ -436,7 +476,21 @@ class JobForm:
 
     def _refill(self):
         self._stale = False
-        api.field().job(self._job.id(), Net.to(self._fill, ui.fail))
+        self._read(self._update, ui.fail)
+
+    def _unsaved(self, status, message):
+        # Saving was refused or failed. After a conflict the job is shown as it
+        # is now, with what was typed: _update() tells when its record is closed.
+        if status != 409:
+            ui.fail(status, message)
+            return
+
+        def answered(now):
+            self._update(now)
+            if not _closed(now):
+                ui.fail(status, message)
+
+        self._read(answered, lambda code, why: ui.fail(status, message))
 
     def _saveChecklist(self, done, refused=None):
         job = self._job
@@ -454,12 +508,13 @@ class JobForm:
                 done()
             if not drawn and self._job is answer:
                 # News of the plan came with the answer.
-                self._fill(answer)
+                self._update(answer)
 
         api.field().saveChecklist(job.id(), ChecklistDto(self._checks, words),
-                                 Net.to(saved, ui.fail if refused is None else refused))
+                                 answers.job(saved, self._unsaved if refused is None else refused))
 
-    def _loadPhotos(self):
+    def _loadPhotos(self, failed):
+        self._photoDue = False
         self._photoReads += 1
         mine = self._photoReads
 
@@ -469,16 +524,37 @@ class JobForm:
             self._photoGrid.removeAll()
             self._findings.removeAll()
             shown = 0
+            # The newest, or the one just taken would not be there.
+            older = max(0, lst.size() - _PICTURES)
+            self._photoCount.setText("" if older == 0 else lang.count(lst.size(), "1 photo", "{0} photos"))
+            self._photoCount.setHidden(older == 0)
             for p in lst:
-                if shown < 6:
+                if older > 0:
+                    older -= 1
+                else:
                     self._photoGrid.add(_thumb(p))
                     shown += 1
                 if p.diagnosis() is not None:
                     self._findings.add(diagnosis(p.diagnosis()))
+            # Those still on their way are not in the list yet.
+            for pending, thinking in self._uploads:
+                pending.remove()
+                thinking.remove()
+                self._photoGrid.add(pending)
+                shown += 1
+                if prefs.aiAssist():
+                    self._findings.addComponent(0, thinking)
             self._photoGrid.setLayout(GridLayout(max(1, (shown + 2) // 3), 3))
             self._form.revalidate()
 
-        api.field().photos(self._job.id(), Net.to(loaded, ui.fail))
+        def unread(status, message):
+            if mine != self._photoReads:
+                return
+            # The next news asks again.
+            self._photoDue = True
+            failed(status, message)
+
+        api.field().photos(self._job.id(), Net.to(loaded, unread))
 
     def _upload(self, jpeg, picture):
         pending = Label("", "FlThumb")
@@ -489,6 +565,8 @@ class JobForm:
         thinking.setUIID("FlDiagnosisPending")
         thinking.add(ui.row(FontImage.MATERIAL_AUTO_AWESOME, "Looking at your photo...",
                             "The assistant checks it against the equipment and the checklist", None))
+        upload = (pending, thinking)
+        self._uploads.append(upload)
         if prefs.aiAssist():
             self._findings.addComponent(0, thinking)
         self._form.revalidate()
@@ -496,17 +574,20 @@ class JobForm:
         touched()
 
         def added(photo):
-            # A list that was asked for before does not have it.
-            self._photoReads += 1
+            self._uploads.remove(upload)
             thinking.remove()
             telemetry.photoTaken()
             if photo.diagnosis() is not None:
                 telemetry.photoDiagnosed()
-                self._findings.addComponent(0, diagnosis(photo.diagnosis()))
-            self._form.revalidate()
-            self._updateBar()
+            # The job counts one photo more, and shows it with what was seen in
+            # it. A list that was asked for before does not have it.
+            self._photoDue = True
+            self._photoReads += 1
+            touched()
+            self._check(self._form if self._changed is None else self.root)
 
         def failed(status, message):
+            self._uploads.remove(upload)
             thinking.remove()
             pending.remove()
             self._form.revalidate()
@@ -519,7 +600,12 @@ class JobForm:
         self._report.removeAll()
         self._report.add(ui.label("Drafting...", "WlMuted"))
         self._form.revalidate()
-        api.field().draftReport(self._job.id(), Net.to(self._showReport, ui.fail))
+        api.field().draftReport(self._job.id(), Net.to(self._showReport, self._noReport))
+
+    def _noReport(self, status, message):
+        self._report.removeAll()
+        self._form.revalidate()
+        ui.fail(status, message)
 
     def _showReport(self, r):
         self._report.removeAll()
@@ -645,11 +731,29 @@ class JobForm:
             words.add(ui.label(missing, "FlBarHint"))
         label = "Complete job" if status == "ON_SITE" else todayform.action(status)
 
+        def refused(code, message):
+            self._advancing = False
+            self._updateBar()
+            self._unsaved(code, message)
+
         def advance():
-            now = self._job.status()
-            to = "COMPLETED" if now == "ON_SITE" else "ON_SITE" if now == "EN_ROUTE" else "EN_ROUTE"
+            # Not when the job went on meanwhile: the step after that is another
+            # one, to be asked for by itself.
+            if self._job.status() != status:
+                self._advancing = False
+                self._updateBar()
+                return
+            to = "COMPLETED" if status == "ON_SITE" else "ON_SITE" if status == "EN_ROUTE" else "EN_ROUTE"
+
+            def rested():
+                self._advancing = False
+                self._updateBar()
 
             def updated(answer):
+                # The second of two quick taps would be on the button for the
+                # step after this.
+                CN.setTimeout(_REST, rested)
+                self._writes += 1
                 if self._changed is not None:
                     self._update(answer)
                     self._changed()
@@ -658,29 +762,25 @@ class JobForm:
                 else:
                     self._update(answer)
 
-            jobactions.set_(self._job.id(), to, updated)
+            jobactions.set_(self._job.id(), to, updated, refused)
 
         button = ui.primary(label, "jobAction", None)
 
-        def saved():
-            button.setEnabled(True)
-            advance()
-
-        def refused(status, message):
-            button.setEnabled(True)
-            ui.fail(status, message)
-
         def go(e):
+            if self._advancing:
+                return
+            # Until the step is answered: a second tap would ask for the next.
+            self._advancing = True
+            button.setEnabled(False)
             if self._isClosed():
                 # Signed off, which left nothing to save.
                 advance()
                 return
             # Saved before: finishing the job closes its record.
-            button.setEnabled(False)
-            self._saveChecklist(saved, refused)
+            self._saveChecklist(advance, refused)
 
         button.addActionListener(go)
-        button.setEnabled(status != "ON_SITE" or missing is None)
+        button.setEnabled(not self._advancing and (status != "ON_SITE" or missing is None))
         bar.add(BorderLayout.NORTH, words)
         bar.add(BorderLayout.CENTER, button)
         self._form.revalidate()
@@ -709,14 +809,14 @@ def pane(on, jobId, changed, twoColumns):
     changes, for the route; ``twoColumns`` is whether there is room for the
     cards side by side."""
     p = JobForm(None, jobId, on, changed, twoColumns)
-    api.field().job(jobId, Net.to(p._first, ui.fail))
+    api.field().job(jobId, answers.job(p._first, ui.fail))
     return p.root
 
 
 def show(previous, jobId):
     screen = JobForm(previous, jobId)
     screen._form.show()
-    api.field().job(jobId, Net.to(screen._first, ui.fail))
+    api.field().job(jobId, answers.job(screen._first, ui.fail))
 
 
 def _stepper(status):

@@ -5,7 +5,6 @@ with the calendar and the end of each, so a job the planner moved, to another da
 as well, updates its event in place instead of adding a second one. The events go
 when the account is closed or somebody else signs in.
 """
-from java.com.codename1.appkit import Net
 from java.com.codename1.calendar import (CalendarAccess, CalendarAuthorizationStatus, CalendarDateTime,
                                          CalendarError, CalendarEvent, CalendarException, CalendarInfo,
                                          CalendarMutationScope, LocalCalendarSource)
@@ -15,10 +14,14 @@ from java.java.lang import System
 from java.java.time import Instant, ZoneId
 
 from fieldline import prefs
+from fieldline.field import answers
 from fieldline.net import api, session
 from fieldline.ui import ui
 
 _DAY = 86400000
+# The day is shown at every news of it. Its jobs come along, those of other days
+# are a request each.
+_LOOK_AGAIN = 10 * 60000
 
 
 class _State:
@@ -32,6 +35,8 @@ class _State:
     # What each event was written from, by job: a day is shown far more often
     # than it changes.
     written = {}
+    # When each job of another day was asked about last.
+    looked = {}
 
 
 _s = _State()
@@ -135,6 +140,7 @@ def clear():
     _s.current = None
     _s.next = None
     _s.written.clear()
+    _s.looked.clear()
     source = LocalCalendarSource.getInstance()
     if not source.isAvailable():
         return
@@ -271,6 +277,8 @@ def _clean(run, left):
 
     for job in run.jobs:
         if job.id() == jobId:
+            # It is asked about as soon as it leaves this day.
+            _s.looked.pop(jobId, None)
             if _isGone(job):
                 gone()
             else:
@@ -278,6 +286,7 @@ def _clean(run, left):
             return
 
     def found(job):
+        _s.looked[jobId] = System.currentTimeMillis()
         if _isGone(job):
             gone()
         elif not run.isOn():
@@ -295,7 +304,11 @@ def _clean(run, left):
         else:
             more()
 
-    api.field().job(jobId, Net.to(found, failed))
+    seen = _s.looked.get(jobId)
+    if seen is not None and System.currentTimeMillis() - seen < _LOOK_AGAIN:
+        more()
+        return
+    api.field().job(jobId, answers.job(found, failed))
 
 
 def _delete(run, jobId, calendar, event, then):
@@ -314,6 +327,7 @@ def _forget(jobId):
     events.pop(jobId, None)
     _store(events)
     _s.written.pop(jobId, None)
+    _s.looked.pop(jobId, None)
 
 
 def _parts(kept):

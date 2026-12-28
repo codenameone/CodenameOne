@@ -122,6 +122,8 @@ class BoardForm:
         self._moves = 0
         # The job drawn where it was dragged to, not where it is.
         self._proposed = None
+        # Counts what was shown in the panel, to tell whether it still is.
+        self._panels = 0
         # Counts the requests for the board, and the one whose answer is
         # shown: that of an earlier one is out of date.
         self._asked = 0
@@ -640,6 +642,7 @@ class BoardForm:
     def _panel(self):
         # Where something picked is shown, emptied: the sheet's peek on a
         # phone, the inspector on a wide board.
+        self._panels += 1
         self._putBack()
         if self._desk:
             self._inspector.removeAll()
@@ -776,17 +779,26 @@ class BoardForm:
         if check.ok():
             def apply(e):
                 self._busy = True
+                mine = self._moves
+                asking = self._panels
 
                 def moved(done):
-                    self._applied()
+                    # Another may have been dragged meanwhile, and is asked
+                    # about by now or is still being checked.
+                    other = None if mine == self._moves else self._proposed
+                    if mine == self._moves:
+                        self._applied()
                     telemetry.jobMoved(True)
-                    self._proposed = None
-                    self._closeSheet()
+                    if asking == self._panels:
+                        self._proposed = None
+                        self._closeSheet()
+                    self._proposed = other
                     ui.say(lang.tr("{0} moved", j.title()))
                     self.load()
 
                 def failed(status, message):
-                    self._done()
+                    if mine == self._moves:
+                        self._done()
                     ui.fail(status, message)
 
                 api.dispatch().move(MoveDto(j.id(), techId, start, True), Net.to(moved, failed))

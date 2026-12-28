@@ -40,6 +40,7 @@ import java.util.HashSet;
 /// work when told to go on, and sends it at the next sign-in. And a picture the
 /// server will not take, which the technician leaves as it is.
 public class UnsentWorkTest extends E2e {
+    private static final String COPIES = "fieldline.work.left";
     private static final String LEFT = "fieldline-left";
     private TodayDto day;
     private JobDto job;
@@ -58,7 +59,7 @@ public class UnsentWorkTest extends E2e {
         }
         signIn(TECH2, "Today");
         until(FieldWork::isLocal, 60000, "the first copy");
-        until(this::isQuiet, 60000, "everything to be there");
+        settled();
         final UserDto who = Session.user();
         onEdt(() -> FieldWork.today(got -> day = got, this::failed));
         check();
@@ -79,8 +80,8 @@ public class UnsentWorkTest extends E2e {
                     this::failed));
             check();
             damageThePicture(who);
-            assertTrue(FieldWork.pending() > 1, "the notes and the picture wait");
-            assertFalse(FieldWork.isAllSent());
+            assertTrue(ask(FieldWork::pending) > 1, "the notes and the picture wait");
+            assertFalse(ask(FieldWork::isAllSent));
 
             click("menu-open");
             click("menu-signOut");
@@ -105,13 +106,13 @@ public class UnsentWorkTest extends E2e {
 
         signIn(TECH2, "Today");
         until(FieldWork::isLocal, 60000, "the copy");
-        until(this::isQuiet, 60000, "the work to be sent");
+        settled();
         assertEqual("Written before leaving",
                 Actor.text(Actor.signIn(TECH2).get("/api/jobs/" + mine.id()), "notes"));
 
         // The picture did not arrive as it was taken, so the server refused it,
         // and signing out asks about that as well.
-        assertEqual(1, FieldWork.refused());
+        assertEqual(1, (int) ask(FieldWork::refused));
         click("menu-open");
         click("menu-signOut");
         waitForForm("Unsent");
@@ -123,7 +124,7 @@ public class UnsentWorkTest extends E2e {
         shot("sync-refused-picture");
         click("keepPicture-0");
         until(() -> !has("keepPicture-0"), 20000, "the picture to go from the list");
-        assertTrue(FieldWork.isAllSent(), "nothing is left to say");
+        assertTrue(ask(FieldWork::isAllSent), "nothing is left to say");
         onEdt(() -> FieldWork.job(mine.id(), got -> job = got, this::failed));
         check();
         assertEqual(mine.photos() + 1, job.photos(), "it is still with the job here");
@@ -146,19 +147,13 @@ public class UnsentWorkTest extends E2e {
         // The app was closed before it could delete one.
         Database.openOrCreate(LEFT).close();
         onEdt(() -> {
-            Preferences.set("fieldline.work.left", LEFT + "\tsomebody@fieldline.example\n");
+            // After those of whoever uses the app on this machine.
+            Preferences.set(COPIES, Preferences.get(COPIES, "") + LEFT + "\tsomebody@fieldline.example\n");
             FieldWork.resume();
         });
         until(() -> !Database.exists(LEFT), 20000, "the copy that was left");
-        assertEqual("", Preferences.get("fieldline.work.left", null), "nothing is left to do");
+        assertFalse(Preferences.get(COPIES, "").contains(LEFT), "it is not left to do any more");
         return true;
-    }
-
-    private boolean isQuiet() {
-        final boolean[] out = new boolean[1];
-        onEdt(() -> out[0] = FieldWork.pending() == 0 && !FieldWork.sync().isSyncing()
-                && FieldWork.sync().getLastSync() != null);
-        return out[0];
     }
 
     /// The file that was given up cannot be read then.

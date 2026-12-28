@@ -45,6 +45,7 @@ public final class Work {
     public static final int MIN_SIGNATURE = 75;
     public static final int MAX_NOTE = 500;
     public static final int MAX_NOTES = 2000;
+    public static final int MAX_SIGNER = 120;
     public static final String INCOMPLETE = "Something is missing from that change";
     /// The length of a SHA-256 in hexadecimal digits.
     private static final int HASH = 64;
@@ -107,7 +108,8 @@ public final class Work {
 
     /// Moves a job to a status [#refuseStatus] has allowed. Arriving records
     /// the time, and a check-in far from the site goes into the notes: it is
-    /// not refused -- GPS indoors is poor -- but it is on the record.
+    /// not refused -- GPS indoors is poor -- but it is on the record. Notes with no
+    /// room for the line stay as they are: what somebody wrote is not cut for it.
     public static void move(Job job, Site site, String to, double lat, double lng, long now) {
         if (Catalog.ON_SITE.equals(to) || Catalog.COMPLETED.equals(to) && job.getActualStart() == 0) {
             job.setActualStart(now);
@@ -116,11 +118,9 @@ public final class Work {
                 if (km > 0.5) {
                     String line = "Checked in " + Math.round(km * 10) / 10.0 + " km from the site.";
                     String notes = job.getNotes().length() == 0 ? line : job.getNotes() + "\n" + line;
-                    int from = Math.max(0, notes.length() - MAX_NOTES);
-                    if (from > 0 && isLow(notes.charAt(from))) {
-                        from++;
+                    if (notes.length() <= MAX_NOTES) {
+                        job.setNotes(notes);
                     }
-                    job.setNotes(notes.substring(from));
                 }
             }
         }
@@ -218,8 +218,9 @@ public final class Work {
         if (size > MAX_SIGNATURE) {
             return "That signature is too large";
         }
-        if (signer == null || signer.trim().length() == 0 || signer.length() > 120) {
-            return "Who is signing?";
+        String nobody = refuseSigner(signer);
+        if (nobody != null) {
+            return nobody;
         }
         if (signed) {
             return "This job is already signed";
@@ -227,10 +228,19 @@ public final class Work {
         return Catalog.ON_SITE.equals(job.getStatus()) ? refuseOpen(checks) : "The customer signs while you are on site";
     }
 
+    public static String refuseSigner(String signer) {
+        if (signer == null || signer.trim().length() == 0) {
+            return "Who is signing?";
+        }
+        return signer.length() > MAX_SIGNER ? "That name is too long; keep it to " + MAX_SIGNER + " characters" : null;
+    }
+
     /// Whether `data` refers to a file, as opposed to being one in Base64: the
-    /// SHA-256 of the content, a dot and its size.
+    /// SHA-256 of the content, a dot and its size. The size has no more than the
+    /// digits of an int and no zero in front, or the file could not be fetched.
     public static boolean isReference(String data) {
-        if (data == null || data.length() < HASH + 2 || data.charAt(HASH) != '.') {
+        if (data == null || data.length() < HASH + 2 || data.length() > HASH + 11 || data.charAt(HASH) != '.'
+                || data.charAt(HASH + 1) == '0') {
             return false;
         }
         for (int iter = 0; iter < data.length(); iter++) {
@@ -244,14 +254,14 @@ public final class Work {
 
     /// The size a reference tells, 0 for what is none.
     public static int sizeOf(String reference) {
-        int size = 0;
-        for (int iter = HASH + 1; isReference(reference) && iter < reference.length(); iter++) {
-            if (size > 100000000) {
-                return 0;
-            }
+        if (!isReference(reference)) {
+            return 0;
+        }
+        long size = 0;
+        for (int iter = HASH + 1; iter < reference.length(); iter++) {
             size = size * 10 + reference.charAt(iter) - '0';
         }
-        return size;
+        return size > Integer.MAX_VALUE ? 0 : (int) size;
     }
 
     /// The hash that seals a record as it reads now: of one fact a line, in a

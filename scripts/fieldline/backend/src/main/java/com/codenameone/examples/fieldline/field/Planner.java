@@ -35,6 +35,7 @@ import com.codenameone.examples.fieldline.repository.JobRepository;
 import com.codenameone.examples.fieldline.repository.LabourRateRepository;
 import com.codenameone.examples.fieldline.repository.PlannedBreakRepository;
 import com.codenameone.examples.fieldline.repository.PlannerPolicyRepository;
+import com.codenameone.examples.fieldline.repository.ProfileRepository;
 import com.codenameone.examples.fieldline.repository.ScheduleChangeRepository;
 import com.codenameone.examples.fieldline.repository.ScheduleRunRepository;
 import com.codenameone.examples.fieldline.repository.SignatureRepository;
@@ -101,6 +102,7 @@ public class Planner {
     private final PlannedBreakRepository breaks;
     private final LabourRateRepository rates;
     private final SignatureRepository signatures;
+    private final ProfileRepository profiles;
     private final ZoneId zone;
     private final int iterations;
     private final Object lock = new Object();
@@ -112,6 +114,7 @@ public class Planner {
             ScheduleRunRepository runs, ScheduleChangeRepository changes, Crew crew,
             LiveHub live, Notices notices, PlannerPolicyRepository policies, ClockRulesRepository clocks,
             PlannedBreakRepository breaks, LabourRateRepository rates, SignatureRepository signatures,
+            ProfileRepository profiles,
             @Value("${fieldline.zone:}") String zone,
             @Value("${fieldline.scheduler.iterations:2500}") int iterations) {
         this.technicians = technicians;
@@ -129,6 +132,7 @@ public class Planner {
         this.breaks = breaks;
         this.rates = rates;
         this.signatures = signatures;
+        this.profiles = profiles;
         this.zone = zone == null || zone.trim().length() == 0 ? ZoneId.systemDefault()
                 : ZoneId.of(zone.trim());
         this.iterations = Math.max(50, iterations);
@@ -903,7 +907,9 @@ public class Planner {
         run.setOperators(o.operators.length() > 500 ? o.operators.substring(0, 500) : o.operators);
         run.setIterations(iterations);
         run.setMillis(o.millis);
-        run.setActor(actor == null ? "" : actor);
+        // An account that was closed while this was worked out stays out of it.
+        boolean closed = actor != null && actor.indexOf('@') >= 0 && profiles.hold(actor) == 0;
+        run.setActor(actor == null || closed ? "" : actor);
         runs.insert(run);
         List<ChangeDto> out = new ArrayList<ChangeDto>();
         Map<String, String> names = names();
@@ -1229,19 +1235,9 @@ public class Planner {
         return v;
     }
 
-    /// The first hard rule a placement breaks, said the way a dispatcher would
-    /// say it; null when it breaks none.
-    String hardRule(Job job, Technician tech, long start, Horizon h) {
-        if (!Catalog.isOpen(job.getStatus())) {
-            return "That job is closed";
-        }
-        if (Catalog.isHeld(job.getStatus())) {
-            return "That job is on hold; release it on the intake board first";
-        }
-        if (Catalog.isUnderWay(job.getStatus())) {
-            Technician theirs = technicians.findById(job.getTechId());
-            return "That job has started; it stays with " + (theirs == null ? "its technician" : theirs.getName());
-        }
+    /// Why this technician cannot do the job at any time that day, or null: a skill or a
+    /// certificate they lack, or the customer's wish.
+    public String unfit(Job job, Technician tech, long start) {
         long need = Catalog.mask(job.getSkills());
         long missing = need & ~Catalog.mask(tech.getSkills());
         if (missing != 0) {
@@ -1265,6 +1261,26 @@ public class Planner {
             if (lapsedBy(held, start)) {
                 return tech.getName() + "'s " + Catalog.label(req[0]) + " certificate lapses on " + held;
             }
+        }
+        return null;
+    }
+
+    /// The first hard rule a placement breaks, said the way a dispatcher would
+    /// say it; null when it breaks none.
+    String hardRule(Job job, Technician tech, long start, Horizon h) {
+        if (!Catalog.isOpen(job.getStatus())) {
+            return "That job is closed";
+        }
+        if (Catalog.isHeld(job.getStatus())) {
+            return "That job is on hold; release it on the intake board first";
+        }
+        if (Catalog.isUnderWay(job.getStatus())) {
+            Technician theirs = technicians.findById(job.getTechId());
+            return "That job has started; it stays with " + (theirs == null ? "its technician" : theirs.getName());
+        }
+        String unfit = unfit(job, tech, start);
+        if (unfit != null) {
+            return unfit;
         }
         long end = start + job.getDurationMinutes() * 60000L;
         if (start < job.getWindowStart() || end > job.getWindowEnd()) {

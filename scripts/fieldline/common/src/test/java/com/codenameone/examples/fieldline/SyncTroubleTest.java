@@ -79,7 +79,7 @@ public class SyncTroubleTest extends E2e {
         });
         until(() -> recorded == 2 || failure != null, 5000, "both edits to be recorded");
         check();
-        assertTrue(FieldWork.pending() > 1, "both wait to be sent");
+        assertTrue(ask(FieldWork::pending) > 1, "both wait to be sent");
         long since = today().clockedInAt();
         assertTrue(since > 0, "driving off clocks in");
 
@@ -91,8 +91,9 @@ public class SyncTroubleTest extends E2e {
         click("openSync");
         waitForForm("Sync");
         until(() -> has("discard-0") && has("keepMine-0"), 30000, "both to be shown");
-        assertEqual("That job is not assigned to you any more: " + moved.title(), FieldWork.sync().getRefused().get(0).getReason());
-        assertEqual("From the tablet", FieldWork.sync().getConflicts().get(0).getServerValue());
+        assertEqual("That job is not assigned to you any more: " + moved.title(),
+                ask(() -> FieldWork.sync().getRefused().get(0).getReason()));
+        assertEqual("From the tablet", ask(() -> FieldWork.sync().getConflicts().get(0).getServerValue()));
         shot("sync-trouble");
 
         click("discard-0");
@@ -104,7 +105,7 @@ public class SyncTroubleTest extends E2e {
         assertEqual("From the phone", Actor.text(Actor.signIn(TECH2).get("/api/jobs/" + both.id()), "notes"));
         back();
         waitForForm("Today");
-        // The phone has no copy to answer from, and the server does not answer.
+        // The phone has no copy to answer from, and the server says whose it is not.
         onEdt(() -> FieldWork.job(moved.id(), got -> failure = "the reassigned job is still on the phone",
                 (status, message) -> refused = status));
         until(() -> refused != 0 || failure != null, 20000, "the job to be gone");
@@ -131,15 +132,6 @@ public class SyncTroubleTest extends E2e {
             }
         }
         throw new RuntimeException("Nobody can take one of the jobs");
-    }
-
-    private void settled() {
-        until(() -> {
-            final boolean[] out = new boolean[1];
-            onEdt(() -> out[0] = FieldWork.pending() == 0 && !FieldWork.sync().isSyncing()
-                    && FieldWork.sync().getLastSync() != null);
-            return out[0];
-        }, 60000, "everything to be sent");
     }
 
     private TodayDto today() {

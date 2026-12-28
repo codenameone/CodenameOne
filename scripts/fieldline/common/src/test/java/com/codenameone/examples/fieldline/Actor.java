@@ -40,15 +40,29 @@ import java.util.Map;
 /// the on-screen user's token on anything sent to `/api`.
 public final class Actor {
     private final String token;
-    int status;
+    /// What the last request was answered with; 0 for no answer.
+    public int status;
 
-    /// One sign-in for each account for the whole run. The server limits how
-    /// often an address may sign in, as it should, and a suite that signed in
-    /// again for every step would be turned away by it.
+    /// One sign-in for each account in a test. The server limits how often an
+    /// address may sign in, as it should, and a test that signed in again for
+    /// every step would be turned away by it.
     private static final Map<String, Actor> SIGNED_IN = new HashMap<String, Actor>();
 
     private Actor(String token) {
         this.token = token;
+    }
+
+    /// The server was started again, and knows none of the tokens.
+    static void forget() {
+        SIGNED_IN.clear();
+    }
+
+    /// The answer, or a failure that says what the server had against it.
+    private Map<String, Object> answered(Map<String, Object> answer, String what) {
+        if (status != 200) {
+            throw new RuntimeException(what + " was answered with " + status);
+        }
+        return answer;
     }
 
     /// Signs `email` in the way the app does, and keeps the token to itself.
@@ -141,8 +155,9 @@ public final class Actor {
         Actor dispatcher = signIn(E2e.DISPATCH);
         for (int tech = 101; tech <= 112; tech++) {
             if (!job.techId().equals("t" + tech)) {
-                Map<String, Object> answer = dispatcher.post("/api/dispatch/move", "{\"jobId\":\"" + job.id()
-                        + "\",\"techId\":\"t" + tech + "\",\"start\":" + job.plannedStart() + ",\"apply\":true}");
+                Map<String, Object> answer = dispatcher.answered(dispatcher.post("/api/dispatch/move", "{\"jobId\":\"" + job.id()
+                        + "\",\"techId\":\"t" + tech + "\",\"start\":" + job.plannedStart() + ",\"apply\":true}"),
+                        "Moving " + job.id());
                 if ("true".equals(String.valueOf(answer.get("ok")))) {
                     return true;
                 }
@@ -155,7 +170,9 @@ public final class Actor {
     /// one left.
     static List<String> scheduled(String techId) {
         List<String> out = new ArrayList<String>();
-        for (Object each : (List<?>) signIn(E2e.DISPATCH).get("/api/dispatch/board?day=0&days=7").get("jobs")) {
+        Actor dispatcher = signIn(E2e.DISPATCH);
+        Map<String, Object> board = dispatcher.answered(dispatcher.get("/api/dispatch/board?day=0&days=7"), "The board");
+        for (Object each : (List<?>) board.get("jobs")) {
             Map<?, ?> found = (Map<?, ?>) each;
             if (techId.equals(found.get("techId")) && "SCHEDULED".equals(found.get("status"))) {
                 out.add(String.valueOf(found.get("id")));

@@ -1,5 +1,6 @@
 package com.codenameone.examples.fieldline.field;
 
+import com.codename1.appkit.Net;
 import com.codename1.maps.LatLng;
 import com.codename1.ui.Form;
 import com.codenameone.examples.fieldline.Telemetry;
@@ -24,14 +25,14 @@ public final class JobActions {
             JobForm.show(from, job.id());
             return;
         }
-        set(job.id(), "EN_ROUTE".equals(status) ? "ON_SITE" : "EN_ROUTE", updated -> done.run());
+        set(job.id(), "EN_ROUTE".equals(status) ? "ON_SITE" : "EN_ROUTE", updated -> done.run(), Ui::fail);
     }
 
     public interface Updated {
         void updated(JobDto job);
     }
 
-    public static void set(String jobId, final String status, final Updated updated) {
+    public static void set(String jobId, final String status, final Updated updated, final Net.Failed failed) {
         LatLng here = Locator.here();
         double lat = here == null ? 0 : here.getLatitude();
         double lng = here == null ? 0 : here.getLongitude();
@@ -45,6 +46,6 @@ public final class JobActions {
             }
             Tracker.start(!"COMPLETED".equals(status));
             updated.updated(job);
-        }, Ui::fail);
+        }, failed);
     }
 }

@@ -324,13 +324,23 @@ public class Accounts {
     /// sign in, and the token it holds stops working on its next request,
     /// because the API reads the account every time.
     ///
-    /// @return whether the technician role changed, so the caller re-plans
+    /// @return the name of who joined or left the crew, so the caller re-plans, or
+    ///     null when the crew is as it was
     @Transactional(rollbackFor = IOException.class)
-    public boolean change(String by, AccountChangeDto change) throws IOException {
+    public String change(String by, AccountChangeDto change) throws IOException {
         if (change == null || change.username() == null) {
             throw new ResponseStatusException(400, "Name the account to change");
         }
         String username = email(change.username());
+        // Both, always in one order: two admins who withdraw each other's role at
+        // the same moment take turns, and the second is no admin any more.
+        boolean first = username.compareTo(by) < 0;
+        hold(first ? username : by);
+        hold(first ? by : username);
+        UserDetails caller = load(by);
+        if (!caller.isEnabled() || !authorities(caller).contains("ROLE_" + Roles.ADMIN)) {
+            throw new ResponseStatusException(403, "Your account is not allowed to do that.");
+        }
         UserDetails signIn = load(username);
         if (username.equals(by) && !change.admin()) {
             throw new ResponseStatusException(400, "You cannot withdraw your own admin role");
@@ -338,39 +348,27 @@ public class Accounts {
         if (username.equals(by) && change.suspended()) {
             throw new ResponseStatusException(400, "You cannot suspend your own account");
         }
-        if ((!change.admin() || change.suspended())
-                && authorities(signIn).contains("ROLE_" + Roles.ADMIN) && signIn.isEnabled()) {
-            // Another admin may be demoted only while someone is left to
-            // run the console afterwards.
-            int others = 0;
-            for (UserDto u : all()) {
-                if (u.admin() && !u.suspended() && !username.equals(u.username())) {
-                    others++;
-                }
-            }
-            if (others == 0) {
-                throw new ResponseStatusException(400, "Keep at least one active admin");
-            }
-        }
+        // Anybody else's admin role may go: the caller is left to run the console.
         boolean wasTech = authorities(signIn).contains("ROLE_" + Roles.TECHNICIAN);
         users.updateUser(User.withUserDetails(signIn)
                 .roles(roles(change.technician(), change.dispatcher(), change.admin()))
                 .disabled(change.suspended()).build());
         Technician tech = technicians.findByUsername(username);
         boolean planned = change.technician() && !change.suspended();
+        Profile profile = profiles.findById(username);
+        String name = profile == null ? username : profile.getDisplayName();
         if (planned && tech == null) {
-            Profile profile = profiles.findById(username);
-            crew.enroll(username, profile == null ? username : profile.getDisplayName());
-            return true;
+            crew.enroll(username, name);
+            return name;
         }
         if (tech != null && tech.isActive() != planned) {
             // Off the plan while suspended or no longer a technician; the
             // record stays, so the jobs they did keep their name.
             tech.setActive(planned);
             technicians.save(tech);
-            return true;
+            return name;
         }
-        return wasTech != change.technician();
+        return wasTech == change.technician() ? null : name;
     }
 
     /// Makes the rest of the caller's transaction take its turn with any other

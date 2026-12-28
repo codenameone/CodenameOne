@@ -44,10 +44,10 @@ if [ "$BUILD" = 1 ]; then
   "$HERE/backend/server.sh" build "$MODE"
 fi
 
-# The server keeps its data in a file for the length of the run, because
-# OfflineDayTest has it go away and come back: the test asks by putting a file
-# called "down" in CONTROL, and "is-down" says that it is. "stalled" is a server
-# that takes every request and answers none.
+# The server keeps its data in a file for the length of the run, because some
+# tests have it go away and come back (server(boolean) in E2e.java): a test asks
+# by putting a file called "down" in CONTROL, and "is-down" says that it is.
+# "stalled" is a server that takes every request and answers none.
 CONTROL="$HERE/target/e2e-control"
 DATA="$HERE/target/e2e.db"
 rm -rf "$CONTROL"

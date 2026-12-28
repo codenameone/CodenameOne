@@ -244,12 +244,19 @@ public final class Account {
             // way to them. A later change is saved as usual once they are in.
             // Only where an earlier session brought them -- a phone started
             // without a network -- are the device's known to be the newer.
-            if (preferencesChanged && !preferencesLoaded && Prefs.isAccountSeen()) {
-                Preferences.set(UNSENT_PREFERENCES, Session.owner());
+            final String asked = Session.owner();
+            final boolean kept = preferencesChanged && !preferencesLoaded && Prefs.isAccountSeen();
+            if (kept) {
+                Preferences.set(UNSENT_PREFERENCES, asked);
             }
             preferencesChanged = preferencesChanged && preferencesLoaded;
             profileChanged = profileChanged && profileLoaded;
-            fetch(() -> { });
+            fetch(() -> {
+                if (kept && !preferencesLoaded && signedInAs(asked)) {
+                    preferencesChanged = true;
+                    schedule(RETRY_MILLIS);
+                }
+            });
         }
         final String owner = Session.owner();
         if (preferencesChanged) {

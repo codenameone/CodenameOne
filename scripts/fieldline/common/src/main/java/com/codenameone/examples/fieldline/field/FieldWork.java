@@ -82,6 +82,7 @@ import java.util.Set;
 public final class FieldWork {
     /// How many pictures of a job are read, which is as many as are shown.
     static final int PICTURES = 6;
+    private static final String NOBODY = "Could not reach the server. Check your connection.";
     private static final int HORIZON_DAYS = 7;
     private static final String COPIED = "fieldline.work.copied.";
     private static final String ME = "fieldline.work.me.";
@@ -682,7 +683,7 @@ public final class FieldWork {
             final FieldWork asked = current;
             Api.field().today(Net.to(day -> {
                 if (!isDay(day)) {
-                    failed.failed(0, "Could not reach the server. Check your connection.");
+                    failed.failed(0, NOBODY);
                     return;
                 }
                 if (asked != null && asked == current) {
@@ -720,6 +721,17 @@ public final class FieldWork {
                 LiveChannel.workChanged();
             }
         }, (status, message) -> again.run()));
+    }
+
+    /// Hands on a job, and takes for a failure what is none, see [#isDay(TodayDto)].
+    private static Net.Ok<JobDto> whole(Net.Ok<JobDto> ok, Net.Failed failed) {
+        return job -> {
+            if (job != null && job.id() != null && job.id().length() > 0 && job.checklist() != null) {
+                ok.got(job);
+            } else {
+                failed.failed(0, NOBODY);
+            }
+        };
     }
 
     /// Not the page of a network that wants a password first, or the like.
@@ -811,7 +823,13 @@ public final class FieldWork {
         choose(() -> local(ok, failed, session -> {
             current.clock(session).clock(current.techId, in);
             return current.day(session);
-        }), () -> Api.field().clock(new ClockDto(in), Net.to(ok, failed)));
+        }), () -> Api.field().clock(new ClockDto(in), Net.to(day -> {
+            if (isDay(day)) {
+                ok.got(day);
+            } else {
+                failed.failed(0, NOBODY);
+            }
+        }, failed)));
     }
 
     private TimeClock clock(final Session session) {
@@ -920,7 +938,7 @@ public final class FieldWork {
 
     public static void job(final String id, final Net.Ok<JobDto> ok, final Net.Failed failed) {
         choose(id, () -> read(ok, failed, session -> current.describe(session, session.find(Job.class, id))),
-                () -> Api.field().job(id, Net.to(ok, failed)));
+                () -> Api.field().job(id, Net.to(whole(ok, failed), failed)));
     }
 
     private JobDto describe(Session session, Job job) {
@@ -960,7 +978,7 @@ public final class FieldWork {
             allow(Work.refuseStatus(job, wanted.status(), checks(session, id), isSigned(session, job)));
             current.clock(session).jobStatus(current.techId, id, wanted.status());
             return job;
-        }), () -> Api.field().setStatus(id, wanted, Net.to(ok, failed)));
+        }), () -> Api.field().setStatus(id, wanted, Net.to(whole(ok, failed), failed)));
     }
 
     public static void saveChecklist(final String id, final ChecklistDto wanted, final Net.Ok<JobDto> ok,
@@ -982,7 +1000,7 @@ public final class FieldWork {
                 job.setNotes(Work.notes(wanted.notes()));
             }
             return current.describe(session, job);
-        }), () -> Api.field().saveChecklist(id, wanted, Net.to(ok, failed)));
+        }), () -> Api.field().saveChecklist(id, wanted, Net.to(whole(ok, failed), failed)));
     }
 
     // -------------------------------------------------------- the pictures

@@ -76,6 +76,10 @@ public final class JobForm {
     private boolean waking;
     /// Counts what was stored, to tell an answer from before it.
     private int writes;
+    /// How long the button for the next step waits after the one before it.
+    private static final int REST = 1000;
+    /// Whether the next step was asked for and not answered yet, or only just.
+    private boolean advancing;
     /// Whether a photo was added that the grid was not read again for.
     private boolean photoDue;
     /// Counts the questions for the photos: only the last is answered.
@@ -1038,31 +1042,47 @@ public final class JobForm {
         Button go = Ui.primary(label, "jobAction", null);
         // Saved before: finishing the job closes its record.
         go.addActionListener(e -> {
-            if (isClosed(job)) {
-                // Signed off, which left nothing to save.
-                advance();
+            if (advancing) {
                 return;
             }
+            // Until the step is answered: a second tap would ask for the next.
+            advancing = true;
             go.setEnabled(false);
-            saveChecklist(() -> {
-                go.setEnabled(true);
-                advance();
-            }, (code, why) -> {
-                go.setEnabled(true);
+            if (isClosed(job)) {
+                // Signed off, which left nothing to save.
+                advance(status);
+                return;
+            }
+            saveChecklist(() -> advance(status), (code, why) -> {
+                advancing = false;
+                updateBar();
                 unsaved(code, why);
             });
         });
-        go.setEnabled(!"ON_SITE".equals(status) || missing == null);
+        go.setEnabled(!advancing && (!"ON_SITE".equals(status) || missing == null));
         bar.add(BorderLayout.NORTH, text);
         bar.add(BorderLayout.CENTER, go);
         form.revalidate();
     }
 
-    /// Goes on to the next status.
-    private void advance() {
-        String to = "ON_SITE".equals(job.status()) ? "COMPLETED"
-                : "EN_ROUTE".equals(job.status()) ? "ON_SITE" : "EN_ROUTE";
+    /// Goes on to the status after `from`, which the button was offered for. Not
+    /// when the job went on meanwhile: the step after that is another one, to be
+    /// asked for by itself.
+    private void advance(String from) {
+        if (!eq(from, job.status())) {
+            advancing = false;
+            updateBar();
+            return;
+        }
+        String to = "ON_SITE".equals(from) ? "COMPLETED" : "EN_ROUTE".equals(from) ? "ON_SITE" : "EN_ROUTE";
         JobActions.set(job.id(), to, updated -> {
+            // On the phone's own copy that is at once, and the second of two quick
+            // taps would be on the button for the step after this.
+            CN.setTimeout(REST, () -> {
+                advancing = false;
+                updateBar();
+            });
+            writes++;
             if (changed != null) {
                 update(updated);
                 changed.run();
@@ -1071,6 +1091,10 @@ public final class JobForm {
             } else {
                 update(updated);
             }
+        }, (code, why) -> {
+            advancing = false;
+            updateBar();
+            unsaved(code, why);
         });
     }
 

@@ -94,6 +94,8 @@ def end_of_day(day, z=None):
 
 # The days the scheduler can look ahead.
 LONGEST = 14
+# As far as any day is counted: a thousand years.
+_FAR = 365000
 
 
 class Horizon:
@@ -130,8 +132,12 @@ class Horizon:
     def millis(self, minute):
         return self._origin + minute * 60000
 
+    def _date(self, d):
+        # Java's calendar goes on for longer than Python's, see local().
+        return self.first + timedelta(days=max(-_FAR, min(_FAR, d)))
+
     def day_start(self, d):
-        return start_of_day(self.first + timedelta(days=d), self._zone)
+        return start_of_day(self._date(d), self._zone)
 
     def day(self, millis):
         """The day of the span ``millis`` falls in, the first or the last for a
@@ -142,14 +148,14 @@ class Horizon:
         return d
 
     def weekday(self, d):
-        return (self.first + timedelta(days=d)).isoweekday()
+        return self._date(d).isoweekday()
 
     def at(self, d, minute_of_day):
         """When the clocks of day ``d`` show ``minute_of_day``; 1440 is the
         midnight that ends it. Not that many minutes after midnight, which is an
         hour off on the day the clocks change. A time the clocks skip is the
         moment they do."""
-        day = self.first + timedelta(days=d)
+        day = self._date(d)
         shown = datetime(day.year, day.month, day.day) + timedelta(minutes=minute_of_day)
         skipped = 0
         while not self._is_shown(shown):

@@ -118,9 +118,41 @@ class WorkTest {
         job.setStatus(Catalog.ON_SITE);
         assertNull(Work.refuseSignature(job, checks, false, repeat('a', 119) + " ", 75));
         // As it is stored: the column has no room for more, spaces or not.
-        assertEquals("Who is signing?", Work.refuseSignature(job, checks, false, repeat('a', 119) + "  ", 75));
+        assertEquals("That name is too long; keep it to 120 characters",
+                Work.refuseSignature(job, checks, false, repeat('a', 119) + "  ", 75));
         assertEquals("Who is signing?", Work.refuseSignature(job, checks, false, "   ", 75));
         assertEquals("No signature", Work.refuseSignature(job, checks, false, "Chris", 74));
+    }
+
+    @Test
+    void aReferenceIsAHashAndASize() {
+        String hash = repeat('a', 63) + "9";
+        assertEquals(100, Work.sizeOf(hash + ".100"));
+        assertEquals(Integer.MAX_VALUE, Work.sizeOf(hash + ".2147483647"));
+        assertEquals(0, Work.sizeOf(hash + ".2147483648"));
+        String[] none = {null, "", hash, hash + ".", hash + ".0", hash + ".0100", hash + ".12345678901", hash + ".1a",
+            hash + ".-1", hash + "1.1", repeat('A', 64) + ".1", repeat('g', 64) + ".1", "." + hash + "1"};
+        for (String each : none) {
+            assertFalse(Work.isReference(each), each);
+            assertEquals(0, Work.sizeOf(each), each);
+        }
+        // As long as a request may be: looked at once, not once for each digit.
+        assertEquals(0, Work.sizeOf(hash + "." + repeat('0', 4000000)));
+    }
+
+    @Test
+    void theNotesAreNotCutForTheCheckIn() {
+        Site site = new Site();
+        site.setLat(51);
+        String line = "Checked in 111.2 km from the site.";
+        String[] notes = {"", repeat('n', 2000 - line.length() - 1), repeat('n', 2000 - line.length()), repeat('n', 2000)};
+        String[] after = {line, notes[1] + "\n" + line, notes[2], notes[3]};
+        for (int iter = 0; iter < notes.length; iter++) {
+            job.setNotes(notes[iter]);
+            Work.move(job, site, Catalog.ON_SITE, 50, 0, 1000);
+            assertEquals(after[iter], job.getNotes());
+            assertEquals(1000, job.getActualStart());
+        }
     }
 
     /// Its record is closed then, and the job could never be finished.

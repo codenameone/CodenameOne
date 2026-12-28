@@ -8,15 +8,14 @@ with gloves on never hunts for it. The screen listens on the live channel and
 is rebuilt when dispatch moves a job or the planner re-optimizes, which is how
 a covered absence lands on somebody's phone.
 """
-from java.com.codename1.appkit import Net
 from java.com.codename1.maps import LatLng
-from java.com.codename1.ui import Button, CN, Container, FontImage, Label
+from java.com.codename1.ui import CN, Container, FontImage, Label
 from java.com.codename1.ui.layouts import BorderLayout, BoxLayout, FlowLayout
 from java.com.codenameone.examples.fieldline.api import ClockDto
 from java.java.lang import System
 from java.java.util import Calendar
 
-from fieldline.field import calendarsync, jobactions, tracker
+from fieldline.field import answers, calendarsync, jobactions, tracker
 from fieldline.field.dayring import DayRing
 from fieldline.live import livechannel
 from fieldline.map import maps
@@ -85,7 +84,7 @@ class TodayForm:
         self.load()
 
     def load(self):
-        api.field().today(Net.to(self._show, ui.fail))
+        api.field().today(answers.day(self._show, ui.fail))
 
     def _show(self, today):
         from fieldline.ui import nav
@@ -278,7 +277,7 @@ def clockRow(today, redraw):
             ui.say(lang.tr("Clocked in" if on else "Clocked out"))
             redraw(day)
 
-        api.field().clock(ClockDto(on), Net.to(answered, ui.fail))
+        api.field().clock(ClockDto(on), answers.day(answered, ui.fail))
 
     row = ui.row(FontImage.MATERIAL_PUNCH_CLOCK, lang.tr("On the clock" if clocked else "Off the clock"),
                  lang.tr("Since {0}", ui.clock(today.clockedInAt())) if clocked

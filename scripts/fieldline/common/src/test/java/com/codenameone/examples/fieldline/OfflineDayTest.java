@@ -65,7 +65,7 @@ public class OfflineDayTest extends E2e {
         }
         signIn(TECH, "Today");
         until(FieldWork::isLocal, 60000, "the first copy");
-        untilSent();
+        settled();
         final TodayDto before = today();
         assertFalse(before.jobs().isEmpty(), "the technician has a day");
 
@@ -108,7 +108,7 @@ public class OfflineDayTest extends E2e {
         server(true);
 
         click("syncNow");
-        untilSent();
+        settled();
         onEdt(() -> {
             assertLater(FieldWork.refused() == 0, "an edit or a picture was refused");
             assertLater(FieldWork.conflicts() == 0, "something was in conflict");
@@ -249,15 +249,6 @@ public class OfflineDayTest extends E2e {
 
     private static long number(Map<String, Object> json, String key) {
         return ((Number) json.get(key)).longValue();
-    }
-
-    private void untilSent() {
-        until(() -> {
-            final boolean[] out = new boolean[1];
-            onEdt(() -> out[0] = FieldWork.pending() == 0 && !FieldWork.sync().isSyncing()
-                    && FieldWork.sync().getLastSync() != null);
-            return out[0];
-        }, 60000, "everything to be sent");
     }
 
     private TodayDto today() {

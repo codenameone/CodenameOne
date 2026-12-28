@@ -780,9 +780,9 @@ public class Jobs {
         if (png.length > Work.MAX_SIGNATURE) {
             throw new ResponseStatusException(413, "That signature is too large");
         }
-        if (wanted.signerName() == null || wanted.signerName().trim().length() == 0
-                || wanted.signerName().trim().length() > 120) {
-            throw new ResponseStatusException(400, "Who is signing?");
+        String nobody = Work.refuseSigner(wanted.signerName() == null ? null : wanted.signerName().trim());
+        if (nobody != null) {
+            throw new ResponseStatusException(400, nobody);
         }
         checkPosition(wanted.lat(), wanted.lng());
         Signature s = new Signature();

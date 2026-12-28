@@ -104,6 +104,8 @@ public final class BoardForm implements Nav.Home {
     private int answered;
     /// The job drawn where it was dragged to, not where it is, or null.
     private String proposed;
+    /// Counts what was shown in the panel, to tell whether it still is.
+    private int panels;
     /// Counts the moves that were asked about: only the last one is shown.
     private int moves;
     /// Where technicians said they are since the board on the screen was asked for.
@@ -855,6 +857,7 @@ public final class BoardForm implements Nav.Home {
     /// Where something picked is shown, emptied: the sheet's peek on a
     /// phone, the inspector on a wide board.
     private Container panel() {
+        panels++;
         putBack();
         if (desk) {
             inspector.removeAll();
@@ -1015,15 +1018,27 @@ public final class BoardForm implements Nav.Home {
         if (check.ok()) {
             buttons.add(Ui.primary("Apply", "applyMove", e -> {
                 busy = true;
+                final int mine = moves;
+                final int asking = panels;
                 Api.dispatch().move(new MoveDto(j.id(), techId, start, true), Net.to(moved -> {
-                    applied();
+                    // Another may have been dragged meanwhile, and is asked about
+                    // by now or is still being checked.
+                    String other = mine == moves ? null : proposed;
+                    if (mine == moves) {
+                        applied();
+                    }
                     Telemetry.jobMoved(true);
-                    proposed = null;
-                    closeSheet();
+                    if (asking == panels) {
+                        proposed = null;
+                        closeSheet();
+                    }
+                    proposed = other;
                     Ui.say(Lang.tr("{0} moved", j.title()));
                     load();
                 }, (status, message) -> {
-                    done();
+                    if (mine == moves) {
+                        done();
+                    }
                     Ui.fail(status, message);
                 }));
             }));

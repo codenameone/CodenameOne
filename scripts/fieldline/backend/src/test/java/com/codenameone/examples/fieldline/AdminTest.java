@@ -25,8 +25,10 @@ import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
 import com.codename1.backend.test.MockRequestBuilder;
+import com.codename1.backend.ResponseStatusException;
 import com.codenameone.examples.fieldline.account.Accounts;
 import com.codenameone.examples.fieldline.account.DemoAccounts;
+import com.codenameone.examples.fieldline.api.AccountChangeDto;
 import com.codenameone.examples.fieldline.api.UserDto;
 import com.codenameone.examples.fieldline.field.Crew;
 import org.junit.jupiter.api.Test;
@@ -41,6 +43,7 @@ import static com.codename1.backend.test.MockMvcResultMatchers.jsonPath;
 import static com.codename1.backend.test.MockMvcResultMatchers.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The admin console's API: roles, suspension and the crew records.
@@ -254,8 +257,28 @@ class AdminTest {
         String other = People.technician(accounts, "asker");
         planner.repair(Planner.CREW, "Crew changed", other);
         assertEquals(1, askedBy(other));
+        // An earlier version put the address there.
+        planner.repair(Planner.CREW, "Crew changed: " + other, "test");
         accounts.close(other, People.PASSWORD);
         assertEquals(0, askedBy(other));
+        // It was still being worked out when the account was closed.
+        planner.repair(Planner.CREW, "Crew changed", other);
+        assertEquals(0, askedBy(other));
+        for (ScheduleRun run : runs.findAll()) {
+            assertFalse(run.getSummary().contains(other), run.getSummary());
+        }
+    }
+
+    /// As when two admins withdraw each other's role at the same moment, and this
+    /// is the second.
+    @Test
+    void whoIsNoAdminAnyMoreChangesNobody() throws Exception {
+        String was = People.technician(accounts, "demoted");
+        String other = People.technician(accounts, "still");
+        ResponseStatusException refused = assertThrows(ResponseStatusException.class,
+                () -> accounts.change(was, new AccountChangeDto(other, true, true, false, false)));
+        assertEquals(403, refused.getStatus());
+        assertFalse(accounts.describe(other).dispatcher());
     }
 
     private int askedBy(String username) {

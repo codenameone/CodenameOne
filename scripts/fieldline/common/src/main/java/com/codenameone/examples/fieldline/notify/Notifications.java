@@ -101,8 +101,16 @@ public final class Notifications {
         // the window until then, on the phone of the account that signed out
         // -- noted in the implementor's guide among the hardening a
         // production deployment adds, not worth a durable queue in a sample.
-        Api.account().unregisterPush(device, Net.to(gone -> once.run(),
-                (status, message) -> once.run()));
+        // One that was not waited for can reach the server after the same account
+        // signed in again, and takes its new row away: it is put back.
+        final Runnable answered = () -> {
+            if (over[0]) {
+                signedIn();
+            }
+            once.run();
+        };
+        Api.account().unregisterPush(device, Net.to(gone -> answered.run(),
+                (status, message) -> answered.run()));
     }
     // end::fieldline-push-register[]
 

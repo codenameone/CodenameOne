@@ -21,6 +21,7 @@ package com.codenameone.examples.fieldline.account;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.orm.EntityManager;
 import com.codename1.backend.sync.SyncServer;
+import com.codenameone.examples.fieldline.domain.ScheduleRun;
 import com.codenameone.examples.fieldline.domain.Technician;
 import com.codenameone.examples.fieldline.repository.LiveTicketRepository;
 import com.codenameone.examples.fieldline.repository.PreferenceRepository;
@@ -63,6 +64,15 @@ public class AccountCleanup {
         tickets.deleteByUsername(username);
         pushDevices.deleteByUsername(username);
         runs.forgetActor(username);
+        // The runs of an earlier version named it. An address may hold the wildcards
+        // of a pattern, so what is found is looked at again.
+        String named = "Crew changed: " + username + ": ";
+        for (ScheduleRun run : runs.withSummary(named + "%")) {
+            if (run.getSummary().startsWith(named)) {
+                run.setSummary("Crew changed: " + run.getSummary().substring(named.length()));
+                runs.save(run);
+            }
+        }
         Technician tech = technicians.findByUsername(username);
         if (tech != null) {
             tech.setUsername("");

@@ -25,7 +25,7 @@ import math
 from sqlalchemy import func, select
 
 from fieldline import clock, ids
-from fieldline.domain import Job, JobCheck, JobPhoto, PlannedBreak, Preference, Signature, Site, Technician, TimeOff
+from fieldline.domain import Job, JobCheck, JobPhoto, Preference, Signature, Site, Technician, TimeOff
 from fieldline.field import catalog, crew, planner, timekeeping
 from fieldline.web import Status, number
 
@@ -393,8 +393,11 @@ def advance(s, user, job_id, status, lat, lng):
 
 
 def _note(j, line):
+    """Adds a line to the notes. With no room for it they stay as they are: what
+    somebody wrote is not cut for it."""
     notes = line if len(j.notes) == 0 else j.notes + "\n" + line
-    j.notes = notes[len(notes) - 2000:] if len(notes) > 2000 else notes
+    if len(notes) <= 2000:
+        j.notes = notes
 
 
 def distance_km(lat1, lng1, lat2, lng2):
@@ -584,8 +587,10 @@ def sign(s, user, job_id, wanted):
         raise Status(413, "That signature is too large")
     _check_picture(png)
     signer = wanted.get("signerName").strip() if isinstance(wanted.get("signerName"), str) else ""
-    if len(signer) == 0 or len(signer) > 120:
+    if len(signer) == 0:
         raise Status(400, "Who is signing?")
+    if len(signer) > 120:
+        raise Status(400, "That name is too long; keep it to 120 characters")
     lat = _double(wanted, "lat")
     lng = _double(wanted, "lng")
     _check_position(lat, lng)

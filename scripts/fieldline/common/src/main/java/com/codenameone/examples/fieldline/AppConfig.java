@@ -50,7 +50,7 @@ public final class AppConfig {
     public static final double DEFAULT_LAT = 45.5200;
     public static final double DEFAULT_LNG = -122.6780;
 
-    private static final String SERVER_KEY = "fieldline.server";
+    static final String SERVER_KEY = "fieldline.server";
     private static final String MODE_KEY = "fieldline.mode";
     static final String MODE_OWNER_KEY = "fieldline.mode.owner";
 

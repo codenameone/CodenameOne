@@ -230,6 +230,9 @@ public class FieldSync extends SyncRules {
         if (isWrong(signature.getSignedAt())) {
             return WRONG_CLOCK;
         }
+        if (!Work.isPosition(signature.getLat(), signature.getLng())) {
+            return Work.INCOMPLETE;
+        }
         return Work.refuseSignature(job, new ArrayList<JobCheck>(), false, signature.getSignerName(), Work.sizeOf(signature.getPng()));
     }
 

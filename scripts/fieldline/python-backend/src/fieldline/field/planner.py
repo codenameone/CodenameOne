@@ -26,8 +26,8 @@ import threading
 from sqlalchemy import delete, func, or_, select
 
 from fieldline import clock, config, ids
-from fieldline.domain import (Job, LabourRate, PlannedBreak, PlannerPolicy, ScheduleChange, ScheduleRun, Signature,
-                              Site, Technician, TimeOff, WorkWindow)
+from fieldline.domain import (Job, LabourRate, PlannedBreak, PlannerPolicy, Profile, ScheduleChange, ScheduleRun,
+                              Signature, Site, Technician, TimeOff, WorkWindow)
 from fieldline.field import catalog, scheduler
 from fieldline.field.horizon import Horizon, end_of_day, parse_date
 from fieldline.web import Status, number
@@ -655,6 +655,9 @@ def write(s, o, kind, summary, actor):
                            end_at=h.millis(br.end)))
     before = kpis(m, o.before)
     after = kpis(m, o.after)
+    # An account that was closed while this was worked out stays out of it.
+    if actor and "@" in actor and s.get(Profile, actor, with_for_update=True, populate_existing=True) is None:
+        actor = ""
     run = ScheduleRun(id="r" + ids.next_id()[:12], ran_at=now, kind=kind, summary=summary[:500],
                       before_kpis=encode(before), after_kpis=encode(after), operators=o.operators[:500],
                       iterations=iterations(), millis=o.millis, actor="" if actor is None else actor)
@@ -854,14 +857,9 @@ def _move_now(s, wanted, actor):
     return v
 
 
-def hard_rule(s, job, tech, start, h):
-    if not catalog.is_open(job.status):
-        return "That job is closed"
-    if catalog.is_held(job.status):
-        return "That job is on hold; release it on the intake board first"
-    if catalog.is_under_way(job.status):
-        theirs = s.get(Technician, job.tech_id)
-        return "That job has started; it stays with " + ("its technician" if theirs is None else theirs.name)
+def unfit(job, tech, start):
+    """Why this technician cannot do the job at any time that day, or None: a
+    skill or a certificate they lack, or the customer's wish."""
     need = catalog.mask(job.skills)
     missing = need & ~catalog.mask(tech.skills)
     if missing != 0:
@@ -878,6 +876,20 @@ def hard_rule(s, job, tech, start, h):
             return tech.name + " has no " + catalog.label(req[0]) + " certificate"
         if lapsed_by(held, start):
             return tech.name + "'s " + catalog.label(req[0]) + " certificate lapses on " + held
+    return None
+
+
+def hard_rule(s, job, tech, start, h):
+    if not catalog.is_open(job.status):
+        return "That job is closed"
+    if catalog.is_held(job.status):
+        return "That job is on hold; release it on the intake board first"
+    if catalog.is_under_way(job.status):
+        theirs = s.get(Technician, job.tech_id)
+        return "That job has started; it stays with " + ("its technician" if theirs is None else theirs.name)
+    cannot = unfit(job, tech, start)
+    if cannot is not None:
+        return cannot
     end = start + job.duration_minutes * 60000
     if start < job.window_start or end > job.window_end:
         return "Outside the customer's window, " + h.label(job.window_start) + " to " + h.time(job.window_end)

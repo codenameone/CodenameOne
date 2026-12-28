@@ -25,8 +25,8 @@ from sqlalchemy import select
 from api import ADMIN, DEMO_PASSWORD, DISPATCHER, PASSWORD, get, ok, post, put, technician, token
 
 from fieldline import db
-from fieldline.account import accounts
-from fieldline.domain import ScheduleChange, ScheduleRun
+from fieldline.account import accounts, preferences
+from fieldline.domain import Preference, Profile, ScheduleChange, ScheduleRun, SignIn
 from fieldline.field import crew, notices, planner
 from fieldline.push import push_devices
 from fieldline.web import Status
@@ -148,6 +148,71 @@ def test_two_requests_that_replan_do_not_wait_for_each_other(app, monkeypatch):
     assert answers == [200]
 
 
+def test_who_is_no_admin_any_more_changes_nobody(client):
+    # As when two admins withdraw each other's role at the same moment, and this
+    # is the second.
+    was, other = technician("demoted"), technician("still")
+    s = db.session()
+    try:
+        with pytest.raises(Status) as refused:
+            accounts.change(s, was, {"username": other, "dispatcher": True, "technician": True})
+        assert refused.value.code == 403
+    finally:
+        s.rollback()
+        s.close()
+
+
+def test_what_is_no_text_or_no_yes_is_not_taken_for_it(client):
+    username = technician("typed")
+    admin = _admin(client)
+    assert post(client, "/api/admin/accounts", token=admin, body={"username": 5}).status_code == 400
+    changed = ok(post(client, "/api/admin/accounts", token=admin, body={
+        "username": username, "technician": True, "dispatcher": "false", "admin": "false", "suspended": "false"}))
+    assert not changed["admin"] and not changed["dispatcher"] and not changed["suspended"]
+    for wrong in ({"email": 5}, {"password": 12345678}, {"displayName": ["x"]}, {"phone": 5550112}):
+        body = {"email": "typed.too@fieldline.example", "password": PASSWORD, "displayName": "T", "phone": "+15550112"}
+        body.update(wrong)
+        assert post(client, "/api/account/register", body=body).status_code == 400, wrong
+    mine = token(client, username, PASSWORD)
+    assert post(client, "/api/account/delete", token=mine, body={"password": 5}).status_code == 400
+    assert put(client, "/api/account/preferences", token=mine, body={"theme": 5}).status_code == 400
+
+
+def test_who_holds_an_account_makes_the_next_wait(client):
+    first = db.session()
+    if first.get_bind().url.get_backend_name() == "sqlite":
+        first.close()
+        pytest.skip("SQLite has one writer")
+    username = technician("contended")
+    second = db.session()
+    saved = []
+
+    def save():
+        try:
+            preferences.save(second, username, {"theme": "dark"})
+            second.commit()
+            saved.append(200)
+        except Status as refused:
+            second.rollback()
+            saved.append(refused.code)
+
+    try:
+        # Read before the wait, as by the sign-in check.
+        assert second.get(Profile, username) is not None
+        accounts.hold(first, username)
+        thread = threading.Thread(target=save)
+        thread.start()
+        thread.join(1)
+        assert thread.is_alive(), "it waits"
+        accounts.close(first, username, PASSWORD)
+        thread.join(30)
+        assert saved == [404]
+        assert first.get(Preference, username) is None
+    finally:
+        first.close()
+        second.close()
+
+
 def test_an_admin_cannot_lock_themselves_out(client):
     admin = _admin(client)
     assert post(client, "/api/admin/accounts", token=admin, body={
@@ -202,7 +267,17 @@ def test_a_closed_account_leaves_no_address_in_the_plans(client):
         planner.repair(s, planner.CREW, "Crew changed", username)
         s.commit()
         assert s.scalars(select(ScheduleRun).where(ScheduleRun.actor == username)).first() is not None
+        # An earlier version put the address there.
+        planner.repair(s, planner.CREW, "Crew changed: " + username, "test")
+        s.add(SignIn(id="kept-by-a-lost-logout", username=username, expires_at=0))
+        s.commit()
         accounts.close(s, username, PASSWORD)
+        assert s.scalars(select(ScheduleRun).where(ScheduleRun.actor == username)).first() is None
+        assert not any(username in run.summary for run in s.scalars(select(ScheduleRun)))
+        assert s.scalars(select(SignIn).where(SignIn.username == username)).first() is None
+        # It was still being worked out when the account was closed.
+        planner.repair(s, planner.CREW, "Crew changed", username)
+        s.commit()
         assert s.scalars(select(ScheduleRun).where(ScheduleRun.actor == username)).first() is None
     finally:
         s.close()

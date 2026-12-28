@@ -30,8 +30,9 @@ from sqlalchemy.exc import OperationalError
 
 from fieldline import clock, db, ids
 from fieldline.account import demo_accounts
-from fieldline.domain import Job, PlannerPolicy, ScheduleRun, Signature, Technician
-from fieldline.field import horizon, jobs, notices, planner
+from fieldline.domain import Job, ScheduleRun, Signature, Technician
+from fieldline.field import catalog, horizon, jobs, notices, planner
+from fieldline.web import Status
 
 PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 # The same padded with zeros, since no real signature is as small.
@@ -135,9 +136,18 @@ def _sign(client, path, **more):
                 dict({"signerName": "Chris Customer", "png": DRAWING, "lat": 45.5, "lng": -122.6}, **more))
 
 
+def test_the_notes_are_not_cut_for_the_check_in():
+    for before, after in (("", "far"), ("n" * 1996, "n" * 1996 + "\nfar"), ("n" * 1997, "n" * 1997)):
+        job = Job(notes=before)
+        jobs._note(job, "far")
+        assert job.notes == after
+
+
 def test_a_signature_seals_what_was_shown(client):
     path = _on_site(client)
     ok(post(client, path + "/photos", SECOND_TECHNICIAN, {"data": PIXEL, "mime": "image/png", "note": "Before"}))
+    assert "too long" in _sign(client, path, signerName="n" * 121).text
+    assert "Who is signing" in _sign(client, path, signerName=" ").text
     # A clef is one character here and two in Java.
     ok(_sign(client, path, signerName="Chris \U0001d11e"))
     job_id = path[len("/api/jobs/"):]
@@ -314,6 +324,92 @@ def test_the_assistant_answers_without_a_model(client):
     assert len(reply["reply"]) > 20, reply["reply"]
 
 
+def test_the_assistant_shows_no_more_than_the_job_page(client):
+    from fieldline.ai import assistant
+    s = db.session()
+    try:
+        everything = s.scalars(select(Job)).all()
+        office = {"dispatcher": True}
+        nobody = {"dispatcher": False, "techId": ""}
+        for job in everything:
+            assert job.title in assistant.job_details(s, office, job.id)
+            with pytest.raises(Status) as refused:
+                assistant.job_details(s, nobody, job.id)
+            assert refused.value.code == 403
+            assert assistant.about_job(s, nobody, job.id) == "" and assistant.asset_of(s, nobody, job.id) is None
+            checks = jobs.checks_of(s, job.id)
+            assert all(c.label in assistant.job_details(s, office, job.id) for c in checks)
+            for unwanted in catalog.split(job.excluded_techs):
+                assert "(" + unwanted + ")" not in assistant.substitutes(s, job.id)
+        assert any(job.excluded_techs for job in everything)
+        h = planner.horizon()
+        for day in range(3):
+            listed = assistant.list_jobs(s, day, "")
+            for job in planner.jobs_in_span(s, h.day_start(day), h.day_start(day + 1)):
+                then = job.planned_start <= 0 or h.day_start(day) <= job.planned_start < h.day_start(day + 1)
+                assert (job.id + " | " in listed) == then
+        # Further than Python counts, as a model may ask.
+        assert assistant.list_jobs(s, 4000000, "") == "No jobs."
+        assert assistant.list_jobs(s, -4000000, "") == "No jobs."
+    finally:
+        s.close()
+
+
+def test_what_the_model_did_is_told_when_it_fails(client, monkeypatch):
+    from fieldline.ai import assistant, claude_client
+    office = {"dispatcher": True, "username": "x", "displayName": "X"}
+    asked = {"message": "Go on", "history": [{"role": "user", "text": "y" * 9000}, {"role": "assistant", "text": "z"}]}
+    sent = []
+
+    class Model:
+        def is_live(self):
+            return True
+
+        def model_name(self):
+            return "test"
+
+        def message(self, body):
+            sent.append(len(body["messages"][0]["content"]))
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+    def optimize(s, user, name, given, turn):
+        turn.actions.append("Optimized")
+        return "ok"
+
+    step = {"stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "1", "name": "optimize", "input": {}}]}
+    empty = {"stop_reason": "max_tokens", "content": []}
+    monkeypatch.setattr(claude_client, "client", lambda: Model())
+    monkeypatch.setattr(assistant, "call", optimize)
+    s = db.session()
+    try:
+        for answers, words, actions in (([step, KeyError("x")], "after the first changes", ["Optimized"]),
+                                        ([step, IOError("x")], "lost the connection", ["Optimized"]),
+                                        ([step, dict(empty)], "Done.", ["Optimized"]),
+                                        ([dict(empty)], "could not finish", [])):
+            told = assistant.ask(s, office, dict(asked))
+            assert words in told["reply"] and told["actions"] == actions, told
+        assert set(sent) == {4000}
+        answers = [KeyError("x")]
+        with pytest.raises(KeyError):
+            assistant.ask(s, office, dict(asked))
+    finally:
+        s.close()
+
+
+def test_a_page_instead_of_an_answer_is_a_failure(monkeypatch):
+    import io
+    import urllib.request
+
+    from fieldline.ai import claude_client
+    for page in (b"<html>Sign in</html>", b"[]", b"\xff", b""):
+        monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout, page=page: io.BytesIO(page))
+        with pytest.raises(IOError):
+            claude_client.ClaudeClient("http://localhost", "k", "m").message({})
+
+
 def test_who_a_sentence_names_and_when_a_time_is():
     # Of the names in it the first; and hours are what the clocks show.
     from types import SimpleNamespace as Row
@@ -342,11 +438,16 @@ def test_who_a_sentence_names_and_when_a_time_is():
         for said in ("Have Priya cover for Dana, who is out tomorrow", "Dana is sick, Priya Raman covers",
                      "Mark Dana off", "t1 is out", "Dana (t1) is out"):
             assert assistant.absent(None, w.fold(said)).id == "t1", said
-        for said in ("Dana and Priya are out", "Sam is out tomorrow, Sam Lee covers", "Sick: Dana. Priya covers"):
+        for said in ("Dana and Priya are out", "Sam is out tomorrow, Sam Lee covers", "Sick: Dana. Priya covers",
+                     "Dana, Priya are out", "Dana, Priya will be out"):
             with pytest.raises(Status):
                 assistant.absent(None, w.fold(said))
         for said in ("Nobody is out", "Dana is not out tomorrow", "Dana isn't sick", "Is Dana off tomorrow?",
-                     "Dana is back from time off"):
+                     "Dana is back from time off", "Don't mark Dana off", "Dana cannot be out tomorrow",
+                     "Dana hasn't been out", "Cancel Dana's day off", "Could Dana be out tomorrow",
+                     "Has Dana called in sick", "Who covers for Dana when she is off", "Dana was out yesterday",
+                     "Can Dana take the off-hours job", "Dana is out until friday",
+                     "Dana is out on monday and tuesday", "Who is out, Dana"):
             assert assistant.absent(None, w.fold(said)) is None, said
         crew.append(Row(id="t5", name="Sam Lee Moss"))
         crew.append(Row(id="t6", name="Sam Lee"))

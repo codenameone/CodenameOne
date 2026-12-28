@@ -70,6 +70,7 @@ public class LeavingTest extends E2e {
         type("email", GONE);
         type("phone", "+1 555 010 4343");
         type("password", PASSWORD);
+        uses(GONE);
         click("submit");
         waitForForm("Today");
         until(FieldWork::isLocal, 60000, "the first copy");
@@ -108,11 +109,12 @@ public class LeavingTest extends E2e {
     /// Still signed in as the second technician.
     private void anotherServer() throws Exception {
         final UserDto who = Session.user();
-        until(this::isQuiet, 60000, "everything to be there");
+        settled();
         final String id = Actor.scheduled(who.techId()).get(0);
         onEdt(() -> FieldWork.job(id, got -> job = got, this::failed));
         check();
         final String home = Session.serverUrl();
+        final String chosen = Preferences.get(AppConfig.SERVER_KEY, null);
         server(false);
         try {
             onEdt(() -> FieldWork.saveChecklist(id, new ChecklistDto(job.checklist(), "Before changing the server"),
@@ -127,16 +129,22 @@ public class LeavingTest extends E2e {
             waitForForm("Welcome");
             assertEqual("http://127.0.0.1:9", Session.serverUrl());
         } finally {
-            server(true);
             onEdt(() -> Nav.changeServer(home));
             System.setProperty(PINNED, home);
+            // For whoever uses the app on this machine.
+            if (chosen == null) {
+                Preferences.delete(AppConfig.SERVER_KEY);
+            } else {
+                Preferences.set(AppConfig.SERVER_KEY, chosen);
+            }
+            server(true);
         }
         until(() -> home.equals(Session.serverUrl()), 20000, "the first server");
         waitForForm("Welcome");
         assertTrue(FieldWork.hasCopy(who), "the work is still on the phone");
         signIn(TECH2, "Today");
         until(FieldWork::isLocal, 60000, "the copy");
-        until(this::isQuiet, 60000, "the work to be sent");
+        settled();
         assertEqual("Before changing the server",
                 Actor.text(Actor.signIn(TECH2).get("/api/jobs/" + id), "notes"));
     }
@@ -167,13 +175,6 @@ public class LeavingTest extends E2e {
         until(() -> refused >= 0, 30000, "the sign-in to be answered");
         assertEqual("Signing in failed. Try again.", failure, "it says nothing about the password");
         failure = null;
-    }
-
-    private boolean isQuiet() {
-        final boolean[] out = new boolean[1];
-        onEdt(() -> out[0] = FieldWork.pending() == 0 && !FieldWork.sync().isSyncing()
-                && FieldWork.sync().getLastSync() != null);
-        return out[0];
     }
 
     private void failed(int status, String message) {

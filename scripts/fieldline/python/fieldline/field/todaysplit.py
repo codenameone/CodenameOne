@@ -14,13 +14,12 @@ nothing is ever a screen away:
 The job is jobform's own content, so the checklist, photos, diagnosis and
 signature work exactly as on a phone.
 """
-from java.com.codename1.appkit import Net
 from java.com.codename1.maps import LatLng
 from java.com.codename1.ui import CN, Container, FontImage, Label
 from java.com.codename1.ui.layouts import BorderLayout, BoxLayout, FlowLayout, GridLayout
 from java.java.lang import System
 
-from fieldline.field import calendarsync, todayform, tracker
+from fieldline.field import answers, calendarsync, todayform, tracker
 from fieldline.field.dayring import DayRing
 from fieldline.live import livechannel
 from fieldline.map import maps
@@ -187,7 +186,7 @@ class TodaySplit:
         self.load()
 
     def load(self):
-        api.field().today(Net.to(self._fill, ui.fail))
+        api.field().today(answers.day(self._fill, ui.fail))
 
     def _fill(self, today):
         from fieldline.ui import nav

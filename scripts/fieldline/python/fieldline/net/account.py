@@ -219,11 +219,19 @@ def _send():
         # them. A later change is saved as usual once they are in. Only where
         # an earlier session brought them are the device's known to be the
         # newer.
-        if _s.preferencesChanged and not _s.preferencesLoaded and prefs.isAccountSeen():
-            Preferences.set(_UNSENT_PREFERENCES, session.owner())
+        asked = session.owner()
+        kept = _s.preferencesChanged and not _s.preferencesLoaded and prefs.isAccountSeen()
+        if kept:
+            Preferences.set(_UNSENT_PREFERENCES, asked)
         _s.preferencesChanged = _s.preferencesChanged and _s.preferencesLoaded
         _s.profileChanged = _s.profileChanged and _s.profileLoaded
-        _fetch(lambda: None)
+
+        def fetched():
+            if kept and not _s.preferencesLoaded and _signedInAs(asked):
+                _s.preferencesChanged = True
+                _schedule(_RETRY_MILLIS)
+
+        _fetch(fetched)
     owner = session.owner()
     if _s.preferencesChanged:
         _s.preferencesChanged = False

@@ -26,8 +26,10 @@ import com.codename1.orm.session.OptimisticLockException;
 import com.codename1.orm.session.PersistenceException;
 import com.codenameone.examples.fieldline.account.Accounts;
 import com.codenameone.examples.fieldline.account.DemoAccounts;
+import com.codenameone.examples.fieldline.api.AssistantRequestDto;
 import com.codenameone.examples.fieldline.api.RegisterDto;
 import com.codenameone.examples.fieldline.api.UserDto;
+import com.codenameone.examples.fieldline.domain.Catalog;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.JobCheck;
 import com.codenameone.examples.fieldline.field.Conflicts;
@@ -100,15 +102,70 @@ class AssistantTest {
             assertEquals("Ursa Holt", assistant.absent(Words.fold(said)).getName(), said);
         }
         for (String said : new String[] {"Ursa is not out tomorrow", "Ursa isn't sick", "Is Ursa off tomorrow?",
-                "Ursa is back from time off", "What if Ursa is out?"}) {
+                "Ursa is back from time off", "What if Ursa is out?", "Don't mark Ursa off", "Ursa cannot be out tomorrow",
+                "Ursa hasn't been out", "Cancel Ursa's day off", "Could Ursa be out tomorrow", "Has Ursa called in sick",
+                "Who covers for Ursa when she is off", "Can Ursa take the off-hours job", "Ursa was out yesterday",
+                "Ursa is out until friday", "Ursa is out on monday and tuesday", "Who is out, Ursa"}) {
             assertNull(assistant.absent(Words.fold(said)), said);
         }
         for (String said : new String[] {"Ursa and Vito are out", "Sick today: Ursa. Vito covers",
-                "Ursa is out and Vito is off"}) {
+                "Ursa is out and Vito is off", "Ursa, Vito are out", "Ursa, Vito will be out"}) {
             ResponseStatusException asked = assertThrows(ResponseStatusException.class,
                     () -> assistant.absent(Words.fold(said)), said);
             assertTrue(asked.getMessage().contains("Ursa Holt") && asked.getMessage().contains("Vito Holt"), said);
         }
+    }
+
+    @Test
+    void aQuestionChangesNoPlan() throws Exception {
+        accounts.register(new RegisterDto("tilda@test.example", "a-long-password", "Tilda Voss", "+15550123"));
+        UserDto office = accounts.describe(DemoAccounts.DISPATCHER);
+        Assistant.Turn turn = new Assistant.Turn();
+        assertTrue(assistant.rules(office, new AssistantRequestDto("Tilda is out tomorrow?", null, null), turn)
+                .startsWith("Who is out?"));
+        assertTrue(turn.actions.isEmpty());
+    }
+
+    /// The assistant shows no more of a job than the job's own page.
+    @Test
+    void aJobIsShownToWhoeverHasIt() throws Exception {
+        accounts.register(new RegisterDto("quill@test.example", "a-long-password", "Quill Dorn", "+15550124"));
+        UserDto me = accounts.describe("quill@test.example");
+        Job theirs = null;
+        Job free = null;
+        for (Job job : jobs.findAll()) {
+            if (job.getTechId().length() == 0) {
+                free = job;
+            } else if (!job.getTechId().equals(me.techId())) {
+                theirs = job;
+            }
+        }
+        UserDto nobody = new UserDto(me.username(), me.displayName(), "", true, false, false, false, "", "en");
+        for (UserDto user : new UserDto[] {me, nobody}) {
+            for (Job job : new Job[] {theirs, free}) {
+                if (job == null) {
+                    continue;
+                }
+                String id = job.getId();
+                assertEquals(403, assertThrows(ResponseStatusException.class, () -> assistant.jobDetails(user, id))
+                        .getStatus());
+                assertEquals("", assistant.aboutJob(user, id));
+                assertNull(assistant.assetOf(user, id));
+            }
+        }
+        assertTrue(assistant.aboutJob(accounts.describe(DemoAccounts.DISPATCHER), theirs.getId()).length() > 0);
+    }
+
+    @Test
+    void whomTheCustomerDoesNotWantIsNoSubstitute() {
+        int seen = 0;
+        for (Job job : jobs.findAll()) {
+            for (String id : Catalog.split(job.getExcludedTechs())) {
+                seen++;
+                assertFalse(assistant.substitutes(job.getId()).contains("(" + id + ")"), job.getId());
+            }
+        }
+        assertTrue(seen > 0);
     }
 
     @Test

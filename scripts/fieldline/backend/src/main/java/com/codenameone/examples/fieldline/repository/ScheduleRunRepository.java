@@ -37,4 +37,7 @@ public interface ScheduleRunRepository extends CrudRepository<ScheduleRun, Strin
     @Modifying
     @Query("update ScheduleRun r set r.actor = '' where r.actor = :username")
     int forgetActor(@Param("username") String username);
+
+    @Query("select r from ScheduleRun r where r.summary like :pattern")
+    List<ScheduleRun> withSummary(@Param("pattern") String pattern);
 }

@@ -52,12 +52,20 @@ public class Assistant {
     private static final int MAX_ROUNDS = 8;
 
     private static final List<String> OUT = Arrays.asList("out", "off", "sick", "absent", "away");
-    /// "Dana isn't out" is folded to "dana isn t out".
-    private static final List<String> NOT_OUT = Arrays.asList("not", "isn", "wasn", "aren", "won", "never", "no",
-            "back", "if");
-    private static final List<String> ASKING = Arrays.asList("is", "are", "was", "will", "when", "why", "does", "did");
-    private static final List<String> BEFORE_OUT = Arrays.asList("who", "s", "is", "are", "was", "has", "will", "be",
+    /// What else a sentence about an absence may say. One with any other word in it
+    /// can mean something else -- "Dana can't be out", "cancel Dana's day off",
+    /// "Dana was out", "off until friday" -- and changes no plan.
+    private static final List<String> DAYS = Arrays.asList("monday", "tuesday", "wednesday", "thursday", "friday",
+            "saturday", "sunday");
+    private static final List<String> BEFORE_OUT = Arrays.asList("who", "s", "is", "are", "has", "will", "be",
             "called", "calls", "in");
+    private static final List<String> PLAIN = Arrays.asList("today", "tomorrow", "on", "and", "for", "cover",
+            "covers", "have", "mark", "please");
+    private static final List<String> ASKING = Arrays.asList("is", "are", "will", "has", "who");
+    /// What follows the name of one person, and not a list of them.
+    private static final List<String> ONE = Arrays.asList("s", "is", "has", "calls");
+    /// The most of an earlier turn that goes to the model, as of a message.
+    private static final int MAX_TEXT = 4000;
     private final ClaudeClient claude;
     private final Manuals manuals;
     private final Planner planner;
@@ -87,7 +95,7 @@ public class Assistant {
         if (request == null || request.message() == null || request.message().trim().length() == 0) {
             throw new ResponseStatusException(400, "Ask something");
         }
-        if (request.message().length() > 4000) {
+        if (request.message().length() > MAX_TEXT) {
             throw new ResponseStatusException(400, "That message is too long");
         }
         Turn turn = new Turn();
@@ -201,9 +209,9 @@ public class Assistant {
                 if (!messages.isEmpty() && role.equals(((Map) messages.get(messages.size() - 1))
                         .get("role"))) {
                     Map last = (Map) messages.get(messages.size() - 1);
-                    last.put("content", last.get("content") + "\n" + t.text());
+                    last.put("content", last.get("content") + "\n" + shortened(t.text()));
                 } else {
-                    messages.add(Diagnostician.map("role", role, "content", t.text()));
+                    messages.add(Diagnostician.map("role", role, "content", shortened(t.text())));
                 }
             }
         }
@@ -233,7 +241,9 @@ public class Assistant {
             }
             if (!"tool_use".equals(stop)) {
                 String reply = ClaudeClient.text(response).trim();
-                return reply.length() == 0 ? "Done." : reply;
+                // Thinking counts as well, and can leave no room for an answer.
+                return reply.length() > 0 ? reply : turn.actions.isEmpty()
+                        ? "I could not finish that answer. Ask again, perhaps for less at once." : "Done.";
             }
             Object content = response.get("content");
             // The assistant's turn goes back exactly as it came, thinking
@@ -251,6 +261,13 @@ public class Assistant {
             messages.add(Diagnostician.map("role", "user", "content", results));
         }
         return "That took more steps than I allow myself. Here is what I did so far.";
+    }
+
+    private static String shortened(String text) {
+        if (text.length() <= MAX_TEXT) {
+            return text;
+        }
+        return text.substring(0, Character.isLowSurrogate(text.charAt(MAX_TEXT)) ? MAX_TEXT - 1 : MAX_TEXT);
     }
 
     // ------------------------------------------------------------ tools
@@ -380,13 +397,24 @@ public class Assistant {
         return out.toString().trim();
     }
 
+    /// As for the job itself: a job nobody holds has no technician, as an account
+    /// without a technician's row has none, and one who was demoted keeps the row.
+    private boolean maySee(UserDto user, Job job) {
+        if (user.dispatcher()) {
+            return true;
+        }
+        String mine = user.techId();
+        Technician me = mine == null || mine.length() == 0 ? null : technicians.findById(mine);
+        return me != null && me.isActive() && mine.equals(job.getTechId());
+    }
+
     @Transactional(readOnly = true)
     String jobDetails(UserDto user, String jobId) {
         Job job = jobs.findById(jobId);
         if (job == null) {
             throw new ResponseStatusException(404, "No job " + jobId);
         }
-        if (!user.dispatcher() && !job.getTechId().equals(user.techId())) {
+        if (!maySee(user, job)) {
             throw new ResponseStatusException(403, "That job is not yours");
         }
         Site site = sites.findById(job.getSiteId());
@@ -465,13 +493,12 @@ public class Assistant {
             throw new ResponseStatusException(404, "No job " + jobId);
         }
         Site site = sites.findById(job.getSiteId());
-        long need = Catalog.mask(job.getSkills());
         Horizon h = planner.horizon();
         long dayStart = job.getPlannedStart() > 0 ? job.getPlannedStart() : job.getWindowStart();
         Horizon day = Horizon.of(dayStart, 1, h.zone());
         List<Object[]> rows = new ArrayList<Object[]>();
         for (Technician t : technicians.active()) {
-            if ((Catalog.mask(t.getSkills()) & need) != need || t.getId().equals(job.getTechId())) {
+            if (t.getId().equals(job.getTechId()) || planner.unfit(job, t, dayStart) != null) {
                 continue;
             }
             int booked = 0;
@@ -491,7 +518,7 @@ public class Assistant {
             rows.set(j + 1, r);
         }
         if (rows.isEmpty()) {
-            return "Nobody else holds " + Catalog.names(need) + ".";
+            return "Nobody else is qualified for it.";
         }
         StringBuilder out = new StringBuilder();
         for (Object[] r : rows) {
@@ -557,7 +584,8 @@ public class Assistant {
                 return call(user, "optimize", new LinkedHashMap(), turn);
             }
             if (Words.any(q, OUT.toArray(new String[0]))) {
-                Technician who = absent(q);
+                // Asking whether somebody is out is not saying so.
+                Technician who = request.message().indexOf('?') >= 0 ? null : absent(q);
                 if (who != null) {
                     int day = Words.has(q, "tomorrow") ? 1 : weekday(q);
                     Map<String, Object> in = Diagnostician.map("technician", who.getId(),
@@ -588,8 +616,8 @@ public class Assistant {
             // and reported problem are part of the question. Asked alone,
             // the one word worth matching was "cause", and the manual that
             // said it first -- a solar inverter's -- answered an HVAC call.
-            List<Manuals.Hit> hits = manuals.search(request.message() + " " + aboutJob(request.jobId()),
-                    assetOf(request.jobId()), 2);
+            List<Manuals.Hit> hits = manuals.search(request.message() + " " + aboutJob(user, request.jobId()),
+                    assetOf(user, request.jobId()), 2);
             if (!hits.isEmpty()) {
                 Manuals.Hit best = hits.get(0);
                 return "From \"" + best.chunk.getTitle() + "\":\n" + best.chunk.getBody()
@@ -609,9 +637,9 @@ public class Assistant {
     /// The words a job adds to a question asked from it: its title and the
     /// problem reported, or nothing outside a job.
     @Transactional(readOnly = true)
-    String aboutJob(String jobId) {
+    String aboutJob(UserDto user, String jobId) {
         Job job = jobId == null || jobId.length() == 0 ? null : jobs.findById(jobId);
-        if (job == null) {
+        if (job == null || !maySee(user, job)) {
             return "";
         }
         return job.getTitle() + " " + (job.getDescription() == null ? "" : job.getDescription());
@@ -619,9 +647,9 @@ public class Assistant {
 
     /// The kind of equipment a job is on, or null.
     @Transactional(readOnly = true)
-    String assetOf(String jobId) {
+    String assetOf(UserDto user, String jobId) {
         Job job = jobId == null || jobId.length() == 0 ? null : jobs.findById(jobId);
-        Site site = job == null ? null : sites.findById(job.getSiteId());
+        Site site = job == null || !maySee(user, job) ? null : sites.findById(job.getSiteId());
         return site == null ? null : site.getAssetType();
     }
 
@@ -648,7 +676,7 @@ public class Assistant {
     }
 
     /// The technician a sentence says is out, or null when it names nobody, asks
-    /// whether somebody is, or says that they are not. Of
+    /// whether somebody is, or says anything but that in plain words. Of
     /// several people that is the one the absence is said of, as in "Priya covers
     /// for Dana, who is out". Unless that is clear the question goes back: the plan
     /// changes by the answer.
@@ -656,8 +684,7 @@ public class Assistant {
     Technician absent(String folded) {
         List<String> words = Words.words(folded);
         List<Mention> all = mentions(words);
-        if (all.isEmpty() || !Collections.disjoint(words, NOT_OUT)
-                || all.get(0).start > 0 && ASKING.contains(words.get(0))) {
+        if (all.isEmpty() || !isPlain(words, all) || all.get(0).start > 0 && ASKING.contains(words.get(0))) {
             return null;
         }
         List<Technician> people = new ArrayList<Technician>();
@@ -672,11 +699,34 @@ public class Assistant {
             }
             if (isOut(words, one.end)) {
                 out = one;
-                // "Dana and Priya are out" is said of both.
-                outs += i > 0 && all.get(i - 1).end == one.start - 1 && "and".equals(words.get(one.start - 1)) ? 2 : 1;
+                // "Dana and Priya are out" is said of both, and "Dana, Priya are
+                // out". "Dana, Priya is out" tells Dana.
+                boolean both = i > 0 && (all.get(i - 1).end == one.start - 1 && "and".equals(words.get(one.start - 1))
+                        || all.get(i - 1).end == one.start && !ONE.contains(words.get(one.end)));
+                outs += both ? 2 : 1;
             }
         }
         return outs == 1 ? only(out.who, words.get(out.start)) : only(people, "Who is out");
+    }
+
+    /// Whether a sentence has only names in it and words an absence is said with,
+    /// and one day at most.
+    private static boolean isPlain(List<String> words, List<Mention> names) {
+        int at = 0;
+        int days = 0;
+        for (int i = 0; i <= names.size(); i++) {
+            int end = i == names.size() ? words.size() : names.get(i).start;
+            for (; at < end; at++) {
+                String word = words.get(at);
+                if (DAYS.contains(word) || "today".equals(word) || "tomorrow".equals(word)) {
+                    days++;
+                } else if (!OUT.contains(word) && !BEFORE_OUT.contains(word) && !PLAIN.contains(word)) {
+                    return false;
+                }
+            }
+            at = i == names.size() ? at : names.get(i).end;
+        }
+        return days <= 1;
     }
 
     /// Whether an absence follows, with nothing but such words in between.
@@ -780,11 +830,9 @@ public class Assistant {
     }
 
     private int weekday(String folded) {
-        List<String> names = Arrays.asList("monday", "tuesday", "wednesday", "thursday", "friday",
-                "saturday", "sunday");
         Horizon h = planner.horizon();
         for (int d = 0; d < 7; d++) {
-            if (Words.has(folded, names.get(h.weekday(d) - 1))) {
+            if (Words.has(folded, DAYS.get(h.weekday(d) - 1))) {
                 return d;
             }
         }

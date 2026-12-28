@@ -313,6 +313,12 @@ class FieldSyncTest {
             wrong.put("signedAt", time);
             refused(ME, change("Signature", id, null, wrong));
         }
+        Map<String, Object> nowhere = signature(id, "Ann Customer", 300);
+        nowhere.put("lat", "999");
+        refused(ME, change("Signature", id, null, nowhere));
+        nowhere = signature(id, "Ann Customer", 300);
+        nowhere.put("png", String.valueOf(nowhere.get("png")).replace(".", ".0"));
+        refused(ME, change("Signature", id, null, nowhere));
         answer(id);
         // The customer signs a record with a note this server has not got yet.
         Map<String, Object> signature = signature(id, "Ann Customer", 300);

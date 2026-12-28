@@ -65,21 +65,14 @@ public class StartTest extends E2e {
         });
         signIn(TECH, "Today");
         until(FieldWork::isLocal, 60000, "the first copy");
-        until(() -> {
-            final boolean[] out = new boolean[1];
-            onEdt(() -> out[0] = FieldWork.isSettled() && FieldWork.sync().getLastSync() != null);
-            return out[0];
-        }, 60000, "everything to be sent");
+        settled();
 
         keychain.locked = true;
         startAgain();
         keychain.locked = false;
         // Without another start.
-        until(() -> {
-            final boolean[] out = new boolean[1];
-            onEdt(() -> out[0] = !FieldWork.isOffline() && FieldWork.sync().getError() == null);
-            return out[0];
-        }, 90000, "the unlocked keychain to be read");
+        until(() -> ask(() -> !FieldWork.isOffline() && FieldWork.sync() != null && FieldWork.sync().getError() == null
+                && FieldWork.sync().getLastSync() != null), 90000, "the unlocked keychain to be read");
         startAgain();
 
         if (controlsServer()) {
