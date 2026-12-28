@@ -4158,6 +4158,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-28T01:01:22+00:00"
+      },
+      "devto": {
+        "id": 5395435,
+        "url": "https://dev.to/codenameone/hand-out-a-link-approve-your-beta-testers-later-2m88",
+        "syndicated_at": "2026-12-28T14:01:39+00:00"
       }
     }
   }
