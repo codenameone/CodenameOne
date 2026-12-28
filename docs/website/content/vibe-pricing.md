@@ -35,7 +35,7 @@ product:
       items:
       - One live app with its website, or a game
       - Up to 100 people and 5 MB of data and photos
-      - An address from us, like yours.vibe.codenameone.com
+      - An address from us, like yours.cn1.co
       - Emails for signing in only
       - 5 builds a month, to try it on your own phone and computer
       - The whole project to download
