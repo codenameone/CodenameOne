@@ -22,6 +22,7 @@
  */
 package com.codename1.io;
 
+import com.codename1.junit.EdtTest;
 import com.codename1.junit.UITestBase;
 import org.junit.jupiter.api.Test;
 
@@ -175,6 +176,53 @@ class BackgroundTransferPartialTest extends UITestBase {
         fs.delete(target);
     }
 
+    /// What a download from a server that sends `new` tells its listener.
+    private String answered(String target) {
+        implementation.setNetworkMockHandler(connection -> connection.respond(200, "OK", new byte[] {'n', 'e', 'w'}));
+        final java.util.List<String> heard = new java.util.ArrayList<String>();
+        BackgroundTransfer.download("http://localhost/new", target, new BackgroundTransfer.Listener() {
+            @Override
+            public void onProgress(BackgroundTransfer.Transfer transfer, long done, long total) {
+            }
+
+            @Override
+            public void onComplete(BackgroundTransfer.Transfer transfer, boolean success, int status) {
+                heard.add(success + " " + status);
+            }
+        });
+        assertTrue(waitUntil(() -> !heard.isEmpty()));
+        assertEquals(1, heard.size());
+        return heard.get(0);
+    }
+
+    @EdtTest
+    void whatTheServerSendsIsAtTheTarget() throws Exception {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String target = fs.getAppHomePath() + "bt-target10.bin";
+        write(target, "older");
+        assertEquals("true 200", answered(target));
+        assertEquals("new", Util.readToString(fs.openInputStream(target)));
+        assertFalse(fs.exists(target + ".part"));
+        fs.delete(target);
+    }
+
+    /// The server's 200 says nothing about the file, which is still the old one.
+    @EdtTest
+    void aFileThatCannotBePutInItsPlaceIsNoSuccess() throws Exception {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String target = fs.getAppHomePath() + "bt-target11.bin";
+        write(target, "older");
+        implementation.setUnrenamable(target + ".part");
+        try {
+            assertEquals("false -1", answered(target));
+        } finally {
+            implementation.setUnrenamable(null);
+        }
+        assertEquals("older", Util.readToString(fs.openInputStream(target)));
+        assertFalse(fs.exists(target + ".part"));
+        fs.delete(target);
+    }
+
     /// A timeout is told before the request is killed, so its network thread can
     /// still be at the file when the listener starts again.
     @Test
@@ -236,16 +284,19 @@ class BackgroundTransferPartialTest extends UITestBase {
 
     /// The network thread of a cancelled download can still be at its file.
     @Test
-    void twoDownloadsNeverShareATemporaryFile() {
+    void twoDownloadsNeverShareATemporaryFile() throws Exception {
         String target = FileSystemStorage.getInstance().getAppHomePath() + "bt-target6.bin";
         BackgroundTransfer.Transfer first = BackgroundTransfer.download("http://localhost/a", target, null);
         BackgroundTransfer.Transfer second = BackgroundTransfer.download("http://localhost/b", target, null);
         first.writing.set(true);
         first.cancel();
+        // What ended downloads left is deleted when one starts, and this one goes on.
+        write(second.part, "half");
         BackgroundTransfer.Transfer third = BackgroundTransfer.download("http://localhost/c", target, null);
         assertEquals(target + ".part", first.part);
         assertEquals(target + ".part.2", second.part);
         assertEquals(target + ".part.3", third.part);
+        assertTrue(FileSystemStorage.getInstance().exists(second.part));
         first.writing.set(false);
         second.cancel();
         third.cancel();

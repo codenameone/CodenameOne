@@ -19,11 +19,14 @@
 and the staffing report."""
 import threading
 
-from api import ADMIN, DEMO_PASSWORD, DISPATCHER, PASSWORD, get, ok, post, technician, token
+import pytest
+
+from api import ADMIN, DEMO_PASSWORD, DISPATCHER, PASSWORD, get, ok, post, put, technician, token
 
 from fieldline import db
 from fieldline.account import accounts
 from fieldline.field import crew, planner
+from fieldline.web import Status
 
 
 def _dispatcher(client):
@@ -72,6 +75,34 @@ def test_a_suspended_account_is_turned_away_and_taken_off_the_plan(client):
         s.close()
     assert now["dispatcher"] is True
     assert now["suspended"] is False
+
+
+def test_the_office_sets_the_regular_hours(client):
+    username = technician("hours")
+    mine = token(client, username, PASSWORD)
+    stored = ok(get(client, "/api/my/availability", token=mine))
+
+    def save(week, **limits):
+        return put(client, "/api/my/availability", token=mine, body=dict(stored, week=week, **limits))
+
+    day = [{"day": 1, "start": i * 60, "end": i * 60 + 60} for i in range(4)]
+    saved = ok(save(day[:3], regularHoursPerWeek=1, maxHoursPerWeek=30))
+    assert saved["regularHoursPerWeek"] == stored["regularHoursPerWeek"]
+    assert saved["maxHoursPerWeek"] == 30
+    assert len(saved["week"]) == 3
+    assert save(day).status_code == 400
+    s = db.session()
+    try:
+        tech = crew.by_username(s, username)
+        wanted = {"id": tech.id, "skills": ["HVAC"], "maxDriveMinutes": 60, "regularMinutesPerWeek": 2400,
+                  "maxMinutesPerWeek": 2400, "active": True}
+        dated = "GAS_SAFE=2027-03-31"
+        assert crew.change(s, dict(wanted, certifications=[dated] * 40))["certifications"] == [dated]
+        with pytest.raises(Status):
+            crew.change(s, dict(wanted, certifications=[dated, "GAS_SAFE"]))
+    finally:
+        s.rollback()
+        s.close()
 
 
 def test_two_requests_that_replan_do_not_wait_for_each_other(app, monkeypatch):

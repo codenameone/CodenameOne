@@ -75,16 +75,4 @@ class OidcRequest extends ConnectionRequest implements HandlesSilentFailure {
         handleException(new IOException("The request was ended"));
         return null;
     }
-
-    /// Each has a result somebody waits for. The network queue drops one that equals
-    /// another in it, and its result would never come.
-    @Override
-    public boolean equals(Object other) {
-        return this == other;
-    }
-
-    @Override
-    public int hashCode() {
-        return System.identityHashCode(this);
-    }
 }

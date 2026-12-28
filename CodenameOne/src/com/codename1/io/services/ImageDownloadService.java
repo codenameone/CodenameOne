@@ -233,11 +233,16 @@ public class ImageDownloadService extends ConnectionRequest {
         defaultTimeout = aDefaultTimeout;
     }
 
+    /// The length of a side in another size. A thin image is a line at least.
+    private static int fitted(float side, float ratio) {
+        return Math.max(1, (int) (side * ratio));
+    }
+
     private static Image scaleImage(Image img, Dimension toScale, boolean maintainAspectRatio) {
         if (maintainAspectRatio) {
             float r2 = Math.min(((float) toScale.getWidth()) / ((float) img.getWidth()), ((float) toScale.getHeight()) / ((float) img.getHeight()));
-            int awidth = (int) (((float) img.getWidth()) * r2);
-            int aheight = (int) (((float) img.getHeight()) * r2);
+            int awidth = fitted(img.getWidth(), r2);
+            int aheight = fitted(img.getHeight(), r2);
             if (awidth == img.getWidth() && aheight == img.getHeight()) {
                 return img;
             }
@@ -770,8 +775,8 @@ public class ImageDownloadService extends ConnectionRequest {
                             float actualW = f.getWidth();
                             float actualH = f.getHeight();
                             float r2 = Math.min(((float) w) / actualW, ((float) h) / actualH);
-                            w = (int) (actualW * r2);
-                            h = (int) (actualH * r2);
+                            w = fitted(actualW, r2);
+                            h = fitted(actualH, r2);
                         }
                         f = FileEncodedImage.create(destFile, w, h);
                     } else {
@@ -794,8 +799,8 @@ public class ImageDownloadService extends ConnectionRequest {
                             float actualW = s.getWidth();
                             float actualH = s.getHeight();
                             float r2 = Math.min(((float) w) / actualW, ((float) h) / actualH);
-                            w = (int) (actualW * r2);
-                            h = (int) (actualH * r2);
+                            w = fitted(actualW, r2);
+                            h = fitted(actualH, r2);
                         }
                         s = StorageImage.create(cacheKey, w, h, keep);
                     } else {
@@ -982,8 +987,8 @@ public class ImageDownloadService extends ConnectionRequest {
             float actualW = decoded.getWidth();
             float actualH = decoded.getHeight();
             float r2 = Math.min(imageScaleWidth / actualW, imageScaleHeight / actualH);
-            imageScaleWidth = (int) (actualW * r2);
-            imageScaleHeight = (int) (actualH * r2);
+            imageScaleWidth = fitted(actualW, r2);
+            imageScaleHeight = fitted(actualH, r2);
         }
         if (cacheImages) {
             if (destinationFile != null) {

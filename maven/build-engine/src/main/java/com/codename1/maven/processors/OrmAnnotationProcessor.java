@@ -1880,13 +1880,16 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
     }
     private static final java.util.regex.Pattern FIXED_LENGTH = java.util.regex.Pattern.compile(
             "\\s*(NATIONAL\\s+)?(CHAR|CHARACTER|NCHAR|BPCHAR)\\s*(\\(.*)?", java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.DOTALL);
+    private static final java.util.regex.Pattern NO_LENGTH = java.util.regex.Pattern.compile(
+            "\\s*(NATIONAL\\s+)?(N?VARCHAR2?|(CHAR|CHARACTER|NCHAR)\\s+VARYING)(\\s[^(]*)?", java.util.regex.Pattern.CASE_INSENSITIVE);
     private static final java.util.regex.Pattern LENGTH = java.util.regex.Pattern.compile("\\(\\s*([0-9]{1,9})");
     /// Whether a column type such as VARCHAR(100) takes the reference of a file as
-    /// it is. One of a fixed length answers it with blanks at the end.
+    /// it is. One of a fixed length answers it with blanks at the end, and VARCHAR
+    /// alone holds one character on SQL Server.
     private static boolean takesReference(String type) {
         if (type == null) return true;
         java.util.regex.Matcher length = LENGTH.matcher(type);
-        return !FIXED_LENGTH.matcher(type).matches() && (!length.find() || Integer.parseInt(length.group(1)) >= 80);
+        return !FIXED_LENGTH.matcher(type).matches() && !NO_LENGTH.matcher(type).matches() && (!length.find() || Integer.parseInt(length.group(1)) >= 80);
     }
     /// What a @Synced entity cannot be, said here rather than when a device
     /// first tries to send one.
@@ -1897,7 +1900,7 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
             ctx.error(cls, syncedFile(ec, file.fieldName));
         } else if (file.syncFile && !takesReference(file.explicitSqlType)) {
             // A database that keeps to it would refuse the row, and SQLite does not.
-            ctx.error(cls, "The reference of a @SyncedFile takes up to 80 characters, in a column of a varying length, and this one is " + file.explicitSqlType
+            ctx.error(cls, "The reference of a @SyncedFile takes up to 80 characters, in a column of a varying length such as VARCHAR(100) or TEXT, and this one is " + file.explicitSqlType
                     + ": " + ec.binaryName + "." + file.fieldName);
         }
         if (synced == null) return;

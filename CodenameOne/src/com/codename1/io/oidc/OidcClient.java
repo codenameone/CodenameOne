@@ -1408,7 +1408,9 @@ public final class OidcClient {
                     return;
                 }
                 if (malformed != null) {
-                    // Not what it was: that can hold tokens, and messages end up in logs.
+                    // The parser answers with what it could read, so this is for one that
+                    // does not. Without the body: that can hold tokens, and messages end
+                    // up in logs.
                     out.error(new OidcException(OidcException.INVALID_RESPONSE,
                             "Token endpoint returned malformed JSON", malformed));
                     return;

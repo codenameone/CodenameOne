@@ -9,6 +9,7 @@
  */
 package com.codename1.io.grpc;
 
+import com.codename1.io.ConnectionRequest;
 import com.codename1.junit.UITestBase;
 import com.codename1.testing.TestCodenameOneImplementation;
 import com.codename1.ui.DisplayTest;
@@ -300,9 +301,18 @@ class GrpcWebTest extends UITestBase {
         TestCodenameOneImplementation.getInstance()
                 .addNetworkMockResponse(URL, 502, "Bad Gateway", utf8("upstream down"));
 
-        GrpcResponse<String> r = await("ping").get();
-        assertEquals(GrpcResponse.STATUS_TRANSPORT_FAILURE, r.getResponseCode());
-        assertEquals(502, r.getHttpCode());
+        // Also in an application that does not read what comes with an error.
+        boolean before = ConnectionRequest.isReadResponseForErrorsDefault();
+        try {
+            for (boolean reads : new boolean[] {true, false}) {
+                ConnectionRequest.setReadResponseForErrorsDefault(reads);
+                GrpcResponse<String> r = await("ping").get();
+                assertEquals(GrpcResponse.STATUS_TRANSPORT_FAILURE, r.getResponseCode());
+                assertEquals(502, r.getHttpCode());
+            }
+        } finally {
+            ConnectionRequest.setReadResponseForErrorsDefault(before);
+        }
     }
 
     @Test

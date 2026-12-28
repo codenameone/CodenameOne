@@ -31,6 +31,7 @@ import com.codenameone.examples.fieldline.api.UserDto;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.JobCheck;
 import com.codenameone.examples.fieldline.field.Conflicts;
+import com.codenameone.examples.fieldline.field.Crew;
 import com.codenameone.examples.fieldline.field.Horizon;
 import com.codenameone.examples.fieldline.field.Planner;
 import com.codenameone.examples.fieldline.repository.JobCheckRepository;
@@ -81,6 +82,39 @@ class AssistantTest {
         assertEquals(409, asked.getStatus());
         assertTrue(asked.getMessage().contains("Zorro Alba") && asked.getMessage().contains("Zorro Bern"));
         assertNull(assistant.mentioned(Words.fold("Nobody is out tomorrow")));
+        assertNull(assistant.absent(Words.fold("Nobody is out tomorrow")));
+        // The whole name further on is somebody else's.
+        for (String unclear : new String[] {"Zorro is out tomorrow, Zorro Bern covers", "Zorro is out"}) {
+            assertEquals(409, assertThrows(ResponseStatusException.class,
+                    () -> assistant.absent(Words.fold(unclear))).getStatus(), unclear);
+        }
+    }
+
+    /// The plan of the wrong person must not change.
+    @Test
+    void theOneWhoIsOutIsMeant() throws Exception {
+        accounts.register(new RegisterDto("ursa@test.example", "a-long-password", "Ursa Holt", "+15550121"));
+        accounts.register(new RegisterDto("vito@test.example", "a-long-password", "Vito Holt", "+15550122"));
+        for (String said : new String[] {"Have Vito cover for Ursa, who is out tomorrow", "Ursa is sick, Vito Holt covers",
+                "Ursa Holt will be out", "Mark Ursa off on friday", "Vito, Ursa's off", "out tomorrow: Ursa"}) {
+            assertEquals("Ursa Holt", assistant.absent(Words.fold(said)).getName(), said);
+        }
+        for (String said : new String[] {"Ursa and Vito are out", "Sick today: Ursa. Vito covers",
+                "Ursa is out and Vito is off"}) {
+            ResponseStatusException asked = assertThrows(ResponseStatusException.class,
+                    () -> assistant.absent(Words.fold(said)), said);
+            assertTrue(asked.getMessage().contains("Ursa Holt") && asked.getMessage().contains("Vito Holt"), said);
+        }
+    }
+
+    @Test
+    void initialsAreWholeCharacters() {
+        assertEquals("DO", Crew.initials("Dana Ortiz"));
+        assertEquals("CH", Crew.initials("Cher"));
+        assertEquals("X", Crew.initials("x"));
+        String wrench = new String(Character.toChars(0x1F527));
+        assertEquals(wrench + "L", Crew.initials(wrench + "y Lee"));
+        assertEquals("A" + wrench, Crew.initials("a" + wrench));
     }
 
     /// Another name in the sentence is somebody else, also one written in full.
@@ -106,6 +140,13 @@ class AssistantTest {
                 () -> assistant.mentioned(Words.fold("Wanda Lee is out tomorrow"))).getMessage();
         String id = asked.substring(asked.indexOf('(') + 1, asked.indexOf(')'));
         assertEquals("Wanda Lee", assistant.technician(id).getName());
+        for (String said : new String[] {"Wanda Lee (" + id + ") is out tomorrow", id + " is out tomorrow"}) {
+            assertEquals(id, assistant.absent(Words.fold(said)).getId(), said);
+            assertEquals(id, assistant.mentioned(Words.fold(said)).getId(), said);
+        }
+        // The longer of two names is a name as well.
+        accounts.register(new RegisterDto("wanda.d@test.example", "a-long-password", "Wanda Lee Smith", "+15550120"));
+        assertEquals("Wanda Lee Smith", assistant.absent(Words.fold("Wanda Lee Smith is out")).getName());
     }
 
     /// The step before it stands, and is told; this one can be tried again.

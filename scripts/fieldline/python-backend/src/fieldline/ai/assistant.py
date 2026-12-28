@@ -60,6 +60,14 @@ def ask(s, user, request):
             if turn.actions:
                 return _reply("Done, but I lost the connection before I could summarize. Check the board.",
                               turn.actions, turn.run, claude.model_name())
+        except Exception as failed:
+            if not turn.actions:
+                raise
+            # The steps before it stand. Not heard of, they would be done twice.
+            s.rollback()
+            print("Assistant stopped halfway: %r" % failed, file=sys.stderr)
+            return _reply("Something went wrong after the first changes. They are listed here, and nothing else was"
+                          " changed. Check the board.", turn.actions, turn.run, claude.model_name())
     reply = rules(s, user, request, turn)
     if turn.run is not None:
         reply = "Done. Here is what changed:"
@@ -415,8 +423,8 @@ def rules(s, user, request, turn):
     if user["dispatcher"]:
         if w.any_of(q, "optimize", "optimise", "reoptimize", "replan", "rebalance"):
             return call(s, user, "optimize", {}, turn)
-        if w.any_of(q, "out", "off", "sick", "absent", "away"):
-            who = mentioned(s, q)
+        if w.any_of(q, *_OUT):
+            who = absent(s, q)
             if who is not None:
                 day = 1 if w.has(q, "tomorrow") else _weekday(q)
                 return call(s, user, "mark_absent", {"technician": who.id, "day_offset": day, "days": 1,
@@ -460,26 +468,86 @@ def asset_of(s, job_id):
     return None if site is None else site.asset_type
 
 
+_OUT = ("out", "off", "sick", "absent", "away")
+_BEFORE_OUT = ("who", "s", "is", "are", "was", "has", "will", "be", "called", "calls", "in")
+
+
 def mentioned(s, folded):
-    """The technician a sentence names by first name, or None: the first of
-    them, as in "Dana is out, Priya covers". When several share that name, the
-    rest of it decides, and without it the question goes back."""
+    """The technician a sentence names, or None: the first of them. When
+    several can be meant, the question goes back."""
     ws = w.words(folded)
-    first = len(ws)
+    found = _mentions(s, ws)
+    return _only(found[0][2], ws[found[0][0]]) if found else None
+
+
+def absent(s, folded):
+    """The technician a sentence says is out, or None when it names nobody. Of
+    several people that is the one the absence is said of, as in "Priya covers
+    for Dana, who is out". Unless that is clear the question goes back: the
+    plan changes by the answer."""
+    ws = w.words(folded)
+    found = _mentions(s, ws)
+    if not found:
+        return None
+    people = []
+    out = []
+    for i, (start, end, who) in enumerate(found):
+        people.extend(t for t in who if t not in people)
+        if _is_out(ws, end):
+            out.append((start, who))
+            if i > 0 and found[i - 1][1] == start - 1 and ws[start - 1] == "and":
+                # "Dana and Priya are out" is said of both.
+                out.append((start, who))
+    return _only(out[0][1], ws[out[0][0]]) if len(out) == 1 else _only(people, "Who is out")
+
+
+def _is_out(ws, at):
+    while at < len(ws) and ws[at] in _BEFORE_OUT:
+        at += 1
+    return at < len(ws) and ws[at] in _OUT
+
+
+def _mentions(s, ws):
+    """Whom the words can mean, as (start, end, technicians)."""
+    active = planner.active_technicians(s)
     found = []
-    full = []
-    for t in planner.active_technicians(s):
+    at = 0
+    while at < len(ws):
+        one = _mention(ws, at, active)
+        if one is not None:
+            found.append(one)
+        at = at + 1 if one is None else one[1]
+    return found
+
+
+def _mention(ws, at, active):
+    """By an id, else by the longest whole name, else by the first name alone."""
+    who = []
+    length = 0
+    for t in active:
+        if _is_id(t, ws[at]):
+            return at, at + 1, [t]
         name = w.words(w.fold(t.name))
-        if not name or name[0] not in ws or ws.index(name[0]) > first:
+        if not name or name[0] != ws[at]:
             continue
-        if ws.index(name[0]) < first:
-            first = ws.index(name[0])
-            found = []
-            full = []
-        found.append(t)
-        if any(ws[i:i + len(name)] == name for i in range(len(ws))):
-            full.append(t)
-    return _only(full or found, ws[first]) if found else None
+        whole = len(name) if ws[at:at + len(name)] == name else 0
+        if whole > length:
+            who = []
+            length = whole
+        if whole == length:
+            who.append(t)
+    if not who:
+        return None
+    # "Wanda Lee (t12)", as the question that went back has it.
+    end = at + max(1, length)
+    for t in who:
+        if end < len(ws) and _is_id(t, ws[end]):
+            return at, end + 1, [t]
+    return at, end, who
+
+
+def _is_id(t, word):
+    return w.fold(t.id).strip() == word
 
 
 def mentioned_job(s, message):

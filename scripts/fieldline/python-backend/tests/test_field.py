@@ -180,6 +180,19 @@ def test_who_a_sentence_names_and_when_a_time_is():
         assert assistant.mentioned(None, w.fold("Nobody is out")) is None
         with pytest.raises(Status):
             assistant.mentioned(None, w.fold("Sam is out"))
+        # The plan of the one who is out changes, not of whoever is named first.
+        for said in ("Have Priya cover for Dana, who is out tomorrow", "Dana is sick, Priya Raman covers",
+                     "Mark Dana off", "t1 is out", "Dana (t1) is out"):
+            assert assistant.absent(None, w.fold(said)).id == "t1", said
+        for said in ("Dana and Priya are out", "Sam is out tomorrow, Sam Lee covers", "Sick: Dana. Priya covers"):
+            with pytest.raises(Status):
+                assistant.absent(None, w.fold(said))
+        assert assistant.absent(None, w.fold("Nobody is out")) is None
+        crew.append(Row(id="t5", name="Sam Lee Moss"))
+        crew.append(Row(id="t6", name="Sam Lee"))
+        assert assistant.absent(None, w.fold("Sam Lee Moss is out")).id == "t5"
+        assert assistant.absent(None, w.fold("Sam Lee (t6) is out")).id == "t6"
+        del crew[4:]
         session = Row(get=lambda kind, key: None)
         assert assistant.technician(session, "sam lee").id == "t3"
         with pytest.raises(Status):

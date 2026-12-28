@@ -21,7 +21,9 @@ import com.codenameone.examples.fieldline.repository.WorkWindowRepository;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /// The technicians: who they are, the week each one says they work, the time
 /// they ask to have off, and where they were last seen.
@@ -105,8 +107,12 @@ public class Crew {
             return "?";
         }
         int space = text.lastIndexOf(' ');
-        String out = space > 0 ? "" + text.charAt(0) + text.charAt(space + 1)
-                : text.substring(0, Math.min(2, text.length()));
+        // By code points: half of an emoji is no text.
+        StringBuilder out = new StringBuilder().appendCodePoint(text.codePointAt(0));
+        int second = space > 0 ? space + 1 : out.length();
+        if (second < text.length()) {
+            out.appendCodePoint(text.codePointAt(second));
+        }
         StringBuilder up = new StringBuilder();
         for (int iter = 0; iter < out.length(); iter++) {
             char c = out.charAt(iter);
@@ -175,7 +181,7 @@ public class Crew {
         if (dayCap < 4 * 60 || dayCap > 14 * 60) {
             throw new ResponseStatusException(400, "Keep the longest day between 4 and 14 hours");
         }
-        List<String> certs = new ArrayList<String>();
+        Map<String, String> certs = new LinkedHashMap<String, String>();
         for (String item : change.certifications() == null ? Catalog.split(tech.getCertifications()) : change.certifications()) {
             if (item == null) {
                 throw new ResponseStatusException(400, "A certification is empty");
@@ -194,12 +200,16 @@ public class Crew {
                             + " as year-month-day, like 2027-03-31");
                 }
             }
-            certs.add(date.length() == 0 ? code : code + "=" + date);
+            String cert = date.length() == 0 ? code : code + "=" + date;
+            String before = certs.put(code, cert);
+            if (before != null && !before.equals(cert)) {
+                throw new ResponseStatusException(400, Catalog.label(code) + " is there twice");
+            }
         }
         List<String> zones = Catalog.known(Catalog.TERRITORIES,
                 change.territories() == null ? Catalog.split(tech.getTerritories()) : change.territories());
         tech.setSkills(skills);
-        tech.setCertifications(String.join(",", certs));
+        tech.setCertifications(String.join(",", certs.values()));
         tech.setTerritories(String.join(",", zones));
         tech.setMaxJobsPerDay(jobsCap);
         tech.setMaxMinutesPerDay(dayCap);
@@ -251,8 +261,7 @@ public class Crew {
             throw new ResponseStatusException(400, "Keep the driving a day between 15 minutes and 8 hours");
         }
         // Regular hours above the most only mean that there is no overtime. They
-        // are the office's to set, and the technician who lowers the most does
-        // not see them.
+        // are the office's to set, and the technician who lowers the most cannot.
         if (regular < 60 || regular > 70 * 60 || max < 60 || max > 70 * 60) {
             throw new ResponseStatusException(400, "Regular hours and the most a week are between 1 and 70");
         }
@@ -291,19 +300,17 @@ public class Crew {
         }
         // Whole hours here, and minutes in the office: what was not changed keeps them.
         int max = minutes(wanted.maxHoursPerWeek(), tech.getMaxMinutesPerWeek());
-        int regular = minutes(wanted.regularHoursPerWeek(), tech.getRegularMinutesPerWeek());
-        checkLimits(wanted.maxDriveMinutes(), regular, max);
+        // The regular hours are not the technician's to change: overtime is paid by them.
+        checkLimits(wanted.maxDriveMinutes(), tech.getRegularMinutesPerWeek(), max);
+        // First, since this holds the technician until the end: of two saves at once the
+        // second then sees, and replaces, the week of the first.
+        technicians.setLimits(tech.getId(), wanted.maxDriveMinutes(), max);
         windows.deleteByTechId(tech.getId());
         for (WindowDto w : week) {
             addWindow(tech.getId(), w.day(), w.start(), w.end());
         }
-        // Read again: the bulk delete above cleared what the session held.
-        tech = of(username);
-        tech.setMaxDriveMinutes(wanted.maxDriveMinutes());
-        tech.setRegularMinutesPerWeek(regular);
-        tech.setMaxMinutesPerWeek(max);
-        technicians.save(tech);
-        return availabilityOf(tech);
+        // Read again: the statements above cleared what the session held.
+        return availabilityOf(of(username));
     }
 
     public static TimeOffDto toDto(TimeOff off, String techName) {
@@ -332,7 +339,8 @@ public class Crew {
 
     TimeOff addTimeOff(String techId, long start, long end, String reason, String status)
             throws IOException {
-        if (end <= start || end - start > 30L * 86400000L) {
+        // Before 1970 the difference could be more than a long holds.
+        if (start < 0 || end <= start || end - start > 30L * 86400000L) {
             throw new ResponseStatusException(400, "Time off ends after it starts, within 30 days");
         }
         if (end < System.currentTimeMillis()) {

@@ -51,6 +51,9 @@ import java.util.Map;
 public class Assistant {
     private static final int MAX_ROUNDS = 8;
 
+    private static final List<String> OUT = Arrays.asList("out", "off", "sick", "absent", "away");
+    private static final List<String> BEFORE_OUT = Arrays.asList("who", "s", "is", "are", "was", "has", "will", "be",
+            "called", "calls", "in");
     private final ClaudeClient claude;
     private final Manuals manuals;
     private final Planner planner;
@@ -95,6 +98,15 @@ public class Assistant {
                     return new AssistantReplyDto("Done, but I lost the connection before I could "
                             + "summarize. Check the board.", turn.actions, turn.run, claude.model());
                 }
+            } catch (RuntimeException failed) {
+                if (turn.actions.isEmpty()) {
+                    throw failed;
+                }
+                // The steps before it stand. Not heard of, they would be done twice.
+                System.err.println("Assistant stopped halfway: " + failed);
+                return new AssistantReplyDto("Something went wrong after the first changes. They are "
+                        + "listed here, and nothing else was changed. Check the board.",
+                        turn.actions, turn.run, claude.model());
             }
         }
         String reply = rules(user, request, turn);
@@ -250,7 +262,7 @@ public class Assistant {
                     input instanceof Map ? (Map) input : new LinkedHashMap(), turn);
             error = false;
         } catch (ResponseStatusException refused) {
-            output = refused.getReason() == null ? refused.getMessage() : refused.getReason();
+            output = refused.getReason().length() == 0 ? refused.getMessage() : refused.getReason();
         } catch (RuntimeException lost) {
             output = changed(lost);
         } catch (IOException lost) {
@@ -540,8 +552,8 @@ public class Assistant {
             if (Words.any(q, "optimize", "optimise", "reoptimize", "replan", "rebalance")) {
                 return call(user, "optimize", new LinkedHashMap(), turn);
             }
-            if (Words.any(q, "out", "off", "sick", "absent", "away")) {
-                Technician who = mentioned(q);
+            if (Words.any(q, OUT.toArray(new String[0]))) {
+                Technician who = absent(q);
                 if (who != null) {
                     int day = Words.has(q, "tomorrow") ? 1 : weekday(q);
                     Map<String, Object> in = Diagnostician.map("technician", who.getId(),
@@ -609,32 +621,119 @@ public class Assistant {
         return site == null ? null : site.getAssetType();
     }
 
-    /// The technician a sentence names by first name, or null: the first of them,
-    /// as in "Dana is out, Priya covers". When several share that name, the rest of
-    /// it decides, and without it the question goes back.
+    /// Whom some words of a sentence can mean, and where they are.
+    private static final class Mention {
+        final int start;
+        final int end;
+        final List<Technician> who;
+
+        Mention(int start, int end, List<Technician> who) {
+            this.start = start;
+            this.end = end;
+            this.who = who;
+        }
+    }
+
+    /// The technician a sentence names, or null: the first of them. When several
+    /// can be meant, the question goes back.
     @Transactional(readOnly = true)
     Technician mentioned(String folded) {
         List<String> words = Words.words(folded);
-        int first = words.size();
-        List<Technician> found = new ArrayList<Technician>();
-        List<Technician> full = new ArrayList<Technician>();
-        for (Technician t : technicians.active()) {
-            List<String> name = Words.words(Words.fold(t.getName()));
-            int at = name.isEmpty() ? -1 : words.indexOf(name.get(0));
-            if (at < 0 || at > first) {
-                continue;
+        List<Mention> all = mentions(words);
+        return all.isEmpty() ? null : only(all.get(0).who, words.get(all.get(0).start));
+    }
+
+    /// The technician a sentence says is out, or null when it names nobody. Of
+    /// several people that is the one the absence is said of, as in "Priya covers
+    /// for Dana, who is out". Unless that is clear the question goes back: the plan
+    /// changes by the answer.
+    @Transactional(readOnly = true)
+    Technician absent(String folded) {
+        List<String> words = Words.words(folded);
+        List<Mention> all = mentions(words);
+        if (all.isEmpty()) {
+            return null;
+        }
+        List<Technician> people = new ArrayList<Technician>();
+        Mention out = null;
+        int outs = 0;
+        for (int i = 0; i < all.size(); i++) {
+            Mention one = all.get(i);
+            for (Technician t : one.who) {
+                if (!people.contains(t)) {
+                    people.add(t);
+                }
             }
-            if (at < first) {
-                first = at;
-                found.clear();
-                full.clear();
-            }
-            found.add(t);
-            if (Collections.indexOfSubList(words, name) >= 0) {
-                full.add(t);
+            if (isOut(words, one.end)) {
+                out = one;
+                // "Dana and Priya are out" is said of both.
+                outs += i > 0 && all.get(i - 1).end == one.start - 1 && "and".equals(words.get(one.start - 1)) ? 2 : 1;
             }
         }
-        return found.isEmpty() ? null : only(full.isEmpty() ? found : full, words.get(first));
+        return outs == 1 ? only(out.who, words.get(out.start)) : only(people, "Who is out");
+    }
+
+    /// Whether an absence follows, with nothing but such words in between.
+    private static boolean isOut(List<String> words, int from) {
+        int at = from;
+        while (at < words.size() && BEFORE_OUT.contains(words.get(at))) {
+            at++;
+        }
+        return at < words.size() && OUT.contains(words.get(at));
+    }
+
+    private List<Mention> mentions(List<String> words) {
+        List<Technician> active = technicians.active();
+        List<Mention> all = new ArrayList<Mention>();
+        int at = 0;
+        while (at < words.size()) {
+            Mention found = mention(words, at, active);
+            if (found != null) {
+                all.add(found);
+            }
+            at = found == null ? at + 1 : found.end;
+        }
+        return all;
+    }
+
+    /// Whom the words from `at` name: by an id, else by the longest whole name, else
+    /// by the first name alone.
+    private static Mention mention(List<String> words, int at, List<Technician> active) {
+        List<Technician> who = new ArrayList<Technician>();
+        int length = 0;
+        for (Technician t : active) {
+            List<String> name = Words.words(Words.fold(t.getName()));
+            if (isId(t, words.get(at))) {
+                return new Mention(at, at + 1, Collections.singletonList(t));
+            }
+            if (name.isEmpty() || !name.get(0).equals(words.get(at))) {
+                continue;
+            }
+            int whole = at + name.size() <= words.size() && words.subList(at, at + name.size()).equals(name)
+                    ? name.size() : 0;
+            if (whole > length) {
+                who.clear();
+                length = whole;
+            }
+            if (whole == length) {
+                who.add(t);
+            }
+        }
+        if (who.isEmpty()) {
+            return null;
+        }
+        // "Wanda Lee (t12)", as the question that went back has it.
+        int end = at + Math.max(1, length);
+        for (Technician t : who) {
+            if (end < words.size() && isId(t, words.get(end))) {
+                return new Mention(at, end + 1, Collections.singletonList(t));
+            }
+        }
+        return new Mention(at, end, who);
+    }
+
+    private static boolean isId(Technician t, String word) {
+        return Words.fold(t.getId()).trim().equals(word);
     }
 
     private static Technician only(List<Technician> found, String who) {

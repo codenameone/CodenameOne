@@ -376,7 +376,7 @@ public final class NetworkManager {
                     // detect timeout violations by polling
                     while (running) {
                         try {
-                            Thread.sleep(untilNextCheck());
+                            awaitNextCheck();
                         } catch (InterruptedException ex) {
                             ex.printStackTrace();
                         }
@@ -397,9 +397,14 @@ public final class NetworkManager {
         }
     }
 
-    private int untilNextCheck() {
+    /// Also returns early, when something happens: the time to wait is another once a
+    /// thread was replaced, and a check that comes too soon finds nothing.
+    private void awaitNextCheck() throws InterruptedException {
         synchronized (LOCK) {
-            return replaced.isEmpty() ? timeout / 10 : Math.min(timeout / 10, GRACE);
+            if (networkThreads != null) {
+                int interval = replaced.isEmpty() ? timeout / 10 : Math.min(timeout / 10, GRACE);
+                LOCK.wait(Math.max(1, interval)); //NOPMD - run() is the loop around it
+            }
         }
     }
 
@@ -1290,6 +1295,7 @@ public final class NetworkManager {
                         threads[iter].start();
                     }
                 }
+                LOCK.notifyAll();
             }
         }
     }

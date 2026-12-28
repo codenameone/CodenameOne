@@ -154,7 +154,7 @@ public class BackendTestGeneratorTest {
         synced = "com.example.Job";
         File classes = mainBuild(s);
         List<String> calls = syncCalls(testBuild(classes, rulesTest("@Primary ")));
-        assertEquals(1, calls.size());
+        assertEquals(java.util.Collections.singletonList("Lcom/example/Fake;"), calls);
         try {
             testBuild(classes, rulesTest(""));
             fail("two rules and no telling which");
@@ -205,7 +205,7 @@ public class BackendTestGeneratorTest {
         return t;
     }
 
-    /// Where the generated wiring makes a sync endpoint.
+    /// The type of the rules each sync endpoint of the generated wiring gets.
     private static List<String> syncCalls(File tests) throws Exception {
         final List<String> calls = new ArrayList<String>();
         for (File f : new File(tests, "com/example").listFiles()) {
@@ -215,15 +215,29 @@ public class BackendTestGeneratorTest {
             new org.objectweb.asm.ClassReader(Files.readAllBytes(f.toPath())).accept(
                     new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
                         @Override
-                        public org.objectweb.asm.MethodVisitor visitMethod(int access, final String in, String desc,
+                        public org.objectweb.asm.MethodVisitor visitMethod(int access, String in, String desc,
                                 String signature, String[] exceptions) {
                             return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                                /// What was put on the stack last: the rules are the last argument.
+                                private String last;
+
+                                @Override
+                                public void visitFieldInsn(int opcode, String owner, String name, String desc) {
+                                    last = desc;
+                                }
+
+                                @Override
+                                public void visitTypeInsn(int opcode, String type) {
+                                    last = "L" + type + ";";
+                                }
+
                                 @Override
                                 public void visitMethodInsn(int opcode, String owner, String name, String desc,
                                         boolean itf) {
                                     if (owner.endsWith("/SyncEndpoint")) {
-                                        calls.add(in);
+                                        calls.add(last);
                                     }
+                                    last = org.objectweb.asm.Type.getReturnType(desc).getDescriptor();
                                 }
                             };
                         }

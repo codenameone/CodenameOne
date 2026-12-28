@@ -26,6 +26,7 @@ import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.Site;
 import com.codenameone.examples.fieldline.domain.Technician;
 import com.codenameone.examples.fieldline.repository.JobRepository;
+import com.codenameone.examples.fieldline.repository.ScheduleRunRepository;
 import com.codenameone.examples.fieldline.repository.SiteRepository;
 import com.codenameone.examples.fieldline.repository.TechnicianRepository;
 
@@ -116,10 +117,12 @@ public class DemoField {
     private final SiteRepository sites;
     private final JobRepository jobRows;
     private final Timekeeping clock;
+    private final ScheduleRunRepository runs;
 
     public DemoField(Jobs jobs, Crew crew, Planner planner, Manuals manuals,
             TechnicianRepository technicians, SiteRepository sites, JobRepository jobRows,
-            Timekeeping clock) {
+            Timekeeping clock, ScheduleRunRepository runs) {
+        this.runs = runs;
         this.clock = clock;
         this.jobRows = jobRows;
         this.jobs = jobs;
@@ -133,10 +136,12 @@ public class DemoField {
     /// The crew, the sites and the week, then the first plan. `signIns` are
     /// the accounts the first crew members are, in [#CREW] order.
     public void seed(String... signIns) throws IOException {
-        if (sites.count() > 0) {
+        if (sites.count() == 0) {
+            build(signIns);
+        } else if (runs.count() > 0) {
             return;
         }
-        build(signIns);
+        // Also when an earlier start was stopped before there was a plan.
         planner.optimize("system");
         // Two jobs late in the week are held at intake, so the intake board
         // has something in each column: one waits for a part, one for access.

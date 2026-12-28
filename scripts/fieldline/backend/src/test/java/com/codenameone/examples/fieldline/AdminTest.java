@@ -169,9 +169,12 @@ class AdminTest {
         assertEquals(2250, crew.of(username).getRegularMinutesPerWeek());
         String theirs = "{\"id\":\"" + id + "\",\"skills\":[\"HVAC\"],\"maxDriveMinutes\":%d,"
                 + "\"regularMinutesPerWeek\":%d,\"maxMinutesPerWeek\":%d,\"active\":true}";
-        for (int[] edge : new int[][] {{15, 70, 37}, {480, 70, 70}, {15, 36, 37}, {15, 1, 1}}) {
+        for (int[] edge : new int[][] {{15, 70, 37}, {480, 70, 70}, {15, 36, 37}, {15, 1, 1}, {15, 70, 71582790}, {15, 70, 0}}) {
             mvc.perform(People.asTechnician(Http.body(put("/api/my/availability"),
                     limits(day, edge[0], edge[1], edge[2])), username)).andExpect(status().isOk());
+            // Overtime is paid by these, so they are the office's alone.
+            assertEquals(2250, crew.of(username).getRegularMinutesPerWeek());
+            assertEquals(edge[1] * 60, crew.of(username).getMaxMinutesPerWeek());
             mvc.perform(as(Http.body(post("/api/admin/technicians"), String.format(theirs, edge[0],
                     crew.of(username).getRegularMinutesPerWeek(), crew.of(username).getMaxMinutesPerWeek())),
                     admin())).andExpect(status().isOk());
@@ -180,10 +183,10 @@ class AdminTest {
             mvc.perform(as(Http.body(post("/api/admin/technicians"),
                     String.format(theirs, over[0], over[1], over[2])), admin())).andExpect(status().isBadRequest());
         }
-        // The first four are too much for an int on the way.
-        String[] wrong = {limits(day, 15, 71582790, 37), limits(day, 15, -71582787, 37), limits(day, 15, 70, 71582790),
+        // The first three are too much for an int on the way.
+        String[] wrong = {limits(day, 15, 71582790, 37), limits(day, 15, -71582787, 37),
             limits("{\"day\":1,\"start\":1,\"end\":-2147483648}", 15, 70, 37), limits(day, 15, 71, 37), limits(day, 481, 70, 37), limits(day, 14, 70, 37),
-            limits(day, 15, 70, 0), limits(day, 15, 70, 71), limits(day, 15, 0, 37), limits("null", 15, 70, 37), limits(
+            limits(day, 15, 0, 37), limits("null", 15, 70, 37), limits(
                     "{\"day\":1,\"start\":0,\"end\":60},{\"day\":1,\"start\":60,\"end\":120},"
                     + "{\"day\":1,\"start\":120,\"end\":180},{\"day\":1,\"start\":180,\"end\":240}", 15, 70, 37)};
         for (String w : wrong) {
@@ -192,6 +195,17 @@ class AdminTest {
         }
         mvc.perform(as(Http.body(post("/api/admin/technicians"), office.replace("\"active\":true",
                 "\"active\":true,\"certifications\":[null]")), admin())).andExpect(status().isBadRequest());
+        // One of each, with one date.
+        String gas = office.replace("\"active\":true", "\"active\":true,\"certifications\":[%s]");
+        String dated = "\"GAS_SAFE=2027-03-31\"";
+        mvc.perform(as(Http.body(post("/api/admin/technicians"), String.format(gas,
+                String.join(",", java.util.Collections.nCopies(40, dated)))), admin()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.certifications.length()").value(1));
+        mvc.perform(as(Http.body(post("/api/admin/technicians"), String.format(gas, dated + ",\"GAS_SAFE\"")),
+                admin())).andExpect(status().isBadRequest());
+        mvc.perform(People.asTechnician(Http.body(post("/api/my/timeoff"),
+                "{\"start\":-9223372036854775808,\"end\":" + (System.currentTimeMillis() + 86400000L) + "}"), username))
+                .andExpect(status().isBadRequest());
     }
 
     private static String limits(String week, int drive, int max, int regular) {

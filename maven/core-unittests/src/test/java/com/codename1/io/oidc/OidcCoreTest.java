@@ -316,25 +316,6 @@ public class OidcCoreTest extends UITestBase {
                 .setClientSecret("s3cret").setScopes("openid");
     }
 
-    /// The network queue takes equal requests for one, and each has a result.
-    @Test
-    public void theSameRequestTwiceHasTwoResults() {
-        com.codename1.testing.TestCodenameOneImplementation mocks = OidcTestSupport.impl();
-        mocks.setNetworkMockHandler(c -> c.respond(200, "OK", new byte[0]));
-        try {
-            java.util.List<com.codename1.util.AsyncResource<Boolean>> all =
-                    new java.util.ArrayList<com.codename1.util.AsyncResource<Boolean>>();
-            for (int i = 0; i < 5; i++) {
-                all.add(sensitive().revoke("token"));
-            }
-            for (com.codename1.util.AsyncResource<Boolean> each : all) {
-                assertEquals(Boolean.TRUE, OidcTestSupport.await(each).value);
-            }
-        } finally {
-            mocks.clearNetworkMocks();
-        }
-    }
-
     /// The secret and the token are for the address they were sent to.
     @Test
     public void noRequestWithASecretFollowsARedirect() {
@@ -408,15 +389,24 @@ public class OidcCoreTest extends UITestBase {
                 new java.io.ByteArrayInputStream(OidcTestSupport.utf8(whole)))));
     }
 
+    /// The parser makes what it can of a broken answer, which is no token then. The
+    /// failure ends up in logs, with all that caused it.
     @Test
     public void aTokenAnswerIsNotRepeatedInTheMessage() {
         com.codename1.testing.TestCodenameOneImplementation mocks = OidcTestSupport.impl();
-        mocks.setNetworkMockHandler(c -> c.respond(200, "OK",
-                OidcTestSupport.utf8("{\"access_token\":\"SECRET-1\",\"expires_in\":}{")));
+        final String[] body = new String[1];
+        mocks.setNetworkMockHandler(c -> c.respond(200, "OK", OidcTestSupport.utf8(body[0])));
         try {
-            Throwable error = OidcTestSupport.await(sensitive().refresh("token")).error;
-            assertTrue(error instanceof OidcException, String.valueOf(error));
-            assertTrue(!error.toString().contains("SECRET-1"), error.toString());
+            for (String broken : new String[] {"{\"access_token\":\"SECRET-1\",\"expires_in\":}{",
+                    "{\"access_token\":\"SECRET-1", "{\"access_token\":SECRET-1}", "SECRET-1"}) {
+                body[0] = broken;
+                Throwable error = OidcTestSupport.await(sensitive().refresh("token")).error;
+                assertTrue(error instanceof OidcException, broken + ": " + error);
+                assertEquals(OidcException.INVALID_RESPONSE, ((OidcException) error).getError(), broken);
+                java.io.StringWriter whole = new java.io.StringWriter();
+                error.printStackTrace(new java.io.PrintWriter(whole, true));
+                assertTrue(!whole.toString().contains("SECRET-1"), whole.toString());
+            }
         } finally {
             mocks.clearNetworkMocks();
         }

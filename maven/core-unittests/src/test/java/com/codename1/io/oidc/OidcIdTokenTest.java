@@ -389,7 +389,6 @@ public class OidcIdTokenTest extends UITestBase {
         jwksBody = "oops";
         refused(OidcException.INVALID_ID_TOKEN, "could not be read");
         jwksStatus = 200;
-        losesKeys = false;
         jwksBody = "{\"keys\":\"none\"}";
         refused(OidcException.INVALID_ID_TOKEN, "could not be read");
 

@@ -182,6 +182,8 @@ public class OrmAnnotationProcessorTest {
                     + " @Id(autoIncrement=false) public String id; public int hits; public int other; @SyncedFile public String photo; }");
             sources.put("sync.Usual", "package sync; import com.codename1.annotations.*; import com.codename1.annotations.db.*;"
                     + " @Entity @Synced public class Usual { @Id(autoIncrement=false) public String id; }");
+            sources.put("sync.Made", "package sync; import com.codename1.annotations.*; import com.codename1.annotations.db.*;"
+                    + " @Entity @Synced public class Made { @Id @GeneratedValue(strategy=GenerationType.UUID) public String id; }");
             sources.put("sync.Plain", "package sync; import com.codename1.annotations.*; @Entity public class Plain { @Id public long id; }");
             JavaSourceCompiler.compile(sources, classes, Arrays.asList(testClassesDir()));
             ProcessorContext ctx = runProcessor(classes, flavour == 0 ? Collections.<String>emptyList() : backendClasspath());
@@ -207,13 +209,16 @@ public class OrmAnnotationProcessorTest {
                 com.codename1.impl.orm.EntityModel usual = (com.codename1.impl.orm.EntityModel)
                         loader.loadClass("sync.Usual" + suffix).newInstance();
                 assertEquals("Usual", usual.syncName());
+                assertEquals("Made", ((com.codename1.impl.orm.EntityModel)
+                        loader.loadClass("sync.Made" + suffix).newInstance()).syncName());
                 assertFalse("the server wins unless told otherwise", usual.syncClientWins());
                 // Only the synced entity's own registration names the journal, and
                 // only on a device: an app without one carries nothing of sync.
                 for (File generated : new File(classes, "sync").listFiles()) {
                     String code = new String(java.nio.file.Files.readAllBytes(generated.toPath()), "ISO-8859-1");
                     assertEquals(generated.getName(), generated.getName().equals("VisitCn1Dao.class")
-                                    || generated.getName().equals("UsualCn1Dao.class"),
+                                    || generated.getName().equals("UsualCn1Dao.class")
+                                    || generated.getName().equals("MadeCn1Dao.class"),
                             code.contains("SyncJournal"));
                 }
             } finally {
@@ -265,6 +270,9 @@ public class OrmAnnotationProcessorTest {
             {"@Id(autoIncrement=false) public String id; @SyncedFile @Column(type=\"VARCHAR(40)\") public String photo;", "", "takes up to 80 characters"},
             {"@Id(autoIncrement=false) public String id; @SyncedFile @Column(type=\"VARCHAR( 40 )\") public String photo;", "", "takes up to 80 characters"},
             {"@Id(autoIncrement=false) public String id; @SyncedFile @Column(type=\"CHAR\") public String photo;", "", "takes up to 80 characters"},
+            {"@Id(autoIncrement=false) public String id; @SyncedFile @Column(type=\"VARCHAR\") public String photo;", "", "such as VARCHAR(100) or TEXT"},
+            {"@Id(autoIncrement=false) public String id; @SyncedFile @Column(type=\"nvarchar collate X\") public String photo;", "", "such as VARCHAR(100) or TEXT"},
+            {"@Id(autoIncrement=false) public String id; @SyncedFile @Column(type=\" character varying \") public String photo;", "", "such as VARCHAR(100) or TEXT"},
             {"@Id(autoIncrement=false) public String id; @SyncedFile @Column(type=\"national character (100)\") public String photo;", "", "in a column of a varying length"},
             {"@Id(autoIncrement=false) public String id; @SyncedFile @Embedded public Value photo;", "", "@SyncedFile applies to a String field"},
             {"@SyncedFile @EmbeddedId public Value id;", "", "@SyncedFile applies to a String field"},
@@ -521,7 +529,8 @@ public class OrmAnnotationProcessorTest {
         String imports = "package fits; import com.codename1.annotations.*; import com.codename1.annotations.db.*; ";
         sources.put("fits.Value", imports + "@Embeddable public class Value { @SyncedFile @Column(type=\"VARCHAR( 80 )\") public String scan; }");
         sources.put("fits.Job", imports + "@Entity @Synced public class Job { @Id(autoIncrement=false) public String id; @Embedded public Value value;"
-                + " @SyncedFile public String a; @SyncedFile @Column(type=\"character varying(100)\") public String b; @SyncedFile @Column(type=\"TEXT\") public String c; }");
+                + " @SyncedFile public String a; @SyncedFile @Column(type=\"character varying(100)\") public String b; @SyncedFile @Column(type=\"TEXT\") public String c;"
+                + " @SyncedFile @Column(type=\"NVARCHAR(MAX)\") public String d; }");
         JavaSourceCompiler.compile(sources, classes, Arrays.asList(testClassesDir()));
         assertEquals("[]", runProcessor(classes).getErrors().toString());
     }

@@ -98,6 +98,8 @@ public class AdditionalServicesCoverageTest extends UITestBase {
     /// direction only is scaled all the same.
     @FormTest
     public void anImageKeepsItsShapeAndSize() throws Exception {
+        // At this size half of the height is rounded to nothing when it is scaled to none.
+        byte[] odd = {82, 41};
         byte[] wide = {40, 20};
         for (final boolean ended : new boolean[] {false, true}) {
             TestableImageDownloadService plain = new TestableImageDownloadService("http://example.com/a.png", new Label());
@@ -107,24 +109,62 @@ public class AdditionalServicesCoverageTest extends UITestBase {
             if (ended) {
                 plain.kill();
             }
-            plain.callReadResponse(new ByteArrayInputStream(wide));
+            plain.callReadResponse(new ByteArrayInputStream(odd));
             assertEquals(!ended, Storage.getInstance().exists("shape" + ended));
             if (ended) {
                 assertNull(plain.getResult());
             } else {
-                assertEquals(40, plain.getResult().getWidth());
-                assertEquals(20, plain.getResult().getHeight());
+                assertEquals(82, plain.getResult().getWidth());
+                assertEquals(41, plain.getResult().getHeight());
             }
         }
         String file = com.codename1.io.FileSystemStorage.getInstance().getAppHomePath() + "shape.png";
-        TestableImageDownloadService toFile = new TestableImageDownloadService("http://example.com/a.png", new Label());
-        toFile.setMaintainAspectRatio(true);
-        toFile.set("cacheImages", Boolean.TRUE);
-        toFile.set("destinationFile", file);
-        toFile.set("toScale", new com.codename1.ui.geom.Dimension(20, 20));
-        toFile.callReadResponse(new ByteArrayInputStream(wide));
-        assertEquals(20, toFile.getResult().getWidth());
-        assertEquals(10, toFile.getResult().getHeight());
+        // For storage the scaled image is encoded, here as its size.
+        TestCodenameOneImplementation.getInstance().setImageIO(new com.codename1.ui.util.ImageIO() {
+            @Override
+            public void save(InputStream image, java.io.OutputStream response, String format, int width, int height,
+                    float quality) throws IOException {
+                response.write(new byte[] {(byte) width, (byte) height});
+            }
+
+            @Override
+            protected void saveImage(Image img, java.io.OutputStream response, String format, float quality)
+                    throws IOException {
+                response.write(new byte[] {(byte) img.getWidth(), (byte) img.getHeight()});
+            }
+
+            @Override
+            public boolean isFormatSupported(String format) {
+                return true;
+            }
+        });
+        for (final boolean storage : new boolean[] {false, true}) {
+            for (byte[] shape : new byte[][] {wide, {100, 2}, {2, 100}}) {
+                TestableImageDownloadService kept = new TestableImageDownloadService("http://example.com/a.png",
+                        new Label());
+                kept.setMaintainAspectRatio(true);
+                kept.set("cacheImages", Boolean.TRUE);
+                kept.set(storage ? "cacheId" : "destinationFile", storage ? "shapeScaled" : file);
+                kept.set("toScale", new com.codename1.ui.geom.Dimension(20, 20));
+                kept.callReadResponse(new ByteArrayInputStream(shape));
+                // The thin ones are a line at least.
+                assertEquals(shape[0] == 2 ? 1 : 20, kept.getResult().getWidth());
+                assertEquals(shape[0] == 2 ? 20 : shape[0] == 100 ? 1 : 10, kept.getResult().getHeight());
+            }
+        }
+
+        TestCodenameOneImplementation.getInstance().setImageIO(null);
+
+        // What fits as it is stays the very same.
+        Label fits = new Label();
+        TestableImageDownloadService same = new TestableImageDownloadService("http://example.com/a.png", fits);
+        same.setMaintainAspectRatio(true);
+        same.set("toScale", new com.codename1.ui.geom.Dimension(40, 100));
+        same.callReadResponse(new ByteArrayInputStream(wide));
+        Image read = same.getResult();
+        same.callPostResponse();
+        DisplayTest.flushEdt();
+        org.junit.jupiter.api.Assertions.assertSame(read, fits.getIcon());
 
         Label label = new Label();
         TestableImageDownloadService oneSide = new TestableImageDownloadService("http://example.com/a.png", label);
