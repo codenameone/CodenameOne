@@ -1,16 +1,9 @@
 package com.codenameone.examples.fieldline.field;
 
 import com.codename1.backend.Json;
-import com.codename1.backend.DataIntegrityViolationException;
 import com.codename1.backend.ResponseStatusException;
-import com.codename1.backend.TransactionException;
-import com.codename1.backend.annotations.Async;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
-import com.codename1.backend.security.ratelimit.InMemoryRateLimiter;
-import com.codename1.backend.security.ratelimit.RateLimiter;
-import com.codename1.backend.log.Logger;
-import com.codename1.orm.session.PersistenceException;
 import com.codenameone.examples.fieldline.Ids;
 import com.codenameone.examples.fieldline.ai.Diagnostician;
 import com.codenameone.examples.fieldline.ai.JobContext;
@@ -31,7 +24,6 @@ import com.codenameone.examples.fieldline.api.TechnicianDto;
 import com.codenameone.examples.fieldline.api.TimeOffDto;
 import com.codenameone.examples.fieldline.api.TodayDto;
 import com.codenameone.examples.fieldline.api.UserDto;
-import com.codenameone.examples.fieldline.domain.Catalog;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.PlannedBreak;
 import com.codenameone.examples.fieldline.domain.PlannerPolicy;
@@ -42,7 +34,6 @@ import com.codenameone.examples.fieldline.domain.Signature;
 import com.codenameone.examples.fieldline.domain.Site;
 import com.codenameone.examples.fieldline.domain.Technician;
 import com.codenameone.examples.fieldline.domain.TimeOff;
-import com.codenameone.examples.fieldline.domain.Work;
 import com.codenameone.examples.fieldline.live.LiveHub;
 import com.codenameone.examples.fieldline.repository.JobCheckRepository;
 import com.codenameone.examples.fieldline.repository.JobPhotoRepository;
@@ -74,16 +65,15 @@ import java.util.Set;
 /// is.
 ///
 /// The signature is verifiable. What the customer signs is the report as it
-/// stood -- the job with its title, site, technician and arrival, every
-/// checklist line and its answer, the notes, the photos with their notes, who
-/// signed, when and where -- reduced to one SHA-256. When any of that changed
-/// afterwards it no longer hashes to the stored value, and [#signature] says so.
-/// What a photo shows by its diagnosis is no part of it: that may be asked later.
+/// stood -- job, site, every checklist answer, the notes, the photos by id,
+/// who signed, when and where -- reduced to one SHA-256. Anything changed
+/// afterwards no longer hashes to the stored value, and [#signature] says so.
 @Component
 public class Jobs {
-    private static final Logger LOG = Logger.getLogger(Jobs.class);
-    /// What the column of the technicians a customer does not want holds.
-    private static final int MAX_EXCLUDED = 255;
+    /// The largest photo accepted, in Base64 characters: about 1.5 MB of JPEG.
+    static final int MAX_PHOTO = 2000000;
+    /// The largest signature accepted, in Base64 characters.
+    static final int MAX_SIGNATURE = 400000;
     /// The caller the dispatch endpoint reads jobs as: the path's own role
     /// check has already admitted a dispatcher.
     static final UserDto DISPATCHER = new UserDto("", "", "", false, true, false, false, "", "en");
@@ -102,20 +92,12 @@ public class Jobs {
     private final LiveHub live;
     private final PlannedBreakRepository breaks;
     private final Timekeeping clock;
-    private final Evidence evidence;
-    /// The photos being looked at right now.
-    private final Set<String> examined = new HashSet<String>();
-    /// Each look is paid for, however the photo came: from the camera at once, or
-    /// with a phone's sync. An hour's allowance is generous for a field day, and
-    /// a photo past it is kept without a diagnosis.
-    private final RateLimiter looks = new InMemoryRateLimiter(120, 3600);
 
     public Jobs(JobRepository jobs, SiteRepository sites, TechnicianRepository technicians,
             JobCheckRepository checks, JobPhotoRepository photos, SignatureRepository signatures,
             TimeOffRepository timeOff, PreferenceRepository preferences, ScheduleRunRepository runs,
             Planner planner, Diagnostician diagnostician, LiveHub live,
-            PlannedBreakRepository breaks, Timekeeping clock, Evidence evidence) {
-        this.evidence = evidence;
+            PlannedBreakRepository breaks, Timekeeping clock) {
         this.breaks = breaks;
         this.clock = clock;
         this.jobs = jobs;
@@ -135,9 +117,30 @@ public class Jobs {
     // ------------------------------------------------------------ reading
 
     JobDto toDto(Job job, Site site, String techName, boolean detail) {
-        return Work.describe(job, site, techName, detail ? checks.ofJob(job.getId()) : null,
-                detail ? (int) photos.countByJobId(job.getId()) : 0,
-                detail && signatures.existsById(job.getId()));
+        List<CheckDto> list = new ArrayList<CheckDto>();
+        int photoCount = 0;
+        boolean signed = false;
+        if (detail) {
+            for (JobCheck c : checks.ofJob(job.getId())) {
+                list.add(new CheckDto(c.getOrdinal(), c.getLabel(), c.getResult(), c.getNote()));
+            }
+            photoCount = (int) photos.countByJobId(job.getId());
+            signed = signatures.existsById(job.getId());
+        }
+        return new JobDto(job.getId(), job.getTitle(), job.getKind(), job.getStatus(),
+                job.getPriority(), job.getSiteId(), site == null ? "" : site.getName(),
+                site == null ? "" : site.getAddress(), site == null ? 0 : site.getLat(),
+                site == null ? 0 : site.getLng(), site == null ? "" : site.getCustomer(),
+                site == null ? "" : site.getContactPhone(), site == null ? "" : site.getAssetType(),
+                site == null ? "" : site.getAssetModel(), job.getDescription(),
+                job.getDurationMinutes(), Catalog.split(job.getSkills()), job.getWindowStart(),
+                job.getWindowEnd(), job.getTechId(), techName == null ? "" : techName,
+                job.getPlannedStart(), job.getPlannedEnd(), job.getTravelBefore(), job.getSequence(),
+                job.getActualStart(), job.getActualEnd(), list, photoCount, signed, job.getNotes(),
+                job.getDueAt(), Catalog.split(job.getCertifications()), job.getAfterJobId(),
+                Catalog.split(job.getExcludedTechs()),
+                site == null ? "" : Catalog.territoryOf(site.getLat(), site.getLng()),
+                job.getUnassignedReason());
     }
 
     private Job reachable(UserDto user, String id) {
@@ -188,7 +191,7 @@ public class Jobs {
         // and says which day that is.
         int shown = 0;
         for (int d = 0; d < h.days(); d++) {
-            if (Work.hasWork(jobs.plannedFor(tech.getId(), h.dayStart(d), h.dayStart(d + 1)), d == 0)) {
+            if (hasWork(jobs.plannedFor(tech.getId(), h.dayStart(d), h.dayStart(d + 1)), d == 0)) {
                 shown = d;
                 break;
             }
@@ -214,6 +217,20 @@ public class Jobs {
         }
         TechnicianDto me = Crew.toDto(tech, status, out.size(), Math.min(100, busy * 100 / 540));
         return new TodayDto(me, out, drive, done, h.dayStart(shown), clock.clockedInAt(tech.getId()));
+    }
+
+    /// Whether a day is worth showing: any live job does, and today also does
+    /// while it holds finished work, so the technician sees what they did.
+    private static boolean hasWork(List<Job> day, boolean today) {
+        for (Job job : day) {
+            if (Catalog.CANCELLED.equals(job.getStatus())) {
+                continue;
+            }
+            if (today || !Catalog.COMPLETED.equals(job.getStatus())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// The dispatcher's board: everyone's routes over the horizon, the open
@@ -286,7 +303,7 @@ public class Jobs {
             pauses.add(new BreakDto(b.getTechId(), b.getStartAt(), b.getEndAt()));
         }
         List<ScheduleRunDto> last = planner.history(1);
-        return new BoardDto(h.origin(), h.dayStart(1), h.days(), people, list, planner.currentKpis(),
+        return new BoardDto(h.origin(), h.days(), people, list, planner.currentKpis(),
                 last.isEmpty() ? null : last.get(0), offs, pauses);
     }
 
@@ -349,14 +366,8 @@ public class Jobs {
                 if (technicians.findById(id) == null) {
                     throw new ResponseStatusException(400, "Unknown technician " + id);
                 }
-                if (!excluded.contains(id)) {
-                    excluded.add(id);
-                }
+                excluded.add(id);
             }
-        }
-        String kept = String.join(",", excluded);
-        if (kept.length() > MAX_EXCLUDED) {
-            throw new ResponseStatusException(400, "Too many technicians to leave out");
         }
         Job job = newJob("j" + Ids.next().substring(0, 12), title, kind, wanted.priority(), site,
                 wanted.description(), wanted.durationMinutes(), skills, wanted.windowStart(),
@@ -368,7 +379,7 @@ public class Jobs {
             job.setCertifications(String.join(",", Catalog.known(Catalog.CERTIFICATIONS, wanted.certifications())));
         }
         job.setAfterJobId(after);
-        job.setExcludedTechs(kept);
+        job.setExcludedTechs(String.join(",", excluded));
         jobs.save(job);
         return toDto(job, site, "", true);
     }
@@ -403,7 +414,7 @@ public class Jobs {
         List<String> lines = Catalog.checklist(kind, site.getAssetType());
         for (int iter = 0; iter < lines.size(); iter++) {
             JobCheck c = new JobCheck();
-            c.setId(Work.checkId(id, iter));
+            c.setId(id + ":" + iter);
             c.setJobId(id);
             c.setOrdinal(iter);
             c.setLabel(lines.get(iter));
@@ -419,16 +430,10 @@ public class Jobs {
     /// customer's signature.
     public JobDto setStatus(UserDto user, String id, String status, double lat, double lng)
             throws IOException {
-        checkPosition(lat, lng);
         JobDto out = advance(user, id, status, lat, lng);
+        clock.jobStatus(out.techId(), out.id(), out.status());
         live.jobChanged(out.id(), out.status(), usernameOf(out.techId()));
         return out;
-    }
-
-    private static void checkPosition(double lat, double lng) {
-        if (!Work.isPosition(lat, lng)) {
-            throw new ResponseStatusException(400, "That is not a position");
-        }
     }
 
     /// Moves a job between the intake states: UNASSIGNED, AWAITING_PARTS and
@@ -456,7 +461,6 @@ public class Jobs {
 
     @Transactional(rollbackFor = IOException.class)
     JobDto hold(String id, String status, String[] previousTech) throws IOException {
-        previousTech[0] = null;
         if (!Catalog.UNASSIGNED.equals(status) && !Catalog.isHeld(status)) {
             throw new ResponseStatusException(409, "Jobs are scheduled on the board, not here");
         }
@@ -499,17 +503,67 @@ public class Jobs {
     JobDto advance(UserDto user, String id, String status, double lat, double lng)
             throws IOException {
         Job job = reachable(user, id);
-        String refused = Work.refuseStatus(job, status, checks.ofJob(id), signatures.existsById(id));
-        if (refused != null) {
-            throw new ResponseStatusException(409, refused);
+        String from = job.getStatus();
+        int a = order(from);
+        int b = order(status);
+        if (Catalog.isHeld(from)) {
+            throw new ResponseStatusException(409, "That job is on hold");
+        }
+        if (b < 0 || b <= a || Catalog.CANCELLED.equals(from)) {
+            throw new ResponseStatusException(409, "A " + from + " job cannot become " + status);
+        }
+        if (job.getTechId().length() == 0) {
+            throw new ResponseStatusException(409, "Assign the job first");
         }
         Site site = sites.findById(job.getSiteId());
         long now = System.currentTimeMillis();
-        Work.move(job, site, status, lat, lng, now);
+        if (Catalog.ON_SITE.equals(status) || (Catalog.COMPLETED.equals(status) && job.getActualStart() == 0)) {
+            job.setActualStart(now);
+            if (site != null && (lat != 0 || lng != 0)) {
+                double km = distanceKm(lat, lng, site.getLat(), site.getLng());
+                if (km > 0.5) {
+                    note(job, "Checked in " + Math.round(km * 10) / 10.0 + " km from the site.");
+                }
+            }
+        }
+        if (Catalog.COMPLETED.equals(status)) {
+            for (JobCheck c : checks.ofJob(id)) {
+                if (c.getResult().length() == 0) {
+                    throw new ResponseStatusException(409, "Answer every checklist line first: "
+                            + c.getLabel());
+                }
+            }
+            if (Catalog.INSPECTION.equals(job.getKind()) && !signatures.existsById(id)) {
+                throw new ResponseStatusException(409, "An inspection needs the customer's signature");
+            }
+            job.setActualEnd(now);
+        }
+        job.setStatus(status);
         job.setUpdatedAt(now);
         jobs.save(job);
-        clock.jobStatus(job.getTechId(), id, job.getStatus());
         return toDto(job, site, nameOf(job.getTechId()), true);
+    }
+
+    private static void note(Job job, String line) {
+        String notes = job.getNotes().length() == 0 ? line : job.getNotes() + "\n" + line;
+        job.setNotes(notes.length() > 2000 ? notes.substring(notes.length() - 2000) : notes);
+    }
+
+    private static int order(String status) {
+        String[] flow = {Catalog.UNASSIGNED, Catalog.SCHEDULED, Catalog.EN_ROUTE, Catalog.ON_SITE,
+            Catalog.COMPLETED};
+        for (int iter = 0; iter < flow.length; iter++) {
+            if (flow[iter].equals(status)) {
+                return iter;
+            }
+        }
+        return -1;
+    }
+
+    static double distanceKm(double lat1, double lng1, double lat2, double lng2) {
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLng = Math.toRadians(lng2 - lng1) * Math.cos(Math.toRadians((lat1 + lat2) / 2));
+        return 6371.0 * Math.sqrt(dLat * dLat + dLng * dLng);
     }
 
     /// Saves the answers by line. A signed job's record is closed: changing it
@@ -520,9 +574,8 @@ public class Jobs {
         if (wanted == null) {
             throw new ResponseStatusException(400, "Nothing to save");
         }
-        String refused = Work.refuseChange(job, signatures.existsById(id));
-        if (refused != null) {
-            throw new ResponseStatusException(409, refused);
+        if (signatures.existsById(id) || Catalog.COMPLETED.equals(job.getStatus())) {
+            throw new ResponseStatusException(409, "This job is signed off; its record is closed");
         }
         Map<Integer, JobCheck> byIndex = new HashMap<Integer, JobCheck>();
         for (JobCheck c : checks.ofJob(id)) {
@@ -535,17 +588,19 @@ public class Jobs {
                     continue;
                 }
                 String r = c.result() == null ? "" : c.result();
-                String wrong = Work.refuseAnswer(r);
-                if (wrong != null) {
-                    throw new ResponseStatusException(400, wrong);
+                if (r.length() > 0 && !Catalog.PASS.equals(r) && !Catalog.FAIL.equals(r)
+                        && !Catalog.NA.equals(r)) {
+                    throw new ResponseStatusException(400, "A result is PASS, FAIL or NA");
                 }
+                String n = c.note() == null ? "" : c.note().trim();
                 row.setResult(r);
-                row.setNote(Work.note(c.note()));
+                row.setNote(n.length() > 500 ? n.substring(0, 500) : n);
                 checks.save(row);
             }
         }
         if (wanted.notes() != null) {
-            job.setNotes(Work.notes(wanted.notes()));
+            String n = wanted.notes().trim();
+            job.setNotes(n.length() > 2000 ? n.substring(0, 2000) : n);
         }
         job.setUpdatedAt(System.currentTimeMillis());
         jobs.save(job);
@@ -562,79 +617,27 @@ public class Jobs {
         if (upload == null || upload.data() == null || upload.data().length() == 0) {
             throw new ResponseStatusException(400, "No photo");
         }
-        String mime = "image/png".equals(upload.mime()) ? "image/png" : "image/jpeg";
-        byte[] picture = picture(upload.data());
-        if (picture.length > Work.MAX_PHOTO) {
+        if (upload.data().length() > MAX_PHOTO) {
             throw new ResponseStatusException(413, "That photo is too large; send it at most 1.5 MB");
         }
-        String note = Work.note(upload.note());
-        // Before anything is stored, and again with the row.
-        checkPhoto(user, id, picture.length);
-        JobPhoto photo = storePhoto(user, id, evidence.store(picture), mime, note);
+        String mime = "image/png".equals(upload.mime()) ? "image/png" : "image/jpeg";
+        try {
+            Base64.getDecoder().decode(upload.data());
+        } catch (IllegalArgumentException bad) {
+            throw new ResponseStatusException(400, "That is not a picture");
+        }
+        String note = upload.note() == null ? "" : upload.note().trim();
+        if (note.length() > 500) {
+            note = note.substring(0, 500);
+        }
+        JobPhoto photo = storePhoto(user, id, upload.data(), mime, note);
         DiagnosisDto diagnosis = null;
-        if (wantsAssist(user.username()) && looks.tryAcquire(user.username())) {
-            // The photo is stored, whoever the planner gave the job to since.
-            diagnosis = diagnostician.diagnose(context(DISPATCHER, id), upload.data(), mime, note);
+        if (wantsAssist(user.username())) {
+            diagnosis = diagnostician.diagnose(context(user, id), upload.data(), mime, note);
             keepDiagnosis(photo.getId(), diagnosis);
         }
         live.jobChanged(id, "PHOTO", null);
         return new PhotoDto(photo.getId(), id, photo.getTakenAt(), note, null, diagnosis);
-    }
-
-    private static byte[] picture(String base64) {
-        try {
-            return Base64.getDecoder().decode(base64);
-        } catch (IllegalArgumentException bad) {
-            throw new ResponseStatusException(400, "That is not a picture");
-        }
-    }
-
-    /// Tells who shows a job that a picture of it has arrived, and looks at the
-    /// photos among them. The rows came with the phone's other work while the
-    /// picture was still on its way. On a thread of its own, since a model takes
-    /// seconds to answer.
-    ///
-    /// The diagnosis is advice, and one that fails or is cut short by a restart
-    /// is not made up for: the photo stands without it.
-    @Async
-    public void examine(String username, List<Object> rows) {
-        for (Object row : rows) {
-            try {
-                if (row instanceof Signature) {
-                    live.jobChanged(((Signature) row).getJobId(), "SIGNATURE", null);
-                } else if (row instanceof JobPhoto) {
-                    JobPhoto photo = (JobPhoto) row;
-                    live.jobChanged(photo.getJobId(), "PHOTO", null);
-                    examine(username, photo);
-                }
-            } catch (IOException error) {
-                LOG.warn("Could not look at a picture", error);
-            } catch (RuntimeException error) {
-                LOG.warn("Could not look at a picture", error);
-            }
-        }
-    }
-
-    private void examine(String username, JobPhoto photo) throws IOException {
-        // A phone that lost the answer sends the last part again, and each
-        // look at a photo is paid for.
-        synchronized (examined) {
-            if (!examined.add(photo.getId())) {
-                return;
-            }
-        }
-        try {
-            JobPhoto now = photos.findById(photo.getId());
-            if (now != null && now.getDiagnosis().length() == 0 && wantsAssist(username)
-                    && looks.tryAcquire(username)) {
-                keepDiagnosis(now.getId(), diagnostician.diagnose(context(DISPATCHER, now.getJobId()),
-                        evidence.base64(now.getData()), now.getMime(), now.getNote()));
-            }
-        } finally {
-            synchronized (examined) {
-                examined.remove(photo.getId());
-            }
-        }
     }
 
     @Transactional(readOnly = true)
@@ -643,25 +646,16 @@ public class Jobs {
         return p == null || p.isAiAssist();
     }
 
-    @Transactional(readOnly = true)
-    Job checkPhoto(UserDto user, String id, int size) {
-        Job job = reachable(user, id);
-        String refused = Work.refusePhoto(job, signatures.existsById(id), photos.countByJobId(id),
-                size);
-        if (refused != null) {
-            throw new ResponseStatusException(409, refused);
-        }
-        return job;
-    }
-
     @Transactional(rollbackFor = IOException.class)
     JobPhoto storePhoto(UserDto user, String id, String data, String mime, String note)
             throws IOException {
-        Job job = checkPhoto(user, id, Work.sizeOf(data));
-        // So that this fails when the customer signs, or another photo is stored,
-        // at the same moment: both would have been counted without the other.
-        job.setUpdatedAt(System.currentTimeMillis());
-        jobs.save(job);
+        Job job = reachable(user, id);
+        if (signatures.existsById(id) || Catalog.COMPLETED.equals(job.getStatus())) {
+            throw new ResponseStatusException(409, "This job is signed off; its record is closed");
+        }
+        if (photos.countByJobId(id) >= 24) {
+            throw new ResponseStatusException(409, "A job keeps at most 24 photos");
+        }
         JobPhoto photo = new JobPhoto();
         photo.setId("p" + Ids.next().substring(0, 12));
         photo.setJobId(id);
@@ -720,11 +714,11 @@ public class Jobs {
     }
 
     @Transactional(readOnly = true)
-    public List<PhotoDto> photos(UserDto user, String id) throws IOException {
+    public List<PhotoDto> photos(UserDto user, String id) {
         reachable(user, id);
         List<PhotoDto> out = new ArrayList<PhotoDto>();
         for (JobPhoto p : photos.ofJob(id)) {
-            out.add(new PhotoDto(p.getId(), id, p.getTakenAt(), p.getNote(), evidence.base64(p.getData()),
+            out.add(new PhotoDto(p.getId(), id, p.getTakenAt(), p.getNote(), p.getData(),
                     readDiagnosis(p.getDiagnosis())));
         }
         return out;
@@ -769,74 +763,36 @@ public class Jobs {
 
     /// The customer signs. The report as it stands is hashed with the
     /// signature's own facts, and both are kept.
+    @Transactional(rollbackFor = IOException.class)
     public SignatureDto sign(UserDto user, String id, SignatureDto wanted) throws IOException {
-        if (wanted == null || wanted.png() == null) {
+        Job job = reachable(user, id);
+        if (wanted == null || wanted.png() == null || wanted.png().length() < 100) {
             throw new ResponseStatusException(400, "No signature");
         }
-        byte[] png = picture(wanted.png());
-        if (png.length < Work.MIN_SIGNATURE) {
-            throw new ResponseStatusException(400, "No signature");
-        }
-        if (png.length > Work.MAX_SIGNATURE) {
+        if (wanted.png().length() > MAX_SIGNATURE) {
             throw new ResponseStatusException(413, "That signature is too large");
         }
-        String nobody = Work.refuseSigner(wanted.signerName() == null ? null : wanted.signerName().trim());
-        if (nobody != null) {
-            throw new ResponseStatusException(400, nobody);
+        String signer = wanted.signerName() == null ? "" : wanted.signerName().trim();
+        if (signer.length() == 0 || signer.length() > 120) {
+            throw new ResponseStatusException(400, "Who is signing?");
         }
-        checkPosition(wanted.lat(), wanted.lng());
+        if (signatures.existsById(id)) {
+            throw new ResponseStatusException(409, "This job is already signed");
+        }
+        if (!Catalog.ON_SITE.equals(job.getStatus())) {
+            throw new ResponseStatusException(409, "The customer signs while you are on site");
+        }
         Signature s = new Signature();
         s.setJobId(id);
-        s.setSignerName(wanted.signerName().trim());
+        s.setSignerName(signer);
+        s.setPng(wanted.png());
         s.setSignedAt(System.currentTimeMillis());
         s.setLat(wanted.lat());
         s.setLng(wanted.lng());
-        // Before anything is stored, and again with the row.
-        checkSignature(user, id, s.getSignerName(), png.length);
-        s.setPng(evidence.store(png));
-        try {
-            storeSignature(user, id, s);
-        } catch (PersistenceException error) {
-            throw signedMeanwhile(error);
-        } catch (TransactionException error) {
-            // The row is written as the transaction ends, so this is the usual one.
-            throw signedMeanwhile(error);
-        }
-        return new SignatureDto(id, s.getSignerName(), wanted.png(), s.getSignedAt(), s.getLat(), s.getLng(),
-                s.getReportHash(), true);
-    }
-
-    /// What the caller is told when storing a signature failed: a job has one, so
-    /// a second row means that somebody else signed since it was checked.
-    static RuntimeException signedMeanwhile(RuntimeException error) {
-        return DataIntegrityViolationException.isCauseOf(error)
-                ? new ResponseStatusException(409, "This job is already signed") : error;
-    }
-
-    @Transactional(rollbackFor = IOException.class)
-    void storeSignature(UserDto user, String id, Signature s) throws IOException {
-        Job job = checkSignature(user, id, s.getSignerName(), Work.sizeOf(s.getPng()));
-        s.setReportHash(seal(job, s));
+        s.setReportHash(Ids.sha256(canonical(job, s)));
         signatures.insert(s);
-        // So that of two who sign and change the record at once, one is refused.
-        // A signature from a phone does not touch its job: there a change made
-        // here at the same moment shows, as the record then reads as altered.
-        job.setUpdatedAt(System.currentTimeMillis());
-        jobs.save(job);
-    }
-
-    @Transactional(readOnly = true)
-    Job checkSignature(UserDto user, String id, String signer, int size) {
-        Job job = reachable(user, id);
-        String refused = Work.refuseSignature(job, checks.ofJob(id), signatures.existsById(id), signer, size);
-        if (refused != null) {
-            throw new ResponseStatusException(409, refused);
-        }
-        return job;
-    }
-
-    private String seal(Job job, Signature s) throws IOException {
-        return Work.seal(job, checks.ofJob(job.getId()), photos.ofJob(job.getId()), s);
+        return new SignatureDto(id, signer, s.getPng(), s.getSignedAt(), s.getLat(), s.getLng(),
+                s.getReportHash(), true);
     }
 
     /// The stored signature, and whether the record still hashes to it.
@@ -847,8 +803,35 @@ public class Jobs {
         if (s == null) {
             throw new ResponseStatusException(404, "Not signed yet");
         }
-        boolean verified = Work.isSealed(job, checks.ofJob(id), photos.ofJob(id), s);
-        return new SignatureDto(id, s.getSignerName(), evidence.base64(s.getPng()), s.getSignedAt(), s.getLat(),
+        boolean verified = Ids.sha256(canonical(job, s)).equals(s.getReportHash());
+        return new SignatureDto(id, s.getSignerName(), s.getPng(), s.getSignedAt(), s.getLat(),
                 s.getLng(), s.getReportHash(), verified);
+    }
+
+    /// The text a signature is the hash of: one fact a line, in a fixed
+    /// order, so the same record always reads the same. The notes are taken
+    /// up to the signing; a line the server adds later (a check-in distance)
+    /// is part of what was signed only if it was there before.
+    String canonical(Job job, Signature s) {
+        StringBuilder out = new StringBuilder("fieldline-report-v1\n");
+        out.append("job=").append(job.getId()).append('\n');
+        out.append("title=").append(job.getTitle()).append('\n');
+        out.append("site=").append(job.getSiteId()).append('\n');
+        out.append("tech=").append(job.getTechId()).append('\n');
+        out.append("arrived=").append(job.getActualStart()).append('\n');
+        for (JobCheck c : checks.ofJob(job.getId())) {
+            out.append("check.").append(c.getOrdinal()).append('=').append(c.getResult()).append('|')
+                    .append(c.getNote()).append('\n');
+        }
+        for (JobPhoto p : photos.ofJob(job.getId())) {
+            out.append("photo=").append(p.getId()).append('\n');
+        }
+        out.append("notes=").append(job.getNotes().replace('\n', ' ')).append('\n');
+        out.append("signer=").append(s.getSignerName()).append('\n');
+        out.append("at=").append(s.getSignedAt()).append('\n');
+        out.append("where=").append(Math.round(s.getLat() * 100000)).append(',')
+                .append(Math.round(s.getLng() * 100000)).append('\n');
+        out.append("png=").append(s.getPng().length()).append(':').append(s.getPng().hashCode());
+        return out.toString();
     }
 }

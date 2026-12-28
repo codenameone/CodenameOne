@@ -21,41 +21,32 @@ package com.codenameone.examples.fieldline.domain;
 import com.codename1.annotations.Column;
 import com.codename1.annotations.Entity;
 import com.codename1.annotations.Id;
-import com.codename1.annotations.db.Synced;
-import com.codename1.annotations.db.SyncedFile;
 
-/// A photo taken on a job, with the assistant's diagnosis of it as JSON.
-///
-/// `data` refers to the picture, which travels beside the rows: a phone sends
-/// the row, small as it is, at the first bar of signal and the picture after
-/// it. A photo from before that holds the picture itself, in Base64.
+/// One span of a technician's clocked time. A SHIFT runs from clocking in to
+/// clocking out; TRAVEL and JOB spans inside it come from the job's status
+/// changes. An `endAt` of 0 is a span still open.
 @Entity
-@Synced
-public class JobPhoto {
+public class TimeEntry {
     @Id(autoIncrement = false)
     @Column(nullable = false, type = "VARCHAR(40)")
     private String id = "";
 
     @Column(nullable = false, type = "VARCHAR(40)")
+    private String techId = "";
+
+    @Column(nullable = false, type = "VARCHAR(16)")
+    private String kind = "";
+
+    @Column(nullable = false)
+    private long startAt;
+
+    @Column(nullable = false)
+    private long endAt;
+
+    @Column(nullable = false, type = "VARCHAR(40)")
     private String jobId = "";
 
-    @Column(nullable = false)
-    private long takenAt;
-
-    @Column(nullable = false, type = "VARCHAR(500)")
-    private String note = "";
-
-    @Column(nullable = false, type = "VARCHAR(32)")
-    private String mime = "";
-
-    @Column(nullable = false)
-    @SyncedFile
-    private String data = "";
-
-    @Column(nullable = false)
-    private String diagnosis = "";
-
-    public JobPhoto() {
+    public TimeEntry() {
     }
 
     public String getId() {
@@ -66,51 +57,43 @@ public class JobPhoto {
         this.id = id;
     }
 
+    public String getTechId() {
+        return techId;
+    }
+
+    public void setTechId(String techId) {
+        this.techId = techId;
+    }
+
+    public String getKind() {
+        return kind;
+    }
+
+    public void setKind(String kind) {
+        this.kind = kind;
+    }
+
+    public long getStartAt() {
+        return startAt;
+    }
+
+    public void setStartAt(long startAt) {
+        this.startAt = startAt;
+    }
+
+    public long getEndAt() {
+        return endAt;
+    }
+
+    public void setEndAt(long endAt) {
+        this.endAt = endAt;
+    }
+
     public String getJobId() {
         return jobId;
     }
 
     public void setJobId(String jobId) {
         this.jobId = jobId;
-    }
-
-    public long getTakenAt() {
-        return takenAt;
-    }
-
-    public void setTakenAt(long takenAt) {
-        this.takenAt = takenAt;
-    }
-
-    public String getNote() {
-        return note;
-    }
-
-    public void setNote(String note) {
-        this.note = note;
-    }
-
-    public String getMime() {
-        return mime;
-    }
-
-    public void setMime(String mime) {
-        this.mime = mime;
-    }
-
-    public String getData() {
-        return data;
-    }
-
-    public void setData(String data) {
-        this.data = data;
-    }
-
-    public String getDiagnosis() {
-        return diagnosis;
-    }
-
-    public void setDiagnosis(String diagnosis) {
-        this.diagnosis = diagnosis;
     }
 }

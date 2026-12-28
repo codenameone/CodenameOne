@@ -91,23 +91,6 @@ public class PythonJourneyTest extends AbstractTest {
         until(() -> findByName("checklist") != null, 20000, "the job's checklist");
         waitFor(1000);
         shot("job");
-        // What is typed while an answer is stored and the job read again stays.
-        CN.callSeriallyAndWait(() -> {
-            press("check-0-FAIL");
-            ((TextArea) findByName("notes")).setText("Typed while it was stored");
-        });
-        until(() -> findByName("checkNote-0") != null, 20000, "the note under the failed line");
-        waitFor(1500);
-        assertEqual("Typed while it was stored", ((TextArea) findByName("notes")).getText());
-        // Two taps are one step: they are not there yet.
-        assertEqual("Start driving", ((Button) findByName("jobAction")).getText());
-        CN.callSeriallyAndWait(() -> {
-            press("jobAction");
-            press("jobAction");
-        });
-        until(() -> findByName("jobAction") instanceof Button && enabled("jobAction"), 20000, "the next step");
-        waitFor(3000);
-        assertEqual("I've arrived", ((Button) findByName("jobAction")).getText());
         // Drive there and arrive: the customer can sign once the job is on site.
         for (int i = 0; i < 4 && !enabled("getSignature"); i++) {
             click("jobAction");
@@ -391,12 +374,6 @@ public class PythonJourneyTest extends AbstractTest {
             }
         });
         waitFor(300);
-    }
-
-    private void press(String name) {
-        Button b = (Button) findByName(name);
-        b.pressed();
-        b.released();
     }
 
     private void type(final String name, final String text) {

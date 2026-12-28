@@ -23,7 +23,6 @@ import com.codename1.appkit.Net;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
 import com.codename1.io.NetworkManager;
-import com.codename1.io.Preferences;
 import com.codename1.io.RequestAuthorizer;
 import com.codename1.io.Util;
 import com.codename1.io.oidc.OidcClient;
@@ -33,13 +32,11 @@ import com.codename1.io.oidc.OidcTokens;
 import com.codename1.io.oidc.PkceChallenge;
 import com.codename1.io.oidc.SecureStorageTokenStore;
 import com.codename1.io.oidc.TokenStore;
-import com.codename1.mapping.Mappers;
 import com.codename1.ui.CN;
 import com.codename1.util.SuccessCallback;
 import com.codenameone.examples.fieldline.AppConfig;
 import com.codenameone.examples.fieldline.Prefs;
 import com.codenameone.examples.fieldline.api.UserDto;
-import com.codenameone.examples.fieldline.field.FieldWork;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -54,8 +51,7 @@ import java.util.Map;
 /// posts the password to the server for a short-lived session, exchanges the
 /// session for an authorization code and the code for tokens. The password is
 /// sent once, to the server that owns it, and is never stored; what is stored
-/// is the token pair, in the device's secure storage, and in the app's
-/// preferences who that is, for a start without a network.
+/// is the token pair, in the device's secure storage.
 ///
 /// From then on [OidcRequestAuthorizer] does the work: it puts the access token
 /// on every request under `/api`, renews it shortly before it expires, and
@@ -64,7 +60,6 @@ import java.util.Map;
 /// app goes back to the welcome screen.
 public final class Session {
     private static final String STORE_PREFIX = "fieldline";
-    private static final String REMEMBERED = "fieldline.user.";
     private static final String SESSION_COOKIE = "CN1SESSION";
 
     private static String base;
@@ -79,11 +74,6 @@ public final class Session {
     /// another server's account, or the account before a sign-out on this
     /// one -- and is dropped rather than installed for whoever is now.
     private static int session;
-    /// Whether the device did not give the tokens out when it was asked. See
-    /// [#unlock].
-    private static boolean locked;
-    /// Counts the questions for the tokens of a locked device.
-    private static int unlocks;
 
     private Session() {
     }
@@ -102,11 +92,9 @@ public final class Session {
                 // Changing the server ends the session with the old one, and
                 // its tokens go with it.
                 store.clear(storeKey(base));
-                Preferences.delete(REMEMBERED + storeKey(base));
             }
         }
         base = baseUrl;
-        locked = false;
         user = null;
         session++;
         client = OidcClient.create(OidcConfiguration.newBuilder()
@@ -123,25 +111,19 @@ public final class Session {
                 .setStoreKey(storeKey(base));
         authorizer = new OidcRequestAuthorizer(client);
         authorizer.install(base + "/api");
-        // Not when a request to an earlier server, still on its way when the app
-        // switched, is refused: that session is over, and this one is not.
-        final OidcRequestAuthorizer mine = authorizer;
-        mine.addSignInRequiredListener((source, reason) -> {
-            if (mine == authorizer) {
-                ended();
+        // Not tied to this start(). A request to an earlier server still in
+        // flight when the app switched, answered 401 with its refresh refused,
+        // signs the new server out too: one more sign-in, after a server
+        // switch that already asked for one, and nothing of either account is
+        // exposed by it.
+        authorizer.addSignInRequiredListener((source, reason) -> {
+            user = null;
+            session++;
+            if (onSignedOut != null) {
+                onSignedOut.run();
             }
         });
         Api.connect(base);
-    }
-
-    private static void ended() {
-        user = null;
-        session++;
-        if (onSignedOut != null) {
-            // It may ask who was remembered.
-            onSignedOut.run();
-        }
-        forget();
     }
 
     /// Where the tokens issued by one server are kept: under a name made from
@@ -187,40 +169,12 @@ public final class Session {
         return user;
     }
 
-    /// Whether an answer about who is signed in names somebody. The page of a
-    /// network that wants a password first does not.
-    static boolean isSomebody(UserDto described) {
-        return described != null && described.username() != null && described.username().length() > 0;
-    }
-
-    /// Which session this is. An answer that was waited for in one is not the
-    /// next one's, not even when the same account signed in again.
-    public static int number() {
-        return session;
-    }
-
     public static void setUser(UserDto described) {
-        UserDto before = remembered();
-        if (before != null && before.username() != null && described != null && described.username() != null
-                && !owner(before.username()).equals(owner(described.username()))) {
-            // Somebody else signed in where a session could not be used again.
-            FieldWork.signedOut(before);
-        }
         user = described;
         if (described != null && described.username() != null) {
             // What the device keeps about one person is not the next one's.
             Prefs.ownedBy(owner(described.username()));
-            Preferences.set(REMEMBERED + storeKey(base), Mappers.toJson(described));
         }
-    }
-
-    /// Who was signed in when this phone last reached the server, or null: a
-    /// technician starts the app in a basement and goes on with their work.
-    /// Their account may have changed since; the server decides about that,
-    /// as about everything else, once it is asked.
-    public static UserDto remembered() {
-        String kept = Preferences.get(REMEMBERED + storeKey(base), null);
-        return kept == null ? null : Mappers.fromJson(kept, UserDto.class);
     }
 
     /// Who what the device keeps belongs to: the signed-in account, or null.
@@ -237,22 +191,13 @@ public final class Session {
         return storeKey(base == null ? "" : base) + "/" + accountName(username);
     }
 
-    /// Forgets who [#remembered()] is.
-    public static void forget() {
-        Preferences.delete(REMEMBERED + storeKey(base));
-    }
-
-    /// Picks up the session a previous run left, if it is still good. One that the
-    /// server ends while it is asked is told to [#onSignedOut].
+    /// Picks up the session a previous run left, if it is still good.
     ///
     /// @param signedIn there is a session, and [#user] is set
     /// @param signedOut there is none
-    /// @param unreachable there may be one, but nothing was heard about it: the server
-    ///     or something in front of it did not say, the access token could not be
-    ///     renewed just now, or the device does not give the tokens out, as before it
-    ///     is unlocked. The status is 0 unless the server answered
+    /// @param unreachable there is one, but the server did not answer
     public static void restore(final Runnable signedIn, final Runnable signedOut,
-            final Net.Failed unreachable) {
+            final Runnable unreachable) {
         // Loading the tokens can outlast the session it was asked in -- the
         // server is changed while it reads -- and then neither answer is this
         // session's to act on: see [#session].
@@ -267,60 +212,19 @@ public final class Session {
                     signedOut.run();
                     return;
                 }
-                locked = false;
-                // A refusal that is final has ended the session by the time this
-                // fails, and is not told here.
-                refreshUser(signedIn, unreachable);
+                refreshUser(signedIn, (status, message) -> {
+                    if (status == 0) {
+                        unreachable.run();
+                    } else {
+                        signedOut.run();
+                    }
+                });
             }
         }).except(new SuccessCallback<Throwable>() {
             @Override
             public void onSucess(Throwable err) {
                 if (asked == session) {
-                    locked = true;
-                    unreachable.failed(0, "");
-                }
-            }
-        });
-    }
-
-    /// Asks the device for the tokens again if it did not give them out at the
-    /// start: a phone that was off starts the app before anybody unlocked it, and
-    /// without them the server refuses every request. A session that turns out not
-    /// to be there has ended, and is told to [#onSignedOut].
-    ///
-    /// @param ready the tokens are here
-    /// @param failed not yet
-    public static void unlock(final Runnable ready, final Runnable failed) {
-        if (!locked) {
-            ready.run();
-            return;
-        }
-        final int asked = session;
-        final int mine = ++unlocks;
-        authorizer.load().ready(new SuccessCallback<OidcTokens>() {
-            @Override
-            public void onSucess(OidcTokens tokens) {
-                if (asked != session) {
-                    return;
-                }
-                if (!locked || authorizer.getTokens() != null) {
-                    // Also when it was a later question that brought them, which
-                    // leaves this one without an answer.
-                    locked = false;
-                    ready.run();
-                } else if (mine != unlocks) {
-                    // The later one is still waiting.
-                    failed.run();
-                } else {
-                    locked = false;
-                    ended();
-                }
-            }
-        }).except(new SuccessCallback<Throwable>() {
-            @Override
-            public void onSucess(Throwable err) {
-                if (asked == session) {
-                    failed.run();
+                    signedOut.run();
                 }
             }
         });
@@ -338,10 +242,6 @@ public final class Session {
             if (asked != session) {
                 return;
             }
-            if (!isSomebody(described)) {
-                failed.failed(0, "Could not reach the server. Check your connection.");
-                return;
-            }
             setUser(described);
             done.run();
         }, (status, message) -> {
@@ -351,6 +251,7 @@ public final class Session {
         }));
     }
 
+    /// Signs in with an e-mail address and password.
     /// An e-mail address the way the server names its account: trimmed, with
     /// its ASCII letters in lower case (`Accounts.email` on the server). Signing
     /// in as `Tech@Fieldline.example` must reach, and record its mode under, the
@@ -370,7 +271,6 @@ public final class Session {
         return new String(chars);
     }
 
-    /// Signs in with an e-mail address and password.
     public static void signIn(String email, String password, final Runnable done,
             final Net.Failed failed) {
         // The server can be changed while the sign-in is under way, and
@@ -384,8 +284,6 @@ public final class Session {
                 return;
             }
             session++;
-            locked = false;
-            revoke();
             authorizer.setTokens(tokens);
             store.save(storeKey(base), tokens);
             refreshUser(done, failed);
@@ -428,14 +326,8 @@ public final class Session {
                 failed.failed(429, "Too many attempts. Wait a minute and try again.");
                 return;
             }
-            if (login.status == 401) {
-                failed.failed(401, "That e-mail and password do not match an account.");
-                return;
-            }
             if (web ? login.status != 200 : login.session == null) {
-                // A server that fails, or the page of a network that wants a
-                // password first: it says nothing about this one.
-                failed.failed(login.status, "Signing in failed. Try again.");
+                failed.failed(401, "That e-mail and password do not match an account.");
                 return;
             }
             // 2. The session, for an authorization code.
@@ -501,28 +393,22 @@ public final class Session {
         });
     }
 
-    private static void revoke() {
-        OidcTokens tokens = authorizer.getTokens();
-        if (tokens != null && tokens.getRefreshToken() != null) {
-            // Sent and not waited for. Signing out is something the user does
-            // to this phone, as is signing in as somebody else, and it is done
-            // here whether or not the server answers: the tokens are gone from
-            // the device either way. A revocation that is lost leaves a refresh
-            // token only someone who already copied it off the phone could use,
-            // and it expires on its own; holding the sign-out until the network
-            // allows would trap the user signed in on a phone with no
-            // connection.
-            client.revoke(tokens.getRefreshToken());
-        }
-    }
-
     /// Signs out: the refresh token is revoked at the server, so the session
     /// is over there too and not only forgotten here.
     public static void signOut(final Runnable done) {
-        revoke();
+        OidcTokens tokens = authorizer.getTokens();
+        if (tokens != null && tokens.getRefreshToken() != null) {
+            // Sent and not waited for. Signing out is something the user does
+            // to this phone, and it is done here whether or not the server
+            // answers: the tokens are gone from the device either way. A
+            // revocation that is lost leaves a refresh token only someone who
+            // already copied it off the phone could use, and it expires on
+            // its own; holding the sign-out until the network allows would
+            // trap the user signed in on a phone with no connection.
+            client.revoke(tokens.getRefreshToken());
+        }
         user = null;
         session++;
-        forget();
         authorizer.signOut().ready(new SuccessCallback<Boolean>() {
             @Override
             public void onSucess(Boolean cleared) {
@@ -577,11 +463,6 @@ public final class Session {
             setDuplicateSupported(true);
             setFailSilently(true);
             setAuthorizer(RequestAuthorizer.NONE);
-            // A silent request tells of a lost connection here and nowhere else.
-            addExceptionListener(failed -> {
-                status = 0;
-                report();
-            });
         }
 
         void send(Runnable next) {
@@ -648,6 +529,12 @@ public final class Session {
             if (status == 0) {
                 status = getResponseCode();
             }
+            report();
+        }
+
+        @Override
+        protected void handleException(Exception err) {
+            status = 0;
             report();
         }
 

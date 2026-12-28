@@ -31,7 +31,7 @@ import java.util.Map;
 
 /// The open live connections, and what is pushed down them.
 ///
-/// Four frames, each a small JSON object:
+/// Three frames, each a small JSON object:
 ///
 /// - `{"type":"job","id":...,"status":...}` -- a job changed. Sent to its
 ///   technician and the dispatchers, who then read the job from the API. The
@@ -42,14 +42,10 @@ import java.util.Map;
 /// - `{"type":"tech","id":...,"lat":...,"lng":...}` -- a technician moved.
 ///   Sent to the dispatchers.
 ///
-/// - `{"type":"sync"}` -- rows a phone keeps a copy of changed. Sent to their
-///   technician, whose app then syncs, and to the dispatchers: work done
-///   without a network arrives by sync and not by the calls behind `job`.
-///
 /// "Dispatchers" below are the connections opened by an account holding the
 /// DISPATCHER role. The connections are those of this process; running more
 /// than one instance needs a channel between them (a database LISTEN/NOTIFY, a
-/// message broker) feeding the same four methods.
+/// message broker) feeding the same three methods.
 @Component
 public class LiveHub {
     private final Map<String, List<WebSocketSession>> byUser =
@@ -113,21 +109,6 @@ public class LiveHub {
         synchronized (this) {
             collect(to, technician);
             addAll(to, admins);
-        }
-        send(to, Json.write(frame));
-    }
-
-    /// Rows of a technician's copy changed; null tells the dispatchers.
-    public void workChanged(String technician) {
-        Map<String, Object> frame = new LinkedHashMap<String, Object>();
-        frame.put("type", "sync");
-        List<WebSocketSession> to = new ArrayList<WebSocketSession>();
-        synchronized (this) {
-            if (technician == null) {
-                addAll(to, admins);
-            } else {
-                collect(to, technician);
-            }
         }
         send(to, Json.write(frame));
     }

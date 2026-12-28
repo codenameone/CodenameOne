@@ -1,13 +1,14 @@
 """Moving a job along: leave for it, arrive at it, finish it. The position goes
 with every step, because the server notes a check-in made far from the site
 and the signed record carries where it was signed."""
+from java.com.codename1.appkit import Net
 from java.com.codenameone.examples.fieldline.api import StatusDto
 
 from fieldline import telemetry
-from fieldline.field import answers, tracker
+from fieldline.field import tracker
 from fieldline.map import locator
 from fieldline.net import api
-from fieldline.ui import lang, ui
+from fieldline.ui import ui
 
 
 def advance(source, job, done):
@@ -18,10 +19,10 @@ def advance(source, job, done):
         from fieldline.field import jobform
         jobform.show(source, job.id())
         return
-    set_(job.id(), "ON_SITE" if status == "EN_ROUTE" else "EN_ROUTE", lambda updated: done(), ui.fail)
+    set_(job.id(), "ON_SITE" if status == "EN_ROUTE" else "EN_ROUTE", lambda updated: done())
 
 
-def set_(jobId, status, updated, failed):
+def set_(jobId, status, updated):
     """Moves ``jobId`` to ``status`` and calls ``updated(job)`` with what the
     server answers."""
     from fieldline.field import jobform
@@ -33,10 +34,10 @@ def set_(jobId, status, updated, failed):
     def answered(job):
         telemetry.jobStatus(status)
         if status == "ON_SITE":
-            ui.say(lang.tr("Checked in at {0}", job.siteName()))
+            ui.say("Checked in at " + job.siteName())
         elif status == "COMPLETED":
             ui.say("Job completed")
         tracker.start(status != "COMPLETED")
         updated(job)
 
-    api.field().setStatus(jobId, StatusDto(status, lat, lng), answers.job(answered, failed))
+    api.field().setStatus(jobId, StatusDto(status, lat, lng), Net.to(answered, ui.fail))

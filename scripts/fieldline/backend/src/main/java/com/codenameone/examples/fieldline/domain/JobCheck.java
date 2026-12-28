@@ -21,36 +21,31 @@ package com.codenameone.examples.fieldline.domain;
 import com.codename1.annotations.Column;
 import com.codename1.annotations.Entity;
 import com.codename1.annotations.Id;
-import com.codename1.annotations.db.Synced;
 
-/// One span of a technician's clocked time. A SHIFT runs from clocking in to
-/// clocking out; TRAVEL and JOB spans inside it come from the job's status
-/// changes. An `endAt` of 0 is a span still open. One the server ended by itself,
-/// at the longest a shift may take, gives way to the real end from the phone; the
-/// server's FieldSync says so.
+/// One line of a job's checklist. `result` is PASS, FAIL or NA, empty while
+/// unanswered.
 @Entity
-@Synced
-public class TimeEntry {
+public class JobCheck {
     @Id(autoIncrement = false)
-    @Column(nullable = false, type = "VARCHAR(40)")
+    @Column(nullable = false, type = "VARCHAR(48)")
     private String id = "";
-
-    @Column(nullable = false, type = "VARCHAR(40)")
-    private String techId = "";
-
-    @Column(nullable = false, type = "VARCHAR(16)")
-    private String kind = "";
-
-    @Column(nullable = false)
-    private long startAt;
-
-    @Column(nullable = false)
-    private long endAt;
 
     @Column(nullable = false, type = "VARCHAR(40)")
     private String jobId = "";
 
-    public TimeEntry() {
+    @Column(nullable = false)
+    private int ordinal;
+
+    @Column(nullable = false, type = "VARCHAR(255)")
+    private String label = "";
+
+    @Column(nullable = false, type = "VARCHAR(8)")
+    private String result = "";
+
+    @Column(nullable = false, type = "VARCHAR(500)")
+    private String note = "";
+
+    public JobCheck() {
     }
 
     public String getId() {
@@ -61,43 +56,43 @@ public class TimeEntry {
         this.id = id;
     }
 
-    public String getTechId() {
-        return techId;
-    }
-
-    public void setTechId(String techId) {
-        this.techId = techId;
-    }
-
-    public String getKind() {
-        return kind;
-    }
-
-    public void setKind(String kind) {
-        this.kind = kind;
-    }
-
-    public long getStartAt() {
-        return startAt;
-    }
-
-    public void setStartAt(long startAt) {
-        this.startAt = startAt;
-    }
-
-    public long getEndAt() {
-        return endAt;
-    }
-
-    public void setEndAt(long endAt) {
-        this.endAt = endAt;
-    }
-
     public String getJobId() {
         return jobId;
     }
 
     public void setJobId(String jobId) {
         this.jobId = jobId;
+    }
+
+    public int getOrdinal() {
+        return ordinal;
+    }
+
+    public void setOrdinal(int ordinal) {
+        this.ordinal = ordinal;
+    }
+
+    public String getLabel() {
+        return label;
+    }
+
+    public void setLabel(String label) {
+        this.label = label;
+    }
+
+    public String getResult() {
+        return result;
+    }
+
+    public void setResult(String result) {
+        this.result = result;
+    }
+
+    public String getNote() {
+        return note;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
     }
 }

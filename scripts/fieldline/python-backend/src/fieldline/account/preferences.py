@@ -49,7 +49,7 @@ def save(s, username, wanted):
     if profile is None:
         raise Status(404, "No such account")
     profile.language = language
-    row = s.get(Preference, username, with_for_update=True, populate_existing=True)
+    row = s.get(Preference, username)
     if row is None:
         row = Preference(username=username)
         s.add(row)

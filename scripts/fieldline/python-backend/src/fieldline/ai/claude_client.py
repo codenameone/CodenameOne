@@ -60,7 +60,7 @@ class ClaudeClient:
                                                              "content-type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=60) as answer:
-                body = answer.read()
+                return json.loads(answer.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             text = e.read().decode("utf-8", "replace")
             why = text
@@ -71,14 +71,6 @@ class ClaudeClient:
             except ValueError:
                 pass
             raise IOError("Claude answered %d: %s" % (e.code, why))
-        # The page of a proxy, or an answer that was cut off.
-        try:
-            parsed = json.loads(body.decode("utf-8"))
-        except ValueError:
-            parsed = None
-        if not isinstance(parsed, dict):
-            raise IOError("Claude answered with something that is no message")
-        return parsed
 
 
 def demo():

@@ -111,13 +111,6 @@ def setMode(mode, username=""):
     Preferences.set(MODE_OWNER_KEY, username or "")
 
 
-def forgetMode(owner):
-    """Forgets the mode the account ``owner`` chose, and with it their address."""
-    if owner is not None and owner == Preferences.get(MODE_OWNER_KEY, ""):
-        Preferences.delete(MODE_KEY)
-        Preferences.delete(MODE_OWNER_KEY)
-
-
 def sameServer(url, current):
     """Whether ``url`` names the server ``current`` does, as setServerUrl
     would store it."""

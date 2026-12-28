@@ -145,8 +145,7 @@ def python_expected():
             for part in ('java', 'python'):
                 sources.update(tree(main / part, part + '/', skip=('__pycache__',)))
             extra = {}
-            # target is what a local build of the server wrote.
-            extra.update(tree(sample / 'python-backend', 'python-backend/', skip=('target', '__pycache__')))
+            extra.update(tree(sample / 'python-backend', 'python-backend/'))
             extra.update(tree(sample / 'common/src/test', 'common/src/test/'))
             pom = common_pom(python=True)
             return {

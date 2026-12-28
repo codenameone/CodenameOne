@@ -21,41 +21,35 @@ package com.codenameone.examples.fieldline.domain;
 import com.codename1.annotations.Column;
 import com.codename1.annotations.Entity;
 import com.codename1.annotations.Id;
-import com.codename1.annotations.db.Synced;
 
-/// One line of a job's checklist. `result` is PASS, FAIL or NA, empty while
-/// unanswered.
+/// The customer's sign-off of a job: the drawn signature as a PNG in Base64,
+/// where and when it was given, and the SHA-256 of the report it signed. A
+/// report changed afterwards no longer matches the hash.
 @Entity
-@Synced
-public class JobCheck {
+public class Signature {
     @Id(autoIncrement = false)
-    @Column(nullable = false, type = "VARCHAR(48)")
-    private String id = "";
-
     @Column(nullable = false, type = "VARCHAR(40)")
     private String jobId = "";
 
+    @Column(nullable = false, type = "VARCHAR(120)")
+    private String signerName = "";
+
     @Column(nullable = false)
-    private int ordinal;
+    private String png = "";
 
-    @Column(nullable = false, type = "VARCHAR(255)")
-    private String label = "";
+    @Column(nullable = false)
+    private long signedAt;
 
-    @Column(nullable = false, type = "VARCHAR(8)")
-    private String result = "";
+    @Column(nullable = false)
+    private double lat;
 
-    @Column(nullable = false, type = "VARCHAR(500)")
-    private String note = "";
+    @Column(nullable = false)
+    private double lng;
 
-    public JobCheck() {
-    }
+    @Column(nullable = false, type = "VARCHAR(64)")
+    private String reportHash = "";
 
-    public String getId() {
-        return id;
-    }
-
-    public void setId(String id) {
-        this.id = id;
+    public Signature() {
     }
 
     public String getJobId() {
@@ -66,35 +60,51 @@ public class JobCheck {
         this.jobId = jobId;
     }
 
-    public int getOrdinal() {
-        return ordinal;
+    public String getSignerName() {
+        return signerName;
     }
 
-    public void setOrdinal(int ordinal) {
-        this.ordinal = ordinal;
+    public void setSignerName(String signerName) {
+        this.signerName = signerName;
     }
 
-    public String getLabel() {
-        return label;
+    public String getPng() {
+        return png;
     }
 
-    public void setLabel(String label) {
-        this.label = label;
+    public void setPng(String png) {
+        this.png = png;
     }
 
-    public String getResult() {
-        return result;
+    public long getSignedAt() {
+        return signedAt;
     }
 
-    public void setResult(String result) {
-        this.result = result;
+    public void setSignedAt(long signedAt) {
+        this.signedAt = signedAt;
     }
 
-    public String getNote() {
-        return note;
+    public double getLat() {
+        return lat;
     }
 
-    public void setNote(String note) {
-        this.note = note;
+    public void setLat(double lat) {
+        this.lat = lat;
+    }
+
+    public double getLng() {
+        return lng;
+    }
+
+    public void setLng(double lng) {
+        this.lng = lng;
+    }
+
+    public String getReportHash() {
+        return reportHash;
+    }
+
+    public void setReportHash(String reportHash) {
+        this.reportHash = reportHash;
     }
 }

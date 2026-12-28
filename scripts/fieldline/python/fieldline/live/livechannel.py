@@ -2,9 +2,10 @@
 was published, a technician moved.
 
 It only ever says *that* something changed. What the job or the plan now is,
-the app asks for over the REST API, which stays the one source of truth. What
-was not heard while the socket was down is made up for when it is back: every
-screen that listens here is told that the work changed.
+the app asks for over the REST API, which stays the one source of truth -- so
+a frame that is lost, or a socket that is down, costs a few seconds and
+nothing else. Every screen that listens here also polls, slowly while the
+socket is up and faster while it is not (connected() says which).
 
 A WebSocket handshake cannot carry the bearer token on every platform, so
 the connection is let in by a ticket: the app asks for one over the
@@ -27,10 +28,6 @@ class Adapter:
     def scheduleChanged(self, runId, summary):
         """The scheduler published a new plan."""
 
-    def workChanged(self):
-        """Work done on a phone arrived at the server, or there may have been
-        news that was not heard."""
-
     def technicianMoved(self, techId, lat, lng):
         """A technician reported where they are. Dispatchers only."""
 
@@ -45,10 +42,7 @@ _HOME = object()
 class _State:
     socket = None
     wanted = False
-    # Whether there may be news that no connection was open for.
-    missed = False
-    # Whether the screens are about to be told that the work changed.
-    telling = False
+    connected = False
     attempts = 0
     # Counts the connections made, so that what a closed or replaced one
     # still has to say -- its onClose, a frame already on its way -- is
@@ -68,15 +62,13 @@ def start():
     if _s.wanted:
         return
     _s.wanted = True
-    # The screens load before the first connection opens.
-    _s.missed = True
     _s.attempts = 0
     _connect()
 
 
 def stop():
     _s.wanted = False
-    _s.missed = False
+    _s.connected = False
     _listeners.clear()
     _s.generation += 1
     if _s.pinger is not None:
@@ -103,6 +95,10 @@ def listenHome(current):
 
 def unlisten(owner):
     _listeners.pop(owner, None)
+
+
+def connected():
+    return _s.connected
 
 
 def _connect():
@@ -135,10 +131,8 @@ def _open(ticket, mine):
 def _opened(mine):
     if mine != _s.generation:
         return
+    _s.connected = True
     _s.attempts = 0
-    if _s.missed:
-        _s.missed = False
-        _soon()
     if _s.pinger is not None:
         _s.pinger.cancel()
 
@@ -166,7 +160,7 @@ def _closed(mine, code):
 def _lost(mine):
     if mine != _s.generation or not _s.wanted:
         return
-    _s.missed = True
+    _s.connected = False
     _s.generation += 1
     waiting = _s.generation
     if _s.socket is not None:
@@ -187,22 +181,6 @@ def _lost(mine):
     CN.setTimeout(delay, lambda: CN.callSerially(again))
 
 
-def _soon():
-    """Tells every screen that the work changed, a second from now and once for
-    all that arrives until then: a phone back from a day without a network
-    sends many changes."""
-    if _s.telling:
-        return
-    _s.telling = True
-
-    def tell():
-        _s.telling = False
-        for listener in list(_listeners.values()):
-            listener.workChanged()
-
-    CN.setTimeout(1000, lambda: CN.callSerially(tell))
-
-
 def _frame(text, mine):
     if mine != _s.generation or not _listeners:
         return
@@ -213,9 +191,6 @@ def _frame(text, mine):
     if json is None:
         return
     kind = json.get("type")
-    if kind == "sync":
-        _soon()
-        return
     # A copy: a listener may stop listening, or open a screen that starts.
     for listener in list(_listeners.values()):
         if kind == "job":

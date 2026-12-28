@@ -39,15 +39,14 @@ def change_account(s):
     change = body()
     if change is None:
         raise Status(400, "Say which account to change")
-    crew_changed = accounts.change(s, caller(), change)
+    replan = accounts.change(s, caller(), change)
     username = accounts.email(change.get("username"))
     s.commit()
     # A changed account's sockets close, so a role taken away takes effect
     # on the live channel too.
     live_hub.drop(username)
-    if crew_changed is not None:
-        # By the name colleagues know: the whole crew is told, and the run is kept.
-        planner.repair(s, planner.CREW, "Crew changed: " + crew_changed, caller())
+    if replan:
+        planner.repair(s, planner.CREW, "Crew changed: " + username, caller())
     return accounts.describe(s, username)
 
 

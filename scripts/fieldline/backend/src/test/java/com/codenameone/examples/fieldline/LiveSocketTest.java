@@ -19,25 +19,18 @@
 package com.codenameone.examples.fieldline;
 
 import com.codename1.backend.Crypto;
-import com.codename1.backend.TaskExecutor;
-import com.codename1.backend.Tasks;
 import com.codename1.backend.Tcp;
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.LocalServerPort;
 import com.codenameone.examples.fieldline.account.DemoAccounts;
-import com.codenameone.examples.fieldline.domain.Technician;
-import com.codenameone.examples.fieldline.domain.TimeEntry;
 import com.codenameone.examples.fieldline.live.LiveHub;
 import com.codenameone.examples.fieldline.live.LiveTickets;
-import com.codenameone.examples.fieldline.repository.TechnicianRepository;
-import com.codenameone.examples.fieldline.repository.TimeEntryRepository;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The live channel over a real socket: a ticket opens it once, and what the
@@ -53,10 +46,6 @@ class LiveSocketTest {
     private LiveTickets tickets;
     @Autowired
     private LiveHub hub;
-    @Autowired
-    private TechnicianRepository technicians;
-    @Autowired
-    private TimeEntryRepository times;
 
     /// The last frame read: its opcode, and its payload as text.
     private int opcode;
@@ -140,65 +129,6 @@ class LiveSocketTest {
         }
     }
 
-    /// The office writes a row that one technician's phone keeps a copy of.
-    @Test
-    void whoseWorkChangedIsToldToSync() throws Exception {
-        Tcp tech = null;
-        Tcp other = null;
-        Tcp desk = null;
-        try {
-            tech = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.TECHNICIAN).ticket());
-            other = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.SECOND_TECHNICIAN).ticket());
-            desk = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.DISPATCHER).ticket());
-            // What was written before, by the start of the server too, may still be told.
-            settle();
-            hub.scheduleChanged("before", "x");
-            isToldToSync(tech, "before");
-            isToldToSync(other, "before");
-            isToldToSync(desk, "before");
-
-            clock("te-live-1");
-            settle();
-            hub.scheduleChanged("after", "x");
-            assertTrue(isToldToSync(tech, "after"));
-            assertTrue(isToldToSync(desk, "after"));
-            assertFalse(isToldToSync(other, "after"));
-        } finally {
-            for (Tcp each : new Tcp[] {tech, other, desk}) {
-                if (each != null) {
-                    each.close();
-                }
-            }
-        }
-    }
-
-    private void clock(String id) {
-        TimeEntry entry = new TimeEntry();
-        entry.setId(id);
-        entry.setTechId(technicians.findByUsername(DemoAccounts.TECHNICIAN).getId());
-        entry.setKind("SHIFT");
-        entry.setStartAt(System.currentTimeMillis() - 1000);
-        entry.setEndAt(System.currentTimeMillis());
-        times.insert(entry);
-    }
-
-    /// Until every nudge asked for so far has gone out. A write asks as it commits.
-    private static void settle() throws InterruptedException {
-        long end = System.currentTimeMillis() + 20000;
-        int open = 1;
-        while (open > 0) {
-            assertTrue(System.currentTimeMillis() < end, "nudges still wait: " + open);
-            Thread.sleep(20);
-            open = 0;
-            for (Object each : Tasks.executors()) {
-                TaskExecutor executor = (TaskExecutor) each;
-                if ("nudges".equals(executor.getName())) {
-                    open += executor.getQueueDepth() + executor.getActiveCount();
-                }
-            }
-        }
-    }
-
     private Tcp open(String target) throws IOException {
         Tcp connection = Tcp.connect("127.0.0.1", port, 5000);
         byte[] request = ascii("GET " + target + " HTTP/1.1\r\nHost: 127.0.0.1\r\n"
@@ -229,27 +159,7 @@ class LiveSocketTest {
         return payload.length < 2 ? -1 : ((payload[0] & 0xff) << 8) | (payload[1] & 0xff);
     }
 
-    private static final String SYNC = "{\"type\":\"sync\"}";
-
-    /// The next frame that is not about syncing: those come whenever a row was
-    /// written anywhere, by the start of the server too.
     private void readFrame(Tcp connection) throws IOException {
-        do {
-            readAnyFrame(connection);
-        } while (opcode == TEXT && SYNC.equals(text()));
-    }
-
-    /// Whether the connection is told to sync before the server says `last`.
-    private boolean isToldToSync(Tcp connection, String last) throws IOException {
-        boolean told = false;
-        do {
-            readAnyFrame(connection);
-            told |= SYNC.equals(text());
-        } while (!text().contains(last));
-        return told;
-    }
-
-    private void readAnyFrame(Tcp connection) throws IOException {
         int first = readByte(connection);
         if (first < 0) {
             throw new IOException("the connection ended with no frame");

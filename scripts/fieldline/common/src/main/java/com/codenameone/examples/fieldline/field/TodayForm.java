@@ -1,6 +1,6 @@
 package com.codenameone.examples.fieldline.field;
 
-import com.codename1.mapping.Mappers;
+import com.codename1.appkit.Net;
 import com.codename1.maps.LatLng;
 import com.codename1.maps.Marker;
 import com.codename1.ui.Button;
@@ -16,10 +16,12 @@ import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
 import com.codenameone.examples.fieldline.api.JobDto;
 import com.codenameone.examples.fieldline.api.TechnicianDto;
+import com.codenameone.examples.fieldline.api.ClockDto;
 import com.codenameone.examples.fieldline.api.TodayDto;
 import com.codenameone.examples.fieldline.live.LiveChannel;
 import com.codenameone.examples.fieldline.map.MapStage;
 import com.codenameone.examples.fieldline.map.Maps;
+import com.codenameone.examples.fieldline.net.Api;
 import com.codenameone.examples.fieldline.ui.Lang;
 import com.codenameone.examples.fieldline.ui.Layouts;
 import com.codenameone.examples.fieldline.ui.Menu;
@@ -29,7 +31,6 @@ import com.codenameone.examples.fieldline.ui.Ui;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
-import java.util.TimeZone;
 
 /// A technician's day: the route on the map with a numbered pin per stop,
 /// and a sheet over it with what is next, how far through the day they are,
@@ -49,8 +50,6 @@ public final class TodayForm implements Nav.Home {
     private final List<Marker> markers = new ArrayList<Marker>();
     private Maps.Line route;
     private TodayDto day;
-    /// The day the screen was last filled with, as text.
-    private String shown;
 
     @Override
     public Form form() {
@@ -66,7 +65,6 @@ public final class TodayForm implements Nav.Home {
                 () -> AvailabilityForm.show(form));
         menu.item(FontImage.MATERIAL_BEACH_ACCESS, "Time off", "timeOff",
                 () -> TimeOffForm.show(form));
-        menu.item(FontImage.MATERIAL_SYNC, "Sync", "sync", () -> SyncForm.show(form));
         stage = new MapStage(CITY, Maps.CITY_ZOOM, menu.button());
         form.add(stage.layers());
         menu.install();
@@ -83,13 +81,6 @@ public final class TodayForm implements Nav.Home {
             }
 
             @Override
-            public void workChanged() {
-                if (Nav.isHome(form)) {
-                    load();
-                }
-            }
-
-            @Override
             public void scheduleChanged(String runId, String summary) {
                 if (Nav.isHome(form)) {
                     if (summary != null && summary.length() > 0) {
@@ -99,14 +90,7 @@ public final class TodayForm implements Nav.Home {
                 }
             }
         });
-        form.addShowListener(e -> {
-            if (!seen) {
-                // The day can be here before the map has a size.
-                seen = true;
-                frame();
-            }
-            load();
-        });
+        form.addShowListener(e -> load());
         // A window widened past a phone's, or a tablet: the split day.
         Layouts.onChange(form, Nav::home);
         load();
@@ -117,28 +101,14 @@ public final class TodayForm implements Nav.Home {
         return id != null && Nav.isHome(form);
     }
 
-    /// Whether the screen has been up.
-    private boolean seen;
-
     void load() {
-        FieldWork.today(this::show, Ui::fail);
+        Api.field().today(Net.to(this::show, Ui::fail));
     }
 
     private void show(TodayDto today) {
-        if (!Nav.isHome(form)) {
-            // Also while signing out, with this screen still up: the location
-            // must not be watched again.
+        if (!Nav.isHome(form) && form != CN.getCurrentForm()) {
             return;
         }
-        // Before the rest: it may have been switched on since.
-        CalendarSync.sync(today.jobs());
-        String now = drawn(today);
-        if (now.equals(shown)) {
-            return;
-        }
-        shown = now;
-        String where = places(today);
-        boolean samePlaces = day != null && where.equals(places(day));
         day = today;
         boolean underWay = false;
         int done = 0;
@@ -149,37 +119,10 @@ public final class TodayForm implements Nav.Home {
             }
         }
         Tracker.start(underWay);
+        CalendarSync.sync(today.jobs());
         drawRoute(today);
         fillSheet(today, done);
-        if (!samePlaces) {
-            frame();
-        }
-    }
-
-    private void redraw(TodayDto now) {
-        if (now == null) {
-            shown = null;
-        }
-        show(now == null ? day : now);
-    }
-
-    /// What a day looks like. A sync reports every row it wrote, this phone's own
-    /// edits among them, and a day that looks the same is not drawn again.
-    static String drawn(TodayDto today) {
-        // The date as well: the same jobs are the next ones today and today's tomorrow.
-        // And the zone, which their hours are shown in.
-        return greeting(today.me().name()) + Ui.day(System.currentTimeMillis()) + TimeZone.getDefault().getID()
-                + Mappers.toJson(today);
-    }
-
-    /// Where the day goes, which is what the map is moved to show.
-    static String places(TodayDto today) {
-        StringBuilder out = new StringBuilder();
-        out.append(today.me().homeLat()).append(',').append(today.me().homeLng()).append(' ');
-        for (JobDto job : today.jobs()) {
-            out.append(job.id()).append(',').append(job.lat()).append(',').append(job.lng()).append(' ');
-        }
-        return out.toString();
+        frame();
     }
 
     private void drawRoute(TodayDto today) {
@@ -229,7 +172,6 @@ public final class TodayForm implements Nav.Home {
     private void fillSheet(TodayDto today, int done) {
         Container peek = stage.sheet().peek();
         Container more = stage.sheet().more();
-        boolean open = stage.sheet().isExpanded();
         stage.sheet().reset();
 
         Container top = new Container(new BorderLayout());
@@ -243,8 +185,7 @@ public final class TodayForm implements Nav.Home {
         ring.set(done, today.jobs().size());
         top.add(BorderLayout.EAST, ring);
         peek.add(top);
-        peek.add(clockRow(today, this::redraw));
-        peek.add(new SyncRow(form));
+        peek.add(clockRow(today, this::show));
 
         JobDto next = next(today);
         if (next == null) {
@@ -276,7 +217,7 @@ public final class TodayForm implements Nav.Home {
             timeline.add(stop(n, job, job == next));
         }
         more.add(timeline);
-        stage.sheet().ready(open);
+        stage.sheet().ready(false);
         Ui.relayout(form, null);
     }
 
@@ -363,19 +304,15 @@ public final class TodayForm implements Nav.Home {
                 Lang.tr(in ? "On the clock" : "Off the clock"),
                 in ? Lang.tr("Since {0}", Ui.clock(today.clockedInAt()))
                         : Lang.tr("Clock in when your day starts"),
-                Ui.toggle("clock", in, on -> FieldWork.clock(on, day -> {
+                Ui.toggle("clock", in, on -> Api.field().clock(new ClockDto(on), Net.to(day -> {
                     Ui.say(Lang.tr(on ? "Clocked in" : "Clocked out"));
                     redraw.show(day);
-                }, (status, message) -> {
-                    Ui.fail(status, message);
-                    // The switch has moved, and nothing else has.
-                    redraw.show(null);
-                })));
+                }, Ui::fail))));
         row.setName("clockRow");
         return row;
     }
 
-    /// Redraws a day from a fresh answer, or as it was for null.
+    /// Redraws a day from a fresh answer.
     interface OnDay {
         void show(TodayDto day);
     }
@@ -463,10 +400,13 @@ public final class TodayForm implements Nav.Home {
                 + Lang.tr("{0} on the road", Ui.duration(today.driveMinutes()));
     }
 
-    /// Whether that day has begun, where the company is, and is not over. Any
-    /// other is still to come. The clocks may change in it.
     private static boolean isToday(long dayStart) {
-        long now = System.currentTimeMillis();
-        return dayStart <= 0 || dayStart <= now && now < dayStart + 90000000L;
+        Calendar c = Calendar.getInstance();
+        c.set(Calendar.HOUR_OF_DAY, 0);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        long start = c.getTime().getTime();
+        return dayStart <= 0 || (dayStart >= start - 3600000L && dayStart < start + 82800000L);
     }
 }

@@ -15,17 +15,14 @@
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 # IN THE SOFTWARE.
 #
-"""The tables, as SQLAlchemy models of the entities in the ``domain`` packages
-of the Java server and of ``shared``.
+"""The tables: ``domain`` and ``db/migration`` of the Java server, as
+SQLAlchemy models.
 
-Names and types are the Java schema's: times are epoch milliseconds in BIGINT,
-flags are SMALLINT 0 or 1 and coordinates DOUBLE. Photos and signatures are
-Base64 text of a few hundred kilobytes, more than MySQL's TEXT holds, so they
-are LONGTEXT there and TEXT elsewhere.
-
-Give this server a database of its own. The Java one also has what its app
-needs to work offline: a version of each job, the clock's rules, the tables of
-the sync, and references to files where this server has the photo itself.
+The columns are the Java schema's, so either server opens the other's
+database: times are epoch milliseconds in BIGINT, flags are SMALLINT 0 or 1
+and coordinates DOUBLE. Photos and signatures are Base64 text of a few
+hundred kilobytes, more than MySQL's TEXT holds, so they are LONGTEXT there
+and TEXT elsewhere, as the Java server's per-database migrations make them.
 
 ``Account``, ``SignIn``, ``AuthCode`` and ``RefreshToken`` are this server's
 own: the Java one keeps sign-ins in Spring Security's tables, which a

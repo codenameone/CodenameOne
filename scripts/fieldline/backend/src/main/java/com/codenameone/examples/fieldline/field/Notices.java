@@ -5,13 +5,12 @@ import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
 import com.codename1.backend.push.PushNotification;
 import com.codename1.backend.push.PushTarget;
+import com.codenameone.examples.fieldline.api.ChangeDto;
 import com.codenameone.examples.fieldline.api.ScheduleRunDto;
 import com.codenameone.examples.fieldline.domain.Preference;
-import com.codenameone.examples.fieldline.domain.ScheduleChange;
 import com.codenameone.examples.fieldline.domain.Technician;
 import com.codenameone.examples.fieldline.push.PushDevices;
 import com.codenameone.examples.fieldline.repository.PreferenceRepository;
-import com.codenameone.examples.fieldline.repository.ScheduleChangeRepository;
 import com.codenameone.examples.fieldline.repository.TechnicianRepository;
 
 import java.util.ArrayList;
@@ -30,11 +29,9 @@ public class Notices {
     private final PushDevices devices;
     private final TechnicianRepository technicians;
     private final PreferenceRepository preferences;
-    private final ScheduleChangeRepository changes;
 
     public Notices(PushSender sender, PushDevices devices, TechnicianRepository technicians,
-            PreferenceRepository preferences, ScheduleChangeRepository changes) {
-        this.changes = changes;
+            PreferenceRepository preferences) {
         this.sender = sender;
         this.devices = devices;
         this.technicians = technicians;
@@ -47,8 +44,12 @@ public class Notices {
         if (run.changes() == null || run.changes().isEmpty()) {
             return;
         }
+        Map<String, Integer> touched = new LinkedHashMap<String, Integer>();
+        for (ChangeDto c : run.changes()) {
+            count(touched, c.fromTech());
+            count(touched, c.toTech());
+        }
         try {
-            Map<String, Integer> touched = touched(run.id());
             for (Map.Entry<String, List<PushTarget>> to : targets(touched).entrySet()) {
                 int n = touched.get(to.getKey()).intValue();
                 PushNotification message = PushNotification.builder()
@@ -64,20 +65,6 @@ public class Notices {
         } catch (RuntimeException failed) {
             System.err.println("Could not send schedule notices: " + failed);
         }
-    }
-
-    /// How many jobs of each technician a run changed, by id. Read from its rows:
-    /// what the app is sent of a run has their names, which two may share.
-    Map<String, Integer> touched(String runId) {
-        Map<String, Integer> out = new LinkedHashMap<String, Integer>();
-        for (ScheduleChange c : changes.findByRunId(runId)) {
-            count(out, c.getFromTech());
-            // One that only moved to another time is still one job.
-            if (c.getToTech() != null && !c.getToTech().equals(c.getFromTech())) {
-                count(out, c.getToTech());
-            }
-        }
-        return out;
     }
 
     private static void count(Map<String, Integer> touched, String techId) {

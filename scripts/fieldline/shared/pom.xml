@@ -13,9 +13,8 @@
   <name>fieldline-shared</name>
 
   <!--
-    The REST contract and the objects it transfers, the entities a phone keeps a
-    copy of and the rules for working on them (package domain), compiled once
-    and used by both halves.
+    The REST contract and the objects it transfers, compiled once and used by
+    both halves.
 
     The app (common) depends on this and its build generates the client: an
     implementation of each @RestClient interface and a mapper for each @Mapped
@@ -27,9 +26,7 @@
     Nothing is generated INTO this module, which is why it carries no Codename
     One plugin. It only has to compile, and for that it needs the annotations
     and the client's callback types, so the core is here at provided scope: the
-    app brings its own, and the server must not receive it at all. What runs on
-    the server may use only the core classes the backend runtime has as well,
-    such as com.codename1.security.Hash, with which a report is sealed.
+    app brings its own, and the server must not receive it at all.
 
     The scheduling engine is here too, in package scheduler: the server plans
     with it and the app may re-run it for a preview. It uses nothing outside

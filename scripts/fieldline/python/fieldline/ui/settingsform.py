@@ -231,8 +231,7 @@ def _delete(previous):
     def submit(e):
         go.setEnabled(False)
         closure = AccountClosureDto(password.getText())
-        deleted = nav.deleting()
-        api.account().deleteAccount(closure, Net.to(lambda gone: deleted(), failed))
+        api.account().deleteAccount(closure, Net.to(lambda gone: nav.deleted(), failed))
 
     go.addActionListener(submit)
     p.add(go)

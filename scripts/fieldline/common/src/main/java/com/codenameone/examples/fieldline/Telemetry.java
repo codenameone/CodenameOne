@@ -216,14 +216,8 @@ public final class Telemetry {
         send(WORK, "job_status", "status", status);
     }
 
-    public static void photoTaken() {
-        send(WORK, "photo_taken");
-    }
-
-    /// The assistant had something to say about a photo taken here. An event of
-    /// its own: it can come long after the photo.
-    public static void photoDiagnosed() {
-        send(WORK, "photo_diagnosed");
+    public static void photoTaken(boolean diagnosed) {
+        send(WORK, "photo_taken", "diagnosed", Boolean.valueOf(diagnosed));
     }
 
     public static void signed() {

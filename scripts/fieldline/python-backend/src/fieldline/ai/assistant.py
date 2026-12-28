@@ -25,13 +25,11 @@ from fieldline import clock, db
 from fieldline.ai import claude_client, manuals
 from fieldline.ai import words as w
 from fieldline.domain import Job, Site, Technician
-from fieldline.field import catalog, crew, jobs, planner
+from fieldline.field import catalog, crew, planner
 from fieldline.field.horizon import Horizon
 from fieldline.web import Status
 
 MAX_ROUNDS = 8
-# The longest message, and the most of an earlier turn that goes to the model.
-MAX_TEXT = 4000
 
 
 class Turn:
@@ -49,7 +47,7 @@ def ask(s, user, request):
     message = None if request is None else request.get("message")
     if not isinstance(message, str) or len(message.strip()) == 0:
         raise Status(400, "Ask something")
-    if len(message) > MAX_TEXT:
+    if len(message) > 4000:
         raise Status(400, "That message is too long")
     turn = Turn()
     claude = claude_client.client()
@@ -62,14 +60,6 @@ def ask(s, user, request):
             if turn.actions:
                 return _reply("Done, but I lost the connection before I could summarize. Check the board.",
                               turn.actions, turn.run, claude.model_name())
-        except Exception as failed:
-            if not turn.actions:
-                raise
-            # The steps before it stand. Not heard of, they would be done twice.
-            s.rollback()
-            print("Assistant stopped halfway: %r" % failed, file=sys.stderr)
-            return _reply("Something went wrong after the first changes. They are listed here, and nothing else was"
-                          " changed. Check the board.", turn.actions, turn.run, claude.model_name())
     reply = rules(s, user, request, turn)
     if turn.run is not None:
         reply = "Done. Here is what changed:"
@@ -158,9 +148,9 @@ def _converse(s, claude, user, request, turn):
                 continue
             role = "assistant" if t.get("role") == "assistant" else "user"
             if messages and messages[-1]["role"] == role:
-                messages[-1]["content"] = messages[-1]["content"] + "\n" + t["text"][:MAX_TEXT]
+                messages[-1]["content"] = messages[-1]["content"] + "\n" + t["text"]
             else:
-                messages.append({"role": role, "content": t["text"][:MAX_TEXT]})
+                messages.append({"role": role, "content": t["text"]})
     text = request["message"].strip()
     job_id = request.get("jobId")
     if isinstance(job_id, str) and len(job_id) > 0:
@@ -179,10 +169,7 @@ def _converse(s, claude, user, request, turn):
             return "I can't help with that one."
         if stop != "tool_use":
             reply = claude_client.text(response).strip()
-            if len(reply) > 0:
-                return reply
-            # Thinking counts as well, and can leave no room for an answer.
-            return "Done." if turn.actions else "I could not finish that answer. Ask again, perhaps for less at once."
+            return "Done." if len(reply) == 0 else reply
         content = response.get("content")
         messages.append({"role": "assistant", "content": content})
         results = []
@@ -285,45 +272,28 @@ def search_manuals(s, query, asset_type):
     return "".join("[" + h.chunk.title + "]\n" + h.chunk.body + "\n\n" for h in hits).strip()
 
 
-def _may_see(s, user, job):
-    """As for the job itself: a job nobody holds has no technician, as an account
-    without a technician's row has none, and one who was demoted keeps the row."""
-    if user["dispatcher"]:
-        return True
-    mine = user.get("techId")
-    me = s.get(Technician, mine) if mine else None
-    return me is not None and bool(me.active) and mine == job.tech_id
-
-
 def job_details(s, user, job_id):
     job = s.get(Job, job_id)
     if job is None:
         raise Status(404, "No job " + job_id)
-    if not _may_see(s, user, job):
+    if not user["dispatcher"] and job.tech_id != user.get("techId"):
         raise Status(403, "That job is not yours")
     site = s.get(Site, job.site_id)
     h = planner.horizon()
-    lines = "".join("\n- " + c.label + ": " + (c.result if len(c.result) > 0 else "open")
-                    + (" (" + c.note + ")" if len(c.note) > 0 else "") for c in jobs.checks_of(s, job_id))
     return job.id + ": " + job.title + " [" + job.kind + ", " + job.status + ", priority %d]\n" % job.priority \
         + ("" if site is None else site.name + ", " + site.address + "; " + site.asset_type + " "
            + site.asset_model + "\n") \
         + "Reported: " + job.description + "\n" \
         + ("Planned " + h.label(job.planned_start) + "\n" if job.planned_start > 0 else "") \
-        + ("Notes: " + job.notes + "\n" if len(job.notes) > 0 else "") \
-        + ("Checklist:" + lines if lines else "")
+        + ("Notes: " + job.notes if len(job.notes) > 0 else "")
 
 
 def list_jobs(s, day_offset, status):
     h = planner.horizon()
     out = ""
     n = 0
-    start, end = h.day_start(day_offset), h.day_start(day_offset + 1)
-    for job in planner.jobs_in_span(s, start, end):
+    for job in planner.jobs_in_span(s, h.day_start(day_offset), h.day_start(day_offset + 1)):
         if len(status) > 0 and status != job.status:
-            continue
-        # Due that day, and planned for another one.
-        if job.planned_start > 0 and not start <= job.planned_start < end:
             continue
         t = None if len(job.tech_id) == 0 else s.get(Technician, job.tech_id)
         out += job.id + " | " + job.title + " | " + ("unassigned" if t is None else t.name) + " | " \
@@ -357,12 +327,13 @@ def substitutes(s, job_id):
     if job is None:
         raise Status(404, "No job " + job_id)
     site = s.get(Site, job.site_id)
+    need = catalog.mask(job.skills)
     h = planner.horizon()
     day_start = job.planned_start if job.planned_start > 0 else job.window_start
     day = Horizon.of(day_start, 1, h.zone())
     rows = []
     for t in planner.active_technicians(s):
-        if t.id == job.tech_id or planner.unfit(job, t, day_start) is not None:
+        if (catalog.mask(t.skills) & need) != need or t.id == job.tech_id:
             continue
         booked = 0
         for j in planner.planned_for(s, t.id, day.origin(), day.end()):
@@ -371,7 +342,7 @@ def substitutes(s, job_id):
         rows.append((t, km, booked))
     rows.sort(key=lambda r: r[1])
     if not rows:
-        return "Nobody else is qualified for it."
+        return "Nobody else holds " + "[" + ", ".join(catalog.names(need)) + "]" + "."
     out = ""
     for t, km, booked in rows:
         out += t.name + " (" + t.id + "): " + repr(planner.jround(km * 10) / 10.0) + " km away, %d min booked that day\n" \
@@ -380,6 +351,7 @@ def substitutes(s, job_id):
 
 
 def distance_km(lat1, lng1, lat2, lng2):
+    from fieldline.field import jobs
     return jobs.distance_km(lat1, lng1, lat2, lng2)
 
 
@@ -388,24 +360,16 @@ def technician(s, who):
     if by_id is not None:
         return by_id
     q = w.fold(who).strip()
-    exact = []
     found = []
     for t in planner.active_technicians(s):
-        name = w.fold(t.name).strip()
-        if len(q) > 0 and name == q:
-            exact.append(t)
-        elif len(q) > 0 and (w.has(name, q) or name.startswith(q)):
+        name = w.fold(t.name)
+        if len(q) > 0 and (name == q or w.has(name, q) or name.startswith(q)):
             found.append(t)
-    if not exact and not found:
-        raise Status(404, "No technician called " + who)
-    return _only(exact or found, who)
-
-
-def _only(found, who):
     if len(found) == 1:
         return found[0]
-    # With what else they can be told by: two may have the same name.
-    raise Status(409, who + " could be " + ", ".join(t.name + " (" + t.id + ")" for t in found))
+    if not found:
+        raise Status(404, "No technician called " + who)
+    raise Status(409, who + " could be " + ", ".join(t.name for t in found))
 
 
 def _parse_int(text):
@@ -425,8 +389,6 @@ def at(day_offset, hhmm):
         minutes = _parse_int(hhmm[colon + 1:].strip())
     except ValueError:
         raise Status(400, "A time is HH:MM")
-    if hours < 0 or hours > 23 or minutes < 0 or minutes > 59:
-        raise Status(400, "A time is HH:MM")
     return h.millis(h.at(max(0, day_offset), hours * 60 + minutes))
 
 
@@ -437,9 +399,8 @@ def rules(s, user, request, turn):
     if user["dispatcher"]:
         if w.any_of(q, "optimize", "optimise", "reoptimize", "replan", "rebalance"):
             return call(s, user, "optimize", {}, turn)
-        if w.any_of(q, *_OUT):
-            # Asking whether somebody is out is not saying so.
-            who = None if "?" in message else absent(s, q)
+        if w.any_of(q, "out", "off", "sick", "absent", "away"):
+            who = mentioned(s, q)
             if who is not None:
                 day = 1 if w.has(q, "tomorrow") else _weekday(q)
                 return call(s, user, "mark_absent", {"technician": who.id, "day_offset": day, "days": 1,
@@ -457,7 +418,7 @@ def rules(s, user, request, turn):
             return schedule(s, who, 1 if w.has(q, "tomorrow") else 0)
     if (job_id is not None and len(job_id) > 0) or w.any_of(q, "how", "why", "fault", "error", "code", "noise",
                                                             "leak", "reset", "replace", "pressure", "test"):
-        hits = manuals.search(s, message + " " + about_job(s, user, job_id), asset_of(s, user, job_id), 2)
+        hits = manuals.search(s, message + " " + about_job(s, job_id), asset_of(s, job_id), 2)
         if hits:
             best = hits[0]
             return "From \"" + best.chunk.title + "\":\n" + best.chunk.body \
@@ -470,122 +431,26 @@ def rules(s, user, request, turn):
             "procedure. I'll answer from the manuals.")
 
 
-def about_job(s, user, job_id):
+def about_job(s, job_id):
     job = None if not job_id else s.get(Job, job_id)
-    if job is None or not _may_see(s, user, job):
+    if job is None:
         return ""
     return job.title + " " + ("" if job.description is None else job.description)
 
 
-def asset_of(s, user, job_id):
+def asset_of(s, job_id):
     job = None if not job_id else s.get(Job, job_id)
-    site = None if job is None or not _may_see(s, user, job) else s.get(Site, job.site_id)
+    site = None if job is None else s.get(Site, job.site_id)
     return None if site is None else site.asset_type
 
 
-_OUT = ("out", "off", "sick", "absent", "away")
-# What else a sentence about an absence may say. One with any other word in it can
-# mean something else -- "Dana can't be out", "cancel Dana's day off", "Dana was
-# out", "off until friday" -- and changes no plan.
-_BEFORE_OUT = ("who", "s", "is", "are", "has", "will", "be", "called", "calls", "in")
-_PLAIN = ("today", "tomorrow", "on", "and", "for", "cover", "covers", "have", "mark", "please")
-_ASKING = ("is", "are", "will", "has", "who")
-# What follows the name of one person, and not a list of them.
-_ONE = ("s", "is", "has", "calls")
-_DAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
-
-
 def mentioned(s, folded):
-    """The technician a sentence names, or None: the first of them. When
-    several can be meant, the question goes back."""
     ws = w.words(folded)
-    found = _mentions(s, ws)
-    return _only(found[0][2], ws[found[0][0]]) if found else None
-
-
-def absent(s, folded):
-    """The technician a sentence says is out, or None when it names nobody,
-    asks whether somebody is, or says anything but that in plain words. Of
-    several people that is the one the absence is said of, as in "Priya covers
-    for Dana, who is out". Unless that is clear the question goes back: the
-    plan changes by the answer."""
-    ws = w.words(folded)
-    found = _mentions(s, ws)
-    if not found or not _is_plain(ws, found) or found[0][0] > 0 and ws[0] in _ASKING:
-        return None
-    people = []
-    out = []
-    for i, (start, end, who) in enumerate(found):
-        people.extend(t for t in who if t not in people)
-        if _is_out(ws, end):
-            out.append((start, who))
-            if i > 0 and (found[i - 1][1] == start - 1 and ws[start - 1] == "and"
-                          or found[i - 1][1] == start and ws[end] not in _ONE):
-                # "Dana and Priya are out" is said of both, and "Dana, Priya
-                # are out". "Dana, Priya is out" tells Dana.
-                out.append((start, who))
-    return _only(out[0][1], ws[out[0][0]]) if len(out) == 1 else _only(people, "Who is out")
-
-
-def _is_plain(ws, names):
-    """Whether a sentence has only names in it and words an absence is said
-    with, and one day at most."""
-    named = set()
-    for start, end, _who in names:
-        named.update(range(start, end))
-    rest = [word for i, word in enumerate(ws) if i not in named]
-    days = [word for word in rest if word in _DAY_NAMES or word in ("today", "tomorrow")]
-    return len(days) <= 1 and all(word in days or word in _OUT or word in _BEFORE_OUT or word in _PLAIN
-                                  for word in rest)
-
-
-def _is_out(ws, at):
-    while at < len(ws) and ws[at] in _BEFORE_OUT:
-        at += 1
-    return at < len(ws) and ws[at] in _OUT
-
-
-def _mentions(s, ws):
-    """Whom the words can mean, as (start, end, technicians)."""
-    active = planner.active_technicians(s)
-    found = []
-    at = 0
-    while at < len(ws):
-        one = _mention(ws, at, active)
-        if one is not None:
-            found.append(one)
-        at = at + 1 if one is None else one[1]
-    return found
-
-
-def _mention(ws, at, active):
-    """By an id, else by the longest whole name, else by the first name alone."""
-    who = []
-    length = 0
-    for t in active:
-        if _is_id(t, ws[at]):
-            return at, at + 1, [t]
+    for t in planner.active_technicians(s):
         name = w.words(w.fold(t.name))
-        if not name or name[0] != ws[at]:
-            continue
-        whole = len(name) if ws[at:at + len(name)] == name else 0
-        if whole > length:
-            who = []
-            length = whole
-        if whole == length:
-            who.append(t)
-    if not who:
-        return None
-    # "Wanda Lee (t12)", as the question that went back has it.
-    end = at + max(1, length)
-    for t in who:
-        if end < len(ws) and _is_id(t, ws[end]):
-            return at, end + 1, [t]
-    return at, end, who
-
-
-def _is_id(t, word):
-    return w.fold(t.id).strip() == word
+        if name and name[0] in ws:
+            return t
+    return None
 
 
 def mentioned_job(s, message):
@@ -603,6 +468,9 @@ def mentioned_job(s, message):
         if hit >= 2:
             return job
     return None
+
+
+_DAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 
 def _weekday(folded):

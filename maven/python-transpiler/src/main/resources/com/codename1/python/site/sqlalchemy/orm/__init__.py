@@ -568,7 +568,7 @@ class Mapper:
     def _identity(self, obj):
         return tuple(_peek(obj, i) for k, c, i in self.pk)
 
-    def _load_row(self, session, values, cols=None, populate=False):
+    def _load_row(self, session, values, cols=None):
         if cols is None:
             cols = self.columns
         origs = [getattr(c, "_proxied", c) for c in cols]
@@ -596,7 +596,7 @@ class Mapper:
         sv = obj._sa_v
         for i in range(len(origs)):
             j = _attr_idx(m, origs[i])
-            if fresh or populate or sv[j] is _UNSET:
+            if fresh or sv[j] is _UNSET:
                 v = origs[i].type.result(values[i])
                 sv[j] = v
                 st.snapshot[j] = v
@@ -1313,33 +1313,20 @@ class Session:
     def scalar(self, statement, params=None, **kw):
         return self.execute(statement, params).scalar()
 
-    def get(self, entity, ident, options=None, populate_existing=False, with_for_update=None, identity_token=None,
-            execution_options=None):
+    def get(self, entity, ident, **kw):
         m = entity.__sa_mapper__
         if isinstance(ident, dict):
             ident = tuple(ident[k] for k, c, i in m.pk)
         if not isinstance(ident, tuple):
             ident = (ident,)
-        # True or the arguments of Select.with_for_update().
-        lock = with_for_update is not None and with_for_update is not False
-        if not lock and not populate_existing:
-            obj = self._identity.get((m.identity_class, ident))
-            # An expired one is read now, and is None when its row is gone.
-            if (obj is not None and isinstance(obj, entity)
-                    and not any(obj._sa_v[i] is _UNSET for k, c, i in m.attrs)):
-                return obj
-        else:
-            self._autoflush()
+        obj = self._identity.get((m.identity_class, ident))
+        if obj is not None and isinstance(obj, entity):
+            return obj
         where = [m.pk[i][1] == ident[i] for i in range(len(m.pk))]
-        stmt = select(entity).where(*where)
-        if lock:
-            stmt = stmt.with_for_update(**(with_for_update if isinstance(with_for_update, dict) else {}))
-        if populate_existing:
-            stmt = stmt.execution_options(populate_existing=True)
-        return self._run(stmt, None).scalars().first()
+        return self._run(select(entity).where(*where), None).scalars().first()
 
     def get_one(self, entity, ident, **kw):
-        obj = self.get(entity, ident, **kw)
+        obj = self.get(entity, ident)
         if obj is None:
             raise exc.NoResultFound("No row was found when one was required")
         return obj

@@ -189,13 +189,8 @@ def jobStatus(status):
     _send(_WORK, "job_status", "status", status)
 
 
-def photoTaken():
-    _send(_WORK, "photo_taken")
-
-
-def photoDiagnosed():
-    """The assistant had something to say about a photo taken here."""
-    _send(_WORK, "photo_diagnosed")
+def photoTaken(diagnosed):
+    _send(_WORK, "photo_taken", "diagnosed", bool(diagnosed))
 
 
 def signed():

@@ -21,32 +21,34 @@ package com.codenameone.examples.fieldline.domain;
 import com.codename1.annotations.Column;
 import com.codename1.annotations.Entity;
 import com.codename1.annotations.Id;
-import com.codename1.annotations.db.Synced;
 
-/// How the company clocks time, one row. A phone needs it to run [TimeClock]
-/// without a network. The other rules the admins set are not a technician's to
-/// read, so they stay on the server: a synced row is sent whole.
+/// A photo taken on a job, in Base64 (text on every database), with the
+/// assistant's diagnosis of it as JSON.
 @Entity
-@Synced
-public class ClockRules {
-    public static final String ID = "default";
-
+public class JobPhoto {
     @Id(autoIncrement = false)
     @Column(nullable = false, type = "VARCHAR(40)")
-    private String id = ID;
+    private String id = "";
+
+    @Column(nullable = false, type = "VARCHAR(40)")
+    private String jobId = "";
 
     @Column(nullable = false)
-    private int timeRoundingMinutes = 15;
+    private long takenAt;
+
+    @Column(nullable = false, type = "VARCHAR(500)")
+    private String note = "";
+
+    @Column(nullable = false, type = "VARCHAR(32)")
+    private String mime = "";
 
     @Column(nullable = false)
-    private int autoClockOutHours = 12;
+    private String data = "";
 
-    public ClockRules() {
-    }
+    @Column(nullable = false)
+    private String diagnosis = "";
 
-    public ClockRules(int timeRoundingMinutes, int autoClockOutHours) {
-        this.timeRoundingMinutes = timeRoundingMinutes;
-        this.autoClockOutHours = autoClockOutHours;
+    public JobPhoto() {
     }
 
     public String getId() {
@@ -57,19 +59,51 @@ public class ClockRules {
         this.id = id;
     }
 
-    public int getTimeRoundingMinutes() {
-        return timeRoundingMinutes;
+    public String getJobId() {
+        return jobId;
     }
 
-    public void setTimeRoundingMinutes(int timeRoundingMinutes) {
-        this.timeRoundingMinutes = timeRoundingMinutes;
+    public void setJobId(String jobId) {
+        this.jobId = jobId;
     }
 
-    public int getAutoClockOutHours() {
-        return autoClockOutHours;
+    public long getTakenAt() {
+        return takenAt;
     }
 
-    public void setAutoClockOutHours(int autoClockOutHours) {
-        this.autoClockOutHours = autoClockOutHours;
+    public void setTakenAt(long takenAt) {
+        this.takenAt = takenAt;
+    }
+
+    public String getNote() {
+        return note;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+
+    public String getMime() {
+        return mime;
+    }
+
+    public void setMime(String mime) {
+        this.mime = mime;
+    }
+
+    public String getData() {
+        return data;
+    }
+
+    public void setData(String data) {
+        this.data = data;
+    }
+
+    public String getDiagnosis() {
+        return diagnosis;
+    }
+
+    public void setDiagnosis(String diagnosis) {
+        this.diagnosis = diagnosis;
     }
 }

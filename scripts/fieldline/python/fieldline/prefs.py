@@ -18,8 +18,6 @@ AI_ASSIST = "aiAssist"
 # The ids of the events this device put in the calendar, by job.
 CALENDAR_EVENTS = "calendarEvents"
 _OWNER = "owner"
-# Set once the server gave the values of the account they belong to.
-_ACCOUNT_SEEN = "accountSeen"
 
 THEME_SYSTEM = "system"
 THEME_LIGHT = "light"
@@ -27,8 +25,7 @@ THEME_DARK = "dark"
 
 _PREFIX = "fieldline.pref."
 # The plain values that are a copy of the account's; see ownedBy.
-_ACCOUNT_OWNED = (NOTIFY_ASSIGNMENTS, NOTIFY_SCHEDULE, CALENDAR_SYNC, AI_ASSIST, CALENDAR_EVENTS,
-                  _ACCOUNT_SEEN)
+_ACCOUNT_OWNED = (NOTIFY_ASSIGNMENTS, NOTIFY_SCHEDULE, CALENDAR_SYNC, AI_ASSIST, CALENDAR_EVENTS)
 
 _listener = None
 
@@ -118,22 +115,9 @@ def ownedBy(account):
     owner = account or ""
     if owner == _text(_OWNER, ""):
         return
-    # The events themselves, while it is known which they are.
-    from fieldline.field import calendarsync
-    calendarsync.clear()
     for name in _ACCOUNT_OWNED:
         Preferences.delete(_PREFIX + name)
     Preferences.set(_PREFIX + _OWNER, owner)
-
-
-def isAccountSeen():
-    """Whether the values here are the account's own, with what was changed
-    since, and not only the defaults a new sign-in starts with."""
-    return _flag(_ACCOUNT_SEEN, False)
-
-
-def setAccountSeen():
-    Preferences.set(_PREFIX + _ACCOUNT_SEEN, True)
 
 
 # ------------------------------------------------------------- the store

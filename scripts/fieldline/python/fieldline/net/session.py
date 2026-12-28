@@ -40,7 +40,7 @@ _onSignedOut = None
 _session = 0
 
 
-def _ended():
+def _signInRequired(source, reason):
     global _session
     setUser(None)
     _session += 1
@@ -80,15 +80,12 @@ def start(baseUrl):
                .setStoreKey(storeKey(_base)))
     _authorizer = OidcRequestAuthorizer(_client)
     _authorizer.install(_base + "/api")
-    mine = _authorizer
-
-    # Not when a request to an earlier server, still on its way when the app
-    # switched, is refused: that session is over, and this one is not.
-    def refused(source, reason):
-        if mine is _authorizer:
-            _ended()
-
-    mine.addSignInRequiredListener(refused)
+    # Not tied to this start(). A request to an earlier server still in
+    # flight when the app switched, answered 401 with its refresh refused,
+    # signs the new server out too: one more sign-in, after a server
+    # switch that already asked for one, and nothing of either account is
+    # exposed by it.
+    _authorizer.addSignInRequiredListener(_signInRequired)
     api.connect(_base)
 
 
@@ -143,18 +140,6 @@ def user():
     return _user
 
 
-def isSomebody(described):
-    """Whether an answer about who is signed in names somebody. The page of a
-    network that wants a password first does not."""
-    return described is not None and bool(described.username())
-
-
-def number():
-    """Which session this is. An answer that was waited for in one is not the
-    next one's, not even when the same account signed in again."""
-    return _session
-
-
 def setUser(described):
     global _user
     _user = described
@@ -182,10 +167,7 @@ def restore(signedIn, signedOut, unreachable):
 
     signedIn: there is a session, and user() is set.
     signedOut: there is none.
-    unreachable(status, message): there may be one, but nothing was heard about
-    it: the server or something in front of it did not say, the access token
-    could not be renewed just now, or the device does not give the tokens out,
-    as before it is unlocked. The status is 0 unless the server answered."""
+    unreachable: there is one, but the server did not answer."""
     # Loading the tokens can outlast the session it was asked in -- the
     # server is changed while it reads -- and then neither answer is this
     # session's to act on: see _session.
@@ -198,13 +180,17 @@ def restore(signedIn, signedOut, unreachable):
             signedOut()
             return
 
-        # A refusal that is final has ended the session by the time this fails,
-        # and is told to the handler of onSignedOut().
-        refreshUser(signedIn, unreachable)
+        def refreshFailed(status, message):
+            if status == 0:
+                unreachable()
+            else:
+                signedOut()
+
+        refreshUser(signedIn, refreshFailed)
 
     def failed(err):
         if asked == _session:
-            unreachable(0, "")
+            signedOut()
 
     _authorizer.load().ready(loaded).except_(failed)
 
@@ -220,9 +206,6 @@ def refreshUser(done, failed):
 
     def ok(described):
         if asked != _session:
-            return
-        if not isSomebody(described):
-            failed(0, "Could not reach the server. Check your connection.")
             return
         setUser(described)
         done()
@@ -258,6 +241,7 @@ def signIn(email, password, done, failed):
     # issued are dropped rather than installed in the new one, which would
     # send them -- the refresh token too -- to a server that never issued
     # them. See _session.
+    global _session
     asked = _session
 
     def got(tokens):
@@ -265,8 +249,6 @@ def signIn(email, password, done, failed):
         if asked != _session:
             return
         _session += 1
-        # Those of a session that could not be used again.
-        _revoke()
         _authorizer.setTokens(tokens)
         _store.save(storeKey(_base), tokens)
         refreshUser(done, failed)
@@ -307,13 +289,8 @@ def authenticate(email, password, got, failed):
         if login.status == 429:
             failed(429, "Too many attempts. Wait a minute and try again.")
             return
-        if login.status == 401:
-            failed(401, "That e-mail and password do not match an account.")
-            return
         if login.status != 200 if web else login.session is None:
-            # A server that fails, or the page of a network that wants a
-            # password first: it says nothing about this one.
-            failed(login.status, "Signing in failed. Try again.")
+            failed(401, "That e-mail and password do not match an account.")
             return
         # 2. The session, for an authorization code.
         authorize = _Step("GET", server + "/oauth2/authorize")
@@ -375,24 +352,20 @@ def authenticate(email, password, got, failed):
     login.send(afterLogin)
 
 
-def _revoke():
-    tokens = _authorizer.getTokens()
-    if tokens is not None and tokens.getRefreshToken() is not None:
-        # Sent and not waited for. Signing out is something the user does
-        # to this phone, as is signing in as somebody else, and it is done
-        # here whether or not the server answers: the tokens are gone from
-        # the device either way. A revocation that is lost leaves a refresh
-        # token only someone who already copied it off the phone could use,
-        # and it expires on its own; holding the sign-out until the network
-        # allows would trap the user signed in on a phone with no connection.
-        _client.revoke(tokens.getRefreshToken())
-
-
 def signOut(done):
     """Signs out: the refresh token is revoked at the server, so the session
     is over there too and not only forgotten here."""
     global _session
-    _revoke()
+    tokens = _authorizer.getTokens()
+    if tokens is not None and tokens.getRefreshToken() is not None:
+        # Sent and not waited for. Signing out is something the user does
+        # to this phone, and it is done here whether or not the server
+        # answers: the tokens are gone from the device either way. A
+        # revocation that is lost leaves a refresh token only someone who
+        # already copied it off the phone could use, and it expires on
+        # its own; holding the sign-out until the network allows would
+        # trap the user signed in on a phone with no connection.
+        _client.revoke(tokens.getRefreshToken())
     setUser(None)
     _session += 1
     _authorizer.signOut().ready(lambda cleared: done()).except_(lambda err: done())
@@ -436,8 +409,6 @@ class _Step(ConnectionRequest):
         self.setDuplicateSupported(True)
         self.setFailSilently(True)
         self.setAuthorizer(RequestAuthorizer.NONE)
-        # A silent request tells of a lost connection here and nowhere else.
-        self.addExceptionListener(self._lost)
 
     def send(self, nxt):
         self.then = nxt
@@ -484,7 +455,7 @@ class _Step(ConnectionRequest):
             self.status = self.getResponseCode()
         self._report()
 
-    def _lost(self, failed):
+    def handleException(self, err):
         self.status = 0
         self._report()
 

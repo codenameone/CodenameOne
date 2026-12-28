@@ -1,4 +1,4 @@
-package com.codenameone.examples.fieldline.domain;
+package com.codenameone.examples.fieldline.field;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,10 +19,6 @@ public final class Catalog {
     /// before the shift ends.
     public static final String[] CERTIFICATIONS = {"GAS_SAFE", "HIGH_VOLTAGE", "WORK_AT_HEIGHT",
         "CONFINED_SPACE", "REFRIGERANT", "FIRE_INSPECTOR"};
-
-    /// Where the crew sets off from, which the territories are measured from.
-    public static final double DEPOT_LAT = 45.5231;
-    public static final double DEPOT_LNG = -122.6765;
 
     /// Service territories. A site's territory follows from where it is
     /// relative to the depot ([#territoryOf]), so no one maintains a map.
@@ -55,7 +51,7 @@ public final class Catalog {
 
     /// The equipment the demo sites carry, each with the skill its work needs
     /// and the lines it is inspected against.
-    public static final String[][] ASSETS = {
+    static final String[][] ASSETS = {
         {"Rooftop HVAC unit", "HVAC",
             "Filters clean and seated|Condenser coil free of debris|Refrigerant pressures in range"
             + "|Belt tension and wear|Condensate drain clear|Supply air temperature split 15-22 F"},
@@ -184,8 +180,8 @@ public final class Catalog {
     /// The territory a site lies in: CENTRAL within 4 km of the depot, else
     /// the compass quarter it falls in.
     public static String territoryOf(double lat, double lng) {
-        double dy = (lat - DEPOT_LAT) * 111.0;
-        double dx = (lng - DEPOT_LNG) * 111.0 * Math.cos(Math.toRadians(DEPOT_LAT));
+        double dy = (lat - Crew.DEPOT_LAT) * 111.0;
+        double dx = (lng - Crew.DEPOT_LNG) * 111.0 * Math.cos(Math.toRadians(Crew.DEPOT_LAT));
         if (dx * dx + dy * dy < 16.0) {
             return "CENTRAL";
         }
@@ -195,8 +191,7 @@ public final class Catalog {
         return dx > 0 ? "EAST" : "WEST";
     }
 
-    /// `CODE=yyyy-mm-dd` items as `{code, date}` pairs. One without a date has an
-    /// empty one, and a code that is not in the catalog is dropped.
+    /// `CODE=yyyy-mm-dd` items as `{code, date}` pairs, malformed ones dropped.
     public static List<String[]> certifications(String csv) {
         List<String[]> out = new ArrayList<String[]>();
         for (String item : split(csv)) {
@@ -248,11 +243,7 @@ public final class Catalog {
     public static String join(List<String> skills) {
         StringBuilder out = new StringBuilder();
         if (skills != null) {
-            StringBuilder all = new StringBuilder();
-            for (String skill : skills) {
-                all.append(skill).append(',');
-            }
-            for (String skill : names(mask(all.toString()))) {
+            for (String skill : names(mask(String.join(",", skills)))) {
                 if (out.length() > 0) {
                     out.append(',');
                 }
@@ -273,8 +264,8 @@ public final class Catalog {
     }
 
     /// The checklist a job starts with: the general lines, then the asset's.
-    /// A repair or an installation has three lines about the work instead: that it
-    /// was done, tested and shown to the customer.
+    /// A repair carries only the general lines and a "fault fixed and tested"
+    /// one; an inspection or maintenance visit the asset's full list.
     public static List<String> checklist(String kind, String assetType) {
         List<String> out = new ArrayList<String>();
         for (String line : GENERAL) {

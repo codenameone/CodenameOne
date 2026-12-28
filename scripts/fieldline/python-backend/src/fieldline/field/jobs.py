@@ -25,7 +25,7 @@ import math
 from sqlalchemy import func, select
 
 from fieldline import clock, ids
-from fieldline.domain import Job, JobCheck, JobPhoto, Preference, Signature, Site, Technician, TimeOff
+from fieldline.domain import Job, JobCheck, JobPhoto, PlannedBreak, Preference, Signature, Site, Technician, TimeOff
 from fieldline.field import catalog, crew, planner, timekeeping
 from fieldline.web import Status, number
 
@@ -43,16 +43,15 @@ def checks_of(s, job_id):
 
 
 def photos_of(s, job_id):
-    return list(s.scalars(select(JobPhoto).where(JobPhoto.job_id == job_id)
-                          .order_by(JobPhoto.taken_at, JobPhoto.id)).all())
+    return list(s.scalars(select(JobPhoto).where(JobPhoto.job_id == job_id).order_by(JobPhoto.taken_at)).all())
 
 
 def _photo_count(s, job_id):
     return s.scalar(select(func.count()).select_from(JobPhoto).where(JobPhoto.job_id == job_id))
 
 
-def _signed(s, job_id, lock=False):
-    return s.get(Signature, job_id, with_for_update=lock or None, populate_existing=lock) is not None
+def _signed(s, job_id):
+    return s.get(Signature, job_id) is not None
 
 
 def to_dto(s, job, site, tech_name, detail):
@@ -83,10 +82,8 @@ def to_dto(s, job, site, tech_name, detail):
             "unassignedReason": job.unassigned_reason}
 
 
-def reachable(s, user, job_id, lock=False):
-    """The job, when ``user`` may see it. With ``lock`` it is read as it is stored
-    now and nobody else changes it, or signs it, before this is over."""
-    job = s.get(Job, job_id, with_for_update=lock or None, populate_existing=lock)
+def reachable(s, user, job_id):
+    job = s.get(Job, job_id)
     if job is None:
         raise Status(404, "No such job")
     if not user["dispatcher"]:
@@ -193,7 +190,7 @@ def board(s):
               for b in planner.breaks_overlapping(s, h.origin(), h.end())]
     last = planner.history(s, 1)
     # BoardDto
-    return {"dayStart": h.origin(), "dayEnd": h.day_start(1), "days": h.days(), "technicians": people, "jobs": jobs_out,
+    return {"dayStart": h.origin(), "days": h.days(), "technicians": people, "jobs": jobs_out,
             "kpis": planner.current_kpis(s), "lastRun": last[0] if last else None, "timeOff": offs,
             "breaks": pauses}
 
@@ -252,11 +249,7 @@ def create(s, wanted):
     for tid in _strs(wanted, "excludedTechs") or []:
         if s.get(Technician, tid) is None:
             raise Status(400, "Unknown technician " + tid)
-        if tid not in excluded:
-            excluded.append(tid)
-    if len(",".join(excluded)) > 255:
-        # What the column holds.
-        raise Status(400, "Too many technicians to leave out")
+        excluded.append(tid)
     j = new_job(s, "j" + ids.next_id()[:12], title, kind, number(wanted, "priority"), site,
                 _str(wanted, "description"), duration, skills, window_start, window_end)
     if due > 0:
@@ -324,8 +317,7 @@ def intake(s, job_id, status):
 def hold(s, job_id, status, previous_tech):
     if status != catalog.UNASSIGNED and not catalog.is_held(status):
         raise Status(409, "Jobs are scheduled on the board, not here")
-    # A technician may set out while this is decided.
-    j = None if job_id is None else s.get(Job, job_id, with_for_update=True, populate_existing=True)
+    j = None if job_id is None else s.get(Job, job_id)
     if j is None:
         raise Status(404, "No such job")
     frm = j.status
@@ -356,21 +348,15 @@ def _order(status):
     return _FLOW.index(status) if status in _FLOW else -1
 
 
-def _check_position(lat, lng):
-    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
-        raise Status(400, "That is not a position")
-
-
 def advance(s, user, job_id, status, lat, lng):
-    _check_position(lat, lng)
-    j = reachable(s, user, job_id, True)
+    j = reachable(s, user, job_id)
     frm = j.status
     a = _order(frm)
     b = _order(status)
     if catalog.is_held(frm):
         raise Status(409, "That job is on hold")
     if b < 0 or b <= a or frm == catalog.CANCELLED:
-        raise Status(409, "This job cannot go to that step any more")
+        raise Status(409, "A %s job cannot become %s" % (frm, status))
     if len(j.tech_id) == 0:
         raise Status(409, "Assign the job first")
     site = s.get(Site, j.site_id)
@@ -382,7 +368,9 @@ def advance(s, user, job_id, status, lat, lng):
             if km > 0.5:
                 _note(j, "Checked in " + repr(planner.jround(km * 10) / 10.0) + " km from the site.")
     if status == catalog.COMPLETED:
-        _require_answers(s, job_id)
+        for c in checks_of(s, job_id):
+            if len(c.result) == 0:
+                raise Status(409, "Answer every checklist line first: " + c.label)
         if j.kind == catalog.INSPECTION and not _signed(s, job_id):
             raise Status(409, "An inspection needs the customer's signature")
         j.actual_end = now
@@ -393,30 +381,21 @@ def advance(s, user, job_id, status, lat, lng):
 
 
 def _note(j, line):
-    """Adds a line to the notes. With no room for it they stay as they are: what
-    somebody wrote is not cut for it."""
     notes = line if len(j.notes) == 0 else j.notes + "\n" + line
-    if len(notes) <= 2000:
-        j.notes = notes
+    j.notes = notes[len(notes) - 2000:] if len(notes) > 2000 else notes
 
 
 def distance_km(lat1, lng1, lat2, lng2):
     d_lat = math.radians(lat2 - lat1)
-    turn = lng2 - lng1
-    if turn > 180:
-        turn -= 360
-    elif turn < -180:
-        # The short way round, over the date line.
-        turn += 360
-    d_lng = math.radians(turn) * math.cos(math.radians((lat1 + lat2) / 2))
+    d_lng = math.radians(lng2 - lng1) * math.cos(math.radians((lat1 + lat2) / 2))
     return 6371.0 * math.sqrt(d_lat * d_lat + d_lng * d_lng)
 
 
 def save_checklist(s, user, job_id, wanted):
-    j = reachable(s, user, job_id, True)
+    j = reachable(s, user, job_id)
     if wanted is None:
         raise Status(400, "Nothing to save")
-    if _signed(s, job_id, True) or j.status == catalog.COMPLETED:
+    if _signed(s, job_id) or j.status == catalog.COMPLETED:
         raise Status(409, "This job is signed off; its record is closed")
     by_index = {c.ordinal: c for c in checks_of(s, job_id)}
     lines = wanted.get("checklist")
@@ -440,13 +419,6 @@ def save_checklist(s, user, job_id, wanted):
     return to_dto(s, j, s.get(Site, j.site_id), name_of(s, j.tech_id), True)
 
 
-def _check_picture(data):
-    try:
-        base64.b64decode(data, validate=True)
-    except (binascii.Error, ValueError):
-        raise Status(400, "That is not a picture")
-
-
 def add_photo(s, user, job_id, upload):
     data = None if upload is None else upload.get("data")
     if not isinstance(data, str) or len(data) == 0:
@@ -454,18 +426,20 @@ def add_photo(s, user, job_id, upload):
     if len(data) > MAX_PHOTO:
         raise Status(413, "That photo is too large; send it at most 1.5 MB")
     mime = "image/png" if upload.get("mime") == "image/png" else "image/jpeg"
-    _check_picture(data)
+    try:
+        base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError):
+        raise Status(400, "That is not a picture")
     note = upload.get("note").strip() if isinstance(upload.get("note"), str) else ""
     note = note[:500]
     photo = _store_photo(s, user, job_id, data, mime, note)
     diagnosis = None
     if wants_assist(s, user["username"]):
         # The photo is kept whatever the diagnosis does: commit it first,
-        # as the Java server's own transaction around storePhoto does. It is
-        # stored, whoever the planner gave the job to since.
+        # as the Java server's own transaction around storePhoto does.
         s.commit()
         from fieldline.ai import diagnostician
-        diagnosis = diagnostician.diagnose(s, _context(s, s.get(Job, job_id)), data, mime, note)
+        diagnosis = diagnostician.diagnose(s, context(s, user, job_id), data, mime, note)
         _keep_diagnosis(s, photo.id, diagnosis)
     s.commit()
     from fieldline.live import live_hub
@@ -481,8 +455,8 @@ def wants_assist(s, username):
 
 
 def _store_photo(s, user, job_id, data, mime, note):
-    j = reachable(s, user, job_id, True)
-    if _signed(s, job_id, True) or j.status == catalog.COMPLETED:
+    j = reachable(s, user, job_id)
+    if _signed(s, job_id) or j.status == catalog.COMPLETED:
         raise Status(409, "This job is signed off; its record is closed")
     if _photo_count(s, job_id) >= 24:
         raise Status(409, "A job keeps at most 24 photos")
@@ -538,11 +512,8 @@ def photos(s, user, job_id):
 
 
 def context(s, user, job_id):
-    return _context(s, reachable(s, user, job_id))
-
-
-def _context(s, j):
     from fieldline.ai.job_context import JobContext
+    j = reachable(s, user, job_id)
     site = s.get(Site, j.site_id)
     c = JobContext()
     c.job_id = j.id
@@ -556,9 +527,9 @@ def _context(s, j):
         c.customer = site.customer
         c.asset_type = site.asset_type
         c.asset_model = site.asset_model
-    for k in checks_of(s, j.id):
+    for k in checks_of(s, job_id):
         c.checklist.append(_check_dto(k))
-    for p in photos_of(s, j.id):
+    for p in photos_of(s, job_id):
         d = read_diagnosis(p.diagnosis)
         if d is not None:
             c.diagnoses.append(d)
@@ -572,38 +543,23 @@ def draft_report(s, user, job_id):
     return diagnostician.report(s, context(s, user, job_id))
 
 
-def _require_answers(s, job_id):
-    for c in checks_of(s, job_id):
-        if len(c.result) == 0:
-            raise Status(409, "Answer every checklist line first: " + c.label)
-
-
 def sign(s, user, job_id, wanted):
-    j = reachable(s, user, job_id, True)
+    j = reachable(s, user, job_id)
     png = None if wanted is None else wanted.get("png")
     if not isinstance(png, str) or len(png) < 100:
         raise Status(400, "No signature")
     if len(png) > MAX_SIGNATURE:
         raise Status(413, "That signature is too large")
-    _check_picture(png)
     signer = wanted.get("signerName").strip() if isinstance(wanted.get("signerName"), str) else ""
-    if len(signer) == 0:
+    if len(signer) == 0 or len(signer) > 120:
         raise Status(400, "Who is signing?")
-    if len(signer) > 120:
-        raise Status(400, "That name is too long; keep it to 120 characters")
-    lat = _double(wanted, "lat")
-    lng = _double(wanted, "lng")
-    _check_position(lat, lng)
-    if _signed(s, job_id, True):
+    if _signed(s, job_id):
         raise Status(409, "This job is already signed")
     if j.status != catalog.ON_SITE:
         raise Status(409, "The customer signs while you are on site")
-    # Signing closes the record, so a line still open then could never be
-    # answered, nor the job finished.
-    _require_answers(s, job_id)
     sig = Signature(job_id=job_id, signer_name=signer, png=png, signed_at=clock.wall(),
-                    lat=lat, lng=lng)
-    sig.report_hash = seal(s, j, sig)
+                    lat=_double(wanted, "lat"), lng=_double(wanted, "lng"))
+    sig.report_hash = ids.sha256(canonical(s, j, sig))
     s.add(sig)
     s.flush()
     return _signature_dto(job_id, sig, True)
@@ -627,7 +583,7 @@ def signature(s, user, job_id):
     sig = s.get(Signature, job_id)
     if sig is None:
         raise Status(404, "Not signed yet")
-    return _signature_dto(job_id, sig, sig.report_hash in (seal(s, j, sig), ids.sha256(canonical(s, j, sig))))
+    return _signature_dto(job_id, sig, ids.sha256(canonical(s, j, sig)) == sig.report_hash)
 
 
 def java_hash(text):
@@ -638,41 +594,7 @@ def java_hash(text):
     return h - 0x100000000 if h >= 0x80000000 else h
 
 
-def seal(s, j, sig):
-    """The hash that seals a record as it reads now, as ``Work.seal`` does. What
-    somebody wrote goes with its length, or a note could pass for the lines that
-    follow it."""
-    out = ["fieldline-report-v2\n"]
-
-    def text(name, value):
-        # Java counts UTF-16 units.
-        out.append("%s=%d:%s\n" % (name, len(value.encode("utf-16-le", "surrogatepass")) // 2, value))
-
-    text("job", j.id)
-    text("title", j.title)
-    text("site", j.site_id)
-    text("tech", j.tech_id)
-    out.append("arrived=%d\n" % j.actual_start)
-    for c in checks_of(s, j.id):
-        out.append("check=%d\n" % c.ordinal)
-        text("label", c.label)
-        text("result", c.result)
-        text("note", c.note)
-    for p in photos_of(s, j.id):
-        text("photo", p.id)
-        text("note", p.note)
-        text("picture", ids.sha256(p.data))
-    text("notes", j.notes)
-    text("signer", sig.signer_name)
-    out.append("at=%d\n" % sig.signed_at)
-    out.append("where=%d,%d\n" % (planner.jround(sig.lat * 100000), planner.jround(sig.lng * 100000)))
-    text("signature", ids.sha256(sig.png))
-    return ids.sha256("".join(out))
-
-
 def canonical(s, j, sig):
-    """What was hashed before ``seal`` covered the pictures, the notes under them
-    and the wording of the checklist."""
     out = ["fieldline-report-v1\n", "job=", j.id, "\n", "title=", j.title, "\n", "site=", j.site_id, "\n",
            "tech=", j.tech_id, "\n", "arrived=", str(j.actual_start), "\n"]
     for c in checks_of(s, j.id):

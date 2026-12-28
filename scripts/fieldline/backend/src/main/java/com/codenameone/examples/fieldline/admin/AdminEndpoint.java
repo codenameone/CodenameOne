@@ -59,17 +59,16 @@ public class AdminEndpoint implements AdminApiServer {
 
     @Override
     public UserDto changeAccount(AccountChangeDto change) throws Exception {
-        String crewChanged = accounts.change(Caller.name(), change);
+        boolean replan = accounts.change(Caller.name(), change);
         String username = Accounts.email(change.username());
         // A live channel keeps the roles it was opened with, and makes no
         // further request a suspension would refuse: it is closed, and the
         // app opens another with what the account may see now.
         live.drop(username);
-        if (crewChanged != null) {
+        if (replan) {
             // The plan was made with or without this technician; it is
             // repaired after the change has committed.
-            // By the name colleagues know: the whole crew is told, and the run is kept.
-            planner.repair(Planner.CREW, "Crew changed: " + crewChanged, Caller.name());
+            planner.repair(Planner.CREW, "Crew changed: " + username, Caller.name());
         }
         return accounts.describe(username);
     }

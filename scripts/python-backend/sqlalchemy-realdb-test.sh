@@ -27,7 +27,7 @@ REPO="$(cd "$HERE/../.." && pwd)"
 M2="${1:-$REPO/.m2-repo}"
 J17="${JAVA17_HOME:?set JAVA17_HOME}"
 CONF="${CN1_SQLA_CONF:-$REPO/maven/python-transpiler/src/test/resources/conformance}"
-PROGRAMS="${CN1_SQLA_PROGRAMS:-sqlalchemy_core sqlalchemy_orm sqlalchemy_relations sqlalchemy_query sqlalchemy_two_sessions sqlalchemy_failed_commit sqlalchemy_row_lock}"
+PROGRAMS="${CN1_SQLA_PROGRAMS:-sqlalchemy_core sqlalchemy_orm sqlalchemy_relations sqlalchemy_query sqlalchemy_two_sessions sqlalchemy_failed_commit}"
 art() { echo "$M2/$1/$2/$3/$2-$3.jar"; }
 CORE=$(art com/codenameone codenameone-core 8.0-SNAPSHOT)
 RUNTIME=$(art com/codenameone codenameone-python-runtime 8.0-SNAPSHOT)

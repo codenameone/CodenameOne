@@ -23,7 +23,7 @@ from sqlalchemy import func, select
 
 from fieldline import clock
 from fieldline.ai import manuals
-from fieldline.domain import Job, ManualChunk, ScheduleRun, Site, Technician
+from fieldline.domain import Job, ManualChunk, Site, Technician
 from fieldline.field import catalog, crew, jobs, planner, timekeeping
 from fieldline.field.horizon import local
 from fieldline.field.java_random import JavaRandom
@@ -116,15 +116,11 @@ DEMAND = [40, 46, 54, 44, 28]
 def seed(s, sign_ins):
     """The crew, the sites and the week, then the first plan. ``sign_ins``
     are the accounts the first crew members are, in ``CREW`` order."""
-    # An earlier start may have been stopped after any of these steps.
-    if s.scalar(select(func.count()).select_from(Site)) == 0:
-        build(s, sign_ins)
-        s.commit()
-    plans = s.scalar(select(func.count()).select_from(ScheduleRun))
-    if plans > 1:
+    if s.scalar(select(func.count()).select_from(Site)) > 0:
         return
-    if plans == 0:
-        planner.optimize(s, "system")
+    build(s, sign_ins)
+    s.commit()
+    planner.optimize(s, "system")
     # Two jobs late in the week are held at intake, so the intake board has
     # something in each column: one waits for a part, one for access.
     _hold(s, "t110", catalog.AWAITING_PARTS)
@@ -132,9 +128,6 @@ def seed(s, sign_ins):
 
 
 def _hold(s, tech_id, status):
-    if s.scalar(select(func.count()).select_from(Job).where(Job.previous_tech_id == tech_id)) > 0:
-        # Held at an earlier start, and perhaps released since.
-        return
     h = planner.horizon()
     last = None
     for job in planner.jobs_in_span(s, h.origin(), h.end()):

@@ -42,8 +42,9 @@ def seed(s):
                             clock.wall())
             s.commit()
         return
+    first = not accounts.exists(s, DISPATCHER)
     now = clock.wall()
-    if not accounts.exists(s, DISPATCHER):
+    if first:
         accounts.create(s, DISPATCHER, PASSWORD, "Morgan Reyes", "+15550200", False, True, False, now)
     if not accounts.exists(s, ADMIN):
         accounts.create(s, ADMIN, PASSWORD, "Alex Admin", "+15550203", False, True, True, now)
@@ -52,5 +53,5 @@ def seed(s):
     if not accounts.exists(s, SECOND_TECHNICIAN):
         accounts.create(s, SECOND_TECHNICIAN, PASSWORD, "Sam Whitaker", "+15550202", True, False, False, now)
     s.commit()
-    # Each time: it goes on where a first start was stopped.
-    demo_field.seed(s, [TECHNICIAN, SECOND_TECHNICIAN])
+    if first:
+        demo_field.seed(s, [TECHNICIAN, SECOND_TECHNICIAN])

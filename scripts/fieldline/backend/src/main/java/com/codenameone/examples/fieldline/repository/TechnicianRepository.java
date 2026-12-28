@@ -19,8 +19,6 @@
 package com.codenameone.examples.fieldline.repository;
 
 import com.codename1.orm.repository.CrudRepository;
-import com.codename1.orm.repository.Modifying;
-import com.codename1.orm.repository.Param;
 import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.fieldline.domain.Technician;
@@ -34,9 +32,4 @@ public interface TechnicianRepository extends CrudRepository<Technician, String>
 
     @Query("select t from Technician t where t.active = true order by t.name asc, t.id asc")
     List<Technician> active();
-
-    /// What a technician sets of their own row.
-    @Modifying
-    @Query("update Technician t set t.maxDriveMinutes = :drive, t.maxMinutesPerWeek = :most where t.id = :id")
-    int setLimits(@Param("id") String id, @Param("drive") int drive, @Param("most") int most);
 }

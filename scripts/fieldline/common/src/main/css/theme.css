@@ -1311,14 +1311,6 @@ FlBanner {
     margin: 1.4mm 3.6mm 0 3.6mm;
 }
 FlBanner.pressed { background-color: var(--surface-press); }
-/* What the server does not know yet, on the technician's day. */
-FlSyncRow {
-    background-color: var(--warning-tint);
-    border-radius: var(--radius);
-    padding: 2mm 3mm 2mm 3mm;
-    margin: 1.4mm 0 1.4mm 0;
-}
-FlSyncRow.pressed { background-color: var(--surface-press); }
 FlBannerIcon { cn1-derive: WlBannerIcon; }
 FlBannerIconGood { cn1-derive: WlBannerIconGood; }
 
@@ -1937,29 +1929,4 @@ FlChartDetail { background-color: transparent; color: var(--text-muted); font-fa
     FlChartName { color: var(--text-dark); }
     FlChartFigure { color: var(--text-dark); }
     FlChartDetail { color: var(--text-muted-dark); }
-}
-
-@media (prefers-color-scheme: dark) {
-    FlBanner.pressed { background-color: var(--surface-press-dark); }
-    FlSyncRow { background-color: var(--warning-tint-dark); }
-    FlSyncRow.pressed { background-color: var(--surface-press-dark); }
-    FlSuggestion.pressed { background-color: var(--surface-press-dark); }
-    FlSend.pressed { background-color: var(--brand-pressed-dark); }
-    FlOptimize.pressed { background-color: var(--brand-pressed-dark); }
-    FlDeskTop { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
-    FlDeskAction { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
-    FlDeskAction.pressed { background-color: var(--surface-press-dark); }
-    FlInspector { background-color: var(--surface-dark); border-left: 1px solid var(--line-dark); }
-    FlInspectorTitle { color: var(--text-dark); }
-    FlInspectorHint { color: var(--text-muted-dark); }
-    FlSkillToggle { color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
-    FlSkillToggle.selected { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
-    FlSkillToggle.pressed { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
-    FlSplitRoute { background-color: var(--surface-dark); border-right: 1px solid var(--line-dark); }
-    FlSplitHeader { border-bottom: 1px solid var(--line-dark); }
-    FlSplitMap { background-color: var(--surface-alt-dark); border-top: 1px solid var(--line-dark); }
-    FlSplitJob { background-color: var(--surface-alt-dark); }
-    FlSplitStop { border-bottom: 1px solid var(--line-dark); }
-    FlSplitStop.pressed { background-color: var(--surface-press-dark); }
-    FlSplitStopPicked { background-color: var(--brand-tint-dark); }
 }

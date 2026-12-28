@@ -8,14 +8,15 @@ with gloves on never hunts for it. The screen listens on the live channel and
 is rebuilt when dispatch moves a job or the planner re-optimizes, which is how
 a covered absence lands on somebody's phone.
 """
+from java.com.codename1.appkit import Net
 from java.com.codename1.maps import LatLng
-from java.com.codename1.ui import CN, Container, FontImage, Label
+from java.com.codename1.ui import Button, CN, Container, FontImage, Label
 from java.com.codename1.ui.layouts import BorderLayout, BoxLayout, FlowLayout
 from java.com.codenameone.examples.fieldline.api import ClockDto
 from java.java.lang import System
 from java.java.util import Calendar
 
-from fieldline.field import answers, calendarsync, jobactions, tracker
+from fieldline.field import calendarsync, jobactions, tracker
 from fieldline.field.dayring import DayRing
 from fieldline.live import livechannel
 from fieldline.map import maps
@@ -36,11 +37,6 @@ class _Live(livechannel.Adapter):
         # Any job: one that was not ours a moment ago may have become ours.
         from fieldline.ui import nav
         if id is not None and nav.isHome(self._screen._form):
-            self._screen.load()
-
-    def workChanged(self):
-        from fieldline.ui import nav
-        if nav.isHome(self._screen._form):
             self._screen.load()
 
     def scheduleChanged(self, runId, summary):
@@ -84,13 +80,11 @@ class TodayForm:
         self.load()
 
     def load(self):
-        api.field().today(answers.day(self._show, ui.fail))
+        api.field().today(Net.to(self._show, ui.fail))
 
     def _show(self, today):
         from fieldline.ui import nav
-        if not nav.isHome(self._form):
-            # Also while signing out, with this screen still up: the location
-            # must not be watched again.
+        if not nav.isHome(self._form) and self._form is not CN.getCurrentForm():
             return
         self._day = today
         underWay = False
@@ -277,7 +271,7 @@ def clockRow(today, redraw):
             ui.say(lang.tr("Clocked in" if on else "Clocked out"))
             redraw(day)
 
-        api.field().clock(ClockDto(on), answers.day(answered, ui.fail))
+        api.field().clock(ClockDto(on), Net.to(answered, ui.fail))
 
     row = ui.row(FontImage.MATERIAL_PUNCH_CLOCK, lang.tr("On the clock" if clocked else "Off the clock"),
                  lang.tr("Since {0}", ui.clock(today.clockedInAt())) if clocked
@@ -355,6 +349,10 @@ def summary(today):
 
 
 def _isToday(dayStart):
-    """Whether that day has begun, where the company is, and is not over. Any
-    other is still to come. The clocks may change in it."""
-    return dayStart <= 0 or dayStart <= System.currentTimeMillis() < dayStart + 90000000
+    c = Calendar.getInstance()
+    c.set(Calendar.HOUR_OF_DAY, 0)
+    c.set(Calendar.MINUTE, 0)
+    c.set(Calendar.SECOND, 0)
+    c.set(Calendar.MILLISECOND, 0)
+    start = c.getTime().getTime()
+    return dayStart <= 0 or (start - 3600000 <= dayStart < start + 82800000)

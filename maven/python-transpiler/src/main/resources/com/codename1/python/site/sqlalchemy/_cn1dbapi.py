@@ -320,10 +320,8 @@ class Connection:
     """The driver's connection may be replaced between transactions: ``_handle`` is
     None after one failed, until the next statement opens another."""
 
-    def __init__(self, url, setup=None):
+    def __init__(self, url):
         self._url = url
-        # A statement each connection to the server starts with.
-        self._setup = setup
         self._handle = None
         self._in_tx = False
         self._closed = False
@@ -340,10 +338,7 @@ class Connection:
     def _open(self):
         try:
             self._handle = _cn1db.open(self._url)
-            if self._setup is not None:
-                _cn1db.run(self._handle, self._setup, (), False)
         except OSError as e:
-            self._drop()
             raise _error(e)
 
     def _drop(self):
@@ -404,5 +399,5 @@ class Connection:
                 self._drop()
 
 
-def connect(url, setup=None):
-    return Connection(url, setup)
+def connect(url):
+    return Connection(url)

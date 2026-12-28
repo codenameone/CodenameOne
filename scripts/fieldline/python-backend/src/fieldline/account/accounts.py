@@ -21,11 +21,10 @@ The name of an account is its e-mail address in lower case. The sign-in
 itself (password, roles, whether it may sign in) is ``security``'s table;
 the rest is ``Profile``.
 """
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 
 from fieldline import clock, ids, security
-from fieldline.domain import (Account, ClosedAccount, LiveTicket, Preference, Profile, PushDevice, ScheduleRun,
-                              SignIn, Technician)
+from fieldline.domain import ClosedAccount, LiveTicket, Preference, Profile, PushDevice, Technician
 from fieldline.web import Status
 
 ADMIN_LIST = 500
@@ -37,7 +36,7 @@ def register(s, request):
     username = email(request.get("email"))
     password(request.get("password"))
     display_name = _required(request.get("displayName"), 120, "your name")
-    raw = _text(request.get("phone")).strip()
+    raw = (request.get("phone") or "").strip()
     phone_number = "" if raw == "" else phone(raw)
     if security.user_exists(s, username):
         raise Status(409, "That e-mail already has an account")
@@ -91,7 +90,7 @@ def save_profile(s, username, wanted):
     if wanted is None:
         raise Status(400, "Nothing to save")
     name = _required(wanted.get("name"), 120, "your name")
-    raw = _text(wanted.get("phone")).strip()
+    raw = (wanted.get("phone") or "").strip()
     phone_number = "" if raw == "" else phone(raw)
     row = s.get(Profile, username)
     if row is None:
@@ -110,7 +109,7 @@ def save_profile(s, username, wanted):
 def change_password(s, username, current, replacement):
     hold(s, username)
     _load(s, username)
-    if not _text(current) or not security.password_of_matches(s, username, current):
+    if current is None or not security.password_of_matches(s, username, current):
         raise Status(403, "That is not your current password")
     password(replacement)
     security.change_password(s, username, replacement)
@@ -131,7 +130,7 @@ def close(s, username, pw):
 def _erase(s, username, pw):
     hold(s, username)
     _load(s, username)
-    if not _text(pw) or not security.password_of_matches(s, username, pw):
+    if pw is None or not security.password_of_matches(s, username, pw):
         raise Status(403, "That is not your current password")
     was = describe(s, username)
     if was["admin"]:
@@ -150,16 +149,8 @@ def remove_everything_of(s, username):
     """``AccountCleanup``: the account's settings, tickets and devices go;
     its technician row stays, for the jobs and timesheets that name it, but
     no longer signs in and is no longer planned."""
-    for table in (Preference, LiveTicket, PushDevice, SignIn):
+    for table in (Preference, LiveTicket, PushDevice):
         s.execute(delete(table).where(table.username == username))
-    # The runs it asked for stay, without saying who did.
-    s.execute(update(ScheduleRun).where(ScheduleRun.actor == username).values(actor=""))
-    # The runs of an earlier version named it. An address may hold the wildcards
-    # of a pattern, so what is found is looked at again.
-    named = "Crew changed: " + username + ": "
-    for run in s.scalars(select(ScheduleRun).where(ScheduleRun.summary.startswith(named))).all():
-        if run.summary.startswith(named):
-            run.summary = "Crew changed: " + run.summary[len(named):]
     tech = technician_of(s, username)
     if tech is not None:
         tech.username = ""
@@ -179,51 +170,46 @@ def all_accounts(s):
 
 
 def change(s, by, wanted):
-    """Sets an account's roles and suspension. Answers the name of a technician
-    who was enrolled, taken off or put back on the crew, for whom the plan has
-    to change, or None."""
+    """Sets an account's roles and suspension; True when the plan has to
+    change: a technician enrolled, taken off or put back on the crew."""
     if wanted is None or wanted.get("username") is None:
         raise Status(400, "Name the account to change")
     username = email(wanted.get("username"))
-    # Both, always in one order: two admins who withdraw each other's role at
-    # the same moment take turns, and the second is no admin any more.
-    for name in sorted({username, by}):
-        hold(s, name)
-    if ids.ADMIN not in security.roles_of(s, by) or not security.is_enabled(s, by):
-        raise Status(403, "Your account is not allowed to do that.")
     _load(s, username)
-    admin = wanted.get("admin") is True
-    suspended = wanted.get("suspended") is True
+    admin = bool(wanted.get("admin"))
+    suspended = bool(wanted.get("suspended"))
     if username == by and not admin:
         raise Status(400, "You cannot withdraw your own admin role")
     if username == by and suspended:
         raise Status(400, "You cannot suspend your own account")
     held = security.roles_of(s, username)
-    # Anybody else's admin role may go: the caller is left to run the console.
+    if (not admin or suspended) and ids.ADMIN in held and security.is_enabled(s, username):
+        others = 0
+        for u in all_accounts(s):
+            if u["admin"] and not u["suspended"] and u["username"] != username:
+                others += 1
+        if others == 0:
+            raise Status(400, "Keep at least one active admin")
     was_tech = ids.TECHNICIAN in held
-    technician = wanted.get("technician") is True
-    security.set_roles(s, username, _roles(technician, wanted.get("dispatcher") is True, admin))
+    technician = bool(wanted.get("technician"))
+    security.set_roles(s, username, _roles(technician, bool(wanted.get("dispatcher")), admin))
     security.set_enabled(s, username, not suspended)
     tech = technician_of(s, username)
     planned = technician and not suspended
-    profile = s.get(Profile, username)
-    name = username if profile is None else profile.display_name
     if planned and tech is None:
         from fieldline.field import crew
-        crew.enroll(s, username, name)
-        return name
+        profile = s.get(Profile, username)
+        crew.enroll(s, username, username if profile is None else profile.display_name)
+        return True
     if tech is not None and bool(tech.active) != planned:
         tech.active = 1 if planned else 0
-        return name
-    return None if was_tech == technician else name
+        return True
+    return was_tech != technician
 
 
 def hold(s, username):
-    """Makes the rest of the transaction wait its turn behind any other that
-    holds the same account, and reads the account as that one left it."""
-    for table in (Profile, Account):
-        if s.get(table, username, with_for_update=True, populate_existing=True) is None:
-            raise Status(404, "No such account")
+    if s.get(Profile, username) is None:
+        raise Status(404, "No such account")
 
 
 def _load(s, username):
@@ -232,7 +218,7 @@ def _load(s, username):
 
 
 def password(value):
-    if len(_text(value)) < 8:
+    if value is None or len(value) < 8:
         raise Status(400, "Choose a password of at least 8 characters")
     if len(value) > 200:
         raise Status(400, "That password is too long")
@@ -257,7 +243,7 @@ def _to_dto(profile, roles, enabled, tech_id):
 
 
 def email(value):
-    text = _text(value).strip()
+    text = "" if value is None else value.strip()
     at = text.find("@")
     if at < 1 or at != text.rfind("@") or at > len(text) - 4 or text.find(".", at) < 0 or len(text) > 190:
         raise Status(400, "That is not an e-mail address")
@@ -268,7 +254,7 @@ def email(value):
 
 
 def phone(value):
-    text = _text(value).strip()
+    text = "" if value is None else value.strip()
     digits = []
     for i in range(len(text)):
         c = text[i]
@@ -281,16 +267,8 @@ def phone(value):
     return "+" + "".join(digits)
 
 
-def _text(value):
-    if value is None:
-        return ""
-    if not isinstance(value, str):
-        raise Status(400, "That is not text")
-    return value
-
-
 def _required(value, limit, what):
-    text = _text(value).strip()
+    text = "" if value is None else value.strip()
     if len(text) == 0:
         raise Status(400, "Tell us " + what)
     if len(text) > limit:
