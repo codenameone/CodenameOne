@@ -72,11 +72,12 @@ final class LocalAddress {
 
     /// What of the statement is before the address.
     private static String statement(String line, Sources.Hit hit) {
+        String type = hit.path.substring(hit.path.lastIndexOf('.') + 1);
         int start = 0;
         for (int i = 0; i < line.length() - 1; i++) {
             char c = line.charAt(i);
             if (c == '"') {
-                i = end(line, i);
+                i = end(line, i, type);
             } else if (c == ';') {
                 start = i + 1;
             }
@@ -87,7 +88,7 @@ final class LocalAddress {
         if (start > 0) {
             return own;
         }
-        return hit.head + ' ' + (starts || goesOn(own.trim()) || isOpen(hit.before) ? hit.before : "") + own;
+        return hit.head + ' ' + (starts || goesOn(own.trim()) || isOpen(hit.before, type) ? hit.before : "") + own;
     }
 
     /// Whether a line belongs to the statement above it.
@@ -96,13 +97,13 @@ final class LocalAddress {
     }
 
     /// Whether what follows `code` is still in its statement: in its brackets, or after an operator.
-    static boolean isOpen(String code) {
+    static boolean isOpen(String code, String type) {
         String t = code.trim();
         int depth = 0;
         for (int i = 0; i < t.length(); i++) {
             char c = t.charAt(i);
             if (c == '"') {
-                i = end(t, i);
+                i = end(t, i, type);
             } else {
                 depth += "([{".indexOf(c) >= 0 ? 1 : ")]}".indexOf(c) >= 0 ? -1 : 0;
             }
@@ -111,11 +112,15 @@ final class LocalAddress {
     }
 
     /// Where the text that opens at `open` closes, or the end of the line. A backslash hides a quote but
-    /// in C#'s `@"C:\"` and between three quotes, where it is a character like any other.
-    private static int end(String line, int open) {
+    /// in C#'s `@"C:\"`, Dart's `r"C:\"` and between three quotes of Kotlin and C#, where it is a
+    /// character like any other. Between three of Java, Python and Dart it hides one.
+    private static int end(String line, int open, String type) {
         String quotes = line.startsWith("\"\"\"", open) ? "\"\"\"" : "\"";
-        boolean plain = quotes.length() > 1 || open > 0 && line.charAt(open - 1) == '@'
-                || open > 1 && line.startsWith("@$", open - 2);
+        boolean cs = "cs".equals(type);
+        char prefix = open > 0 ? line.charAt(open - 1) : ' ';
+        boolean plain = quotes.length() > 1 && (cs || type.startsWith("kt"))
+                || cs && (prefix == '@' || open > 1 && line.startsWith("@$", open - 2))
+                || "dart".equals(type) && prefix == 'r' && (open < 2 || !Character.isJavaIdentifierPart(line.charAt(open - 2)));
         for (int i = open + quotes.length(); i < line.length(); i++) {
             if (line.charAt(i) == '\\' && !plain) {
                 i++;

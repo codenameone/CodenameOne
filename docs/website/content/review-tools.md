@@ -46,7 +46,7 @@ product:
       height: 900
     - eyebrow: Stores
       title: App Advisor
-      text: "Every permission your app will ask for and what causes it, build hints that put a release at risk, and the store rules you'd fail, with a suggested fix for many of them."
+      text: "The permissions your app will ask for and what causes them, build hints that put a release at risk, and the store rules you'd fail, with a suggested fix for many of them."
       img: /developer-guide/img/app-advisor-permissions.png
       alt: "App Advisor: the permissions of a hiking app, each with its reason"
       width: 1920
@@ -141,7 +141,7 @@ product:
     title: Hear it before the store tells you
     sub: "An agent adds one call, and your app starts asking for the address book."
     body: |-
-      App Advisor lists what each platform will declare, and why. The permissions come from the code the builders run, so what you see is what the build writes. The same project gets the same answer every time.
+      App Advisor lists what each platform will declare, and why. It asks the same code the builders run. The same project gets the same answer every time.
 
       ```bash
       mvn cn1:advisor

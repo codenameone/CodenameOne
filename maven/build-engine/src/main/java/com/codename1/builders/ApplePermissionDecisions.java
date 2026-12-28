@@ -2251,12 +2251,11 @@ abstract class ApplePermissionDecisions extends Executor {
         }
     }
 
-    /// The text of a health prompt, or null. One that is turned off is not written, so it is missing too,
-    /// unless the application's own fragment has it.
+    /// The text of a health prompt as the plist will have it, or null. The application's own fragment wins
+    /// over the hint, and a text that is turned off is not written, so it is missing too.
     private static String healthText(BuildRequest request, String hint) {
-        String text = trimToNull(request.getArg(hint, null));
-        return isOff(text) && !WatchNativeBuilder.injectedPlistKeys(request.getArg("ios.plistInject", "")).contains(hint.substring(4))
-                ? null : text;
+        String text = trimToNull(IPhoneBuilder.effectivePurposeString(request, hint));
+        return isOff(text) ? null : text;
     }
 
     /// The HealthKit entitlement and its two sub-capabilities.

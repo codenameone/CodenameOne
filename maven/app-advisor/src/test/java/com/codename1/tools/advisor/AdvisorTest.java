@@ -517,7 +517,13 @@ class AdvisorTest {
                 + "string redirect = @\"C:\\\"; Get(\"http://localhost/api\");\n} }\n").review(), "LOCAL-BACKEND").outcome());
         assertEquals(Outcome.BLOCKER, first(new Fixture(new File(dir, "b")).source(
                 "String redirect = \"a\\\";b\"; get(\"http://localhost/api\");").review(), "LOCAL-BACKEND").outcome());
-        assertFalse(LocalAddress.isOpen("f(\"\"\"C:\\\"\"\")"));
+        assertEquals(Outcome.NOTE, first(new Fixture(new File(dir, "c")).file("common/src/main/python/net.py",
+                "redirect = \"\"\"a\\\"\"\"; get(\"http://localhost/api\")\n\"\"\"\n").review(), "LOCAL-BACKEND").outcome());
+        String kept = "f(\"\"\"C:\\\"\"\")";
+        assertFalse(LocalAddress.isOpen(kept, "kt") || LocalAddress.isOpen(kept, "cs"));
+        assertTrue(LocalAddress.isOpen(kept, "py") && LocalAddress.isOpen(kept, "java"));
+        assertFalse(LocalAddress.isOpen("f(r\"C:\\\")", "dart"));
+        assertTrue(LocalAddress.isOpen("f(r\"C:\\\")", "py"));
     }
 
     @Test

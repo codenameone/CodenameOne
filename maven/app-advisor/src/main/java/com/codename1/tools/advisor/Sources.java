@@ -194,7 +194,7 @@ final class Sources {
                     out.add(new Hit(e.getKey(), number, written.get(number - 1).trim(), t, before, head,
                             number < lines.size() ? lines.get(number).trim() : ""));
                 }
-                before = statement(before, line);
+                before = statement(before, line, type);
                 head = t.isEmpty() ? head : t.endsWith("{") || t.endsWith(":") || t.endsWith("->") ? t : "";
             }
         }
@@ -203,10 +203,10 @@ final class Sources {
 
     /// What a line adds to the start of its statement, which a formatter spreads over several. A brace
     /// after `]`, `=` or `(` opens a list, and any other a block.
-    private static String statement(String before, String line) {
+    private static String statement(String before, String line, String type) {
         String t = line.trim();
         if (t.isEmpty()) {
-            return LocalAddress.isOpen(before) ? before : "";
+            return LocalAddress.isOpen(before, type) ? before : "";
         }
         if (t.endsWith(";") || t.endsWith("}")) {
             return "";
@@ -218,7 +218,7 @@ final class Sources {
             }
         }
         // Kotlin and Python end a statement with its line, unless it is open or the next one goes on.
-        String all = (LocalAddress.isOpen(before) || LocalAddress.goesOn(t) ? before : "") + t + ' ';
+        String all = (LocalAddress.isOpen(before, type) || LocalAddress.goesOn(t) ? before : "") + t + ' ';
         return all.substring(Math.max(0, all.length() - LocalAddress.WINDOW));
     }
 

@@ -1,9 +1,9 @@
 [#advisor]
 === App Advisor (`advisor`)
 
-The App Advisor reviews your app before a store does. It shows every permission the app will ask for and what in your code is the reason, every build hint in effect and any problem or risk it brings, and one row for each store rule it checks, with a mark, an explanation and a way to fix it.
+The App Advisor reviews your app before a store does. It shows the permissions the app will ask for and what in your code is the reason, every build hint in effect and any problem or risk it brings, and one row for each store rule it checks, with a mark, an explanation and a way to fix it.
 
-It covers iOS, Android, watch, TV, Mac, Windows, Linux and the web, and gives the same answer every time you run it on the same project. The permissions come from the code the builders themselves run, so what you see is what the build will declare.
+It covers iOS, Android, watch, TV, Mac, Windows, Linux and the web, and gives the same answer every time you run it on the same project. The permissions come from the code the builders themselves run.
 
 [source,bash]
 ----
