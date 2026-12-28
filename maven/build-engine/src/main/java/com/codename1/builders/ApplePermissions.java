@@ -25,13 +25,8 @@ package com.codename1.builders;
 import com.codename1.build.shared.PlatformFeatureCatalog;
 import com.codename1.builders.MacOSXcodeProject.MacOSCapabilities;
 import com.codename1.build.Log;
-import com.codename1.builders.util.JSONParser;
-import com.codename1.util.SurfaceKindFamilies;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -267,41 +262,14 @@ public final class ApplePermissions {
         }
 
         /// The app group the widgets and the application meet in, which surfaces.json names.
-        private void surfaces(File classesDir) throws IOException {
-            File json = new File(classesDir, "surfaces.json");
-            if (!json.isFile()) {
-                throw new IOException("This app uses com.codename1.surfaces but the project has no surfaces.json"
-                        + " resource.");
+        private void surfaces(File classesDir) throws BuildException {
+            SurfacesManifest manifest = SurfacesManifest.read(classesDir, request);
+            boolean watch = manifest.hasWatchSurface() && IPhoneBuilder.watchTargetEnabled(request);
+            if (watch || manifest.hasPhoneSurface()) {
+                String group = manifest.usableAppGroup();
+                entitleAppGroup(request, group);
+                watchAppGroup = watch ? group : null;
             }
-            Map<String, Object> parsed;
-            try (InputStreamReader in = new InputStreamReader(Files.newInputStream(json.toPath()),
-                    StandardCharsets.UTF_8)) {
-                parsed = new JSONParser().parseJSON(in);
-            }
-            boolean phone = "true".equals(String.valueOf(parsed.get("liveActivities")));
-            boolean watch = false;
-            Object kinds = parsed.get("kinds");
-            if (kinds instanceof List) {
-                for (Object kind : (List<?>) kinds) {
-                    if (kind instanceof Map) {
-                        @SuppressWarnings("unchecked")
-                        List<String> families = SurfaceKindFamilies.read((Map<String, Object>) kind);
-                        phone |= !SurfaceKindFamilies.isWatchOnly(families);
-                        watch |= SurfaceKindFamilies.hasWatchFamily(families);
-                    }
-                }
-            }
-            watch &= IPhoneBuilder.watchTargetEnabled(request);
-            if (!phone && !watch) {
-                return;
-            }
-            String group = IPhoneBuilder.surfacesAppGroup(request, parsed);
-            if (!group.startsWith("group.")) {
-                throw new IOException("The surfaces app group must start with 'group.' (Apple requirement); found '"
-                        + group + "'");
-            }
-            entitleAppGroup(request, group);
-            watchAppGroup = watch ? group : null;
         }
 
         private void collected(final File classesDir) {

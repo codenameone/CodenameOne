@@ -27,7 +27,10 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /// The rules of the stores on what the application does and says.
 final class StoreRules {
@@ -297,6 +300,25 @@ final class StoreRules {
     private static final String HOST = "([a-z0-9-]+\\.)*([a-z0-9-]+-)?";
     private static final String STAGE = "(staging|stage|dev|test|sandbox)";
 
+    private static final Pattern LOCAL = Pattern.compile("(?i)https?://(localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2"
+            + "|0\\.0\\.0\\.0)\\b[^\"\\s]*");
+    /// What names the address after it as one a sign-in page returns to, within the same text or argument.
+    private static final Pattern RETURNS = Pattern.compile("(?i)(redirect|callback)[^;\",]{0,60}(\"[^;\"]{0,20})?\"?$");
+
+    /// Whether a line has an address on the developer's machine other than one a sign-in page
+    /// returns to: the application catches that one, and never fetches it.
+    private static boolean isFetched(String line) {
+        Matcher m = LOCAL.matcher(line);
+        while (m.find()) {
+            String address = m.group().toLowerCase(Locale.ROOT);
+            if (!address.contains("redirect") && !address.contains("callback")
+                    && !RETURNS.matcher(line.substring(Math.max(0, m.start() - 100), m.start())).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void completeness() {
         for (Sources.Hit h : sources.grep("(?i)lorem ipsum|\"coming soon|\"under construction|\"test button"
                 + "|\"todo:|(?-i:\"TODO )|\"placeholder (text|title|image|label|description)"
@@ -305,10 +327,8 @@ final class StoreRules {
                     "Replace it with real content, or remove the screen.");
         }
         out.settle("PLACEHOLDER", read());
-        for (Sources.Hit h : sources.grep("(?i)https?://(localhost|127\\.0\\.0\\.1|10\\.0\\.2\\.2|0\\.0\\.0\\.0)\\b")) {
-            // An address a sign-in page returns to is caught by the application, never fetched.
-            if (!h.read.matches("(?i).*(redirect|callback)\\w*\"?\\s*[=(:>,]?\\s*(value=)?\\s*\"?https?://.*|(?i).*https?://[^\"\\s]*"
-                    + "(redirect|callback).*")) {
+        for (Sources.Hit h : sources.grep(LOCAL.pattern())) {
+            if (isFetched(h.read)) {
                 out.blocker("LOCAL-BACKEND", h.where, "The application talks to the developer's own machine, which the "
                         + "reviewer cannot reach.", "Deploy the server and use its public https address.");
             }

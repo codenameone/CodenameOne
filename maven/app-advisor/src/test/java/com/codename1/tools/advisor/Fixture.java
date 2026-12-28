@@ -88,7 +88,8 @@ final class Fixture {
         return this;
     }
 
-    /// Makes the application's class call `owner#method`, with null for `owner#method(null)`.
+    /// Makes the application's class call `owner#method`, with null for `owner#method(null)` and with
+    /// a text or null for `owner#method(either)`.
     Fixture call(String api) {
         calls.add(api);
         return this;
@@ -161,7 +162,20 @@ final class Fixture {
             String api = calls.get(i);
             int hash = api.indexOf('#');
             boolean nothing = api.endsWith("(null)");
-            if (nothing) {
+            if (api.endsWith("(either)")) {
+                // c ? "text" : null, the way javac writes it.
+                Label other = new Label();
+                Label both = new Label();
+                m.visitInsn(Opcodes.ICONST_0);
+                m.visitJumpInsn(Opcodes.IFEQ, other);
+                m.visitLdcInsn("text");
+                m.visitJumpInsn(Opcodes.GOTO, both);
+                m.visitLabel(other);
+                m.visitInsn(Opcodes.ACONST_NULL);
+                m.visitLabel(both);
+                api = api.substring(0, api.length() - "(either)".length());
+                nothing = true;
+            } else if (nothing) {
                 m.visitInsn(Opcodes.ACONST_NULL);
                 api = api.substring(0, api.length() - "(null)".length());
             }

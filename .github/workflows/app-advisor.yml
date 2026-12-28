@@ -23,6 +23,11 @@ on:
       - '!scripts/app-advisor/**/*.md'
       - 'maven/app-advisor/**'
       - 'maven/build-engine/src/main/java/com/codename1/builders/*Permission*.java'
+      # What the iOS and Mac decisions call. IPhoneBuilder changes too often for that alone.
+      - 'maven/build-engine/src/main/java/com/codename1/builders/SurfacesManifest.java'
+      - 'maven/build-engine/src/main/java/com/codename1/builders/WatchNativeBuilder.java'
+      - 'maven/build-engine/src/main/java/com/codename1/builders/TvNativeBuilder.java'
+      - 'maven/build-engine/src/main/java/com/codename1/builders/MacOS*.java'
       # The hints it knows, their risks, and how a build merges them.
       - 'CodenameOne/src/com/codename1/annotations/buildhints/**'
       - 'maven/build-hint-catalog/**'

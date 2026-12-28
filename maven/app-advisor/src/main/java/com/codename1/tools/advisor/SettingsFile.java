@@ -31,6 +31,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
@@ -131,19 +132,20 @@ final class SettingsFile {
 
     /// The file after `fix`, whose value is `value`, and the lines that change.
     Edit apply(Fix fix, String value) {
-        return apply(BuildHints.ARG_PREFIX + fix.hint(), value);
+        return apply(value, BuildHints.ARG_PREFIX + fix.hint());
     }
 
-    /// The file with `key` set to `value`, or without it for null, and the lines that change.
-    Edit apply(String key, String value) {
+    /// The file with the first of `keys` set to `value` in place of them all, or without any of them
+    /// for null, and the lines that change.
+    Edit apply(String value, String... keys) {
         List<String> after = new ArrayList<String>();
         List<String> removed = new ArrayList<String>();
         String first = lines.isEmpty() ? "" : lines.get(0);
         String nl = first.length() > stripEnd(first).length() ? first.substring(stripEnd(first).length()) : "\n";
-        String line = value == null ? null : key + '=' + escape(value) + nl;
+        String line = value == null ? null : keys[0] + '=' + escape(value) + nl;
         boolean written = value == null;
         for (int i = 0; i < lines.size(); i = end(i)) {
-            boolean match = key.equals(keyAt(i));
+            boolean match = Arrays.asList(keys).contains(keyAt(i));
             for (int l = i; l < end(i); l++) {
                 if (match) {
                     removed.add(stripEnd(lines.get(l)));

@@ -39,9 +39,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -277,6 +279,7 @@ final class ClassIndex {
                 private int line;
                 /// Whether a null was the last thing put on the stack.
                 private boolean nothing;
+                private final Set<Label> targets = new HashSet<Label>();
 
                 @Override
                 public void visitLineNumber(int number, Label start) {
@@ -311,6 +314,18 @@ final class ClassIndex {
                 @Override
                 public void visitVarInsn(int opcode, int variable) {
                     nothing = false;
+                }
+
+                @Override
+                public void visitJumpInsn(int opcode, Label target) {
+                    nothing = false;
+                    targets.add(target);
+                }
+
+                @Override
+                public void visitLabel(Label label) {
+                    // Another branch may arrive here with a value: `c ? "Unlock" : null`.
+                    nothing = nothing && !targets.contains(label);
                 }
 
                 @Override

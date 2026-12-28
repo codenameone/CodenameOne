@@ -47,6 +47,22 @@ import java.util.List;
 /// Exits with 0, 1 when a finding is at or above `--fail-on`, 2 for arguments it does not take and
 /// 3 when the review itself failed.
 public final class AdvisorCLI {
+    private static final String HELP = "Options of the App Advisor:\n"
+            + "  --project DIR       the project, the current directory by default\n"
+            + "  --classes PATH      its compiled classes\n"
+            + "  --libraries PATH    the libraries it is built with\n"
+            + "  --metadata DIR      the store listing\n"
+            + "  --accepted FILE     the findings that were accepted\n"
+            + "  --policy FILE       the privacy policy\n"
+            + "  --capabilities FILE the capabilities of the project\n"
+            + "  --manifest FILE     a merged Android manifest\n"
+            + "  --set KEY=VALUE     a setting that wins over the settings file\n"
+            + "  --network           also fetch the addresses the listing names\n"
+            + "  --url URL           another address to fetch\n"
+            + "  --format FORMAT     text, json or md\n"
+            + "  --out FILE          write the report there\n"
+            + "  --fail-on OUTCOME   blocker, warning, note or never";
+
     private AdvisorCLI() {
     }
 
@@ -98,6 +114,10 @@ public final class AdvisorCLI {
     }
 
     static int run(PrintStream out, PrintStream err, String... args) {
+        if (args.length > 0 && "--help".equals(args[0])) {
+            out.println(HELP);
+            return 0;
+        }
         Options o;
         try {
             o = Options.parse(args);

@@ -78,6 +78,7 @@ class RulesTest {
             "hint ios.NSFaceIDUsageDescription=Unlocks your saved sign-in"},
         {"PURPOSE-MISSING", "BLOCKER", "call com/codename1/io/oidc/SecureStorageTokenStore#requireBiometrics"},
         {"PURPOSE-MISSING", "PASS", "call com/codename1/io/oidc/SecureStorageTokenStore#requireBiometrics(null)"},
+        {"PURPOSE-MISSING", "BLOCKER", "call com/codename1/io/oidc/SecureStorageTokenStore#requireBiometrics(either)"},
         {"BUILD-REFUSES", "BLOCKER", "set codename1.watchMain=com.acme.fixture.Main", "hint watchNative.health=false",
             "hint watchNative.health.workoutProcessing=true", "hint ios.NSHealthUpdateUsageDescription=Save your runs"},
         {"BUILD-REFUSES", "PASS", "set codename1.watchMain=com.acme.fixture.Main", "hint watchNative.health=true"},
@@ -111,6 +112,8 @@ class RulesTest {
             + "<resources><string name=\"a\">Tap <b>Allow</b> when asked</string></resources>"},
         {"PREPROMPT-ALLOW", "WARNING", "file common/src/main/android/res/values/strings.xml|"
             + "<resources><string name=\"a\"><b>Allow</b></string></resources>"},
+        {"PREPROMPT-ALLOW", "PASS", "file common/src/main/android/res/values/strings.xml|"
+            + "<resources><string name=\"a\">Tap\n<annotation font=\"b\">Allow</annotation>\nwhen asked</string></resources>"},
         {"PREPROMPT-ALLOW", "WARNING", "file common/src/main/android/res/values/strings.xml|"
             + "<?note don't ?><resources><string name='a'>Allow</string><string name='b'>it's</string></resources>"},
         {"PHOTOS-MULTISELECT-UNUSED", "NOTE", GALLERY, "hint ios.enableGalleryMultiselect=true"},
@@ -211,6 +214,10 @@ class RulesTest {
         {"LOCAL-BACKEND", "BLOCKER", "src String s = \"http://localhost:8080/api\";"},
         {"LOCAL-BACKEND", "BLOCKER", "src post(\"http://localhost:8080\", callback);"},
         {"LOCAL-BACKEND", "PASS", "src String redirect = \"http://localhost:8080/\";"},
+        {"LOCAL-BACKEND", "PASS", "src val redirectUri: String = \"http://localhost:8080/cb1\""},
+        {"LOCAL-BACKEND", "PASS", "src c.setRedirectUri(new URI(\"http://localhost:8080/\"));"},
+        {"LOCAL-BACKEND", "PASS", "src c.setRedirectUri(debug ? \"http://localhost:8080/\" : PROD);"},
+        {"LOCAL-BACKEND", "BLOCKER", "src redirect(\"http://localhost:8080/\"); get(\"http://localhost:8080/api\");"},
         {"LOCAL-BACKEND", "PASS", "src c.setRedirectUri(\"http://localhost:8080/\");"},
         {"LOCAL-BACKEND", "PASS", "src p.put(\"redirect_uri\", \"http://localhost:8080/\");"},
         {"LOCAL-BACKEND", "BLOCKER", "src String redirectNote = \"x\"; String api = \"http://localhost:8080/api\";"},

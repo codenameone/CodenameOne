@@ -176,16 +176,18 @@ public final class AdvisorSession {
                     + "which win over the settings file. Change it there.");
         }
         SettingsFile file = SettingsFile.read(p.settings());
-        String key = com.codename1.build.shared.BuildHints.ARG_PREFIX + hint;
-        if (file.lineOf(key) == 0 && Hints.isEntryPoint(hint)) {
-            // Declared beside the main class. A second one with the prefix would silently win over it.
-            key = "codename1." + hint;
+        String arg = com.codename1.build.shared.BuildHints.ARG_PREFIX + hint;
+        // An entry point is declared beside the main class, and the hint wins over that one.
+        String beside = Hints.isEntryPoint(hint) ? "codename1." + hint : arg;
+        boolean library = o != null && "library".equals(o.kind());
+        if (value == null) {
+            if (library || file.lineOf(arg) == 0 && file.lineOf(beside) == 0) {
+                throw new IllegalArgumentException(o == null ? hint + " is not set." : hint + " is set by " + o.where()
+                        + ", not by this project.");
+            }
+            return file.apply(null, arg, beside);
         }
-        if (value == null && file.lineOf(key) == 0) {
-            throw new IllegalArgumentException(o == null ? hint + " is not set." : hint + " is set by " + o.where()
-                    + ", not by this project.");
-        }
-        return file.apply(key, value);
+        return file.apply(value, library || file.lineOf(arg) > 0 ? arg : beside);
     }
 
     private String json(SettingsFile.Edit e) {

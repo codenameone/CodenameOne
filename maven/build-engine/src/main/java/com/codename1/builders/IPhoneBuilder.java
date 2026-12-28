@@ -1696,17 +1696,6 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
         return keep;
     }
 
-    /** The app group of the surfaces: what surfaces.json says, else the hint, else the package's own. */
-    static String surfacesAppGroup(BuildRequest request, Map<String, Object> manifest) {
-        String manifestAppGroup = manifest.get("appGroup") instanceof String
-                ? (String) manifest.get("appGroup") : null;
-        String hintAppGroup = request.getArg("ios.surfaces.appGroup", null);
-        return manifestAppGroup != null && manifestAppGroup.length() > 0
-                ? manifestAppGroup
-                : (hintAppGroup != null && hintAppGroup.length() > 0
-                        ? hintAppGroup : "group." + request.getPackageName());
-    }
-
     /** True when this build ships a watchOS slice (watchNative.enabled or a watchMain entry point). */
     static boolean watchTargetEnabled(BuildRequest request) {
         return "true".equals(request.getArg("watchNative.enabled", "false"))
@@ -12650,110 +12639,26 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
             // surfaces API stays an inert no-op at runtime.
             return;
         }
-        File manifest = new File(resDir, "surfaces.json");
-        if (!manifest.exists()) {
-            throw new BuildException("This app uses com.codename1.surfaces but the project has "
-                    + "no surfaces.json resource. Widget kinds must be declared at build time; "
-                    + "add surfaces.json to src/main/resources, e.g.\n"
-                    + "{\"appGroup\": \"group." + request.getPackageName() + "\",\n"
-                    + " \"liveActivities\": true,\n"
-                    + " \"kinds\": [{\"id\": \"delivery\", \"name\": \"Delivery\", "
-                    + "\"description\": \"Track your order\", "
-                    + "\"iosFamilies\": [\"small\", \"medium\"]}]}\n"
-                    + "or disable the iOS widget extension with ios.surfaces.extension=false.");
-        }
-        Map<String, Object> parsed;
-        try (InputStreamReader reader = new InputStreamReader(
-                new FileInputStream(manifest), StandardCharsets.UTF_8)) {
-            parsed = new com.codename1.builders.util.JSONParser().parseJSON(reader);
-        } catch (IOException ex) {
-            throw new BuildException("Failed to parse surfaces.json", ex);
-        }
-        surfacesAppGroup = surfacesAppGroup(request, parsed);
-        // Validated further down, AFTER the kinds are parsed and it is known whether anything in
-        // this manifest reaches iOS at all. A watch-only manifest produces no iOS extension and no
-        // application-groups entitlement, so nothing consumes this value -- and failing the whole
-        // build on a stale or non-Apple app group that is never used would reject a project that
-        // is entirely valid.
-        Object liveActivities = parsed.get("liveActivities");
-        surfacesLiveActivities = Boolean.TRUE.equals(liveActivities)
-                || "true".equals(liveActivities);
+        SurfacesManifest manifest = SurfacesManifest.read(resDir, request);
+        // Validated further down, when it is known whether anything in this manifest reaches iOS
+        // at all. A watch-only manifest produces no iOS extension and no application-groups
+        // entitlement, so nothing consumes this value -- and failing the whole build on a stale
+        // or non-Apple app group that is never used would reject a project that is entirely valid.
+        surfacesAppGroup = manifest.appGroup();
+        surfacesLiveActivities = manifest.liveActivities();
         surfacesKinds.clear();
-        Object kinds = parsed.get("kinds");
-        if (kinds instanceof List) {
-            for (Object rawKind : (List<Object>) kinds) {
-                if (!(rawKind instanceof Map)) {
-                    continue;
-                }
-                Map<String, Object> kindMap = (Map<String, Object>) rawKind;
-                Object id = kindMap.get("id");
-                if (!(id instanceof String) || !((String) id).matches("[a-z][a-z0-9_]*")) {
-                    throw new BuildException("surfaces.json widget kind ids must match "
-                            + "[a-z][a-z0-9_]*; found: " + id);
-                }
-                IOSWidgetExtensionBuilder.Kind kind =
-                        new IOSWidgetExtensionBuilder.Kind((String) id);
-                if (kindMap.get("name") instanceof String) {
-                    kind.setName((String) kindMap.get("name"));
-                }
-                if (kindMap.get("description") instanceof String) {
-                    kind.setDescription((String) kindMap.get("description"));
-                }
-                if (kindMap.get("preview") instanceof String) {
-                    kind.setPreviewName((String) kindMap.get("preview"));
-                }
-                // "families" is the portable spelling and "iosFamilies" the legacy one; the
-                // shared reader picks between them so Android resolves a kind's families the
-                // same way rather than parsing a key with "ios" in its name.
-                List<String> families = com.codename1.util.SurfaceKindFamilies.read(kindMap);
-                // Refused here as well as on Android, and for a worse failure than the one there.
-                // A name this framework does not know is not a watch family, so the kind reads as
-                // an iPhone surface -- and familiesSwift cannot map it either, so it falls back to
-                // all three home-screen sizes. A typo therefore SHIPS three widgets the manifest
-                // never asked for, rather than shipping none.
-                for (String declared : families) {
-                    if (!com.codename1.util.SurfaceKindFamilies.isKnown(declared)) {
-                        throw new BuildException("Widget kind '" + kind.getId()
-                                + "' in surfaces.json declares the family '" + declared
-                                + "', which is not one this framework knows. The watch families "
-                                + "are watchCircular, watchRectangular, watchInline and "
-                                + "watchCorner; the phone families are small, medium, large and "
-                                + "lockscreen.");
-                    }
-                }
-                if (!families.isEmpty()) {
-                    kind.setIosFamilies(families);
-                }
-                surfacesKinds.add(kind);
-            }
-        }
-        if (surfacesKinds.isEmpty() && !surfacesLiveActivities) {
-            throw new BuildException("surfaces.json declares neither widget kinds nor "
-                    + "\"liveActivities\": true; there is nothing to build");
-        }
+        surfacesKinds.addAll(manifest.kinds());
         // Whether anything in this manifest can appear on iOS, decided HERE -- before the app
         // group, CN1_USE_WIDGETS and the app-target Swift glue are gated on
         // surfacesExtensionEnabled. Turning the flag off later, at the point the extension target
         // would have been generated, was too late: the host app had already been given an
         // application-groups entitlement and compiled widget support for an extension that is
         // never produced, and a release profile without that group then fails code signing.
-        boolean anyIosSurface = surfacesLiveActivities;
-        for (IOSWidgetExtensionBuilder.Kind kind : surfacesKinds) {
-            if (!IOSWidgetExtensionBuilder.isWatchOnly(kind)) {
-                anyIosSurface = true;
-                break;
-            }
-        }
+        boolean anyIosSurface = manifest.hasPhoneSurface();
         // Whether a complication reaches a device is a separate question from whether an iOS
         // widget does, and it is answered separately: a watch-only manifest produces no iOS
         // extension and must still produce a watch one.
-        boolean anyWatchSurface = false;
-        for (IOSWidgetExtensionBuilder.Kind kind : surfacesKinds) {
-            if (IOSWidgetExtensionBuilder.hasWatchFamily(kind)) {
-                anyWatchSurface = true;
-                break;
-            }
-        }
+        boolean anyWatchSurface = manifest.hasWatchSurface();
         surfacesWatchEnabled = anyWatchSurface && watchTargetEnabled(request);
         if (!anyIosSurface) {
             // Said HERE, and in full. Turning the flag off is what stops widgetExtensionBuilder
@@ -12803,11 +12708,7 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
         // Only now, with a surface confirmed on one platform or the other, is the app group
         // something this build actually uses -- and only now is rejecting a malformed one the
         // right answer.
-        if (!surfacesAppGroup.startsWith("group.")) {
-            throw new BuildException("The surfaces app group must start with 'group.' (Apple "
-                    + "requirement); found '" + surfacesAppGroup + "' (from surfaces.json "
-                    + "appGroup or the ios.surfaces.appGroup build hint)");
-        }
+        surfacesAppGroup = manifest.usableAppGroup();
         // The extension is wired into the Xcode project through the ruby xcodeproj gem;
         // fail early with a friendly message when it is missing.
         ensureXcodeprojInstalled();

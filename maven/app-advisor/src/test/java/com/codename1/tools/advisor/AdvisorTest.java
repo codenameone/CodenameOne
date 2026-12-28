@@ -35,6 +35,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -45,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The review as a whole: what the table of rules cannot say, the command line and the session.
@@ -277,8 +279,8 @@ class AdvisorTest {
 
     @Test
     void textsAreFoundInEveryFormTheyAreWritten() {
-        assertEquals("  <a u=\"x>y\" v=\"it's\">\"t\"</a>", SourceText.readable("xml", "  <a u='x>y' v=\"it's\">t</a>"));
-        assertEquals("<a>\n \"one\"\r\n \"two\"\n</a>", SourceText.readable("xml", "<a>\n one\r\n two\n</a>"));
+        assertEquals("  <t u=\"x>y\" v=\"it's\">\"t\"</t>", SourceText.readable("xml", "  <t u='x>y' v=\"it's\">t</t>"));
+        assertEquals("<t>\n \"one\r\n two\"\n</t>", SourceText.readable("xml", "<t>\n one\r\n two\n</t>"));
         assertTrue(SourceText.readable("xml", "<!DOCTYPE r SYSTEM 'http://a/b.dtd' [\n<!ENTITY k 'http://b'>\n]>")
                 .contains("k \"http://b\""));
         assertFalse(SourceText.readable("xml", "<!DOCTYPE r SYSTEM 'http://a/b.dtd' [\n]>").contains("http"));
@@ -288,8 +290,8 @@ class AdvisorTest {
         assertEquals("t = \"a${v ? \"video/*\" : {\"x\": \"//b\"}}c\"; u = \"x\"",
                 SourceText.readable("dart", "t = 'a${v ? 'video/*' : {'x': '//b'}}c'; u = 'x'"));
         assertEquals("/* a\nu = \"x\"", SourceText.readable("dart", "/* a\nu = 'x'"));
-        assertEquals("<a>\"Tap 'Allow' now\"</a><a>\"Coming soon\"</a>",
-                SourceText.readable("xml", "<a>Tap \"Allow\" now</a><a>\"Coming soon\"</a>"));
+        assertEquals("<t>\"Tap 'Allow' now\"</t><t>\"Coming soon\"</t>",
+                SourceText.readable("xml", "<t>Tap \"Allow\" now</t><t>\"Coming soon\"</t>"));
         assertEquals("# it's\nu = \"x\"", SourceText.readable("py", "# it's\nu = 'x'"));
     }
 
@@ -308,7 +310,8 @@ class AdvisorTest {
             }
         }
         for (String s : new String[] {"<!--", "<![CDATA[", "<!DOCTYPE", "<a b='", "1.5-2.3c", "/*", "'''", "'", "<", "x ='a", "'${",
-            "<a/> ", "<s n=\"a\">x</s>", "<![CDATA[x]]>", "<!-- -->", "<!DOCTYPE a>", "/* */", "x\n"}) {
+            "<a/> ", "<s n=\"a\">x</s>", "<![CDATA[x]]>", "<!-- -->", "<!DOCTYPE a>", "/* */", "x\n",
+            "<b ", "<b '", "<b>", " <b>x", "<a h='x'>", "<?"}) {
             StringBuilder big = new StringBuilder("<a ");
             StringBuilder plain = new StringBuilder();
             while (plain.length() < 2000000) {
@@ -675,6 +678,77 @@ class AdvisorTest {
     void anAddressThatCannotBeFetchedIsAFindingAndNoFailure() {
         for (String url : new String[] {"https:///privacy", "file:/etc/hosts", "nonsense"}) {
             assertEquals(Outcome.BLOCKER, network("URL-UNREACHABLE", url, "example.com"), url);
+        }
+    }
+
+    @Test
+    void aTextOfAndroidIsReadWhole() {
+        assertEquals("<t>\"Tap \nAllow\n when\"</t>", SourceText.readable("xml", "<t>Tap <b>\nAllow</b>\n when</t>"));
+        assertEquals("<t> \"http://a\" \"Allow\"</t>", SourceText.readable("xml", "<t><a href='http://a'>Allow</a></t>"));
+        assertEquals("<i18n url=\"http://a\"/>", SourceText.readable("xml", "<i18n url='http://a'/>"));
+        assertTrue(SourceText.readable("xml", "<font url='http://a'/>").contains("\"http://a\""));
+    }
+
+    @Test
+    void aLongLineIsReadInTime() throws IOException {
+        StringBuilder sb = new StringBuilder("String redirect");
+        for (int i = 0; i < 20000; i++) {
+            sb.append(i % 2 == 0 ? " " : "redirect");
+        }
+        Fixture f = new Fixture(dir).source(sb.append("; x = \"http://localhost:8080/api\";").toString());
+        assertEquals(Outcome.BLOCKER,
+                assertTimeoutPreemptively(Duration.ofSeconds(20), () -> first(f.review(), "LOCAL-BACKEND").outcome()));
+    }
+
+    @Test
+    void aRedirectIsFollowedAndABadPortIsAFinding() throws IOException {
+        assertEquals(Outcome.BLOCKER, network("URL-UNREACHABLE", "http://localhost:99999/p", "::1"));
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", e -> {
+            String path = e.getRequestURI().getPath();
+            if (path.startsWith("/to")) {
+                e.getResponseHeaders().add("Location", path.substring(3));
+            }
+            e.sendResponseHeaders(path.startsWith("/to") ? 301 : "/privacy".equals(path) ? 200 : 404, -1);
+            e.close();
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            assertEquals(Outcome.PASS, network("URL-UNREACHABLE", base + "/to/to/privacy", "::1"));
+            assertEquals(Outcome.BLOCKER, network("URL-UNREACHABLE", base + "/to/gone", "::1"));
+            assertEquals(Outcome.BLOCKER, network("URL-UNREACHABLE", base + "/to", "::1"));
+        } finally {
+            server.stop(0);
+        }
+        assertEquals(Outcome.WARNING, network("HOST-UNRESOLVED", "nonsense", "myexample.com.invalid"));
+    }
+
+    @Test
+    void itNamesItsOptions() {
+        assertEquals(0, run("--help"));
+    }
+
+    @Test
+    void anEntryPointInTwoPlacesIsChangedInBoth() throws IOException {
+        AdvisorSession s = AdvisorSession.open(new Fixture(dir).setting("codename1.watchMain=com.acme.A")
+                .hint("watchMain", "com.acme.B").write());
+        String removed = s.preview("watchMain", null);
+        assertTrue(removed.contains("=com.acme.A") && removed.contains("=com.acme.B"), removed);
+        Fixture f = new Fixture(new File(dir, "two")).file("lib/META-INF/codenameone/a/codenameone_library_required.properties",
+                "codename1.arg.watchMain=com.lib.Watch\n");
+        f.argument("--libraries", new File(dir, "two/lib").getPath());
+        assertTrue(AdvisorSession.open(f.write()).preview("watchMain", "com.acme.Mine")
+                .contains("codename1.arg.watchMain=com.acme.Mine"));
+    }
+
+    @Test
+    void aFileOfWidgetsTheBuildRefusesIsAFinding() throws IOException {
+        for (String json : new String[] {"{}", "{\"kinds\":[{\"id\":\"Bad-Id\"}]}",
+            "{\"kinds\":[{\"id\":\"a\",\"families\":[\"smal\"]}]}", "{\"liveActivities\":true,\"appGroup\":\"acme\"}"}) {
+            Fixture f = new Fixture(dir).call("com/codename1/surfaces/Surfaces#publish")
+                    .file("common/target/classes/surfaces.json", json);
+            assertEquals(Outcome.BLOCKER, first(f.review(), "BUILD-REFUSES").outcome(), json);
         }
     }
 
