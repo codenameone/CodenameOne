@@ -1719,10 +1719,11 @@ workflows of the samples, cn1libs and feature trees; nothing else.
   match the macOS 27 look, and `purchase-e2e`'s StoreKit 2 leg.
 - **A new macOS job goes on `macos-15-intel`** unless its result depends on the
   machine. GitHub is short of Apple silicon Macs and drops jobs that wait too
-  long; the Intel image has the same Xcode 26. `native`, the samples' iOS builds,
-  the cn1lib and syntax checks and the launchers run there. Screenshots,
-  timings, `packaging` and the desktop natives stay on Apple silicon
-  (`macos-15`). Add `runner.arch` to the key of a cache that holds tools or
+  long; the Intel image has the same Xcode 26. The samples' iOS builds, the
+  cn1lib and syntax checks and the launchers run there. Screenshots, timings,
+  the desktop natives and whatever builds `hellocodenameone` (`native`,
+  `packaging`) stay on Apple silicon (`macos-15`): installing that app's
+  TensorFlow pods did not finish on Intel. Add `runner.arch` to the key of a cache that holds tools or
   gems, and do not `brew install` there: Homebrew builds nothing new for Intel.
   GitHub retires the image in fall 2027.
 - **One run shares its artifacts.** Inside a member `github.workflow` is `CI`, so each member's concurrency group
