@@ -167,6 +167,29 @@ class FieldTest {
     }
 
     @Test
+    void aStatusFromNowhereIsRefused() throws Exception {
+        String path = "/api/jobs/" + jobOf("t105", "REPAIR").get("id") + "/status";
+        for (String place : new String[] {"\"lat\":1e300,\"lng\":0", "\"lat\":0,\"lng\":181"}) {
+            mvc.perform(People.asDispatcher(Http.body(post(path), "{\"status\":\"EN_ROUTE\"," + place + "}"),
+                    DemoAccounts.DISPATCHER)).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void aTechnicianIsLeftOutOnce() throws Exception {
+        List sites = Http.list(mvc, People.asDispatcher(get("/api/dispatch/sites"), DemoAccounts.DISPATCHER));
+        StringBuilder who = new StringBuilder("\"t101\"");
+        for (int iter = 0; iter < 99; iter++) {
+            who.append(",\"t101\"");
+        }
+        long start = System.currentTimeMillis() + 3600000L;
+        mvc.perform(People.asDispatcher(Http.body(post("/api/dispatch/jobs"), "{\"siteId\":\""
+                + ((Map) sites.get(0)).get("id") + "\",\"title\":\"Pump\",\"kind\":\"REPAIR\",\"durationMinutes\":60,"
+                + "\"windowStart\":" + start + ",\"windowEnd\":" + (start + 7200000L) + ",\"priority\":3,"
+                + "\"excludedTechs\":[" + who + "]}"), DemoAccounts.DISPATCHER)).andExpect(status().isOk());
+    }
+
+    @Test
     void aDragIsCheckedAgainstTheRules() throws Exception {
         // Priya climbs elevators; Luis does plumbing and gas.
         Map job = jobOf("t103", "MAINTENANCE");

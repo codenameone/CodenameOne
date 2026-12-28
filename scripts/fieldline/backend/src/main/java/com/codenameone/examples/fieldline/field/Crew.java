@@ -12,6 +12,7 @@ import com.codenameone.examples.fieldline.api.WindowDto;
 import com.codenameone.examples.fieldline.domain.Catalog;
 import com.codenameone.examples.fieldline.domain.Technician;
 import com.codenameone.examples.fieldline.domain.TimeOff;
+import com.codenameone.examples.fieldline.domain.Work;
 import com.codenameone.examples.fieldline.domain.WorkWindow;
 import com.codenameone.examples.fieldline.live.LiveHub;
 import com.codenameone.examples.fieldline.repository.LabourRateRepository;
@@ -365,7 +366,7 @@ public class Crew {
     /// Where the technician is, from the app. Sent on to the dispatchers' map
     /// after the commit.
     public void reportLocation(String username, double lat, double lng) throws IOException {
-        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        if (!Work.isPosition(lat, lng)) {
             throw new ResponseStatusException(400, "That is not a position");
         }
         String id = record(username, lat, lng);

@@ -2,6 +2,7 @@ package com.codenameone.examples.fieldline.field;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -87,10 +88,20 @@ public final class Horizon {
 
     /// When the clocks of day `d` show `minuteOfDay`, as a scheduler minute; 1440
     /// is the midnight that ends it. Not that many minutes after midnight, which
-    /// is an hour off on the day the clocks change.
+    /// is an hour off on the day the clocks change. A time the clocks skip is the
+    /// moment they do.
     public int at(int d, int minuteOfDay) {
-        ZonedDateTime t = first.plusDays(d).atStartOfDay().plusMinutes(minuteOfDay).atZone(zone);
-        return minute(t.toInstant().toEpochMilli());
+        LocalDateTime shown = first.plusDays(d).atStartOfDay().plusMinutes(minuteOfDay);
+        ZonedDateTime t = shown.atZone(zone);
+        if (t.toLocalDateTime().equals(shown)) {
+            return minute(t.toInstant().toEpochMilli());
+        }
+        LocalDateTime last = shown;
+        do {
+            last = last.minusMinutes(1);
+            t = last.atZone(zone);
+        } while (!t.toLocalDateTime().equals(last));
+        return minute(t.toInstant().toEpochMilli()) + 1;
     }
 
     /// "Thu 09:30", in the service's zone, for messages people read.

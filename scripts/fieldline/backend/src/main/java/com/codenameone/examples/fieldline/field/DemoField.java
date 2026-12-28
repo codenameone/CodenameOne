@@ -136,13 +136,17 @@ public class DemoField {
     /// The crew, the sites and the week, then the first plan. `signIns` are
     /// the accounts the first crew members are, in [#CREW] order.
     public void seed(String... signIns) throws IOException {
+        // An earlier start may have been stopped after any of these steps.
         if (sites.count() == 0) {
             build(signIns);
-        } else if (runs.count() > 0) {
+        }
+        long plans = runs.count();
+        if (plans > 1) {
             return;
         }
-        // Also when an earlier start was stopped before there was a plan.
-        planner.optimize("system");
+        if (plans == 0) {
+            planner.optimize("system");
+        }
         // Two jobs late in the week are held at intake, so the intake board
         // has something in each column: one waits for a part, one for access.
         hold("t110", Catalog.AWAITING_PARTS);
@@ -150,6 +154,10 @@ public class DemoField {
     }
 
     private void hold(String techId, String status) throws IOException {
+        if (jobRows.countTakenFrom(techId).longValue() > 0) {
+            // Held at an earlier start, and perhaps released since.
+            return;
+        }
         Horizon h = planner.horizon();
         Job last = null;
         for (Job job : jobRows.inSpan(h.origin(), h.end())) {

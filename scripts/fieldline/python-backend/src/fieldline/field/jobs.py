@@ -252,7 +252,11 @@ def create(s, wanted):
     for tid in _strs(wanted, "excludedTechs") or []:
         if s.get(Technician, tid) is None:
             raise Status(400, "Unknown technician " + tid)
-        excluded.append(tid)
+        if tid not in excluded:
+            excluded.append(tid)
+    if len(",".join(excluded)) > 255:
+        # What the column holds.
+        raise Status(400, "Too many technicians to leave out")
     j = new_job(s, "j" + ids.next_id()[:12], title, kind, number(wanted, "priority"), site,
                 _str(wanted, "description"), duration, skills, window_start, window_end)
     if due > 0:
@@ -352,7 +356,13 @@ def _order(status):
     return _FLOW.index(status) if status in _FLOW else -1
 
 
+def _check_position(lat, lng):
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        raise Status(400, "That is not a position")
+
+
 def advance(s, user, job_id, status, lat, lng):
+    _check_position(lat, lng)
     j = reachable(s, user, job_id, True)
     frm = j.status
     a = _order(frm)
@@ -427,6 +437,13 @@ def save_checklist(s, user, job_id, wanted):
     return to_dto(s, j, s.get(Site, j.site_id), name_of(s, j.tech_id), True)
 
 
+def _check_picture(data):
+    try:
+        base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError):
+        raise Status(400, "That is not a picture")
+
+
 def add_photo(s, user, job_id, upload):
     data = None if upload is None else upload.get("data")
     if not isinstance(data, str) or len(data) == 0:
@@ -434,20 +451,18 @@ def add_photo(s, user, job_id, upload):
     if len(data) > MAX_PHOTO:
         raise Status(413, "That photo is too large; send it at most 1.5 MB")
     mime = "image/png" if upload.get("mime") == "image/png" else "image/jpeg"
-    try:
-        base64.b64decode(data, validate=True)
-    except (binascii.Error, ValueError):
-        raise Status(400, "That is not a picture")
+    _check_picture(data)
     note = upload.get("note").strip() if isinstance(upload.get("note"), str) else ""
     note = note[:500]
     photo = _store_photo(s, user, job_id, data, mime, note)
     diagnosis = None
     if wants_assist(s, user["username"]):
         # The photo is kept whatever the diagnosis does: commit it first,
-        # as the Java server's own transaction around storePhoto does.
+        # as the Java server's own transaction around storePhoto does. It is
+        # stored, whoever the planner gave the job to since.
         s.commit()
         from fieldline.ai import diagnostician
-        diagnosis = diagnostician.diagnose(s, context(s, user, job_id), data, mime, note)
+        diagnosis = diagnostician.diagnose(s, _context(s, s.get(Job, job_id)), data, mime, note)
         _keep_diagnosis(s, photo.id, diagnosis)
     s.commit()
     from fieldline.live import live_hub
@@ -520,8 +535,11 @@ def photos(s, user, job_id):
 
 
 def context(s, user, job_id):
+    return _context(s, reachable(s, user, job_id))
+
+
+def _context(s, j):
     from fieldline.ai.job_context import JobContext
-    j = reachable(s, user, job_id)
     site = s.get(Site, j.site_id)
     c = JobContext()
     c.job_id = j.id
@@ -535,9 +553,9 @@ def context(s, user, job_id):
         c.customer = site.customer
         c.asset_type = site.asset_type
         c.asset_model = site.asset_model
-    for k in checks_of(s, job_id):
+    for k in checks_of(s, j.id):
         c.checklist.append(_check_dto(k))
-    for p in photos_of(s, job_id):
+    for p in photos_of(s, j.id):
         d = read_diagnosis(p.diagnosis)
         if d is not None:
             c.diagnoses.append(d)
@@ -564,13 +582,13 @@ def sign(s, user, job_id, wanted):
         raise Status(400, "No signature")
     if len(png) > MAX_SIGNATURE:
         raise Status(413, "That signature is too large")
+    _check_picture(png)
     signer = wanted.get("signerName").strip() if isinstance(wanted.get("signerName"), str) else ""
     if len(signer) == 0 or len(signer) > 120:
         raise Status(400, "Who is signing?")
     lat = _double(wanted, "lat")
     lng = _double(wanted, "lng")
-    if abs(lat) > 90 or abs(lng) > 180:
-        raise Status(400, "That is not a position")
+    _check_position(lat, lng)
     if _signed(s, job_id, True):
         raise Status(409, "This job is already signed")
     if j.status != catalog.ON_SITE:

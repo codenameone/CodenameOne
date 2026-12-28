@@ -99,6 +99,7 @@ public final class Nav {
             Telemetry.signedOut("expired");
             WelcomeForm.show();
         });
+        FieldWork.resume();
         Form starting = Ui.form("", "Starting");
         starting.getToolbar().hideToolbar();
         starting.show();

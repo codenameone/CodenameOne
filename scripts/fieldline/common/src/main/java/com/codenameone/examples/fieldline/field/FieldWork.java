@@ -86,6 +86,9 @@ public final class FieldWork {
     private static final String COPIED = "fieldline.work.copied.";
     private static final String ME = "fieldline.work.me.";
     private static final String DAY = "fieldline.work.day.";
+    /// The copies to delete once they are settled, a database and its account on
+    /// each line: the app may be closed before that.
+    private static final String LEFT = "fieldline.work.left";
     /// How often the server is asked who the technician is.
     private static final long REFRESH = 3600000L;
     /// How soon again when it did not answer.
@@ -101,6 +104,7 @@ public final class FieldWork {
     private static Date before;
 
     private final String name;
+    private final String username;
     private final String techId;
     private final EntityManager entities;
     private final EntitySync sync;
@@ -128,9 +132,10 @@ public final class FieldWork {
 
     // ------------------------------------------------------- the lifecycle
 
-    private FieldWork(String name, UserDto user) throws IOException {
+    private FieldWork(String name, String username, String techId) throws IOException {
         this.name = name;
-        techId = user.techId();
+        this.username = username;
+        this.techId = techId;
         date = dayBegins(System.currentTimeMillis(), daysBeginLater());
         entities = EntityManager.open(name);
         boolean opened = false;
@@ -141,7 +146,7 @@ public final class FieldWork {
             } finally {
                 session.close();
             }
-            sync = EntitySync.open(entities, base() + "/api/sync", user.username());
+            sync = EntitySync.open(entities, base() + "/api/sync", username);
             opened = true;
         } finally {
             if (!opened) {
@@ -207,7 +212,7 @@ public final class FieldWork {
         FieldWork work = OPENED.get(name);
         if (work == null) {
             try {
-                work = new FieldWork(name, user);
+                work = new FieldWork(name, user.username(), user.techId());
             } catch (IOException noDatabase) {
                 Log.e(noDatabase);
             } catch (RuntimeException noDatabase) {
@@ -225,6 +230,7 @@ public final class FieldWork {
             current = work;
         }
         work.leaving = false;
+        remember(name, null);
         if (!work.unsupported) {
             work.sync.start();
         }
@@ -249,23 +255,62 @@ public final class FieldWork {
             signedOut();
             return;
         }
-        String name = databaseOf(last);
+        leave(databaseOf(last), last.username());
+    }
+
+    /// Goes on with what a sign-out left when the app was closed before the server
+    /// had everything of a copy, or before it was deleted.
+    public static void resume() {
+        for (Map.Entry<String, String> copy : remembered().entrySet()) {
+            if (current == null || !current.name.equals(copy.getKey())) {
+                leave(copy.getKey(), copy.getValue());
+            }
+        }
+    }
+
+    private static void leave(String name, String username) {
         try {
             FieldWork work = OPENED.get(name);
             if (work == null) {
                 if (!Database.exists(name)) {
+                    remember(name, null);
                     return;
                 }
-                work = new FieldWork(name, last);
+                work = new FieldWork(name, username, "");
                 OPENED.put(name, work);
             }
             work.leaving = true;
+            remember(name, username);
             work.left();
         } catch (IOException broken) {
             Log.e(broken);
         } catch (RuntimeException broken) {
             Log.e(broken);
         }
+    }
+
+    private static Map<String, String> remembered() {
+        Map<String, String> out = new HashMap<String, String>();
+        for (String line : Util.split(Preferences.get(LEFT, ""), "\n")) {
+            int tab = line.indexOf('\t');
+            if (tab > 0) {
+                out.put(line.substring(0, tab), line.substring(tab + 1));
+            }
+        }
+        return out;
+    }
+
+    /// Notes that a copy is to go, or with no `username` that it is dealt with.
+    private static void remember(String name, String username) {
+        Map<String, String> copies = remembered();
+        if (username == null ? copies.remove(name) == null : username.equals(copies.put(name, username))) {
+            return;
+        }
+        StringBuilder out = new StringBuilder();
+        for (Map.Entry<String, String> copy : copies.entrySet()) {
+            out.append(copy.getKey()).append('\t').append(copy.getValue()).append('\n');
+        }
+        Preferences.set(LEFT, out.toString());
     }
 
     private static void stop(boolean leaving) {
@@ -276,6 +321,9 @@ public final class FieldWork {
             return;
         }
         work.leaving = leaving;
+        if (leaving) {
+            remember(work.name, work.username);
+        }
         work.sync.stop();
         work.left();
     }
@@ -288,6 +336,8 @@ public final class FieldWork {
         }
         boolean settled = leaving && isSettled(sync);
         close();
+        // With something unsent in it, it waits for its account to sign in again.
+        remember(name, null);
         if (settled) {
             delete(name);
         }
@@ -319,6 +369,7 @@ public final class FieldWork {
     }
 
     private static void delete(String name) {
+        remember(name, null);
         Preferences.delete(COPIED + name);
         Preferences.delete(ME + name);
         Preferences.delete(DAY + name);
@@ -950,12 +1001,29 @@ public final class FieldWork {
                         : Mappers.fromJson(photo.getDiagnosis(), DiagnosisDto.class));
     }
 
-    /// A picture in Base64, or null while it is still on its way here.
+    /// A picture in Base64, or null while it is still on its way here or when this
+    /// phone's copy of it is damaged: the rest of the record is there without it.
     private String picture(String data) throws IOException {
         if (!Work.isReference(data)) {
             return data;
         }
-        byte[] content = sync.files().read(data);
+        byte[] content;
+        try {
+            content = sync.files().read(data);
+        } catch (IOException damaged) {
+            Log.e(damaged);
+            // Not from in here, where the copy is being read.
+            CN.callSerially(() -> {
+                if (current == this) {
+                    sync.files().fetch(data, again -> {
+                        if (again != null && current == this) {
+                            LiveChannel.workChanged();
+                        }
+                    });
+                }
+            });
+            return null;
+        }
         if (content == null) {
             awaited.add(data);
             return null;

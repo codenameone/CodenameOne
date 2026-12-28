@@ -49,6 +49,18 @@ class HorizonTest {
         }
     }
 
+    /// So that a window before it and one after it do not overlap.
+    @Test
+    void aTimeTheClocksSkipIsWhenTheyDo() {
+        Horizon spring = of(2027, 3, 14);
+        int[] shown = {60, 119, 120, 150, 179, 180, 240};
+        int[] minutes = {60, 119, 120, 120, 120, 120, 180};
+        for (int iter = 0; iter < shown.length; iter++) {
+            assertEquals(minutes[iter], spring.at(0, shown[iter]), "at " + shown[iter]);
+        }
+        assertEquals(180, of(2026, 11, 1).at(0, 120));
+    }
+
     @Test
     void eightIsEightOnTheDayTheClocksChange() {
         for (Horizon h : new Horizon[] {of(2027, 3, 13), of(2026, 10, 31), of(2026, 7, 1)}) {

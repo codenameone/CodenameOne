@@ -100,6 +100,11 @@ public final class Work {
         return -1;
     }
 
+    /// Whether these are a place on earth; 0, 0 is one that is not known.
+    public static boolean isPosition(double lat, double lng) {
+        return lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+    }
+
     /// Moves a job to a status [#refuseStatus] has allowed. Arriving records
     /// the time, and a check-in far from the site goes into the notes: it is
     /// not refused -- GPS indoors is poor -- but it is on the record.

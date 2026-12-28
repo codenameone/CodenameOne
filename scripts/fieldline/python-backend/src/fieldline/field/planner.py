@@ -26,10 +26,10 @@ import threading
 from sqlalchemy import delete, func, or_, select
 
 from fieldline import clock, config, ids
-from fieldline.domain import (Job, LabourRate, PlannedBreak, PlannerPolicy, ScheduleChange, ScheduleRun, Site,
-                              Technician, TimeOff, WorkWindow)
+from fieldline.domain import (Job, LabourRate, PlannedBreak, PlannerPolicy, ScheduleChange, ScheduleRun, Signature,
+                              Site, Technician, TimeOff, WorkWindow)
 from fieldline.field import catalog, scheduler
-from fieldline.field.horizon import Horizon, parse_date, start_of_day
+from fieldline.field.horizon import Horizon, end_of_day, parse_date
 from fieldline.web import Status, number
 
 HORIZON_DAYS = 7
@@ -50,7 +50,7 @@ _lock = threading.RLock()
 
 
 def iterations():
-    return int(config.get("fieldline.scheduler.iterations", "2500"))
+    return max(50, int(config.get("fieldline.scheduler.iterations", "2500")))
 
 
 def horizon(days=HORIZON_DAYS):
@@ -151,7 +151,19 @@ def change_policy(s, wanted, actor):
         raise Status(400, "Each rush hour ends after it starts, and the morning one comes first")
     if n("rushExtraPct") < 0 or n("rushExtraPct") > 200:
         raise Status(400, "Rush-hour traffic adds between 0% and 200%")
-    stored = policy(s)
+    # One at a time, or what two of them send could end up mixed.
+    with _lock:
+        out = _store_policy(s, wanted, n, rush)
+        s.commit()
+    repair(s, POLICY, "Re-planned under new rules", actor)
+    return out
+
+
+def _store_policy(s, wanted, n, rush):
+    stored = s.get(PlannerPolicy, POLICY_ID, populate_existing=True)
+    fresh = stored is None
+    if fresh:
+        stored = _default_policy()
     rounding = stored.time_rounding_minutes if n("timeRoundingMinutes") == 0 else n("timeRoundingMinutes")
     auto_out = stored.auto_clock_out_hours if n("autoClockOutHours") == 0 else n("autoClockOutHours")
     if rounding not in (1, 5, 6, 10, 15, 30):
@@ -159,7 +171,6 @@ def change_policy(s, wanted, actor):
     if auto_out < 4 or auto_out > 24:
         raise Status(400, "Close a forgotten shift after 4 to 24 hours")
     p = stored
-    fresh = s.get(PlannerPolicy, POLICY_ID) is None
     p.break_minutes = n("breakMinutes")
     p.break_after_minutes = n("breakAfterMinutes")
     p.break_before_minutes = n("breakBeforeMinutes")
@@ -180,7 +191,6 @@ def change_policy(s, wanted, actor):
     if fresh:
         s.add(p)
     s.flush()
-    repair(s, POLICY, "Re-planned under new rules", actor)
     return policy_dto(p)
 
 
@@ -269,6 +279,9 @@ def model(s, pin, span=None):
                     continue
                 start = h.at(d, w.start_minute)
                 end = h.at(d, w.end_minute)
+                if end <= start:
+                    # All of it is in the hour the clocks skip.
+                    continue
                 available.append((start, end))
                 spans.append((start, end))
                 free = end - start - overlap(away, h, start, end)
@@ -307,6 +320,10 @@ def model(s, pin, span=None):
             continue
         pinned = pin is not None and pin.job_id == job.id
         started = catalog.is_under_way(job.status) and job.tech_id in m.techs
+        if not started and catalog.is_under_way(job.status) and s.get(Signature, job.id) is not None:
+            # Its technician works here no more, but the customer signed for them:
+            # the office closes it.
+            continue
         earliest = max(0, h.minute(job.window_start))
         latest = min(horizon_minutes, h.minute(job.window_end)) - job.duration_minutes
         if not started and not pinned:
@@ -362,8 +379,7 @@ def lapsed_by(date, millis):
     if not date:
         return False
     try:
-        from datetime import timedelta
-        return start_of_day(parse_date(date) + timedelta(days=1)) <= millis
+        return end_of_day(parse_date(date)) <= millis
     except ValueError:
         return True
 
@@ -376,8 +392,7 @@ def until(date, h):
     if not date:
         return _MAX_INT
     try:
-        from datetime import timedelta
-        end = start_of_day(parse_date(date) + timedelta(days=1), h.zone())
+        end = end_of_day(parse_date(date), h.zone())
     except ValueError:
         return -1
     if end >= h.end():

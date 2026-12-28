@@ -25,6 +25,7 @@ import com.codenameone.examples.fieldline.api.PhotoDto;
 import com.codenameone.examples.fieldline.api.PhotoUploadDto;
 import com.codenameone.examples.fieldline.api.ReportDto;
 import com.codenameone.examples.fieldline.api.SignatureDto;
+import com.codenameone.examples.fieldline.domain.Catalog;
 import com.codenameone.examples.fieldline.domain.Work;
 import com.codenameone.examples.fieldline.live.LiveChannel;
 import com.codenameone.examples.fieldline.net.Api;
@@ -891,6 +892,10 @@ public final class JobForm {
             return;
         }
         signature.removeAll();
+        if (!Catalog.isOpen(job.status())) {
+            // Only what is still worked on is signed.
+            return;
+        }
         Container card = Ui.card();
         boolean onSite = "ON_SITE".equals(job.status());
         int open = open();

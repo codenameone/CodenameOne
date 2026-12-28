@@ -19,12 +19,14 @@
 package com.codenameone.examples.fieldline.field;
 
 import com.codename1.db.Database;
+import com.codename1.io.Preferences;
 import com.codename1.ui.util.ImageIO;
 import com.codename1.util.Base64;
 import com.codenameone.examples.fieldline.Actor;
 import com.codenameone.examples.fieldline.E2e;
 import com.codenameone.examples.fieldline.api.ChecklistDto;
 import com.codenameone.examples.fieldline.api.JobDto;
+import com.codenameone.examples.fieldline.api.PhotoDto;
 import com.codenameone.examples.fieldline.api.PhotoUploadDto;
 import com.codenameone.examples.fieldline.api.TodayDto;
 import com.codenameone.examples.fieldline.api.UserDto;
@@ -32,11 +34,13 @@ import com.codenameone.examples.fieldline.net.Session;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.HashSet;
 
 /// Signing out with work the server does not have: the app asks first, keeps the
 /// work when told to go on, and sends it at the next sign-in. And a picture the
 /// server will not take, which the technician leaves as it is.
 public class UnsentWorkTest extends E2e {
+    private static final String LEFT = "fieldline-left";
     private TodayDto day;
     private JobDto job;
     private String failure;
@@ -123,10 +127,30 @@ public class UnsentWorkTest extends E2e {
         onEdt(() -> FieldWork.job(mine.id(), got -> job = got, this::failed));
         check();
         assertEqual(mine.photos() + 1, job.photos(), "it is still with the job here");
+        losePart(who);
+        final int[] shown = {-1, 0};
+        onEdt(() -> FieldWork.photos(mine.id(), new HashSet<String>(), photos -> {
+            shown[0] = photos.size();
+            for (PhotoDto photo : photos) {
+                shown[1] += photo.data() == null ? 1 : 0;
+            }
+        }, this::failed));
+        until(() -> shown[0] >= 0 || failure != null, 20000, "the photos");
+        check();
+        assertEqual(mine.photos() + 1, shown[0], "a damaged picture does not hide the others");
+        assertTrue(shown[1] > 0, "and is not there itself");
         back();
         waitForForm("Today");
         signOut();
         until(() -> !FieldWork.hasCopy(who), 20000, "the copy to go with the session");
+        // The app was closed before it could delete one.
+        Database.openOrCreate(LEFT).close();
+        onEdt(() -> {
+            Preferences.set("fieldline.work.left", LEFT + "\tsomebody@fieldline.example\n");
+            FieldWork.resume();
+        });
+        until(() -> !Database.exists(LEFT), 20000, "the copy that was left");
+        assertEqual("", Preferences.get("fieldline.work.left", null), "nothing is left to do");
         return true;
     }
 
@@ -135,6 +159,23 @@ public class UnsentWorkTest extends E2e {
         onEdt(() -> out[0] = FieldWork.pending() == 0 && !FieldWork.sync().isSyncing()
                 && FieldWork.sync().getLastSync() != null);
         return out[0];
+    }
+
+    /// The file that was given up cannot be read then.
+    private void losePart(final UserDto who) {
+        onEdt(() -> {
+            try {
+                Database database = Database.openOrCreate(FieldWork.databaseOf(who));
+                try {
+                    database.execute("DELETE FROM cn1_sync_part WHERE content = zeroblob(length(content))");
+                } finally {
+                    database.close();
+                }
+            } catch (IOException error) {
+                failure = String.valueOf(error);
+            }
+        });
+        check();
     }
 
     /// What is sent is then not what its reference says.

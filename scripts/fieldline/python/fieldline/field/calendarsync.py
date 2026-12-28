@@ -95,13 +95,16 @@ def _ask(source, yes, no):
 
 
 def sync(jobs):
-    """Writes or updates an event for each of ``jobs`` that is planned."""
-    if not prefs.calendarSync() or jobs is None or jobs.isEmpty():
+    """Writes or updates an event for each of ``jobs`` that is planned, and
+    takes out those of jobs that are gone: also when no job is left."""
+    if not prefs.calendarSync() or jobs is None:
         return
     source = LocalCalendarSource.getInstance()
     if not source.isAvailable():
         return
     if not _s.asked:
+        if jobs.isEmpty() and not _read():
+            return
         _ask(source, lambda: sync(jobs), lambda: None)
         return
     if _s.asking or _s.current is not None and _s.current.isSignedIn():
@@ -252,12 +255,10 @@ def _clean(run, left):
     def more():
         _clean(run, left)
 
-    parts = _parts(_read().get(jobId))
-    if parts is None:
-        # Of a version that did not keep the calendar. The next change adds it.
-        more()
-        return
-    over = _isOver(int(parts[2]))
+    kept = _read().get(jobId)
+    parts = _parts(kept)
+    # One of a version that did not keep the calendar does not say when it ends.
+    over = parts is not None and _isOver(int(parts[2]))
 
     def gone():
         if not run.isOn():
@@ -266,7 +267,7 @@ def _clean(run, left):
             _forget(jobId)
             more()
         else:
-            _delete(run, jobId, parts, more)
+            _delete(run, jobId, None if parts is None else parts[1], _event(kept), more)
 
     for job in run.jobs:
         if job.id() == jobId:
@@ -282,7 +283,7 @@ def _clean(run, left):
         elif not run.isOn():
             more()
         elif job.status() == "COMPLETED" or _isOver(job.plannedEnd()):
-            if over:
+            if over or parts is None and _isOver(job.plannedEnd()):
                 _forget(jobId)
             more()
         else:
@@ -297,7 +298,7 @@ def _clean(run, left):
     api.field().job(jobId, Net.to(found, failed))
 
 
-def _delete(run, jobId, parts, then):
+def _delete(run, jobId, calendar, event, then):
     def deleted(ok, err):
         if err is not None and not _isMissing(err):
             Log.e(err)
@@ -305,7 +306,7 @@ def _delete(run, jobId, parts, then):
             _forget(jobId)
         then()
 
-    run.source.deleteEvent(parts[1], parts[0], CalendarMutationScope.THIS_INSTANCE, None).onResult(deleted)
+    run.source.deleteEvent(calendar, event, CalendarMutationScope.THIS_INSTANCE, None).onResult(deleted)
 
 
 def _forget(jobId):

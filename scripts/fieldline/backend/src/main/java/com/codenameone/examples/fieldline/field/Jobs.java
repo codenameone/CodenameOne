@@ -84,6 +84,8 @@ public class Jobs {
     private static final Logger LOG = Logger.getLogger(Jobs.class);
     /// The caller the dispatch endpoint reads jobs as: the path's own role
     /// check has already admitted a dispatcher.
+    /// What the column of the technicians a customer does not want holds.
+    private static final int MAX_EXCLUDED = 255;
     static final UserDto DISPATCHER = new UserDto("", "", "", false, true, false, false, "", "en");
 
     private final JobRepository jobs;
@@ -347,8 +349,14 @@ public class Jobs {
                 if (technicians.findById(id) == null) {
                     throw new ResponseStatusException(400, "Unknown technician " + id);
                 }
-                excluded.add(id);
+                if (!excluded.contains(id)) {
+                    excluded.add(id);
+                }
             }
+        }
+        String kept = String.join(",", excluded);
+        if (kept.length() > MAX_EXCLUDED) {
+            throw new ResponseStatusException(400, "Too many technicians to leave out");
         }
         Job job = newJob("j" + Ids.next().substring(0, 12), title, kind, wanted.priority(), site,
                 wanted.description(), wanted.durationMinutes(), skills, wanted.windowStart(),
@@ -360,7 +368,7 @@ public class Jobs {
             job.setCertifications(String.join(",", Catalog.known(Catalog.CERTIFICATIONS, wanted.certifications())));
         }
         job.setAfterJobId(after);
-        job.setExcludedTechs(String.join(",", excluded));
+        job.setExcludedTechs(kept);
         jobs.save(job);
         return toDto(job, site, "", true);
     }
@@ -411,9 +419,16 @@ public class Jobs {
     /// customer's signature.
     public JobDto setStatus(UserDto user, String id, String status, double lat, double lng)
             throws IOException {
+        checkPosition(lat, lng);
         JobDto out = advance(user, id, status, lat, lng);
         live.jobChanged(out.id(), out.status(), usernameOf(out.techId()));
         return out;
+    }
+
+    private static void checkPosition(double lat, double lng) {
+        if (!Work.isPosition(lat, lng)) {
+            throw new ResponseStatusException(400, "That is not a position");
+        }
     }
 
     /// Moves a job between the intake states: UNASSIGNED, AWAITING_PARTS and
@@ -558,7 +573,8 @@ public class Jobs {
         JobPhoto photo = storePhoto(user, id, evidence.store(picture), mime, note);
         DiagnosisDto diagnosis = null;
         if (wantsAssist(user.username()) && looks.tryAcquire(user.username())) {
-            diagnosis = diagnostician.diagnose(context(user, id), upload.data(), mime, note);
+            // The photo is stored, whoever the planner gave the job to since.
+            diagnosis = diagnostician.diagnose(context(DISPATCHER, id), upload.data(), mime, note);
             keepDiagnosis(photo.getId(), diagnosis);
         }
         live.jobChanged(id, "PHOTO", null);
@@ -768,6 +784,7 @@ public class Jobs {
                 || wanted.signerName().trim().length() > 120) {
             throw new ResponseStatusException(400, "Who is signing?");
         }
+        checkPosition(wanted.lat(), wanted.lng());
         Signature s = new Signature();
         s.setJobId(id);
         s.setSignerName(wanted.signerName().trim());

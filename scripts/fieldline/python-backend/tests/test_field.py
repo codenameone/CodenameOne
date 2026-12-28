@@ -17,15 +17,25 @@
 #
 """``FieldTest``: the planned week, a job from the road to a signed record,
 the board's rules, intake, absences and the assistant without a model."""
+import base64
+import threading
+from datetime import datetime
+
+import pytest
+
 from api import DISPATCHER, SECOND_TECHNICIAN, TECHNICIAN, get, ok, post, put
 
+from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 
 from fieldline import clock, db, ids
-from fieldline.domain import Job, Signature
-from fieldline.field import jobs, notices, planner
+from fieldline.account import demo_accounts
+from fieldline.domain import Job, PlannerPolicy, ScheduleRun, Signature, Technician
+from fieldline.field import horizon, jobs, notices, planner
 
 PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+# The same padded with zeros, since no real signature is as small.
+DRAWING = base64.b64encode(base64.b64decode(PIXEL).ljust(200, b"\0")).decode("ascii")
 
 
 def _board(client):
@@ -83,7 +93,7 @@ def test_a_job_is_taken_from_the_road_to_a_signed_record(client):
     checks = ok(get(client, path, me))["checklist"]
     assert checks
     # Nor signed: the record is closed with that, and could never be finished.
-    early = post(client, path + "/signature", me, {"signerName": "Chris Customer", "png": PIXEL + PIXEL,
+    early = post(client, path + "/signature", me, {"signerName": "Chris Customer", "png": DRAWING,
                                                    "lat": 45.5, "lng": -122.6})
     assert early.status_code == 409
     answers = {"checklist": [{"index": i, "label": "", "result": "FAIL" if i == 1 else "PASS",
@@ -98,7 +108,7 @@ def test_a_job_is_taken_from_the_road_to_a_signed_record(client):
     assert len(photo["diagnosis"]["issue"]) > 0
     assert len(ok(post(client, path + "/report", me))["summary"]) > 0
 
-    signed = ok(post(client, path + "/signature", me, {"signerName": "Chris Customer", "png": PIXEL + PIXEL,
+    signed = ok(post(client, path + "/signature", me, {"signerName": "Chris Customer", "png": DRAWING,
                                                        "lat": 45.5, "lng": -122.6}))
     assert len(signed["reportHash"]) == 64
     read = ok(get(client, path + "/signature", me))
@@ -122,7 +132,7 @@ def _on_site(client, kind="REPAIR", answer=True):
 
 def _sign(client, path, **more):
     return post(client, path + "/signature", SECOND_TECHNICIAN,
-                dict({"signerName": "Chris Customer", "png": PIXEL + PIXEL, "lat": 45.5, "lng": -122.6}, **more))
+                dict({"signerName": "Chris Customer", "png": DRAWING, "lat": 45.5, "lng": -122.6}, **more))
 
 
 def test_a_signature_seals_what_was_shown(client):
@@ -360,3 +370,169 @@ def test_who_a_sentence_names_and_when_a_time_is():
             # A day has 23 or 25 hours then, and its last one is still its own.
             assert h.day(h.day_start(day)) == h.day(h.day_start(day + 1) - 1) == day
         assert (h.day(0), h.day(h.end() + 86400000)) == (0, 2)
+
+
+def test_a_status_from_nowhere_is_refused(client):
+    path = "/api/jobs/" + _job_of(client, "t102", "REPAIR")["id"] + "/status"
+    for lat, lng in ((1e300, 0), (5000, 0), (0, 181)):
+        assert post(client, path, SECOND_TECHNICIAN, {"status": "ON_SITE", "lat": lat, "lng": lng}).status_code == 400
+    assert ok(post(client, path, SECOND_TECHNICIAN, {"status": "ON_SITE", "lat": 90, "lng": -180}))
+
+
+def test_a_signature_is_a_picture(client):
+    path = _on_site(client)
+    assert _sign(client, path, png="<script>" * 20).status_code == 400
+    ok(_sign(client, path))
+
+
+def _new_job(client, **more):
+    start = clock.wall() + 3600000
+    site = ok(get(client, "/api/dispatch/sites", DISPATCHER))[0]["id"]
+    return post(client, "/api/dispatch/jobs", DISPATCHER, dict({
+        "siteId": site, "title": "Pump", "kind": "REPAIR", "durationMinutes": 60, "windowStart": start,
+        "windowEnd": start + 7200000, "priority": 3}, **more))
+
+
+def test_what_a_column_cannot_hold_is_refused(client):
+    made = ok(_new_job(client, excludedTechs=["t101"] * 100))
+    s = db.session()
+    try:
+        assert s.get(Job, made["id"]).excluded_techs == "t101"
+        for i in range(8):
+            s.add(Technician(id="long-%d-" % i + "x" * 32, username="", name="N", initials="N", color=1, skills="HVAC",
+                             home_lat=45.5, home_lng=-122.6, home_label="", lat=45.5, lng=-122.6, seen_at=0,
+                             max_drive_minutes=60, regular_minutes_per_week=2400, max_minutes_per_week=2400, active=0,
+                             certifications="", territories="", max_jobs_per_day=8, max_minutes_per_day=600,
+                             rate_id=""))
+        s.commit()
+    finally:
+        s.close()
+    assert _new_job(client, excludedTechs=["long-%d-" % i + "x" * 32 for i in range(8)]).status_code == 400
+    assert _new_job(client, windowStart=1e300, windowEnd=2e300).status_code == 400
+    assert _new_job(client, title="Pu\0mp").status_code == 400
+
+
+def test_a_photo_is_stored_whoever_has_the_job_since(client, monkeypatch):
+    path = _on_site(client)
+    real = jobs.wants_assist
+
+    def replanned(s, username):
+        s.get(Job, path[len("/api/jobs/"):]).tech_id = "t103"
+        return real(s, username)
+
+    monkeypatch.setattr(jobs, "wants_assist", replanned)
+    ok(post(client, path + "/photos", SECOND_TECHNICIAN, {"data": PIXEL, "mime": "image/png", "note": ""}))
+
+
+def test_what_was_signed_stays_with_who_did_it(client):
+    path = _on_site(client)
+    ok(_sign(client, path))
+    s = db.session()
+    try:
+        s.get(Technician, "t102").active = 0
+        s.commit()
+        planner.optimize(s, "test")
+        assert s.scalar(select(func.count()).select_from(Job).where(
+            Job.tech_id == "t102", Job.status == "SCHEDULED", Job.planned_start > clock.wall())) == 0
+    finally:
+        s.close()
+    assert ok(get(client, path, DISPATCHER))["techId"] == "t102"
+    assert ok(get(client, path + "/signature", DISPATCHER))["verified"] is True
+
+
+def _held(s):
+    return sorted(s.scalars(select(Job.previous_tech_id).where(Job.status.in_(["AWAITING_PARTS", "BLOCKED"]))).all())
+
+
+def test_a_first_start_that_was_stopped_goes_on(client):
+    s = db.session()
+    try:
+        assert _held(s) == ["t110", "t112"]
+        demo_accounts.seed(s)
+        assert _held(s) == ["t110", "t112"]
+        # Stopped between the two.
+        for job in s.scalars(select(Job).where(Job.previous_tech_id == "t112")).all():
+            job.previous_tech_id = ""
+            job.status = "UNASSIGNED"
+        s.commit()
+        demo_accounts.seed(s)
+        assert _held(s) == ["t110", "t112"]
+        # And before there was a plan.
+        for job in s.scalars(select(Job)).all():
+            job.previous_tech_id = ""
+            job.status = "UNASSIGNED"
+            job.tech_id = ""
+            job.planned_start = 0
+        for run in s.scalars(select(ScheduleRun)).all():
+            s.delete(run)
+        s.commit()
+        demo_accounts.seed(s)
+        assert s.scalar(select(func.count()).select_from(ScheduleRun)) == 1
+        assert _held(s) == ["t110", "t112"]
+    finally:
+        s.close()
+
+
+def test_dates_are_read_as_java_reads_them():
+    for bad in ("2027- 1-31", "2027-+1-31", "1_27-03-31", "\u0662\u0660\u0662\u0667-01-31", "2027-02-29"):
+        with pytest.raises(ValueError):
+            horizon.parse_date(bad)
+    h = planner.horizon()
+    assert planner.until("9999-12-31", h) == planner._MAX_INT
+    assert not planner.lapsed_by("9999-12-31", clock.wall())
+    assert len(h.label(300000000000000)) == 9
+    assert len(h.time(-300000000000000)) == 5
+
+
+def test_a_time_the_clocks_skip_is_when_they_do():
+    from zoneinfo import ZoneInfo
+    z = ZoneInfo("America/Los_Angeles")
+    h = horizon.Horizon(z, datetime(2027, 3, 14).date(), 2)
+    assert [h.at(0, m) for m in (60, 119, 120, 150, 179, 180, 240)] == [60, 119, 120, 120, 120, 120, 180]
+    h = horizon.Horizon(z, datetime(2026, 11, 1).date(), 2)
+    assert [h.at(0, m) for m in (60, 90, 120)] == [60, 90, 180]
+
+
+def test_the_search_has_a_budget(monkeypatch):
+    monkeypatch.setattr(planner.config, "get", lambda name, default=None: "0")
+    assert planner.iterations() == 50
+
+
+@pytest.mark.skipif(db.engine().url.get_backend_name() == "sqlite", reason="SQLite has one writer at a time and locks no row")
+@pytest.mark.parametrize("closing", ["sign", "hold"])
+def test_who_comes_second_waits(client, closing):
+    path = _on_site(client) if closing == "sign" else ""
+    job_id = path[len("/api/jobs/"):] if path else _job_of(client, "t102", "REPAIR")["id"]
+    me = {"username": SECOND_TECHNICIAN, "techId": "t102", "dispatcher": False}
+    first = db.session()
+    out = []
+
+    def second():
+        s = db.session()
+        try:
+            if closing == "sign":
+                jobs.save_checklist(s, me, job_id, {"notes": "too late"})
+            else:
+                jobs.hold(s, job_id, "BLOCKED", [])
+            s.commit()
+            out.append("stored")
+        except Exception as error:
+            s.rollback()
+            out.append(getattr(error, "code", error))
+        finally:
+            s.close()
+
+    try:
+        if closing == "sign":
+            jobs.sign(first, me, job_id, {"signerName": "Chris", "png": DRAWING})
+        else:
+            jobs.advance(first, me, job_id, "EN_ROUTE", 0, 0)
+        t = threading.Thread(target=second)
+        t.start()
+        t.join(1)
+        assert t.is_alive(), out
+        first.commit()
+        t.join(20)
+    finally:
+        first.close()
+    assert out == [409]

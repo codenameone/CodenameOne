@@ -12,6 +12,7 @@ from java.com.codename1.ui.geom import Dimension
 from java.com.codename1.ui.layouts import BorderLayout, BoxLayout, FlowLayout, GridLayout
 from java.com.codename1.util import Base64
 from java.com.codenameone.examples.fieldline.api import CheckDto, ChecklistDto, PhotoUploadDto
+from java.com.codenameone.examples.fieldline.domain import Catalog
 from java.java.lang import System
 from java.java.util import ArrayList
 
@@ -489,6 +490,9 @@ class JobForm:
         if job.signed():
             return
         self._signature.removeAll()
+        if not Catalog.isOpen(job.status()):
+            # Only what is still worked on is signed.
+            return
         card = ui.card()
         onSite = job.status() == "ON_SITE"
         unanswered = self._open()

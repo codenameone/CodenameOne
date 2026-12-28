@@ -102,9 +102,10 @@ public final class CalendarSync {
         });
     }
 
-    /// Writes or updates an event for each of `jobs` that is planned.
+    /// Writes or updates an event for each of `jobs` that is planned, and takes
+    /// out those of jobs that are gone: also when no job is left.
     public static void sync(final List<JobDto> jobs) {
-        if (!Prefs.calendarSync() || jobs == null || jobs.isEmpty()) {
+        if (!Prefs.calendarSync() || jobs == null) {
             return;
         }
         final CalendarSource source = LocalCalendarSource.getInstance();
@@ -112,6 +113,9 @@ public final class CalendarSync {
             return;
         }
         if (!asked) {
+            if (jobs.isEmpty() && read().isEmpty()) {
+                return;
+            }
             ask(source, () -> sync(jobs), () -> { });
             return;
         }
@@ -269,13 +273,10 @@ public final class CalendarSync {
         }
         final String id = left.remove(left.size() - 1);
         final Runnable more = () -> clean(run, left);
-        final String[] parts = parts(read().get(id));
-        if (parts == null) {
-            // Of a version that did not keep the calendar. The next change adds it.
-            more.run();
-            return;
-        }
-        final boolean over = isOver(Long.parseLong(parts[2]));
+        final String kept = read().get(id);
+        final String[] parts = parts(kept);
+        // One of a version that did not keep the calendar does not say when it ends.
+        final boolean over = parts != null && isOver(Long.parseLong(parts[2]));
         Runnable gone = () -> {
             if (!run.isOn()) {
                 more.run();
@@ -283,7 +284,7 @@ public final class CalendarSync {
                 forget(id);
                 more.run();
             } else {
-                delete(run, id, parts, more);
+                delete(run, id, parts == null ? null : parts[1], event(kept), more);
             }
         };
         for (JobDto job : run.jobs) {
@@ -298,7 +299,7 @@ public final class CalendarSync {
             } else if (!run.isOn()) {
                 more.run();
             } else if ("COMPLETED".equals(job.status()) || isOver(job.plannedEnd())) {
-                if (over) {
+                if (over || parts == null && isOver(job.plannedEnd())) {
                     forget(id);
                 }
                 more.run();
@@ -312,8 +313,8 @@ public final class CalendarSync {
         return end < System.currentTimeMillis() - 86400000L;
     }
 
-    private static void delete(Run run, String id, String[] parts, Runnable then) {
-        run.source.deleteEvent(parts[1], parts[0], CalendarMutationScope.THIS_INSTANCE, null).onResult((ok, err) -> {
+    private static void delete(Run run, String id, String calendar, String event, Runnable then) {
+        run.source.deleteEvent(calendar, event, CalendarMutationScope.THIS_INSTANCE, null).onResult((ok, err) -> {
             if (err != null && !isMissing(err)) {
                 Log.e(err);
             } else if (run.isSignedIn()) {

@@ -155,6 +155,18 @@ public class WorkingHoursTest extends E2e {
         onEdt(() -> CalendarSync.sync(list(job("T-3", "SCHEDULED", start + 120000))));
         untilEvents(start, 0, "no event for a job that is gone");
         untilEvents(start + 120000, 1, "the new one");
+        // The last one is gone as well, and there is no other.
+        onEdt(() -> CalendarSync.sync(list()));
+        untilEvents(start + 120000, 0, "no event without a job");
+        // One that was written before the calendar was kept with it.
+        onEdt(() -> CalendarSync.sync(list(job("T-6", "SCHEDULED", start + 120000))));
+        untilEvents(start + 120000, 1, "another one");
+        onEdt(() -> {
+            String kept = Prefs.calendarEvents();
+            Prefs.setCalendarEvents(kept.substring(0, kept.indexOf('\t')) + "\n");
+            CalendarSync.sync(list());
+        });
+        untilEvents(start + 120000, 0, "nor of an older version");
         anotherDay(start);
         // Somebody else has the phone now.
         onEdt(() -> Prefs.ownedBy("somebody else"));

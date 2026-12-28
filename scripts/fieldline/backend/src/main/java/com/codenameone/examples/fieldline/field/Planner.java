@@ -37,6 +37,7 @@ import com.codenameone.examples.fieldline.repository.PlannedBreakRepository;
 import com.codenameone.examples.fieldline.repository.PlannerPolicyRepository;
 import com.codenameone.examples.fieldline.repository.ScheduleChangeRepository;
 import com.codenameone.examples.fieldline.repository.ScheduleRunRepository;
+import com.codenameone.examples.fieldline.repository.SignatureRepository;
 import com.codenameone.examples.fieldline.repository.SiteRepository;
 import com.codenameone.examples.fieldline.repository.TechnicianRepository;
 import com.codenameone.examples.fieldline.repository.TimeOffRepository;
@@ -99,6 +100,7 @@ public class Planner {
     private final ClockRulesRepository clocks;
     private final PlannedBreakRepository breaks;
     private final LabourRateRepository rates;
+    private final SignatureRepository signatures;
     private final ZoneId zone;
     private final int iterations;
     private final Object lock = new Object();
@@ -109,7 +111,7 @@ public class Planner {
             TimeOffRepository timeOff, JobRepository jobs, SiteRepository sites,
             ScheduleRunRepository runs, ScheduleChangeRepository changes, Crew crew,
             LiveHub live, Notices notices, PlannerPolicyRepository policies, ClockRulesRepository clocks,
-            PlannedBreakRepository breaks, LabourRateRepository rates,
+            PlannedBreakRepository breaks, LabourRateRepository rates, SignatureRepository signatures,
             @Value("${fieldline.zone:}") String zone,
             @Value("${fieldline.scheduler.iterations:2500}") int iterations) {
         this.technicians = technicians;
@@ -126,6 +128,7 @@ public class Planner {
         this.clocks = clocks;
         this.breaks = breaks;
         this.rates = rates;
+        this.signatures = signatures;
         this.zone = zone == null || zone.trim().length() == 0 ? ZoneId.systemDefault()
                 : ZoneId.of(zone.trim());
         this.iterations = Math.max(50, iterations);
@@ -403,6 +406,10 @@ public class Planner {
                     }
                     int start = h.at(d, w.getStartMinute());
                     int end = h.at(d, w.getEndMinute());
+                    if (end <= start) {
+                        // All of it is in the hour the clocks skip.
+                        continue;
+                    }
                     b.available(start, end);
                     spans.add(new int[] {start, end});
                     int free = end - start - overlap(away, h, start, end);
@@ -457,6 +464,11 @@ public class Planner {
             }
             boolean pinned = pin != null && pin.jobId.equals(job.getId());
             boolean started = Catalog.isUnderWay(job.getStatus()) && m.techs.containsKey(job.getTechId());
+            if (!started && Catalog.isUnderWay(job.getStatus()) && signatures.existsById(job.getId())) {
+                // Its technician works here no more, but the customer signed for
+                // them: the office closes it.
+                continue;
+            }
             int earliest = Math.max(0, h.minute(job.getWindowStart()));
             int latest = Math.min(horizonMinutes, h.minute(job.getWindowEnd())) - job.getDurationMinutes();
             if (!started && !pinned) {
