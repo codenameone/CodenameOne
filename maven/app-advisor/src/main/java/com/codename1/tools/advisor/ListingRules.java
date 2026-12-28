@@ -23,8 +23,10 @@
 package com.codename1.tools.advisor;
 
 import com.codename1.builders.BuildException;
+import com.codename1.maven.AppIcon;
 import com.codename1.maven.StoreMetadata;
 
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.FilenameFilter;
 import java.io.IOException;
@@ -35,14 +37,22 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
 
 /// The rules on what goes beside the application: its icon, its listing, the review notes.
 final class ListingRules {
     /// MD5 of the icons that ship in the Codename One templates.
     private static final List<String> STOCK_ICONS = Collections.singletonList("1873c801d63b3df99ca247cb2c8cb0e2");
+    private static final String FEATURE = "featureGraphic";
+    private static final long MOST_BYTES = 10L * 1024 * 1024;
+    /// The sizes each kind of picture can have, `width, height` after each other.
+    private static final Map<String, int[]> EXACT = exact();
     private static final String ANSWERS = "AGE-RATING-DECLARATIONS";
     private static final String AGE_FILE = "AGE-RATING-FILE";
     /// `{store, file, most characters the store takes}`.
@@ -84,31 +94,45 @@ final class ListingRules {
             icon = new File(project.root(), "icon.png");
         }
         if (!icon.isFile()) {
-            out.blocker("ICON-MISSING", "icon.png", "The project has no icon.png.", "Add one, 512 by 512 pixels.");
-            out.notApplicable("ICON-SIZE", "There is no icon.");
-            out.notApplicable("DEFAULT-ICON", "There is no icon.");
+            out.blocker("ICON-MISSING", project.path(new File(project.module(), "icon.png")), "The project has no icon.png.",
+                    "Add a square, opaque PNG of 1024 by 1024 pixels, or 512 by 512.");
+            for (String id : new String[] {"ICON-FORMAT", "ICON-SIZE", "ICON-ALPHA", "DEFAULT-ICON"}) {
+                out.notApplicable(id, "There is no icon.");
+            }
             return;
         }
         String where = project.path(icon);
-        byte[] png = Files.readAllBytes(icon.toPath());
         out.settle("ICON-MISSING", where);
-        // PNG IHDR: width and height are the big-endian ints at bytes 16 and 20.
-        int w = png.length > 24 ? number(png, 16) : 0;
-        int h = png.length > 24 ? number(png, 20) : 0;
-        if (w != 512 || h != 512) {
-            out.blocker("ICON-SIZE", where, "The icon is " + w + 'x' + h + ", and the build takes only 512x512.",
-                    "Export it again at 512 by 512.");
-        }
-        out.settle("ICON-SIZE", where + " is 512x512.");
-        if (STOCK_ICONS.contains(md5(png))) {
+        picture(icon, where);
+        if (STOCK_ICONS.contains(md5(Files.readAllBytes(icon.toPath())))) {
             out.blocker("DEFAULT-ICON", where, "The icon is the one every new project starts with.",
                     "Make one for this application.");
         }
         out.settle("DEFAULT-ICON", "Compared " + where + " with the icons of the templates.");
     }
 
-    private static int number(byte[] b, int at) {
-        return (b[at] & 0xff) << 24 | (b[at + 1] & 0xff) << 16 | (b[at + 2] & 0xff) << 8 | b[at + 3] & 0xff;
+    private void picture(File file, String where) {
+        AppIcon icon;
+        try {
+            icon = AppIcon.read(file);
+        } catch (IOException e) {
+            out.blocker("ICON-FORMAT", where, "The build cannot use the icon: " + e.getMessage() + '.',
+                    "Export it as a PNG. Renaming another format does not convert it.");
+            out.notApplicable("ICON-SIZE", "The icon cannot be read.");
+            out.notApplicable("ICON-ALPHA", "The icon cannot be read.");
+            return;
+        }
+        out.settle("ICON-FORMAT", where + " is a PNG.");
+        if (!icon.isSizeAccepted()) {
+            out.blocker("ICON-SIZE", where, "The icon is " + icon.size() + ", and the build takes " + AppIcon.SIZES + '.',
+                    "Export it again as a square of 1024 by 1024, the size the App Store shows, or 512 by 512.");
+        }
+        out.settle("ICON-SIZE", where + " is " + icon.size() + '.');
+        if (icon.isTransparent()) {
+            out.blocker("ICON-ALPHA", where, "The icon has transparent pixels, and App Store Connect refuses the upload.",
+                    "Fill the background up to the corners, without rounding them: the system cuts the shape.");
+        }
+        out.settle("ICON-ALPHA", "Every pixel of " + where + " is opaque.");
     }
 
     private static String md5(byte[] b) {
@@ -181,6 +205,7 @@ final class ListingRules {
         if (!dir.isDirectory()) {
             String why = "There is no " + project.path(dir) + ", so the listing is written in the store consoles.";
             out.notChecked("LISTING-INVALID", why, "Run cn1:metadata-init to keep the listing with the project.");
+            out.notChecked("LISTING-IMAGES", why, "Check the pictures against the sizes the stores list.");
             out.notChecked("LISTING-URLS", why, "Check that the listing links the privacy policy and a support page.");
             return;
         }
@@ -203,6 +228,7 @@ final class ListingRules {
             }
         }
         out.settle("LISTING-INVALID", "Measured the texts in " + project.path(dir) + '.');
+        images(dir);
         List<File> apple = locales(new File(dir, "apple"));
         for (File locale : apple) {
             for (String name : new String[] {"privacy_url.txt", "support_url.txt"}) {
@@ -217,6 +243,105 @@ final class ListingRules {
             out.notApplicable("LISTING-URLS", "There is no listing for the App Store.");
         }
         out.settle("LISTING-URLS", "Every App Store listing has both.");
+    }
+
+    /// The pictures cn1:metadata-push uploads, held to the limits ListingCopy of the agent skill has.
+    private void images(File dir) {
+        int seen = 0;
+        for (String store : new String[] {"apple", "google"}) {
+            for (File locale : locales(new File(dir, store))) {
+                Map<String, Integer> counts = new TreeMap<String, Integer>();
+                for (String root : new String[] {"screenshots", "images"}) {
+                    for (File type : locales(new File(locale, root))) {
+                        for (File f : pictures(type)) {
+                            Integer n = counts.get(type.getName());
+                            counts.put(type.getName(), n == null ? 1 : n + 1);
+                            seen++;
+                            String problem = problem(store, type.getName(), f);
+                            if (problem != null) {
+                                out.warning("LISTING-IMAGES", project.path(f), problem, "Export it again. The stores take PNG "
+                                        + "without an alpha channel, or JPEG.");
+                            }
+                        }
+                    }
+                }
+                for (Map.Entry<String, Integer> e : counts.entrySet()) {
+                    int most = FEATURE.equals(e.getKey()) ? 1 : "google".equals(store) ? 8 : 10;
+                    int least = "phoneScreenshots".equals(e.getKey()) ? 2 : 1;
+                    if (e.getValue() > most || e.getValue() < least) {
+                        out.warning("LISTING-IMAGES", project.path(new File(locale, "screenshots")), e.getKey() + " has "
+                                + e.getValue() + (e.getValue() == 1 ? " picture" : " pictures") + ", and the store takes "
+                                + (least == most ? "" : least + " to ") + most + '.', "Add or remove some.").about(
+                                        store + '/' + locale.getName() + '/' + e.getKey());
+                    }
+                }
+            }
+        }
+        if (seen == 0) {
+            out.notChecked("LISTING-IMAGES", "There are no pictures in " + project.path(dir) + '.',
+                    "Check those in the store consoles.");
+        }
+        out.settle("LISTING-IMAGES", "Measured " + seen + (seen == 1 ? " picture." : " pictures."));
+    }
+
+    private static List<File> pictures(File type) {
+        File[] all = type.listFiles();
+        List<File> out = new ArrayList<File>();
+        if (all != null) {
+            Arrays.sort(all);
+            for (File f : all) {
+                if (f.getName().matches("(?i).*\\.(png|jpe?g)")) {
+                    out.add(f);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String problem(String store, String type, File f) {
+        BufferedImage img;
+        try {
+            img = ImageIO.read(f);
+        } catch (IOException | RuntimeException e) {
+            img = null;
+        }
+        if (img == null) {
+            return "It is not a PNG or JPEG that can be read.";
+        }
+        if (f.length() > MOST_BYTES) {
+            return "It is over 10 MB.";
+        }
+        if (img.getColorModel().hasAlpha()) {
+            return "It has an alpha channel, which both stores refuse.";
+        }
+        int w = img.getWidth();
+        int h = img.getHeight();
+        int[] sizes = EXACT.get(type);
+        if (sizes != null) {
+            StringBuilder takes = new StringBuilder();
+            for (int i = 0; i < sizes.length; i += 2) {
+                // A screenshot can lie on its side; the feature graphic cannot.
+                if (sizes[i] == w && sizes[i + 1] == h || !FEATURE.equals(type) && sizes[i] == h && sizes[i + 1] == w) {
+                    return null;
+                }
+                takes.append(i == 0 ? "" : " or ").append(sizes[i]).append('x').append(sizes[i + 1]);
+            }
+            return "It is " + w + 'x' + h + ", and " + type + " takes " + takes + '.';
+        }
+        int low = Math.min(w, h);
+        int high = Math.max(w, h);
+        return "google".equals(store) && (low < 320 || high > 3840 || high > 2 * low)
+                ? "It is " + w + 'x' + h + ", and Play takes sides of 320 to 3840, the long one at most twice the short." : null;
+    }
+
+    private static Map<String, int[]> exact() {
+        Map<String, int[]> m = new HashMap<String, int[]>();
+        m.put("APP_IPHONE_67", new int[] {1290, 2796, 1320, 2868});
+        m.put("APP_IPHONE_65", new int[] {1242, 2688, 1284, 2778});
+        m.put("APP_IPAD_PRO_3GEN_129", new int[] {2048, 2732, 2064, 2752});
+        m.put("APP_IPAD_PRO_129", new int[] {2048, 2732, 2064, 2752});
+        m.put(FEATURE, new int[] {1024, 500});
+        return m;
     }
 
     private void words(boolean apple, File f, String text) {
@@ -283,7 +408,7 @@ final class ListingRules {
             sb.append(sb.length() == 0 ? "" : ", ").append(s);
         }
         if (!hasVideo(new File(project.root(), "store"))) {
-            out.warning("REVIEW-VIDEO", "store/", "The application " + sb + ", which a reviewer may not be able to try. Both "
+            out.warning("REVIEW-VIDEO", project.path(new File(project.root(), "store/review-video-url.txt")), "The application " + sb + ", which a reviewer may not be able to try. Both "
                     + "stores ask for a recording then.", "Record it on a device and keep it under store/, or put its "
                     + "address in store/review-video-url.txt.");
         }
@@ -295,7 +420,7 @@ final class ListingRules {
         String[] videos = dir.list(new FilenameFilter() {
             @Override
             public boolean accept(File d, String name) {
-                return name.matches("(?i).*\\.(mp4|mov|m4v)|review-video-url\\.txt");
+                return name.matches("(?i).*\\.(mp4|mov|m4v)|review-video-url\\.txt") && new File(d, name).length() > 0;
             }
         });
         if (videos != null && videos.length > 0) {

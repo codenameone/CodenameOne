@@ -452,7 +452,27 @@ class RulesTest {
         {"ORIENTATION-LOCK", "PASS"},
         {"ICON-MISSING", "BLOCKER", "rm common/icon.png"},
         {"ICON-MISSING", "PASS"},
-        {"ICON-SIZE", "BLOCKER", "file common/icon.png|not a picture"},
+        {"ICON-FORMAT", "BLOCKER", "file common/icon.png|not a picture"},
+        {"ICON-FORMAT", "BLOCKER", "jpg common/icon.png 512 512"},
+        {"ICON-FORMAT", "PASS"},
+        {"ICON-FORMAT", "NOT_APPLICABLE", "rm common/icon.png"},
+        {"ICON-SIZE", "NOT_APPLICABLE", "file common/icon.png|not a picture"},
+        {"ICON-SIZE", "BLOCKER", "png common/icon.png 256 256"},
+        {"ICON-SIZE", "BLOCKER", "png common/icon.png 1024 512"},
+        {"ICON-SIZE", "PASS", "png common/icon.png 1024 1024"},
+        {"ICON-ALPHA", "BLOCKER", "clear common/icon.png 1024 1024"},
+        {"ICON-ALPHA", "PASS"},
+        {"ICON-ALPHA", "NOT_APPLICABLE", "rm common/icon.png"},
+        {"LISTING-IMAGES", "NOT_CHECKED"},
+        {"LISTING-IMAGES", "PASS", "png common/cn1-metadata/apple/en-US/screenshots/APP_IPHONE_67/1.png 1290 2796", "jpg common/cn1-metadata/apple/en-US/screenshots/APP_IPHONE_67/2.jpg 2868 1320"},
+        {"LISTING-IMAGES", "WARNING", "png common/cn1-metadata/apple/en-US/screenshots/APP_IPHONE_67/1.png 1080 1920"},
+        {"LISTING-IMAGES", "WARNING", "clear common/cn1-metadata/apple/en-US/screenshots/APP_IPHONE_67/1.png 1290 2796"},
+        {"LISTING-IMAGES", "WARNING", "file common/cn1-metadata/apple/en-US/screenshots/APP_IPHONE_67/1.png|no picture"},
+        {"LISTING-IMAGES", "WARNING", "png common/cn1-metadata/google/en-US/screenshots/phoneScreenshots/1.png 1080 1920"},
+        {"LISTING-IMAGES", "WARNING", "png common/cn1-metadata/google/en-US/screenshots/phoneScreenshots/1.png 1080 2400", "png common/cn1-metadata/google/en-US/screenshots/phoneScreenshots/2.png 1080 1920"},
+        {"LISTING-IMAGES", "PASS", "png common/cn1-metadata/google/en-US/screenshots/phoneScreenshots/1.png 1080 1920", "png common/cn1-metadata/google/en-US/screenshots/phoneScreenshots/2.png 1080 1920",
+            "png common/cn1-metadata/google/en-US/screenshots/featureGraphic/1.png 1024 500"},
+        {"LISTING-IMAGES", "WARNING", "png common/cn1-metadata/google/en-US/screenshots/featureGraphic/1.png 500 1024"},
         {"ICON-SIZE", "PASS"},
         {"ICON-SIZE", "NOT_APPLICABLE", "rm common/icon.png"},
         {"DEFAULT-ICON", "PASS"},
@@ -542,9 +562,40 @@ class RulesTest {
                 List<Outcome> got = Fixture.outcomes(r, c[0]);
                 assertTrue(!got.isEmpty() && got.get(0) == Outcome.valueOf(c[1]),
                         "expected " + c[1] + " and got " + got + '\n' + r.toText());
+                for (Check k : r.checks()) {
+                    assertLeadsSomewhere(project, k);
+                }
             }));
         }
         return tests;
+    }
+
+    /// A finding names a file that is there and a line it has, or one the developer is to make.
+    private static void assertLeadsSomewhere(File project, Check c) throws java.io.IOException {
+        Place p = c.change();
+        String about = c.rule().id() + " leads to " + p;
+        if (!c.outcome().isFinding()) {
+            assertEquals(null, p, about);
+            return;
+        }
+        if (p == null) {
+            assertTrue(c.where().startsWith("com.acme.fixture."), about + " for " + c.where() + ' ' + c.message());
+            return;
+        }
+        File f = new File(p.path()).isAbsolute() ? new File(p.path()) : new File(project, p.path());
+        if (p.line() > 0) {
+            List<String> lines = java.nio.file.Files.readAllLines(f.toPath());
+            assertTrue(p.line() <= Math.max(1, lines.size()), about);
+            if (lines.isEmpty()) {
+                assertEquals("", p.text(), about);
+            } else if (p.isThere()) {
+                assertEquals(lines.get(p.line() - 1).trim(), p.text(), about);
+            } else {
+                assertTrue(p.text().startsWith("codename1.arg."), about);
+            }
+        } else {
+            assertEquals(p.isThere(), f.exists(), about);
+        }
     }
 
     @Test

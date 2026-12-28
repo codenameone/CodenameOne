@@ -52,6 +52,8 @@ import java.util.zip.ZipFile;
 /// What the application asks for on each platform, from the builders' own decisions.
 final class Permissions {
     /// The reason of a permission only the merged manifest has.
+    /// The place of what only the merged manifest has.
+    static final String LAST_BUILD = "merged manifest of the last local build";
     static final String FROM_GRADLE = "A Gradle dependency";
     /// A call or a voice chat, which a page asks for what it needs.
     private static final String MEDIA = "|com/codename1/webrtc/WebRtc#openUserMedia";
@@ -218,7 +220,7 @@ final class Permissions {
                 String[] row = PermissionCatalog.android(name);
                 add(new Permission(Target.ANDROID, "Permission", name, Permission.Level.valueOf(row[1]), "", row[2],
                         row[3], Collections.singletonList(new Permission.Reason(FROM_GRADLE,
-                                "merged manifest of the last local build"))));
+                                LAST_BUILD))));
             }
         }
     }
@@ -312,7 +314,7 @@ final class Permissions {
                 out.addAll(hintReason(BuildHints.strip(c.hint())));
                 continue;
             }
-            ClassIndex.Use u = c.from() == null ? null : index.first(c.from(), c.api());
+            ClassIndex.Use u = c.from() == null ? null : index.nearest(c.from(), c.api());
             out.add(new Permission.Reason(readable(c.api()), u == null ? file(c.from()) : where(u)));
         }
         // The scan follows the order the file system lists the classes in.

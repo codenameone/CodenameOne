@@ -148,11 +148,12 @@ public final class DesktopTool {
 
     /// The `<prefix>.*` system properties of this JVM, as `-D` arguments for the
     /// tool's (screenshot capture, a forced section, dark mode, an MCP port...),
-    /// minus the binding and the spawn flag, which the launcher owns.
+    /// minus the binding and the spawn flag, which the launcher owns, and the command
+    /// that opens the developer's IDE.
     public List<String> forwardedProperties() {
         List<String> args = new ArrayList<String>();
         for (String key : System.getProperties().stringPropertyNames()) {
-            if (key.startsWith(propertyPrefix + ".")
+            if (key.equals("codename1.ide.command") || key.startsWith(propertyPrefix + ".")
                     && !key.equals(propertyPrefix + ".input")
                     && !key.equals(propertyPrefix + ".spawn")) {
                 args.add("-D" + key + "=" + System.getProperty(key));

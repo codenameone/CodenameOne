@@ -72,6 +72,9 @@ class AppAdvisorTest {
     private static AppAdvisor app;
     private static Path root;
     private static int requestId;
+    /// What the last link opened, and whether there is an editor to open it.
+    private static volatile String opened;
+    private static volatile boolean editor = true;
 
     @BeforeAll
     static void start() throws Exception {
@@ -108,11 +111,14 @@ class AppAdvisorTest {
                 + "codename1.arg.ios.appUsesNonExemptEncryption=false\n"
                 + "codename1.arg.android.permision.CAMERA=true\n");
         write("common/cn1-metadata/apple/age_rating.properties", "sharedLocation=false\ndatingAndRelationships=false\n");
-        javax.imageio.ImageIO.write(new BufferedImage(512, 512, BufferedImage.TYPE_INT_ARGB), "png",
+        javax.imageio.ImageIO.write(new BufferedImage(512, 512, BufferedImage.TYPE_INT_RGB), "png",
                 root.resolve("common/icon.png").toFile());
 
         List<String> args = new ArrayList<String>(Arrays.asList("--project", root.toString()));
-        AppAdvisor.setService(new LocalAdvisorService("Trails", args));
+        AppAdvisor.setService(new LocalAdvisorService("Trails", args, (file, line) -> {
+            opened = file + ":" + line;
+            return editor;
+        }));
         System.setProperty("codename1.arg.desktop.themeMode", "native");
         JavaSEPort.setNativeTheme("/NativeTheme.res");
         if (!Display.isInitialized()) {
@@ -238,14 +244,39 @@ class AppAdvisorTest {
 
     @Test
     @Order(6)
-    void aPlaceOpensItsLines() throws Exception {
+    void aFindingOpensWhatToChangeAndWhatCausedIt() throws Exception {
         show("rules", "PURPOSE-MISSING");
-        Button place = find(app.getCurrentCenter(), Button.class, "TrailPhoto.java:");
-        assertNotNull(place, texts().toString());
-        press(place);
+        assertTrue(hasText("Add to common/codenameone_settings.properties"), texts().toString());
+        assertTrue(hasText("+ codename1.arg.ios.NSCameraUsageDescription="), texts().toString());
+        int last = read("common/codenameone_settings.properties").split("\n").length;
+        opens("Open codenameone_settings.properties:", "common/codenameone_settings.properties:" + last);
+        opens("TrailPhoto.java:", "TrailPhoto.java:");
+        show("rules", "HINT-RISK");
+        assertTrue(hasText("codename1.arg.android.disableR8=true"), texts().toString());
+        for (Map<String, Object> c : Data.maps(app.getReport(), "checks")) {
+            if (Arrays.asList("BLOCKER", "WARNING", "NOTE").contains(Data.s(c, "outcome"))) {
+                assertNotNull(Data.map(c, "change"), Data.s(c, "id") + " leads nowhere");
+            }
+        }
+    }
+
+    private static void opens(String button, String place) throws Exception {
+        opened = null;
+        press(find(app.getCurrentCenter(), Button.class, button));
+        await(button, () -> opened != null);
+        assertTrue(opened.replace('\\', '/').contains(place), opened);
+    }
+
+    @Test
+    @Order(6)
+    void aPlaceShowsItsLinesWhenThereIsNoEditor() throws Exception {
+        editor = false;
+        show("rules", "PURPOSE-MISSING");
+        press(find(app.getCurrentCenter(), Button.class, "TrailPhoto.java:"));
         await("the source", () -> hasDialogText("Capture.capturePhoto()"));
         pressInDialog("Close");
         await("the dialog to close", () -> !isDialogUp());
+        editor = true;
     }
 
     @Test

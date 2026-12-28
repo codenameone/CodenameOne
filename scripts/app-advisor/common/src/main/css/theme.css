@@ -391,6 +391,11 @@ AdvisorAdded {
     margin: 0;
 }
 
+AdvisorChange {
+    cn1-derive: Container;
+    padding: 0.5mm 0 0.5mm 0;
+}
+
 AdvisorCode {
     cn1-derive: Label;
     color: var(--text-color);

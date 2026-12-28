@@ -133,6 +133,11 @@ final class Sources {
         return files.size();
     }
 
+    /// The files that were read, in order.
+    java.util.Set<String> paths() {
+        return Collections.unmodifiableSet(files.keySet());
+    }
+
     /// The lines of a file, empty when there is none.
     List<String> lines(String path) {
         List<String> l = files.get(path);

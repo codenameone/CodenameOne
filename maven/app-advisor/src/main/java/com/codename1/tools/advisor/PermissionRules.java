@@ -491,6 +491,11 @@ final class PermissionRules {
     }
 
     private static String place(Permission p) {
+        for (Permission.Reason r : p.reasons()) {
+            if (r.where().matches(".*:\\d+")) {
+                return r.where();
+            }
+        }
         return p.reasons().isEmpty() ? "" : p.reasons().get(0).where();
     }
 

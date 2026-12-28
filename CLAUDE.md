@@ -1809,6 +1809,8 @@ what it will ask for and why, what its hints do, what a store objects to.
 - **Every rule answers on every project**: a finding, a pass that says what was
   read, not applicable, or not checked with the reason. `Advisor.review` throws for
   a rule with no row, and `RulesTest` for one with no breaking and no passing case.
+- **A finding says where to change something** (`Places`), not only what caused it, and leads
+  with what is wrong. `RulesTest` holds every one to a file and a line that exist.
 - **What it cannot read is never a pass.** Console answers are a list to confirm.
 - Rule IDs are what `store-audit-accepted.txt` files name: do not rename one.
 - It uses the network only when asked, and no answer depends on the date.

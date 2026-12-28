@@ -113,6 +113,21 @@ final class Changes {
         d.showPacked(BorderLayout.CENTER, false);
     }
 
+    /// Opens a place in the developer's IDE; without one, its lines are shown here.
+    static void open(final String path, final int line) {
+        AppAdvisor.off(() -> {
+            final String problem = Data.error(Data.parse(AppAdvisor.getService().open(path, line)));
+            if (problem == null) {
+                return;
+            }
+            if (line > 0) {
+                source(path + ':' + line);
+            } else {
+                CN.callSerially(() -> failed(path + " was not opened", problem));
+            }
+        });
+    }
+
     /// Shows the lines around a place in the project.
     static void source(final String where) {
         AppAdvisor.off(() -> {

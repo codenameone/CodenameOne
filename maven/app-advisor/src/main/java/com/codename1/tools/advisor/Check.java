@@ -36,6 +36,7 @@ public final class Check {
     private String subject = "";
     private Fix fix;
     private String accepted;
+    private Place change;
 
     Check(Rule rule, Outcome outcome, String where, String message, String advice) {
         this.rule = rule;
@@ -58,6 +59,15 @@ public final class Check {
 
     void accept(String reason) {
         accepted = reason;
+    }
+
+    void change(Place p) {
+        change = p;
+    }
+
+    /// Where the developer makes the change; null for a row that asks for none.
+    public Place change() {
+        return change;
     }
 
     /// The rule.

@@ -22,6 +22,8 @@
  */
 package com.codename1.tools.advisor;
 
+import com.codename1.maven.StoreMetadata;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -124,6 +126,45 @@ public final class AdvisorSession {
         } catch (IOException | RuntimeException e) {
             return error(e);
         }
+    }
+
+    /// The absolute path of a file the report names as the place of a change, made first when it is
+    /// a text file that is not there yet: `{file, line}`.
+    public synchronized String locate(String path, int line) {
+        try {
+            File f = new File(path);
+            if (!f.isAbsolute()) {
+                f = new File(options.project().root(), path);
+            }
+            if (!f.exists() && isPlaceToMake(path)) {
+                Files.createDirectories(f.getParentFile().toPath());
+                Files.write(f.toPath(), (f.getName().equals(StoreMetadata.APPLE_AGE_RATING_FILE)
+                        ? StoreMetadata.ageRatingTemplate() : "").getBytes(StandardCharsets.UTF_8));
+            }
+            // Of a picture to make, the directory it goes to.
+            while (f != null && !f.exists()) {
+                f = f.getParentFile();
+            }
+            if (f == null) {
+                throw new IllegalArgumentException("There is no " + path);
+            }
+            StringBuilder sb = new StringBuilder();
+            new Json.Writer(sb).beginObject().name("file").value(f.getPath()).name("line").value(line).endObject();
+            return sb.toString();
+        } catch (IOException | RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    private boolean isPlaceToMake(String path) {
+        if (report != null && path.matches(".*\\.(txt|properties|md)")) {
+            for (Check c : report.checks()) {
+                if (c.change() != null && !c.change().isThere() && c.change().line() == 0 && path.equals(c.change().path())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /// The lines around a place the report names: `{path, first, line, lines}`.

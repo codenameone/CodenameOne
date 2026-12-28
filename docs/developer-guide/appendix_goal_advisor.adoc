@@ -37,7 +37,7 @@ A Gradle dependency can bring permissions of its own. They're known after you bu
 
 image::img/app-advisor-hints.png[The Build hints view with two misspelled hints,scaledwidth=90%]
 
-The *Store rules* view covers payments, accounts, AI, content from users, tracking, networking, secrets and the store listing. The buttons at the top narrow the list.
+The *Store rules* view covers payments, accounts, AI, content from users, tracking, networking, secrets and the store listing. It holds the icon to what the builds and the stores take: an opaque, square PNG of 512 or 1024 pixels. It also measures the pictures in `cn1-metadata`. The buttons at the top narrow the list.
 
 image::img/app-advisor-rules.png[The Store rules view with passed and failed rules,scaledwidth=90%]
 
@@ -45,7 +45,9 @@ image::img/app-advisor-rules.png[The Store rules view with passed and failed rul
 
 ==== Fixing a finding
 
-When a build hint solves a finding, the finding has a button for it. The button shows the lines that will change in your settings file, and nothing is written until you select *Apply*.
+Every finding shows the file to change and the line in it, or the line to add. Select it to open your IDE there. When something else is the cause, such as the class that opens the camera, the finding links to that too. The IDE is the one your project was opened in, else the first one installed. Name another with `-Dcodename1.ide.command`, for example `code -g {file}:{line}`.
+
+When a build hint solves a finding, the finding also has a button for it. The button shows the lines that will change in your settings file, and nothing is written until you select *Apply*.
 
 image::img/app-advisor-fix.png["The change to the settings file, shown before Apply writes it",scaledwidth=90%]
 

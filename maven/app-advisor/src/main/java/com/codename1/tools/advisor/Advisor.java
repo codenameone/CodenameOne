@@ -86,6 +86,7 @@ public final class Advisor {
             NetworkRules.skip(out);
         }
         Accepted.apply(out, project);
+        new Places(project, hints, sources).fill(out.all());
         for (Rule r : RuleCatalog.all()) {
             if (!out.hasRow(r.id())) {
                 throw new IllegalStateException("Rule " + r.id() + " gave no answer");

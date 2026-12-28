@@ -919,4 +919,24 @@ class AdvisorTest {
         }
         throw new AssertionError("no row");
     }
+
+    @Test
+    void onlyAFileTheReportAsksForIsMade(@TempDir File dir) throws IOException {
+        Fixture f = new Fixture(dir).step("rm common/cn1-metadata/apple/age_rating.properties");
+        AdvisorSession s = AdvisorSession.open(f.write());
+        s.report();
+        File age = new File(dir, "common/cn1-metadata/apple/age_rating.properties");
+        s.locate("common/other.txt", 0);
+        assertFalse(new File(dir, "common/other.txt").exists());
+        String answer = s.locate("common/cn1-metadata/apple/age_rating.properties", 0);
+        assertTrue(answer.contains("age_rating.properties"), answer);
+        assertTrue(new String(Files.readAllBytes(age.toPath()), StandardCharsets.UTF_8).contains("sharedLocation=\n"));
+        assertEquals(Outcome.WARNING, first(f.review(), "AGE-RATING-DECLARATIONS").outcome(), "an empty answer is none");
+    }
+
+    @Test
+    void anEmptyAddressOfAVideoIsNoVideo(@TempDir File dir) throws IOException {
+        Fixture f = new Fixture(dir).call("com/codename1/nfc/Nfc#getInstance").file("store/review-video-url.txt", "");
+        assertEquals(Outcome.WARNING, first(f.review(), "REVIEW-VIDEO").outcome());
+    }
 }

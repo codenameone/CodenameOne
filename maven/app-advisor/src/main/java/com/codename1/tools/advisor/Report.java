@@ -214,6 +214,10 @@ public final class Report {
             }
             w.name("needsText").value(c.fix().needsText()).endObject();
         }
+        if (c.change() != null) {
+            w.name("change").beginObject().name("path").value(c.change().path()).name("line").value(c.change().line())
+                    .name("text").value(c.change().text()).name("there").value(c.change().isThere()).endObject();
+        }
         w.endObject();
     }
 
@@ -225,7 +229,7 @@ public final class Report {
         for (Check c : checks) {
             if (c.isOpen()) {
                 sb.append("\n[").append(c.outcome()).append("] ").append(c.rule().id()).append("  ").append(c.where())
-                        .append("\n  ").append(c.message()).append("\n  Fix: ").append(c.advice()).append('\n');
+                        .append("\n  ").append(c.message()).append("\n  Fix: ").append(c.advice()).append("\n  In: ").append(change(c)).append('\n');
             }
         }
         section(sb, "\nNOT CHECKED\n", Outcome.NOT_CHECKED);
@@ -286,6 +290,15 @@ public final class Report {
         return why.length() == 0 ? "Every build has it" : line(why.toString());
     }
 
+    /// The place to change, and the line to add there when it is not set yet.
+    private static String change(Check c) {
+        Place p = c.change();
+        if (p == null) {
+            return c.where();
+        }
+        return p.isThere() || p.line() == 0 ? p + (p.isThere() ? "" : " (to be made)") : p.path() + ", add " + p.text();
+    }
+
     /// What a build says can take several lines, and a list entry ends at the first.
     private static String line(String s) {
         return s.replaceAll("\\s+", " ").trim();
@@ -302,7 +315,7 @@ public final class Report {
         for (Check c : Check.open(checks)) {
             sb.append("- [ ] **").append(c.outcome()).append(' ').append(c.rule().id()).append("** ")
                     .append(c.where().isEmpty() ? "" : '`' + c.where() + "` ").append(line(c.message())).append(" Fix: ")
-                    .append(c.advice()).append('\n');
+                    .append(c.advice()).append(" In `").append(change(c)).append("`.\n");
         }
         sb.append("\n## Permissions\n\n| Platform | Permission | Level | Why |\n|---|---|---|---|\n");
         for (Permission p : permissions) {

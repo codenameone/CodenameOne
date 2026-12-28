@@ -58,9 +58,16 @@ final class Fixture {
 
     Fixture(File root) throws IOException {
         this.root = root;
-        ImageIO.write(new BufferedImage(512, 512, BufferedImage.TYPE_INT_ARGB), "png", at("common/icon.png"));
+        picture("common/icon.png", 512, 512, true, "png");
         file("common/cn1-metadata/apple/age_rating.properties", "sharedLocation=false\ndatingAndRelationships=false\n");
         hint("ios.appUsesNonExemptEncryption", "false");
+    }
+
+    /// Writes a picture that is opaque, or one that is clear and so has an alpha channel.
+    private Fixture picture(String path, int w, int h, boolean opaque, String format) throws IOException {
+        ImageIO.write(new BufferedImage(w, h, opaque ? BufferedImage.TYPE_INT_RGB : BufferedImage.TYPE_INT_ARGB),
+                format, at(path));
+        return this;
     }
 
     File root() {
@@ -111,7 +118,8 @@ final class Fixture {
         return this;
     }
 
-    /// One step of a case: `call x`, `class Name parent [x]` (another class of it, which calls x), `runtime x` (the runtime of a layer calls it), `src x`, `hint k=v`, `set k=v`, `file path|text`, `rm path` or
+    /// One step of a case: `call x`, `class Name parent [x]` (another class of it, which calls x), `runtime x` (the runtime of a layer calls it), `src x`, `hint k=v`, `set k=v`, `file path|text`, `rm path`, `png path w h`,
+    /// `clear path w h` (a transparent PNG), `jpg path w h` or
     /// `arg --name value`, where `@` in a value stands for the project's directory.
     Fixture step(String step) throws IOException {
         int space = step.indexOf(' ');
@@ -133,6 +141,10 @@ final class Fixture {
             return setting(rest);
         } else if ("file".equals(what)) {
             return file(rest.substring(0, rest.indexOf('|')), rest.substring(rest.indexOf('|') + 1));
+        } else if ("png".equals(what) || "clear".equals(what) || "jpg".equals(what)) {
+            String[] p = rest.split(" ");
+            return picture(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2]), !"clear".equals(what),
+                    "jpg".equals(what) ? "jpg" : "png");
         } else if ("rm".equals(what)) {
             Files.delete(at(rest).toPath());
             return this;

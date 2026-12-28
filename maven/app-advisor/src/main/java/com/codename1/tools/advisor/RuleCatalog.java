@@ -154,8 +154,12 @@ public final class RuleCatalog {
                 "", Target.ANDROID);
         add("ICON-MISSING", "Listing", "There is an icon",
                 "Apple 2.3.8", Target.IOS, Target.ANDROID, Target.MAC, Target.WINDOWS, Target.LINUX, Target.WEB);
-        add("ICON-SIZE", "Listing", "The icon is 512x512",
+        add("ICON-FORMAT", "Listing", "The icon is a PNG",
                 "", Target.IOS, Target.ANDROID, Target.MAC, Target.WINDOWS, Target.LINUX, Target.WEB);
+        add("ICON-SIZE", "Listing", "The icon has a size the builds take",
+                "", Target.IOS, Target.ANDROID, Target.MAC, Target.WINDOWS, Target.LINUX, Target.WEB);
+        add("ICON-ALPHA", "Listing", "The icon has no transparent pixels",
+                "Apple 2.3.8", Target.IOS);
         add("DEFAULT-ICON", "Listing", "The icon is not the template's",
                 "Apple 2.3.8", Target.IOS, Target.ANDROID, Target.MAC, Target.WINDOWS, Target.LINUX, Target.WEB);
         add("AGE-RATING-FILE", "Listing", "The age rating answers can be read",
@@ -168,6 +172,8 @@ public final class RuleCatalog {
                 "Apple 2.3", Target.IOS);
         add("LISTING-INVALID", "Listing", "The store accepts the listing's text",
                 "Apple 2.3", Target.IOS, Target.ANDROID);
+        add("LISTING-IMAGES", "Listing", "The stores accept the listing's pictures",
+                "Apple 2.3.3", Target.IOS, Target.ANDROID);
         add("LISTING-URLS", "Listing", "The listing has its privacy and support addresses",
                 "Apple 5.1.1", Target.IOS);
         add("CAPABILITIES-MISSING", "Capabilities", "What the users' programs can reach is decided",

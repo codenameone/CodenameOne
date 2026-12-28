@@ -238,7 +238,7 @@ final class Views {
                 why.add(more);
                 return;
             }
-            why.add(isSource(e.getValue()) ? place(app, e.getKey(), e.getValue()) : new Label(e.getKey(), "AdvisorPlace"));
+            why.add(isSource(e.getValue()) ? place(e.getKey(), e.getValue()) : new Label(e.getKey(), "AdvisorPlace"));
         }
     }
 
@@ -274,7 +274,7 @@ final class Views {
         Container text = new Container(BoxLayout.y());
         Container head = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
         head.add(new Label(name, "StudioRule"));
-        head.add(place(app, shortPlace(Data.s(h, "where", "")), Data.s(h, "where", "")));
+        head.add(place(shortPlace(Data.s(h, "where", "")), Data.s(h, "where", "")));
         text.add(head);
         text(text, Data.s(h, "value"), "AdvisorValue");
         text(text, Data.s(h, "message"), "StudioMessage");
@@ -383,8 +383,13 @@ final class Views {
         Container row = new Container(new BorderLayout(), "StudioRow");
         row.add(BorderLayout.WEST, top(icon(accepted == null ? outcome : "NOT_APPLICABLE")));
         Container text = new Container(BoxLayout.y());
-        text(text, Data.s(c, "title"), "AdvisorTitle");
-        text(text, Data.s(c, "message"), "StudioMessage");
+        // A rule is named by what is true when it passes, so what is wrong is what a finding says first.
+        if (isFinding(outcome)) {
+            text(text, Data.s(c, "message"), "AdvisorTitle");
+        } else {
+            text(text, Data.s(c, "title"), "AdvisorTitle");
+            text(text, Data.s(c, "message"), "StudioMessage");
+        }
         if (accepted != null) {
             text(text, "Accepted: " + accepted, "StudioHint");
         } else if (isFinding(outcome) || "NOT_CHECKED".equals(outcome)) {
@@ -396,11 +401,17 @@ final class Views {
         if (policy.startsWith("https://")) {
             foot.add(link("Google Play policy", "StudioLink", () -> CN.execute(policy)));
         } else if (policy.length() > 0) {
-            foot.add(link(policy, "StudioLink", () -> CN.execute("https://developer.apple.com/app-store/review/guidelines/")));
+            foot.add(link(policy, "StudioLink", () -> CN.execute("https://developer.apple.com/app-store/review/guidelines/#" + section(policy))));
         }
         String where = Data.s(c, "where", "");
-        if (where.length() > 0) {
-            foot.add(place(app, shortPlace(where), where));
+        Map<String, Object> change = Data.map(c, "change");
+        if (change != null && accepted == null) {
+            text.add(change(change));
+        }
+        // The cause, when the change is made somewhere else.
+        if (where.length() > 0 && (change == null || !where.equals(at(change)) && !where.equals(Data.s(change, "path")))) {
+            foot.add(new Label(change == null ? "In" : "Because of", "AdvisorWhy"));
+            foot.add(place(shortPlace(where), where));
         }
         text.add(foot);
         if (accepted == null && isFinding(outcome)) {
@@ -410,8 +421,44 @@ final class Views {
         return row;
     }
 
+    /// `5.1.1` of `Apple 5.1.1(iv)`: the part of the guidelines the link opens at.
+    private static String section(String policy) {
+        int end = policy.indexOf('(');
+        return policy.substring(policy.lastIndexOf(' ') + 1, end < 0 ? policy.length() : end);
+    }
+
+    private static String at(Map<String, Object> change) {
+        int line = Data.i(change, "line", 0);
+        return Data.s(change, "path", "") + (line > 0 ? ":" + line : "");
+    }
+
+    /// The file the change goes to with the line as it is now, or with the one to add. All of it is
+    /// one button that opens the file there.
+    private static Component change(Map<String, Object> change) {
+        final String path = Data.s(change, "path", "");
+        final int line = Data.i(change, "line", 0);
+        boolean there = Data.b(change, "there");
+        String text = Data.s(change, "text", "");
+        Container c = new Container(BoxLayout.y(), "AdvisorChange");
+        Button b = link(there ? at(change) : line > 0 ? "Add to " + path : "Make " + path, "StudioLink",
+                () -> Changes.open(path, line));
+        c.add(b);
+        if (text.length() > 0) {
+            c.add(new Label(there ? line + "  " + text : "+ " + text, there ? "AdvisorCodeOn" : "AdvisorAdded"));
+        }
+        c.setLeadComponent(b);
+        return c;
+    }
+
     private static Component actions(AppAdvisor app, Map<String, Object> c) {
         Container buttons = new Container(new FlowLayout());
+        Map<String, Object> change = Data.map(c, "change");
+        if (change != null) {
+            final String path = Data.s(change, "path", "");
+            final int line = Data.i(change, "line", 0);
+            buttons.add(link(Data.b(change, "there") || line > 0 ? "Open " + shortPlace(at(change)) : "Make the file",
+                    "AdvisorAction", () -> Changes.open(path, line)));
+        }
         Map<String, Object> fix = Data.map(c, "fix");
         if (fix != null) {
             final String hint = Data.s(fix, "hint");
@@ -508,9 +555,10 @@ final class Views {
         return b;
     }
 
-    /// A place in the project: a link to its lines when it has some.
-    private static Component place(AppAdvisor app, String title, String where) {
-        return isSource(where) ? link(title, "StudioLink", () -> Changes.source(where)) : new Label(title, "StudioSubject");
+    /// A place in the project: a link that opens it when it has a line.
+    private static Component place(String title, final String where) {
+        return isSource(where) ? link(title, "StudioLink", () -> Changes.open(where.substring(0, where.lastIndexOf(':')),
+                Integer.parseInt(where.substring(where.lastIndexOf(':') + 1)))) : new Label(title, "StudioSubject");
     }
 
     private static boolean isSource(String where) {

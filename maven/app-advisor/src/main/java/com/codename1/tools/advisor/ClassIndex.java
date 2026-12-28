@@ -185,21 +185,39 @@ final class ClassIndex {
         return own;
     }
 
-    /// The first place in class `from` that refers to `api`, or null.
+    /// Like [#first], and for a nested class without a line, such as a listener, a line of the class
+    /// around it when that one uses the same.
+    Use nearest(String from, String api) {
+        Use u = first(from, api);
+        if (u == null || u.line == 0) {
+            Use around = first(outer(from), api);
+            if (around != null && around.line > 0) {
+                return new Use(api, around.from, around.sourceFile, around.line, around.library);
+            }
+        }
+        return u;
+    }
+
+    /// The place in class `from` that refers to `api`, or null. A field or a parameter of a type has
+    /// no line, so one with a line that is as near comes before it: a member of the type, then
+    /// anything else of its package.
     Use first(String from, String api) {
-        Use typeOnly = null;
+        Use found = null;
+        int best = 0;
         List<Use> all = byClass.get(from);
         if (all != null) {
+            String near = api.substring(0, api.lastIndexOf('/') + 1);
             for (Use u : all) {
-                if (u.api.equals(api)) {
-                    return located(u);
-                }
-                if (typeOnly == null && u.api.startsWith(api)) {
-                    typeOnly = u;
+                boolean lined = u.line > 0;
+                int rank = u.api.equals(api) ? lined ? 5 : 2 : u.api.startsWith(api) ? lined ? 4 : 1
+                        : lined && !near.isEmpty() && u.api.startsWith(near) ? 3 : 0;
+                if (rank > best) {
+                    best = rank;
+                    found = u;
                 }
             }
         }
-        return located(typeOnly);
+        return located(found);
     }
 
     /// Something class `from` refers to, or null when the application has no such class.

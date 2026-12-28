@@ -45,6 +45,10 @@ public interface AdvisorService {
     /// The lines around a place the review names.
     String source(String where);
 
+    /// Opens a file the review names in the developer's IDE at a line, making it first when the
+    /// review says it is to be made. Answers `{}`.
+    String open(String path, int line);
+
     /// The project's directory.
     String root();
 }
