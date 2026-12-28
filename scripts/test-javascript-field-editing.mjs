@@ -12,13 +12,26 @@ import { createRequire } from 'node:module';
 const playwright = createRequire(import.meta.url)('playwright');
 const root = path.resolve(process.argv[2]);
 const types = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css' };
+// Lets a test pause the threads of the worker. What arrives meanwhile waits in its order, as it
+// does behind the work of a busy worker.
+function pausable(runtime) {
+  const drain = /\n  drain\(\) \{\n/;
+  assert.match(runtime, drain, 'the scheduler of parparvm_runtime.js has changed');
+  return `self.addEventListener('message', event => {
+  if (!event.data || event.data.cn1TestPause === undefined) return;
+  event.stopImmediatePropagation();
+  self.cn1TestPaused = event.data.cn1TestPause;
+  if (!self.cn1TestPaused) self.cn1TestScheduler.drain();
+});
+` + runtime.replace(drain, match => match + '    self.cn1TestScheduler = this;\n    if (self.cn1TestPaused) return;\n');
+}
 const server = http.createServer((req, res) => {
   const name = req.url.split('?')[0];
   const file = path.resolve(root, '.' + (name === '/' ? '/index.html' : name));
   if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
   fs.readFile(file, (error, data) => {
     res.writeHead(error ? 404 : 200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
-    res.end(error ? 'Not found' : data);
+    res.end(error ? 'Not found' : name === '/parparvm_runtime.js' ? pausable(String(data)) : data);
   });
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -41,6 +54,7 @@ async function run(browser, label, options, cases) {
         window.__focused = [];
         const Native = window.Worker;
         window.Worker = class extends Native {
+          constructor(...args) { super(...args); window.__worker = this; }
           postMessage(...args) {
             if (window.__lag) setTimeout(() => super.postMessage(...args), window.__lag);
             else super.postMessage(...args);
@@ -129,6 +143,19 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
   };
   await run(browser, engine, { viewport: { width: 700, height: 900 } }, [
     ...typing(click),
+    ['a press right after a letter finds the letter, however busy the worker is', async page => {
+      await click(page, FIRST);
+      await editorOpen(page);
+      await page.keyboard.type('de');
+      await page.waitForTimeout(700);
+      const pause = on => page.evaluate(on => window.__worker.postMessage({ cn1TestPause: on }), on);
+      await pause(true);
+      await page.keyboard.type('f');
+      await press(page, 'Report fields');
+      await page.waitForTimeout(100);
+      await pause(false);
+      await status(page, 'First=def ');
+    }],
     ['a text the application changes reaches the field', async page => {
       await click(page, UPPER);
       await editorOpen(page);
