@@ -41,6 +41,7 @@ import java.util.Collection;
 import java.util.Enumeration;
 import java.util.Hashtable;
 import java.util.Vector;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /// Main entry point for managing the connection requests, this is essentially a
 /// threaded queue that makes sure to route all connections via the network thread
@@ -387,15 +388,13 @@ public final class NetworkManager {
                                 }
                                 if (c.getTimeSinceLastActivity() > cTimeout) {
                                     // we have a timeout problem on our hands! We need to try and kill!
-                                    if (!c.isKilled() && c.isFailSilently()) {
-                                        // Its own thread says nothing about a
-                                        // request that was killed. Before that,
-                                        // since whoever waits goes on after it.
-                                        c.ended("The request timed out");
-                                    }
+                                    // Its own thread says nothing about a request
+                                    // that was killed. Before that, since whoever
+                                    // waits goes on after it.
+                                    c.ended("The request timed out");
                                     // It interrupts its thread and puts another in
                                     // the place of that.
-                                    c.kill();
+                                    killIfRunning(busy, c);
                                     try {
                                         Thread.sleep(500);
                                     } catch (InterruptedException ex) {
@@ -403,15 +402,11 @@ public final class NetworkManager {
                                     }
 
                                     // did the attempt work?
-                                    if (busy.getCurrentRequest() == c) { //NOPMD CompareObjectsWithEquals - this very request
+                                    if (busy.getCurrentRequest() == c //NOPMD CompareObjectsWithEquals - this very request
+                                            && !busy.over.getAndSet(true)) {
                                         // That thread may never say that the
                                         // request is over.
-                                        c.complete = true;
-                                        EventDispatcher waiting = progressListeners;
-                                        if (waiting != null) {
-                                            waiting.fireActionEvent(new NetworkEvent(c,
-                                                    NetworkEvent.PROGRESS_TYPE_COMPLETED));
-                                        }
+                                        giveUp(c);
                                     }
                                 }
                             }
@@ -420,6 +415,43 @@ public final class NetworkManager {
                 }
             });
         }
+    }
+
+    /// Kills a request unless its thread is done with it: that one may be queued again
+    /// by now, and would never be sent.
+    private void killIfRunning(NetworkThread thread, ConnectionRequest request) {
+        synchronized (LOCK) {
+            if (thread.currentRequest == request) { //NOPMD CompareObjectsWithEquals - this very request
+                request.kill();
+            }
+        }
+    }
+
+    /// Says that a request is over in the place of a thread that does not.
+    private void giveUp(ConnectionRequest request) {
+        request.complete = true;
+        EventDispatcher waiting = progressListeners;
+        if (waiting != null) {
+            waiting.fireActionEvent(new NetworkEvent(request, NetworkEvent.PROGRESS_TYPE_COMPLETED));
+        }
+        disposeDialog(request);
+    }
+
+    private static void disposeDialog(final ConnectionRequest request) {
+        if (request.getDisposeOnCompletion() == null) {
+            return;
+        }
+        // there may be a race condition where the dialog hasn't yet appeared but the
+        // network request completed
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                Dialog dlg = request.getDisposeOnCompletion();
+                if (dlg != null) {
+                    dlg.dispose();
+                }
+            }
+        });
     }
 
     /// Shuts down the network thread, this will trigger failures if you have network requests
@@ -1198,15 +1230,16 @@ public final class NetworkManager {
             } else {
                 Display.getInstance().callSerially(abandonHeld);
             }
-            for (int iter = 0; networkThreads != null && iter < threadCount; iter++) {
-                if (networkThreads[iter] != null && networkThreads[iter].currentRequest == request) {
-                    synchronized (LOCK) {
-                        if (networkThreads[iter].currentRequest == request) {
-                            networkThreads[iter].interrupt();
-                            networkThreads[iter].stopped = true;
-                            networkThreads[iter] = createNetworkThread();
-                            networkThreads[iter].start();
-                        }
+            // Not up to the thread count, which can have been set since they started.
+            NetworkThread[] threads = networkThreads;
+            for (int iter = 0; threads != null && iter < threads.length; iter++) {
+                synchronized (LOCK) {
+                    NetworkThread busy = threads[iter];
+                    if (busy != null && busy.currentRequest == request) { //NOPMD CompareObjectsWithEquals - this very request
+                        busy.interrupt();
+                        busy.stopped = true;
+                        threads[iter] = createNetworkThread();
+                        threads[iter].start();
                     }
                 }
             }
@@ -1382,6 +1415,8 @@ public final class NetworkManager {
         }
         request.validateImpl();
         ConnectionRequest inTheWay = null;
+        NetworkThread itsThread = null;
+        boolean tell = false;
         synchronized (LOCK) {
             int i = request.getPriority();
             if (!retry) {
@@ -1425,13 +1460,15 @@ public final class NetworkManager {
             switch (i) {
                 case ConnectionRequest.PRIORITY_CRITICAL:
                     pending.insertElementAt(request, 0);
-                    ConnectionRequest currentRequest = networkThreads[0].getCurrentRequest();
+                    itsThread = networkThreads[0];
+                    ConnectionRequest currentRequest = itsThread.getCurrentRequest();
                     if (currentRequest != null && currentRequest.getPriority() < ConnectionRequest.PRIORITY_CRITICAL) {
                         if (currentRequest.isPausable()) {
                             currentRequest.pause();
                             pending.insertElementAt(currentRequest, 1);
                         } else {
                             inTheWay = currentRequest;
+                            tell = inTheWay.claimEnd();
                         }
                     }
                     break;
@@ -1448,12 +1485,12 @@ public final class NetworkManager {
             LOCK.notifyAll();
         }
         if (inTheWay != null) {
-            if (!inTheWay.isKilled() && inTheWay.isFailSilently()) {
+            if (tell) {
                 // The application did not end it, and does not know. First, since
                 // whoever waits goes on after it.
-                inTheWay.ended("The request was ended by an urgent one");
+                inTheWay.tellEnd("The request was ended by an urgent one");
             }
-            inTheWay.kill();
+            killIfRunning(itsThread, inTheWay);
         }
     }
 
@@ -1802,6 +1839,8 @@ public final class NetworkManager {
 
     class NetworkThread implements Runnable {
         boolean stopped = false;
+        /// Whether somebody said that the current request is over.
+        private final AtomicBoolean over = new AtomicBoolean();
         private ConnectionRequest currentRequest;
         private Thread threadInstance;
 
@@ -1870,6 +1909,7 @@ public final class NetworkManager {
                 }
             }
 
+            over.set(false);
             int frameRate = -1;
             boolean requestWasCompleted = true;
             // What failed the attempt, for the tracer. Both catches below handle the
@@ -1925,7 +1965,7 @@ public final class NetworkManager {
                 // neither a response nor an error.
                 endTracerAttempt(req, e);
                 if (!req.isFailSilently()) {
-                    if (!handleException(req, e)) {
+                    if (req.claimFailure() && !handleException(req, e)) {
                         req.handleIOException(e);
                     }
                 } else {
@@ -1937,7 +1977,7 @@ public final class NetworkManager {
                 failure = er;
                 endTracerAttempt(req, er);
                 if (!req.isFailSilently()) {
-                    if (!handleException(req, er)) {
+                    if (req.claimFailure() && !handleException(req, er)) {
                         req.handleRuntimeException(er);
                     }
                 } else {
@@ -1992,7 +2032,7 @@ public final class NetworkManager {
                 // followed would escape NetworkThread.run() and kill the only
                 // network worker. Same reasoning as fireProgressEvent.
                 EventDispatcher completionListeners = progressListeners;
-                if (completionListeners != null) {
+                if (completionListeners != null && !over.getAndSet(true)) {
                     completionListeners.fireActionEvent(new NetworkEvent(req, NetworkEvent.PROGRESS_TYPE_COMPLETED));
                 }
                 // Read once: a renewal that answers at once clears it again below.
@@ -2017,18 +2057,7 @@ public final class NetworkManager {
                 }
                 if (req.getDisposeOnCompletion() != null && !req.isRedirecting()
                         && !heldForAuthorizer) {
-                    // there may be a race condition where the dialog hasn't yet appeared but the
-                    // network request completed
-                    final ConnectionRequest finalReq = req;
-                    Display.getInstance().callSerially(new Runnable() {
-                        @Override
-                        public void run() {
-                            Dialog dlg = finalReq.getDisposeOnCompletion();
-                            if (dlg != null) {
-                                dlg.dispose();
-                            }
-                        }
-                    });
+                    disposeDialog(req);
                 }
             }
             return true;
@@ -2081,6 +2110,7 @@ public final class NetworkManager {
         private void runLoop() {
             while (running && !stopped) {
                 if (!pending.isEmpty()) {
+                    ConnectionRequest dropped = null;
                     // the synchronization here isn't essential, only for good measure
                     synchronized (LOCK) {
                         //double lock to prevent a potential exception
@@ -2102,7 +2132,6 @@ public final class NetworkManager {
                         }
                         currentRequest = (ConnectionRequest) pending.elementAt(next);
                         pending.removeElementAt(next);
-                        currentRequest.prepare();
                         if (currentRequest.isKilled()) {
                             // Killed while it waited: runCurrentRequest, whose
                             // finally forgets the tracer state addToQueue
@@ -2113,14 +2142,21 @@ public final class NetworkManager {
                             // otherwise hold it as currentRequest until the
                             // next one arrives.
                             scheduleTracerClear(currentRequest, currentRequest.tracerRequeues);
+                            dropped = currentRequest;
                             currentRequest = null;
                             LOCK.notifyAll();
-                            continue;
+                        } else {
+                            currentRequest.prepare();
+                            currentRequest.setId(nextConnectionId++);
+                            if (nextConnectionId > 2000000000) {
+                                nextConnectionId = 1;
+                            }
                         }
-                        currentRequest.setId(nextConnectionId++);
-                        if (nextConnectionId > 2000000000) {
-                            nextConnectionId = 1;
-                        }
+                    }
+                    if (dropped != null) {
+                        // Whoever waits for it would wait for good.
+                        giveUp(dropped);
+                        continue;
                     }
                     if (userHeaders != null && currentRequest.shouldApplyDefaultHeaders()) {
                         Enumeration e = userHeaders.keys();

@@ -177,6 +177,8 @@ class SilentFailureTest extends UITestBase {
         final NetworkManager network = NetworkManager.getInstance();
         final int before = network.getTimeout();
         final AtomicBoolean over = new AtomicBoolean();
+        final java.util.concurrent.atomic.AtomicInteger ends = new java.util.concurrent.atomic.AtomicInteger();
+        final AtomicBoolean disposed = new AtomicBoolean();
         network.shutdownSync();
         implementation.setTimeoutSupported(false);
         network.setTimeout(200);
@@ -193,14 +195,33 @@ class SilentFailureTest extends UITestBase {
                 connection.respond(200, "OK", new byte[] {1});
             });
             Handler request = new Handler();
+            request.setDisposeOnCompletion(new com.codename1.ui.Dialog() {
+                @Override
+                public void dispose() {
+                    disposed.set(true);
+                }
+            });
+            com.codename1.ui.events.ActionListener<NetworkEvent> counter = event -> {
+                if (event.getConnectionRequest() == request
+                        && event.getProgressType() == NetworkEvent.PROGRESS_TYPE_COMPLETED) {
+                    ends.incrementAndGet();
+                }
+            };
+            network.addProgressListener(counter);
             network.addToQueue(request);
             assertTrue(waitUntil(() -> request.complete), "whoever waits for it waits for good");
+            assertTrue(waitUntil(() -> disposed.get()), "its dialog stays");
             assertEquals(Arrays.asList("The request timed out"), request.heard);
             final List<Object> next = new ArrayList<Object>();
             ConnectionRequest other = new ConnectionRequest("https://other.example.com/", false);
             other.addResponseListener(next::add);
             network.addToQueue(other);
             assertTrue(waitUntil(() -> !next.isEmpty()), "nobody is left to make a request");
+            // Its thread comes back after all.
+            over.set(true);
+            TestUtils.waitFor(100);
+            network.removeProgressListener(counter);
+            assertEquals(1, ends.get());
         } finally {
             over.set(true);
             network.shutdownSync();
@@ -238,6 +259,161 @@ class SilentFailureTest extends UITestBase {
         Handler request = new Handler();
         NetworkManager.getInstance().addToQueueAndWait(request);
         assertEquals(Arrays.asList("The request was ended by an urgent one"), request.heard);
+    }
+
+    private static ConnectionRequest urgent() {
+        ConnectionRequest urgent = new ConnectionRequest("https://urgent.example.com/", false);
+        urgent.setPriority(ConnectionRequest.PRIORITY_CRITICAL);
+        return urgent;
+    }
+
+    /// The listeners have the answer, and the streams are still being closed.
+    @EdtTest
+    void aRequestThatWasAnsweredIsNotEnded() {
+        NetworkManager.getInstance().updateThreadCount(1);
+        implementation.setNetworkMockHandler(connection -> connection.respond(200, "OK", new byte[] {1}));
+        final List<String> heard = java.util.Collections.synchronizedList(new ArrayList<String>());
+        ConnectionRequest request = new ConnectionRequest(URL, false) {
+            @Override
+            protected boolean shouldAutoCloseResponse() {
+                NetworkManager.getInstance().addToQueue(urgent(), false);
+                return true;
+            }
+        };
+        request.setFailSilently(true);
+        request.addResponseListener(event -> heard.add("answer"));
+        request.addExceptionListener(event -> heard.add(event.getError().getMessage()));
+        NetworkManager.getInstance().addToQueueAndWait(request);
+        TestUtils.waitFor(50);
+        assertEquals(Arrays.asList("answer"), heard);
+    }
+
+    /// A listener may ask for another attempt. There is none, and nobody waits for it.
+    /// This one does not fail silently: its own listener is told all the same.
+    @EdtTest
+    void aRetryOfAnEndedRequestLeavesNobodyWaiting() {
+        for (final boolean silent : new boolean[] {true, false}) {
+            NetworkManager.getInstance().updateThreadCount(1);
+            final java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger();
+            implementation.setNetworkMockHandler(connection -> {
+                if (URL.equals(connection.getUrl()) && attempts.incrementAndGet() == 1) {
+                    NetworkManager.getInstance().addToQueue(urgent());
+                }
+                connection.respond(200, "OK", new byte[] {1});
+            });
+            final List<String> heard = java.util.Collections.synchronizedList(new ArrayList<String>());
+            ConnectionRequest request = new ConnectionRequest(URL, false);
+            request.setFailSilently(silent);
+            request.addExceptionListener(event -> {
+                heard.add(event.getError().getMessage());
+                event.getConnectionRequest().retry();
+            });
+            final com.codename1.util.AsyncResource<ConnectionRequest> done =
+                    NetworkManager.getInstance().addToQueueAsync(request);
+            waitUntil(() -> done.isDone());
+            assertTrue(done.isDone(), "silent " + silent);
+            TestUtils.waitFor(50);
+            assertEquals(Arrays.asList("The request was ended by an urgent one"), heard);
+            assertEquals(1, attempts.get());
+        }
+    }
+
+    /// What a handler throws is not the problem of the request that made it run.
+    @EdtTest
+    void aHandlerThatThrowsHarmsNobodyElse() {
+        NetworkManager.getInstance().updateThreadCount(1);
+        final List<Throwable> thrown = new ArrayList<Throwable>();
+        implementation.setNetworkMockHandler(connection -> {
+            if (URL.equals(connection.getUrl())) {
+                try {
+                    NetworkManager.getInstance().addToQueue(urgent());
+                } catch (RuntimeException error) {
+                    thrown.add(error);
+                }
+            }
+            connection.respond(200, "OK", new byte[] {1});
+        });
+        class Request extends ConnectionRequest implements HandlesSilentFailure {
+            Request() {
+                super(URL, false);
+                setFailSilently(true);
+            }
+
+            @Override
+            protected void handleException(Exception err) {
+                throw new IllegalStateException("a handler with a bug");
+            }
+        }
+        Request request = new Request();
+        NetworkManager.getInstance().addToQueueAndWait(request);
+        assertTrue(thrown.isEmpty());
+        assertTrue(request.isKilled());
+        // On the network thread, which goes on.
+        refuseConnections();
+        NetworkManager.getInstance().addToQueueAndWait(new Request());
+        answerAgain();
+        implementation.addNetworkMockResponse(URL, 200, "OK", new byte[] {1});
+        ConnectionRequest next = new ConnectionRequest(URL, false);
+        NetworkManager.getInstance().addToQueueAndWait(next);
+        assertEquals(200, next.getResponseCode());
+    }
+
+    /// The beginning of an answer parses, and is not the answer.
+    @EdtTest
+    void aJsonAnswerThatWasCutOffIsNone() throws Exception {
+        java.lang.reflect.Method parse = ConnectionRequest.class.getDeclaredMethod("parsedJSON");
+        parse.setAccessible(true);
+        java.lang.reflect.Field data = ConnectionRequest.class.getDeclaredField("data");
+        data.setAccessible(true);
+        for (final boolean ended : new boolean[] {true, false}) {
+            ConnectionRequest request = new ConnectionRequest(URL, false);
+            request.setFailSilently(true);
+            data.set(request, "{\"items\":[1,2".getBytes());
+            if (ended) {
+                request.ended("The request timed out");
+            }
+            request.setKilled(true);
+            request.failedSilently(new IOException("Socket closed"));
+            java.lang.reflect.InvocationTargetException failed = assertThrows(
+                    java.lang.reflect.InvocationTargetException.class, () -> parse.invoke(request));
+            assertTrue(failed.getCause().getMessage().contains(ended ? "The request timed out" : "Socket closed"),
+                    failed.getCause().getMessage());
+        }
+    }
+
+    /// The number of threads was changed, and those that run are as many as before.
+    @EdtTest
+    void aRequestIsKilledWhateverTheThreadCountIs() {
+        for (int count : new int[] {1, 3}) {
+            NetworkManager.getInstance().updateThreadCount(2);
+            final java.util.concurrent.CountDownLatch both = new java.util.concurrent.CountDownLatch(2);
+            final java.util.concurrent.atomic.AtomicInteger interrupted = new java.util.concurrent.atomic.AtomicInteger();
+            implementation.setNetworkMockHandler(connection -> {
+                both.countDown();
+                try {
+                    Thread.sleep(5000);
+                } catch (InterruptedException expected) {
+                    interrupted.incrementAndGet();
+                }
+                connection.respond(200, "OK", new byte[] {1});
+            });
+            Handler one = new Handler();
+            Handler two = new Handler();
+            two.setUrl(URL + "/two");
+            NetworkManager.getInstance().addToQueue(one);
+            NetworkManager.getInstance().addToQueue(two);
+            waitUntil(() -> both.getCount() == 0);
+            NetworkManager.getInstance().setThreadCount(count);
+            try {
+                one.kill();
+                two.kill();
+            } finally {
+                NetworkManager.getInstance().setThreadCount(2);
+            }
+            waitUntil(() -> interrupted.get() == 2);
+            assertEquals(2, interrupted.get());
+        }
+        NetworkManager.getInstance().updateThreadCount(1);
     }
 
     /// Once each, and what came with an error is no image.
@@ -422,5 +598,10 @@ class SilentFailureTest extends UITestBase {
         implementation.addNetworkMockResponse(URL, 500, "Broken", new byte[0]);
         IOException error = assertThrows(IOException.class, () -> ConnectionRequest.fetchJSON(URL));
         assertTrue(error.getMessage().contains("500"), error.getMessage());
+        for (int code : new int[] {500, 308}) {
+            implementation.addNetworkMockResponse(URL, code, "No", " \n".getBytes());
+            IOException blank = assertThrows(IOException.class, () -> ConnectionRequest.fetchJSON(URL));
+            assertTrue(blank.getMessage().contains(String.valueOf(code)), blank.getMessage());
+        }
     }
 }
