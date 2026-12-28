@@ -32,7 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/// Reads the parsed JSON answers of a `ModelService` without casts that could fail:
+/// Reads the parsed JSON answers of the `AdvisorService` without casts that could fail:
 /// the parser hands back maps, lists, strings, booleans, longs and doubles, and every
 /// accessor checks the type before it converts.
 final class Data {
@@ -138,12 +138,6 @@ final class Data {
             out.add(o == null ? "" : String.valueOf(o));
         }
         return out;
-    }
-
-    /// The part after the last dot: `com.example.Customer` is `Customer`.
-    static String simple(String name) {
-        int dot = name == null ? -1 : name.lastIndexOf('.');
-        return dot < 0 ? name : name.substring(dot + 1);
     }
 
     /// ASCII lower case; String.toLowerCase is locale sensitive.

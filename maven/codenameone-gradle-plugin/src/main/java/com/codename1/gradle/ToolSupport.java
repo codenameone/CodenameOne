@@ -673,6 +673,8 @@ final class ToolSupport {
                 List<String> args = com.codename1.maven.AdvisorSupport.project(layout.projectDir(),
                         getClassDirs().getFiles(), getCompileClasspath().getFiles(), getUserProperties().get(),
                         options, base);
+                com.codename1.maven.AdvisorSupport.sources(args, layout.projectDir(), getSourceRoots().get(),
+                        layout.buildDir());
                 if (primary == null) {
                     args.addAll(com.codename1.maven.AdvisorSupport.report(options, base, layout.buildDir()));
                     com.codename1.maven.AdvisorSupport.run(classpath, args, layout.projectDir(), log());

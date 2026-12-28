@@ -37,6 +37,7 @@ public final class Project {
     private final File module;
     private final List<File> classes;
     private final List<File> libraries;
+    private final List<File> moreSources = new ArrayList<File>();
     private final File metadata;
     private File accepted;
     private File policy;
@@ -129,7 +130,12 @@ public final class Project {
     /// The source directories of the module that exist.
     List<File> sourceDirs() {
         File main = new File(module, "src/main");
-        return main.isDirectory() ? Collections.singletonList(main) : Collections.<File>emptyList();
+        List<File> out = new ArrayList<File>();
+        if (main.isDirectory()) {
+            out.add(main);
+        }
+        out.addAll(moreSources);
+        return out;
     }
 
     /// The Java and Kotlin source roots, as a build names them.
@@ -141,7 +147,17 @@ public final class Project {
                 out.add(f.getAbsolutePath());
             }
         }
+        for (File f : moreSources) {
+            out.add(f.getAbsolutePath());
+        }
         return out;
+    }
+
+    /// Adds a source directory the build has outside `src/main`.
+    void addSources(File f) {
+        if (f.isDirectory()) {
+            moreSources.add(f);
+        }
     }
 
     /// The findings the developer accepted.

@@ -36,12 +36,13 @@ import java.util.regex.Pattern;
 final class HintRules {
     private final Findings out;
     private final Hints hints;
-    /// What was found about each hint, in the order it was found.
+    /// What encrypts with code the application brings or calls itself.
     private static final String ENCRYPTS = "(com/codename1/security/(Aes|Cipher|CryptoBatch|KeyAgreement|Secp256k1|vault/.*)"
             + "|javax/crypto/(?!Mac\\b).*|org/bouncycastle/.*)(#.*)?";
 
     private final ClassIndex index;
     private final Permissions permissions;
+    /// What was found about each hint, in the order it was found.
     private final Map<String, List<Finding>> found = new LinkedHashMap<String, List<Finding>>();
 
     HintRules(Findings out, Hints hints, ClassIndex index, Permissions permissions) {

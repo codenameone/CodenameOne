@@ -36,11 +36,11 @@ import java.util.List;
 
 /// The advisor's command line, which the build goals fork.
 ///
-/// `--project DIR --classes DIR [--libraries PATH] [--metadata DIR] [--accepted FILE] [--policy FILE]
+/// `--project DIR --classes DIR [--libraries PATH] [--sources PATH] [--metadata DIR] [--accepted FILE] [--policy FILE]
 /// [--capabilities FILE] [--manifest FILE] [--network [--url URL]...] [--format text|json|md]
 /// [--out FILE] [--fail-on blocker|warning|note|never] [--set KEY=VALUE]...`
 ///
-/// `--classes` and `--libraries` take several, separated as in a class path. `--set` is a setting
+/// `--classes`, `--libraries` and `--sources` take several, separated as in a class path. `--set` is a setting
 /// that wins over the one in `codenameone_settings.properties`. With `-` as the only argument, the
 /// arguments are read from standard input as [#arguments] takes them: a class path can be longer
 /// than a command line, and a setting can be a password, which other users could read there.
@@ -52,6 +52,7 @@ public final class AdvisorCLI {
             + "  --project DIR       the project, the current directory by default\n"
             + "  --classes PATH      its compiled classes\n"
             + "  --libraries PATH    the libraries it is built with\n"
+            + "  --sources PATH      source directories outside src/main\n"
             + "  --metadata DIR      the store listing\n"
             + "  --accepted FILE     the findings that were accepted\n"
             + "  --policy FILE       the privacy policy\n"

@@ -137,6 +137,8 @@ public class AdvisorMojo extends AbstractCN1Mojo {
             List<String> args = AdvisorSupport.project(project.getBasedir(),
                     Collections.singletonList(new File(project.getBuild().getOutputDirectory())), libraries, settings,
                     options, base);
+            AdvisorSupport.sources(args, project.getBasedir(), project.getCompileSourceRoots(),
+                    new File(project.getBuild().getDirectory()));
             if (AdvisorSupport.isHeadless(headless, options)) {
                 args.addAll(AdvisorSupport.report(options, base, target));
                 AdvisorSupport.run(resolveTransitively("com.codenameone", AdvisorSupport.ENGINE_ARTIFACT, version), args,

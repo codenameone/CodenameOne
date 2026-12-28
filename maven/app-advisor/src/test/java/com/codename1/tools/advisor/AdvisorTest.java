@@ -74,6 +74,14 @@ class AdvisorTest {
     }
 
     @Test
+    void aBrowserAsksForWhatTheComponentsReach(@TempDir File dir) throws IOException {
+        String json = new Fixture(dir).call("com/codename1/components/AudioRecorderComponent#<init>")
+                .call("com/codename1/location/LocationButton#<init>").call("com/codename1/ui/Display#capturePhoto")
+                .review().toJson();
+        assertTrue(json.contains("Records sound.") && json.contains("Knows where") && json.contains("Takes pictures"), json);
+    }
+
+    @Test
     void whatARuntimeUsesIsShownWhereTheApplicationCallsIt(@TempDir File dir) throws IOException {
         Fixture f = new Fixture(dir).step("runtime com/codename1/ui/BrowserComponent#setURL")
                 .step("call com/codename1/androidcompat/android/Web#show");

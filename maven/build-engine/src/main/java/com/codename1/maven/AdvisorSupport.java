@@ -134,6 +134,25 @@ public final class AdvisorSupport {
         return args;
     }
 
+    /// Adds the build's source directories that are not under `src/main`, without what it generates.
+    ///
+    /// @param module the directory of the module with the application's code
+    /// @param target the build's output directory
+    public static void sources(List<String> args, File module, Collection<String> roots, File target) {
+        List<File> more = new ArrayList<File>();
+        for (String root : roots) {
+            File f = new File(root).getAbsoluteFile();
+            if (f.isDirectory() && !isUnder(f, new File(module, "src/main")) && !isUnder(f, target)) {
+                more.add(f);
+            }
+        }
+        path(args, "--sources", more);
+    }
+
+    private static boolean isUnder(File f, File dir) {
+        return f.toPath().normalize().startsWith(dir.getAbsoluteFile().toPath().normalize());
+    }
+
     private static void path(List<String> args, String name, Collection<File> files) {
         StringBuilder path = new StringBuilder();
         for (File f : files) {

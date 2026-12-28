@@ -55,11 +55,9 @@ final class Permissions {
     static final String FROM_GRADLE = "A Gradle dependency";
     /// `{what the browser asks for, API that makes it ask, what it does}`.
     private static final String[][] BROWSER = {
-        {"Camera", "com/codename1/(capture/Capture#capture(Photo|Video).*|camera/Camera#.*|ai/vision/CodeScanner#.*)",
-            "Takes pictures and video."},
-        {"Microphone", "com/codename1/(capture/Capture#capture(Audio|Video).*|media/MediaManager#createMediaRecorder.*)",
-            "Records sound."},
-        {"Location", "com/codename1/location/LocationManager#.*", "Knows where the user is."},
+        {"Camera", PermissionRules.reaches("camera"), "Takes pictures and video."},
+        {"Microphone", PermissionRules.reaches("microphone"), "Records sound."},
+        {"Location", PermissionRules.reaches("location"), "Knows where the user is."},
         {"Notifications", "com/codename1/(ui/Display|ui/CN|push/Push|push/PushClient)#(registerPush|register)",
             "Shows notifications."},
         {"Bluetooth", "com/codename1/bluetooth/.*", "Talks to a device the user picks."},

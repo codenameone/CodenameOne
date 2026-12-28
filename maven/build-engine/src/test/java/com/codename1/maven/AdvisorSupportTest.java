@@ -58,6 +58,20 @@ class AdvisorSupportTest {
     }
 
     @Test
+    void onlySourcesTheAdvisorWouldMissAreNamed() throws Exception {
+        List<String> roots = new java.util.ArrayList<String>();
+        for (String r : new String[] {"src/main/java", "src/shared/java", "target/generated-sources/x"}) {
+            File f = new File(dir.toFile(), r);
+            assertTrue(f.mkdirs());
+            roots.add(f.getPath());
+        }
+        roots.add(new File(dir.toFile(), "src/none").getPath());
+        List<String> args = args(options());
+        AdvisorSupport.sources(args, dir.toFile(), roots, new File(dir.toFile(), "target"));
+        assertEquals(new File(dir.toFile(), "src/shared/java").getAbsolutePath(), args.get(args.indexOf("--sources") + 1));
+    }
+
+    @Test
     void onlyTheSettingsOfTheApplicationArePassedOn() throws Exception {
         Map<String, String> settings = new HashMap<String, String>();
         settings.put("codename1.arg.ios.newStorageLocation", "true");

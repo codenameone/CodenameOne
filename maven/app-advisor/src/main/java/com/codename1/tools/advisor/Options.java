@@ -53,6 +53,7 @@ final class Options {
         File capabilities = null;
         File manifest = null;
         List<File> libraries = new ArrayList<File>();
+        List<File> sources = new ArrayList<File>();
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if ("--network".equals(a)) {
@@ -81,6 +82,12 @@ final class Options {
                 for (String s : v.split(File.pathSeparator)) {
                     if (!s.isEmpty()) {
                         library(new File(s), libraries);
+                    }
+                }
+            } else if ("--sources".equals(a)) {
+                for (String s : v.split(File.pathSeparator)) {
+                    if (!s.isEmpty()) {
+                        sources.add(new File(s));
                     }
                 }
             } else if ("--metadata".equals(a)) {
@@ -112,6 +119,9 @@ final class Options {
             throw new IllegalArgumentException("--url is only fetched with --network");
         }
         o.project = new Project(dir, classes, libraries, metadata);
+        for (File f : sources) {
+            o.project.addSources(f);
+        }
         o.project.setAccepted(accepted);
         o.project.setPolicy(policy);
         o.project.setOverrides(overrides);

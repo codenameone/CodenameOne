@@ -81,7 +81,8 @@ final class PermissionRules {
                 + "|media/MediaRecorderBuilder#build|components/AudioRecorderComponent#"
                 + "|ui/Display#(capture(Audio|Video)|createMediaRecorder)).*", "ios.NSMicrophoneUsageDescription",
             "NSMicrophoneUsageDescription"},
-        {"location", "com/codename1/location/(LocationManager|GeofenceManager|LocationButton)#.*", "ios.locationUsageDescription",
+        {"location", "com/codename1/location/(LocationManager|GeofenceManager|LocationButton)#.*"
+                + "|com/codename1/maps/MapComponent#<init>", "ios.locationUsageDescription",
             "NSLocationWhenInUseUsageDescription"},
         {"contacts", "com/codename1/(contacts/Contacts(Manager|Model)|share/(EmailShare|SMSShare))#.*|com/codename1/ui/(Display|CN)#get(AllContacts|Contact.*)",
             "ios.NSContactsUsageDescription", "NSContactsUsageDescription"},
@@ -95,7 +96,7 @@ final class PermissionRules {
             "ios.NSCalendarsFullAccessUsageDescription", "NSCalendarsFullAccessUsageDescription"},
         // The single pick asks for nothing, but the iOS port leaves openGallery out
         // of the build without the text, so it is needed all the same.
-        {"photo library", "com/codename1/(ui/(Display|CN)#(openGallery|openImageGallery)|messaging/support/Support(Chat|InboxScreen)#.*)",
+        {"photo library", "com/codename1/(ui/(Display|CN)#(openGallery|openImageGallery)|messaging/support/SupportInbox#.*)",
             "ios.NSPhotoLibraryUsageDescription", "NSPhotoLibraryUsageDescription"},
     };
 
@@ -173,7 +174,21 @@ final class PermissionRules {
             boolean asked = !sources.grep("\\bACTION_GET_CONTENT\\b").isEmpty();
             return index.find(PICKERS.replace("%s", asked ? "|StartActivityForResult" : ""));
         }
+        // The chat has a button for a file when it talks to a server, as the inbox always does.
+        if ("photo library".equals(purpose[0]) && !index.find("com/codename1/messaging/support/SupportConfig#server").isEmpty()) {
+            uses.addAll(index.find("com/codename1/messaging/support/Support(Chat|Launcher)#.*"));
+        }
         return uses;
+    }
+
+    /// The classes and calls that reach `area`, the first column of the table.
+    static String reaches(String area) {
+        for (String[] p : PURPOSES) {
+            if (p[0].equals(area)) {
+                return p[1];
+            }
+        }
+        throw new IllegalArgumentException(area);
     }
 
     /// Whether what `uses` found is certain: a picker, and a picture named somewhere else, is not.
