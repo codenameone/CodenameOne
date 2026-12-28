@@ -378,6 +378,70 @@ class RowObserverTest {
         assertEquals(java.util.Arrays.asList("kept", "after"), told);
     }
 
+    /// What failed inside a nested scope is undone with it, and the transaction
+    /// around it carries on.
+    @Test
+    void aFailureInANestedScopeStaysThere() throws Exception {
+        Transactions.Transaction outer = Transactions.begin(Transactions.REQUIRED, false, -1);
+        Session s = Transactions.session(entities);
+        s.persist(visit("kept", "x"));
+        s.flush();
+        Transactions.Transaction nested = Transactions.begin(Transactions.NESTED, false, -1);
+        s.clear();
+        s.persist(visit("kept", "again"));
+        assertThrows(PersistenceException.class, s::flush);
+        assertTrue(s.isRollbackOnly());
+        Transactions.afterThrow(nested, true);
+        assertFalse(s.isRollbackOnly());
+        s.persist(visit("after", "x"));
+        Transactions.commit(outer);
+        Session look = entities.openSession();
+        assertEquals("x", look.find(Visit.class, "kept").note);
+        assertEquals("x", look.find(Visit.class, "after").note);
+        look.close();
+    }
+
+    /// What records the rows runs last before the COMMIT and can still refuse it,
+    /// so an observer such as the search index has to come after.
+    @Test
+    void anObserverIsToldAfterTheCommitAndNotBefore() throws Exception {
+        final List<Object> told = new ArrayList<Object>();
+        for (final boolean refused : new boolean[] {true, false}) {
+            Transactions.Transaction tx = Transactions.begin(Transactions.REQUIRED, false, -1);
+            Session s = Transactions.session(entities);
+            ((SessionImpl) s).setCommitObserver(new CommitObserver() {
+                @Override
+                public void committed(EntityModel<?> model, Object entity, int event) {
+                    told.add(((Visit) entity).id);
+                    if (told.size() == 1) {
+                        throw new IllegalStateException("index");
+                    }
+                }
+            });
+            s.persist(visit("a", "x"));
+            s.persist(visit("b", "x"));
+            com.codename1.impl.backend.BackendAccess.get().atCommit(
+                    new com.codename1.impl.backend.BackendAccess.CommitStep() {
+                @Override
+                public void record() throws IOException {
+                    assertTrue(told.isEmpty());
+                    if (refused) {
+                        throw new IOException("rule");
+                    }
+                }
+                @Override
+                public void committed() {
+                    told.add("step");
+                }
+            });
+            assertThrows(TransactionException.class, () -> Transactions.commit(tx));
+            assertEquals(refused ? java.util.Arrays.asList() : java.util.Arrays.asList("a", "b", "step"), told);
+        }
+        Session look = entities.openSession();
+        assertEquals("x", look.find(Visit.class, "b").note);
+        look.close();
+    }
+
     @Test
     void nativeSqlMayReadASyncedTableButNotWriteIt() {
         Session s = entities.openSession();

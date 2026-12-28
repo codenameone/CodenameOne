@@ -162,9 +162,16 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   after you went back to it for a time.
 * The server keeps which changes a user sent until the user's device has the
   answer. When you delete an account, call `SyncServer.forgetUser` as well.
-* An edit can only refer to a synced row that its user reads.
+  With a tenant in `TenantContext` that's the user of the name in this tenant.
+* An edit can only refer to a synced row that its user reads. For an entity that
+  isn't synced the server only checks that the row exists, so decide in
+  `SyncRules.refuse` whether the user can refer to it.
+* Install a release that adds an entity or a field on every server before you
+  publish the app that uses it. An older server refuses edits it doesn't know,
+  and leaves out rows it doesn't know.
 * On MySQL, transactions of the server's connection pool read committed data
-  instead of a snapshot while sync is open, unless they ask for another isolation.
+  instead of a snapshot while sync is open, unless they ask for another isolation
+  or the database's default is another one than `REPEATABLE_READ`.
   One that asks for `REPEATABLE_READ` can't write synced entities there.
 * A JPQL `UPDATE` or `DELETE` of a synced entity first reads and locks the rows it
   changes. When another transaction adds a matching row at that moment, the server

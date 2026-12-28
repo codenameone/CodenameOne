@@ -292,11 +292,19 @@ public abstract class BackendAccess {
 
     /// Gives transactions on `pool` that ask for no isolation READ COMMITTED, or
     /// the engine's own default again.
-    public abstract void readCommitted(DataSource pool, boolean on);
+    public abstract void readCommitted(DataSource pool, boolean on) throws IOException;
 
     /// Whether reads of the transaction open on `db` can miss what others
     /// committed since it began, while its writes do not.
-    public abstract boolean readsThePast(Database db);
+    public abstract boolean readsThePast(Database db) throws IOException;
+
+    /// Has `work` run once the calling thread's transaction has committed. False,
+    /// and nothing is done, when there is none that is still open for work.
+    public abstract boolean afterCommit(Runnable work);
+
+    /// What tells the database behind `pool`, or behind `db` without one, from
+    /// another.
+    public abstract Object sourceOf(DataSource pool, Database db);
 
     /// The pool a connection was borrowed from, or null for one opened by itself.
     public abstract DataSource poolOf(Database db);

@@ -44,6 +44,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -277,6 +278,62 @@ class SyncFilesTest {
         } finally {
             ann.close();
             fixture.close();
+        }
+    }
+
+    /// A part that was under way when the account went brings the name back.
+    @Test
+    void whoSentAFileIsForgottenAsWell() throws Exception {
+        open("SQLITE");
+        // Any name can be one, also what looks like a mark of ours.
+        Device ann = new Device("|");
+        try {
+            ann.settle(server);
+            ann.edit(s -> {
+                Job job = new Job();
+                job.id = "job-|";
+                job.tech = "|";
+                s.persist(job);
+            });
+            byte[] content = photo(4, 3000);
+            String ref = ann.files(f -> f.add(content));
+            check(ann, "c1", ref);
+            ann.settle(server);
+            assertEquals(SyncFiles.DAMAGED, files.put("|", rules, ref, 0, new byte[3000], MAX));
+            assertEquals(SyncFiles.PART_TOO_LARGE, files.put("|", rules, ref, 0, new byte[SyncFiles.MAX_PART + 1], MAX));
+            assertEquals(1000, files.put("|", rules, ref, 0, Arrays.copyOf(content, 1000), MAX));
+            assertEquals(1, senders());
+            SyncServer.forgetUser(fixture.entities, "|");
+            assertEquals(0, senders());
+            assertEquals(2000, files.put("|", rules, ref, 1000, Arrays.copyOfRange(content, 1000, 2000), MAX));
+            assertEquals(0, senders());
+            assertEquals(3000, files.put("|", rules, ref, 2000, Arrays.copyOfRange(content, 2000, 3000), MAX));
+            fixture.forget(ref);
+            assertEquals(1000, files.put("|", rules, ref, 0, Arrays.copyOf(content, 1000), MAX));
+            assertEquals(1, senders());
+            Session s = fixture.entities.openSession();
+            for (String table : new String[] {SyncLog.APPLIED + " SET applied = applied",
+                SyncFiles.FILES + " SET created = created"}) {
+                ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute("UPDATE " + table + " - 700000",
+                        new Object[0]);
+            }
+            s.close();
+            server.prune(1000L * 60 * 60);
+            assertEquals(0, senders());
+        } finally {
+            ann.close();
+            fixture.close();
+        }
+    }
+
+    private int senders() throws Exception {
+        Session s = fixture.entities.openSession();
+        try {
+            return ((Number) ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().query("SELECT COUNT(*) FROM "
+                    + SyncFiles.FILES + " WHERE sender IS NOT NULL", new Object[0],
+                    new int[] {com.codename1.impl.orm.Attribute.BIGINT}).get(0)[0]).intValue();
+        } finally {
+            s.close();
         }
     }
 

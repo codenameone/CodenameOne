@@ -650,6 +650,182 @@ class SyncRecordingTest {
         ann.close();
     }
 
+    /// Also when the rows come along with their removal from another scope.
+    @Test
+    void anAnswerWithRowsThatMovedIsLimitedInSize() throws Exception {
+        open("SQLITE");
+        rules.everything = true;
+        String much = String.join("", Collections.nCopies(900000, "x"));
+        for (int i = 0; i < 6; i++) {
+            final String id = "j" + i;
+            office(s -> s.persist(job(id, much, "ann")));
+        }
+        Device ann = new Device("ann");
+        ann.settle(server);
+        Object cursor = send("ann", null).get("scopes");
+        while (true) {
+            Object next = send("ann", cursor).get("scopes");
+            if (next.equals(cursor)) {
+                break;
+            }
+            cursor = next;
+        }
+        office(s -> {
+            for (int i = 0; i < 6; i++) {
+                s.find(Job.class, "j" + i).tech = "bob";
+            }
+        });
+        Map<?, ?> answer = send("ann", cursor);
+        assertEquals("1", answer.get("more"));
+        assertTrue(Json.write(answer).length() < 4 * 1024 * 1024);
+        ann.settle(server);
+        assertEquals(6, ann.all(Job.class).size());
+        ann.close();
+    }
+
+    /// A device sends the fields it changed and is answered with whole rows.
+    @Test
+    void theOutcomeOfAnEditIsLimitedInSize() throws Exception {
+        open("SQLITE");
+        String much = String.join("", Collections.nCopies(900000, "x"));
+        for (int i = 0; i < 6; i++) {
+            final String id = "j" + i;
+            office(s -> s.persist(job(id, much, "ann")));
+        }
+        Device ann = new Device("ann");
+        ann.settle(server);
+        ann.edit(s -> {
+            for (int i = 0; i < 6; i++) {
+                s.find(Job.class, "j" + i).status = "closed";
+            }
+        });
+        office(s -> s.find(Job.class, "j5").used = 7);
+        Map<?, ?> answer = Device.send(server, "ann", ann.request(10, 1));
+        List<?> rows = (List<?>) ((Map<?, ?>) ((List<?>) answer.get("results")).get(0)).get("rows");
+        assertEquals(6, rows.size());
+        assertNotNull(((Map<?, ?>) rows.get(2)).get("r"));
+        assertEquals("1", ((Map<?, ?>) rows.get(3)).get("later"));
+        ann.apply(answer, 1000, 1000);
+        assertTrue(ann.store(store -> Integer.valueOf(store.wanted())).intValue() > 0);
+        ann.settle(server);
+        for (Job job : ann.all(Job.class)) {
+            assertEquals("closed", job.status);
+            assertEquals("j5".equals(job.id) ? 7 : 0, job.used);
+        }
+        assertEquals(0, ann.store(store -> Integer.valueOf(store.wanted())).intValue());
+        ann.close();
+    }
+
+    /// The rules may have the session write the row before they say no.
+    @Test
+    void theDatabaseDoesNotTellAStrangerEither() throws Exception {
+        db = new Fixture("SQLITE");
+        db.pool.inTransaction(database -> {
+            database.execute("CREATE UNIQUE INDEX one_title ON sync_job (title)", null);
+            return null;
+        });
+        server = SyncServer.open(db.entities, new Fixture.Rules() {
+            @Override
+            public Collection<String> scopesOf(Object row, Session session) {
+                session.createQuery("SELECT j FROM " + Job.class.getName() + " j", Job.class).list();
+                return super.scopesOf(row, session);
+            }
+        });
+        office(s -> s.persist(job("j1", "Secret", "ann")));
+        office(s -> s.persist(job("j2", "Other", "ann")));
+        TreeSet<String> answers = new TreeSet<String>();
+        for (String was : new String[] {"Secret", "Wrong"}) {
+            for (String title : new String[] {"Other", "Free"}) {
+                answers.add(outcome("bob", op("Job", "j1", SyncServerTest.map("title", was),
+                        SyncServerTest.map("title", title))));
+            }
+        }
+        assertEquals(Collections.singleton("refused:You no longer have access to this item."), answers);
+        assertEquals("refused:The server's database does not accept this change.", outcome("ann", op("Job", "j1",
+                SyncServerTest.map("title", "Secret"), SyncServerTest.map("title", "Other"))));
+    }
+
+    /// Nobody looked at the change, so nobody can have refused it.
+    @Test
+    void anEditWaitsForAConnection() throws Exception {
+        db = new Fixture("SQLITE");
+        java.io.File file = java.io.File.createTempFile("small", ".db");
+        com.codename1.backend.DataSource small = com.codename1.backend.DataSource.open(file.getPath(), 1, 5000, 100);
+        try {
+            com.codename1.backend.orm.EntityManager entities = com.codename1.backend.orm.EntityManager.open(small);
+            Session s = entities.openSession();
+            s.createTables();
+            s.close();
+            server = SyncServer.open(entities, new Fixture.Rules());
+            com.codename1.backend.Database held = small.borrow();
+            // It comes back after both attempts and before the refusal would be stored.
+            Thread back = new Thread(() -> {
+                try {
+                    Thread.sleep(250);
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                }
+                small.release(held);
+            });
+            back.start();
+            Map<?, ?> push = SyncServerTest.map("push", Arrays.asList(SyncServerTest.map("id", "one", "ops",
+                    Arrays.asList(op("Job", "j1", null, SyncServerTest.map("title", "Mine", "tech", "ann"))))));
+            List<?> results = (List<?>) server.sync("ann", push).get("results");
+            back.join();
+            assertEquals("retry", ((Map<?, ?>) results.get(0)).get("status"));
+            results = (List<?>) server.sync("ann", push).get("results");
+            assertEquals("ok", ((Map<?, ?>) results.get(0)).get("status"));
+        } finally {
+            small.close();
+            assertTrue(file.delete());
+        }
+    }
+
+    /// What it answers is final, and a transaction around it is not.
+    @Test
+    void syncIsNotPartOfATransaction() throws Exception {
+        open("SQLITE");
+        assertThrows(IllegalStateException.class, () -> com.codename1.backend.Transactions.execute(
+                () -> server.sync("ann", Collections.<String, Object>emptyMap())));
+    }
+
+    @Test
+    void aDependentThatIsNullIsNamed() throws Exception {
+        db = new Fixture("SQLITE");
+        server = SyncServer.open(db.entities, new Fixture.Rules() {
+            @Override
+            public Collection<?> dependentsOf(Object row, Session session) {
+                return Collections.singletonList(null);
+            }
+        });
+        Exception error = assertThrows(RuntimeException.class, () -> office(s -> s.persist(job("j1", "One", "ann"))));
+        assertTrue(error.getMessage().contains("dependentsOf"), error.getMessage());
+    }
+
+    /// Two tenants can each have an ann.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aUserIsForgottenInTheirTenant(String engine) throws Exception {
+        open(engine);
+        office(s -> s.persist(job("j1", "One", "ann")));
+        for (String tenant : new String[] {"a", "b"}) {
+            TenantContext.runAs(tenant, () -> {
+                assertEquals("ok:null", outcome("ann", op("Job", "j1", SyncServerTest.map("status", "open"),
+                        SyncServerTest.map("status", tenant))));
+                return null;
+            });
+        }
+        TenantContext.runAs("a", () -> {
+            SyncServer.forgetUser(db.entities, "ann");
+            return null;
+        });
+        // The marker of the first, and what the second sent.
+        assertEquals(1, count(SyncLog.APPLIED, "tenant", "a"));
+        assertEquals(1, count(SyncLog.APPLIED, "tenant", "b"));
+        SyncServer.forgetUser(db.entities, "ann");
+        assertEquals(0, count(SyncLog.APPLIED, "tenant", "b"));
+    }
+
     @Test
     void rowsOfEveryTenantAreIndexed() throws Exception {
         db = new Fixture("SQLITE");
@@ -994,6 +1170,81 @@ class SyncRecordingTest {
         assertEquals(0, count("sync_job", "id", "j1"));
         doom[0] = false;
         assertEquals(Arrays.asList(), keys(send("ann", null)));
+    }
+
+    /// A pool of one around a connection of another pool is the same database.
+    @Test
+    void aWrappedConnectionStaysWithItsPool() throws Exception {
+        open("SQLITE");
+        com.codename1.backend.Database connection = db.pool.borrow();
+        com.codename1.backend.DataSource wrapper = com.codename1.backend.DataSource.of(connection);
+        com.codename1.backend.orm.EntityManager[] ways = {com.codename1.backend.orm.EntityManager.open(wrapper),
+            com.codename1.backend.orm.EntityManager.open(connection)};
+        for (int i = 0; i < 2; i++) {
+            if (i == 1) {
+                wrapper.close();
+            }
+            Session s = ways[i].openSession();
+            s.beginTransaction();
+            s.persist(job("j" + i, "One", "ann"));
+            s.commitTransaction();
+            s.close();
+        }
+        db.pool.release(connection);
+        assertEquals(Arrays.asList("+j0", "+j1"), keys(send("ann", null)));
+    }
+
+    /// A server that names another default keeps it, and one on a single
+    /// connection is asked what it runs at.
+    @ParameterizedTest
+    @ValueSource(strings = {"MYSQL"})
+    void theDefaultIsolationIsOnlyLoweredFromASnapshot(String engine) throws Exception {
+        open(engine);
+        String url = System.getenv("CN1_TX_" + engine);
+        for (String level : new String[] {"SERIALIZABLE", "REPEATABLE READ"}) {
+            com.codename1.backend.DataSource pool = com.codename1.backend.DataSource.open(url, 2,
+                    "SET SESSION TRANSACTION ISOLATION LEVEL " + level);
+            try {
+                SyncServer other = SyncServer.open(com.codename1.backend.orm.EntityManager.open(pool), rules);
+                com.codename1.backend.Database connection = pool.borrow();
+                try {
+                    connection.beginTransaction();
+                    String title = "SELECT title FROM sync_job WHERE id = 'iso'";
+                    boolean before = connection.queryOne(title, null) == null;
+                    if ("REPEATABLE READ".equals(level)) {
+                        elsewhere(s -> s.persist(job("iso", "One", "ann")));
+                        assertTrue(before);
+                        assertNotNull(connection.queryOne(title, null), "read a snapshot");
+                    } else {
+                        // It locks what it reads, so nobody changes it meanwhile.
+                        assertThrows(Exception.class, () -> elsewhere(s -> {
+                            ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute(
+                                    "SET SESSION innodb_lock_wait_timeout = 1", new Object[0]);
+                            s.persist(job("iso", "One", "ann"));
+                        }));
+                    }
+                    connection.rollbackTransaction();
+                } finally {
+                    pool.release(connection);
+                }
+                assertNotNull(other);
+            } finally {
+                pool.close();
+            }
+        }
+        com.codename1.backend.Database single = com.codename1.backend.Database.open(url);
+        try {
+            com.codename1.backend.orm.EntityManager entities = com.codename1.backend.orm.EntityManager.open(single);
+            SyncServer.open(entities, rules);
+            Session s = entities.openSession();
+            s.beginTransaction();
+            s.persist(job("single", "One", "ann"));
+            Exception error = assertThrows(Exception.class, s::commitTransaction);
+            assertTrue(error.getMessage().contains("REPEATABLE_READ"), error.getMessage());
+            s.close();
+        } finally {
+            single.close();
+        }
     }
 
     /// Telling the devices fails, which is no reason not to tell anybody else.

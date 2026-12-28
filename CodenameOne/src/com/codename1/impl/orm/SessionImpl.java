@@ -590,32 +590,45 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     }
     @Override
     public void commitTransaction() {
+        Object[] recorded = commit();
+        // The transaction is durable now, so nothing an observer does may be
+        // treated as a failed commit and clear the session.
+        try {
+            tellCommitted();
+        } finally {
+            if (recorded != null) {
+                rowObserver.committed(recorded[0]);
+            }
+        }
+    }
+
+    /// Does what [#commitTransaction] does before the COMMIT, for a transaction
+    /// that somebody else commits. They call [#tellCommitted] once it is.
+    public void prepareCommit() {
+        Object[] recorded = commit();
+        if (recorded != null) {
+            rowObserver.committed(recorded[0]);
+        }
+    }
+
+    private Object[] commit() {
         requireTransaction();
         if (rollbackOnly) {
             throw new PersistenceException("Transaction requires rollback");
         }
-        Object[] recorded;
         try {
             flush();
-            recorded = recordRows();
+            Object[] recorded = recordRows();
             sql.commit();
             transaction = false;
             pruneForwards();
+            return recorded;
         } catch (IOException e) {
             recoverTransactionFailure();
             throw failure(e);
         } catch (RuntimeException e) {
             recoverTransactionFailure();
             throw e;
-        }
-        // Outside the try: the transaction is durable now, so nothing an
-        // observer does may be treated as a failed commit and clear the session.
-        try {
-            deliverCommitted();
-        } finally {
-            if (recorded != null) {
-                rowObserver.committed(recorded[0]);
-            }
         }
     }
     @Override
@@ -934,7 +947,10 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
 
     /// Forgets the writes made after `mark`: the caller rolled the connection
     /// back to a savepoint, so those rows are gone and nobody may be told of them.
+    /// So is what kept the transaction from being committed, which came after: a
+    /// savepoint is not set in one that cannot be.
     public void forgetWritesSince(long mark) {
+        rollbackOnly = false;
         truncate(written, (int) (mark >>> 32));
         truncate(rowChanges, (int) mark);
     }
@@ -950,7 +966,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             written.add(new Written(model, entity, event));
         }
     }
-    private void deliverCommitted() {
+    /// Tells the commit observer what the last transaction wrote.
+    public void tellCommitted() {
         if (written.isEmpty()) {
             return;
         }

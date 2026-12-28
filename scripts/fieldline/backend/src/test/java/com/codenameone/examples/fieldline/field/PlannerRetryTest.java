@@ -19,6 +19,9 @@
 package com.codenameone.examples.fieldline.field;
 
 import com.codename1.backend.ConcurrencyFailureException;
+import com.codename1.backend.DataSource;
+import com.codename1.backend.TransactionException;
+import com.codename1.backend.Transactions;
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.orm.session.OptimisticLockException;
@@ -44,6 +47,8 @@ class PlannerRetryTest {
     private Planner planner;
     @Autowired
     private JobRepository jobs;
+    @Autowired
+    private DataSource db;
 
     private int run(final int failures, final PersistenceException error) throws IOException {
         final int[] runs = new int[1];
@@ -65,6 +70,69 @@ class PlannerRetryTest {
         assertEquals(2, run(1, new PersistenceException("no", new ConcurrencyFailureException("deadlock"))));
         assertThrows(OptimisticLockException.class, () -> run(4, new OptimisticLockException("stale")));
         assertThrows(PersistenceException.class, () -> run(1, new PersistenceException("no", new IOException("full"))));
+    }
+
+    /// A saved row is written at the commit when nothing asks for it earlier.
+    @Test
+    void aJobThatIsStaleAtTheCommitIsAConflictToo() throws Exception {
+        final String id = jobs.findAll().get(0).getId();
+        final int[] runs = new int[1];
+        planner.publish(new Planner.Change() {
+            @Override
+            public ScheduleRunDto run() throws IOException {
+                final boolean stale = runs[0]++ == 0;
+                try {
+                    Transactions.execute(new Transactions.Work() {
+                        @Override
+                        public Object run() throws Exception {
+                            Job job = jobs.findById(id);
+                            job.setNotes("run " + runs[0]);
+                            jobs.save(job);
+                            if (stale) {
+                                db.execute("UPDATE job SET version = version + 1 WHERE id = ?", new Object[] {id});
+                            }
+                            return null;
+                        }
+                    });
+                } catch (TransactionException error) {
+                    assertTrue(new Conflicts().changed(error).startsWith("Somebody changed this"));
+                    throw error;
+                } catch (IOException error) {
+                    throw error;
+                } catch (Exception error) {
+                    throw new IllegalStateException(error);
+                }
+                return null;
+            }
+        });
+        assertEquals(2, runs[0]);
+        assertEquals("run 2", jobs.findById(id).getNotes());
+    }
+
+    /// Whoever saved something is not told to do it again.
+    @Test
+    void aRepairThatKeepsComingSecondIsLeftToTheNextRun() throws Exception {
+        for (final Exception error : new Exception[] {new OptimisticLockException("stale"),
+            new ConcurrencyFailureException("deadlock"), new IOException("disk full")}) {
+            final int[] runs = new int[1];
+            Planner.Change body = new Planner.Change() {
+                @Override
+                public ScheduleRunDto run() throws IOException {
+                    runs[0]++;
+                    if (error instanceof IOException) {
+                        throw (IOException) error;
+                    }
+                    throw (RuntimeException) error;
+                }
+            };
+            if (Conflicts.isOne(error)) {
+                planner.repair("TEST", body);
+                assertEquals(4, runs[0]);
+            } else {
+                assertThrows(IOException.class, () -> planner.repair("TEST", body));
+                assertEquals(1, runs[0]);
+            }
+        }
     }
 
     /// Each job it writes is one that a phone's change could collide with.

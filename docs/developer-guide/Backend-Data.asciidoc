@@ -873,7 +873,9 @@ how long any one query may run.
 
 `@Transactional(isolation = Isolation.SERIALIZABLE)` selects isolation for the
 physical transaction. Import `com.codename1.backend.annotations.Isolation`.
-`DEFAULT` preserves the database's configured default. An explicit isolation
+`DEFAULT` preserves the database's configured default. The one exception is a
+MySQL or MariaDB pool with a `SyncServer` open on it, where `DEFAULT` means
+`READ_COMMITTED` if the configured default is `REPEATABLE_READ`. An explicit isolation
 request in a joined `REQUIRED`, `SUPPORTS`, `MANDATORY`, or `NESTED` call must match
 the outer transaction's explicit level. Joining a `DEFAULT` transaction with an
 explicit level fails, even if that database happens to use the requested default.

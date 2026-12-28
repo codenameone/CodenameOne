@@ -105,7 +105,7 @@ public final class Transactions {
         Object run() throws Exception;
     }
 
-    /// Runs a REQUIRED transaction with the engine's default isolation.
+    /// Runs a REQUIRED transaction with [Isolation#DEFAULT].
     public static Object execute(Work work) throws Exception {
         return execute(Propagation.REQUIRED, false, -1, Isolation.DEFAULT, work);
     }
@@ -141,6 +141,35 @@ public final class Transactions {
             throw new TransactionException.IllegalState("Cannot register synchronization during completion or null");
         }
         p.synchronizations.add(new Registration(synchronization));
+    }
+
+    /// Has `work` run once the calling thread's transaction has committed. False,
+    /// and nothing is done, when there is none that is still open for work.
+    static boolean afterCommit(final Runnable work) {
+        Physical p = used ? (Physical) CURRENT.get() : null;
+        if (p == null || p.completing || p.completed) {
+            return false;
+        }
+        registerSynchronization(new Synchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    // The thread's transaction is over, and takes no more work.
+                    execute(Propagation.NOT_SUPPORTED, false, -1, Isolation.DEFAULT, new Work() {
+                        @Override
+                        public Object run() {
+                            work.run();
+                            return null;
+                        }
+                    });
+                } catch (RuntimeException err) {
+                    throw err;
+                } catch (Exception err) {
+                    throw new TransactionException("Work after the commit failed", err);
+                }
+            }
+        });
+        return true;
     }
 
     /// Binds a non-null value to a non-null key; duplicate bindings are refused.
@@ -648,7 +677,10 @@ public final class Transactions {
             if (p.completed) {
                 return;
             }
-            if (p.session != null) {
+            if (p.session instanceof com.codename1.impl.orm.SessionImpl) {
+                // What it wrote is told below: the step can still say no.
+                ((com.codename1.impl.orm.SessionImpl) p.session).prepareCommit();
+            } else if (p.session != null) {
                 p.session.commitTransaction();
             }
             if (p.commitStep != null) {
@@ -673,7 +705,15 @@ public final class Transactions {
             rollbackPhysical(p, commitAttempted);
             throw new TransactionException("Transaction could not commit: " + err.getMessage(), err);
         }
-        complete(p, Outcome.COMMITTED);
+        Throwable failure = null;
+        if (p.session instanceof com.codename1.impl.orm.SessionImpl) {
+            try {
+                ((com.codename1.impl.orm.SessionImpl) p.session).tellCommitted();
+            } catch (Throwable err) {
+                failure = err;
+            }
+        }
+        complete(p, Outcome.COMMITTED, failure);
     }
 
     private static void checkCommitAllowed(Physical p) {
@@ -723,12 +763,13 @@ public final class Transactions {
                 p.db.close();
             }
         }
-        complete(p, broken ? Outcome.UNKNOWN : Outcome.ROLLED_BACK);
+        complete(p, broken ? Outcome.UNKNOWN : Outcome.ROLLED_BACK, null);
     }
 
-    private static void complete(Physical p, Outcome outcome) {
+    /// `told` is what an observer of the session threw after the commit, or null.
+    private static void complete(Physical p, Outcome outcome, Throwable told) {
         p.completed = true;
-        Throwable failure = null;
+        Throwable failure = told;
         try {
             closeSession(p);
             release(p);
@@ -737,7 +778,7 @@ public final class Transactions {
                     try {
                         p.commitStep.committed();
                     } catch (Throwable err) {
-                        failure = err;
+                        failure = failure == null ? err : failure;
                     }
                 }
                 for (int i = 0; i < p.synchronizations.size(); i++) {
@@ -853,8 +894,7 @@ public final class Transactions {
                 // the only place SQLite honours it: inside one it is ignored.
                 db.execute("PRAGMA foreign_keys = ON", null);
             }
-            db.beginTransaction(p.readOnly, p.isolation == Isolation.DEFAULT && p.pool.isReadCommitted()
-                    ? Isolation.READ_COMMITTED : p.isolation);
+            db.beginTransaction(p.readOnly, p.isolation);
             if (p.pendingSavepoints != null) {
                 for (int iter = 0 ; iter < p.pendingSavepoints.size() ; iter++) {
                     db.savepoint((String) p.pendingSavepoints.get(iter));

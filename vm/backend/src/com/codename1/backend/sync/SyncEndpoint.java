@@ -177,6 +177,10 @@ public final class SyncEndpoint implements HttpServer.Handler {
         if (received == SyncFiles.TOO_LARGE) {
             return HttpServer.Response.text(413, "The file is larger than this server takes");
         }
+        if (received == SyncFiles.PART_TOO_LARGE) {
+            // Not 413, after which a device gives the whole file up.
+            return HttpServer.Response.text(400, "A part of a file is limited to " + SyncFiles.MAX_PART + " bytes");
+        }
         if (received == SyncFiles.DAMAGED) {
             return HttpServer.Response.text(422, "The file is not what its reference says");
         }

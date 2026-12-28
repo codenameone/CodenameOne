@@ -19,6 +19,7 @@
 package com.codenameone.examples.fieldline.field;
 
 import com.codename1.backend.ConcurrencyFailureException;
+import com.codename1.backend.TransactionException;
 import com.codename1.backend.annotations.ExceptionHandler;
 import com.codename1.backend.annotations.ResponseStatus;
 import com.codename1.backend.annotations.RestControllerAdvice;
@@ -32,18 +33,30 @@ public class Conflicts {
 
     /// Whether what was thrown says that another change came first: the row has
     /// a newer version, or the database ended one of two that waited for each
-    /// other.
+    /// other. A row is written as late as the commit, which then wraps what it
+    /// failed with.
     public static boolean isOne(Throwable error) {
-        return error instanceof OptimisticLockException || ConcurrencyFailureException.isCauseOf(error);
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof OptimisticLockException) {
+                return true;
+            }
+        }
+        return ConcurrencyFailureException.isCauseOf(error);
     }
 
     /// The text goes to the person as it is, like any refusal.
-    @ExceptionHandler(PersistenceException.class)
+    @ExceptionHandler({PersistenceException.class, TransactionException.class})
     @ResponseStatus(409)
-    public String changed(PersistenceException error) {
+    public String changed(RuntimeException error) {
         if (!isOne(error)) {
             throw error;
         }
+        return CHANGED;
+    }
+
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    @ResponseStatus(409)
+    public String changed(ConcurrencyFailureException error) {
         return CHANGED;
     }
 }

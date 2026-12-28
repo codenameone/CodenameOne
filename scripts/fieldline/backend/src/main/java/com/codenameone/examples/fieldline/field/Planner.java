@@ -5,7 +5,6 @@ import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
 import com.codename1.backend.annotations.Value;
 import com.codename1.backend.log.Logger;
-import com.codename1.orm.session.PersistenceException;
 import com.codenameone.examples.fieldline.Ids;
 import com.codenameone.examples.fieldline.api.AbsenceDto;
 import com.codenameone.examples.fieldline.api.ChangeDto;
@@ -168,6 +167,18 @@ public class Planner {
     /// held to a range a planner can still use: a weight of 0 switches a
     /// concern off, and nothing may dwarf a missed job.
     public PolicyDto changePolicy(PolicyDto wanted, String actor) throws IOException {
+        PolicyDto stored;
+        // One at a time, or what two of them send could end up mixed.
+        synchronized (lock) {
+            stored = storePolicy(wanted);
+        }
+        repair(POLICY, "Re-planned under new rules", actor);
+        return stored;
+    }
+
+    /// The rules of the planner and those the phones get, which have to agree.
+    @Transactional(rollbackFor = IOException.class)
+    PolicyDto storePolicy(PolicyDto wanted) throws IOException {
         if (wanted == null) {
             throw new ResponseStatusException(400, "No rules sent");
         }
@@ -252,7 +263,6 @@ public class Planner {
             clock.setAutoClockOutHours(autoOut);
             clocks.save(clock);
         }
-        repair(POLICY, "Re-planned under new rules", actor);
         return toDto(p);
     }
 
@@ -985,7 +995,7 @@ public class Planner {
         for (int attempt = 1; ; attempt++) {
             try {
                 return body.run();
-            } catch (PersistenceException error) {
+            } catch (RuntimeException error) {
                 if (attempt == ATTEMPTS || !Conflicts.isOne(error)) {
                     throw error;
                 }
@@ -1030,19 +1040,31 @@ public class Planner {
     /// plan then stands as it was, and the next run takes the change in.
     public void repair(final String kind, final String headline, final String actor)
             throws IOException {
-        try {
-            publish(new Change() {
-                @Override
-                public ScheduleRunDto run() throws IOException {
-                    return repairNow(kind, headline, actor);
-                }
-            });
-        } catch (PersistenceException error) {
-            if (!Conflicts.isOne(error)) {
-                throw error;
+        repair(kind, new Change() {
+            @Override
+            public ScheduleRunDto run() throws IOException {
+                return repairNow(kind, headline, actor);
             }
-            LOG.warn("The plan was not repaired after: " + headline, error);
+        });
+    }
+
+    void repair(String kind, Change body) throws IOException {
+        try {
+            publish(body);
+        } catch (RuntimeException error) {
+            notRepaired(kind, error);
+        } catch (IOException error) {
+            notRepaired(kind, error);
         }
+    }
+
+    /// The headline names people, whom a log would remember after their account
+    /// is gone.
+    private static <E extends Exception> void notRepaired(String kind, E error) throws E {
+        if (!Conflicts.isOne(error)) {
+            throw error;
+        }
+        LOG.warn("The plan was not repaired: " + kind, error);
     }
 
     @Transactional(rollbackFor = IOException.class)

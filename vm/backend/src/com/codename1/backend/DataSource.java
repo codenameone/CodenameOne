@@ -94,6 +94,9 @@ public final class DataSource {
     /// Whether the connections are this pool's to close. False for [#of],
     /// which wraps one somebody else opened and still owns.
     private final boolean owns;
+    /// What tells the database of this pool from another one: itself, or for
+    /// [#of] what the connection says.
+    private Object source = this;
     private boolean closed;
     /// Slots reserved by borrowers opening a connection outside the monitor.
     private int opening;
@@ -254,7 +257,10 @@ public final class DataSource {
         // In `all` as well as `idle`, or the pool would count itself empty and
         // try to open a second connection from a URL it does not have -- the
         // description this was constructed with is not one.
-        db.belongsTo(out);
+        out.source = db.source();
+        if (db.pool() == null) {
+            db.belongsTo(out);
+        }
         out.all.add(db);
         out.idle.add(db);
         return out;
@@ -479,13 +485,37 @@ public final class DataSource {
 
     /// Whether transactions that ask for no isolation read what is committed.
     boolean isReadCommitted() {
-        return readCommitted.get();
+        return root().readCommitted.get();
     }
 
     /// The other engines do already: PostgreSQL, SQL Server and Oracle by
-    /// default, and SQLite lets one transaction write at a time.
-    void readCommitted(boolean on) {
-        readCommitted.set(on && "mysql".equals(dialect.getName()));
+    /// default, and SQLite lets one transaction write at a time. So does a MySQL
+    /// that was given another default than REPEATABLE READ, which is left alone.
+    void readCommitted(boolean on) throws IOException {
+        DataSource root = root();
+        if (on && !root.readCommitted.get()) {
+            if (!"mysql".equals(dialect.getName())) {
+                return;
+            }
+            Database db = borrow();
+            try {
+                if (!db.isRepeatableByDefault()) {
+                    return;
+                }
+            } finally {
+                release(db);
+            }
+        }
+        root.readCommitted.set(on);
+    }
+
+    /// The pool a wrapped connection came from, or this one.
+    private DataSource root() {
+        return source instanceof DataSource ? (DataSource) source : this;
+    }
+
+    Object source() {
+        return source;
     }
 
     /// One transaction on one borrowed connection.

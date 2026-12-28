@@ -183,6 +183,13 @@ class FieldSyncTest {
         }
     }
 
+    private void policy(PolicyDto p, int rounding, int autoOut) throws Exception {
+        planner.changePolicy(new PolicyDto(p.breakMinutes(), p.breakAfterMinutes(), p.breakBeforeMinutes(),
+                p.strictTerritories(), p.travelWeight(), p.overtimeWeight(), p.latenessWeight(), p.continuityWeight(),
+                p.balanceWeight(), p.territoryWeight(), p.urgentSlaHours(), p.routineSlaHours(), p.rushAmFrom(),
+                p.rushAmTo(), p.rushPmFrom(), p.rushPmTo(), p.rushExtraPct(), rounding, autoOut), "admin");
+    }
+
     /// Of the company's rules a phone gets those it needs, and no others.
     @Test
     void thePlannersRulesStayOnTheServer() throws Exception {
@@ -192,6 +199,19 @@ class FieldSyncTest {
         assertEquals(1, clock.size());
         assertEquals(3, clock.values().iterator().next().size(), String.valueOf(clock));
         assertTrue(rows(ME, "PlannerPolicy").isEmpty());
+        // What changes for the server's clock changes for theirs.
+        int rounding = rules.timeRoundingMinutes();
+        int autoOut = rules.autoClockOutHours();
+        try {
+            policy(rules, 10, 9);
+            assertEquals(10, planner.policy().getTimeRoundingMinutes());
+            assertEquals(9, planner.policy().getAutoClockOutHours());
+            Map phone = rows(ME, "ClockRules").values().iterator().next();
+            assertEquals("10", String.valueOf(phone.get("timeRoundingMinutes")));
+            assertEquals("9", String.valueOf(phone.get("autoClockOutHours")));
+        } finally {
+            policy(rules, rounding, autoOut);
+        }
     }
 
     /// The server gave up on a shift before the phone could say when it ended.

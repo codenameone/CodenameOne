@@ -23,7 +23,8 @@
 package com.codename1.backend.annotations;
 
 /// Isolation requested for one physical transaction. DEFAULT inherits the engine's
-/// setting. SQLite supports SERIALIZABLE only; PostgreSQL rejects READ_UNCOMMITTED
+/// setting, except on MySQL and MariaDB while a `SyncServer` is open on the pool:
+/// there it is READ_COMMITTED where the setting is REPEATABLE_READ. SQLite supports SERIALIZABLE only; PostgreSQL rejects READ_UNCOMMITTED
 /// here rather than silently substituting READ_COMMITTED. MySQL supports all four.
 public enum Isolation {
     DEFAULT, READ_UNCOMMITTED, READ_COMMITTED, REPEATABLE_READ, SERIALIZABLE

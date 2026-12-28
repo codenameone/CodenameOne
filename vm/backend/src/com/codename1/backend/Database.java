@@ -1070,17 +1070,11 @@ public final class Database {
         }
     }
 
-    /// Runs body inside a transaction, committing when it returns and rolling back
-    /// if it throws.
-    ///
-    /// SQLite gets BEGIN IMMEDIATE, which takes the write lock up front rather than
-    /// discovering the conflict at the first write; the other two get a plain
-    /// BEGIN, which is what they support.
     private boolean managedTransaction;
     /// The pool this connection belongs to, or null.
     private DataSource pool;
-    /// Whether the open transaction asked for REPEATABLE_READ.
-    private boolean repeatable;
+    /// What the open transaction runs at, or null for the default of the session.
+    private Isolation isolation;
     /// The [#caller] a transaction is reserved to, or null.
     private Object transactionOwner;
 
@@ -1265,7 +1259,7 @@ public final class Database {
 
     private void transactionFinished() {
         managedTransaction = false;
-        repeatable = false;
+        isolation = null;
         synchronized (gate) {
             transactionOwner = null;
             gate.notifyAll();
@@ -1294,6 +1288,10 @@ public final class Database {
             if (managedTransaction) {
                 throw new IOException("Transaction already active");
             }
+            if (isLowered()) {
+                beginTransaction(false, Isolation.READ_COMMITTED);
+                return;
+            }
             control(sqlite == null ? "BEGIN" : "BEGIN IMMEDIATE");
             managedTransaction = true;
             transactionOwner = caller();
@@ -1319,6 +1317,10 @@ public final class Database {
             awaitTransactionOwner();
             if (managedTransaction) {
                 throw new IOException("Transaction already active");
+            }
+            if (isLowered()) {
+                beginTransaction(true, Isolation.READ_COMMITTED);
+                return;
             }
             if (ownsTransactionControl()) {
                 engine.beginReadOnly();
@@ -1377,7 +1379,7 @@ public final class Database {
                 execute("BEGIN ISOLATION LEVEL " + isolation.name().replace('_', ' ')
                         + (readOnly ? " READ ONLY" : " READ WRITE"), null);
             }
-            repeatable = isolation == Isolation.REPEATABLE_READ;
+            this.isolation = isolation;
             managedTransaction = true;
             transactionOwner = caller();
         } finally {
@@ -1458,20 +1460,49 @@ public final class Database {
         }
     }
 
+    /// Runs body inside a transaction, committing when it returns and rolling back
+    /// if it throws. Its isolation is [Isolation#DEFAULT].
+    ///
+    /// SQLite gets BEGIN IMMEDIATE, which takes the write lock up front rather than
+    /// discovering the conflict at the first write.
     public Object transaction(Work body) throws Exception {
-        return transaction(pool != null && pool.isReadCommitted() ? Isolation.READ_COMMITTED
-                : Isolation.DEFAULT, body);
+        return transaction(Isolation.DEFAULT, body);
+    }
+
+    /// Whether a transaction that names no isolation is to read what is
+    /// committed, which its engine would not have it do.
+    private boolean isLowered() {
+        return pool != null && pool.isReadCommitted();
     }
 
     DataSource pool() {
         return pool;
     }
 
+    /// What tells this database from another one: the pool the connection came
+    /// from, or the connection itself.
+    Object source() {
+        return pool == null ? this : pool.source();
+    }
+
     /// Whether reads of the open transaction can go on showing what others have
     /// changed since, although writes see it. PostgreSQL refuses such a write,
     /// and a serializable transaction of MySQL locks what it reads.
-    boolean readsThePast() {
-        return repeatable && "mysql".equals(dialect().getName());
+    boolean readsThePast() throws IOException {
+        return "mysql".equals(dialect().getName())
+                && (isolation == null ? isRepeatableByDefault() : isolation == Isolation.REPEATABLE_READ);
+    }
+
+    /// Whether MySQL or MariaDB runs what names no isolation on this connection at
+    /// REPEATABLE READ. The variable has two names, and no version knows both.
+    boolean isRepeatableByDefault() throws IOException {
+        for (Object row : query("SHOW VARIABLES WHERE Variable_name IN ('transaction_isolation', 'tx_isolation')",
+                null)) {
+            if (((Map) row).values().contains("REPEATABLE-READ")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void belongsTo(DataSource owner) {

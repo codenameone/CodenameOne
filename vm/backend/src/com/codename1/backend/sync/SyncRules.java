@@ -92,7 +92,10 @@ public abstract class SyncRules {
     /// else is told that they have no access to it, whatever the answer here.
     ///
     /// An edit that makes a row refer to another `@Synced` one is refused before
-    /// this is asked when the user does not read that one.
+    /// this is asked when the user does not read that one. Of one that is not
+    /// `@Synced` nobody has said who may know it, so there it is for the rules to
+    /// allow the reference, and a user can find out by trying whether an
+    /// identifier exists. Give such an entity identifiers that say nothing.
     public String refuse(SyncWrite write, Session session) {
         return write.isInUserScope() ? null : "You no longer have access to this item.";
     }

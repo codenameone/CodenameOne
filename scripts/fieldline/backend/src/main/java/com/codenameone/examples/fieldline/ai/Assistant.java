@@ -3,7 +3,6 @@ package com.codenameone.examples.fieldline.ai;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
-import com.codename1.orm.session.PersistenceException;
 import com.codenameone.examples.fieldline.api.AbsenceDto;
 import com.codenameone.examples.fieldline.api.AssistantReplyDto;
 import com.codenameone.examples.fieldline.api.AssistantRequestDto;
@@ -239,13 +238,11 @@ public class Assistant {
                     } catch (ResponseStatusException refused) {
                         output = refused.getMessage();
                         error = true;
-                    } catch (PersistenceException lost) {
-                        if (!Conflicts.isOne(lost)) {
-                            throw lost;
-                        }
-                        // Only this step: what the ones before it did stands.
-                        output = "Somebody changed the schedule at the same moment, so this step was not"
-                                + " done. It can be tried again.";
+                    } catch (RuntimeException lost) {
+                        output = changed(lost);
+                        error = true;
+                    } catch (IOException lost) {
+                        output = changed(lost);
                         error = true;
                     }
                     Map<String, Object> result = Diagnostician.map("type", "tool_result",
@@ -262,6 +259,15 @@ public class Assistant {
     }
 
     // ------------------------------------------------------------ tools
+
+    /// What the model is told of a step that another change got in the way of.
+    /// Only of this one: what the steps before it did stands.
+    private static <E extends Exception> String changed(E lost) throws E {
+        if (!Conflicts.isOne(lost)) {
+            throw lost;
+        }
+        return "Somebody changed the schedule at the same moment, so this step was not done. It can be tried again.";
+    }
 
     String call(UserDto user, String name, Map input, Turn turn) throws IOException {
         if ("search_manuals".equals(name)) {

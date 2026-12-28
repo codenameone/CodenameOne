@@ -351,8 +351,11 @@ public final class SyncServer {
     /// conflict. That record is otherwise kept until the user's device has the
     /// outcome, which a lost one never does. The rows are the application's to
     /// delete, and scopes named after the user go once they hold no row. The name
-    /// itself stays in one record until the next [#prune], which then also removes
-    /// what a request still under way left behind.
+    /// itself stays in one record until the first [#prune] that comes more than ten
+    /// minutes later, which also removes what a request still under way left behind.
+    ///
+    /// With a tenant in `TenantContext` it is the user of this name in that
+    /// tenant, and otherwise the one of every tenant.
     ///
     /// In a transaction of the caller it is part of that one.
     public static void forgetUser(EntityManager entities, String user) throws IOException {
@@ -368,14 +371,21 @@ public final class SyncServer {
 
     /// Answers one sync request of `user`, who has been authenticated already.
     /// The request and the answer are the JSON objects of the protocol.
+    ///
+    /// Each change is a transaction of its own, which the answer tells the device
+    /// of, so it cannot be called inside one: that could still take them back.
     public Map<String, Object> sync(String user, Map<?, ?> request) throws IOException {
         if (user == null || user.length() == 0) {
             throw new IllegalArgumentException("Sync needs a signed-in user");
+        }
+        if (Transactions.isActive()) {
+            throw new IllegalStateException("Sync cannot be called inside a transaction");
         }
         if (user.length() > SyncLog.MAX_NAME) {
             throw new IllegalArgumentException("The name of a user who syncs is limited to " + SyncLog.MAX_NAME
                     + " characters");
         }
+        Room room = new Room();
         List<Object> results = new ArrayList<Object>();
         Set<String> refused = new HashSet<String>();
         for (Object transaction : list(request.get("push"))) {
@@ -393,7 +403,7 @@ public final class SyncServer {
                 results.add(result(text(map(transaction).get("id")), "waits", null));
                 continue;
             }
-            Map<String, Object> result = push(user, map(transaction));
+            Map<String, Object> result = push(user, map(transaction), room);
             results.add(result);
             if ("refused".equals(result.get("status"))) {
                 refused.addAll(rows);
@@ -454,7 +464,12 @@ public final class SyncServer {
 
     // ---------------------------------------------------------------- push
 
-    private Map<String, Object> push(String user, Map<?, ?> transaction) {
+    /// How much may still go into the results of a request.
+    private static final class Room {
+        int left = MAX_ANSWER;
+    }
+
+    private Map<String, Object> push(String user, Map<?, ?> transaction, Room room) {
         String uid = text(transaction.get("id"));
         if (uid == null || uid.length() == 0 || uid.length() > SyncLog.MAX_NAME || uid.startsWith(SyncLog.OWN)) {
             return result(String.valueOf(uid), "refused", "The change has no usable id.");
@@ -462,25 +477,26 @@ public final class SyncServer {
         Ops ops = new Ops(list(transaction.get("ops")));
         for (int attempt = 1; ; attempt++) {
             SessionImpl session = session();
+            ops.begun = false;
             try {
                 byte[] known = outcome(session, user, uid);
                 if (known != null) {
                     Map<String, Object> result = stringKeys(Json.parseObject(new String(known, "UTF-8")));
                     if ("ok".equals(result.get("status"))) {
-                        rows(session, SyncLog.scopesFor(rules, user, session), transaction, result);
+                        rows(session, SyncLog.scopesFor(rules, user, session), transaction, result, room);
                     }
                     return result;
                 }
-                return apply(session, user, uid, transaction, ops);
+                return apply(session, user, uid, transaction, ops, room);
             } catch (Refusal refusal) {
                 return refused(session, user, uid, refusal.getMessage(), refusal.recorded);
             } catch (IOException error) {
                 if (!ops.isWorthAnother(error, attempt, session.models())) {
-                    return failed(session, user, uid, error);
+                    return failed(session, user, uid, error, ops.begun);
                 }
             } catch (RuntimeException error) {
                 if (!ops.isWorthAnother(error, attempt, session.models())) {
-                    return failed(session, user, uid, error);
+                    return failed(session, user, uid, error, ops.begun);
                 }
             } finally {
                 session.close();
@@ -497,6 +513,8 @@ public final class SyncServer {
         final List<Object> all;
         /// Which one is being made.
         int at;
+        /// Whether the database took the first statement of this attempt.
+        boolean begun;
         private int moves;
         private int repeats;
 
@@ -593,9 +611,9 @@ public final class SyncServer {
             session.beginTransaction();
             SqlAccess sql = session.sqlAccess();
             sql.execute("INSERT INTO " + sql.quote(SyncLog.APPLIED) + " (" + sql.quote("uid") + ", "
-                    + sql.quote("who") + ", " + sql.quote("applied") + ", " + sql.quote("confirmed") + ", "
-                    + sql.quote("outcome") + ") VALUES (?, ?, ?, 0, ?)",
-                    new Object[] {uid, user, Long.valueOf(System.currentTimeMillis()),
+                    + sql.quote("who") + ", " + sql.quote("tenant") + ", " + sql.quote("applied") + ", "
+                    + sql.quote("confirmed") + ", " + sql.quote("outcome") + ") VALUES (?, ?, ?, ?, 0, ?)",
+                    new Object[] {uid, user, SyncLog.tenant(sql), Long.valueOf(System.currentTimeMillis()),
                         Json.write(result).getBytes("UTF-8")});
             session.commitTransaction();
             return result;
@@ -609,12 +627,14 @@ public final class SyncServer {
     }
 
     /// A change that other transactions kept in the way of may succeed later, and
-    /// so may any while the database takes nothing, which [#refused] finds out.
+    /// so may one that was never looked at, because there was no connection for it,
+    /// say. So may any while the database takes nothing, which [#refused] finds out.
     /// Anything else would fail again, and since a device sends its changes in
     /// order, nothing after this one would ever arrive. So it is refused, and the
     /// user can try it again.
-    private static Map<String, Object> failed(SessionImpl session, String user, String uid, Exception error) {
-        if (again(error)) {
+    private static Map<String, Object> failed(SessionImpl session, String user, String uid, Exception error,
+                                              boolean begun) {
+        if (again(error) || !begun) {
             LOG.error("sync: could not apply {}", uid, error);
             return result(uid, "retry", "The server could not store this change.");
         }
@@ -646,23 +666,24 @@ public final class SyncServer {
         return (byte[]) rows.get(0)[1];
     }
 
-    private Map<String, Object> apply(SessionImpl session, String user, String uid, Map<?, ?> transaction, Ops ops)
-            throws IOException {
+    private Map<String, Object> apply(SessionImpl session, String user, String uid, Map<?, ?> transaction, Ops ops,
+                                      Room room) throws IOException {
         session.beginTransaction();
         SqlAccess sql = session.sqlAccess();
         // First, so that a second copy of the request waits here for the first
         // one, and so that SQLite takes its write lock before anything is read.
         try {
             sql.execute("INSERT INTO " + sql.quote(SyncLog.APPLIED) + " (" + sql.quote("uid") + ", "
-                    + sql.quote("who") + ", " + sql.quote("applied") + ", " + sql.quote("confirmed")
-                    + ") VALUES (?, ?, ?, 0)",
-                    new Object[] {uid, user, Long.valueOf(System.currentTimeMillis())});
+                    + sql.quote("who") + ", " + sql.quote("tenant") + ", " + sql.quote("applied") + ", "
+                    + sql.quote("confirmed") + ") VALUES (?, ?, ?, ?, 0)",
+                    new Object[] {uid, user, SyncLog.tenant(sql), Long.valueOf(System.currentTimeMillis())});
         } catch (IOException error) {
             if (DataIntegrityViolationException.isCauseOf(error)) {
                 throw new Duplicate(error);
             }
             throw error;
         }
+        ops.begun = true;
         Collection<String> scopes = SyncLog.scopesFor(rules, user, session);
         List<Object> conflicts = new ArrayList<Object>();
         for (ops.at = 0; ops.at < ops.all.size(); ops.at++) {
@@ -690,7 +711,7 @@ public final class SyncServer {
         }
         sql.execute("UPDATE " + sql.quote(SyncLog.APPLIED) + " SET " + sql.quote("outcome") + " = ? WHERE "
                 + sql.quote("uid") + " = ?", new Object[] {Json.write(result).getBytes("UTF-8"), uid});
-        rows(session, SyncLog.scopesFor(rules, user, session), transaction, result);
+        rows(session, SyncLog.scopesFor(rules, user, session), transaction, result, room);
         session.commitTransaction();
         return result;
     }
@@ -699,16 +720,28 @@ public final class SyncServer {
     /// next change starts from them and not from what it guessed. They are not
     /// recorded with the outcome: by the time a change is sent again its device
     /// may have read newer versions, and must not go back to these.
+    ///
+    /// A device sends only the fields that changed, and gets whole rows. Those
+    /// there is no room for are only named, and it asks for them, see [#wanted].
     private void rows(SessionImpl session, Collection<String> scopes, Map<?, ?> transaction,
-                      Map<String, Object> result) throws IOException {
+                      Map<String, Object> result, Room room) throws IOException {
         Map<String, Object> rows = new LinkedHashMap<String, Object>();
         for (Object item : list(transaction.get("ops"))) {
             Map<?, ?> op = map(item);
             String key = text(op.get("k"));
             EntityModel<?> model = SyncCodec.named(session.models(), text(op.get("e")));
-            if (model != null && key != null) {
-                rows.put(model.syncName() + "|" + key, visible(session, scopes, model, key));
+            if (model == null || key == null || rows.containsKey(model.syncName() + "|" + key)) {
+                continue;
             }
+            Map<String, Object> row;
+            if (room.left > 0) {
+                row = visible(session, scopes, model, key);
+                room.left -= size(row);
+            } else {
+                row = gone(model.syncName(), key);
+                row.put("later", "1");
+            }
+            rows.put(model.syncName() + "|" + key, row);
         }
         result.put("rows", new ArrayList<Object>(rows.values()));
     }
@@ -736,19 +769,27 @@ public final class SyncServer {
             insert(session, user, scopes, model, key, wanted);
             return;
         }
+        // To somebody who never had it, any reason would tell that there is such a
+        // row, and so would what the database says of a value: a query of the rules
+        // has the session write the row before they have said no. Who had it may
+        // hear why it left them. Asked now, since nothing can be after a failure.
+        boolean known = !Collections.disjoint(before, scopes) || isKnown(session, scopes, model, key);
         try {
             if (op.get("a") == null) {
                 delete(session, user, scopes, before, model, key, entity, base, conflicts);
             } else {
                 update(session, user, scopes, before, model, key, entity, base, wanted, conflicts);
             }
-        } catch (Refusal refusal) {
-            if (Collections.disjoint(before, scopes)) {
-                // To somebody who never had it, the reason would tell that there
-                // is such a row. Who had it may hear why it left them.
-                requireKnown(session, scopes, model, key);
+        } catch (RuntimeException error) {
+            if (known || again(error)) {
+                throw error;
             }
-            throw refusal;
+            throw new Refusal(GONE, error);
+        } catch (IOException error) {
+            if (known || again(error) || !DataIntegrityViolationException.isCauseOf(error)) {
+                throw error;
+            }
+            throw new Refusal(GONE, error);
         }
     }
 
@@ -913,15 +954,23 @@ public final class SyncServer {
     /// it: others get one and the same answer.
     private static void requireKnown(SessionImpl session, Collection<String> scopes, EntityModel<?> model, String key)
             throws IOException {
+        if (!isKnown(session, scopes, model, key)) {
+            throw new Refusal(GONE);
+        }
+    }
+
+    /// Whether a row is or was in one of `scopes`.
+    private static boolean isKnown(SessionImpl session, Collection<String> scopes, EntityModel<?> model, String key)
+            throws IOException {
         SqlAccess sql = session.sqlAccess();
         for (Object[] row : sql.query("SELECT " + sql.quote("scope") + " FROM " + sql.quote(SyncLog.CHANGES)
                 + " WHERE " + sql.quote("entity") + " = ? AND " + sql.quote("row_key") + " = ?",
                 new Object[] {model.syncName(), key}, new int[] {Attribute.TEXT})) {
             if (scopes.contains((String) row[0])) {
-                return;
+                return true;
             }
         }
-        throw new Refusal(GONE);
+        return false;
     }
 
     private static Object identifier(EntityModel<?> model, String key) {
@@ -1045,7 +1094,8 @@ public final class SyncServer {
                             key.length == 1 ? key[0] : Identifier.of(key));
             if (other != null && target.syncName() != null) {
                 // One the user does not read is not there for them, or trying
-                // identifiers would tell which exist.
+                // identifiers would tell which exist. Who may read an entity
+                // that is not synced nobody has said, see SyncRules.refuse.
                 boolean read = false;
                 for (String scope : SyncLog.scopesOf(rules, other, session)) {
                     read |= scopes.contains(scope);
@@ -1225,6 +1275,10 @@ public final class SyncServer {
                         read = SyncLog.number(entry[0]);
                         Map<String, Object> row = found.get(i);
                         if (row == null || !same.contains(name(entry))) {
+                            // Null for an entity this release does not have. The
+                            // log keeps those of one that is no longer synced, so
+                            // it cannot be waited for: a release that adds one is
+                            // to run on every server before any device has it.
                             continue;
                         }
                         if (SyncLog.number(entry[3]) != 0) {
@@ -1236,6 +1290,10 @@ public final class SyncServer {
                             if (elsewhere != null) {
                                 rows.add(elsewhere);
                                 size += size(elsewhere);
+                                if (size > MAX_ANSWER && i + 1 < count) {
+                                    count = i + 1;
+                                    behind = true;
+                                }
                             }
                         }
                         row.put("s", scope);

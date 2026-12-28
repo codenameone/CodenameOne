@@ -530,7 +530,7 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
     }
 
     /// Whether the open transaction can miss what others committed since it began.
-    public boolean readsThePast() {
+    public boolean readsThePast() throws IOException {
         return transaction != null && com.codename1.impl.backend.BackendAccess.get().readsThePast(transaction);
     }
 
@@ -538,14 +538,13 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
     /// connection of a session that has none. A second pool on the same address
     /// counts as another database.
     public Object source() {
-        DataSource owner = owner();
-        return owner != null ? owner : supplied;
+        return com.codename1.impl.backend.BackendAccess.get().sourceOf(pool, supplied);
     }
 
     /// Has transactions of this pool that ask for no isolation read what is
     /// committed, also on an engine that would show them a snapshot, or do as the
     /// engine does. Answers which it was.
-    public boolean readCommitted(boolean on) {
+    public boolean readCommitted(boolean on) throws IOException {
         DataSource owner = owner();
         if (owner == null) {
             return false;

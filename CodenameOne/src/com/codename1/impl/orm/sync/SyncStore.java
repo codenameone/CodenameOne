@@ -1002,6 +1002,12 @@ public final class SyncStore {
             return;
         }
         String key = required(row.get("k"));
+        if (row.get("later") != null) {
+            // There was no room for it. The edit it answers left a shadow.
+            sql.execute("UPDATE cn1_sync_shadow SET want = 1 WHERE entity = ? AND row_key = ?",
+                    new Object[] {model.syncName(), key});
+            return;
+        }
         String scope = text(row.get("s"));
         Map<String, String> content = row(row.get("r"));
         if (scope != null && content == null) {

@@ -70,14 +70,35 @@ public final class SearchIndexer implements CommitObserver {
         if (index == null) {
             return;
         }
-        String id = null;
         try {
-            id = documentId(model, ((EntityModel) model).identifier(entity));
+            final String id = documentId(model, ((EntityModel) model).identifier(entity));
+            // As the entity is now: it may be changed before it is written.
+            final Map<String, Object> document = event == REMOVED ? null : document(model, entity);
+            final String name = index;
+            Runnable write = new Runnable() {
+                @Override
+                public void run() {
+                    write(name, id, document);
+                }
+            };
+            // A session somebody opened inside a transaction is done, and the
+            // transaction can still roll back.
+            if (!BackendAccess.get().afterCommit(write)) {
+                write.run();
+            }
+        } catch (Exception e) {
+            LOG.error("could not update search index {} for {}", index, model.type().getName(), e);
+        }
+    }
+
+    /// Writes a document, or deletes it for null.
+    private void write(String index, String id, Map<String, Object> document) {
+        try {
             SearchEngine target = engine != null ? engine : SearchEngines.current();
-            if (event == REMOVED) {
+            if (document == null) {
                 target.delete(index, id);
             } else {
-                target.index(index, id, document(model, entity));
+                target.index(index, id, document);
             }
         } catch (Exception e) {
             LOG.error("could not update search index {} for {}", index, id, e);

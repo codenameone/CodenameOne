@@ -62,12 +62,13 @@ public final class SyncFiles {
     static final long NOT_READABLE = -1;
     static final long TOO_LARGE = -2;
     static final long DAMAGED = -3;
+    static final long PART_TOO_LARGE = -4;
 
     static final int MAX_PART = 1024 * 1024;
     private static final int PART = 128 * 1024;
     private static final int ATTEMPTS = 4;
     /// The sender of a file whose parts came from several, or from the server.
-    private static final String MANY = "|";
+    private static final String MANY = null;
     private static final Logger LOG = Logger.getLogger(SyncFiles.class);
     private static final int[] TEXT = {Attribute.TEXT};
     private static final int[] NUMBER = {Attribute.BIGINT};
@@ -91,7 +92,7 @@ public final class SyncFiles {
         // sender is who sent the parts there are, or MANY.
         SyncLog.create(sql, FILES, "(" + sql.quote("ref") + " " + sql.assignedKeyColumn(Attribute.TEXT) + ", "
                 + sql.quote("received") + number + ", " + sql.quote("created") + number + ", " + sql.quote("sender")
-                + name + ")");
+                + " " + SyncLog.keyType(sql) + ")");
         SyncLog.create(sql, PARTS, "(" + sql.quote("ref") + name + ", " + sql.quote("start_at") + number + ", "
                 + sql.quote("content") + " " + sql.columnType(Attribute.BLOB) + " NOT NULL, "
                 + SyncLog.unique(sql, "ref", "start_at") + ")");
@@ -165,8 +166,11 @@ public final class SyncFiles {
         if (size < 1 || !isReadable(user, rules, reference)) {
             return NOT_READABLE;
         }
-        if (size > maxSize || content.length > MAX_PART) {
+        if (size > maxSize) {
             return TOO_LARGE;
+        }
+        if (content.length > MAX_PART) {
+            return PART_TOO_LARGE;
         }
         long received = append(user, reference, at, content);
         if (received == size) {
@@ -326,13 +330,16 @@ public final class SyncFiles {
                 Long.valueOf(at)}) != 1) {
             return Math.max(0, received(sql, reference));
         }
-        if (at == 0) {
+        if (sender == null) {
+            sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("sender") + " = NULL WHERE "
+                    + sql.quote("ref") + " = ?", new Object[] {reference});
+        } else if (at == 0) {
             sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("sender") + " = ? WHERE "
                     + sql.quote("ref") + " = ?", new Object[] {sender, reference});
         } else {
-            sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("sender") + " = ? WHERE "
+            sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("sender") + " = NULL WHERE "
                     + sql.quote("ref") + " = ? AND " + sql.quote("sender") + " <> ?",
-                    new Object[] {MANY, reference, sender});
+                    new Object[] {reference, sender});
         }
         sql.execute("INSERT INTO " + sql.quote(PARTS) + " (" + sql.quote("ref") + ", " + sql.quote("start_at") + ", "
                 + sql.quote("content") + ") VALUES (?, ?, ?)", new Object[] {reference, Long.valueOf(at), content});
@@ -354,7 +361,7 @@ public final class SyncFiles {
                 // Otherwise this one sends the whole file, which settles it.
                 List<Object[]> senders = sql.query("SELECT " + sql.quote("sender") + " FROM " + sql.quote(FILES)
                         + " WHERE " + sql.quote("ref") + " = ?", new Object[] {reference}, TEXT);
-                return !MANY.equals(sender) && sender.equals(senders.get(0)[0]) ? DAMAGED : 0;
+                return sender != null && sender.equals(senders.get(0)[0]) ? DAMAGED : 0;
             }
         }
         return now;
@@ -411,10 +418,11 @@ public final class SyncFiles {
         }
     }
 
-    /// Forgets who sent the parts there are.
-    static void forget(SqlAccess sql, String user) throws IOException {
-        sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("sender") + " = ? WHERE "
-                + sql.quote("sender") + " = ?", new Object[] {MANY, user});
+    /// Forgets that `user` sent parts until `time`.
+    static void forget(SqlAccess sql, String user, long time) throws IOException {
+        sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("sender") + " = NULL WHERE "
+                + sql.quote("sender") + " = ? AND " + sql.quote("created") + " <= ?",
+                new Object[] {user, Long.valueOf(time)});
     }
 
     /// Deletes the files stored before `time` that no row refers to, each in a

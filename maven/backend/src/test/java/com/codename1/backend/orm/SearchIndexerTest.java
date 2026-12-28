@@ -74,6 +74,51 @@ class SearchIndexerTest {
         assertEquals("x.003ay_z", SearchIndexer.documentId(textKeyed, "x:y_z"));
     }
 
+    /// A session opened inside a transaction is done before that is, which can
+    /// still roll back. The index is in the same database here.
+    @Test
+    void aSessionInsideATransactionIndexesWhenThatCommits() throws Exception {
+        DataSource pool = DataSource.open(":memory:", 1);
+        SearchEngine engine = new SqlSearchEngine(pool, true);
+        Map<String, EntityModel<?>> models = new LinkedHashMap<String, EntityModel<?>>();
+        models.put(ManagedSessionTest.Record.class.getName(), new Searchable());
+        try {
+            SessionImpl first = new SessionImpl(new BackendSqlAccess(pool, null, pool.dialect()), models);
+            first.createTables();
+            first.close();
+            engine.refresh("records");
+            for (boolean fails : new boolean[] {true, false}) {
+                final ManagedSessionTest.Record record = new ManagedSessionTest.Record();
+                record.name = "blue shoes";
+                com.codename1.backend.Transactions.Work work = () -> {
+                    SessionImpl session = new SessionImpl(new BackendSqlAccess(pool, null, pool.dialect()), models);
+                    session.setCommitObserver(SearchIndexer.to(engine));
+                    session.beginTransaction();
+                    session.persist(record);
+                    session.commitTransaction();
+                    session.close();
+                    record.name = "changed later";
+                    if (fails) {
+                        throw new java.io.IOException("undone");
+                    }
+                    return null;
+                };
+                if (fails) {
+                    org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                            () -> com.codename1.backend.Transactions.execute(work));
+                } else {
+                    com.codename1.backend.Transactions.execute(work);
+                }
+                engine.refresh("records");
+                Map doc = engine.get("records", String.valueOf(record.id));
+                assertEquals(fails ? null : "blue shoes", doc == null ? null : doc.get("name"));
+            }
+        } finally {
+            engine.close();
+            pool.close();
+        }
+    }
+
     @Test
     void indexesOnCommitOnly() throws Exception {
         Database db = Database.open(":memory:");

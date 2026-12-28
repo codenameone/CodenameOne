@@ -403,13 +403,23 @@ final class Access extends BackendAccess {
     }
 
     @Override
-    public void readCommitted(DataSource pool, boolean on) {
+    public void readCommitted(DataSource pool, boolean on) throws IOException {
         pool.readCommitted(on);
     }
 
     @Override
-    public boolean readsThePast(Database db) {
+    public boolean readsThePast(Database db) throws IOException {
         return db.readsThePast();
+    }
+
+    @Override
+    public boolean afterCommit(Runnable work) {
+        return Transactions.afterCommit(work);
+    }
+
+    @Override
+    public Object sourceOf(DataSource pool, Database db) {
+        return pool != null ? pool.source() : db.source();
     }
 
     @Override

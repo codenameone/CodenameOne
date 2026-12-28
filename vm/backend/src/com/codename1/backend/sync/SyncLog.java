@@ -108,9 +108,19 @@ final class SyncLog {
                 + sql.quote("gone") + number + ", " + sql.quote("changed") + number + ", "
                 + unique(sql, "scope", "seq") + ", " + unique(sql, "entity", "row_key", "scope") + ")");
         create(sql, APPLIED, "(" + sql.quote("uid") + " " + sql.assignedKeyColumn(Attribute.TEXT) + ", "
-                + sql.quote("who") + name + ", " + sql.quote("applied") + number + ", " + sql.quote("confirmed") + number + ", "
+                + sql.quote("who") + name + ", " + sql.quote("tenant") + " " + key + ", " + sql.quote("applied") + number + ", " + sql.quote("confirmed") + number + ", "
                 + sql.quote("outcome") + " " + sql.columnType(Attribute.BLOB) + ")");
         SyncFiles.createTables(sql);
+    }
+
+    /// The tenant a record of a user is kept with, or null.
+    static String tenant(SqlAccess sql) throws IOException {
+        String tenant = ((TenantSource) sql).currentTenant();
+        if (tenant != null && tenant.length() > MAX_NAME) {
+            throw new IOException("The name of a tenant is limited to " + MAX_NAME + " characters");
+        }
+        // Oracle has no empty text.
+        return tenant == null || tenant.length() == 0 ? null : tenant;
     }
 
     /// The type of an identifier column, with the collation that tells `a`
@@ -384,6 +394,9 @@ final class SyncLog {
             return;
         }
         for (Object dependent : dependents) {
+            if (dependent == null) {
+                throw new IOException("dependentsOf answered a null among the rows");
+            }
             EntityModel other = session.models().get(dependent.getClass().getName());
             if (other == null || other.syncName() == null) {
                 throw new IOException("dependentsOf answered a " + dependent.getClass().getName()
@@ -563,15 +576,33 @@ final class SyncLog {
         return result;
     }
 
+    /// Forgets a user of the tenant this is called for, or of every one when it is
+    /// called for none.
     static void forget(SqlAccess sql, String user) throws IOException {
-        sql.execute("DELETE FROM " + sql.quote(APPLIED) + " WHERE " + sql.quote("who") + " = ?", new Object[] {user});
-        SyncFiles.forget(sql, user);
+        String tenant = tenant(sql);
+        long now = System.currentTimeMillis();
+        forget(sql, user, tenant, now + GRACE);
         // A request that was let in before the account was closed can still end
         // after this one, and its record is not there to be deleted yet.
         sql.execute("INSERT INTO " + sql.quote(APPLIED) + " (" + sql.quote("uid") + ", " + sql.quote("who") + ", "
-                + sql.quote("applied") + ", " + sql.quote("confirmed") + ") VALUES (?, ?, ?, 0)",
-                new Object[] {FORGOTTEN + sql.nextIdentifier(1, null, Attribute.TEXT), user,
-                    Long.valueOf(System.currentTimeMillis())});
+                + sql.quote("tenant") + ", " + sql.quote("applied") + ", " + sql.quote("confirmed")
+                + ") VALUES (?, ?, ?, ?, 0)",
+                new Object[] {FORGOTTEN + sql.nextIdentifier(1, null, Attribute.TEXT), user, tenant,
+                    Long.valueOf(now)});
+    }
+
+    /// Forgets what was recorded until `time`.
+    private static void forget(SqlAccess sql, String user, String tenant, long time) throws IOException {
+        String records = "DELETE FROM " + sql.quote(APPLIED) + " WHERE " + sql.quote("who") + " = ? AND "
+                + sql.quote("applied") + " <= ?";
+        if (tenant == null) {
+            sql.execute(records, new Object[] {user, Long.valueOf(time)});
+        } else {
+            sql.execute(records + " AND " + sql.quote("tenant") + " = ?",
+                    new Object[] {user, Long.valueOf(time), tenant});
+        }
+        // Of whichever tenant: without a sender a file is as good.
+        SyncFiles.forget(sql, user, time);
     }
 
     /// Forgets once more who was forgotten more than [#GRACE] ago, with what was
@@ -579,13 +610,13 @@ final class SyncLog {
     private static void forgetLate(SessionImpl session) throws IOException {
         SqlAccess sql = session.sqlAccess();
         long now = System.currentTimeMillis();
-        for (Object[] row : sql.query("SELECT " + sql.quote("who") + ", " + sql.quote("applied") + " FROM "
+        for (Object[] row : sql.query("SELECT " + sql.quote("who") + ", " + sql.quote("applied") + ", "
+                + sql.quote("tenant") + " FROM "
                 + sql.quote(APPLIED) + " WHERE " + sql.quote("uid") + " LIKE ? AND " + sql.quote("applied") + " <= ?",
                 new Object[] {FORGOTTEN + "%", Long.valueOf(now - GRACE)},
-                new int[] {Attribute.TEXT, Attribute.BIGINT})) {
+                new int[] {Attribute.TEXT, Attribute.BIGINT, Attribute.TEXT})) {
             session.beginTransaction();
-            sql.execute("DELETE FROM " + sql.quote(APPLIED) + " WHERE " + sql.quote("who") + " = ? AND "
-                    + sql.quote("applied") + " <= ?", new Object[] {row[0], Long.valueOf(number(row[1]) + GRACE)});
+            forget(sql, (String) row[0], (String) row[2], number(row[1]) + GRACE);
             session.commitTransaction();
         }
     }
