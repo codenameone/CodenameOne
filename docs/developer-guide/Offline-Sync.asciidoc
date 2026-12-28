@@ -86,7 +86,7 @@ The server's own code needs no changes. Whatever it writes through a session or
 a repository is recorded and sent. JPQL updates are recorded too. A plain `Dao`
 and native SQL updates of a synced entity are refused, because nothing could
 record them. A native update of another table may read a synced one in a
-subquery.
+nested query.
 
 The endpoint takes these settings:
 
@@ -112,7 +112,7 @@ technician writes a note, both changes stand. When both changed the _same_ field
 When one side deleted the row that the other changed, the server's side stands too.
 The conflict is then about a whole row, and `getKind()` says which side deleted it.
 For a row deleted on the server, `getRowFields()` and `getRowValue(field)` have what
-the device had written. With `CLIENT_WINS` the device's delete is carried out, while a row deleted on the
+the device had written. With `CLIENT_WINS` the delete from the device is carried out, while a row deleted on the
 server stays deleted.
 
 An edit that `refuse` turned down stays on the device with the reason. Later
@@ -192,7 +192,7 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   changes. When another transaction adds a matching row at that moment, the server
   throws an `OptimisticLockException`: run the transaction again. Split
   a change to a large table over several transactions, because the server holds
-  the rows in memory. An `UPDATE` that selects its rows with a subquery and also
+  the rows in memory. An `UPDATE` that selects its rows with a nested query and also
   sets a value read from the same table can change 500 rows at most, and fewer with
   a composite key or many parameters. The server refuses a larger one, except on
   SQLite, which has no such limit.
