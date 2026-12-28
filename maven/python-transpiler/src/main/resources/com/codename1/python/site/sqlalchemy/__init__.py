@@ -2147,7 +2147,7 @@ class Connection:
         except _sqlite3.Error as e:
             raise self.engine._wrapped(e, sql, params)
         finally:
-            self._slot.end(self._turn)
+            self._slot.end()
         return cur
 
     def execute(self, statement, parameters=None, execution_options=None):
@@ -2169,22 +2169,22 @@ class Connection:
         return self.execute(statement, parameters).scalars()
 
     def commit(self):
-        if not self.closed and self._slot.has(self._turn):
+        if not self.closed and self._slot.keep(self._turn):
             try:
                 self._slot.dbapi.commit()
             except _sqlite3.Error as e:
                 raise self.engine._wrapped(e)
             finally:
-                self._slot.end(self._turn)
+                self._slot.end()
 
     def rollback(self):
-        if not self.closed and self._slot.has(self._turn):
+        if not self.closed and self._slot.keep(self._turn):
             try:
                 self._slot.dbapi.rollback()
             except _sqlite3.Error as e:
                 raise self.engine._wrapped(e)
             finally:
-                self._slot.end(self._turn)
+                self._slot.end()
 
     def begin(self):
         return _Tx(self, False)
@@ -2612,7 +2612,7 @@ class _RawConnection:
         self._engine = engine
         self._slot = engine._checkout()
         try:
-            self._turn = self._slot.hold()
+            self._slot.hold()
         except BaseException:
             engine._checkin(self._slot)
             raise
@@ -2651,14 +2651,36 @@ class _RawConnection:
     def row_factory(self, factory):
         self.driver_connection.row_factory = factory
 
+    # How sqlite3 opens transactions. A server's driver has neither, and says so
+    # when one is set: writes it did not commit would be lost without a word.
+    @property
+    def isolation_level(self):
+        return self.driver_connection.isolation_level
+
+    @isolation_level.setter
+    def isolation_level(self, level):
+        self._sqlite_only("isolation_level")
+        self.driver_connection.isolation_level = level
+
+    @property
+    def autocommit(self):
+        return self.driver_connection.autocommit
+
+    @autocommit.setter
+    def autocommit(self, mode):
+        self._sqlite_only("autocommit")
+        self.driver_connection.autocommit = mode
+
+    def _sqlite_only(self, name):
+        if self._slot.modes is None:
+            raise AttributeError("a server's connection has no " + name + "; call commit()")
+
     def close(self):
-        dbapi = self.driver_connection
-        if dbapi is not None:
+        if self.driver_connection is not None:
             self.driver_connection = None
             try:
-                dbapi.rollback()
+                self._slot.unhold()
             finally:
-                self._slot.unhold(self._turn)
                 self._engine._checkin(self._slot)
 
 
@@ -2672,15 +2694,22 @@ class _Lent:
         self.turns = turns
         self.owner = None
         self.turn = 0
+        # Who is using the turn right now. It stays theirs until all are done,
+        # so nothing they are about to do can land in the next turn.
         self.holds = 0
+        self.raws = 0
         # Who has it, for a connection of several users: dispose() leaves it to
         # them, and the last closes it.
         self.users = 0
         # A pooled one from before a dispose() is closed when it comes back.
         self.era = engine._era
+        # What a raw connection's user may change on SQLite.
+        self.modes = None
+        if engine.dialect.name == "sqlite":
+            self.modes = (dbapi.isolation_level, dbapi.autocommit, dbapi.row_factory)
 
     def take(self, mine):
-        """Starts a statement; answers the turn it runs in, for ``has``. ``mine`` is
+        """Starts a statement, which ``end`` ends; answers the turn it runs in. ``mine`` is
         the caller's last one: if that is still open it goes on, whichever thread
         the session has moved to."""
         if not self.turns:
@@ -2691,18 +2720,30 @@ class _Lent:
             if self.owner is None:
                 self.owner = me
                 self.turn += 1
+            self.holds += 1
             return self.turn
 
     def has(self, turn):
         """Whether what the connection has open is that turn's, not a later one's."""
         return not self.turns or (self.owner is not None and self.turn == turn)
 
-    def end(self, turn):
-        """After a statement, commit or rollback: the next thread's turn, unless a
-        transaction is open."""
+    def keep(self, turn):
+        """Starts a commit or rollback, which ``end`` ends, if the turn is still that one."""
+        if not self.turns:
+            return True
+        with self.engine._free:
+            if not self.has(turn):
+                return False
+            self.holds += 1
+            return True
+
+    def end(self):
+        """After ``take`` or ``keep``: the next thread's turn, unless somebody
+        is still using this one or a transaction is open."""
         if self.turns:
             with self.engine._free:
-                if self.has(turn) and self.holds == 0 and not self._transaction_open():
+                self.holds -= 1
+                if self.holds == 0 and not self._transaction_open():
                     self.owner = None
                     self.engine._free.notify_all()
 
@@ -2713,17 +2754,33 @@ class _Lent:
             # Its user closed the driver's connection.
             return False
 
+    def dead(self):
+        """Whether its user closed the driver's connection."""
+        try:
+            self.dbapi.in_transaction
+        except _sqlite3.Error:
+            return True
+        return getattr(self.dbapi, "_closed", False)
+
     def hold(self):
         """A turn that lasts until ``unhold``, transaction or not."""
-        turn = self.take(0)
+        self.take(0)
         with self.engine._free:
-            self.holds += 1
-        return turn
+            self.raws += 1
 
-    def unhold(self, turn):
-        with self.engine._free:
-            self.holds -= 1
-        self.end(turn)
+    def unhold(self):
+        """Leaves nothing of a raw connection to the next user, who would lose a
+        rollback without implicit transactions, or a turn's end with one always
+        open. The modes go first: each has its own idea of rollback()."""
+        try:
+            with self.engine._free:
+                self.raws -= 1
+                if self.modes is not None and self.raws == 0 and not self.dead():
+                    self.dbapi.isolation_level, self.dbapi.autocommit, self.dbapi.row_factory = self.modes
+            if not self.dead() and self.dbapi.in_transaction:
+                self.dbapi.rollback()
+        finally:
+            self.end()
 
 
 class Engine:
@@ -2821,16 +2878,20 @@ class Engine:
             self._free.notify_all()
 
     def _checkin(self, slot):
-        """Takes back a connection with no transaction open."""
+        """Takes back a connection with no transaction open. One whose user closed
+        the driver's is replaced by the next checkout."""
+        dead = slot.dead()
         if self._shared or self._in_turn:
             with self._free:
+                if dead and slot is self._one:
+                    self._one = None
                 slot.users -= 1
                 last = slot.users == 0 and slot is not self._one
             if last:
                 slot.dbapi.close()
             return
         with self._free:
-            if slot.era == self._era and len(self._idle) < self._keep:
+            if not dead and slot.era == self._era and len(self._idle) < self._keep:
                 self._idle.append(slot)
                 self._free.notify_all()
                 return

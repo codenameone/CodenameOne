@@ -124,8 +124,15 @@ def test_two_requests_that_replan_do_not_wait_for_each_other(app, monkeypatch):
         answers.append(post(app.test_client(), "/api/dispatch/optimize", DISPATCHER).status_code)
 
     other = threading.Thread(target=optimize)
+    begin = db.begin_exclusive
     publish = planner.publish
     solve = planner.solve
+
+    def beginning():
+        # On SQLite it waits here, for the turn the first request has.
+        if threading.current_thread() is other and db._sqlite.locked():
+            asked.set()
+        return begin()
 
     def publishing(s, body):
         if threading.current_thread() is other:
@@ -135,15 +142,16 @@ def test_two_requests_that_replan_do_not_wait_for_each_other(app, monkeypatch):
     def solving(*args):
         if threading.current_thread() is not other and other.ident is None:
             other.start()
-            # It gets there only if it has the connection.
-            asked.wait(1)
+            asked.wait(30)
         return solve(*args)
 
+    monkeypatch.setattr(db, "begin_exclusive", beginning)
     monkeypatch.setattr(planner, "publish", publishing)
     monkeypatch.setattr(planner, "solve", solving)
     changed = post(app.test_client(), "/api/admin/accounts", ADMIN, {
         "username": username, "technician": True, "dispatcher": False, "admin": False, "suspended": True})
     other.join(60)
+    assert asked.is_set(), "the requests did not overlap"
     assert changed.status_code == 200
     assert answers == [200]
 

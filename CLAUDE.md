@@ -1712,15 +1712,19 @@ workflows of the samples, cn1libs and feature trees; nothing else.
 - **Only what needs Xcode 27 runs on `xcode-27`.** That image is a small pool
   GitHub sometimes cannot fill for hours ("not acquired by Runner of type
   hosted"), and we have no paid larger runners. With every macOS job on it,
-  the iOS nightly died waiting for its port build. Everything else -- the port
-  build, `native`, `packaging`, the samples, the cn1lib and natives checks --
-  runs on `macos-15` with `CN1_XCODE_MAJOR: '26'` and
-  `.github/actions/select-xcode`, which pins that Xcode for every step of the
-  job. Left on `xcode-27` besides the suites: the dispatch-only macOS legs of
+  the iOS nightly died waiting for its port build. Everything else uses Xcode
+  26, with `CN1_XCODE_MAJOR: '26'` and `.github/actions/select-xcode`, which
+  pins that Xcode for every step of the job. Left on `xcode-27` besides the suites: the dispatch-only macOS legs of
   `fidelity-desktop-native-ref.yml` and `scripts-fidelity-desktop.yml`, which
-  match the macOS 27 look, and `purchase-e2e`'s StoreKit 2 leg. A new
-  macOS job goes on `macos-15` unless it truly needs the newer SDK, simulator
-  or look.
+  match the macOS 27 look, and `purchase-e2e`'s StoreKit 2 leg.
+- **A new macOS job goes on `macos-15-intel`** unless its result depends on the
+  machine. GitHub is short of Apple silicon Macs and drops jobs that wait too
+  long; the Intel image has the same Xcode 26. `native`, the samples' iOS builds,
+  the cn1lib and syntax checks and the launchers run there. Screenshots,
+  timings, `packaging` and the desktop natives stay on Apple silicon
+  (`macos-15`). Add `runner.arch` to the key of a cache that holds tools or
+  gems, and do not `brew install` there: Homebrew builds nothing new for Intel.
+  GitHub retires the image in fall 2027.
 - **One run shares its artifacts.** Inside a member `github.workflow` is `CI`, so each member's concurrency group
   starts with its own file name; keep that on a new one.
 - **Check names are `CI / <member> / <job>`.** Branch protection and anything
@@ -1750,12 +1754,14 @@ never failed there. They now run:
 - **On a pull request only when their own tree changes** -- the sample's
   `scripts/<name>/**`, the cn1lib's module, the feature's own files -- plus
   their workflow file. Never on core, ports, builders or backend paths.
-- **Nightly on master**, each with exactly `cron: '11 0 * * *'` -- off the top
-  of the hour, where GitHub delays and may drop scheduled runs. No `push`
+- **Nightly on master**, each with `cron: '11 0 * * *'` -- off the top of the
+  hour, where GitHub delays and may drop scheduled runs. A suite that needs an
+  Apple silicon Mac may take a later hour, up to `11 5 * * *`, so that they do
+  not all wait for one at once. No `push`
   trigger: a red master push went unread.
 - **`nightly-watchdog.yml`** (07:30, 13:30 and 19:30 UTC -- GitHub starts the
-  crons hours late) finds every workflow carrying exactly
-  that uncommented cron, judges its newest scheduled run (the previous
+  crons hours late) finds every workflow carrying such
+  an uncommented cron, minute 11 of hours 0 to 5, judges its newest scheduled run (the previous
   completed one while a run is still going), and keeps one issue, "Nightly
   CI failures", open and assigned to `vars.NIGHTLY_ALERT_ASSIGNEE` (default
   `shai-almog`) until a night where every suite finished green. A suite with
