@@ -48,14 +48,14 @@ jobs:
       - name: Check every job installs the Maven Central mirror
         run: python3 scripts/check-maven-central-mirror.py
 
-      # Those wrappers download from repo.codenameone.com, so a Maven or wrapper version
-      # bump fails here, in one place, until the "Seed Maven distributions to R2"
-      # workflow has copied it there -- not in every job that starts Maven.
       # scripts/pre-push-gates.sh runs workflow steps BY NAME; a renamed step
       # must fail here, in the PR that renames it, not in the next agent's push.
       - name: Check the local pre-push gate names only steps that exist
         run: bash scripts/pre-push-gates.sh --validate-steps
 
+      # Those wrappers download from repo.codenameone.com, so a Maven or wrapper version
+      # bump fails here, in one place, until the "Seed Maven distributions to R2"
+      # workflow has copied it there -- not in every job that starts Maven.
       - name: Check R2 serves every Maven distribution the tree names
         run: bash maven/scripts/r2/seed-maven-distributions.sh --verify
 
@@ -65,6 +65,7 @@ jobs:
           python3 scripts/ci/test_select_apple_checks.py
           python3 scripts/ci/test_select_ci_members.py
           python3 scripts/ci/test_claude_pre_push_hook.py
+          python3 scripts/ci/test_run_workflow_steps.py
           node --test scripts/ci/test-cancel-stale-pr-runs.js
 
       # This workflow is unfiltered, so changes to the spec, its validator, or any

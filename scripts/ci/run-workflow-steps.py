@@ -39,14 +39,14 @@ scripts/pre-push-gates.sh checks their versions against the workflow pins.
 
 ``${{ ... }}`` expressions are resolved for the few contexts a local pull
 request run has (github.event_name, base/head SHAs, runner.temp, matrix
-values given with --matrix); anything else resolves to an empty string and is
-reported, so a step that silently depends on one is visible.
+values given with --matrix); anything else resolves to an empty string and
+fails the run, unless --allow-empty names it.
 
-Deliberately stricter than the runner, never looser: step ``if:`` conditions
-are ignored (a named step always runs), and every step runs under
-``bash -eo pipefail`` (GitHub's default for a step without ``shell:`` is the
-same since it uses ``bash -e {0}`` only for an explicit ``shell: bash``).
-A local failure CI would not have is possible; a local pass CI fails is not.
+Stricter than the runner where the two differ: step ``if:`` conditions are
+ignored (a named step always runs), and every step runs under ``bash -eo
+pipefail``, which GitHub uses for an explicit ``shell: bash``; a step without
+``shell:`` gets ``bash -e`` there. What still differs is the machine: its
+system, its tools and what earlier ``uses:`` steps would have left behind.
 
   scripts/ci/run-workflow-steps.py .github/workflows/source-gates.yml \
       --job source-gates --all-run-steps --base origin/master
@@ -54,8 +54,11 @@ A local failure CI would not have is possible; a local pass CI fails is not.
       --job build --step "Run Asciidoctor lint" --step "Fail build on ..."
 """
 import argparse
+import atexit
 import os
 import re
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -66,7 +69,23 @@ try:
 except ImportError:  # pragma: no cover
     sys.exit("run-workflow-steps: PyYAML is required (pip install pyyaml)")
 
-EXPR = re.compile(r"\$\{\{\s*(.*?)\s*\}\}")
+EXPR = re.compile(r"(?s)\$\{\{\s*(.*?)\s*\}\}")
+
+
+class Loader(yaml.SafeLoader):
+    """YAML 1.2, as the runner reads it: `yes` and 12:30 are text there, and 010 is ten."""
+
+
+Loader.yaml_implicit_resolvers = {}
+for kind, form, first in (("bool", r"true|True|TRUE|false|False|FALSE", "tTfF"), ("int", r"[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+", "-+0123456789"),
+                          ("float", r"[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?", "-+.0123456789"), ("null", r"~|null|Null|NULL|", ["~", "n", "N", ""]), ("merge", "<<", "<")):
+    Loader.add_implicit_resolver("tag:yaml.org,2002:" + kind, re.compile("(?:%s)$" % form), list(first))
+Loader.add_constructor("tag:yaml.org,2002:int", lambda loader, node: int(node.value, {"0o": 8, "0x": 16}.get(node.value[:2], 10)))
+
+
+def written(value):
+    """A value of YAML or of an expression as the runner writes it into text."""
+    return "" if value is None else str(value).lower() if isinstance(value, bool) else "%.15g" % value if isinstance(value, float) else str(value)
 
 
 def git(*args):
@@ -86,31 +105,100 @@ class Context:
             "github.ref_name": git("rev-parse", "--abbrev-ref", "HEAD"),
             "github.workspace": os.getcwd(),
             "github.repository": "codenameone/CodenameOne",
+            "github.server_url": "https://github.com",
             "runner.temp": temp,
             "runner.os": "macOS" if sys.platform == "darwin" else "Linux",
         }
         for key, value in matrix.items():
             self.values["matrix." + key] = value
         self.unresolved = set()
+        self.ran = ()  # "steps.<id>.outputs." of those that ran: what they did not write is empty on the runner as well
 
     def resolve(self, text):
         if not isinstance(text, str):
-            return "" if text is None else str(text)
+            return written(text)
 
         def sub(match):
-            expr = match.group(1)
-            if expr in self.values:
-                return self.values[expr]
-            # `a || b` picks the first resolvable operand, as Actions does.
-            for part in (p.strip() for p in expr.split("||")):
-                if part in self.values and self.values[part]:
-                    return self.values[part]
-                if part.startswith("'") and part.endswith("'"):
-                    return part[1:-1]
-            self.unresolved.add(expr)
-            return ""
+            value, known = Expression(match.group(1), self.values, self.ran).value()
+            if not known:
+                self.unresolved.add(match.group(1))
+                return ""
+            return written(value)
 
         return EXPR.sub(sub, text)
+
+
+class Expression:
+    """The part of the expression language our workflows use: names, literals, !, ==, !=, &&, || and parentheses.
+
+    A value is (what it is, True when that is known here). A name that is not (None) counts as empty on the left
+    of `||`, whose right side is there for that; anywhere else it makes the whole unknown (False)."""
+    TOKEN = re.compile(r"\s*('(?:[^']|'')*'|&&|\|\||==|!=|[!()]|[\w.*-]+|\S)")
+
+    def __init__(self, text, values, ran=()):
+        self.tokens, self.values, self.ran = self.TOKEN.findall(text), values, tuple(ran)
+
+    def value(self):
+        result = self.either()
+        return (None, False) if self.tokens else result
+
+    def next_is(self, token):
+        if self.tokens[:1] == [token]:
+            return self.tokens.pop(0)
+        return None
+
+    def either(self):
+        left = self.both()
+        while self.next_is("||"):
+            right = self.both()
+            left = left if left[0] or left[1] is False else right
+        return left
+
+    def both(self):
+        left = self.compared()
+        while self.next_is("&&"):
+            right = self.compared()
+            left = (right if left[0] else left) if left[1] else (None, False)
+        return left
+
+    def compared(self):
+        left = self.single()
+        while self.tokens[:1] in (["=="], ["!="]):
+            same = self.tokens.pop(0) == "=="
+            right = self.single()
+            one, other = left[0], right[0]
+            if isinstance(one, str) and isinstance(other, str):
+                one, other = one.lower(), other.lower()  # case is ignored
+            elif type(one) is not type(other):
+                one, other = self.number(one), self.number(other)
+            left = ((one == other) == same, True) if left[1] and right[1] else (None, False)
+        return left
+
+    @staticmethod
+    def number(value):
+        """What == makes of two operands that are not of one type; text that is no number equals nothing."""
+        try:
+            return float(value or 0)
+        except ValueError:
+            return float("nan")
+
+    def single(self):
+        if self.next_is("!"):
+            value, known = self.single()
+            return (not value, True) if known else (None, False)
+        if self.next_is("("):
+            result = self.either()
+            return result if self.next_is(")") else (None, False)
+        token = self.tokens.pop(0) if self.tokens else ""
+        if token.startswith("'") and len(token) > 1:
+            return token[1:-1].replace("''", "'"), True
+        if token in ("true", "false", "null"):
+            return {"true": True, "false": False}.get(token), True
+        if re.fullmatch(r"-?\d+", token):
+            return int(token), True
+        if self.ran and token.startswith(self.ran):
+            return self.values.get(token, ""), True
+        return self.values.get(token), True if token in self.values else None
 
 
 def find_jdk(version):
@@ -132,7 +220,7 @@ def find_jdk(version):
                 if match and match.group(1) == major:
                     return found
             except OSError:
-                return found
+                pass  # nobody can say which one it is
     return None
 
 
@@ -174,12 +262,16 @@ def main():
                         help="revision a pull request would be based on")
     parser.add_argument("--matrix", action="append", default=[],
                         help="matrix value as key=value")
+    parser.add_argument("--allow-empty", action="append", default=[],
+                        help="expression, or the beginning of some, that may have no value here")
     parser.add_argument("--keep-going", action="store_true",
                         help="run the remaining steps after a failure, as `!cancelled()` steps do")
     args = parser.parse_args()
+    if not args.step and not args.all_run_steps:
+        parser.error("name the steps with --step, or use --all-run-steps")
 
     with open(args.workflow, encoding="utf-8") as handle:
-        workflow = yaml.safe_load(handle)
+        workflow = yaml.load(handle, Loader)  # a SafeLoader
     jobs = workflow.get("jobs", {})
     if args.job not in jobs:
         sys.exit("run-workflow-steps: %s has no job %r (jobs: %s)"
@@ -193,18 +285,17 @@ def main():
         sys.exit("run-workflow-steps: %s job %s has no step named:\n  %s\n"
                  "The workflow changed; update scripts/pre-push-gates.sh to match."
                  % (args.workflow, args.job, "\n  ".join(missing)))
-    for name in args.step:
-        step = steps[names.index(name)]
-        if "run" not in step:
+    for step, name in zip(steps, names):  # a name can stand there more than once
+        if name in args.step and "run" not in step:
             sys.exit("run-workflow-steps: step %r is a `uses:` step and cannot run locally" % name)
 
-    if os.environ.get("CN1_RUN_WORKFLOW_VALIDATE_ONLY") == "1":
-        # scripts/pre-push-gates.sh --validate-steps: names checked, nothing run.
-        return 0
-
-    base = git("merge-base", args.base, "HEAD")
+    # scripts/pre-push-gates.sh --validate-steps: names and expressions are checked, and nothing runs.
+    validate = os.environ.get("CN1_RUN_WORKFLOW_VALIDATE_ONLY") == "1"
     head = git("rev-parse", "HEAD")
+    base = head if validate else git("merge-base", args.base, "HEAD")
+    signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(128 + number))  # so that what atexit has to remove is removed
     temp = tempfile.mkdtemp(prefix="cn1-local-ci-")
+    atexit.register(shutil.rmtree, temp, ignore_errors=True)
     matrix = dict(m.split("=", 1) for m in args.matrix)
     ctx = Context(base, head, temp, matrix)
 
@@ -215,9 +306,10 @@ def main():
     env_file = os.path.join(temp, "github_env")
     out_file = os.path.join(temp, "github_output")
     summary = os.path.join(temp, "step_summary")
-    for path in (env_file, out_file, summary):
+    path_file = os.path.join(temp, "github_path")
+    for path in (env_file, out_file, summary, path_file):
         open(path, "w").close()
-    env.update({"GITHUB_ENV": env_file, "GITHUB_OUTPUT": out_file, "GITHUB_STEP_SUMMARY": summary})
+    env.update({"GITHUB_ENV": env_file, "GITHUB_OUTPUT": out_file, "GITHUB_STEP_SUMMARY": summary, "GITHUB_PATH": path_file})
     # Steps that start a display with `xvfb-run -a ...` run as they are where
     # there is no Xvfb (macOS): a shim that drops xvfb-run's own options.
     if not shutil_which("xvfb-run"):
@@ -233,7 +325,11 @@ def main():
             env[key] = ctx.resolve(value)
 
     failures = []
-    missing_jdks = set()
+    missing_jdks, absent = set(), ""  # absent: the JDK the job is on now, when this machine has none
+    unsure = set()  # what has no value in the version of that JDK
+    defaults = {}
+    for source in (workflow, job):
+        defaults.update((source.get("defaults") or {}).get("run") or {})
     for step in steps:
         name = step.get("name", "")
         uses = step.get("uses") or ""
@@ -245,16 +341,17 @@ def main():
             # value that resolved empty, java-version-file) is a failure, never
             # a silent run on whatever JDK is current.
             raw = (step.get("with") or {}).get("java-version")
-            version = ctx.resolve(str(raw or "")).strip()
+            before, ctx.unresolved = ctx.unresolved, set()
+            version = ctx.resolve(raw).strip()
+            unsure, ctx.unresolved = ctx.unresolved, before
             if not version:
-                missing_jdks.add("? (java-version empty or from a file)")
+                absent = "? (java-version empty or from a file)"
                 continue
             home = find_jdk(version)
+            absent = "" if home else version
             if home:
                 env["JAVA_HOME"] = home
                 env["PATH"] = os.path.join(home, "bin") + os.pathsep + env.get("PATH", "")
-            else:
-                missing_jdks.add(version)
             continue
         if "run" not in step:
             continue
@@ -263,16 +360,32 @@ def main():
                 continue
         elif name not in args.step:
             continue
+        ctx.unresolved |= unsure
+        if absent:
+            missing_jdks.add(absent)
+        shell = step.get("shell") or defaults.get("shell") or "bash"
+        if shell != "bash":
+            failures.append(("%s: shell %s, and only bash is run here" % (name, shell), 1))
+            if args.keep_going:
+                continue
+            break
         step_env = dict(env)
         for key, value in (step.get("env") or {}).items():
             step_env[key] = ctx.resolve(value)
         script = ctx.resolve(step["run"])
+        cwd = os.path.join(os.getcwd(), ctx.resolve(step.get("working-directory") or defaults.get("working-directory") or "."))
+        if step.get("id"):
+            ctx.ran += ("steps.%s.outputs." % step["id"],)
+        if validate:
+            continue
         print("\n::: [%s] %s" % (os.path.basename(args.workflow), name), flush=True)
-        cwd = os.path.join(os.getcwd(), ctx.resolve(step.get("working-directory") or
-                                                    (job.get("defaults") or {}).get("run", {}).get("working-directory") or "."))
         result = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
                                 env=step_env, cwd=cwd)
         read_env_file(env_file, env)
+        with open(path_file, "r+", encoding="utf-8", errors="replace") as handle:
+            for line in handle.read().splitlines():
+                env["PATH"] = line + os.pathsep + env.get("PATH", "") if line else env["PATH"]
+            handle.truncate(0)
         outputs = {}
         read_env_file(out_file, outputs)
         if step.get("id"):
@@ -284,13 +397,14 @@ def main():
             if not args.keep_going:
                 break
 
-    if missing_jdks:
+    if missing_jdks and not validate:
         # Not a pass: those steps ran on a JDK CI does not use.
         for version in sorted(missing_jdks):
             failures.append(("no local JDK %s for the job's setup-java (set JAVA<N>_HOME)" % version, 1))
-    if ctx.unresolved:
-        print("\nrun-workflow-steps: expressions with no local value (resolved empty): %s"
-              % ", ".join(sorted(ctx.unresolved)), file=sys.stderr)
+    for expression in sorted(ctx.unresolved):
+        # Not a pass either: the step got nothing where the runner has a value.
+        if not expression.startswith(tuple(args.allow_empty)):
+            failures.append(("no local value for ${{ %s }}: give one here, or --allow-empty" % expression, 1))
     if failures:
         print("\nrun-workflow-steps: %d step(s) failed in %s:" % (len(failures), args.workflow),
               file=sys.stderr)
