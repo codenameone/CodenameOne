@@ -18,6 +18,9 @@
  */
 package com.codenameone.examples.fieldline;
 
+import com.codenameone.examples.fieldline.repository.ScheduleRunRepository;
+import com.codenameone.examples.fieldline.field.Planner;
+import com.codenameone.examples.fieldline.domain.ScheduleRun;
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
@@ -27,6 +30,9 @@ import com.codenameone.examples.fieldline.account.DemoAccounts;
 import com.codenameone.examples.fieldline.api.UserDto;
 import com.codenameone.examples.fieldline.field.Crew;
 import org.junit.jupiter.api.Test;
+
+import java.util.Map;
+import java.util.List;
 
 import static com.codename1.backend.test.MockMvcRequestBuilders.get;
 import static com.codename1.backend.test.MockMvcRequestBuilders.post;
@@ -46,6 +52,10 @@ class AdminTest {
     private Accounts accounts;
     @Autowired
     private Crew crew;
+    @Autowired
+    private Planner planner;
+    @Autowired
+    private ScheduleRunRepository runs;
 
     private MockRequestBuilder as(MockRequestBuilder request, String token) {
         return request.header("Host", SignIn.HOST).header("Authorization", "Bearer " + token);
@@ -65,8 +75,8 @@ class AdminTest {
         mvc.perform(as(get("/api/admin/accounts"), dispatcher)).andExpect(status().isForbidden());
         mvc.perform(as(get("/api/admin/accounts"), admin())).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].username").exists());
-        mvc.perform(as(get("/api/admin/technicians"), admin())).andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(12));
+        // The demo crew, and whoever registered in a test before this one.
+        assertTrue(Http.list(mvc, as(get("/api/admin/technicians"), admin())).size() >= 12);
     }
 
     @Test
@@ -150,8 +160,12 @@ class AdminTest {
 
     @Test
     void theStaffingReportCoversEveryDay() throws Exception {
-        mvc.perform(as(get("/api/dispatch/staffing?days=7"), dispatcher()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.days.length()").value(7));
+        // Two weeks is as far as the planner looks.
+        for (int[] days : new int[][] {{7, 7}, {14, 14}, {28, 14}, {0, 1}}) {
+            Map report = Http.json(mvc, as(get("/api/dispatch/staffing?days=" + days[0]), dispatcher()));
+            assertEquals(days[1], ((List) report.get("days")).size());
+            assertEquals(sum(report, "days"), sum(report, "technicians"));
+        }
     }
 
     /// What the office may set, the technician can still save, and the reverse.
@@ -175,13 +189,13 @@ class AdminTest {
             // Overtime is paid by these, so they are the office's alone.
             assertEquals(2250, crew.of(username).getRegularMinutesPerWeek());
             assertEquals(edge[1] * 60, crew.of(username).getMaxMinutesPerWeek());
-            mvc.perform(as(Http.body(post("/api/admin/technicians"), String.format(theirs, edge[0],
+            mvc.perform(as(Http.body(post("/api/admin/technicians"), String.format(java.util.Locale.ROOT, theirs, edge[0],
                     crew.of(username).getRegularMinutesPerWeek(), crew.of(username).getMaxMinutesPerWeek())),
                     admin())).andExpect(status().isOk());
         }
         for (int[] over : new int[][] {{15, 2220, 4260}, {481, 2220, 4200}, {14, 2220, 4200}, {15, 59, 2160}, {15, 60, 59}}) {
             mvc.perform(as(Http.body(post("/api/admin/technicians"),
-                    String.format(theirs, over[0], over[1], over[2])), admin())).andExpect(status().isBadRequest());
+                    String.format(java.util.Locale.ROOT, theirs, over[0], over[1], over[2])), admin())).andExpect(status().isBadRequest());
         }
         // The first three are too much for an int on the way.
         String[] wrong = {limits(day, 15, 71582790, 37), limits(day, 15, -71582787, 37),
@@ -211,5 +225,44 @@ class AdminTest {
     private static String limits(String week, int drive, int max, int regular) {
         return "{\"week\":[" + week + "],\"maxDriveMinutes\":" + drive + ",\"maxHoursPerWeek\":" + max
                 + ",\"regularHoursPerWeek\":" + regular + "}";
+    }
+
+    private static int sum(Map report, String rows) {
+        int out = 0;
+        for (Object row : (List) report.get(rows)) {
+            out += (int) Http.number((Map) row, "workMinutes");
+        }
+        return out;
+    }
+
+    /// The whole crew reads the plan's history, and an address is not theirs to
+    /// know. Nor does it stay when the account is closed.
+    @Test
+    void thePlansHistoryHasNoAddresses() throws Exception {
+        String username = People.technician(accounts, "leaver");
+        mvc.perform(as(Http.body(post("/api/admin/accounts"), "{\"username\":\"" + username
+                + "\",\"technician\":true,\"dispatcher\":false,\"admin\":false,\"suspended\":true}"), admin()))
+                .andExpect(status().isOk());
+        boolean told = false;
+        for (Object run : Http.list(mvc, as(get("/api/dispatch/runs"), dispatcher()))) {
+            String summary = (String) ((Map) run).get("summary");
+            told |= summary.startsWith("Crew changed: leaver");
+            assertFalse(summary.contains("@"), summary);
+        }
+        assertTrue(told);
+
+        String other = People.technician(accounts, "asker");
+        planner.repair(Planner.CREW, "Crew changed", other);
+        assertEquals(1, askedBy(other));
+        accounts.close(other, People.PASSWORD);
+        assertEquals(0, askedBy(other));
+    }
+
+    private int askedBy(String username) {
+        int out = 0;
+        for (ScheduleRun run : runs.findAll()) {
+            out += username.equals(run.getActor()) ? 1 : 0;
+        }
+        return out;
     }
 }

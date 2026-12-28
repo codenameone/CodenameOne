@@ -99,6 +99,10 @@ class AssistantTest {
                 "Ursa Holt will be out", "Mark Ursa off on friday", "Vito, Ursa's off", "out tomorrow: Ursa"}) {
             assertEquals("Ursa Holt", assistant.absent(Words.fold(said)).getName(), said);
         }
+        for (String said : new String[] {"Ursa is not out tomorrow", "Ursa isn't sick", "Is Ursa off tomorrow?",
+                "Ursa is back from time off", "What if Ursa is out?"}) {
+            assertNull(assistant.absent(Words.fold(said)), said);
+        }
         for (String said : new String[] {"Ursa and Vito are out", "Sick today: Ursa. Vito covers",
                 "Ursa is out and Vito is off"}) {
             ResponseStatusException asked = assertThrows(ResponseStatusException.class,

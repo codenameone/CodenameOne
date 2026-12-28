@@ -52,6 +52,10 @@ public class Assistant {
     private static final int MAX_ROUNDS = 8;
 
     private static final List<String> OUT = Arrays.asList("out", "off", "sick", "absent", "away");
+    /// "Dana isn't out" is folded to "dana isn t out".
+    private static final List<String> NOT_OUT = Arrays.asList("not", "isn", "wasn", "aren", "won", "never", "no",
+            "back", "if");
+    private static final List<String> ASKING = Arrays.asList("is", "are", "was", "will", "when", "why", "does", "did");
     private static final List<String> BEFORE_OUT = Arrays.asList("who", "s", "is", "are", "was", "has", "will", "be",
             "called", "calls", "in");
     private final ClaudeClient claude;
@@ -643,7 +647,8 @@ public class Assistant {
         return all.isEmpty() ? null : only(all.get(0).who, words.get(all.get(0).start));
     }
 
-    /// The technician a sentence says is out, or null when it names nobody. Of
+    /// The technician a sentence says is out, or null when it names nobody, asks
+    /// whether somebody is, or says that they are not. Of
     /// several people that is the one the absence is said of, as in "Priya covers
     /// for Dana, who is out". Unless that is clear the question goes back: the plan
     /// changes by the answer.
@@ -651,7 +656,8 @@ public class Assistant {
     Technician absent(String folded) {
         List<String> words = Words.words(folded);
         List<Mention> all = mentions(words);
-        if (all.isEmpty()) {
+        if (all.isEmpty() || !Collections.disjoint(words, NOT_OUT)
+                || all.get(0).start > 0 && ASKING.contains(words.get(0))) {
             return null;
         }
         List<Technician> people = new ArrayList<Technician>();

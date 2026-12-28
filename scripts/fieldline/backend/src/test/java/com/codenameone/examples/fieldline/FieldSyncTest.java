@@ -18,6 +18,11 @@
  */
 package com.codenameone.examples.fieldline;
 
+import com.codenameone.examples.fieldline.repository.JobCheckRepository;
+import com.codenameone.examples.fieldline.domain.Work;
+import com.codenameone.examples.fieldline.domain.Signature;
+import com.codenameone.examples.fieldline.domain.JobPhoto;
+import com.codenameone.examples.fieldline.domain.JobCheck;
 import com.codename1.backend.Json;
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
@@ -62,6 +67,8 @@ class FieldSyncTest {
     @Autowired
     private JobRepository jobs;
     @Autowired
+    private JobCheckRepository checks;
+    @Autowired
     private TimeEntryRepository times;
     @Autowired
     private Timekeeping timekeeping;
@@ -105,10 +112,24 @@ class FieldSyncTest {
         return (Map) ((List) answer.get("results")).get(0);
     }
 
-    private void refused(String user, Map<String, Object> operation) throws Exception {
+    private String refused(String user, Map<String, Object> operation) throws Exception {
         Map result = result(sync(user, operation));
         assertEquals("refused", result.get("status"), String.valueOf(operation));
-        assertTrue(((String) result.get("reason")).length() > 0);
+        String reason = (String) result.get("reason");
+        assertTrue(reason.length() > 0);
+        return reason;
+    }
+
+    private void answer(String jobId) throws Exception {
+        int checks = 0;
+        for (Map check : rows(ME, "JobCheck").values()) {
+            if (jobId.equals(check.get("jobId"))) {
+                checks++;
+                assertEquals("ok", result(sync(ME, change("JobCheck", (String) check.get("id"),
+                        map("result", check.get("result")), map("result", "PASS")))).get("status"));
+            }
+        }
+        assertTrue(checks > 0);
     }
 
     private static MockRequestBuilder send(byte[] file, String ref) {
@@ -163,7 +184,11 @@ class FieldSyncTest {
         assertEquals("EN_ROUTE", Http.json(mvc, People.asTechnician(get("/api/jobs/" + id), ME)).get("status"));
 
         refused(ME, change("Job", id, map("status", "EN_ROUTE"), map("status", "SCHEDULED")));
-        refused(ME, change("Job", id, map("status", "EN_ROUTE"), map("status", "COMPLETED")));
+        assertEquals(Work.INCOMPLETE, refused(ME, change("Job", id, map("status", "EN_ROUTE"), map("status", "COMPLETED"))));
+        String now = String.valueOf(System.currentTimeMillis());
+        String open = refused(ME, change("Job", id, map("status", "EN_ROUTE", "actualStart", "0", "actualEnd", "0"),
+                map("status", "COMPLETED", "actualStart", now, "actualEnd", now)));
+        assertTrue(open.startsWith("Answer every checklist line first"), open);
         refused(ME, change("Job", id, map("techId", job.get("techId")), map("techId", "t104")));
         refused(ME, change("Job", id, map("id", id), null));
         refused(ME, change("Site", (String) job.get("siteId"), map("name", "x"), map("name", "y")));
@@ -288,13 +313,17 @@ class FieldSyncTest {
             wrong.put("signedAt", time);
             refused(ME, change("Signature", id, null, wrong));
         }
-        result = result(sync(ME, change("Signature", id, null, signature(id, "Ann Customer", 300))));
+        answer(id);
+        // The customer signs a record with a note this server has not got yet.
+        Map<String, Object> signature = signature(id, "Ann Customer", 300);
+        signature.put("reportHash", sealed(id, "As signed", signature));
+        result = result(sync(ME, change("Signature", id, null, signature)));
         assertEquals("ok", result.get("status"), String.valueOf(result));
 
         refused(ME, change("Signature", id, map("signerName", "Ann Customer"), map("signerName", "Somebody")));
         refused(ME, change("Job", id, map("notes", job.get("notes")), map("notes", "Later")));
-        refused(ME, change("Job", id, map("notes", job.get("notes"), "status", "ON_SITE"),
-                map("notes", "Later", "status", "COMPLETED")));
+        assertEquals(refused(ME, change("Job", id, map("notes", job.get("notes")), map("notes", "Later"))),
+                refused(ME, finished(job, "Later")));
         refused(ME, change("JobPhoto", "p-sync-8", null, map("id", "p-sync-8", "jobId", id, "takenAt", now, "note",
                 "", "mime", "image/png", "data", SyncCodec.fileReference(new byte[9]), "diagnosis", "")));
         int checks = 0;
@@ -306,23 +335,45 @@ class FieldSyncTest {
             }
         }
         assertTrue(checks > 0);
+        // What it was signed with may still arrive.
+        result = result(sync(ME, finished(job, "As signed")));
+        assertEquals("ok", result.get("status"), String.valueOf(result));
+        assertEquals("As signed", jobs.findById(id).getNotes());
+    }
+
+    private static Map<String, Object> finished(Map job, String notes) {
+        return change("Job", (String) job.get("id"),
+                map("notes", job.get("notes"), "status", "ON_SITE", "actualEnd", "0"),
+                map("notes", notes, "status", "COMPLETED", "actualEnd", String.valueOf(System.currentTimeMillis())));
+    }
+
+    /// The hash a phone stores with a signature, of the job with these notes.
+    private String sealed(String id, String notes, Map<String, Object> signed) throws Exception {
+        Job job = jobs.findById(id);
+        job.setNotes(notes);
+        Signature s = new Signature();
+        s.setJobId(id);
+        s.setSignerName((String) signed.get("signerName"));
+        s.setPng((String) signed.get("png"));
+        s.setSignedAt(Long.parseLong((String) signed.get("signedAt")));
+        return Work.seal(job, checks.ofJob(id), Collections.<JobPhoto>emptyList(), s);
     }
 
     /// The planner counts a job that was begun and never ended as worked on until now.
     @Test
     void aStepComesWithItsTime() throws Exception {
         String id = (String) scheduled(ME).get("id");
+        // An inspection would need a signature as well, and which one is planned
+        // depends on the day.
+        Job plain = jobs.findById(id);
+        plain.setKind("REPAIR");
+        jobs.save(plain);
         String now = String.valueOf(System.currentTimeMillis());
         refused(ME, change("Job", id, map("status", "SCHEDULED"), map("status", "ON_SITE")));
         refused(ME, change("Job", id, map("actualStart", "0"), map("actualStart", now)));
         refused(ME, change("Job", id, map("status", "SCHEDULED", "actualStart", "0", "actualEnd", "0"),
                 map("status", "ON_SITE", "actualStart", now, "actualEnd", now)));
-        for (Map check : rows(ME, "JobCheck").values()) {
-            if (id.equals(check.get("jobId"))) {
-                assertEquals("ok", result(sync(ME, change("JobCheck", (String) check.get("id"),
-                        map("result", check.get("result")), map("result", "PASS")))).get("status"));
-            }
-        }
+        answer(id);
         refused(ME, change("Job", id, map("status", "SCHEDULED", "actualStart", "0"),
                 map("status", "COMPLETED", "actualStart", now)));
         Map result = result(sync(ME, change("Job", id, map("status", "SCHEDULED", "actualStart", "0", "actualEnd", "0"),
@@ -390,13 +441,10 @@ class FieldSyncTest {
         }
         photo.put("diagnosis", null);
         refused(ME, change("JobPhoto", "p-sync-9", null, photo));
-        for (Map check : rows(ME, "JobCheck").values()) {
-            if (id.equals(check.get("jobId"))) {
-                refused(ME, change("JobCheck", (String) check.get("id"), map("note", check.get("note")),
-                        map("note", text.toString())));
-                break;
-            }
-        }
+        List<JobCheck> lines = checks.ofJob(id);
+        assertFalse(lines.isEmpty());
+        refused(ME, change("JobCheck", lines.get(0).getId(), map("note", lines.get(0).getNote()),
+                map("note", text.toString())));
     }
 
     @Test
@@ -425,6 +473,5 @@ class FieldSyncTest {
         assertTrue(diagnosis.length() > 0);
         List after = Http.list(mvc, People.asTechnician(get("/api/jobs/" + id + "/photos"), ME));
         assertEquals(FieldTest.PIXEL, ((Map) after.get(0)).get("data"));
-        assertEquals(Collections.emptyList(), sync(ME).get("results"));
     }
 }

@@ -104,6 +104,11 @@ class FieldTest {
         mvc.perform(People.asTechnician(Http.body(post(path + "/status"),
                         "{\"status\":\"EN_ROUTE\",\"lat\":0,\"lng\":0}"), me))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("EN_ROUTE"));
+        // The board says whose it is by name.
+        String moved = String.valueOf(Http.json(mvc, People.asDispatcher(Http.body(post("/api/dispatch/move"),
+                "{\"jobId\":\"" + id + "\",\"techId\":\"t101\",\"start\":" + System.currentTimeMillis()
+                + ",\"apply\":false}"), DemoAccounts.DISPATCHER)).get("message"));
+        assertTrue(moved.contains("it stays with ") && !moved.contains("t102"), moved);
         // Never backwards.
         mvc.perform(People.asTechnician(Http.body(post(path + "/status"),
                         "{\"status\":\"SCHEDULED\",\"lat\":0,\"lng\":0}"), me))

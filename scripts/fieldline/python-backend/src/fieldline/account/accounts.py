@@ -21,10 +21,10 @@ The name of an account is its e-mail address in lower case. The sign-in
 itself (password, roles, whether it may sign in) is ``security``'s table;
 the rest is ``Profile``.
 """
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from fieldline import clock, ids, security
-from fieldline.domain import ClosedAccount, LiveTicket, Preference, Profile, PushDevice, Technician
+from fieldline.domain import ClosedAccount, LiveTicket, Preference, Profile, PushDevice, ScheduleRun, Technician
 from fieldline.web import Status
 
 ADMIN_LIST = 500
@@ -151,6 +151,8 @@ def remove_everything_of(s, username):
     no longer signs in and is no longer planned."""
     for table in (Preference, LiveTicket, PushDevice):
         s.execute(delete(table).where(table.username == username))
+    # The runs it asked for stay, without saying who did.
+    s.execute(update(ScheduleRun).where(ScheduleRun.actor == username).values(actor=""))
     tech = technician_of(s, username)
     if tech is not None:
         tech.username = ""

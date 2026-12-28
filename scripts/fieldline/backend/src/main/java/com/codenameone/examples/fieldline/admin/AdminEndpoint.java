@@ -68,7 +68,8 @@ public class AdminEndpoint implements AdminApiServer {
         if (replan) {
             // The plan was made with or without this technician; it is
             // repaired after the change has committed.
-            planner.repair(Planner.CREW, "Crew changed: " + username, Caller.name());
+            // By the name colleagues know: the whole crew is told, and the run is kept.
+            planner.repair(Planner.CREW, "Crew changed: " + accounts.describe(username).displayName(), Caller.name());
         }
         return accounts.describe(username);
     }

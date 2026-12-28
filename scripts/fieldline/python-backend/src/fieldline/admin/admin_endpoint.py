@@ -46,7 +46,8 @@ def change_account(s):
     # on the live channel too.
     live_hub.drop(username)
     if replan:
-        planner.repair(s, planner.CREW, "Crew changed: " + username, caller())
+        # By the name colleagues know: the whole crew is told, and the run is kept.
+        planner.repair(s, planner.CREW, "Crew changed: " + accounts.describe(s, username)["displayName"], caller())
     return accounts.describe(s, username)
 
 

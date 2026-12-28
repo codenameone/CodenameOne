@@ -19,6 +19,8 @@
 the board's rules, intake, absences and the assistant without a model."""
 from api import DISPATCHER, SECOND_TECHNICIAN, TECHNICIAN, get, ok, post, put
 
+from fieldline import clock
+
 PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 
 
@@ -66,6 +68,10 @@ def test_a_job_is_taken_from_the_road_to_a_signed_record(client):
     # Checked in a long way from the site: allowed, and noted.
     assert ok(post(client, path + "/status", me, {"status": "ON_SITE", "lat": 45.0, "lng": -122.0}))["status"] \
         == "ON_SITE"
+    # The board says whose it is by name.
+    moved = ok(post(client, "/api/dispatch/move", DISPATCHER, {"jobId": job["id"], "techId": "t101",
+                                                               "start": clock.wall(), "apply": False}))
+    assert "it stays with " in moved["message"] and "t102" not in moved["message"], moved
     # Somebody else's job is not theirs to see.
     assert get(client, path, TECHNICIAN).status_code == 403
     # Not done until every line is answered.
@@ -187,7 +193,9 @@ def test_who_a_sentence_names_and_when_a_time_is():
         for said in ("Dana and Priya are out", "Sam is out tomorrow, Sam Lee covers", "Sick: Dana. Priya covers"):
             with pytest.raises(Status):
                 assistant.absent(None, w.fold(said))
-        assert assistant.absent(None, w.fold("Nobody is out")) is None
+        for said in ("Nobody is out", "Dana is not out tomorrow", "Dana isn't sick", "Is Dana off tomorrow?",
+                     "Dana is back from time off"):
+            assert assistant.absent(None, w.fold(said)) is None, said
         crew.append(Row(id="t5", name="Sam Lee Moss"))
         crew.append(Row(id="t6", name="Sam Lee"))
         assert assistant.absent(None, w.fold("Sam Lee Moss is out")).id == "t5"

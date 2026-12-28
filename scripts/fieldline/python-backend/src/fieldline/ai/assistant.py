@@ -469,6 +469,9 @@ def asset_of(s, job_id):
 
 
 _OUT = ("out", "off", "sick", "absent", "away")
+# "Dana isn't out" is folded to "dana isn t out".
+_NOT_OUT = ("not", "isn", "wasn", "aren", "won", "never", "no", "back", "if")
+_ASKING = ("is", "are", "was", "will", "when", "why", "does", "did")
 _BEFORE_OUT = ("who", "s", "is", "are", "was", "has", "will", "be", "called", "calls", "in")
 
 
@@ -481,13 +484,14 @@ def mentioned(s, folded):
 
 
 def absent(s, folded):
-    """The technician a sentence says is out, or None when it names nobody. Of
+    """The technician a sentence says is out, or None when it names nobody,
+    asks whether somebody is, or says that they are not. Of
     several people that is the one the absence is said of, as in "Priya covers
     for Dana, who is out". Unless that is clear the question goes back: the
     plan changes by the answer."""
     ws = w.words(folded)
     found = _mentions(s, ws)
-    if not found:
+    if not found or any(word in _NOT_OUT for word in ws) or found[0][0] > 0 and ws[0] in _ASKING:
         return None
     people = []
     out = []

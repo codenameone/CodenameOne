@@ -19,6 +19,8 @@
 package com.codenameone.examples.fieldline;
 
 import com.codename1.backend.Crypto;
+import com.codename1.backend.TaskExecutor;
+import com.codename1.backend.Tasks;
 import com.codename1.backend.Tcp;
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
@@ -141,12 +143,14 @@ class LiveSocketTest {
     /// The office writes a row that one technician's phone keeps a copy of.
     @Test
     void whoseWorkChangedIsToldToSync() throws Exception {
-        Tcp tech = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.TECHNICIAN).ticket());
-        Tcp other = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.SECOND_TECHNICIAN).ticket());
-        Tcp desk = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.DISPATCHER).ticket());
+        Tcp tech = null;
+        Tcp other = null;
+        Tcp desk = null;
         try {
-            // What the start of the server wrote is told first: nudges go in turn.
-            clock("te-live-0");
+            tech = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.TECHNICIAN).ticket());
+            other = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.SECOND_TECHNICIAN).ticket());
+            desk = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.DISPATCHER).ticket());
+            // What was written before, by the start of the server too, may still be told.
             settle();
             hub.scheduleChanged("before", "x");
             isToldToSync(tech, "before");
@@ -160,9 +164,11 @@ class LiveSocketTest {
             assertTrue(isToldToSync(desk, "after"));
             assertFalse(isToldToSync(other, "after"));
         } finally {
-            tech.close();
-            other.close();
-            desk.close();
+            for (Tcp each : new Tcp[] {tech, other, desk}) {
+                if (each != null) {
+                    each.close();
+                }
+            }
         }
     }
 
@@ -176,9 +182,21 @@ class LiveSocketTest {
         times.insert(entry);
     }
 
-    /// Long enough for the nudges of a write to have gone out.
+    /// Until every nudge asked for so far has gone out. A write asks as it commits.
     private static void settle() throws InterruptedException {
-        Thread.sleep(700);
+        long end = System.currentTimeMillis() + 20000;
+        int open = 1;
+        while (open > 0) {
+            assertTrue(System.currentTimeMillis() < end, "nudges still wait: " + open);
+            Thread.sleep(20);
+            open = 0;
+            for (Object each : Tasks.executors()) {
+                TaskExecutor executor = (TaskExecutor) each;
+                if ("nudges".equals(executor.getName())) {
+                    open += executor.getQueueDepth() + executor.getActiveCount();
+                }
+            }
+        }
     }
 
     private Tcp open(String target) throws IOException {

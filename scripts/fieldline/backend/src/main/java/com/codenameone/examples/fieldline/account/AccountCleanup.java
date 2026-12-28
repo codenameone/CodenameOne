@@ -25,6 +25,7 @@ import com.codenameone.examples.fieldline.domain.Technician;
 import com.codenameone.examples.fieldline.repository.LiveTicketRepository;
 import com.codenameone.examples.fieldline.repository.PreferenceRepository;
 import com.codenameone.examples.fieldline.repository.PushDeviceRepository;
+import com.codenameone.examples.fieldline.repository.ScheduleRunRepository;
 import com.codenameone.examples.fieldline.repository.TechnicianRepository;
 
 import java.io.IOException;
@@ -39,10 +40,12 @@ public class AccountCleanup {
     private final PushDeviceRepository pushDevices;
     private final TechnicianRepository technicians;
     private final EntityManager entities;
+    private final ScheduleRunRepository runs;
 
     public AccountCleanup(PreferenceRepository preferences, LiveTicketRepository tickets,
             PushDeviceRepository pushDevices, TechnicianRepository technicians,
-            EntityManager entities) {
+            EntityManager entities, ScheduleRunRepository runs) {
+        this.runs = runs;
         this.entities = entities;
         this.preferences = preferences;
         this.tickets = tickets;
@@ -59,6 +62,7 @@ public class AccountCleanup {
         preferences.deleteByUsername(username);
         tickets.deleteByUsername(username);
         pushDevices.deleteByUsername(username);
+        runs.forgetActor(username);
         Technician tech = technicians.findByUsername(username);
         if (tech != null) {
             tech.setUsername("");
