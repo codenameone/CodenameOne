@@ -80,12 +80,19 @@ final class Views {
             }
         }
         body.add(new Label("Fix first", "StudioHeading"));
+        Container first = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
+        first.add(new Label(settledText(r), "StudioSubject"));
+        first.add(new ProgressBar(settled(r)));
+        if (next(r) >= 0) {
+            first.add(link("Fix them one by one", "AdvisorFixAll", app::fixNext));
+        }
+        body.add(first);
         if (open.isEmpty()) {
             body.add(new Label("Nothing is open. Go through the list under Confirm yourself before you submit.",
                     "StudioSubtle"));
         }
         for (int i = 0; i < open.size() && i < FIRST; i++) {
-            body.add(check(app, open.get(i)));
+            body.add(check(app, r, open.get(i)));
         }
         if (open.size() > FIRST) {
             body.add(FlowLayout.encloseIn(link("All " + open.size() + " findings", "StudioLink",
@@ -238,7 +245,7 @@ final class Views {
                 why.add(more);
                 return;
             }
-            why.add(isSource(e.getValue()) ? place(e.getKey(), e.getValue()) : new Label(e.getKey(), "AdvisorPlace"));
+            why.add(isSource(e.getValue()) ? place(app, e.getKey(), e.getValue(), -1) : new Label(e.getKey(), "AdvisorPlace"));
         }
     }
 
@@ -274,7 +281,7 @@ final class Views {
         Container text = new Container(BoxLayout.y());
         Container head = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
         head.add(new Label(name, "StudioRule"));
-        head.add(place(shortPlace(Data.s(h, "where", "")), Data.s(h, "where", "")));
+        head.add(place(app, shortPlace(Data.s(h, "where", "")), Data.s(h, "where", ""), -1));
         text.add(head);
         text(text, Data.s(h, "value"), "AdvisorValue");
         text(text, Data.s(h, "message"), "StudioMessage");
@@ -282,7 +289,7 @@ final class Views {
         for (Map<String, Object> c : Data.maps(r, "checks")) {
             Map<String, Object> fix = Data.map(c, "fix");
             if (fix != null && name.equals(Data.s(fix, "hint")) && Data.s(c, "accepted") == null) {
-                text.add(actions(app, c));
+                text.add(actions(app, r, c));
                 break;
             }
         }
@@ -318,7 +325,7 @@ final class Views {
                 area = Data.s(c, "area", "");
                 body.add(new Label(area, "StudioHeading"));
             }
-            body.add(check(app, c));
+            body.add(check(app, r, c));
         }
         if (area == null) {
             body.add(new Label("No rule is in this list.", "StudioSubtle"));
@@ -377,7 +384,7 @@ final class Views {
     }
 
     /// One rule: its mark, what it says, what was found and what can be done.
-    private static Component check(AppAdvisor app, Map<String, Object> c) {
+    private static Component check(AppAdvisor app, Map<String, Object> r, Map<String, Object> c) {
         String outcome = Data.s(c, "outcome", "PASS");
         String accepted = Data.s(c, "accepted");
         Container row = new Container(new BorderLayout(), "StudioRow");
@@ -406,16 +413,16 @@ final class Views {
         String where = Data.s(c, "where", "");
         Map<String, Object> change = Data.map(c, "change");
         if (change != null && accepted == null) {
-            text.add(change(change));
+            text.add(change(app, r, c, change));
         }
         // The cause, when the change is made somewhere else.
         if (where.length() > 0 && (change == null || !where.equals(at(change)) && !where.equals(Data.s(change, "path")))) {
             foot.add(new Label(change == null ? "In" : "Because of", "AdvisorWhy"));
-            foot.add(place(shortPlace(where), where));
+            foot.add(place(app, shortPlace(where), where, Data.maps(r, "checks").indexOf(c)));
         }
         text.add(foot);
         if (accepted == null && isFinding(outcome)) {
-            text.add(actions(app, c));
+            text.add(actions(app, r, c));
         }
         row.add(BorderLayout.CENTER, text);
         return row;
@@ -432,40 +439,55 @@ final class Views {
         return Data.s(change, "path", "") + (line > 0 ? ":" + line : "");
     }
 
-    /// The file the change goes to with the line as it is now, or with the one to add. All of it is
-    /// one button that opens the file there.
-    private static Component change(Map<String, Object> change) {
-        final String path = Data.s(change, "path", "");
-        final int line = Data.i(change, "line", 0);
+    /// The file the change goes to, with the line as it is now or with what the suggested fix makes of it.
+    private static Component change(AppAdvisor app, Map<String, Object> r, Map<String, Object> c, Map<String, Object> change) {
+        final int number = Data.maps(r, "checks").indexOf(c);
+        int line = Data.i(change, "line", 0);
         boolean there = Data.b(change, "there");
         String text = Data.s(change, "text", "");
-        Container c = new Container(BoxLayout.y(), "AdvisorChange");
-        Button b = link(there ? at(change) : line > 0 ? "Add to " + path : "Make " + path, "StudioLink",
-                () -> Changes.open(path, line));
-        c.add(b);
-        if (text.length() > 0) {
-            c.add(new Label(there ? line + "  " + text : "+ " + text, there ? "AdvisorCodeOn" : "AdvisorAdded"));
+        Map<String, Object> suggestion = Data.map(c, "suggestion");
+        Container box = new Container(BoxLayout.y(), "AdvisorChange");
+        Button b = link(there ? at(change) : line > 0 ? "Add to " + Data.s(change, "path", "") : "Make " + Data.s(change, "path", ""),
+                "StudioLink", () -> fix(app, number, false));
+        box.add(b);
+        if (suggestion != null && !Data.b(suggestion, "code")) {
+            diff(box, suggestion);
+        } else if (text.length() > 0) {
+            box.add(new Label(there ? line + "  " + text : "+ " + text, there ? "AdvisorCodeOn" : "AdvisorAdded"));
         }
-        c.setLeadComponent(b);
-        return c;
+        box.setLeadComponent(b);
+        return box;
     }
 
-    private static Component actions(AppAdvisor app, Map<String, Object> c) {
-        Container buttons = new Container(new FlowLayout());
-        Map<String, Object> change = Data.map(c, "change");
-        if (change != null) {
-            final String path = Data.s(change, "path", "");
-            final int line = Data.i(change, "line", 0);
-            buttons.add(link(Data.b(change, "there") || line > 0 ? "Open " + shortPlace(at(change)) : "Make the file",
-                    "AdvisorAction", () -> Changes.open(path, line)));
+    /// The lines a suggestion takes out and puts in.
+    static void diff(Container to, Map<String, Object> suggestion) {
+        for (String l : Data.strings(suggestion, "removed")) {
+            to.add(new Label("- " + l.trim(), "AdvisorRemoved"));
         }
-        Map<String, Object> fix = Data.map(c, "fix");
-        if (fix != null) {
-            final String hint = Data.s(fix, "hint");
-            final String value = Data.s(fix, "value");
-            boolean needsText = Data.b(fix, "needsText");
-            buttons.add(link(needsText ? "Write the text..." : value == null ? "Remove the hint..." : "Set the hint...",
-                    "AdvisorAction", () -> Changes.fix(app, hint, value, needsText)));
+        for (String l : Data.strings(suggestion, "added")) {
+            to.add(new Label("+ " + (Data.b(suggestion, "code") ? l : l.trim()), "AdvisorAdded"));
+        }
+    }
+
+    /// Opens the editor where a finding is fixed. `apply` makes the suggested fix at once.
+    static void fix(AppAdvisor app, int number, boolean apply) {
+        Map<String, Object> change = Data.map(Data.maps(app.getReport(), "checks").get(number), "change");
+        if (change != null) {
+            app.fix(number, Data.s(change, "path", ""), Data.i(change, "line", 0), apply);
+        }
+    }
+
+    private static Component actions(AppAdvisor app, Map<String, Object> r, Map<String, Object> c) {
+        final int number = Data.maps(r, "checks").indexOf(c);
+        Container buttons = new Container(new FlowLayout());
+        if (Data.map(c, "change") != null) {
+            Map<String, Object> s = Data.map(c, "suggestion");
+            // One that is ready is written as the row shows it; the rest are finished in the editor.
+            if (s != null && Data.b(s, "ready")) {
+                buttons.add(link("Fix it", "AdvisorUse", () -> fix(app, number, true)));
+            }
+            buttons.add(link(s != null && Data.b(s, "ready") ? "Edit..." : "Fix...", s != null && Data.b(s, "ready")
+                    ? "AdvisorAction" : "AdvisorUse", () -> fix(app, number, false)));
         }
         buttons.add(link("Accept...", "AdvisorAction", () -> Changes.accept(app, c)));
         return buttons;
@@ -486,6 +508,59 @@ final class Views {
     }
 
     // ------------------------------------------------------------------ parts
+
+    /// Whether a row still needs somebody.
+    static boolean isOpen(Map<String, Object> c) {
+        return isFinding(Data.s(c, "outcome", "")) && Data.s(c, "accepted") == null;
+    }
+
+    /// The number of the worst open finding that has a place, or -1.
+    static int next(Map<String, Object> r) {
+        List<Map<String, Object>> all = Data.maps(r, "checks");
+        for (int o = 0; o < 3; o++) {
+            for (int i = 0; i < all.size(); i++) {
+                Map<String, Object> c = all.get(i);
+                if (isOpen(c) && OUTCOMES[o].equals(Data.s(c, "outcome")) && Data.map(c, "change") != null) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /// What is settled of the rules that apply, in thousandths.
+    static int settled(Map<String, Object> r) {
+        int[] n = settledOf(r);
+        return n[1] == 0 ? 1000 : n[0] * 1000 / n[1];
+    }
+
+    static String settledText(Map<String, Object> r) {
+        int[] n = settledOf(r);
+        return n[0] + " of " + n[1] + " settled";
+    }
+
+    private static int[] settledOf(Map<String, Object> r) {
+        Map<String, Object> counts = Data.map(r, "counts");
+        int done = Data.i(counts, "PASS", 0) + Data.i(counts, "ACCEPTED", 0);
+        return new int[] {done, done + Data.open(r, null)};
+    }
+
+    /// The line of `Main.java:12`.
+    static int line(String where) {
+        return Integer.parseInt(where.substring(where.lastIndexOf(':') + 1));
+    }
+
+    /// A text by its lines.
+    static List<String> lines(String text) {
+        List<String> out = new ArrayList<String>();
+        int start = 0;
+        for (int end = text.indexOf('\n'); end >= 0; end = text.indexOf('\n', start)) {
+            out.add(text.substring(start, end));
+            start = end + 1;
+        }
+        out.add(text.substring(start));
+        return out;
+    }
 
     private static boolean isFinding(String outcome) {
         return index(outcome) < 3;
@@ -555,13 +630,13 @@ final class Views {
         return b;
     }
 
-    /// A place in the project: a link that opens it when it has a line.
-    private static Component place(String title, final String where) {
-        return isSource(where) ? link(title, "StudioLink", () -> Changes.open(where.substring(0, where.lastIndexOf(':')),
-                Integer.parseInt(where.substring(where.lastIndexOf(':') + 1)))) : new Label(title, "StudioSubject");
+    /// A place in the project: a link that shows it in the editor when it has a line.
+    private static Component place(AppAdvisor app, String title, final String where, final int number) {
+        return isSource(where) ? link(title, "StudioLink", () -> app.fix(number, where.substring(0, where.lastIndexOf(':')),
+                line(where), false)) : new Label(title, "StudioSubject");
     }
 
-    private static boolean isSource(String where) {
+    static boolean isSource(String where) {
         int colon = where.lastIndexOf(':');
         if (colon < 1 || colon + 1 == where.length()) {
             return false;
@@ -575,7 +650,7 @@ final class Views {
     }
 
     /// `Main.java:12` for the path the report has.
-    private static String shortPlace(String where) {
+    static String shortPlace(String where) {
         return isSource(where) || where.indexOf(' ') < 0 ? where.substring(where.lastIndexOf('/') + 1) : where;
     }
 }

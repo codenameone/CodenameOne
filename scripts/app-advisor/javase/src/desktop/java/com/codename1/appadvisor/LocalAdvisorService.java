@@ -22,33 +22,29 @@
  */
 package com.codename1.appadvisor;
 
-import com.codename1.impl.javase.IdeLauncher;
+import com.codename1.io.Log;
 import com.codename1.tools.advisor.AdvisorSession;
 
-import java.io.File;
+import java.io.IOException;
 import java.util.List;
-import java.util.Map;
 
 /// Answers the window in process.
 final class LocalAdvisorService implements AdvisorService {
     private final String root;
     private final AdvisorSession session;
-    private final Opener opener;
-
-    /// Starts an editor; the tests put their own in, so that none opens on somebody's screen.
-    interface Opener {
-        boolean open(File file, int line);
-    }
 
     /// @param args the arguments of the advisor's command line
     LocalAdvisorService(String root, List<String> args) {
-        this(root, args, IdeLauncher::open);
-    }
-
-    LocalAdvisorService(String root, List<String> args, Opener opener) {
-        this.opener = opener;
         this.root = root;
         this.session = AdvisorSession.open(args.toArray(new String[args.size()]));
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try {
+                session.close();
+            } catch (IOException e) {
+                // A copy of the classes stays in the temporary directory.
+                Log.e(e);
+            }
+        }, "app-advisor-close"));
     }
 
     @Override
@@ -77,20 +73,38 @@ final class LocalAdvisorService implements AdvisorService {
     }
 
     @Override
-    public String source(String where) {
-        return session.source(where);
+    public String edit(String path, int line, int finding) {
+        return session.edit(path, line, finding);
     }
 
     @Override
-    public String open(String path, int line) {
-        String at = session.locate(path, line);
-        Map<String, Object> place = Data.parse(at);
-        if (Data.error(place) != null) {
-            return at;
-        }
-        String file = Data.s(place, "file");
-        return opener.open(new File(file), Math.max(1, line)) ? "{}" : "{\"error\":\"No editor could be started. "
-                + "Name yours with -Dcodename1.ide.command.\"}";
+    public String insert(int finding, String text, int offset) {
+        return session.insert(finding, text, offset);
+    }
+
+    @Override
+    public String check(String path, String text) {
+        return session.check(path, text);
+    }
+
+    @Override
+    public String save(String path, String base, String text) {
+        return session.save(path, base, text);
+    }
+
+    @Override
+    public String undo(String path) {
+        return session.undo(path);
+    }
+
+    @Override
+    public String fillIcon(String path) {
+        return session.fillIcon(path);
+    }
+
+    @Override
+    public String complete(String path, String text, int offset) {
+        return session.complete(path, text, offset);
     }
 
     @Override

@@ -28,18 +28,19 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 /// A review that stays open: the window holds one, and changes the project through it.
 ///
 /// Every answer is a JSON document; one that could not be given has a single member, `error`.
-public final class AdvisorSession {
-    private static final int CONTEXT = 12;
+public final class AdvisorSession implements java.io.Closeable {
 
     private final String[] args;
     private Options options;
     private Report report;
+    private Workbench bench;
     /// Why the project could not be read again. What was read before is not it any more.
     private String gone;
 
@@ -60,7 +61,7 @@ public final class AdvisorSession {
         }
         try {
             if (report == null) {
-                report = Advisor.review(options.project(), options.network(), options.urls(), Options.quiet());
+                report = Advisor.review(reviewed(), options.network(), options.urls(), Options.quiet());
             }
             return report.toJson();
         } catch (IOException | RuntimeException e) {
@@ -75,7 +76,14 @@ public final class AdvisorSession {
         try {
             options = Options.parse(args);
             gone = null;
-        } catch (IllegalArgumentException e) {
+            if (bench != null) {
+                // A build may have run since: its classes, and over them what it has not seen.
+                Workbench old = bench;
+                bench = null;
+                bench().follow(old);
+                old.close();
+            }
+        } catch (IOException | IllegalArgumentException e) {
             gone = error(e);
         }
         return report();
@@ -128,65 +136,112 @@ public final class AdvisorSession {
         }
     }
 
-    /// The absolute path of a file the report names as the place of a change, made first when it is
-    /// a text file that is not there yet: `{file, line}`.
-    public synchronized String locate(String path, int line) {
+    /// Opens a file for the editor: `{path, text, line, language, there, undo, suggested, suggestedLine}`.
+    /// `suggested` is the text with the suggested fix of a finding made, when it has one that says
+    /// where it goes.
+    ///
+    /// @param finding the number of the finding in the report's `checks`, or -1
+    public synchronized String edit(String path, int line, int finding) {
         try {
-            File f = new File(path);
-            if (!f.isAbsolute()) {
-                f = new File(options.project().root(), path);
+            Workbench w = bench();
+            guard(path);
+            if (!w.isText(path)) {
+                throw new IOException(path + " cannot be shown as text");
             }
-            if (!f.exists() && isPlaceToMake(path)) {
-                Files.createDirectories(f.getParentFile().toPath());
-                Files.write(f.toPath(), (f.getName().equals(StoreMetadata.APPLE_AGE_RATING_FILE)
-                        ? StoreMetadata.ageRatingTemplate() : "").getBytes(StandardCharsets.UTF_8));
-            }
-            // Of a picture to make, the directory it goes to.
-            while (f != null && !f.exists()) {
-                f = f.getParentFile();
-            }
-            if (f == null) {
-                throw new IllegalArgumentException("There is no " + path);
-            }
+            String text = w.read(path);
+            Suggestion s = suggestion(finding);
+            Check c = s == null ? null : report.checks().get(finding);
+            String after = s == null || s.isCode() || !path.equals(c.change().path()) ? null : s.apply(text);
             StringBuilder sb = new StringBuilder();
-            new Json.Writer(sb).beginObject().name("file").value(f.getPath()).name("line").value(line).endObject();
+            Json.Writer j = new Json.Writer(sb).beginObject().name("path").value(path).name("text").value(text)
+                    .name("line").value(line).name("language").value(Workbench.language(path))
+                    .name("there").value(w.file(path).isFile()).name("undo").value(w.canUndo(path));
+            if (after != null) {
+                j.name("suggested").value(after).name("suggestedLine").value(firstChange(text, after));
+            }
+            j.endObject();
             return sb.toString();
         } catch (IOException | RuntimeException e) {
             return error(e);
         }
     }
 
-    private boolean isPlaceToMake(String path) {
-        if (report != null && path.matches(".*\\.(txt|properties|md)")) {
-            for (Check c : report.checks()) {
-                if (c.change() != null && !c.change().isThere() && c.change().line() == 0 && path.equals(c.change().path())) {
-                    return true;
-                }
+    /// The text with the suggested code of a finding put in at `offset`: `{text, line}`.
+    public synchronized String insert(int finding, String text, int offset) {
+        try {
+            Suggestion s = suggestion(finding);
+            if (s == null || !s.isCode()) {
+                throw new IllegalArgumentException("There is no code to insert");
             }
+            String after = s.insert(text, offset);
+            int line = 1;
+            for (String l : Suggestion.lines(after)) {
+                if (l.trim().equals(s.added().get(0).trim())) {
+                    break;
+                }
+                line++;
+            }
+            StringBuilder sb = new StringBuilder();
+            new Json.Writer(sb).beginObject().name("text").value(after).name("line").value(line).endObject();
+            return sb.toString();
+        } catch (RuntimeException e) {
+            return error(e);
         }
-        return false;
     }
 
-    /// The lines around a place the report names: `{path, first, line, lines}`.
-    public synchronized String source(String where) {
+    /// The compiler's errors in a text that is not saved: `{errors: [{path, line, column, message}]}`.
+    public synchronized String check(String path, String text) {
         try {
-            Sources sources = Sources.read(options.project().root(), options.project().sourceDirs());
-            int colon = where.lastIndexOf(':');
-            String path = colon < 0 ? where : where.substring(0, colon);
-            int line = colon < 0 ? 1 : Integer.parseInt(where.substring(colon + 1));
-            List<String> lines = sources.lines(path);
-            if (lines.isEmpty()) {
-                lines = other(path);
-            }
-            if (lines.isEmpty()) {
-                throw new IllegalArgumentException("There is no source for " + where);
-            }
-            int first = Math.max(1, line - CONTEXT);
+            return marks(bench().check(path, text), path);
+        } catch (IOException | RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    /// Writes a text over a file that still has `base`. Java is compiled, beside the project's own
+    /// classes, so the next report is about what was written: `{errors, needsBuild}`.
+    public synchronized String save(String path, String base, String text) {
+        try {
+            guard(path);
+            String answer = marks(bench().save(path, base, text), path);
+            refresh();
+            return answer;
+        } catch (IOException | RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    /// Takes the last change of a file back: `{errors, needsBuild}`.
+    public synchronized String undo(String path) {
+        try {
+            bench().undo(path);
+            refresh();
+            return marks(Collections.<SourceCompiler.Mark>emptyList(), path);
+        } catch (IOException | RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    /// Fills the transparent pixels of the icon, and answers like [#save].
+    public synchronized String fillIcon(String path) {
+        try {
+            guard(path);
+            bench().fillIcon(path);
+            refresh();
+            return marks(Collections.<SourceCompiler.Mark>emptyList(), path);
+        } catch (IOException | RuntimeException e) {
+            return error(e);
+        }
+    }
+
+    /// What can be written at `offset`: `{items: [{shown, inserted, type, detail}]}`.
+    public synchronized String complete(String path, String text, int offset) {
+        try {
             StringBuilder sb = new StringBuilder();
-            Json.Writer w = new Json.Writer(sb).beginObject().name("path").value(path).name("first").value(first)
-                    .name("line").value(line).name("lines").beginArray();
-            for (int i = first; i <= Math.min(lines.size(), line + CONTEXT); i++) {
-                w.value(lines.get(i - 1));
+            Json.Writer w = new Json.Writer(sb).beginObject().name("items").beginArray();
+            for (SourceCompiler.Member m : bench().complete(path, text, offset)) {
+                w.beginObject().name("shown").value(m.shown).name("inserted").value(m.inserted).name("type").value(m.type)
+                        .name("detail").value(m.detail).endObject();
             }
             w.endArray().endObject();
             return sb.toString();
@@ -195,18 +250,83 @@ public final class AdvisorSession {
         }
     }
 
-    /// The files beside the sources that a finding can name.
-    private List<String> other(String path) throws IOException {
-        Project p = options.project();
-        if (path.equals(p.path(p.settings()))) {
-            return Files.readAllLines(p.settings().toPath(), SettingsFile.CHARSET);
+    private Suggestion suggestion(int finding) {
+        return report == null || finding < 0 || finding >= report.checks().size() ? null
+                : report.checks().get(finding).suggestion();
+    }
+
+    private static int firstChange(String a, String b) {
+        List<String> x = Suggestion.lines(a);
+        List<String> y = Suggestion.lines(b);
+        int i = 0;
+        while (i < Math.min(x.size(), y.size()) && x.get(i).equals(y.get(i))) {
+            i++;
         }
-        for (File f : new File[] {p.accepted(), p.capabilities()}) {
-            if (path.equals(p.path(f)) && f.isFile()) {
-                return Files.readAllLines(f.toPath(), StandardCharsets.UTF_8);
+        return Math.max(1, Math.min(i + 1, y.size()));
+    }
+
+    /// Made on the first use: a run that only reads needs no copy of the classes.
+    private Workbench bench() throws IOException {
+        if (bench == null) {
+            List<File> with = options.compiledWith();
+            if (with.isEmpty()) {
+                with = new ArrayList<File>(options.project().libraries());
+                for (String p : System.getProperty("java.class.path", "").split(File.pathSeparator)) {
+                    with.add(new File(p));
+                }
+            }
+            bench = new Workbench(options.project(), with);
+        }
+        return bench;
+    }
+
+    /// Reviews what is on the disk now, with the arguments read again: a hint can switch a file on.
+    private void refresh() {
+        report = null;
+    }
+
+    private Project reviewed() {
+        return bench == null ? options.project() : options.project().withClasses(bench.compiler().staged());
+    }
+
+    /// Only a file of this project is opened or written.
+    private void guard(String path) throws IOException {
+        Project p = options.project();
+        String file = bench().file(path).getCanonicalPath();
+        List<File> dirs = new ArrayList<File>(p.sourceDirs());
+        dirs.add(p.root());
+        dirs.add(p.metadata());
+        for (File d : dirs) {
+            if (file.startsWith(d.getCanonicalPath() + File.separator)) {
+                return;
             }
         }
-        return Collections.emptyList();
+        for (File f : new File[] {p.accepted(), p.capabilities(), p.policy()}) {
+            if (f != null && file.equals(f.getCanonicalPath())) {
+                return;
+            }
+        }
+        throw new IllegalArgumentException(path + " is not a file of this project");
+    }
+
+    private String marks(List<SourceCompiler.Mark> errors, String path) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        Json.Writer w = new Json.Writer(sb).beginObject().name("errors").beginArray();
+        for (SourceCompiler.Mark m : errors) {
+            w.beginObject().name("path").value(m.path).name("line").value(m.line).name("column").value(m.column)
+                    .name("message").value(m.text).endObject();
+        }
+        w.endArray().name("needsBuild").value(bench().needsBuild(path)).endObject();
+        return sb.toString();
+    }
+
+    /// Deletes the copy of the classes.
+    @Override
+    public synchronized void close() throws IOException {
+        if (bench != null) {
+            bench.close();
+            bench = null;
+        }
     }
 
     private SettingsFile.Edit edit(String hint, String value) throws IOException {

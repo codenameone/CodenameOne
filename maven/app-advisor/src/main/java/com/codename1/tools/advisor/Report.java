@@ -218,6 +218,19 @@ public final class Report {
             w.name("change").beginObject().name("path").value(c.change().path()).name("line").value(c.change().line())
                     .name("text").value(c.change().text()).name("there").value(c.change().isThere()).endObject();
         }
+        Suggestion s = c.suggestion();
+        if (s != null) {
+            w.name("suggestion").beginObject().name("title").value(s.title()).name("ready").value(s.isReady())
+                    .name("code").value(s.isCode()).name("removed").beginArray();
+            for (String l : s.removed()) {
+                w.value(l);
+            }
+            w.endArray().name("added").beginArray();
+            for (String l : s.added()) {
+                w.value(l);
+            }
+            w.endArray().endObject();
+        }
         w.endObject();
     }
 

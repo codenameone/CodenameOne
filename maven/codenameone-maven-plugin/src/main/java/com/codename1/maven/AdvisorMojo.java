@@ -153,6 +153,14 @@ public class AdvisorMojo extends AbstractCN1Mojo {
             }
             List<File> classpath = resolveDesktopTool(TOOL, version,
                     "To work on the App Advisor itself, build scripts/app-advisor with -Pexecutable-jar.");
+            List<File> compiledWith = new ArrayList<File>();
+            for (Artifact a : project.getArtifacts()) {
+                if (a.getFile() != null && !Artifact.SCOPE_TEST.equals(a.getScope())
+                        && !Artifact.SCOPE_RUNTIME.equals(a.getScope())) {
+                    compiledWith.add(a.getFile());
+                }
+            }
+            AdvisorSupport.compiledWith(args, compiledWith);
             // Once the tool is there to read it: the settings of the command line are in it.
             File input = TOOL.writeBinding(AdvisorSupport.binding(args));
             launchDesktopTool(TOOL, classpath, input, project.getBasedir(), spawn, mcpPort == null

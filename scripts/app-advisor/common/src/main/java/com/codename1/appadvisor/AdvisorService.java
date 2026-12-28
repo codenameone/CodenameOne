@@ -42,12 +42,27 @@ public interface AdvisorService {
     /// Accepts a finding, with the reason a reviewer would get.
     String accept(String id, String where, String reason);
 
-    /// The lines around a place the review names.
-    String source(String where);
+    /// A file for the editor: `{path, text, line, language, there, undo, suggested, suggestedLine}`.
+    /// `finding` is a number in the report's `checks`, or -1.
+    String edit(String path, int line, int finding);
 
-    /// Opens a file the review names in the developer's IDE at a line, making it first when the
-    /// review says it is to be made. Answers `{}`.
-    String open(String path, int line);
+    /// The text with the suggested code of a finding put in at `offset`: `{text, line}`.
+    String insert(int finding, String text, int offset);
+
+    /// The compiler's errors in a text that is not saved: `{errors: [{path, line, column, message}]}`.
+    String check(String path, String text);
+
+    /// Writes a text over a file that still has `base`, and compiles it: `{errors, needsBuild}`.
+    String save(String path, String base, String text);
+
+    /// Takes the last change of a file back; answers like [#save].
+    String undo(String path);
+
+    /// Fills the transparent pixels of the icon; answers like [#save].
+    String fillIcon(String path);
+
+    /// What can be written at `offset`: `{items: [{shown, inserted, type, detail}]}`.
+    String complete(String path, String text, int offset);
 
     /// The project's directory.
     String root();

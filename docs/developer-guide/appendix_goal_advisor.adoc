@@ -45,11 +45,19 @@ image::img/app-advisor-rules.png[The Store rules view with passed and failed rul
 
 ==== Fixing a finding
 
-Every finding shows the file to change and the line in it, or the line to add. Select it to open your IDE there. When something else is the cause, such as the class that opens the camera, the finding links to that too. The IDE is the one your project was opened in, else the first one installed. Name another with `-Dcodename1.ide.command`, for example `code -g {file}:{line}`.
+Every finding shows the file to change, the line in it and a suggested fix where one is known. When something else is the cause, such as the class that opens the camera, the finding links to that too.
 
-When a build hint solves a finding, the finding also has a button for it. The button shows the lines that will change in your settings file, and nothing is written until you select *Apply*.
+* *Fix it* is there when the suggestion settles the finding by itself, such as a misspelled hint to remove. It makes the change you see in the row.
+* *Fix...* opens the file in the editor, with the suggestion in it, when only you can finish it. A permission text has to say what your app does.
+* Some findings need code that only you can place, such as a button that restores purchases. *Insert at the cursor* puts it where you want it and adds the imports.
 
-image::img/app-advisor-fix.png["The change to the settings file, shown before Apply writes it",scaledwidth=90%]
+image::img/app-advisor-fix.png[The suggested fix above the editor with the settings file,scaledwidth=90%]
+
+The editor completes Java members and the names of build hints, and marks compile errors as you type. *Save and check* writes the file, compiles it and reviews the app again. The finding turns into a check mark only when its rule passes. *Undo my change* puts the file back as it was.
+
+image::img/app-advisor-fixed.png[A finding that has turned into a check mark,scaledwidth=90%]
+
+The window compiles Java into a copy of your classes, so your next build starts from its own. A finding about a Kotlin class stays until you build the project and select *Review again*. *Fix them one by one* on the Overview goes through all findings, the worst first.
 
 For the text of a permission prompt you write the sentence yourself, since only you know what the app does with the access.
 

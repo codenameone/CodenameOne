@@ -59,9 +59,12 @@ final class Places {
     /// Gives every finding its place. One about a class without a source gets none: a wrong place
     /// is worse than the name of the class.
     void fill(List<Check> checks) throws IOException {
+        Suggestions suggestions = new Suggestions(hints, settings());
         for (Check c : checks) {
             if (c.outcome().isFinding()) {
                 c.change(of(c));
+                Place p = c.change();
+                c.suggest(suggestions.of(c, p == null ? "" : Suggestion.join(lines(p.path()))));
             }
         }
     }

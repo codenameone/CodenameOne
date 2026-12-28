@@ -80,6 +80,18 @@ public final class Project {
         this.metadata = metadata == null ? new File(module, "cn1-metadata") : metadata;
     }
 
+    /// The same application with its classes read from other directories.
+    Project withClasses(List<File> dirs) {
+        Project p = new Project(root, dirs, libraries, metadata);
+        p.moreSources.addAll(moreSources);
+        p.accepted = accepted;
+        p.policy = policy;
+        p.capabilities = capabilities;
+        p.manifest = manifest;
+        p.overrides = overrides;
+        return p;
+    }
+
     /// A dependency of type pom, so or properties is on the class path too, and has no classes. A
     /// damaged jar is not skipped: it stops the review.
     private static boolean isArchive(File f) {

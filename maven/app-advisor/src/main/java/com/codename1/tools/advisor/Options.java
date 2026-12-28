@@ -37,6 +37,7 @@ final class Options {
     private String format = "text";
     private File out;
     private Outcome failOn = Outcome.BLOCKER;
+    private final List<File> compiledWith = new ArrayList<File>();
     private final List<String> urls = new ArrayList<String>();
 
     private Options() {
@@ -82,6 +83,12 @@ final class Options {
                 for (String s : v.split(File.pathSeparator)) {
                     if (!s.isEmpty()) {
                         library(new File(s), libraries);
+                    }
+                }
+            } else if ("--compiled-with".equals(a)) {
+                for (String s : v.split(File.pathSeparator)) {
+                    if (!s.isEmpty()) {
+                        o.compiledWith.add(new File(s));
                     }
                 }
             } else if ("--sources".equals(a)) {
@@ -203,6 +210,11 @@ final class Options {
 
     Project project() {
         return project;
+    }
+
+    /// The whole class path of the project's compiler, for the window.
+    List<File> compiledWith() {
+        return compiledWith;
     }
 
     boolean network() {

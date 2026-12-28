@@ -1811,6 +1811,12 @@ what it will ask for and why, what its hints do, what a store objects to.
   a rule with no row, and `RulesTest` for one with no breaking and no passing case.
 - **A finding says where to change something** (`Places`), not only what caused it, and leads
   with what is wrong. `RulesTest` holds every one to a file and a line that exist.
+- **A finding turns green only when its rule passes on what was saved.** The window's editor writes
+  the file and `SourceCompiler` compiles it into a copy of the classes; the project's own
+  `target/classes` are never written, or the next build would skip its later steps for them.
+- **A suggested fix is `ready` only when it settles the finding by itself** (`Suggestions`). One
+  that needs the developer's words or judgement opens in the editor. Code it suggests has to
+  compile: `SuggestedCodeTest` builds every piece against the framework.
 - **What it cannot read is never a pass.** Console answers are a list to confirm.
 - Rule IDs are what `store-audit-accepted.txt` files name: do not rename one.
 - It uses the network only when asked, and no answer depends on the date.

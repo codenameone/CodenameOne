@@ -50,7 +50,8 @@ final class AdvisorMcp {
         MCP.addTool(new Tool("advisor_report",
                 "The review of the application, the same for the same project. part is one of: checks (every rule, with id, "
                         + "outcome BLOCKER|WARNING|NOTE|NOT_CHECKED|PASS|NOT_APPLICABLE, where, message, advice, change for a finding: the path and line to edit "
-                        + "with its text, or with there=false the line or file to add, and fix "
+                        + "with its text, or with there=false the line or file to add, suggestion: the lines removed and "
+                        + "added, where ready=false means the developer has to finish it, and fix "
                         + "when a build hint solves it: with needsText the developer writes the text and value is only an "
                         + "example, else a null value removes the hint), permissions (what each platform asks for, with the classes that "
                         + "are the reason), hints (the build hints in effect), manual (what only the developer can "
@@ -96,7 +97,16 @@ final class AdvisorMcp {
                         if (problem != null) {
                             return JSONParser.toJson(Data.error(problem));
                         }
-                        CN.callSeriallyAndWait(() -> app.show(view, target));
+                        final boolean[] writing = new boolean[1];
+                        CN.callSeriallyAndWait(() -> {
+                            writing[0] = app.getFixView() != null && app.getFixView().isDirty();
+                            if (!writing[0]) {
+                                app.show(view, target);
+                            }
+                        });
+                        if (writing[0]) {
+                            return JSONParser.toJson(Data.error("The developer is editing a file, and has not saved it"));
+                        }
                         Map<String, Object> m = new LinkedHashMap<String, Object>();
                         m.put("view", app.getView());
                         m.put("target", app.getTarget());

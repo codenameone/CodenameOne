@@ -27,6 +27,7 @@ import com.codename1.io.Log;
 import com.codename1.system.Lifecycle;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
+import com.codename1.ui.CodeEditor;
 import com.codename1.ui.Command;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
@@ -61,6 +62,8 @@ public class AppAdvisor extends Lifecycle {
     private String view = "loading";
     private String target = "";
     private Component current;
+    /// How many findings were fixed since the window opened.
+    private int fixed;
 
     /// Where the review comes from; set before the window starts.
     public static void setService(AdvisorService s) {
@@ -77,6 +80,7 @@ public class AppAdvisor extends Lifecycle {
             form.show();
             return;
         }
+        CodeEditor.registerSyntaxHighlighter("properties", new SettingsHighlighter());
         form = new Form("App Advisor", new BorderLayout());
         form.getContentPane().setUIID("StudioPane");
         sidebar.setUIID("StudioSidebar");
@@ -87,7 +91,7 @@ public class AppAdvisor extends Lifecycle {
         south.add(BorderLayout.CENTER, status);
         Button again = new Button("Review again");
         again.setUIID("StudioStatusLink");
-        again.addActionListener(e -> reviewAsync(true));
+        again.addActionListener(e -> leave(() -> reviewAsync(true)));
         south.add(BorderLayout.EAST, again);
         form.add(BorderLayout.WEST, sidebar);
         form.add(BorderLayout.CENTER, center);
@@ -174,6 +178,49 @@ public class AppAdvisor extends Lifecycle {
         status.setText(report == null ? "" : Views.counts(report) + ". " + service.root());
     }
 
+    /// Opens the editor on a finding, or on a file for -1. `apply` makes the suggested fix at once.
+    void fix(int number, String path, int line, boolean apply) {
+        FixView v = new FixView(this, number, path, line, apply);
+        setCenter(v);
+        status.setText(Views.counts(report) + ". " + service.root());
+    }
+
+    /// Opens the editor on the next open finding, the worst first.
+    void fixNext() {
+        int next = Views.next(report);
+        if (next < 0) {
+            back();
+        } else {
+            Views.fix(this, next, false);
+        }
+    }
+
+    /// Back to the view the editor was opened from.
+    void back() {
+        show(view, target);
+    }
+
+    void countFixed() {
+        fixed++;
+    }
+
+    void reopened() {
+        fixed = Math.max(0, fixed - 1);
+    }
+
+    int getFixed() {
+        return fixed;
+    }
+
+    /// The editor when it is up, or null.
+    FixView getFixView() {
+        return current instanceof FixView ? (FixView) current : null;
+    }
+
+    private void leave(Runnable then) {
+        Changes.leave(getFixView(), then);
+    }
+
     /// The list of the view that is up, or null.
     private Views.Body body() {
         if (current instanceof Container) {
@@ -199,7 +246,7 @@ public class AppAdvisor extends Lifecycle {
         for (int i = 0; i < VIEWS.length; i++) {
             final String v = VIEWS[i];
             Button b = new Button(TITLES[i], v.equals(view) ? "StudioNavOn" : "StudioNav");
-            b.addActionListener(e -> show(v, ""));
+            b.addActionListener(e -> leave(() -> show(v, "")));
             sidebar.add(b);
         }
         form.revalidate();
@@ -210,10 +257,18 @@ public class AppAdvisor extends Lifecycle {
             return;
         }
         Toolbar tb = form.getToolbar();
-        Command again = Command.create("Review Again", null, e -> reviewAsync(true));
+        Command again = Command.create("Review Again", null, e -> leave(() -> reviewAsync(true)));
         again.setDesktopMenu(Command.DESKTOP_MENU_FILE);
         again.setDesktopShortcut('r');
         tb.addCommandToSideMenu(again);
+        Command save = Command.create("Save and Check", null, e -> {
+            if (getFixView() != null) {
+                getFixView().save();
+            }
+        });
+        save.setDesktopMenu(Command.DESKTOP_MENU_FILE);
+        save.setDesktopShortcut('s');
+        tb.addCommandToSideMenu(save);
         Command copy = Command.create("Copy Checklist as Markdown", null, e -> off(() -> {
             final String text = service.markdown();
             CN.callSerially(() -> {
@@ -232,7 +287,7 @@ public class AppAdvisor extends Lifecycle {
                 e -> Display.getInstance().exitApplication()));
         for (int i = 0; i < VIEWS.length; i++) {
             final String v = VIEWS[i];
-            Command go = Command.create(TITLES[i], null, e -> show(v, ""));
+            Command go = Command.create(TITLES[i], null, e -> leave(() -> show(v, "")));
             go.setDesktopMenu(Command.DESKTOP_MENU_VIEW);
             go.setDesktopShortcut((char) ('1' + i));
             tb.addCommandToSideMenu(go);

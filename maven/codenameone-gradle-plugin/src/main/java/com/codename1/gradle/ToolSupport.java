@@ -333,6 +333,7 @@ final class ToolSupport {
             }
         }
         t.getAdvisorOptions().set(options);
+        t.getCompiledWith().from(main.getCompileClasspath());
         boolean headless;
         try {
             headless = com.codename1.maven.AdvisorSupport.isHeadless(
@@ -521,6 +522,11 @@ final class ToolSupport {
         @Optional
         public abstract Property<Boolean> getHeadless();
 
+        /// What the App Advisor's window compiles a change against.
+        @Classpath
+        @Optional
+        public abstract ConfigurableFileCollection getCompiledWith();
+
         /// The App Advisor's `-Padvisor.*` properties.
         @Input
         public abstract org.gradle.api.provider.MapProperty<String, String> getAdvisorOptions();
@@ -680,6 +686,7 @@ final class ToolSupport {
                     com.codename1.maven.AdvisorSupport.run(classpath, args, layout.projectDir(), log());
                     return;
                 }
+                com.codename1.maven.AdvisorSupport.compiledWith(args, getCompiledWith().getFiles());
                 File input = tool.writeBinding(com.codename1.maven.AdvisorSupport.binding(args));
                 tool.launch(classpath, primary, input, layout.projectDir(), getDetached().get(),
                         getMcpPort().isPresent() ? java.util.Collections.singletonList(

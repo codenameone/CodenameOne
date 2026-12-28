@@ -197,6 +197,11 @@ public final class AdvisorSupport {
         return sb.toString();
     }
 
+    /// Adds what the sources are compiled against, so the window can compile a change made in it.
+    public static void compiledWith(List<String> args, Collection<File> classpath) {
+        path(args, "--compiled-with", classpath);
+    }
+
     /// Runs the review in a JVM of its own and passes its report to `log`.
     public static void run(List<File> classpath, List<String> args, File dir, final Log log)
             throws BuildExecutionException, BuildFailureException {

@@ -396,14 +396,6 @@ AdvisorChange {
     padding: 0.5mm 0 0.5mm 0;
 }
 
-AdvisorCode {
-    cn1-derive: Label;
-    color: var(--text-color);
-    font-size: 2.5mm;
-    padding: 0.2mm 2mm 0.2mm 2mm;
-    margin: 0;
-}
-
 AdvisorCodeOn {
     cn1-derive: Label;
     background-color: #FFF1DD;
@@ -413,7 +405,110 @@ AdvisorCodeOn {
     margin: 0;
 }
 
+/* Fixing a finding: the suggested fix, the editor and how much is settled. */
+AdvisorFixTitle {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    color: var(--text-color);
+    font-size: 3.6mm;
+    padding: 0 0 0.6mm 0;
+    margin: 0;
+}
+
+AdvisorFixBody {
+    cn1-derive: Container;
+    padding: 2mm 3mm 0 3mm;
+}
+
+AdvisorFixFoot {
+    cn1-derive: Container;
+    padding: 1.5mm 3mm 1.5mm 3mm;
+}
+
+AdvisorSuggestion {
+    cn1-derive: Container;
+    background-color: var(--card-bg-color);
+    border: 1px solid #34A853;
+    border-radius: 1.6mm;
+    padding: 2mm 2.5mm 2mm 2.5mm;
+    margin: 0 0 2mm 0;
+}
+
+AdvisorSuggested {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    color: #1E7A3A;
+    font-size: 2.6mm;
+    padding: 0;
+    margin: 0;
+}
+
+AdvisorUse {
+    font-family: "native:MainBold";
+    color: #FFFFFF;
+    background-color: #1E7A3A;
+    border: 1px solid #1E7A3A;
+    border-radius: 1.2mm;
+    font-size: 2.5mm;
+    padding: 0.7mm 2.4mm 0.7mm 2.4mm;
+    margin: 1mm 1.4mm 0 0;
+}
+
+AdvisorFixAll {
+    cn1-derive: AdvisorUse;
+    margin: 0;
+}
+
+AdvisorUse.pressed, AdvisorFixAll.pressed {
+    background-color: #14602C;
+}
+
+AdvisorTab, AdvisorTabOn {
+    color: var(--text-color);
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 1.2mm;
+    font-size: 2.6mm;
+    padding: 0.6mm 1.6mm 0.6mm 1.6mm;
+    margin: 0 3mm 1mm 0;
+}
+
+AdvisorTabOn {
+    border: 1px solid #007AFF;
+}
+
+AdvisorEditor {
+    cn1-derive: Container;
+    border: 1px solid var(--separator-color);
+    border-radius: 1.2mm;
+    padding: 0.3mm;
+}
+
+AdvisorProgress {
+    cn1-derive: Label;
+    color: #34A853;
+    background-color: var(--separator-color);
+    border-radius: 0.7mm;
+    padding: 0;
+    margin: 0 3mm 0 0;
+}
+
+AdvisorProblem {
+    cn1-derive: Label;
+    color: #C62828;
+    font-size: 2.5mm;
+    padding: 0;
+    margin: 0;
+}
+
 @media (prefers-color-scheme: dark) {
+    AdvisorSuggestion { background-color: var(--card-bg-color-dark); }
+    AdvisorSuggested { color: #7FD49A; }
+    AdvisorTabOn { color: var(--text-color-dark); }
+    AdvisorEditor { border: 1px solid var(--separator-color-dark); }
+    AdvisorProgress { background-color: var(--separator-color-dark); }
+    AdvisorProblem { color: #FF8A80; }
+
     StudioPane, StudioSidebar, StudioStatusBar { background-color: var(--window-bg-color-dark); }
     StudioSidebar { border-right: 1px solid var(--separator-color-dark); }
     StudioStatusBar { border-top: 1px solid var(--separator-color-dark); }
@@ -472,7 +567,7 @@ AdvisorCodeOn {
         color: #9BDDAE;
     }
 
-    AdvisorTitle, AdvisorValue, AdvisorCode, AdvisorAction {
+    AdvisorTitle, AdvisorFixTitle, AdvisorValue, AdvisorAction, AdvisorTab {
         color: var(--text-color-dark);
     }
 

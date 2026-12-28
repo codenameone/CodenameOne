@@ -149,4 +149,34 @@ final class Data {
         }
         return b.toString();
     }
+
+    /// What stays the same of a finding while the lines around it move.
+    static String key(Map<String, Object> check) {
+        String subject = s(check, "subject", "");
+        String where = s(check, "where", "");
+        int colon = where.lastIndexOf(':');
+        return s(check, "id", "") + '|' + (subject.length() > 0 ? subject : (colon < 0 ? where : where.substring(0, colon))
+                + '|' + s(check, "message", ""));
+    }
+
+    /// How many open findings have this key, or how many there are for null.
+    static int open(Map<String, Object> report, String key) {
+        int n = 0;
+        for (Map<String, Object> c : maps(report, "checks")) {
+            n += Views.isOpen(c) && (key == null || key.equals(key(c))) ? 1 : 0;
+        }
+        return n;
+    }
+
+    /// The number of the first open finding with this key, or -1.
+    static int number(Map<String, Object> report, String key) {
+        int i = 0;
+        for (Map<String, Object> c : maps(report, "checks")) {
+            if (Views.isOpen(c) && key.equals(key(c))) {
+                return i;
+            }
+            i++;
+        }
+        return -1;
+    }
 }

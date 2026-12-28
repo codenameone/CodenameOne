@@ -72,9 +72,6 @@ class AppAdvisorTest {
     private static AppAdvisor app;
     private static Path root;
     private static int requestId;
-    /// What the last link opened, and whether there is an editor to open it.
-    private static volatile String opened;
-    private static volatile boolean editor = true;
 
     @BeforeAll
     static void start() throws Exception {
@@ -115,10 +112,7 @@ class AppAdvisorTest {
                 root.resolve("common/icon.png").toFile());
 
         List<String> args = new ArrayList<String>(Arrays.asList("--project", root.toString()));
-        AppAdvisor.setService(new LocalAdvisorService("Trails", args, (file, line) -> {
-            opened = file + ":" + line;
-            return editor;
-        }));
+        AppAdvisor.setService(new LocalAdvisorService("Trails", args));
         System.setProperty("codename1.arg.desktop.themeMode", "native");
         JavaSEPort.setNativeTheme("/NativeTheme.res");
         if (!Display.isInitialized()) {
@@ -186,19 +180,24 @@ class AppAdvisorTest {
 
     @Test
     @Order(3)
-    void aFixIsShownBeforeItIsWritten() throws Exception {
+    void aReadyFixTurnsItsMarkGreen() throws Exception {
         String before = read("common/codenameone_settings.properties");
-        show("hints", "android.targetSDKVersion");
-        press("Remove the hint...");
-        await("the preview", AppAdvisorTest::isDialogUp);
-        assertTrue(hasDialogText("- codename1.arg.android.targetSDKVersion=34"), dialogTexts().toString());
-        assertEquals(before, read("common/codenameone_settings.properties"));
-        shot("fix");
-        Map<String, Object> old = app.getReport();
-        pressInDialog("Apply");
-        await("the next review", () -> app.getReport() != old && app.getReport() != null);
+        show("rules", "PLAY-TARGET-PINNED");
+        assertTrue(hasText("- codename1.arg.android.targetSDKVersion=34"), "the row shows the change: " + texts());
+        press("Fix it");
+        await("the fix", () -> fix() != null && fix().isFixed());
         assertEquals(before.replace("codename1.arg.android.targetSDKVersion=34\n", ""),
                 read("common/codenameone_settings.properties"));
+        assertEquals(1, app.getFixed());
+        assertTrue(fix().getStatus().startsWith("Fixed."), fix().getStatus());
+        press("Undo my change");
+        await("the finding to come back", () -> !fix().isFixed() && !fix().isBusy());
+        assertEquals(before, read("common/codenameone_settings.properties"));
+        assertEquals(0, app.getFixed());
+        press("Back to the list");
+        await("the list", () -> fix() == null);
+        press("Fix it");
+        await("the fix", () -> fix() != null && fix().isFixed());
         show("hints", "");
         assertFalse(texts().contains("android.targetSDKVersion"));
     }
@@ -206,15 +205,24 @@ class AppAdvisorTest {
     @Test
     @Order(4)
     void aPromptTextIsWrittenByTheDeveloper() throws Exception {
+        String before = read("common/codenameone_settings.properties");
         show("rules", "PURPOSE-MISSING");
-        press("Write the text...");
-        await("the dialog", AppAdvisorTest::isDialogUp);
-        onEdt(() -> input(dialog()).setText("Adds your photos to a trail"));
-        pressInDialog("Show the change");
-        await("the preview", () -> hasDialogText("Adds your photos to a trail") && dialogButton("Apply") != null);
-        pressInDialog("Cancel");
-        await("the dialog to close", () -> !isDialogUp());
-        assertFalse(read("common/codenameone_settings.properties").contains("Adds your photos"));
+        press("Fix...");
+        await("the editor", () -> fix() != null && fix().isDirty());
+        assertTrue(editorText().contains("codename1.arg.ios.NS"), "it opens written: " + editorText());
+        assertEquals(before, read("common/codenameone_settings.properties"), "nothing is written before it is saved");
+        // The confetti of the last fix is still in the air.
+        Thread.sleep(3500);
+        shot("fix");
+        press("Back to the list");
+        await("the question", AppAdvisorTest::isDialogUp);
+        pressInDialog("Stay");
+        await("the editor", () -> !isDialogUp() && fix() != null);
+        press("Back to the list");
+        await("the question", AppAdvisorTest::isDialogUp);
+        pressInDialog("Leave");
+        await("the list", () -> !isDialogUp() && fix() == null);
+        assertEquals(before, read("common/codenameone_settings.properties"));
     }
 
     @Test
@@ -244,15 +252,15 @@ class AppAdvisorTest {
 
     @Test
     @Order(6)
-    void aFindingOpensWhatToChangeAndWhatCausedIt() throws Exception {
+    void aFindingShowsWhatToChangeAndWhatCausedIt() throws Exception {
         show("rules", "PURPOSE-MISSING");
         assertTrue(hasText("Add to common/codenameone_settings.properties"), texts().toString());
         assertTrue(hasText("+ codename1.arg.ios.NSCameraUsageDescription="), texts().toString());
-        int last = read("common/codenameone_settings.properties").split("\n").length;
-        opens("Open codenameone_settings.properties:", "common/codenameone_settings.properties:" + last);
-        opens("TrailPhoto.java:", "TrailPhoto.java:");
-        show("rules", "HINT-RISK");
-        assertTrue(hasText("codename1.arg.android.disableR8=true"), texts().toString());
+        press(find(app.getCurrentCenter(), Button.class, "TrailPhoto.java:"));
+        await("the cause", () -> fix() != null && fix().getEditor() != null && editorText().contains("class TrailPhoto"));
+        assertFalse(fix().isDirty());
+        press("codenameone_settings.properties");
+        await("the settings", () -> editorText().contains("codename1.displayName"));
         for (Map<String, Object> c : Data.maps(app.getReport(), "checks")) {
             if (Arrays.asList("BLOCKER", "WARNING", "NOTE").contains(Data.s(c, "outcome"))) {
                 assertNotNull(Data.map(c, "change"), Data.s(c, "id") + " leads nowhere");
@@ -260,23 +268,54 @@ class AppAdvisorTest {
         }
     }
 
-    private static void opens(String button, String place) throws Exception {
-        opened = null;
-        press(find(app.getCurrentCenter(), Button.class, button));
-        await(button, () -> opened != null);
-        assertTrue(opened.replace('\\', '/').contains(place), opened);
-    }
-
     @Test
     @Order(6)
-    void aPlaceShowsItsLinesWhenThereIsNoEditor() throws Exception {
-        editor = false;
-        show("rules", "PURPOSE-MISSING");
-        press(find(app.getCurrentCenter(), Button.class, "TrailPhoto.java:"));
-        await("the source", () -> hasDialogText("Capture.capturePhoto()"));
-        pressInDialog("Close");
-        await("the dialog to close", () -> !isDialogUp());
-        editor = true;
+    void codeIsFixedInTheEditor() throws Exception {
+        String path = "common/src/main/java/com/acme/trails/Membership.java";
+        String before = read(path);
+        write("store-audit-accepted.txt", "");
+        reload();
+        show("rules", "SUB-NO-MANAGE");
+        press("Fix...");
+        await("the editor", () -> fix() != null && fix().getEditor() != null && fix().getPath().equals(path));
+        type(before.replace("    void restore() {", "    void manage() {\n        Purchase.getInAppPurchase().manage(null);\n"
+                + "    }\n\n    void restore() {"));
+        press("Save and check");
+        await("the compiler", () -> !fix().isBusy());
+        assertFalse(fix().isFixed());
+        assertTrue(fix().getStatus().contains("does not compile") && fix().getStatus().contains("Membership.java:14"),
+                fix().getStatus());
+        type(read(path).replace("manage(null)", "manageSubscriptions(null)"));
+        press("Save and check");
+        await("the fix", () -> fix().isFixed());
+        Thread.sleep(1500);
+        shot("fixed");
+        assertTrue(read(path).contains("manageSubscriptions(null)"));
+        assertFalse(new String(Files.readAllBytes(root.resolve("common/target/classes/com/acme/trails/Membership.class")),
+                StandardCharsets.ISO_8859_1).contains("manageSubscriptions"), "the build's classes are the build's");
+        write(path, before);
+        reload();
+    }
+
+    private static void reload() throws Exception {
+        Map<String, Object> old = app.getReport();
+        onEdt(() -> app.reviewAsync(true));
+        await("the next review", () -> app.getReport() != old && app.getReport() != null);
+    }
+
+    private static FixView fix() {
+        return app.getFixView();
+    }
+
+    private static String editorText() {
+        final String[] out = new String[1];
+        fix().getEditor().getText(t -> out[0] = t);
+        return out[0] == null ? "" : out[0];
+    }
+
+    private static void type(String text) throws Exception {
+        onEdt(() -> fix().getEditor().setText(text));
+        await("the text", () -> fix().isDirty());
     }
 
     @Test
@@ -329,17 +368,19 @@ class AppAdvisorTest {
     @Test
     @Order(9)
     void theTextOfAPromptReachesTheSettings() throws Exception {
-        show("rules", "PURPOSE-MISSING");
-        press("Write the text...");
-        await("the dialog", AppAdvisorTest::isDialogUp);
-        onEdt(() -> input(dialog()).setText("Adds your photos to a trail"));
-        pressInDialog("Show the change");
-        await("the preview", () -> hasDialogText("Adds your photos to a trail") && dialogButton("Apply") != null);
-        Map<String, Object> old = app.getReport();
-        pressInDialog("Apply");
-        await("the next review", () -> app.getReport() != old && app.getReport() != null);
-        String written = read("common/codenameone_settings.properties");
-        assertTrue(written.matches("(?s).*\ncodename1\\.arg\\.ios\\.\\w+UsageDescription=Adds your photos to a trail\n.*"), written);
+        show("overview", "");
+        press("Fix them one by one");
+        await("the editor", () -> fix() != null && fix().isDirty());
+        int before = Data.open(app.getReport(), null);
+        String line = "UsageDescription=Adds your photos to a trail \u2603";
+        String text = editorText();
+        type(text.substring(0, text.lastIndexOf("UsageDescription=")) + line + "\n");
+        press("Save and check");
+        await("the fix", () -> fix().isFixed());
+        assertEquals(before - 1, Data.open(app.getReport(), null));
+        assertTrue(read("common/codenameone_settings.properties").endsWith("Adds your photos to a trail \\u2603\n"));
+        press(find(app.getCurrentCenter(), Button.class, "Next finding ("));
+        await("the next one", () -> fix() != null && !fix().isFixed() && fix().getEditor() != null);
     }
 
     // ------------------------------------------------------------------ driving

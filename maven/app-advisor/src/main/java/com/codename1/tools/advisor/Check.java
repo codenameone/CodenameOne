@@ -37,6 +37,7 @@ public final class Check {
     private Fix fix;
     private String accepted;
     private Place change;
+    private Suggestion suggestion;
 
     Check(Rule rule, Outcome outcome, String where, String message, String advice) {
         this.rule = rule;
@@ -63,6 +64,15 @@ public final class Check {
 
     void change(Place p) {
         change = p;
+    }
+
+    void suggest(Suggestion s) {
+        suggestion = s;
+    }
+
+    /// The edit that settles it or the code to start from; null when only the developer can know.
+    public Suggestion suggestion() {
+        return suggestion;
     }
 
     /// Where the developer makes the change; null for a row that asks for none.

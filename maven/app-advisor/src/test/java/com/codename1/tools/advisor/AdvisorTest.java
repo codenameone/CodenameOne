@@ -550,7 +550,7 @@ class AdvisorTest {
     @Test
     void aFileOfAcceptedFindingsCanBeShown() throws IOException {
         String[] args = new Fixture(dir).file("store-audit-accepted.txt", "NOTHING-LIKE-IT -- why\n").write();
-        assertTrue(AdvisorSession.open(args).source("store-audit-accepted.txt:1").contains("NOTHING-LIKE-IT"));
+        assertTrue(AdvisorSession.open(args).edit("store-audit-accepted.txt", 1, -1).contains("NOTHING-LIKE-IT"));
     }
 
     @Test
@@ -667,8 +667,8 @@ class AdvisorTest {
         assertFalse(new File(dir, "store-audit-accepted.txt").exists());
         assertFalse(s.accept("PLACEHOLDER", where, "Sample\ntext").contains("error"));
         assertTrue(s.report().contains("\"accepted\":\"Sample text\""), s.report());
-        assertTrue(s.source(where).contains("Lorem ipsum"));
-        assertTrue(s.source("../../etc/passwd:1").contains("error"));
+        assertTrue(s.edit(where.substring(0, where.lastIndexOf(':')), 1, -1).contains("Lorem ipsum"));
+        assertTrue(s.edit("../../etc/passwd.txt", 1, -1).contains("not a file of this project"));
     }
 
     @Test
@@ -715,7 +715,7 @@ class AdvisorTest {
         String after = new String(Files.readAllBytes(settings().toPath()), StandardCharsets.ISO_8859_1);
         assertEquals(new String(before, StandardCharsets.ISO_8859_1).replace("=true", "=false"), after);
         assertEquals(2, SettingsFile.parse("a=1\r\na=2\r\n").lineOf("a"));
-        assertFalse(s.source("common/codenameone_settings.properties:1").contains("error"));
+        assertFalse(s.edit("common/codenameone_settings.properties", 1, -1).contains("error"));
     }
 
     @Test
@@ -918,20 +918,6 @@ class AdvisorTest {
             }
         }
         throw new AssertionError("no row");
-    }
-
-    @Test
-    void onlyAFileTheReportAsksForIsMade(@TempDir File dir) throws IOException {
-        Fixture f = new Fixture(dir).step("rm common/cn1-metadata/apple/age_rating.properties");
-        AdvisorSession s = AdvisorSession.open(f.write());
-        s.report();
-        File age = new File(dir, "common/cn1-metadata/apple/age_rating.properties");
-        s.locate("common/other.txt", 0);
-        assertFalse(new File(dir, "common/other.txt").exists());
-        String answer = s.locate("common/cn1-metadata/apple/age_rating.properties", 0);
-        assertTrue(answer.contains("age_rating.properties"), answer);
-        assertTrue(new String(Files.readAllBytes(age.toPath()), StandardCharsets.UTF_8).contains("sharedLocation=\n"));
-        assertEquals(Outcome.WARNING, first(f.review(), "AGE-RATING-DECLARATIONS").outcome(), "an empty answer is none");
     }
 
     @Test

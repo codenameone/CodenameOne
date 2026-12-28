@@ -26,69 +26,17 @@ import com.codename1.components.SpanLabel;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
-import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
-import com.codename1.ui.Label;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
 
-import java.util.List;
 import java.util.Map;
 
-/// The dialogs that change the project, each after showing exactly what it will write.
+/// The dialogs beside the editor: accepting a finding and leaving a change that is not saved.
 final class Changes {
     private Changes() {
-    }
-
-    /// Shows what setting or removing a hint changes in the settings file, and changes it when asked.
-    static void fix(final AppAdvisor app, final String hint, final String value, boolean needsText) {
-        if (needsText) {
-            final TextArea text = field("", value);
-            final Dialog d = dialog("Write the text");
-            d.add(new SpanLabel("The text of " + hint + ". The user reads it when the system asks, so say what this "
-                    + "application does with the access." + (value == null ? "" : " For example: " + value),
-                    "StudioMessage"));
-            d.add(text);
-            d.add(buttons(d, "Show the change", () -> {
-                String t = text.getText().trim();
-                if (t.length() > 0) {
-                    d.dispose();
-                    CN.callSerially(() -> preview(app, hint, t));
-                }
-            }));
-            d.showPacked(BorderLayout.CENTER, false);
-            return;
-        }
-        preview(app, hint, value);
-    }
-
-    private static void preview(final AppAdvisor app, final String hint, final String value) {
-        AppAdvisor.off(() -> {
-            final Map<String, Object> change = Data.parse(AppAdvisor.getService().preview(hint, value));
-            CN.callSerially(() -> {
-                if (Data.error(change) != null) {
-                    failed("The project was not changed", Data.error(change));
-                    return;
-                }
-                final Dialog d = dialog("Change the project");
-                d.add(new SpanLabel(Data.s(change, "file"), "StudioMessage"));
-                lines(d, Data.strings(change, "removed"), "- ", "AdvisorRemoved");
-                lines(d, Data.strings(change, "added"), "+ ", "AdvisorAdded");
-                d.add(buttons(d, "Apply", () -> {
-                    d.dispose();
-                    write(app, () -> AppAdvisor.getService().apply(hint, value));
-                }));
-                d.showPacked(BorderLayout.CENTER, false);
-            });
-        });
-    }
-
-    private static void lines(Dialog d, List<String> lines, String mark, String uiid) {
-        for (String l : lines) {
-            d.add(new SpanLabel(mark + l, uiid));
-        }
     }
 
     /// Accepts a finding with a reason.
@@ -113,48 +61,6 @@ final class Changes {
         d.showPacked(BorderLayout.CENTER, false);
     }
 
-    /// Opens a place in the developer's IDE; without one, its lines are shown here.
-    static void open(final String path, final int line) {
-        AppAdvisor.off(() -> {
-            final String problem = Data.error(Data.parse(AppAdvisor.getService().open(path, line)));
-            if (problem == null) {
-                return;
-            }
-            if (line > 0) {
-                source(path + ':' + line);
-            } else {
-                CN.callSerially(() -> failed(path + " was not opened", problem));
-            }
-        });
-    }
-
-    /// Shows the lines around a place in the project.
-    static void source(final String where) {
-        AppAdvisor.off(() -> {
-            final Map<String, Object> s = Data.parse(AppAdvisor.getService().source(where));
-            CN.callSerially(() -> {
-                if (Data.error(s) != null) {
-                    failed("The lines cannot be shown", Data.error(s));
-                    return;
-                }
-                Dialog d = dialog(where);
-                int n = Data.i(s, "first", 1);
-                int at = Data.i(s, "line", 0);
-                Container code = new Container(BoxLayout.y());
-                for (String l : Data.strings(s, "lines")) {
-                    code.add(new Label(n + "  " + l, n == at ? "AdvisorCodeOn" : "AdvisorCode"));
-                    n++;
-                }
-                code.setScrollableX(true);
-                d.add(code);
-                Button close = new Button("Close", "StudioTool");
-                close.addActionListener(e -> d.dispose());
-                d.add(FlowLayout.encloseRight(close));
-                d.showPacked(BorderLayout.CENTER, false);
-            });
-        });
-    }
-
     private interface Change {
         String make();
     }
@@ -169,6 +75,14 @@ final class Changes {
                 app.reviewAsync(true);
             });
         });
+    }
+
+    /// Goes on when nothing would be lost, or when the developer says so.
+    static void leave(FixView v, Runnable then) {
+        if (v == null || !v.isDirty() || Dialog.show("Leave without saving?", "The change of " + v.getPath()
+                + " is not saved.", "Leave", "Stay")) {
+            then.run();
+        }
     }
 
     private static void failed(String title, String message) {
