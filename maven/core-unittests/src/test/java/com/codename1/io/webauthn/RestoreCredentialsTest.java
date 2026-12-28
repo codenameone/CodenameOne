@@ -340,4 +340,27 @@ public class RestoreCredentialsTest extends UITestBase {
             mocks.clearNetworkMocks();
         }
     }
+
+    /// The cause is what a log of it needs.
+    @Test
+    void aLostConnectionSaysWhy() {
+        RestoreCredentials.BackendServer server = new RestoreCredentials.BackendServer("https://restore.example.com");
+        com.codename1.testing.TestCodenameOneImplementation mocks =
+                com.codename1.testing.TestCodenameOneImplementation.getInstance();
+        mocks.setConnectionResponseProvider(url -> {
+            throw RestoreCredentialsTest.<RuntimeException>unchecked(new IOException("cable cut"));
+        });
+        try {
+            IOException error = org.junit.jupiter.api.Assertions.assertThrows(IOException.class,
+                    () -> server.signIn("x"));
+            assertTrue(error.getMessage().contains("cable cut"), error.getMessage());
+        } finally {
+            mocks.setConnectionResponseProvider(null);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> T unchecked(Throwable any) throws T {
+        throw (T) any;
+    }
 }

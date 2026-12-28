@@ -342,15 +342,26 @@ public final class GrpcWeb {
         private String headerMessage;
         private String failedMessage;
 
-        /// Two calls of one method are two calls, whatever they send.
         @Override
         public boolean equals(Object o) {
-            return this == o;
+            if (!(o instanceof GrpcConnection)) {
+                return false;
+            }
+            GrpcConnection that = (GrpcConnection) o;
+            return super.equals(o)
+                    && failed == that.failed
+                    && failedCode == that.failedCode
+                    && (respCodec == null ? that.respCodec == null : respCodec.equals(that.respCodec))
+                    && (callback == null ? that.callback == null : callback.equals(that.callback))
+                    && (failedMessage == null ? that.failedMessage == null : failedMessage.equals(that.failedMessage));
         }
 
         @Override
         public int hashCode() {
-            return System.identityHashCode(this);
+            int result = super.hashCode();
+            result = 31 * result + (respCodec == null ? 0 : respCodec.hashCode());
+            result = 31 * result + (callback == null ? 0 : callback.hashCode());
+            return result;
         }
 
         GrpcConnection(ProtoCodec respCodec, final OnComplete callback) {

@@ -51,7 +51,7 @@ public final class SignOffForm {
                 pass++;
             } else if ("FAIL".equals(c.result())) {
                 fail++;
-            } else {
+            } else if ("NA".equals(c.result())) {
                 na++;
             }
         }

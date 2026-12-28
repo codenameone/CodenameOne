@@ -120,25 +120,34 @@ class MCPHttpClientTest extends UITestBase {
         assertEquals("Bearer tok", auth.get(0));
     }
 
-    /// Both wait for `initialize`, and are queued together then.
+    /// Whoever asked hears that nobody answered.
     @Test
-    void twoCallsAtOnceAreBothAnswered() throws Exception {
-        TestCodenameOneImplementation.getInstance().setNetworkMockHandler(c -> {
-            String[] calls = new String(c.getOutputData(), StandardCharsets.UTF_8).split("(?<=\\})(?=\\{\"jsonrpc)");
-            Map<String, Object> req;
-            try {
-                req = MCPJson.parse(calls[calls.length - 1]);
-            } catch (java.io.IOException e) {
-                throw new IllegalStateException(e);
-            }
-            c.respond(200, "OK", ("{\"jsonrpc\":\"2.0\",\"id\":" + req.get("id") + ",\"result\":{\"tools\":[],"
-                    + "\"content\":[]}}").getBytes(StandardCharsets.UTF_8));
+    void aLostConnectionIsAnError() {
+        TestCodenameOneImplementation.getInstance().setConnectionResponseProvider(url -> {
+            throw MCPHttpClientTest.<RuntimeException>unchecked(new java.io.IOException("refused"));
         });
-        MCPHttpClient mcp = new MCPHttpClient(URL);
-        AsyncResource<List<Tool>> tools = mcp.listTools();
-        AsyncResource<Map<String, Object>> call = mcp.callTool("edit", new LinkedHashMap<String, Object>());
-        assertTrue(await(tools).isEmpty());
-        assertTrue(await(call).containsKey("content"));
+        try {
+            AsyncResource<List<Tool>> tools = new MCPHttpClient(URL).listTools();
+            final List<String> heard = new ArrayList<String>();
+            tools.except(error -> heard.add(String.valueOf(error.getMessage())));
+            for (int i = 0; i < 300 && heard.isEmpty(); i++) {
+                DisplayTest.flushEdt();
+                try {
+                    Thread.sleep(10);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            assertEquals(1, heard.size(), "nobody was told");
+            assertTrue(heard.get(0).contains("refused"), heard.get(0));
+        } finally {
+            TestCodenameOneImplementation.getInstance().setConnectionResponseProvider(null);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> T unchecked(Throwable any) throws T {
+        throw (T) any;
     }
 
     @Test

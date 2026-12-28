@@ -489,12 +489,7 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
             if ("sqlite".equals(dialect())) {
                 db.execute("PRAGMA foreign_keys = ON", new Object[0]);
             }
-            DataSource owner = owner();
-            if (owner != null && com.codename1.impl.backend.BackendAccess.get().isReadCommitted(owner)) {
-                db.beginTransaction(false, com.codename1.backend.annotations.Isolation.READ_COMMITTED);
-            } else {
-                db.beginExclusiveTransaction();
-            }
+            db.beginExclusiveTransaction();
             transaction = db;
         } finally {
             release(db);

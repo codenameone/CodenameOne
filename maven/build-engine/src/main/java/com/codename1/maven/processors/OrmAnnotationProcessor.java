@@ -1912,7 +1912,7 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor
                     + " lets the database assign its identifier, so two devices would create the same one. Use @Id(autoIncrement=false) on a String holding a UUID");
             String element = id.kind.kind == PropertyTypeKind.Kind.PROPERTY ? id.kind.elementBinaryName : null;
             if (id.dialectKind == KIND_BLOB || id.dialectKind == KIND_REAL || "java.lang.Double".equals(element)
-                    || "java.lang.Float".equals(element) || "byte[]".equals(element)) ctx.error(cls, "@Synced " + ec.binaryName
+                    || "java.lang.Float".equals(element)) ctx.error(cls, "@Synced " + ec.binaryName
                     + " needs a text or integer identifier: " + id.fieldName);
         }
         for (RelationField relation : ec.relations) {

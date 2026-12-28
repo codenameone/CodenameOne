@@ -931,6 +931,31 @@ class EntitySyncTest extends UITestBase {
         return ref;
     }
 
+    /// As a refused edit is. The same picture taken again is a new one.
+    @FormTest
+    void aRefusedFileIsGivenUp() throws Exception {
+        openAccepting();
+        String ref = attached("n1", 1);
+        // Not refused, so there is nothing to give up yet.
+        sync.files().discard(ref);
+        assertEquals(1, sync.files().getPendingCount());
+        fileStatus = 422;
+        assertEquals("[true]", syncAndWait().toString());
+        assertEquals("[" + ref + "]", sync.files().getRefused().toString());
+        sync.files().discard(ref);
+        fileStatus = 200;
+        assertTrue(sync.files().getRefused().isEmpty());
+        assertEquals(0, sync.files().getPendingCount());
+        assertEquals("[true]", syncAndWait().toString());
+        assertFalse(files.containsKey(ref));
+        assertNotNull(sync.files().read(ref), "the row still refers to it");
+
+        assertEquals(ref, attached("n2", 1));
+        assertEquals(1, sync.files().getPendingCount());
+        assertEquals("[true]", syncAndWait().toString());
+        assertTrue(files.containsKey(ref));
+    }
+
     @FormTest
     void aFileTheServerRefusesIsKeptWithTheReason() throws Exception {
         openAccepting();

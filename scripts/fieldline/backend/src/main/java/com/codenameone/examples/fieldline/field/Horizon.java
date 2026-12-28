@@ -72,11 +72,11 @@ public final class Horizon {
         return first.plusDays(d).getDayOfWeek().getValue();
     }
 
-    /// The instant `minuteOfDay` minutes after the local midnight of day `d`,
-    /// as a scheduler minute. Read off the zone, so 8:00 is 8:00 on the day the
-    /// clocks change too.
+    /// When the clocks of day `d` show `minuteOfDay`, as a scheduler minute; 1440
+    /// is the midnight that ends it. Not that many minutes after midnight, which
+    /// is an hour off on the day the clocks change.
     public int at(int d, int minuteOfDay) {
-        ZonedDateTime t = first.plusDays(d).atStartOfDay(zone).plusMinutes(minuteOfDay);
+        ZonedDateTime t = first.plusDays(d).atStartOfDay().plusMinutes(minuteOfDay).atZone(zone);
         return minute(t.toInstant().toEpochMilli());
     }
 

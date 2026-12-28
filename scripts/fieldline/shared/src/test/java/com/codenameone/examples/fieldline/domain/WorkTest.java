@@ -116,8 +116,22 @@ class WorkTest {
     @Test
     void theNameOfWhoSignsIsMeasuredAsItIsStored() {
         job.setStatus(Catalog.ON_SITE);
-        assertNull(Work.refuseSignature(job, false, repeat('a', 119) + "  ", 10));
-        assertEquals("Who is signing?", Work.refuseSignature(job, false, repeat('a', 121), 10));
+        assertNull(Work.refuseSignature(job, checks, false, repeat('a', 119) + "  ", 10));
+        assertEquals("Who is signing?", Work.refuseSignature(job, checks, false, repeat('a', 121), 10));
+    }
+
+    /// Its record is closed then, and the job could never be finished.
+    @Test
+    void aJobWithAnOpenLineIsNotSigned() {
+        job.setStatus(Catalog.ON_SITE);
+        JobCheck open = new JobCheck();
+        open.setLabel("Filter");
+        open.setResult("");
+        checks.add(open);
+        assertEquals("Answer every checklist line first: Filter",
+                Work.refuseSignature(job, checks, false, "Chris", 10));
+        open.setResult(Catalog.NA);
+        assertNull(Work.refuseSignature(job, checks, false, "Chris", 10));
     }
 
     @Test

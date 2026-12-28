@@ -38,7 +38,7 @@ def show(previous, job, signed):
             passed += 1
         elif c.result() == "FAIL":
             failed += 1
-        else:
+        elif c.result() == "NA":
             na += 1
     counts = Container(FlowLayout())
     counts.add(ui.badge(lang.tr("{0} passed", str(passed)), "FlBadgeDone"))

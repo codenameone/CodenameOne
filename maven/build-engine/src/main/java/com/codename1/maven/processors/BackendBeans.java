@@ -971,6 +971,26 @@ final class BackendBeans {
         return found;
     }
 
+    /// The one that answers the devices, or null when there is none or it can't be
+    /// told: an application declares one, and a test may add a `@Primary` one that
+    /// takes its place.
+    Bean syncRulesInUse() {
+        List<Bean> all = syncRules();
+        if (all.size() == 1) {
+            return all.get(0);
+        }
+        Bean primary = null;
+        for (Bean b : all) {
+            if (b.primary) {
+                if (primary != null) {
+                    return null;
+                }
+                primary = b;
+            }
+        }
+        return primary;
+    }
+
     /// Whether any bean serves gRPC methods.
     boolean hasGrpc() {
         for (Bean b : beans) {

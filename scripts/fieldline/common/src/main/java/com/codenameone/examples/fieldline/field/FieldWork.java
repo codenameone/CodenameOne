@@ -56,6 +56,7 @@ import com.codenameone.examples.fieldline.domain.Work;
 import com.codenameone.examples.fieldline.live.LiveChannel;
 import com.codenameone.examples.fieldline.net.Api;
 import com.codenameone.examples.fieldline.ui.Nav;
+import com.codenameone.examples.fieldline.ui.Ui;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -80,7 +81,7 @@ import java.util.Set;
 /// for a dispatcher looking at somebody else's job.
 public final class FieldWork {
     /// How many pictures of a job are read, which is as many as are shown.
-    private static final int PICTURES = 6;
+    static final int PICTURES = 6;
     private static final int HORIZON_DAYS = 7;
     private static final String COPIED = "fieldline.work.copied.";
     private static final String ME = "fieldline.work.me.";
@@ -96,7 +97,8 @@ public final class FieldWork {
     /// The signed-in technician's, or null.
     private static FieldWork current;
     private static boolean offline;
-    private static long offlineSince;
+    /// The last sync there was when the app started without a server, or null.
+    private static Date before;
 
     private final String name;
     private final String techId;
@@ -108,6 +110,8 @@ public final class FieldWork {
     /// what is under way is over.
     private boolean leaving;
     private long refreshed;
+    /// The day the screens last showed.
+    private String date = Ui.day(System.currentTimeMillis());
     /// The pictures a screen asked for before they were here.
     private final Set<String> awaited = new HashSet<String>();
 
@@ -161,11 +165,16 @@ public final class FieldWork {
                     CN.callSerially(FieldWork.this::left);
                     return;
                 }
-                if (offline && source.getLastSync() != null && source.getLastSync().getTime() >= offlineSince) {
+                if (offline && source.getLastSync() != null && !source.getLastSync().equals(before)) {
                     offline = false;
                     Nav.reconnected();
                 }
-                if (hasAwaited()) {
+                // A phone that lies on the seat all night shows the new day in the
+                // morning. It is asked once a minute, without a network as well.
+                String now = Ui.day(System.currentTimeMillis());
+                boolean next = !now.equals(date);
+                date = now;
+                if (hasAwaited() || next && isReady()) {
                     LiveChannel.workChanged();
                 }
             }
@@ -176,7 +185,7 @@ public final class FieldWork {
         return com.codenameone.examples.fieldline.net.Session.serverUrl();
     }
 
-    private static String databaseOf(UserDto user) {
+    static String databaseOf(UserDto user) {
         String owner = com.codenameone.examples.fieldline.net.Session.owner(user.username());
         try {
             return "fieldline-" + Hash.toHex(Hash.sha256(owner.getBytes("UTF-8"))).substring(0, 16);
@@ -189,7 +198,8 @@ public final class FieldWork {
     public static void start() {
         UserDto user = com.codenameone.examples.fieldline.net.Session.user();
         if (user == null || !user.technician() || user.techId() == null || user.techId().length() == 0) {
-            signedOut();
+            // Who is no technician any more has a copy here from when they were.
+            signedOut(user);
             return;
         }
         String name = databaseOf(user);
@@ -348,7 +358,7 @@ public final class FieldWork {
     /// The app started without a server; [Nav#reconnected] runs once there is one.
     public static void startedOffline() {
         offline = true;
-        offlineSince = System.currentTimeMillis();
+        before = current == null ? null : current.sync.getLastSync();
     }
 
     /// The signed-in technician's sync, or null.
@@ -383,6 +393,31 @@ public final class FieldWork {
         }
     }
 
+    /// How many changes and pictures the server turned down. They are not among
+    /// the [#pending()].
+    public static int refused() {
+        EntitySync sync = sync();
+        try {
+            return sync == null ? 0 : sync.getRefused().size() + sync.files().getRefused().size();
+        } catch (IOException failed) {
+            Log.e(failed);
+            return 0;
+        }
+    }
+
+    /// Whether the server has everything that was done here. Not when that cannot
+    /// be told.
+    public static boolean isAllSent() {
+        EntitySync sync = sync();
+        try {
+            return sync == null || sync.getPendingCount() == 0 && sync.files().getPendingCount() == 0
+                    && sync.getRefused().isEmpty() && sync.files().getRefused().isEmpty();
+        } catch (IOException failed) {
+            Log.e(failed);
+            return false;
+        }
+    }
+
     /// The server has news for this technician.
     public static void nudge() {
         EntitySync sync = sync();
@@ -391,37 +426,56 @@ public final class FieldWork {
         }
     }
 
-    /// Runs `then` once everything done here has been sent, or could not be:
-    /// what the server is about to work with should be what is on the screen.
-    public static void afterSending(final Runnable then) {
+    /// Runs `then` once everything done here has been sent, or could not be, or
+    /// after `patience` milliseconds: what the server is about to work with should
+    /// be what is on the screen, but photos can take minutes.
+    public static void afterSending(int patience, Runnable then) {
         if (!isLocal() || pending() == 0) {
             then.run();
             return;
         }
-        final FieldWork asked = current;
-        // Not when the sync is over: the pictures of three months may come in after
-        // what was done here has gone out.
-        asked.sync.addListener(new EntitySyncListener() {
-            private boolean told;
+        Sending sending = new Sending(current, then);
+        current.sync.addListener(sending);
+        CN.setTimeout(patience, sending);
+        current.sync.syncNow();
+    }
 
-            @Override
-            public void rowsChanged(List<Class<?>> changed) {
-            }
+    /// Waits for what is on its way out, and for no more than that.
+    private static final class Sending implements EntitySyncListener, Runnable {
+        private final FieldWork asked;
+        private final Runnable then;
+        private boolean told;
 
-            @Override
-            public void statusChanged(EntitySync source) {
-                if (told || current == asked && source.isSyncing() && pending() > 0) {
-                    return;
-                }
-                told = true;
-                source.removeListener(this);
-                if (current == asked) {
-                    // Not from in here: it may sign out, and close the database.
-                    CN.callSerially(then);
-                }
+        Sending(FieldWork asked, Runnable then) {
+            this.asked = asked;
+            this.then = then;
+        }
+
+        @Override
+        public void rowsChanged(List<Class<?>> changed) {
+        }
+
+        @Override
+        public void statusChanged(EntitySync source) {
+            // Not when the sync is over: the pictures of three months may come in
+            // after what was done here has gone out.
+            if (current != asked || !source.isSyncing() || pending() == 0) {
+                run();
             }
-        });
-        asked.sync.syncNow();
+        }
+
+        @Override
+        public void run() {
+            if (told) {
+                return;
+            }
+            told = true;
+            asked.sync.removeListener(this);
+            if (current == asked) {
+                // Not from in here: it may sign out, and close the database.
+                CN.callSerially(then);
+            }
+        }
     }
 
     private boolean isCopied() {
@@ -553,7 +607,9 @@ public final class FieldWork {
 
     /// Asks for the same again now and then, behind what is on the screen.
     private void refresh() {
-        if (isOffline() || System.currentTimeMillis() - refreshed < REFRESH) {
+        long ago = System.currentTimeMillis() - refreshed;
+        // Less than nothing when the clock was set back since.
+        if (isOffline() || ago >= 0 && ago < REFRESH) {
             return;
         }
         refreshed = System.currentTimeMillis();
@@ -713,6 +769,13 @@ public final class FieldWork {
         }
     }
 
+    /// Whether a picture is what a customer signed with.
+    static boolean isSignature(String reference) {
+        String job = jobOfPicture(reference);
+        Signature signature = job == null ? null : find(Signature.class, job);
+        return signature != null && reference.equals(signature.getPng());
+    }
+
     /// What a line of a checklist asks, or null when it is not here.
     static String questionOf(String id) {
         JobCheck check = find(JobCheck.class, id);
@@ -762,19 +825,20 @@ public final class FieldWork {
 
     public static void setStatus(final String id, final StatusDto wanted, final Net.Ok<JobDto> ok,
             final Net.Failed failed) {
-        choose(id, () -> local(updated -> {
-            // A transaction of its own. The server may turn the job down, when
-            // the office gave it to somebody else, but not the hours.
-            local(clocked -> ok.got(updated), (status, message) -> ok.got(updated), session -> {
-                current.clock(session).jobStatus(current.techId, id, wanted.status());
-                return null;
-            });
-        }, failed, session -> {
+        // The hours in a transaction of their own: the server may turn the job
+        // down, when the office gave it to somebody else, but not the hours. And
+        // first, so that a phone that stops in between has a job that can still
+        // be moved, which records them again, and not one without its hours.
+        choose(id, () -> local(clocked -> local(ok, failed, session -> {
             Job job = session.find(Job.class, id);
-            allow(Work.refuseStatus(job, wanted.status(), checks(session, id), isSigned(session, job)));
             Work.move(job, session.find(Site.class, job.getSiteId()), wanted.status(), wanted.lat(),
                     wanted.lng(), System.currentTimeMillis());
             return current.describe(session, job);
+        }), failed, session -> {
+            Job job = session.find(Job.class, id);
+            allow(Work.refuseStatus(job, wanted.status(), checks(session, id), isSigned(session, job)));
+            current.clock(session).jobStatus(current.techId, id, wanted.status());
+            return job;
         }), () -> Api.field().setStatus(id, wanted, Net.to(ok, failed)));
     }
 
@@ -802,13 +866,15 @@ public final class FieldWork {
 
     // -------------------------------------------------------- the pictures
 
-    /// The photos of a job, without the picture of one in `known`.
+    /// The photos of a job, oldest first. Of the newest [#PICTURES] that are not in
+    /// `known` the picture as well.
     public static void photos(final String id, final Set<String> known, final Net.Ok<List<PhotoDto>> ok,
             final Net.Failed failed) {
         choose(id, () -> read(ok, failed, session -> {
             List<PhotoDto> out = new ArrayList<PhotoDto>();
-            for (JobPhoto photo : photos(session, id)) {
-                out.add(describe(photo, out.size() < PICTURES && !known.contains(photo.getId())
+            List<JobPhoto> all = photos(session, id);
+            for (JobPhoto photo : all) {
+                out.add(describe(photo, all.size() - out.size() <= PICTURES && !known.contains(photo.getId())
                         ? current.picture(photo.getData()) : null));
             }
             return out;
@@ -889,7 +955,8 @@ public final class FieldWork {
                 return describe(session, job, s, wanted.png());
             })), failed, session -> {
                 Job job = session.find(Job.class, id);
-                allow(Work.refuseSignature(job, isSigned(session, job), wanted.signerName(), png.length));
+                allow(Work.refuseSignature(job, checks(session, id), isSigned(session, job), wanted.signerName(),
+                        png.length));
                 return job;
             });
         }, () -> Api.field().sign(id, wanted, Net.to(ok, failed)));

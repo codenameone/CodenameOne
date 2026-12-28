@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.fieldline.field;
 
+import com.codename1.components.SpanLabel;
 import com.codename1.io.Log;
 import com.codename1.orm.sync.EditConflict;
 import com.codename1.orm.sync.EditedRow;
@@ -39,6 +40,7 @@ import com.codenameone.examples.fieldline.ui.Lang;
 import com.codenameone.examples.fieldline.ui.Ui;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 /// What the phone and the server still have to settle.
@@ -105,8 +107,8 @@ public final class SyncForm implements EntitySyncListener {
         String state = FieldWork.isOffline() ? "Working offline"
                 : sync.isSyncing() ? "Syncing..." : sync.getError() != null ? "The last sync failed"
                 : "Connected";
-        page.add(Ui.row(FontImage.MATERIAL_SYNC, state, pending == 0 ? Lang.tr("Everything you did is sent")
-                : Lang.count(pending, "1 change to send", "{0} changes to send"), null));
+        page.add(Ui.row(FontImage.MATERIAL_SYNC, state, FieldWork.isAllSent() ? Lang.tr("Everything you did is sent")
+                : unsent(pending), null));
         page.add(Ui.primary("Sync now", "syncNow", e -> sync.syncNow()));
         try {
             List<RefusedEdit> refused = sync.getRefused();
@@ -133,28 +135,40 @@ public final class SyncForm implements EntitySyncListener {
         }
     }
 
+    /// What the server does not have, in words.
+    private static String unsent(int pending) {
+        int refused = FieldWork.refused();
+        return pending > 0 ? Lang.count(pending, "1 change to send", "{0} changes to send")
+                : refused > 0 ? Lang.count(refused, "1 change needs your attention", "{0} changes need your attention")
+                : Lang.tr("This phone's copy could not be read.");
+    }
+
     private Container picture(final String reference, int index) throws IOException {
         Container card = Ui.card();
         card.setName("refusedPicture-" + index);
-        card.add(Ui.text(describe(JobPhoto.class, null, FieldWork.jobOfPicture(reference)), "FlCardText"));
+        String job = FieldWork.jobOfPicture(reference);
+        card.add(Ui.text(FieldWork.isSignature(reference) ? describe(Signature.class, job, null)
+                : describe(JobPhoto.class, null, job), "FlCardText"));
         card.add(Ui.text(Lang.words(sync.files().getRefusal(reference)), "WlError"));
         card.add(Ui.primary("Send again", "retryPicture-" + index,
                 e -> act(() -> sync.files().retry(reference))));
+        card.add(Ui.link("Leave it as it is", "keepPicture-" + index,
+                e -> act(() -> sync.files().discard(reference))));
         return card;
     }
 
     private Container refused(final RefusedEdit edit, int index) throws IOException {
         Container card = Ui.card();
         card.setName("refused-" + index);
-        StringBuilder what = new StringBuilder();
+        List<String> what = new ArrayList<String>();
         for (EditedRow row : edit.getRows()) {
             String line = describe(row.getEntity(), row.getIdentifier(),
                     row.getEntity() == JobPhoto.class && row.isInsert() ? row.getNewValue("jobId") : null);
-            if (what.indexOf(line) < 0) {
-                what.append(what.length() == 0 ? "" : ", ").append(line);
+            if (!what.contains(line)) {
+                what.add(line);
+                card.add(Ui.text(line, "FlCardText"));
             }
         }
-        card.add(Ui.text(what.toString(), "FlCardText"));
         card.add(Ui.label(Ui.when(edit.getTime().getTime()), "FlCardDetail"));
         card.add(Ui.text(Lang.words(edit.getReason()), "WlError"));
         card.add(Ui.primary("Send again", "retry-" + index, e -> act(() -> sync.retry(edit))));
@@ -172,14 +186,23 @@ public final class SyncForm implements EntitySyncListener {
         if (field == null) {
             card.add(Ui.text("The office removed this while you were changing it.", "WlText"));
         } else {
-            card.add(Ui.fact("Yours", value(field, conflict.getDeviceValue())));
-            card.add(Ui.fact("The office's", value(field, conflict.getServerValue())));
+            side(card, "Yours", value(field, conflict.getDeviceValue()));
+            side(card, "The office's", value(field, conflict.getServerValue()));
         }
         if (!conflict.isDeviceKept()) {
             card.add(Ui.secondary("Use mine", "keepMine-" + index, e -> act(() -> sync.keepDevice(conflict))));
         }
         card.add(Ui.link("Leave it as it is", "dismiss-" + index, e -> act(() -> sync.dismiss(conflict))));
         return card;
+    }
+
+    /// What one of them wrote, all of it: notes can be long.
+    private static void side(Container card, String who, String value) {
+        card.add(Ui.label(who, "FlCardCaption"));
+        SpanLabel text = Ui.text("", "FlCardText");
+        text.setShouldLocalize(false);
+        text.setText(value);
+        card.add(text);
     }
 
     private void act(Step step) {
@@ -266,26 +289,17 @@ public final class SyncForm implements EntitySyncListener {
             int pending = FieldWork.pending();
             page.removeAll();
             page.add(Ui.banner(FontImage.MATERIAL_SYNC_PROBLEM,
-                    Lang.count(pending, "1 change to send", "{0} changes to send"),
-                    "It stays on this phone and is sent when you sign in here again.", "WlBannerIcon"));
+                    unsent(pending), pending > 0 ? "It stays on this phone and is sent when you sign in here again."
+                    : "It stays on this phone until you sign in here again.", "WlBannerIcon"));
             if (sync != null && sync.isSyncing()) {
                 page.add(Ui.label("Sending...", "WlMuted"));
             }
-            if (sync != null && !sync.isSyncing() && hasRefused()) {
+            if (sync != null && !sync.isSyncing() && FieldWork.refused() > 0) {
                 // What was built on a refused change waits for it.
                 page.add(Ui.link("Tap to see what happened", "openSync", e -> SyncForm.show(form)));
             }
             page.add(Ui.primary("Stay signed in", "stay", e -> previous.showBack()));
             page.add(Ui.danger("Sign out anyway", "leaveUnsent", e -> go()));
-        }
-
-        private boolean hasRefused() {
-            try {
-                return !sync.getRefused().isEmpty();
-            } catch (IOException failed) {
-                Log.e(failed);
-                return false;
-            }
         }
 
         /// Once: signing out takes a moment, with this form still there.
@@ -305,7 +319,7 @@ public final class SyncForm implements EntitySyncListener {
             if (left) {
                 return;
             }
-            if (FieldWork.pending() == 0) {
+            if (FieldWork.isAllSent()) {
                 go();
             } else {
                 fill();

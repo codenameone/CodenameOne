@@ -454,19 +454,32 @@ class JobForm:
         ui.relayout(self._form, None)
 
     def _showSignature(self):
-        from fieldline.field import signoffform
         job = self._job
         if job.signed():
             api.field().signature(job.id(), Net.to(self._signed, ui.fail))
+
+    def _offerSignature(self):
+        # The card that asks for the signature, which waits for the last answer:
+        # the record is closed with it.
+        from fieldline.field import signoffform
+        job = self._job
+        if job.signed():
             return
+        self._signature.removeAll()
         card = ui.card()
         onSite = job.status() == "ON_SITE"
-        card.add(ui.row(FontImage.MATERIAL_DRAW, "Customer signature",
-                        "The customer signs on your screen; the record is sealed with a hash" if onSite
-                        else "Available once you have checked in on site", None))
-        sign = ui.primary("Get signature", "getSignature",
-                          lambda e: signoffform.show(self._form, self._job, self._refill))
-        sign.setEnabled(onSite)
+        unanswered = self._open()
+        if not onSite:
+            words = "Available once you have checked in on site"
+        elif unanswered > 0:
+            words = lang.count(unanswered, "1 checklist item to answer", "{0} checklist items to answer")
+        else:
+            words = "The customer signs on your screen; the record is sealed with a hash"
+        card.add(ui.row(FontImage.MATERIAL_DRAW, "Customer signature", words, None))
+        # Saved before, so that they sign what is on the screen.
+        sign = ui.primary("Get signature", "getSignature", lambda e: self._saveChecklist(
+            lambda: signoffform.show(self._form, self._job, self._refill)))
+        sign.setEnabled(onSite and unanswered == 0)
         card.add(sign)
         self._signature.add(card)
 
@@ -497,6 +510,7 @@ class JobForm:
         ui.relayout(self._form, None)
 
     def _updateBar(self):
+        self._offerSignature()
         job = self._job
         bar = self._bar
         bar.removeAll()
@@ -534,12 +548,16 @@ class JobForm:
         bar.add(BorderLayout.CENTER, button)
         self._form.revalidate()
 
-    def _missing(self):
-        # What still stands between an on-site job and finishing it, in words.
+    def _open(self):
         unanswered = 0
         for c in self._checks:
             if not c.result():
                 unanswered += 1
+        return unanswered
+
+    def _missing(self):
+        # What still stands between an on-site job and finishing it, in words.
+        unanswered = self._open()
         if unanswered > 0:
             return lang.count(unanswered, "1 checklist item to answer", "{0} checklist items to answer")
         if self._job.kind() == "INSPECTION" and not self._job.signed():

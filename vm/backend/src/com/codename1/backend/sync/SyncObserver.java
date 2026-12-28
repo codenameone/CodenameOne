@@ -48,8 +48,9 @@ import java.util.WeakHashMap;
 /// server starts. Those are kept until [#serve] and recorded then. A session
 /// keeps the observer it was opened with, so the same one goes on afterwards.
 ///
-/// Every session of the process has it, and a server may have several databases.
-/// Each has a recorder of its own or, once there is one, none.
+/// Every session of the process has it, and there may be several databases, each
+/// with a recorder of its own. What is written to one that has none is kept until
+/// it gets one, a limited number of rows once another has: that one may never.
 final class SyncObserver implements RowObserver {
     /// Who records, and for whom.
     interface Recorder {
@@ -59,18 +60,36 @@ final class SyncObserver implements RowObserver {
         void late(Collection<SyncLog.Row> rows);
     }
 
+    /// How many rows are kept for a database without a recorder while another
+    /// one has one.
+    static final int MAX_EARLY = 50000;
+
     private static final Logger LOG = Logger.getLogger(SyncObserver.class);
     private final Object gate = new Object();
-    private final Map<Object, Map<String, SyncLog.Row>> early = new HashMap<Object, Map<String, SyncLog.Row>>();
+    private final Map<Object, Map<String, SyncLog.Row>> early
+            = new WeakHashMap<Object, Map<String, SyncLog.Row>>();
     private final Map<Object, Recorder> recorders = new HashMap<Object, Recorder>();
-    /// Where rows were written that nobody records. It is said once of each.
+    /// Where rows were written that nobody records, which is said once of each.
+    /// True when there were too many to keep.
     private final Map<Object, Boolean> strangers = new WeakHashMap<Object, Boolean>();
 
     /// Has `next` record what is written to a database from here on, or nobody
     /// for null; answers who did before.
     Recorder serve(Object source, Recorder next) {
         synchronized (gate) {
+            forgetClosed();
             return next == null ? recorders.remove(source) : recorders.put(source, next);
+        }
+    }
+
+    /// Lets go of what served databases that were closed.
+    void forgetClosed() {
+        synchronized (gate) {
+            for (Object source : new ArrayList<Object>(recorders.keySet())) {
+                if (BackendAccess.get().isClosed(source)) {
+                    recorders.remove(source);
+                }
+            }
         }
     }
 
@@ -78,6 +97,10 @@ final class SyncObserver implements RowObserver {
     Collection<SyncLog.Row> take(Object source) {
         synchronized (gate) {
             Map<String, SyncLog.Row> rows = early.remove(source);
+            if (Boolean.TRUE.equals(strangers.remove(source))) {
+                LOG.error("sync: more than " + MAX_EARLY + " rows were written to a database before its SyncServer"
+                        + " was opened, and not all of them were recorded. Call SyncServer.touchAll for its entities");
+            }
             return rows == null ? new ArrayList<SyncLog.Row>() : new ArrayList<SyncLog.Row>(rows.values());
         }
     }
@@ -105,12 +128,14 @@ final class SyncObserver implements RowObserver {
             early.put(source, kept);
         }
         for (Map.Entry<String, SyncLog.Row> row : rows.entrySet()) {
-            SyncLog.Row value = row.getValue();
-            // Its transaction is over by the time it is recorded, and then
-            // others can have seen and moved it.
-            put(kept, row.getKey(), value.fresh ? new SyncLog.Row(value.model, value.id, value.before, false)
-                    : value);
+            put(kept, row.getKey(), settled(row.getValue()));
         }
+    }
+
+    /// A row whose transaction is over by the time it is recorded, so that others
+    /// can have seen and moved it.
+    private static SyncLog.Row settled(SyncLog.Row row) {
+        return row.fresh ? new SyncLog.Row(row.model, row.id, row.before, false) : row;
     }
 
     /// Adds a row unless it is there. One of which it is not known what it was
@@ -134,13 +159,21 @@ final class SyncObserver implements RowObserver {
     Recorder keepOrRecorder(Object source, Map<String, SyncLog.Row> rows) {
         synchronized (gate) {
             Recorder recorder = recorders.get(source);
-            if (recorder == null && recorders.isEmpty()) {
-                keep(source, rows);
-            } else if (recorder == null && !rows.isEmpty() && strangers.put(source, Boolean.TRUE) == null) {
-                LOG.warn("sync: " + rows.keySet().iterator().next() + " was written through a pool or connection"
-                        + " that no SyncServer was opened with, so devices are not told");
+            if (recorder != null || rows.isEmpty()) {
+                return recorder;
             }
-            return recorder;
+            if (!recorders.isEmpty() && !strangers.containsKey(source)) {
+                strangers.put(source, Boolean.FALSE);
+                LOG.warn("sync: " + rows.keySet().iterator().next() + " was written through a pool or connection"
+                        + " that has no SyncServer, so devices are not told unless one is opened with it");
+            }
+            Map<String, SyncLog.Row> kept = early.get(source);
+            if (recorders.isEmpty() || (kept == null ? 0 : kept.size()) + rows.size() <= MAX_EARLY) {
+                keep(source, rows);
+            } else {
+                strangers.put(source, Boolean.TRUE);
+            }
+            return null;
         }
     }
 
@@ -225,7 +258,11 @@ final class SyncObserver implements RowObserver {
             // committed, and so found none of them.
             Recorder now = observer.keepOrRecorder(sql.source(), new LinkedHashMap<String, SyncLog.Row>());
             if (now != null) {
-                now.late(rows.values());
+                List<SyncLog.Row> late = new ArrayList<SyncLog.Row>();
+                for (SyncLog.Row row : rows.values()) {
+                    late.add(settled(row));
+                }
+                now.late(late);
             }
         }
     }

@@ -25,7 +25,7 @@ from fieldline import clock, db
 from fieldline.ai import claude_client, manuals
 from fieldline.ai import words as w
 from fieldline.domain import Job, Site, Technician
-from fieldline.field import catalog, crew, planner
+from fieldline.field import catalog, crew, jobs, planner
 from fieldline.field.horizon import Horizon
 from fieldline.web import Status
 
@@ -280,20 +280,27 @@ def job_details(s, user, job_id):
         raise Status(403, "That job is not yours")
     site = s.get(Site, job.site_id)
     h = planner.horizon()
+    lines = "".join("\n- " + c.label + ": " + (c.result if len(c.result) > 0 else "open")
+                    + (" (" + c.note + ")" if len(c.note) > 0 else "") for c in jobs.checks_of(s, job_id))
     return job.id + ": " + job.title + " [" + job.kind + ", " + job.status + ", priority %d]\n" % job.priority \
         + ("" if site is None else site.name + ", " + site.address + "; " + site.asset_type + " "
            + site.asset_model + "\n") \
         + "Reported: " + job.description + "\n" \
         + ("Planned " + h.label(job.planned_start) + "\n" if job.planned_start > 0 else "") \
-        + ("Notes: " + job.notes if len(job.notes) > 0 else "")
+        + ("Notes: " + job.notes + "\n" if len(job.notes) > 0 else "") \
+        + ("Checklist:" + lines if lines else "")
 
 
 def list_jobs(s, day_offset, status):
     h = planner.horizon()
     out = ""
     n = 0
-    for job in planner.jobs_in_span(s, h.day_start(day_offset), h.day_start(day_offset + 1)):
+    start, end = h.day_start(day_offset), h.day_start(day_offset + 1)
+    for job in planner.jobs_in_span(s, start, end):
         if len(status) > 0 and status != job.status:
+            continue
+        # Due that day, and planned for another one.
+        if job.planned_start > 0 and not start <= job.planned_start < end:
             continue
         t = None if len(job.tech_id) == 0 else s.get(Technician, job.tech_id)
         out += job.id + " | " + job.title + " | " + ("unassigned" if t is None else t.name) + " | " \
@@ -351,7 +358,6 @@ def substitutes(s, job_id):
 
 
 def distance_km(lat1, lng1, lat2, lng2):
-    from fieldline.field import jobs
     return jobs.distance_km(lat1, lng1, lat2, lng2)
 
 
@@ -360,16 +366,24 @@ def technician(s, who):
     if by_id is not None:
         return by_id
     q = w.fold(who).strip()
+    exact = []
     found = []
     for t in planner.active_technicians(s):
-        name = w.fold(t.name)
-        if len(q) > 0 and (name == q or w.has(name, q) or name.startswith(q)):
+        name = w.fold(t.name).strip()
+        if len(q) > 0 and name == q:
+            exact.append(t)
+        elif len(q) > 0 and (w.has(name, q) or name.startswith(q)):
             found.append(t)
+    if not exact and not found:
+        raise Status(404, "No technician called " + who)
+    return _only(exact or found, who)
+
+
+def _only(found, who):
     if len(found) == 1:
         return found[0]
-    if not found:
-        raise Status(404, "No technician called " + who)
-    raise Status(409, who + " could be " + ", ".join(t.name for t in found))
+    # With what else they can be told by: two may have the same name.
+    raise Status(409, who + " could be " + ", ".join(t.name + " (" + t.id + ")" for t in found))
 
 
 def _parse_int(text):
@@ -388,6 +402,8 @@ def at(day_offset, hhmm):
         hours = _parse_int(hhmm[:colon].strip())
         minutes = _parse_int(hhmm[colon + 1:].strip())
     except ValueError:
+        raise Status(400, "A time is HH:MM")
+    if hours < 0 or hours > 23 or minutes < 0 or minutes > 59:
         raise Status(400, "A time is HH:MM")
     return h.millis(h.at(max(0, day_offset), hours * 60 + minutes))
 
@@ -445,12 +461,25 @@ def asset_of(s, job_id):
 
 
 def mentioned(s, folded):
+    """The technician a sentence names by first name, or None: the first of
+    them, as in "Dana is out, Priya covers". When several share that name, the
+    rest of it decides, and without it the question goes back."""
     ws = w.words(folded)
+    first = len(ws)
+    found = []
+    full = []
     for t in planner.active_technicians(s):
         name = w.words(w.fold(t.name))
-        if name and name[0] in ws:
-            return t
-    return None
+        if not name or name[0] not in ws or ws.index(name[0]) > first:
+            continue
+        if ws.index(name[0]) < first:
+            first = ws.index(name[0])
+            found = []
+            full = []
+        found.append(t)
+        if any(ws[i:i + len(name)] == name for i in range(len(ws))):
+            full.append(t)
+    return _only(full or found, ws[first]) if found else None
 
 
 def mentioned_job(s, message):

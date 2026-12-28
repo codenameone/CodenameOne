@@ -153,8 +153,6 @@ public class HttpTileSource implements TileSource {
         req.setUrl(resolve(z, x, y));
         req.setPost(false);
         req.setFailSilently(true);
-        // Two maps can ask for the same, and each waits for its own.
-        req.setDuplicateSupported(true);
         NetworkManager.getInstance().addToQueue(req);
     }
 
@@ -237,8 +235,6 @@ public class HttpTileSource implements TileSource {
         req.setUrl(replace(urlTemplate, "{key}", apiKey));
         req.setPost(false);
         req.setFailSilently(true);
-        // Two maps can ask for the same, and each waits for its own.
-        req.setDuplicateSupported(true);
         NetworkManager.getInstance().addToQueue(req);
     }
 

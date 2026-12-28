@@ -210,9 +210,9 @@ public final class Session {
     /// Picks up the session a previous run left, if it is still good.
     ///
     /// @param signedIn there is a session, and [#user] is set
-    /// @param signedOut there is none
-    /// @param unreachable there is one, but the server did not answer, or something
-    ///     in front of it did in its place
+    /// @param signedOut there is none, and who had one is still [#remembered()]
+    /// @param unreachable there is one, but the server did not say anything about it:
+    ///     no answer, or one of something in front of it
     public static void restore(final Runnable signedIn, final Runnable signedOut,
             final Runnable unreachable) {
         // Loading the tokens can outlast the session it was asked in -- the
@@ -226,14 +226,16 @@ public final class Session {
                     return;
                 }
                 if (tokens == null || tokens.getAccessToken() == null) {
-                    signedOut.run();
+                    ended(signedOut);
                     return;
                 }
                 refreshUser(signedIn, (status, message) -> {
-                    if (status == 0 || status >= 500) {
-                        unreachable.run();
+                    // The one thing the server says of a token that is no good.
+                    // A hotel's network, a proxy and a busy server have others.
+                    if (status == 401) {
+                        ended(signedOut);
                     } else {
-                        signedOut.run();
+                        unreachable.run();
                     }
                 });
             }
@@ -241,10 +243,16 @@ public final class Session {
             @Override
             public void onSucess(Throwable err) {
                 if (asked == session) {
-                    signedOut.run();
+                    ended(signedOut);
                 }
             }
         });
+    }
+
+    private static void ended(Runnable signedOut) {
+        String of = REMEMBERED + storeKey(base);
+        signedOut.run();
+        Preferences.delete(of);
     }
 
     /// Asks the server who this is. The roles in the answer decide which modes
@@ -257,6 +265,11 @@ public final class Session {
         final int asked = session;
         Api.account().me(Net.to(described -> {
             if (asked != session) {
+                return;
+            }
+            if (described == null || described.username() == null || described.username().length() == 0) {
+                // The page of a network that wants a password first, or the like.
+                failed.failed(0, "Could not reach the server. Check your connection.");
                 return;
             }
             setUser(described);

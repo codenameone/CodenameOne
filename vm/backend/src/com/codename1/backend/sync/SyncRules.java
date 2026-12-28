@@ -125,9 +125,14 @@ public abstract class SyncRules {
     /// changed as well. `entityDefault` is what the entity's
     /// `@Synced(conflict)` says. The write is the one the device asked for, and
     /// [#refuse(SyncWrite, Session)] is asked afterwards about what is left of it.
+    /// A reference to a row whose identifier has several columns is one value, and
+    /// it is asked once for it, with the first of the columns that are sent as
+    /// `field`. When the device's value refers to a row that is gone, or that the
+    /// user does not read, the server's stays and this is not asked.
     ///
-    /// For a delete it is asked about each field that changed on the server, and
-    /// the row is only deleted when the device wins them all.
+    /// For a delete [#refuse(SyncWrite, Session)] comes first. Then this is asked
+    /// about each field that changed on the server, and the row is only deleted
+    /// when the device wins them all.
     public boolean deviceWins(SyncWrite write, String field, boolean entityDefault, Session session) {
         return entityDefault;
     }

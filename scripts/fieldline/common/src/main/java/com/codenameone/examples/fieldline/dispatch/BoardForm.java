@@ -285,20 +285,25 @@ public final class BoardForm implements Nav.Home {
 
             @Override
             public void technicianMoved(String techId, double lat, double lng) {
-                Marker m = people.get(techId);
-                if (m != null && map != null && board != null) {
-                    map.removeMarker(m);
-                    TechnicianDto t = tech(techId);
-                    if (t != null) {
-                        people.put(techId, person(t, lat, lng));
-                    } else {
-                        people.remove(techId);
-                    }
-                }
+                place(techId, lat, lng);
             }
         });
         content.add(BorderLayout.CENTER, Ui.label("Loading the board...", "WlMuted"));
         load();
+    }
+
+    /// Moves a technician on the map, when that is what is showing.
+    private void place(String techId, double lat, double lng) {
+        Marker m = people.get(techId);
+        if (m != null && map != null && board != null) {
+            map.removeMarker(m);
+            TechnicianDto t = tech(techId);
+            if (t != null) {
+                people.put(techId, person(t, lat, lng));
+            } else {
+                people.remove(techId);
+            }
+        }
     }
 
     void load() {
@@ -317,15 +322,31 @@ public final class BoardForm implements Nav.Home {
             boolean same = !redraw && now.equals(drawn);
             redraw = false;
             drawn = now;
+            BoardDto old = board;
             board = b;
             fillKpis(b.kpis());
             fillBanners(b);
             if (same) {
+                catchUp(old);
                 Ui.relayout(form, null);
             } else {
                 render();
             }
         }, Ui::fail));
+    }
+
+    /// A position that was sent while the channel was down came with the board.
+    private void catchUp(BoardDto old) {
+        Map<String, TechnicianDto> were = new HashMap<String, TechnicianDto>();
+        for (TechnicianDto t : old.technicians()) {
+            were.put(t.id(), t);
+        }
+        for (TechnicianDto t : board.technicians()) {
+            TechnicianDto was = were.get(t.id());
+            if (t.lat() != 0 && t.lng() != 0 && (was == null || was.lat() != t.lat() || was.lng() != t.lng())) {
+                place(t.id(), t.lat(), t.lng());
+            }
+        }
     }
 
     /// Something changed in the field. Often it is nothing the board shows, such
@@ -347,7 +368,8 @@ public final class BoardForm implements Nav.Home {
         }
     }
 
-    /// What the views draw of a board. Where a technician is moves by itself.
+    /// What the views draw of a board. Where a technician is moves by itself, see
+    /// [#catchUp(BoardDto)].
     private static String drawn(BoardDto b) {
         StringBuilder out = new StringBuilder();
         out.append(b.dayStart()).append('/').append(b.days());
@@ -367,8 +389,14 @@ public final class BoardForm implements Nav.Home {
         for (TimeOffDto t : b.timeOff()) {
             add(out, Mappers.toJson(t));
         }
-        for (BreakDto t : b.breaks()) {
-            add(out, Mappers.toJson(t));
+        if (b.breaks() != null) {
+            for (BreakDto t : b.breaks()) {
+                add(out, Mappers.toJson(t));
+            }
+        }
+        if (b.lastRun() != null) {
+            // The bars of where the jobs were before it.
+            add(out, Mappers.toJson(b.lastRun()));
         }
         return out.toString();
     }
@@ -534,7 +562,6 @@ public final class BoardForm implements Nav.Home {
         scheduler.setEditable(true);
         scheduler.setDragEdits(true);
         scheduler.setOpenOnTap(true);
-        scheduler.setCurrentTime(System.currentTimeMillis());
         scheduler.setCompactToolbar(true);
         scheduler.addSchedulerListener(new SchedulerAdapter() {
             @Override
@@ -630,7 +657,6 @@ public final class BoardForm implements Nav.Home {
         gantt.setLoadVisible(false);
         gantt.setTableVisible(Layouts.wide());
         gantt.set24Hours(true);
-        gantt.setCurrentTime(System.currentTimeMillis());
         gantt.addGanttListener(new GanttAdapter() {
             @Override
             public void taskOpened(Gantt g, GanttTask task) {

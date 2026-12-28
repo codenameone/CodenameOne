@@ -25,16 +25,22 @@ import com.codename1.backend.test.BackendTest;
 import com.codename1.orm.session.OptimisticLockException;
 import com.codename1.orm.session.PersistenceException;
 import com.codenameone.examples.fieldline.account.Accounts;
+import com.codenameone.examples.fieldline.account.DemoAccounts;
 import com.codenameone.examples.fieldline.api.RegisterDto;
+import com.codenameone.examples.fieldline.api.UserDto;
 import com.codenameone.examples.fieldline.domain.Job;
+import com.codenameone.examples.fieldline.domain.JobCheck;
 import com.codenameone.examples.fieldline.field.Conflicts;
 import com.codenameone.examples.fieldline.field.Horizon;
 import com.codenameone.examples.fieldline.field.Planner;
+import com.codenameone.examples.fieldline.repository.JobCheckRepository;
 import com.codenameone.examples.fieldline.repository.JobRepository;
 
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -53,10 +59,12 @@ class AssistantTest {
     private Planner planner;
     @Autowired
     private JobRepository jobs;
+    @Autowired
+    private JobCheckRepository checks;
 
     @Test
     void aTimeIsOneOfTheDay() {
-        assertEquals(planner.horizon().dayStart(1) + 9 * 3600000L + 75 * 60000L, assistant.at(1, "10:15"));
+        assertEquals("10:15", planner.horizon().time(assistant.at(1, "10:15")));
         for (String wrong : new String[] {"25:00", "24:00", "9:75", "-1:30", "9", "9:x", null}) {
             assertEquals(400, assertThrows(ResponseStatusException.class, () -> assistant.at(0, wrong)).getStatus());
         }
@@ -73,6 +81,60 @@ class AssistantTest {
         assertEquals(409, asked.getStatus());
         assertTrue(asked.getMessage().contains("Zorro Alba") && asked.getMessage().contains("Zorro Bern"));
         assertNull(assistant.mentioned(Words.fold("Nobody is out tomorrow")));
+    }
+
+    /// Another name in the sentence is somebody else, also one written in full.
+    @Test
+    void aSentenceIsAboutWhoItNamesFirst() throws Exception {
+        accounts.register(new RegisterDto("xenia@test.example", "a-long-password", "Xenia Holt", "+15550115"));
+        accounts.register(new RegisterDto("yusuf@test.example", "a-long-password", "Yusuf Holt", "+15550116"));
+        assertEquals("Xenia Holt",
+                assistant.mentioned(Words.fold("Xenia is out tomorrow, Yusuf Holt covers")).getName());
+        assertEquals("Yusuf Holt",
+                assistant.mentioned(Words.fold("Yusuf is out tomorrow, give Xenia the jobs")).getName());
+    }
+
+    @Test
+    void aWholeNameIsOneAndNotTheStartOfAnother() throws Exception {
+        accounts.register(new RegisterDto("wanda.a@test.example", "a-long-password", "Wanda Lee", "+15550117"));
+        accounts.register(new RegisterDto("wanda.b@test.example", "a-long-password", "Wanda Leeson", "+15550118"));
+        assertEquals("Wanda Lee", assistant.technician("wanda lee").getName());
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> assistant.technician("Wanda")).getStatus());
+        // Two of the very same name are told apart by their ids.
+        accounts.register(new RegisterDto("wanda.c@test.example", "a-long-password", "Wanda Lee", "+15550119"));
+        String asked = assertThrows(ResponseStatusException.class,
+                () -> assistant.mentioned(Words.fold("Wanda Lee is out tomorrow"))).getMessage();
+        String id = asked.substring(asked.indexOf('(') + 1, asked.indexOf(')'));
+        assertEquals("Wanda Lee", assistant.technician(id).getName());
+    }
+
+    /// The step before it stands, and is told; this one can be tried again.
+    @Test
+    void aRefusedStepIsAnAnswer() throws Exception {
+        UserDto office = accounts.describe(DemoAccounts.DISPATCHER);
+        Assistant.Turn turn = new Assistant.Turn();
+        Map<String, Object> use = Diagnostician.map("id", "u1", "name", "job_details",
+                "input", Diagnostician.map("job_id", "none"));
+        Map<String, Object> result = assistant.step(office, use, turn);
+        assertEquals("u1", result.get("tool_use_id"));
+        assertEquals(Boolean.TRUE, result.get("is_error"));
+        assertEquals("No job none", result.get("content"));
+        assertTrue(Assistant.changed(new OptimisticLockException("stale")).contains("this step was not done"));
+        PersistenceException broken = new PersistenceException("no", new IOException("disk full"));
+        assertEquals(broken, assertThrows(PersistenceException.class, () -> Assistant.changed(broken)));
+
+        JobCheck check = null;
+        for (Job job : jobs.findAll()) {
+            List<JobCheck> all = checks.ofJob(job.getId());
+            if (!all.isEmpty()) {
+                check = all.get(0);
+                break;
+            }
+        }
+        use.put("input", Diagnostician.map("job_id", check.getJobId()));
+        result = assistant.step(office, use, turn);
+        assertNull(result.get("is_error"));
+        assertTrue(String.valueOf(result.get("content")).contains(check.getLabel()));
     }
 
     @Test

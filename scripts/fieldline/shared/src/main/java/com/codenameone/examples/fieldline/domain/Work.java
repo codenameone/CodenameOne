@@ -69,13 +69,21 @@ public final class Work {
             return "Assign the job first";
         }
         if (Catalog.COMPLETED.equals(to)) {
-            for (JobCheck check : checks) {
-                if (check.getResult().length() == 0) {
-                    return "Answer every checklist line first: " + check.getLabel();
-                }
+            String open = refuseOpen(checks);
+            if (open != null) {
+                return open;
             }
             if (Catalog.INSPECTION.equals(job.getKind()) && !signed) {
                 return "An inspection needs the customer's signature";
+            }
+        }
+        return null;
+    }
+
+    private static String refuseOpen(List<JobCheck> checks) {
+        for (JobCheck check : checks) {
+            if (check.getResult().length() == 0) {
+                return "Answer every checklist line first: " + check.getLabel();
             }
         }
         return null;
@@ -194,7 +202,9 @@ public final class Work {
         return size > MAX_PHOTO ? "That photo is too large; send it at most 1.5 MB" : null;
     }
 
-    public static String refuseSignature(Job job, boolean signed, String signer, int size) {
+    /// Signing closes the record, so a line still open then could never be
+    /// answered, nor the job finished.
+    public static String refuseSignature(Job job, List<JobCheck> checks, boolean signed, String signer, int size) {
         if (size <= 0) {
             return "No signature";
         }
@@ -207,7 +217,7 @@ public final class Work {
         if (signed) {
             return "This job is already signed";
         }
-        return Catalog.ON_SITE.equals(job.getStatus()) ? null : "The customer signs while you are on site";
+        return Catalog.ON_SITE.equals(job.getStatus()) ? refuseOpen(checks) : "The customer signs while you are on site";
     }
 
     /// Whether `data` refers to a file, as opposed to being one in Base64: the

@@ -754,7 +754,8 @@ public final class SyncStore {
     }
 
     /// Every unconfirmed transaction in order. One that touches a row a refused
-    /// one changed waits for it, and so does one that touches a row of that.
+    /// one changed waits for it, or that refers to a row it creates, and so does
+    /// one that builds on that in the same way.
     private List<Tx> transactions() throws IOException {
         List<Tx> result = new ArrayList<Tx>();
         Map<Object, Tx> byId = new HashMap<Object, Tx>();
@@ -769,21 +770,56 @@ public final class SyncStore {
         if (!anyRefused) {
             return result;
         }
-        for (Object[] row : sql.query("SELECT tx, entity, row_key FROM cn1_sync_op ORDER BY tx, id", NONE,
-                new int[] {Attribute.BIGINT, Attribute.TEXT, Attribute.TEXT})) {
+        for (Object[] row : sql.query("SELECT tx, entity, row_key, CASE WHEN was IS NULL AND now IS NOT NULL THEN 1"
+                + " ELSE 0 END FROM cn1_sync_op ORDER BY tx, id", NONE,
+                new int[] {Attribute.BIGINT, Attribute.TEXT, Attribute.TEXT, Attribute.BIGINT})) {
             Tx tx = byId.get(row[0]);
             if (tx != null) {
-                tx.rows.add(row[1] + "|" + row[2]);
+                String name = row[1] + "|" + row[2];
+                tx.rows.add(name);
+                if (number(row[3]) != 0) {
+                    tx.made.add(name);
+                }
             }
         }
         Set<String> blocked = new HashSet<String>();
+        // Rows the server does not have.
+        Set<String> missing = new HashSet<String>();
         for (Tx tx : result) {
-            tx.waits = !tx.refused && intersects(tx.rows, blocked);
+            refer(tx, missing);
+            tx.waits = !tx.refused && (intersects(tx.rows, blocked) || !tx.needs.isEmpty());
             if (tx.refused || tx.waits) {
                 blocked.addAll(tx.rows);
+                missing.addAll(tx.made);
             }
         }
         return result;
+    }
+
+    /// Notes which of `missing` a transaction refers to. Its edits are only read
+    /// when one of its entities can.
+    private void refer(Tx tx, Set<String> missing) throws IOException {
+        boolean can = false;
+        for (String row : missing.isEmpty() ? new HashSet<String>() : tx.rows) {
+            EntityModel<?> model = SyncCodec.named(models, row.substring(0, row.indexOf('|')));
+            for (Relationship relation : model == null ? new Relationship[0] : model.relationships()) {
+                can |= relation.column >= 0;
+            }
+        }
+        if (!can) {
+            return;
+        }
+        for (Edit edit : edits("tx = ?", Long.valueOf(tx.id))) {
+            if (edit.model == null || edit.now == null) {
+                continue;
+            }
+            for (Relationship relation : edit.model.relationships()) {
+                String target = SyncCodec.target(models, edit.model, relation, edit.now);
+                if (missing.contains(target)) {
+                    tx.needs.add(target);
+                }
+            }
+        }
     }
 
     private static boolean intersects(Set<String> a, Set<String> b) {
@@ -1338,11 +1374,10 @@ public final class SyncStore {
             Map<String, Edit> merged = new LinkedHashMap<String, Edit>();
             List<Tx> joined = new ArrayList<Tx>();
             for (Tx tx : transactions()) {
-                if (joined.isEmpty() ? tx.id != id || !tx.refused : !intersects(tx.rows, rows)
-                        && !intersects(tx.rows, held)) {
+                if (joined.isEmpty() ? tx.id != id || !tx.refused : !tx.follows(rows) && !tx.follows(held)) {
                     continue;
                 }
-                if (!joined.isEmpty() && (tx.refused || intersects(tx.rows, held))) {
+                if (!joined.isEmpty() && (tx.refused || tx.follows(held))) {
                     held.addAll(tx.rows);
                     continue;
                 }
@@ -1731,6 +1766,10 @@ public final class SyncStore {
         final String uid;
         final boolean refused;
         final Set<String> rows = new HashSet<String>();
+        final Set<String> made = new HashSet<String>();
+        /// Rows it refers to that a refused transaction, or one that waits for
+        /// such, creates.
+        final Set<String> needs = new HashSet<String>();
         boolean waits;
 
         Tx(long id, String uid, boolean refused, String reason, long created) {
@@ -1739,6 +1778,11 @@ public final class SyncStore {
             this.refused = refused;
             this.reason = reason;
             this.created = created;
+        }
+
+        /// Whether it builds on what others made of `names`.
+        boolean follows(Set<String> names) {
+            return intersects(rows, names) || intersects(needs, names);
         }
     }
 

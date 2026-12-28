@@ -225,6 +225,13 @@ public final class SyncFiles {
         sync.nudge();
     }
 
+    /// Gives up on a refused file, which is not sent any more. This device can
+    /// still read it as long as a row refers to it; no other device ever will.
+    public void discard(String reference) throws IOException {
+        store.discard(reference);
+        sync.statusChanged();
+    }
+
     // ------------------------------------------------------------- the lane
 
     /// Moves files until none is left. The rows were just exchanged, so what the
@@ -474,7 +481,6 @@ public final class SyncFiles {
             setUrl(url + "/file?ref=" + reference + "&at=" + start);
             setPost(content != null);
             setHttpMethod(content == null ? "GET" : "PUT");
-            setDuplicateSupported(true);
             // It has the reason of a refusal.
             setReadResponseForErrors(true);
             setFailSilently(true);

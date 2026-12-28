@@ -56,7 +56,12 @@ public final class JobForm {
     private final Container bar = new Container(new BorderLayout());
     private JobDto job;
     private List<CheckDto> checks = new ArrayList<CheckDto>();
+    /// How long the assistant waits for what was just written to reach the server.
+    static final int SENDING = 5000;
+
     private final Container photoGrid = new Container(new GridLayout(1, 3));
+    /// How many there are, when the grid does not show them all.
+    private final Label photoCount = Ui.label("", "FlCardDetail");
     private final Container findings = new Container(BoxLayout.y());
     private final Container report = new Container(BoxLayout.y());
     private final Container signature = new Container(BoxLayout.y());
@@ -240,13 +245,31 @@ public final class JobForm {
         String typed = notes == null || eq(Work.notes(notes.getText()), Work.notes(job.notes())) ? null
                 : notes.getText();
         takeCheckNotes();
+        boolean closed = isClosed(now);
+        boolean lost = closed && typed != null && !eq(Work.notes(typed), Work.notes(now.notes()));
         List<CheckDto> answered = new ArrayList<CheckDto>(now.checklist());
         for (int i = 0; i < checks.size() && i < job.checklist().size() && i < answered.size(); i++) {
             if (!same(checks.get(i), job.checklist().get(i))) {
-                answered.set(i, checks.get(i));
+                if (!closed) {
+                    answered.set(i, checks.get(i));
+                } else if (!same(checks.get(i), answered.get(i))) {
+                    lost = true;
+                }
             }
         }
+        if (closed) {
+            // What is shown now is the record, and nothing is added to it.
+            fill(now);
+            if (lost) {
+                Ui.say("This job is signed off; its record is closed");
+            }
+            return;
+        }
         fill(now, answered, typed == null ? now.notes() : typed);
+    }
+
+    private static boolean isClosed(JobDto job) {
+        return job.signed() || "COMPLETED".equals(job.status());
     }
 
     private static boolean eq(String a, String b) {
@@ -274,6 +297,7 @@ public final class JobForm {
         // status change fills the page again) and are still inside the cards
         // of the last one: they are taken out before they go into the new.
         photoGrid.remove();
+        photoCount.remove();
         findings.remove();
         report.remove();
         signature.remove();
@@ -308,6 +332,7 @@ public final class JobForm {
         Ui.section(right, "Photos");
         Container photos = Ui.card();
         photos.add(photoGrid);
+        photos.add(photoCount);
         photos.add(findings);
         Container add = new Container(new GridLayout(1, 2));
         add.add(Ui.secondary("Take photo", "takePhoto", e -> Photos.camera(this::upload)));
@@ -499,11 +524,11 @@ public final class JobForm {
 
     private void refill() {
         stale = false;
-        FieldWork.job(job.id(), this::fill, Ui::fail);
+        FieldWork.job(job.id(), this::update, Ui::fail);
     }
 
     private void saveChecklist(final Runnable done) {
-        if (job == null || job.signed() || "COMPLETED".equals(job.status())) {
+        if (job == null || isClosed(job)) {
             return;
         }
         String text = notes == null ? job.notes() : notes.getText();
@@ -526,8 +551,14 @@ public final class JobForm {
             photoGrid.removeAll();
             findings.removeAll();
             int shown = 0;
+            // The newest, or the one just taken would not be there.
+            int older = Math.max(0, list.size() - FieldWork.PICTURES);
+            photoCount.setText(older == 0 ? "" : Lang.count(list.size(), "1 photo", "{0} photos"));
+            photoCount.setHidden(older == 0);
             for (PhotoDto p : list) {
-                if (shown < 6) {
+                if (older > 0) {
+                    older--;
+                } else {
                     photoGrid.add(thumb(p));
                     shown++;
                 }
@@ -633,7 +664,7 @@ public final class JobForm {
         FieldWork.addPhoto(job.id(), new PhotoUploadDto(data, "image/jpeg", ""),
                 photo -> {
                     thumbs.put(photo.id(), small);
-                    if (photo.diagnosis() == null && FieldWork.isLocal() && Prefs.aiAssist()) {
+                    if (photo.diagnosis() == null && FieldWork.isLocal(job.id()) && Prefs.aiAssist()) {
                         // On the phone's own copy the photo goes to the server
                         // in its own time, and the diagnosis comes back like
                         // any other change: see workChanged().
@@ -754,8 +785,7 @@ public final class JobForm {
         report.removeAll();
         report.add(Ui.label("Drafting...", "WlMuted"));
         form.revalidate();
-        FieldWork.afterSending(
-                () -> Api.field().draftReport(job.id(), Net.to(this::showReport, this::noReport)));
+        FieldWork.afterSending(SENDING, () -> Api.field().draftReport(job.id(), Net.to(this::showReport, this::noReport)));
     }
 
     private void noReport(int status, String message) {
@@ -801,16 +831,27 @@ public final class JobForm {
     private void showSignature() {
         if (job.signed()) {
             FieldWork.signature(job.id(), this::signed, Ui::fail);
+        }
+    }
+
+    /// The card that asks for the signature, which waits for the last answer: the
+    /// record is closed with it.
+    private void offerSignature() {
+        if (job.signed()) {
             return;
         }
+        signature.removeAll();
         Container card = Ui.card();
         boolean onSite = "ON_SITE".equals(job.status());
+        int open = open();
         card.add(Ui.row(FontImage.MATERIAL_DRAW, "Customer signature",
-                onSite ? "The customer signs on your screen; the record is sealed with a hash"
-                        : "Available once you have checked in on site", null));
+                !onSite ? "Available once you have checked in on site"
+                        : open > 0 ? Lang.count(open, "1 checklist item to answer", "{0} checklist items to answer")
+                        : "The customer signs on your screen; the record is sealed with a hash", null));
+        // Saved before, so that they sign what is on the screen.
         Button sign = Ui.primary("Get signature", "getSignature",
-                e -> SignOffForm.show(form, job, this::refill));
-        sign.setEnabled(onSite);
+                e -> saveChecklist(() -> SignOffForm.show(form, job, this::refill)));
+        sign.setEnabled(onSite && open == 0);
         card.add(sign);
         signature.add(card);
     }
@@ -855,6 +896,7 @@ public final class JobForm {
     }
 
     private void updateBar() {
+        offerSignature();
         bar.removeAll();
         String status = job.status();
         if ("COMPLETED".equals(status)) {
@@ -876,12 +918,12 @@ public final class JobForm {
                     : "EN_ROUTE".equals(job.status()) ? "ON_SITE" : "EN_ROUTE";
             JobActions.set(job.id(), to, updated -> {
                 if (changed != null) {
-                    fill(updated);
+                    update(updated);
                     changed.run();
                 } else if ("COMPLETED".equals(to)) {
                     close();
                 } else {
-                    fill(updated);
+                    update(updated);
                 }
             });
         });
@@ -891,14 +933,19 @@ public final class JobForm {
         form.revalidate();
     }
 
-    /// What still stands between an on-site job and finishing it, in words.
-    private String missing() {
+    private int open() {
         int open = 0;
         for (CheckDto c : checks) {
             if (c.result() == null || c.result().length() == 0) {
                 open++;
             }
         }
+        return open;
+    }
+
+    /// What still stands between an on-site job and finishing it, in words.
+    private String missing() {
+        int open = open();
         if (open > 0) {
             return Lang.count(open, "1 checklist item to answer", "{0} checklist items to answer");
         }

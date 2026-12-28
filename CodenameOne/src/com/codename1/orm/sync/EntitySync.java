@@ -684,7 +684,6 @@ public final class EntitySync {
             setHttpMethod("POST");
             setContentType("application/json");
             setRequestBody(body);
-            setDuplicateSupported(true);
             setReadResponseForErrors(false);
             // Being offline is ordinary here: nothing for the application's
             // network error dialog. This class reports it in getError().

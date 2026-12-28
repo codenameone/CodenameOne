@@ -35,7 +35,7 @@ import java.util.Map;
 ///
 /// Their requests opt out of the app's authorizer, which would otherwise put
 /// the on-screen user's token on anything sent to `/api`.
-final class Actor {
+public final class Actor {
     private final String token;
     int status;
 
@@ -49,7 +49,7 @@ final class Actor {
     }
 
     /// Signs `email` in the way the app does, and keeps the token to itself.
-    static Actor signIn(String email) {
+    public static Actor signIn(String email) {
         Actor known = SIGNED_IN.get(email);
         if (known != null) {
             return new Actor(known.token);
@@ -90,15 +90,15 @@ final class Actor {
         return new Actor(token[0]);
     }
 
-    Map<String, Object> get(String path) {
+    public Map<String, Object> get(String path) {
         return send("GET", path, null);
     }
 
-    Map<String, Object> put(String path, String json) {
+    public Map<String, Object> put(String path, String json) {
         return send("PUT", path, json);
     }
 
-    Map<String, Object> post(String path, String json) {
+    public Map<String, Object> post(String path, String json) {
         return send("POST", path, json == null ? "{}" : json);
     }
 
@@ -130,7 +130,7 @@ final class Actor {
         }
     }
 
-    static String text(Map<String, Object> json, String key) {
+    public static String text(Map<String, Object> json, String key) {
         Object value = json.get(key);
         return value instanceof String ? (String) value : "";
     }

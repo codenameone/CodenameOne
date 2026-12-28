@@ -541,8 +541,6 @@ public class ConnectionRequest implements IOProgressListener {
         cr.setFailSilently(true);
         cr.setPost(false);
         cr.setUrl(url);
-        // Or it would be dropped while another one asks for the same.
-        cr.setDuplicateSupported(true);
         NetworkManager.getInstance().addToQueueAndWait(cr);
         return cr.parsedJSON();
     }
@@ -612,9 +610,6 @@ public class ConnectionRequest implements IOProgressListener {
                 }
             }
         });
-        // Or it would be dropped while another one asks for the same, and nobody
-        // would be told.
-        cr.setDuplicateSupported(true);
         NetworkManager.getInstance().addToQueue(cr);
         return out;
     }

@@ -5457,6 +5457,10 @@ public class BackendBeansTest {
     /// What the last process() logged as warnings.
     private final List<String> warnings = new ArrayList<String>();
 
+    /// The synced entity that the pass over the entities found, which [#process]
+    /// leaves out.
+    private String synced;
+
     private ProcessorContext process(File classes) throws Exception {
         return process(classes, new RestControllerAnnotationProcessor());
     }
@@ -5481,6 +5485,9 @@ public class BackendBeansTest {
                     }
                 }, tmp.newFolder(), new Properties(), null,
                 Collections.<String>emptyList(), "UTF-8", cp);
+        if (synced != null) {
+            ctx.setAttribute(OrmAnnotationProcessor.SYNCED_ENTITY, synced);
+        }
         BackendBeanAnnotationProcessor beans = new BackendBeanAnnotationProcessor();
         beans.start(ctx);
         proc.start(ctx);
@@ -5718,14 +5725,15 @@ public class BackendBeansTest {
                 + "}\n");
         File classes = compile(s);
         ormPass(classes);
+        synced = "com.example.SyncedJob";
         assertNoErrors(process(classes));
         URLClassLoader loader = new URLClassLoader(new URL[] {classes.toURI().toURL()},
                 getClass().getClassLoader());
-        loader.loadClass("cn1app.BackendDaoBootstrap").newInstance();
         String database = new File(tmp.newFolder(), "sync.db").getPath();
         int port = freePort();
         Backend backend = null;
         try {
+            loader.loadClass("cn1app.BackendDaoBootstrap").newInstance();
             backend = startSync(loader, port, database);
             assertEquals("HTTP 401: Unauthorized", sync(port, null, "{}"));
             String answer = sync(port, "ada", "{\"push\":[{\"id\":\"t1\",\"ops\":[{\"e\":\"SyncedJob\","
@@ -5740,19 +5748,25 @@ public class BackendBeansTest {
 
             // What a bean stores during a later start is not found by looking
             // through the tables again, so it has to be recorded from the first.
-            backend.stop();
+            Backend first = backend;
             backend = null;
+            first.stop();
             port = freePort();
             backend = startSync(loader, port, database);
             answer = sync(port, "ada", "{}");
             assertTrue(answer, answer.contains("Boiler0") && answer.contains("Boiler2"));
         } finally {
-            if (backend != null) {
-                backend.stop();
+            try {
+                if (backend != null) {
+                    backend.stop();
+                }
+            } finally {
+                // Both are of the whole process, and later tests start servers too.
+                com.codename1.impl.orm.Models.observeRows(null);
+                clearRegistry(com.codename1.impl.orm.Models.class);
+                clearRegistry(com.codename1.backend.orm.EntityManager.class);
+                loader.close();
             }
-            com.codename1.impl.orm.Models.unregister(loader.loadClass("com.example.SyncedJob"));
-            com.codename1.impl.orm.Models.observeRows(null);
-            loader.close();
         }
     }
 
@@ -5772,11 +5786,23 @@ public class BackendBeansTest {
     @Test
     public void syncRulesAreAlwaysThere() throws Exception {
         assertSyncRulesRefused("@Profile(\"prod\") ", true, "can't depend on a profile");
+        assertSyncRulesRefused("@ConditionalOnProperty(\"sync\") ", true, "can't depend on a profile");
         assertSyncRulesRefused("@Scope(\"request\") ", true, "outside requests");
+        assertSyncRulesRefused("@Scope(\"session\") ", true, "outside requests");
         assertSyncRulesRefused("", false, "SecurityFilterChain");
+        assertSyncRulesRefused("", true, "no @Synced entity");
+        synced = "com.example.Job";
+        for (String fine : new String[] {"", "@Lazy ", "@Scope(\"prototype\") "}) {
+            assertEquals(fine, "[]", syncRulesErrors(fine, true));
+        }
     }
 
     private void assertSyncRulesRefused(String annotation, boolean chain, String why) throws Exception {
+        String errors = syncRulesErrors(annotation, chain);
+        assertTrue(errors, errors.contains(why));
+    }
+
+    private String syncRulesErrors(String annotation, boolean chain) throws Exception {
         Map<String, String> s = new LinkedHashMap<String, String>();
         if (chain) {
             s.put("com.example.SecurityConfig", secured().get("com.example.SecurityConfig"));
@@ -5786,8 +5812,7 @@ public class BackendBeansTest {
                 + "    public Collection<String> scopesFor(String user, Session s) { return Arrays.asList(user); }\n"
                 + "    public Collection<String> scopesOf(Object row, Session s) { return Arrays.asList(\"x\"); }\n"
                 + "}\n");
-        String errors = String.valueOf(process(compile(s)).getErrors());
-        assertTrue(errors, errors.contains(why));
+        return String.valueOf(process(compile(s)).getErrors());
     }
 
     /// Without rules nothing would record what the server writes, and devices

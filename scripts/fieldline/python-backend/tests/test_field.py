@@ -72,6 +72,10 @@ def test_a_job_is_taken_from_the_road_to_a_signed_record(client):
     assert post(client, path + "/status", me, {"status": "COMPLETED", "lat": 0, "lng": 0}).status_code == 409
     checks = ok(get(client, path, me))["checklist"]
     assert checks
+    # Nor signed: the record is closed with that, and could never be finished.
+    early = post(client, path + "/signature", me, {"signerName": "Chris Customer", "png": PIXEL + PIXEL,
+                                                   "lat": 45.5, "lng": -122.6})
+    assert early.status_code == 409
     answers = {"checklist": [{"index": i, "label": "", "result": "FAIL" if i == 1 else "PASS",
                               "note": "Worn, replace next visit" if i == 1 else ""} for i in range(len(checks))],
                "notes": "All good apart from one item."}
@@ -150,3 +154,43 @@ def test_the_assistant_answers_without_a_model(client):
                     {"message": "The boiler shows a lockout, what should I check?", "history": []}))
     assert reply["source"] == "demo"
     assert len(reply["reply"]) > 20, reply["reply"]
+
+
+def test_who_a_sentence_names_and_when_a_time_is():
+    # Of the names in it the first; and hours are what the clocks show.
+    from types import SimpleNamespace as Row
+    from datetime import date
+    from zoneinfo import ZoneInfo
+
+    import pytest
+
+    from fieldline.ai import assistant
+    from fieldline.ai import words as w
+    from fieldline.field import planner
+    from fieldline.field.horizon import Horizon
+    from fieldline.web import Status
+
+    crew = [Row(id="t1", name="Dana Okafor"), Row(id="t2", name="Priya Raman"), Row(id="t3", name="Sam Lee"),
+            Row(id="t4", name="Sam Leeson")]
+    before = planner.active_technicians
+    planner.active_technicians = lambda s: crew
+    try:
+        assert assistant.mentioned(None, w.fold("Dana is out tomorrow, Priya Raman covers")).id == "t1"
+        assert assistant.mentioned(None, w.fold("Sam Leeson is out, give Dana the jobs")).id == "t4"
+        assert assistant.mentioned(None, w.fold("Nobody is out")) is None
+        with pytest.raises(Status):
+            assistant.mentioned(None, w.fold("Sam is out"))
+        session = Row(get=lambda kind, key: None)
+        assert assistant.technician(session, "sam lee").id == "t3"
+        with pytest.raises(Status):
+            assistant.technician(session, "Sam")
+    finally:
+        planner.active_technicians = before
+    for wrong in ("25:00", "24:00", "9:75", "-1:30", "9", None):
+        with pytest.raises(Status):
+            assistant.at(0, wrong)
+    for first in (date(2027, 3, 13), date(2026, 10, 31)):
+        h = Horizon(ZoneInfo("America/Los_Angeles"), first, 3)
+        for day in range(3):
+            assert h.time(h.millis(h.at(day, 8 * 60))) == "08:00"
+            assert h.millis(h.at(day, 1440)) == h.day_start(day + 1)

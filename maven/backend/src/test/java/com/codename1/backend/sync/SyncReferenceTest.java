@@ -547,6 +547,85 @@ class SyncReferenceTest {
         assertEquals("of-ann", stored("n1", "job"));
     }
 
+    /// What the device chose is not there any more, or not for its user, and the
+    /// office chose something else. That is an ordinary conflict: the rest of the
+    /// edit is stored, and the rules are not asked about a row that cannot be.
+    @Test
+    void aContestedReferenceToARowThatIsGoneLoses() throws Exception {
+        for (String gone : new String[] {"never", "of-bob"}) {
+            String note = "n-" + gone;
+            assertEquals("ok", push(server, note, "of-ann").get("status"));
+            rules.jobs = "";
+            Map<?, ?> late = change(note, SyncServerTest.map("job", null, "place.company", null, "place.number", null),
+                    SyncServerTest.map("job", gone, "place.company", "acme", "place.number", "1"));
+            assertEquals("ok", late.get("status"), String.valueOf(late));
+            assertEquals("of-ann", stored(note, "job"));
+            assertEquals("acme/1", at(note));
+            assertEquals("", rules.jobs);
+            Map<?, ?> conflict = (Map<?, ?>) ((List<?>) late.get("conflicts")).get(0);
+            assertEquals(1, ((List<?>) late.get("conflicts")).size());
+            assertEquals(Arrays.asList("job", gone, "of-ann", "server"), Arrays.asList(conflict.get("f"),
+                    conflict.get("device"), conflict.get("server"), conflict.get("won")));
+        }
+        // Both columns of a place, one of which is the same.
+        Map<?, ?> late = change("n-never", place("other", "2"), place("acme", "9"));
+        assertEquals("ok", late.get("status"), String.valueOf(late));
+        assertEquals(2, ((List<?>) late.get("conflicts")).size());
+        assertEquals("acme/1", at("n-never"));
+    }
+
+    /// A row that was refused is not there to refer to until the user settled it.
+    /// Refused for good, the second edit would have to be settled as well.
+    @Test
+    void whatRefersToARefusedRowWaitsForIt() throws Exception {
+        Device ann = new Device("ann");
+        try {
+            ann.settle(server);
+            ann.edit(session -> {
+                Note first = new Note();
+                first.id = "first";
+                first.owner = "ann";
+                first.relate(0, session.find(Job.class, "of-ann"));
+                session.persist(first);
+            });
+            ann.execute("UPDATE cn1_sync_op SET now = REPLACE(now, 'of-ann', 'nobody') WHERE row_key = 'first'");
+            for (String id : new String[] {"second", "third"}) {
+                ann.edit(session -> {
+                    Note next = new Note();
+                    next.id = id;
+                    next.owner = "ann";
+                    next.relate(2, session.find(Note.class, "second".equals(id) ? "first" : "second"));
+                    session.persist(next);
+                });
+            }
+            ann.edit(session -> session.find(Note.class, "first").relate(1, place(session, "acme", 1)));
+            Map<?, ?> answer = Device.send(server, "ann", ann.request(10, 100));
+            List<Object> outcomes = new java.util.ArrayList<Object>();
+            for (Object result : (List<?>) answer.get("results")) {
+                outcomes.add(((Map<?, ?>) result).get("status"));
+            }
+            assertEquals(Arrays.<Object>asList("refused", "waits", "waits", "waits"), outcomes);
+            ann.apply(answer, 100, Integer.MAX_VALUE);
+            assertEquals(1, ann.store(store -> store.refused()).size());
+            // The device holds them back as well, from now on.
+            assertEquals(false, ann.store(store -> Boolean.valueOf(store.canPush())).booleanValue());
+            assertEquals(0, ((List<?>) ann.request(10, 100).get("push")).size());
+            // Repaired, it goes with all that waited, in an order that works.
+            ann.execute("UPDATE cn1_sync_op SET now = REPLACE(now, 'nobody', 'of-ann') WHERE row_key = 'first'");
+            ann.store(store -> {
+                store.retry(store.refused().get(0).id);
+                return null;
+            });
+            assertEquals(1, ((List<?>) ann.request(10, 100).get("push")).size());
+            ann.settle(server);
+            assertEquals(0, ann.store(store -> store.refused()).size());
+            assertEquals("second", stored("third", "peer"));
+            assertEquals("first", stored("second", "peer"));
+        } finally {
+            ann.close();
+        }
+    }
+
     /// Two columns that name one row are one value. Half of the device's and half
     /// of the server's would be a third place, which nobody chose.
     @Test

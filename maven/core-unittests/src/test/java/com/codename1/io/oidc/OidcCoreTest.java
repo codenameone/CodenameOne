@@ -272,6 +272,47 @@ public class OidcCoreTest extends UITestBase {
 
     // ------------------------------------------------------------------
 
+    /// `Lifecycle` adds a listener that consumes every network error and shows a
+    /// dialog. The result has to come all the same, and the user is not to be
+    /// bothered with a revocation after they signed out.
+    @Test
+    public void aLostConnectionReachesTheResultAndNobodyElse() {
+        com.codename1.testing.TestCodenameOneImplementation mocks = OidcTestSupport.impl();
+        mocks.setConnectionResponseProvider(url -> {
+            throw OidcCoreTest.<RuntimeException>unchecked(new java.io.IOException("cable cut"));
+        });
+        java.util.List<String> told = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        com.codename1.ui.events.ActionListener<com.codename1.io.NetworkEvent> listener = event -> {
+            event.consume();
+            told.add(event.getConnectionRequest().getUrl());
+        };
+        com.codename1.io.NetworkManager.getInstance().addErrorListener(listener);
+        try {
+            OidcClient client = OidcClient.create(OidcConfiguration.newBuilder()
+                    .authorizationEndpoint("https://lost.example.com/a").tokenEndpoint("https://lost.example.com/t")
+                    .revocationEndpoint("https://lost.example.com/r")
+                    .deviceAuthorizationEndpoint("https://lost.example.com/d").build()).setClientId("app")
+                    .setScopes("openid");
+            for (com.codename1.util.AsyncResource<?> each : new com.codename1.util.AsyncResource<?>[] {
+                    client.revoke("token"), client.refresh("token"), client.requestDeviceAuthorization(),
+                    OidcClient.discoverFromUrl("https://lost.example.com/.well-known/openid-configuration")}) {
+                Throwable error = OidcTestSupport.await(each).error;
+                assertTrue(error instanceof OidcException, String.valueOf(error));
+                assertEquals(OidcException.TRANSPORT_ERROR, ((OidcException) error).getError());
+                assertTrue(error.getMessage().contains("cable cut"), error.getMessage());
+            }
+            assertEquals(0, told.size(), told.toString());
+        } finally {
+            com.codename1.io.NetworkManager.getInstance().removeErrorListener(listener);
+            mocks.setConnectionResponseProvider(null);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> T unchecked(Throwable any) throws T {
+        throw (T) any;
+    }
+
     private static String base64Url(String json) {
         try {
             String b = Base64.encodeUrlSafe(json.getBytes("UTF-8"));

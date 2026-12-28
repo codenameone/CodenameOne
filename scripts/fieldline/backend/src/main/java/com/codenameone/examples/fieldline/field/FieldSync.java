@@ -218,9 +218,10 @@ public class FieldSync extends SyncRules {
             return wrong != null ? wrong : Work.refusePhoto(job, signed, photos(job, session).size(), Work.sizeOf(photo.getData()));
         }
         // A record that differs from what the customer signed is not refused:
-        // they have gone home. It reads as altered instead.
+        // they have gone home. It reads as altered instead. Nor is one refused for
+        // an answer that is missing here: the phone had them all.
         Signature signature = (Signature) row;
-        return Work.refuseSignature(job, false, signature.getSignerName(), Work.sizeOf(signature.getPng()));
+        return Work.refuseSignature(job, new ArrayList<JobCheck>(), false, signature.getSignerName(), Work.sizeOf(signature.getPng()));
     }
 
     private String refuseJob(Job before, Job after, boolean signed, Session session) {

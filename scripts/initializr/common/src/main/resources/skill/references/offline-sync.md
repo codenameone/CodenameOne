@@ -56,6 +56,8 @@ Everything is on the EDT.
 - `sync.syncNow()`: call it when a push or a WebSocket says something changed.
 - `sync.files()`: `add(bytes)` answers the reference to store, `read(reference)`
   the content or null, `setDownloadAll(true)` brings all files in advance.
+  `files().getRefused()` lists what the server turned down: offer `files().retry`
+  and `files().discard`.
 
 Always give the user a screen for refused edits and conflicts. Without one, an
 edit that the server refused blocks its row and nobody knows why.

@@ -781,6 +781,195 @@ class SyncRecordingTest {
         }
     }
 
+    /// Another database, with sync tables of its own.
+    private interface Second {
+        void with(com.codename1.backend.orm.EntityManager entities) throws Exception;
+    }
+
+    private static void second(Second work) throws Exception {
+        java.io.File file = java.io.File.createTempFile("second", ".db");
+        com.codename1.backend.DataSource pool = com.codename1.backend.DataSource.open(file.getPath(), 4);
+        try {
+            com.codename1.backend.orm.EntityManager entities = com.codename1.backend.orm.EntityManager.open(pool);
+            Session s = entities.openSession();
+            s.createTables();
+            s.close();
+            work.with(entities);
+        } finally {
+            pool.close();
+            assertTrue(file.delete());
+        }
+    }
+
+    private static void write(com.codename1.backend.orm.EntityManager entities, Job job) {
+        Session s = entities.openSession();
+        s.beginTransaction();
+        s.persist(job);
+        s.commitTransaction();
+        s.close();
+    }
+
+    private static List<String> all(SyncServer server) throws Exception {
+        return keys((Map<?, ?>) Json.parse(Json.write(server.sync("ann", new java.util.HashMap<String, Object>()))));
+    }
+
+    /// Two servers in one process. The beans of the second store rows before it
+    /// opens, the first goes on recording, and neither has the other's rows.
+    @Test
+    void twoDatabasesAreRecordedApart() throws Exception {
+        open("SQLITE");
+        second(entities -> {
+            // Its entities were there in an earlier run, so opening looks for nothing.
+            SyncServer.open(entities, new Fixture.Rules());
+            ((SyncObserver) Models.rowObserver()).serve(source(entities), null);
+            SyncServer.prepare();
+            write(entities, job("there", "There", "ann"));
+            office(s -> s.persist(job("here", "Here", "ann")));
+            SyncServer other = SyncServer.open(entities, new Fixture.Rules());
+            write(entities, job("later", "Later", "ann"));
+            assertEquals(Arrays.asList("+here"), all(server));
+            assertEquals(Arrays.asList("+there", "+later"), all(other));
+        });
+        // The pool of the second one is closed, and nothing holds on to it.
+        SyncServer.prepare();
+        office(s -> s.persist(job("last", "Last", "ann")));
+        assertEquals(Arrays.asList("+here", "+last"), all(server));
+    }
+
+    private static Object source(com.codename1.backend.orm.EntityManager entities) throws Exception {
+        com.codename1.impl.orm.SessionImpl session = (com.codename1.impl.orm.SessionImpl) entities.openSession();
+        try {
+            return ((com.codename1.impl.orm.BackendSqlAccess) session.sqlAccess()).source();
+        } finally {
+            session.close();
+        }
+    }
+
+    /// One that never gets a server does not fill the memory with its rows.
+    @Test
+    void rowsForNobodyAreNotKeptForEver() throws Exception {
+        Models.register(new Fixture.JobModel());
+        try {
+            SyncObserver observer = new SyncObserver();
+            Object served = new Object();
+            Object stranger = new Object();
+            observer.serve(served, new SyncObserver.Recorder() {
+                @Override
+                public SyncLog log() {
+                    return null;
+                }
+
+                @Override
+                public void late(Collection<SyncLog.Row> rows) {
+                }
+            });
+            for (int from = 0; from < 2 * SyncObserver.MAX_EARLY; from += 1000) {
+                Map<String, SyncLog.Row> rows = new java.util.HashMap<String, SyncLog.Row>();
+                for (int i = from; i < from + 1000; i++) {
+                    rows.put("Job|" + i, new SyncLog.Row(Models.snapshot().get(Job.class.getName()),
+                            String.valueOf(i), null, true));
+                }
+                assertNull(observer.keepOrRecorder(stranger, rows));
+            }
+            Collection<SyncLog.Row> kept = observer.take(stranger);
+            assertEquals(SyncObserver.MAX_EARLY, kept.size());
+            assertFalse(kept.iterator().next().fresh, "others can have seen it by now");
+            assertEquals(0, observer.take(stranger).size());
+        } finally {
+            Models.unregister(Job.class);
+        }
+    }
+
+    /// What the server has of a field can be long, and every conflict tells it.
+    @Test
+    void conflictsAreLimitedInSizeToo() throws Exception {
+        open("SQLITE");
+        String much = String.join("", Collections.nCopies(900000, "x"));
+        for (int i = 0; i < 6; i++) {
+            final String id = "j" + i;
+            office(s -> s.persist(job(id, "short", "ann")));
+        }
+        Device ann = new Device("ann");
+        ann.settle(server);
+        for (int i = 0; i < 6; i++) {
+            final String id = "j" + i;
+            office(s -> s.find(Job.class, id).title = much);
+        }
+        // Three at once, and each of the others for itself.
+        ann.edit(s -> {
+            for (int i = 0; i < 3; i++) {
+                s.find(Job.class, "j" + i).title = "mine";
+            }
+        });
+        for (int i = 3; i < 6; i++) {
+            final String id = "j" + i;
+            ann.edit(s -> s.find(Job.class, id).title = "mine");
+        }
+        String answer = Json.write(server.sync("ann", ann.request(10, 100)));
+        assertTrue(answer.length() < 3 * 1024 * 1024 + 900000, "answered " + answer.length());
+        List<?> results = (List<?>) ((Map<?, ?>) Json.parse(answer)).get("results");
+        assertEquals(1, results.size(), "the others are for the next request");
+        assertEquals(3, ((List<?>) ((Map<?, ?>) results.get(0)).get("conflicts")).size());
+        // Sent again it is as short, and the device gets everything in the end.
+        assertTrue(Json.write(server.sync("ann", ann.request(10, 100))).length() < 3 * 1024 * 1024 + 900000);
+        ann.settle(server);
+        for (Job job : ann.all(Job.class)) {
+            assertEquals(900000, job.title.length(), job.id);
+        }
+        assertEquals(6, ann.store(store -> Integer.valueOf(store.conflicts().size())).intValue());
+        assertEquals(0, ann.store(store -> Integer.valueOf(store.pending())).intValue());
+        ann.close();
+    }
+
+    /// Rules may let somebody write what they do not read. A conflict is not to
+    /// become a way to read it.
+    @Test
+    void aConflictDoesNotTellWhatTheUserDoesNotRead() throws Exception {
+        db = new Fixture("SQLITE");
+        server = SyncServer.open(db.entities, new Fixture.Rules() {
+            @Override
+            public String refuse(SyncWrite write, Session session) {
+                return null;
+            }
+        });
+        office(s -> s.persist(job("j1", "Secret", "ann")));
+        for (String user : new String[] {"bob", "ann"}) {
+            Map<?, ?> result = (Map<?, ?>) ((List<?>) send(user, null, tx("t-" + user, op("Job", "j1",
+                    SyncServerTest.map("title", "Guess"), SyncServerTest.map("title", "Mine")))).get("results")).get(0);
+            assertEquals("ok", result.get("status"));
+            Map<?, ?> conflict = (Map<?, ?>) ((List<?>) result.get("conflicts")).get(0);
+            assertEquals("server", conflict.get("won"));
+            assertEquals("ann".equals(user) ? "Secret" : null, conflict.get("server"));
+        }
+    }
+
+    /// What fails for a while is tried again, whoever asked, and what fails for
+    /// good does not tell a stranger that there is such a row.
+    @Test
+    void aFailureForSomebodyWhoDoesNotReadTheRow() throws Exception {
+        open("SQLITE");
+        office(s -> s.persist(job("j1", "One", "ann")));
+        Map<String, Object> explode = op("Job", "j1", SyncServerTest.map("title", "One"),
+                SyncServerTest.map("title", "explode"));
+        assertEquals("refused:You no longer have access to this item.", outcome("bob", explode));
+        assertEquals("refused:The server could not process this change.", outcome("ann", explode));
+        final int[] asked = new int[1];
+        SyncServer unsteady = SyncServer.open(db.entities, new Fixture.Rules() {
+            @Override
+            public String refuse(SyncWrite write, Session session) {
+                if (asked[0]++ == 0) {
+                    throw new IllegalStateException("a connection that was lost");
+                }
+                return null;
+            }
+        });
+        Map<?, ?> result = (Map<?, ?>) ((List<?>) unsteady.sync("bob", SyncServerTest.map("push", Arrays.asList(
+                tx("again", op("Job", "j1", SyncServerTest.map("title", "One"), SyncServerTest.map("title", "Two"))))))
+                .get("results")).get(0);
+        assertEquals("ok", result.get("status"));
+        assertEquals(2, asked[0]);
+    }
+
     /// What it answers is final, and a transaction around it is not.
     @Test
     void syncIsNotPartOfATransaction() throws Exception {

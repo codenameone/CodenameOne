@@ -120,7 +120,12 @@ class Horizon:
         return (self.first + timedelta(days=d)).isoweekday()
 
     def at(self, d, minute_of_day):
-        return self.minute(self.day_start(d) + minute_of_day * 60000)
+        """When the clocks of day ``d`` show ``minute_of_day``; 1440 is the
+        midnight that ends it. Not that many minutes after midnight, which is an
+        hour off on the day the clocks change."""
+        day = self.first + timedelta(days=d)
+        shown = datetime(day.year, day.month, day.day) + timedelta(minutes=minute_of_day)
+        return self.minute(to_millis(shown.replace(tzinfo=self._zone)))
 
     def label(self, millis):
         t = local(millis, self._zone)

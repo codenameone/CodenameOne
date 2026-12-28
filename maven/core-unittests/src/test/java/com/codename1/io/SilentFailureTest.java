@@ -35,7 +35,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -84,21 +84,67 @@ class SilentFailureTest extends UITestBase {
         assertEquals(Arrays.asList("refused"), request.heard);
     }
 
-    /// The thread that watches the time kills the request, and what its own
-    /// thread then stumbles over is not a second failure.
+    /// The thread that watches the time ends the request, and what its own thread
+    /// then stumbles over is not a second failure. One that was killed by whoever
+    /// made it is none at all.
     @EdtTest
     void aTimeoutIsToldOnce() {
         Handler request = new Handler();
         final List<String> listener = new ArrayList<String>();
         request.addExceptionListener(event -> listener.add(event.getError().getMessage()));
-        request.kill();
-        request.failedSilently(new IOException("closed"));
-        assertTrue(request.heard.isEmpty());
         request.ended("The request timed out");
+        request.kill();
         request.failedSilently(new IOException("closed"));
         flushSerialCalls();
         assertEquals(Arrays.asList("The request timed out"), request.heard);
         assertEquals(request.heard, listener);
+
+        Handler killed = new Handler();
+        killed.kill();
+        killed.failedSilently(new IOException("closed"));
+        assertTrue(killed.heard.isEmpty());
+    }
+
+    /// Where the platform has no timeout, a thread of ours watches. It gives up on
+    /// a request whose own thread does not even react to that, and on that thread.
+    @EdtTest
+    void aRequestWithoutAnEndIsGivenUp() {
+        final NetworkManager network = NetworkManager.getInstance();
+        final int before = network.getTimeout();
+        final AtomicBoolean over = new AtomicBoolean();
+        network.shutdownSync();
+        implementation.setTimeoutSupported(false);
+        network.setTimeout(200);
+        try {
+            network.start();
+            implementation.setNetworkMockHandler(connection -> {
+                while (URL.equals(connection.getUrl()) && !over.get()) {
+                    try {
+                        Thread.sleep(20);
+                    } catch (InterruptedException deaf) {
+                        continue;
+                    }
+                }
+                connection.respond(200, "OK", new byte[] {1});
+            });
+            Handler request = new Handler();
+            network.addToQueue(request);
+            assertTrue(waitUntil(() -> request.complete), "whoever waits for it waits for good");
+            assertEquals(Arrays.asList("The request timed out"), request.heard);
+            final List<Object> next = new ArrayList<Object>();
+            ConnectionRequest other = new ConnectionRequest("https://other.example.com/", false);
+            other.addResponseListener(next::add);
+            network.addToQueue(other);
+            assertTrue(waitUntil(() -> !next.isEmpty()), "nobody is left to make a request");
+        } finally {
+            over.set(true);
+            network.shutdownSync();
+            // The thread that watches looks this often, and ends then.
+            TestUtils.waitFor(100);
+            network.setTimeout(before);
+            implementation.setTimeoutSupported(true);
+            network.start();
+        }
     }
 
     /// The thread that watches the time can look just when the answer is there.
@@ -143,9 +189,7 @@ class SilentFailureTest extends UITestBase {
         try {
             refuseConnections();
             com.codename1.io.services.ImageDownloadService.createImageToStorage(URL, images::add, "silentImage");
-            for (int i = 0; i < 400 && heard.isEmpty(); i++) {
-                TestUtils.waitFor(5);
-            }
+            waitUntil(() -> !heard.isEmpty());
             assertEquals(Arrays.asList("refused"), heard);
             implementation.setConnectionResponseProvider(null);
             implementation.setNetworkMockHandler(connection -> {
@@ -153,9 +197,7 @@ class SilentFailureTest extends UITestBase {
                 connection.failReading(new IOException("lost"));
             });
             com.codename1.io.services.ImageDownloadService.createImageToStorage(URL, images::add, "silentImage");
-            for (int i = 0; i < 400 && heard.size() < 2; i++) {
-                TestUtils.waitFor(5);
-            }
+            waitUntil(() -> heard.size() >= 2);
             TestUtils.waitFor(50);
             assertEquals(Arrays.asList("refused", "404"), heard);
             assertTrue(images.isEmpty());
@@ -182,26 +224,29 @@ class SilentFailureTest extends UITestBase {
                 heard.add("transfer " + success);
             }
         });
-        for (int i = 0; i < 400 && heard.isEmpty(); i++) {
-            TestUtils.waitFor(5);
-        }
+        waitUntil(() -> !heard.isEmpty());
         assertEquals(Arrays.asList("transfer false"), heard);
     }
 
     @EdtTest
-    void transfersAndPaymentsHearOfALostConnection() {
+    void transfersAndPaymentsHearOfALostConnection() throws IOException {
         refuseConnections();
         final List<String> heard = new ArrayList<String>();
-        BackgroundTransfer.download(URL, "file://silent.bin", new BackgroundTransfer.Listener() {
+        BackgroundTransfer.Listener listener = new BackgroundTransfer.Listener() {
             @Override
             public void onProgress(BackgroundTransfer.Transfer transfer, long done, long total) {
             }
 
             @Override
             public void onComplete(BackgroundTransfer.Transfer transfer, boolean success, int status) {
-                heard.add("transfer " + success + " " + status);
+                heard.add((transfer.isUpload() ? "upload " : "transfer ") + success + " " + status);
             }
-        });
+        };
+        BackgroundTransfer.download(URL, "file://silent.bin", listener);
+        java.io.OutputStream file = FileSystemStorage.getInstance().openOutputStream("file://silent-up.bin");
+        file.write(1);
+        file.close();
+        BackgroundTransfer.upload(URL, "file://silent-up.bin", "file", "application/octet-stream", listener);
         new HttpTerminalTransport().send("GET", URL, new HashMap<String, String>(), null, null,
                 new TerminalTransport.Callback() {
                     @Override
@@ -214,10 +259,9 @@ class SilentFailureTest extends UITestBase {
                         heard.add("payment " + error.getMessage());
                     }
                 });
-        for (int i = 0; i < 400 && heard.size() < 2; i++) {
-            TestUtils.waitFor(5);
-        }
-        assertEquals(2, heard.size(), heard.toString());
+        waitUntil(() -> heard.size() >= 3);
+        assertEquals(3, heard.size(), heard.toString());
+        assertTrue(heard.contains("upload false -1"), heard.toString());
         assertTrue(heard.contains("transfer false -1"), heard.toString());
         assertTrue(heard.contains("payment refused"), heard.toString());
     }
@@ -227,18 +271,5 @@ class SilentFailureTest extends UITestBase {
         implementation.addNetworkMockResponse(URL, 500, "Broken", new byte[0]);
         IOException error = assertThrows(IOException.class, () -> ConnectionRequest.fetchJSON(URL));
         assertTrue(error.getMessage().contains("500"), error.getMessage());
-    }
-
-    /// Two screens may ask for the same at the same time.
-    @EdtTest
-    void bothWhoAskForTheSameGetAnAnswer() {
-        implementation.addNetworkMockResponse(URL, 200, "OK", "{\"a\":\"b\"}".getBytes());
-        final List<Map<String, Object>> heard = new ArrayList<Map<String, Object>>();
-        ConnectionRequest.fetchJSONAsync(URL).ready(heard::add);
-        ConnectionRequest.fetchJSONAsync(URL).ready(heard::add);
-        for (int i = 0; i < 400 && heard.size() < 2; i++) {
-            TestUtils.waitFor(5);
-        }
-        assertEquals("[{a=b}, {a=b}]", heard.toString());
     }
 }

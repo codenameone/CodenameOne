@@ -231,7 +231,7 @@ public final class OidcClient {
     /// to accept the one it names.
     private static AsyncResource<OidcClient> fetchDiscovery(final String url, final String issuer) {
         final AsyncResource<OidcClient> out = new AsyncResource<OidcClient>();
-        ConnectionRequest req = new ConnectionRequest() {
+        ConnectionRequest req = new OidcRequest() {
             @Override
             protected void readResponse(InputStream input) throws IOException {
                 try {
@@ -763,7 +763,7 @@ public final class OidcClient {
             out.complete(Boolean.FALSE);
             return out;
         }
-        ConnectionRequest req = new ConnectionRequest() {
+        ConnectionRequest req = new OidcRequest() {
             @Override
             protected void readResponse(InputStream input) throws IOException {
                 byte[] body = Util.readInputStream(input);
@@ -862,7 +862,7 @@ public final class OidcClient {
         requireDeviceGrant();
         final AsyncResource<OidcDeviceAuthorization> out =
                 new AsyncResource<OidcDeviceAuthorization>();
-        ConnectionRequest req = new ConnectionRequest() {
+        ConnectionRequest req = new OidcRequest() {
             @Override
             protected void readResponse(InputStream input) throws IOException {
                 String json = StringUtil.newString(Util.readInputStream(input));
@@ -1347,7 +1347,7 @@ public final class OidcClient {
                                      final AsyncResource<OidcTokens> waiting,
                                      final OidcTokens previous) {
         final boolean[] completed = new boolean[1];
-        ConnectionRequest req = new ConnectionRequest() {
+        ConnectionRequest req = new OidcRequest() {
             @Override
             protected void readResponse(InputStream input) throws IOException {
                 if (completed[0]) {
@@ -1585,7 +1585,7 @@ public final class OidcClient {
             final AsyncResource<OidcTokens> out) {
         final String url = configuration.getJwksUri();
         final boolean[] answered = new boolean[1];
-        ConnectionRequest req = new ConnectionRequest() {
+        ConnectionRequest req = new OidcRequest() {
             @Override
             protected void readResponse(InputStream input) throws IOException {
                 if (answered[0]) {

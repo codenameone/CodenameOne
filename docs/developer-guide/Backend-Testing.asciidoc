@@ -230,7 +230,8 @@ A top-level `@TestConfiguration` class is added by listing it in
 `@BackendTest(classes = ...)`. A test bean is an ordinary singleton: it receives
 its own injections, and the test can `@Autowired` it. It can't be request-scoped,
 session-scoped or lazy, and it can't carry `@Transactional`, `@Async` or the
-other annotations the build weaves; the build says so when one does.
+other annotations the build weaves; the build says so when one does. A `@Primary`
+test bean that extends `SyncRules` answers the devices instead of the application's.
 
 === Mocking a bean with Mockito
 

@@ -223,6 +223,7 @@ public final class Nav {
 
     /// Whether [#beforeLeaving(Runnable)] is waiting: the button can be tapped again.
     private static boolean leaving;
+    private static final int SENDING = 1500;
 
     /// Sends what was done here first, and asks when that is not possible.
     private static void beforeLeaving(final Runnable leave) {
@@ -242,15 +243,16 @@ public final class Nav {
                 // The session ended by itself meanwhile.
                 return;
             }
-            if (FieldWork.pending() == 0) {
+            if (FieldWork.isAllSent()) {
                 leave.run();
             } else {
                 SyncForm.beforeLeaving(from, leave);
             }
         };
-        FieldWork.afterSending(go);
         // Photos can take minutes, which the user should see and may not want.
-        CN.setTimeout(1500, go);
+        FieldWork.afterSending(SENDING, go);
+        // Also when the session ends meanwhile, and nothing is sent any more.
+        CN.setTimeout(SENDING, go);
     }
 
     /// The account was closed: signed out, and what the device kept for the
@@ -268,7 +270,7 @@ public final class Nav {
         Account.flush();
         Tracker.stop();
         LiveChannel.stop();
-        FieldWork.signedOut();
+        FieldWork.signedOut(Session.user());
         homeForm = null;
         homeMode = "";
         // The server forgets this phone for the account first, while there is
@@ -291,9 +293,16 @@ public final class Nav {
             Session.start(AppConfig.serverUrl());
             launch();
         };
-        if (AppConfig.sameServer(url, Session.serverUrl()) || Session.user() == null) {
+        boolean same = AppConfig.sameServer(url, Session.serverUrl());
+        if (same || Session.user() == null) {
             LiveChannel.stop();
-            FieldWork.stop();
+            if (same) {
+                FieldWork.stop();
+            } else {
+                // From the screen without a connection: whoever has a copy here is
+                // not known any more once the server is another.
+                FieldWork.signedOut(Session.remembered());
+            }
             switchOver.run();
             return;
         }
@@ -309,7 +318,28 @@ public final class Nav {
     /// signing in fetches is fetched, behind whatever is on the screen.
     public static void reconnected() {
         Notifications.signedIn();
-        Session.refreshUser(() -> Account.load(Nav::refreshed), (status, message) -> {
+        final String was = Lang.current() + Prefs.theme();
+        Session.refreshUser(() -> Account.load(() -> {
+            if (was.equals(Lang.current() + Prefs.theme())) {
+                refreshed();
+                return;
+            }
+            // Chosen on another device. The home screen is built anew in it, now or
+            // when whatever is over it has been left.
+            Look.apply();
+            Lang.apply();
+            final Form old = homeForm;
+            if (old == null || old == CN.getCurrentForm()) {
+                home();
+                return;
+            }
+            old.addShowListener(e -> CN.callSerially(() -> {
+                if (isHome(old)) {
+                    home();
+                }
+            }));
+            refreshed();
+        }), (status, message) -> {
             if (Session.user() != null) {
                 // Again after the next sync.
                 FieldWork.startedOffline();

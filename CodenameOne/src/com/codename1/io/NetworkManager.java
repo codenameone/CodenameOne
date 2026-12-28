@@ -378,7 +378,8 @@ public final class NetworkManager {
                         // check for timeout violations on the currently executing threads
                         int ntlen = networkThreads.length;
                         for (int iter = 0; iter < ntlen; iter++) {
-                            ConnectionRequest c = networkThreads[iter].getCurrentRequest();
+                            NetworkThread busy = networkThreads[iter];
+                            ConnectionRequest c = busy.getCurrentRequest();
                             if (c != null) {
                                 int cTimeout = Math.min(timeout, c.getTimeout());
                                 if (c.getTimeout() < 0) {
@@ -392,8 +393,9 @@ public final class NetworkManager {
                                         // since whoever waits goes on after it.
                                         c.ended("The request timed out");
                                     }
+                                    // It interrupts its thread and puts another in
+                                    // the place of that.
                                     c.kill();
-                                    networkThreads[iter].interrupt();
                                     try {
                                         Thread.sleep(500);
                                     } catch (InterruptedException ex) {
@@ -401,24 +403,14 @@ public final class NetworkManager {
                                     }
 
                                     // did the attempt work?
-                                    if (networkThreads[iter].getCurrentRequest() == c) {
-                                        if (c.getTimeSinceLastActivity() > cTimeout) {
-                                            // we need to create a whole new network thread and abandon this one!
-                                            if (running) {
-                                                // Should it ever come back, it is not to
-                                                // take requests beside the new one.
-                                                networkThreads[iter].stopped = true;
-                                                networkThreads[iter] = createNetworkThread();
-                                                networkThreads[iter].start();
-                                            }
-                                            // That thread may never say that the
-                                            // request is over.
-                                            c.complete = true;
-                                            EventDispatcher waiting = progressListeners;
-                                            if (waiting != null) {
-                                                waiting.fireActionEvent(new NetworkEvent(c,
-                                                        NetworkEvent.PROGRESS_TYPE_COMPLETED));
-                                            }
+                                    if (busy.getCurrentRequest() == c) { //NOPMD CompareObjectsWithEquals - this very request
+                                        // That thread may never say that the
+                                        // request is over.
+                                        c.complete = true;
+                                        EventDispatcher waiting = progressListeners;
+                                        if (waiting != null) {
+                                            waiting.fireActionEvent(new NetworkEvent(c,
+                                                    NetworkEvent.PROGRESS_TYPE_COMPLETED));
                                         }
                                     }
                                 }

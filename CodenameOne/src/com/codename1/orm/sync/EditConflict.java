@@ -91,7 +91,9 @@ public final class EditConflict {
         return value(conflict.field, conflict.device);
     }
 
-    /// The value the server had when the device's arrived.
+    /// The value the server had when the device's arrived. Also null when the
+    /// server did not send it: the user no longer reads the row, or the values of
+    /// many conflicts at once were too long.
     public Object getServerValue() throws IOException {
         return value(conflict.field, conflict.server);
     }

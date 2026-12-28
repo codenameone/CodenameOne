@@ -144,7 +144,7 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
 * Signing out doesn't delete the local database. Unsent work is sent when the
   same user signs in on that device again, so warn the user when
   `getPendingCount()` or `files().getPendingCount()` isn't zero, or
-  `getRefused()` isn't empty.
+  `getRefused()` or `files().getRefused()` isn't empty.
 * Rows that a table held on a device before its entity became `@Synced` are sent
   as new rows.
 * Rows that you write with raw SQL on the device's `Database` aren't recorded, and

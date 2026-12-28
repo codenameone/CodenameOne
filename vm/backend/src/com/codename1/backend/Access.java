@@ -423,6 +423,11 @@ final class Access extends BackendAccess {
     }
 
     @Override
+    public boolean isClosed(Object source) {
+        return source instanceof DataSource && ((DataSource) source).isClosed();
+    }
+
+    @Override
     public DataSource poolOf(Database db) {
         return db.pool();
     }

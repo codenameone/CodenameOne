@@ -109,12 +109,9 @@ def change(s, wanted):
     if len(skills) == 0:
         raise Status(400, "A technician needs at least one skill")
     drive = number(wanted, "maxDriveMinutes")
-    if drive < 15 or drive > 8 * 60:
-        raise Status(400, "Keep the driving a day between 15 minutes and 8 hours")
     most = number(wanted, "maxMinutesPerWeek")
     regular = number(wanted, "regularMinutesPerWeek")
-    if most < 60 or most > 70 * 60 or regular < 60 or regular > most:
-        raise Status(400, "Regular hours must be at least one and no more than the most, which is at most 70")
+    _check_limits(drive, regular, most)
     jobs_cap = tech.max_jobs_per_day if number(wanted, "maxJobsPerDay") == 0 else number(wanted, "maxJobsPerDay")
     day_cap = tech.max_minutes_per_day if number(wanted, "maxMinutesPerDay") == 0 \
         else number(wanted, "maxMinutesPerDay")
@@ -185,6 +182,21 @@ def availability_of(s, tech):
             "regularHoursPerWeek": tech.regular_minutes_per_week // 60}
 
 
+def _minutes(hours, stored):
+    return stored if hours == stored // 60 else hours * 60
+
+
+def _check_limits(drive, regular, most):
+    """The same for the technician and for the office, or what one of them saves
+    would keep the other from saving anything."""
+    if drive < 15 or drive > 8 * 60:
+        raise Status(400, "Keep the driving a day between 15 minutes and 8 hours")
+    # Regular hours above the most only mean that there is no overtime. They are
+    # the office's to set, and the technician who lowers the most does not see them.
+    if regular < 60 or regular > 70 * 60 or most < 60 or most > 70 * 60:
+        raise Status(400, "Regular hours and the most a week are between 1 and 70")
+
+
 def save_availability(s, username, wanted):
     if wanted is None or not isinstance(wanted.get("week"), list):
         raise Status(400, "Nothing to save")
@@ -204,20 +216,18 @@ def save_availability(s, username, wanted):
             o = week[b]
             if o[0] == day and o[1] < end and start < o[2]:
                 raise Status(400, "Two windows overlap")
-    regular = number(wanted, "regularHoursPerWeek")
-    most = number(wanted, "maxHoursPerWeek")
-    if regular < 1 or regular > 60 or most < regular or most > 72:
-        raise Status(400, "Regular hours are 1 to 60 a week, and the maximum is between them and 72")
+    # Whole hours here, and minutes in the office: what was not changed keeps them.
+    regular = _minutes(number(wanted, "regularHoursPerWeek"), tech.regular_minutes_per_week)
+    most = _minutes(number(wanted, "maxHoursPerWeek"), tech.max_minutes_per_week)
     drive = number(wanted, "maxDriveMinutes")
-    if drive < 30 or drive > 600:
-        raise Status(400, "A drive limit is 30 to 600 minutes a day")
+    _check_limits(drive, regular, most)
     s.execute(delete(WorkWindow).where(WorkWindow.tech_id == tech.id))
     s.flush()
     for day, start, end in week:
         add_window(s, tech.id, day, start, end)
     tech.max_drive_minutes = drive
-    tech.regular_minutes_per_week = regular * 60
-    tech.max_minutes_per_week = most * 60
+    tech.regular_minutes_per_week = regular
+    tech.max_minutes_per_week = most
     s.flush()
     return availability_of(s, tech)
 

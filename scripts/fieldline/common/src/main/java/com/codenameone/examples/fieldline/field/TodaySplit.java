@@ -82,6 +82,7 @@ public final class TodaySplit implements Nav.Home {
     private String shown;
     /// The day the screen was last filled with, see [TodayForm#drawn(TodayDto)].
     private String drawn;
+    private final Label date = Ui.label("", "FlBoardDate");
 
     /// Whether the split day fits: any tablet, and any window as wide as one
     /// on its side.
@@ -113,7 +114,8 @@ public final class TodaySplit implements Nav.Home {
         inner.add(BorderLayout.WEST, FlowLayout.encloseCenterMiddle(menu.flatButton()));
         Container title = new Container(BoxLayout.y());
         title.add(Ui.label("My day", "FlBoardTitle"));
-        title.add(Ui.label(Ui.day(System.currentTimeMillis()), "FlBoardDate"));
+        date.setText(Ui.day(System.currentTimeMillis()));
+        title.add(date);
         inner.add(BorderLayout.CENTER, title);
         inner.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(
                 Ui.flat(FontImage.MATERIAL_AUTO_AWESOME, "askAssistant",
@@ -253,6 +255,7 @@ public final class TodaySplit implements Nav.Home {
         boolean samePlaces = day != null && TodayForm.places(today).equals(TodayForm.places(day));
         day = today;
         drawn = TodayForm.drawn(today);
+        date.setText(Ui.day(System.currentTimeMillis()));
         boolean underWay = false;
         int done = 0;
         for (JobDto j : today.jobs()) {

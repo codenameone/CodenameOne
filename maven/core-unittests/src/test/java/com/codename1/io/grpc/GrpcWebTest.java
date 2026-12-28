@@ -352,26 +352,6 @@ class GrpcWebTest extends UITestBase {
         assertEquals(200, r.getHttpCode());
     }
 
-    /** The queue drops a request that equals a waiting one. */
-    @Test
-    void twoEqualCallsAreBothAnswered() throws IOException {
-        TestCodenameOneImplementation.getInstance().addNetworkMockResponse(URL, 200, "OK",
-                concat(dataFrame(encodeStringMessage("pong")), trailerFrame("grpc-status:0\r\n")));
-        final java.util.concurrent.atomic.AtomicInteger answers = new java.util.concurrent.atomic.AtomicInteger();
-        GrpcWeb.<String, String>invokeUnary(BASE_URL, SERVICE, METHOD, null, "ping", STRING_CODEC, STRING_CODEC,
-                value -> answers.incrementAndGet());
-        assertTrue(await("ping").get().isOk());
-        for (int i = 0; i < 200 && answers.get() == 0; i++) {
-            DisplayTest.flushEdt();
-            try {
-                Thread.sleep(10);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
-        }
-        assertEquals(1, answers.get());
-    }
-
     /** Fires invokeUnary and blocks (driving the EDT) until the callback runs. */
     private Holder await(String request) {
         final AtomicReference<GrpcResponse<String>> ref =

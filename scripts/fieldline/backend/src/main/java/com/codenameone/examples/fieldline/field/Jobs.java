@@ -775,7 +775,7 @@ public class Jobs {
             storeSignature(user, id, s);
         } catch (PersistenceException error) {
             if (DataIntegrityViolationException.isCauseOf(error)) {
-                throw new ResponseStatusException(409, Work.refuseSignature(null, true, s.getSignerName(), png.length));
+                throw new ResponseStatusException(409, Work.refuseSignature(null, null, true, s.getSignerName(), png.length));
             }
             throw error;
         }
@@ -798,7 +798,7 @@ public class Jobs {
     @Transactional(readOnly = true)
     Job checkSignature(UserDto user, String id, String signer, int size) {
         Job job = reachable(user, id);
-        String refused = Work.refuseSignature(job, signatures.existsById(id), signer, size);
+        String refused = Work.refuseSignature(job, checks.ofJob(id), signatures.existsById(id), signer, size);
         if (refused != null) {
             throw new ResponseStatusException(409, refused);
         }

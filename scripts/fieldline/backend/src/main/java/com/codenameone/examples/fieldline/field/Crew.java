@@ -249,9 +249,11 @@ public class Crew {
         if (drive < 15 || drive > 8 * 60) {
             throw new ResponseStatusException(400, "Keep the driving a day between 15 minutes and 8 hours");
         }
-        if (regular < 60 || regular > max || max > 70 * 60) {
-            throw new ResponseStatusException(400,
-                    "Regular hours must be at least one and no more than the most, which is at most 70");
+        // Regular hours above the most only mean that there is no overtime. They
+        // are the office's to set, and the technician who lowers the most does
+        // not see them.
+        if (regular < 60 || regular > 70 * 60 || max < 60 || max > 70 * 60) {
+            throw new ResponseStatusException(400, "Regular hours and the most a week are between 1 and 70");
         }
     }
 

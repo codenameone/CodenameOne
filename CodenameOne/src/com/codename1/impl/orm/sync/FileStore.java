@@ -44,9 +44,9 @@ public final class FileStore {
     /// The size of a part, in the database and on the network.
     public static final int PART = 128 * 1024;
 
-    /// To be sent to the server.
     /// How many missing files are looked at together.
     private static final int LOOK = 50;
+    /// To be sent to the server.
     private static final int NEW = 0;
     /// On the server too.
     private static final int SENT = 1;
@@ -54,6 +54,8 @@ public final class FileStore {
     private static final int REFUSED = 2;
     /// Partly received.
     private static final int COMING = 3;
+    /// The server will not have it, and the user knows.
+    private static final int GIVEN_UP = 4;
 
     private static final Object[] NONE = new Object[0];
     private static final int[] TEXT = {Attribute.TEXT};
@@ -81,7 +83,7 @@ public final class FileStore {
     /// Stores a file to be sent, in the open transaction if there is one.
     public String add(byte[] content) throws IOException {
         String ref = SyncCodec.fileReference(content);
-        if (state(ref) == COMING) {
+        if (state(ref) == COMING || state(ref) == GIVEN_UP) {
             forget(ref);
         }
         if (state(ref) >= 0) {
@@ -314,6 +316,13 @@ public final class FileStore {
     public void retry(String ref) throws IOException {
         sql.execute("UPDATE cn1_sync_file SET state = 0, sent = 0, reason = NULL WHERE ref = ? AND state = "
                 + REFUSED, new Object[] {ref});
+    }
+
+    /// Gives up on a refused file, which stays on this device while a row refers
+    /// to it.
+    public void discard(String ref) throws IOException {
+        sql.execute("UPDATE cn1_sync_file SET state = " + GIVEN_UP + " WHERE ref = ? AND state = " + REFUSED,
+                new Object[] {ref});
     }
 
     /// A row refers to the file again, and the server may have let go of it

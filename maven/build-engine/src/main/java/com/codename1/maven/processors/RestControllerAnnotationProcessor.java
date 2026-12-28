@@ -3257,6 +3257,10 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         // Left by the pass over the entities, which come before the controllers:
         // they are usually in a module the application shares, not in this one.
         Object synced = ctx.getAttribute(OrmAnnotationProcessor.SYNCED_ENTITY);
+        if (rules > 0 && synced == null) {
+            ctx.error(beans.syncRules().get(0).describe() + " extends SyncRules, and there is no @Synced entity"
+                    + " its rules could be about. Annotate the entities that devices keep a copy of");
+        }
         if (rules == 0 && synced != null) {
             ctx.error(synced + " is @Synced, so this server needs a bean that extends"
                     + " com.codename1.backend.sync.SyncRules to say which rows each user gets");

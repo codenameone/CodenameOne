@@ -514,6 +514,10 @@ public final class DataSource {
         return source instanceof DataSource ? (DataSource) source : this;
     }
 
+    synchronized boolean isClosed() {
+        return closed;
+    }
+
     Object source() {
         return source;
     }

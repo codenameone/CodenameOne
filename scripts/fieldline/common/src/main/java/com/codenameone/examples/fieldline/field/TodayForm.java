@@ -153,12 +153,14 @@ public final class TodayForm implements Nav.Home {
     /// What a day looks like. A sync reports every row it wrote, this phone's own
     /// edits among them, and a day that looks the same is not drawn again.
     static String drawn(TodayDto today) {
-        return greeting(today.me().name()) + Mappers.toJson(today);
+        // The date as well: the same jobs are the next ones today and today's tomorrow.
+        return greeting(today.me().name()) + Ui.day(System.currentTimeMillis()) + Mappers.toJson(today);
     }
 
     /// Where the day goes, which is what the map is moved to show.
     static String places(TodayDto today) {
         StringBuilder out = new StringBuilder();
+        out.append(today.me().homeLat()).append(',').append(today.me().homeLng()).append(' ');
         for (JobDto job : today.jobs()) {
             out.append(job.id()).append(',').append(job.lat()).append(',').append(job.lng()).append(' ');
         }

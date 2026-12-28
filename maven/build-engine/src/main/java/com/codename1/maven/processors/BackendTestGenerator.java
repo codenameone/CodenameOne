@@ -783,6 +783,10 @@ final class BackendTestGenerator {
                     }
                 }
             }
+            if (!model.syncRules().isEmpty() && model.syncRulesInUse() == null) {
+                ctx.error(first.test, "Several beans of this test's application extend"
+                        + " com.codename1.backend.sync.SyncRules. Mark the one that answers devices @Primary");
+            }
             model.weaveTests(ctx.getOutputClassDir(), ctx.getClassIndex());
             String pkg = entryPackage != null ? entryPackage : model.entryPackage == null ? ""
                     : model.entryPackage;

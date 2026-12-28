@@ -306,6 +306,9 @@ public abstract class BackendAccess {
     /// another.
     public abstract Object sourceOf(DataSource pool, Database db);
 
+    /// Whether what [#sourceOf] answered is a pool that was closed.
+    public abstract boolean isClosed(Object source);
+
     /// The pool a connection was borrowed from, or null for one opened by itself.
     public abstract DataSource poolOf(Database db);
 

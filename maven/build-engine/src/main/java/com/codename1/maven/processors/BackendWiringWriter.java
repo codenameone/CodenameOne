@@ -421,14 +421,16 @@ final class BackendWiringWriter {
         }
         graphQL(sb);
         grpc(sb);
-        // Never null, unlike the handlers above: checkSyncRules in
-        // RestControllerAnnotationProcessor refuses rules that are conditional,
-        // and a second one.
-        for (BackendBeans.Bean b : model.syncRules()) {
+        // Never null when it runs, unlike the handlers above: checkSyncRules in
+        // RestControllerAnnotationProcessor refuses rules that are conditional.
+        // There and in BackendTestGenerator several of which none is in use are
+        // refused as well.
+        BackendBeans.Bean rules = model.syncRulesInUse();
+        if (rules != null) {
             sb.append("        handlers.add(com.codename1.backend.sync.SyncEndpoint.fromConfig("
                     + "environment.getConfig(),\n                com.codename1.backend.Backend."
                     + "requireEntities(entities, \"SyncRules\"), ")
-              .append(reference(b)).append("));\n");
+              .append(reference(rules)).append("));\n");
         }
         if (Boolean.TRUE.equals(model.ctx.getAttribute("cn1.backend.mvc"))) {
             sb.append("        handlers.add(new com.codename1.generated.mvc.Assets());\n");

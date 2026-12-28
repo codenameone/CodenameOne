@@ -126,6 +126,7 @@ class RequestBuilderTest extends UITestBase {
 
     private void silentRequestTellsItsOwnListeners(Class<? extends Exception> kind) {
         final List<Throwable> own = new ArrayList<Throwable>();
+        final List<Exception> handled = java.util.Collections.synchronizedList(new ArrayList<Exception>());
         final List<NetworkEvent> everybody = new ArrayList<NetworkEvent>();
         ActionListener<NetworkEvent> global = everybody::add;
         NetworkManager.getInstance().addErrorListener(global);
@@ -133,7 +134,8 @@ class RequestBuilderTest extends UITestBase {
             ConnectionRequest request = new ConnectionRequest(BASE_URL, false) {
                 @Override
                 protected void handleException(Exception err) {
-                    fail("a silent request leaves this to its listeners");
+                    // On the network's thread, where an assertion would only end it.
+                    handled.add(err);
                 }
             };
             request.addExceptionListener(evt -> own.add(evt.getError()));
@@ -143,6 +145,7 @@ class RequestBuilderTest extends UITestBase {
             NetworkManager.getInstance().removeErrorListener(global);
         }
         flushSerialCalls();
+        assertTrue(handled.isEmpty(), "a silent request leaves this to its listeners");
         assertEquals(1, own.size());
         assertTrue(kind.isInstance(own.get(0)));
         assertTrue(everybody.isEmpty());
@@ -167,9 +170,7 @@ class RequestBuilderTest extends UITestBase {
                 value -> heard.add("grpc " + value.getHttpCode() + " " + value.getResponseErrorMessage()));
         ConnectionRequest.fetchJSONAsync(BASE_URL).ready(value -> heard.add("json"))
                 .except(error -> heard.add("json " + error.getMessage()));
-        for (int i = 0; i < 400 && heard.size() < 3; i++) {
-            com.codename1.testing.TestUtils.waitFor(5);
-        }
+        waitUntil(() -> heard.size() >= 3);
         com.codename1.testing.TestUtils.waitFor(50);
         assertEquals(3, heard.size(), heard.toString());
         assertTrue(heard.contains("graphql 0 Connection refused"), heard.toString());
@@ -195,9 +196,7 @@ class RequestBuilderTest extends UITestBase {
             com.codename1.io.grpc.GrpcWeb.invokeUnary(BASE_URL, "Service", "Method", null, "x", new NoCodec(),
                     new NoCodec(),
                     value -> heard.add("grpc " + value.getHttpCode() + " " + value.getResponseErrorMessage()));
-            for (int i = 0; i < 400 && heard.size() < 2; i++) {
-                com.codename1.testing.TestUtils.waitFor(5);
-            }
+            waitUntil(() -> heard.size() >= 2);
             com.codename1.testing.TestUtils.waitFor(20);
             java.util.Collections.sort(heard);
             assertEquals("[graphql " + status + " reset, grpc " + status + " reset]", heard.toString());
@@ -214,9 +213,7 @@ class RequestBuilderTest extends UITestBase {
         try {
             ConnectionRequest.fetchJSONAsync(BASE_URL).ready(value -> heard.add("json"))
                     .except(error -> heard.add(error.getMessage()));
-            for (int i = 0; i < 400 && heard.isEmpty(); i++) {
-                com.codename1.testing.TestUtils.waitFor(5);
-            }
+            waitUntil(() -> !heard.isEmpty());
         } finally {
             ConnectionRequest.setReadResponseForErrorsDefault(before);
             implementation.clearNetworkMocks();

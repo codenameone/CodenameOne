@@ -26,6 +26,7 @@ import com.codenameone.examples.fieldline.repository.TechnicianRepository;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -228,29 +229,7 @@ public class Assistant {
                     if (!(block instanceof Map) || !"tool_use".equals(((Map) block).get("type"))) {
                         continue;
                     }
-                    Map use = (Map) block;
-                    Object input = use.get("input");
-                    String output;
-                    boolean error = false;
-                    try {
-                        output = call(user, String.valueOf(use.get("name")),
-                                input instanceof Map ? (Map) input : new LinkedHashMap(), turn);
-                    } catch (ResponseStatusException refused) {
-                        output = refused.getMessage();
-                        error = true;
-                    } catch (RuntimeException lost) {
-                        output = changed(lost);
-                        error = true;
-                    } catch (IOException lost) {
-                        output = changed(lost);
-                        error = true;
-                    }
-                    Map<String, Object> result = Diagnostician.map("type", "tool_result",
-                            "tool_use_id", use.get("id"), "content", output);
-                    if (error) {
-                        result.put("is_error", Boolean.TRUE);
-                    }
-                    results.add(result);
+                    results.add(step(user, (Map) block, turn));
                 }
             }
             messages.add(Diagnostician.map("role", "user", "content", results));
@@ -260,9 +239,34 @@ public class Assistant {
 
     // ------------------------------------------------------------ tools
 
+    /// Does what one block of the model's answer asks for. What is refused goes
+    /// back to it as an answer; what the steps before it did stands.
+    Map<String, Object> step(UserDto user, Map use, Turn turn) throws IOException {
+        Object input = use.get("input");
+        String output;
+        boolean error = true;
+        try {
+            output = call(user, String.valueOf(use.get("name")),
+                    input instanceof Map ? (Map) input : new LinkedHashMap(), turn);
+            error = false;
+        } catch (ResponseStatusException refused) {
+            output = refused.getReason() == null ? refused.getMessage() : refused.getReason();
+        } catch (RuntimeException lost) {
+            output = changed(lost);
+        } catch (IOException lost) {
+            output = changed(lost);
+        }
+        Map<String, Object> result = Diagnostician.map("type", "tool_result", "tool_use_id", use.get("id"),
+                "content", output);
+        if (error) {
+            result.put("is_error", Boolean.TRUE);
+        }
+        return result;
+    }
+
     /// What the model is told of a step that another change got in the way of.
     /// Only of this one: what the steps before it did stands.
-    private static <E extends Exception> String changed(E lost) throws E {
+    static <E extends Exception> String changed(E lost) throws E {
         if (!Conflicts.isOne(lost)) {
             throw lost;
         }
@@ -492,17 +496,20 @@ public class Assistant {
             return byId;
         }
         String q = Words.fold(who).trim();
+        List<Technician> exact = new ArrayList<Technician>();
         List<Technician> found = new ArrayList<Technician>();
         for (Technician t : technicians.active()) {
-            String name = Words.fold(t.getName());
-            if (q.length() > 0 && (name.equals(q) || Words.has(name, q) || name.startsWith(q))) {
+            String name = Words.fold(t.getName()).trim();
+            if (q.length() > 0 && name.equals(q)) {
+                exact.add(t);
+            } else if (q.length() > 0 && (Words.has(name, q) || name.startsWith(q))) {
                 found.add(t);
             }
         }
-        if (found.isEmpty()) {
+        if (exact.isEmpty() && found.isEmpty()) {
             throw new ResponseStatusException(404, "No technician called " + who);
         }
-        return only(found, who);
+        return only(exact.isEmpty() ? found : exact, who);
     }
 
     long at(int dayOffset, String hhmm) {
@@ -602,23 +609,32 @@ public class Assistant {
         return site == null ? null : site.getAssetType();
     }
 
-    /// The technician a sentence names by first name, or null. When two share it,
-    /// the rest of the name decides, and without it the question goes back.
+    /// The technician a sentence names by first name, or null: the first of them,
+    /// as in "Dana is out, Priya covers". When several share that name, the rest of
+    /// it decides, and without it the question goes back.
     @Transactional(readOnly = true)
     Technician mentioned(String folded) {
         List<String> words = Words.words(folded);
+        int first = words.size();
         List<Technician> found = new ArrayList<Technician>();
+        List<Technician> full = new ArrayList<Technician>();
         for (Technician t : technicians.active()) {
             List<String> name = Words.words(Words.fold(t.getName()));
-            if (name.isEmpty() || !words.contains(name.get(0))) {
+            int at = name.isEmpty() ? -1 : words.indexOf(name.get(0));
+            if (at < 0 || at > first) {
                 continue;
             }
-            if (name.size() > 1 && words.containsAll(name)) {
-                return t;
+            if (at < first) {
+                first = at;
+                found.clear();
+                full.clear();
             }
             found.add(t);
+            if (Collections.indexOfSubList(words, name) >= 0) {
+                full.add(t);
+            }
         }
-        return found.isEmpty() ? null : only(found, Words.words(Words.fold(found.get(0).getName())).get(0));
+        return found.isEmpty() ? null : only(full.isEmpty() ? found : full, words.get(first));
     }
 
     private static Technician only(List<Technician> found, String who) {
@@ -627,7 +643,9 @@ public class Assistant {
         }
         StringBuilder names = new StringBuilder();
         for (Technician t : found) {
-            names.append(names.length() == 0 ? "" : ", ").append(t.getName());
+            // With what else they can be told by: two may have the same name.
+            names.append(names.length() == 0 ? "" : ", ").append(t.getName()).append(" (").append(t.getId())
+                    .append(')');
         }
         throw new ResponseStatusException(409, who + " could be " + names);
     }

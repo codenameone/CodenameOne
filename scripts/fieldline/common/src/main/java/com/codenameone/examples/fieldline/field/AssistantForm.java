@@ -149,7 +149,7 @@ public final class AssistantForm {
         AssistantRequestDto request = new AssistantRequestDto(message,
                 new ArrayList<ChatTurnDto>(history), jobId);
         history.add(new ChatTurnDto("user", message));
-        FieldWork.afterSending(() -> Api.field().ask(request, Net.to(reply -> answered(reply, typing), (status, message2) -> {
+        FieldWork.afterSending(JobForm.SENDING, () -> Api.field().ask(request, Net.to(reply -> answered(reply, typing), (status, message2) -> {
             typing.remove();
             thread.add(bubble(Lang.tr("I could not answer that: {0}", message2), false));
             scrollToEnd();

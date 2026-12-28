@@ -187,34 +187,41 @@ public class OrmAnnotationProcessorTest {
             ProcessorContext ctx = runProcessor(classes, flavour == 0 ? Collections.<String>emptyList() : backendClasspath());
             assertFalse(ctx.getErrors().toString(), ctx.hasErrors());
             java.net.URLClassLoader loader = new java.net.URLClassLoader(new URL[] {classes.toURI().toURL()}, getClass().getClassLoader());
-            String suffix = flavour == 0 ? "Cn1Model" : "Cn1BackendModel";
-            com.codename1.impl.orm.EntityModel visit = (com.codename1.impl.orm.EntityModel)
-                    loader.loadClass("sync.Visit" + suffix).newInstance();
-            assertEquals("Visit", visit.syncName());
-            assertTrue(visit.syncClientWins());
-            assertTrue(visit.requiresSession());
-            assertTrue(visit.syncCounter(visit.index("hits")));
-            assertFalse(visit.syncCounter(visit.index("other")));
-            assertTrue(visit.syncFile(visit.index("photo")));
-            assertFalse(visit.syncFile(visit.index("other")));
-            com.codename1.impl.orm.EntityModel plain = (com.codename1.impl.orm.EntityModel)
-                    loader.loadClass("sync.Plain" + suffix).newInstance();
-            assertEquals(null, plain.syncName());
-            com.codename1.impl.orm.EntityModel usual = (com.codename1.impl.orm.EntityModel)
-                    loader.loadClass("sync.Usual" + suffix).newInstance();
-            assertEquals("Usual", usual.syncName());
-            assertFalse("the server wins unless told otherwise", usual.syncClientWins());
-            // Only the synced entity's own registration names the journal, and
-            // only on a device: an app without one carries nothing of sync.
-            for (File generated : new File(classes, "sync").listFiles()) {
-                String code = new String(java.nio.file.Files.readAllBytes(generated.toPath()), "ISO-8859-1");
-                assertEquals(generated.getName(), generated.getName().equals("VisitCn1Dao.class")
-                                || generated.getName().equals("UsualCn1Dao.class"),
-                        code.contains("SyncJournal"));
+            try {
+                String suffix = flavour == 0 ? "Cn1Model" : "Cn1BackendModel";
+                com.codename1.impl.orm.EntityModel visit = (com.codename1.impl.orm.EntityModel)
+                        loader.loadClass("sync.Visit" + suffix).newInstance();
+                assertEquals("Visit", visit.syncName());
+                assertTrue(visit.syncClientWins());
+                assertTrue(visit.requiresSession());
+                OrmAnnotationProcessor.EntityClass usualToo = new OrmAnnotationProcessor.EntityClass();
+                usualToo.syncName = "Usual";
+                assertTrue("the weaver has to agree", OrmEnhancer.needsState(usualToo));
+                assertTrue(visit.syncCounter(visit.index("hits")));
+                assertFalse(visit.syncCounter(visit.index("other")));
+                assertTrue(visit.syncFile(visit.index("photo")));
+                assertFalse(visit.syncFile(visit.index("other")));
+                com.codename1.impl.orm.EntityModel plain = (com.codename1.impl.orm.EntityModel)
+                        loader.loadClass("sync.Plain" + suffix).newInstance();
+                assertEquals(null, plain.syncName());
+                com.codename1.impl.orm.EntityModel usual = (com.codename1.impl.orm.EntityModel)
+                        loader.loadClass("sync.Usual" + suffix).newInstance();
+                assertEquals("Usual", usual.syncName());
+                assertFalse("the server wins unless told otherwise", usual.syncClientWins());
+                // Only the synced entity's own registration names the journal, and
+                // only on a device: an app without one carries nothing of sync.
+                for (File generated : new File(classes, "sync").listFiles()) {
+                    String code = new String(java.nio.file.Files.readAllBytes(generated.toPath()), "ISO-8859-1");
+                    assertEquals(generated.getName(), generated.getName().equals("VisitCn1Dao.class")
+                                    || generated.getName().equals("UsualCn1Dao.class"),
+                            code.contains("SyncJournal"));
+                }
+            } finally {
+                loader.close();
             }
-            loader.close();
         }
     }
+
     @Test
     public void syncedEntitiesHaveNamesOfTheirOwn() throws Exception {
         File classes = tmp.newFolder();
@@ -240,6 +247,14 @@ public class OrmAnnotationProcessorTest {
             {"@Id(autoIncrement=false) public String id; public short hits;", "(counters=\"hits\")", "not an int or long field"},
             {"@Id(autoIncrement=false) public String id; public com.codename1.properties.DoubleProperty<Bad> hits;", "(counters=\"hits\")", "not an int or long field"},
             {"@Id @GeneratedValue(strategy=GenerationType.TABLE) public long id;", "", "database sequence"},
+            {"@Id(autoIncrement=false) public String id; @ManyToMany public java.util.List<Local> all;", "", "table of its own"},
+            {"@Id(autoIncrement=false) public com.codename1.properties.FloatProperty<Bad> id;", "", "text or integer identifier"},
+            {"@Id(autoIncrement=false) public String id; @SyncedFile @Convert(converter=Same.class, storageType=String.class) public String photo;", "", "@SyncedFile applies to a String field"},
+            {"@Id(autoIncrement=false) public String id; @Convert(converter=Number.class, storageType=String.class) public long hits;", "(counters=\"hits\")", "not an int or long field"},
+            {"@Id(autoIncrement=false) public String id; @ManyToOne public Numbered other;", "", "whose identifier each database assigns"},
+            {"@Id(autoIncrement=false) public String id; @ManyToOne public Numbered other;", "", "reserved for the tables of sync: cn1_sync_ids"},
+            {"@Id(autoIncrement=false) public String id; @ManyToOne public Tabled other;", "", "whose identifier each database assigns"},
+            {"@Id(autoIncrement=false) public String id; @ManyToOne public Indexed other;", "", "reserved for the tables of sync: cn1_sync_code"},
             {"@Id(autoIncrement=false) public long id;", "(counters=\"id\")", "not an int or long field"},
             {"@Id(autoIncrement=false) public String id; @Version public long version;", "(counters=\"version\")", "not an int or long field"},
             {"@Id(autoIncrement=false) public long id; @ManyToOne public Bad other;", "(counters=\"other\")", "not an int or long field"},
@@ -264,6 +279,14 @@ public class OrmAnnotationProcessorTest {
             File classes = tmp.newFolder();
             Map<String, String> sources = new java.util.LinkedHashMap<String, String>();
             sources.put("sync.Local", "package sync; import com.codename1.annotations.*; @Entity public class Local { @Id public long id; }");
+            String head = "package sync; import com.codename1.annotations.*; import com.codename1.annotations.db.*; ";
+            if (c[0].contains(" Numbered ")) sources.put("sync.Numbered", head + "@Entity public class Numbered { @Id @GeneratedValue(strategy=GenerationType.SEQUENCE,generator=\"cn1_sync_ids\") public long id; }");
+            if (c[0].contains(" Tabled ")) sources.put("sync.Tabled", head + "@Entity public class Tabled { @Id @GeneratedValue(strategy=GenerationType.TABLE) public long id; }");
+            if (c[0].contains(" Indexed ")) sources.put("sync.Indexed", head + "@Entity(indexes=@Index(name=\"cn1_sync_code\",fields=\"code\")) public class Indexed { @Id(autoIncrement=false) public String id; public String code; }");
+            sources.put("sync.Same", "package sync; public class Same implements com.codename1.orm.session.AttributeConverter<String,String> {"
+                    + " public String toDatabase(String v) { return v; } public String fromDatabase(String v) { return v; } }");
+            sources.put("sync.Number", "package sync; public class Number implements com.codename1.orm.session.AttributeConverter<Long,String> {"
+                    + " public String toDatabase(Long v) { return v.toString(); } public Long fromDatabase(String v) { return Long.valueOf(v); } }");
             sources.put("sync.Value", "package sync; @com.codename1.annotations.db.Embeddable public class Value { public String text; }");
             if (c[0].contains("Taken")) sources.put("sync.Taken", "package sync; import com.codename1.annotations.*; @Entity(table=\"cn1_sync_file\") public class Taken { @Id(autoIncrement=false) public String id; }");
             sources.put("sync.Bad", "package sync; import com.codename1.annotations.*; import com.codename1.annotations.db.*;"
@@ -304,11 +327,28 @@ public class OrmAnnotationProcessorTest {
         Map<String, String> sources = new java.util.LinkedHashMap<String, String>();
         String head = "package sync; import com.codename1.annotations.*; import com.codename1.annotations.db.*; import com.codename1.properties.*; ";
         sources.put("sync.Unit", head + "@Entity public class Unit { @Id(autoIncrement=false) public String code; }");
-        sources.put("sync.Part", head + "@Entity @Synced(counters={\"used\",\"seen\"}) public class Part { @Id(autoIncrement=false) public String id;"
-                + " public final IntProperty<Part> used = new IntProperty<Part>(\"used\"); public Long seen; @ManyToOne public Unit unit; }");
+        sources.put("sync.Part", head + "@Entity @Synced(counters={\"used\",\"seen\",\"total\"}) public class Part { @Id(autoIncrement=false) public String id;"
+                + " public final IntProperty<Part> used = new IntProperty<Part>(\"used\"); public final LongProperty<Part> total = new LongProperty<Part>(\"total\"); public Long seen; @ManyToOne public Unit unit; }");
         JavaSourceCompiler.compile(sources, classes, Arrays.asList(testClassesDir()));
         ProcessorContext ctx = runProcessor(classes);
         assertFalse(ctx.getErrors().toString(), ctx.hasErrors());
+    }
+
+    /// What an incremental build left of a source that is gone is nobody's mistake.
+    @Test
+    public void aSyncedClassWithoutItsSourceIsLeftAlone() throws Exception {
+        File classes = tmp.newFolder();
+        Map<String, String> sources = new java.util.LinkedHashMap<String, String>();
+        sources.put("sync.Gone", "package sync; @com.codename1.annotations.db.Synced public class Gone { public String id; }");
+        JavaSourceCompiler.compile(sources, classes, Arrays.asList(testClassesDir()));
+        File root = tmp.newFolder();
+        assertTrue(new File(root, "sync").mkdirs());
+        List<String> roots = Collections.singletonList(root.getAbsolutePath());
+        List<String> none = Collections.<String>emptyList();
+        assertEquals("[]", runProcessor(classes, none, roots).getErrors().toString());
+        writeFile(new File(root, "sync/Gone.java"), sources.get("sync.Gone"));
+        String errors = runProcessor(classes, none, roots).getErrors().toString();
+        assertTrue(errors, errors.contains("@Synced applies to an @Entity"));
     }
 
     /// Rows are inserted in the order their entities were saved. The session kept them

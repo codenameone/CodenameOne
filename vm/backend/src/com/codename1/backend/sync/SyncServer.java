@@ -75,8 +75,8 @@ public final class SyncServer {
     private static final Logger LOG = Logger.getLogger(SyncServer.class);
     private static final int ATTEMPTS = 5;
     private static final int MAX_PAGE = 1000;
-    /// About how many characters of rows go into one answer. A row that is
-    /// longer goes alone.
+    /// About how many characters of rows and conflicts go into one answer, all of
+    /// its parts together. A row that is longer goes alone.
     private static final int MAX_ANSWER = 2 * 1024 * 1024;
     private static final int BATCH = 200;
     /// How many changes may be made again because of others in one transaction
@@ -163,7 +163,13 @@ public final class SyncServer {
     /// Collects what sessions write from here on until [#open], which records it.
     /// The generated wiring calls it before it creates the first bean.
     public static void prepare() {
-        Models.observeRows(new SyncObserver());
+        RowObserver installed = Models.rowObserver();
+        if (installed instanceof SyncObserver) {
+            // Another server of this process goes on recording with it.
+            ((SyncObserver) installed).forgetClosed();
+        } else {
+            Models.observeRows(new SyncObserver());
+        }
     }
 
     /// Records rows in transactions of its own, and answers the scopes.
@@ -387,30 +393,44 @@ public final class SyncServer {
         }
         Room room = new Room();
         List<Object> results = new ArrayList<Object>();
+        Map<String, EntityModel<?>> models = Models.snapshot();
         Set<String> refused = new HashSet<String>();
+        // Rows that are not here because what creates them was refused.
+        Set<String> missing = new HashSet<String>();
         for (Object transaction : list(request.get("push"))) {
+            if (room.isFull()) {
+                // The device sends what got no result again.
+                break;
+            }
             Set<String> rows = new HashSet<String>();
+            Set<String> created = new HashSet<String>();
             boolean waits = false;
             for (Object op : list(map(transaction).get("ops"))) {
-                String row = map(op).get("e") + "|" + map(op).get("k");
-                waits |= refused.contains(row);
+                Map<?, ?> change = map(op);
+                String row = change.get("e") + "|" + change.get("k");
+                waits |= refused.contains(row) || !missing.isEmpty() && Ops.refers(models, change, missing);
                 rows.add(row);
+                if (change.get("b") == null && change.get("a") != null) {
+                    created.add(row);
+                }
             }
+            String status = "waits";
             if (waits) {
                 // It was made on top of the refused change, which the user is
                 // to settle first. The device holds it back from now on.
-                refused.addAll(rows);
-                results.add(result(text(map(transaction).get("id")), "waits", null));
-                continue;
+                results.add(result(text(map(transaction).get("id")), status, null));
+            } else {
+                Map<String, Object> result = push(user, map(transaction), room);
+                status = String.valueOf(result.get("status"));
+                results.add(result);
             }
-            Map<String, Object> result = push(user, map(transaction), room);
-            results.add(result);
-            if ("refused".equals(result.get("status"))) {
-                refused.addAll(rows);
-            }
-            if ("retry".equals(result.get("status"))) {
+            if ("retry".equals(status)) {
                 // Later ones may build on it, so they wait with it.
                 break;
+            }
+            if (!"ok".equals(status)) {
+                refused.addAll(rows);
+                missing.addAll(created);
             }
         }
         Map<String, Object> answer = new LinkedHashMap<String, Object>();
@@ -418,8 +438,13 @@ public final class SyncServer {
         answer.put("user", user);
         answer.put("results", results);
         confirm(user, list(request.get("seen")), answer);
-        wanted(user, list(request.get("want")), answer);
-        pull(user, map(request.get("scopes")), limit(request.get("limit")), answer);
+        wanted(user, list(request.get("want")), room, answer);
+        if (results.isEmpty() && room.isFull()) {
+            // One goes anyway, or a device that cannot store the rows it asks for
+            // would never get another one.
+            room.left = 1;
+        }
+        pull(user, map(request.get("scopes")), limit(request.get("limit")), room, answer);
         // Last, so that the device sees whether all of it arrived.
         answer.put("end", "1");
         return answer;
@@ -464,9 +489,53 @@ public final class SyncServer {
 
     // ---------------------------------------------------------------- push
 
-    /// How much may still go into the results of a request.
+    /// How much may still go into the answer to a request.
     private static final class Room {
         int left = MAX_ANSWER;
+
+        boolean isFull() {
+            return left <= 0;
+        }
+
+        void take(int size) {
+            left -= size;
+        }
+    }
+
+    /// The conflicts of a transaction.
+    private static final class Conflicts {
+        final List<Object> all = new ArrayList<Object>();
+        private final Room room;
+
+        Conflicts(Room room) {
+            this.room = room;
+        }
+
+        void add(Map<String, Object> conflict) {
+            all.add(conflict);
+            room.take(length(conflict));
+        }
+
+        /// A field both sides changed. The server's value is left out for a user
+        /// who does not read the row, and when there is no room for it: then the
+        /// row brings it when the server's won.
+        void field(EntityModel<?> model, String key, String field, Map<String, String> base,
+                   Map<String, String> device, String server, boolean read, boolean deviceWon) {
+            add(conflict(model, key, field, base, device, read && !room.isFull() ? server : null, deviceWon));
+        }
+    }
+
+    /// About how many characters a conflict is.
+    private static int length(Object value) {
+        int length = 16;
+        if (value instanceof Map) {
+            for (Object each : ((Map<?, ?>) value).values()) {
+                length += length(each);
+            }
+        } else if (value != null) {
+            length += String.valueOf(value).length();
+        }
+        return length;
     }
 
     private Map<String, Object> push(String user, Map<?, ?> transaction, Room room) {
@@ -475,20 +544,26 @@ public final class SyncServer {
             return result(String.valueOf(uid), "refused", "The change has no usable id.");
         }
         Ops ops = new Ops(list(transaction.get("ops")));
+        int left = room.left;
         for (int attempt = 1; ; attempt++) {
             SessionImpl session = session();
+            room.left = left;
             ops.begun = false;
             try {
                 byte[] known = outcome(session, user, uid);
                 if (known != null) {
                     Map<String, Object> result = stringKeys(Json.parseObject(new String(known, "UTF-8")));
                     if ("ok".equals(result.get("status"))) {
+                        for (Object conflict : list(result.get("conflicts"))) {
+                            room.take(length(conflict));
+                        }
                         rows(session, SyncLog.scopesFor(rules, user, session), transaction, result, room);
                     }
                     return result;
                 }
                 return apply(session, user, uid, transaction, ops, room);
             } catch (Refusal refusal) {
+                room.left = left;
                 return refused(session, user, uid, refusal.getMessage(), refusal.recorded);
             } catch (IOException error) {
                 if (!ops.isWorthAnother(error, attempt, session.models())) {
@@ -638,6 +713,10 @@ public final class SyncServer {
             LOG.error("sync: could not apply {}", uid, error);
             return result(uid, "retry", "The server could not store this change.");
         }
+        if (error instanceof Hidden) {
+            LOG.warn("sync: refused {}, whose user does not read the row", uid, error);
+            return refused(session, user, uid, GONE, false);
+        }
         if (DataIntegrityViolationException.isCauseOf(error)) {
             LOG.warn("sync: refused {}", uid, error);
             return refused(session, user, uid, "The server's database does not accept this change.", false);
@@ -685,7 +764,7 @@ public final class SyncServer {
         }
         ops.begun = true;
         Collection<String> scopes = SyncLog.scopesFor(rules, user, session);
-        List<Object> conflicts = new ArrayList<Object>();
+        Conflicts conflicts = new Conflicts(room);
         for (ops.at = 0; ops.at < ops.all.size(); ops.at++) {
             Map<?, ?> op = map(ops.all.get(ops.at));
             String name = text(op.get("e"));
@@ -706,8 +785,8 @@ public final class SyncServer {
             }
         }
         Map<String, Object> result = result(uid, "ok", null);
-        if (!conflicts.isEmpty()) {
-            result.put("conflicts", conflicts);
+        if (!conflicts.all.isEmpty()) {
+            result.put("conflicts", conflicts.all);
         }
         sql.execute("UPDATE " + sql.quote(SyncLog.APPLIED) + " SET " + sql.quote("outcome") + " = ? WHERE "
                 + sql.quote("uid") + " = ?", new Object[] {Json.write(result).getBytes("UTF-8"), uid});
@@ -734,9 +813,9 @@ public final class SyncServer {
                 continue;
             }
             Map<String, Object> row;
-            if (room.left > 0) {
+            if (!room.isFull()) {
                 row = visible(session, scopes, model, key);
-                room.left -= size(row);
+                room.take(size(row));
             } else {
                 row = gone(model.syncName(), key);
                 row.put("later", "1");
@@ -748,7 +827,7 @@ public final class SyncServer {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void write(SessionImpl session, String user, Collection<String> scopes, EntityModel model, String key,
-                       Map<?, ?> op, List<Object> conflicts) throws IOException {
+                       Map<?, ?> op, Conflicts conflicts) throws IOException {
         Object id = identifier(model, key);
         Map<String, String> base = fields(model, op.get("b"));
         Map<String, String> wanted = fields(model, op.get("a"));
@@ -780,16 +859,18 @@ public final class SyncServer {
             } else {
                 update(session, user, scopes, before, model, key, entity, base, wanted, conflicts);
             }
+        } catch (Refusal error) {
+            throw known ? error : new Refusal(GONE, error);
         } catch (RuntimeException error) {
             if (known || again(error)) {
                 throw error;
             }
-            throw new Refusal(GONE, error);
+            throw new Hidden(error);
         } catch (IOException error) {
-            if (known || again(error) || !DataIntegrityViolationException.isCauseOf(error)) {
+            if (known || again(error)) {
                 throw error;
             }
-            throw new Refusal(GONE, error);
+            throw new Hidden(error);
         }
     }
 
@@ -841,13 +922,14 @@ public final class SyncServer {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void update(SessionImpl session, String user, Collection<String> scopes, Collection<String> before,
                         EntityModel model, String key, Object entity, Map<String, String> base,
-                        Map<String, String> wanted, List<Object> conflicts) throws IOException {
+                        Map<String, String> wanted, Conflicts conflicts) throws IOException {
         Object[] stored = session.storedRow(entity);
         Map<String, String> current = SyncCodec.row(model, stored);
         List<String> changes = SyncCodec.changed(model, base, wanted);
         List<String> assigned = new ArrayList<String>();
         Map<String, String> target = new LinkedHashMap<String, String>();
         List<String> contested = new ArrayList<String>();
+        List<String> lost = new ArrayList<String>();
         references(session, model, changes, current, base, wanted, target, assigned, contested);
         for (String field : changes) {
             int index = model.index(field);
@@ -870,25 +952,36 @@ public final class SyncServer {
             }
             assigned.add(field);
         }
+        boolean read = !Collections.disjoint(before, scopes);
+        for (String field : new ArrayList<String>(contested)) {
+            Relationship relation = relationOf(session, model, model.index(field));
+            if (relation != null && isLost(session, scopes, model, relation, target, stored)) {
+                // The device's value cannot be stored, so there is nothing to ask.
+                conflicts.field(model, key, field, base, wanted, current.get(field), read, false);
+                lost.add(field);
+            }
+        }
+        for (String field : lost) {
+            contested.remove(field);
+            target.remove(field);
+            assigned.remove(field);
+        }
         // Asked with the device's values in place. What it loses goes back before
         // the rules see the row that will really be stored.
-        List<Object> found = new ArrayList<Object>();
         if (!contested.isEmpty()) {
             Object proposed = assign(session, scopes, model,
                     SyncLog.attached(session, model, stored), target, stored);
             SyncWrite proposal = new SyncWrite(user, model.hydrate(stored.clone()), proposed,
                     new ArrayList<String>(assigned), scopes, before, SyncLog.scopesOf(rules, proposed, session));
-            Map<Integer, Boolean> decided = new HashMap<Integer, Boolean>();
+            Map<Relationship, Boolean> decided = new HashMap<Relationship, Boolean>();
             for (String field : contested) {
                 // The columns of one reference win or lose together.
-                Integer relation = Integer.valueOf(relation(session, model.relationships(), model.index(field)));
+                Relationship relation = relationOf(session, model, model.index(field));
                 Boolean known = decided.get(relation);
-                boolean device = known != null ? known.booleanValue()
+                boolean device = relation != null && known != null ? known.booleanValue()
                         : rules.deviceWins(proposal, field, model.syncClientWins(), session);
-                if (relation.intValue() >= 0) {
-                    decided.put(relation, Boolean.valueOf(device));
-                }
-                found.add(conflict(model, key, field, base, wanted, current.get(field), device));
+                decided.put(relation, Boolean.valueOf(device));
+                conflicts.field(model, key, field, base, wanted, current.get(field), read, device);
                 if (!device) {
                     target.remove(field);
                     assigned.remove(field);
@@ -902,7 +995,6 @@ public final class SyncServer {
         // from a wrong one would let anybody find out what a row holds.
         refuse(new SyncWrite(user, copy, after, assigned, scopes, before, SyncLog.scopesOf(rules, after, session)),
                 session);
-        conflicts.addAll(found);
         if (!assigned.isEmpty() && model.immutable()) {
             store(session, Store.MERGE, after);
         }
@@ -1005,7 +1097,7 @@ public final class SyncServer {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void delete(SessionImpl session, String user, Collection<String> scopes, Collection<String> before,
                         EntityModel<?> model, String key, Object entity, Map<String, String> base,
-                        List<Object> conflicts) throws IOException {
+                        Conflicts conflicts) throws IOException {
         Object[] stored = session.storedRow(entity);
         Map<String, String> current = SyncCodec.row(model, stored);
         SyncWrite write = new SyncWrite(user, model.hydrate(stored.clone()), null, new ArrayList<String>(), scopes,
@@ -1026,7 +1118,6 @@ public final class SyncServer {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void insert(SessionImpl session, String user, Collection<String> scopes, EntityModel model, String key,
                         Map<String, String> wanted) throws IOException {
-        identifier(model, key);
         Object[] id = SyncCodec.keyValues(model, key);
         Attribute[] attributes = model.attributes();
         Object entity;
@@ -1079,35 +1170,14 @@ public final class SyncServer {
             if (relations[i].column < 0 || !named(session, model, relations[i], fields)) {
                 continue;
             }
-            EntityModel target = session.models().get(relations[i].target.getName());
-            Object[] key = new Object[target.idIndexes().length];
-            boolean empty = false;
-            for (int part = 0; part < key.length; part++) {
-                Attribute column = model.attributes()[relations[i].column + part];
-                key[part] = stored != null && !fields.containsKey(column.field)
-                        ? stored[relations[i].column + part]
-                        : value(model, relations[i].column + part, fields.get(column.field));
-                empty |= key[part] == null;
-            }
-            Object other = empty ? null
-                    : session.find((Class<Object>) (Class) relations[i].target,
-                            key.length == 1 ? key[0] : Identifier.of(key));
-            if (other != null && target.syncName() != null) {
-                // One the user does not read is not there for them, or trying
-                // identifiers would tell which exist. Who may read an entity
-                // that is not synced nobody has said, see SyncRules.refuse.
-                boolean read = false;
-                for (String scope : SyncLog.scopesOf(rules, other, session)) {
-                    read |= scopes.contains(scope);
-                }
-                other = read ? other : null;
-            }
-            if (other == null && !empty && stored == null && relations[i].target.equals(model.type()) && !model.immutable()
+            Object[] key = reference(session, model, relations[i], fields, stored);
+            Object other = key == null ? null : referred(session, scopes, relations[i], key);
+            if (other == null && key != null && stored == null && relations[i].target.equals(model.type()) && !model.immutable()
                     && Arrays.equals(key, identifier(model, result))) {
                 // The root of a tree that is its own parent. It is not stored yet.
                 other = result;
             }
-            if (other == null && !empty) {
+            if (other == null && key != null) {
                 throw new Refusal("What this item refers to no longer exists: " + relations[i].field);
             }
             result = model.withRelation(result, i, other);
@@ -1123,6 +1193,49 @@ public final class SyncServer {
             result[i] = model.get(entity, ids[i]);
         }
         return result;
+    }
+
+    /// The key a reference gets from `fields`, with what they do not name out of
+    /// `stored`. Null when it is to refer to nothing.
+    private static Object[] reference(SessionImpl session, EntityModel<?> model, Relationship relation,
+                                      Map<String, String> fields, Object[] stored) {
+        Object[] key = new Object[session.models().get(relation.target.getName()).idIndexes().length];
+        boolean empty = false;
+        for (int part = 0; part < key.length; part++) {
+            int index = relation.column + part;
+            String field = model.attributes()[index].field;
+            key[part] = stored != null && !fields.containsKey(field) ? stored[index]
+                    : value(model, index, fields.get(field));
+            empty |= key[part] == null;
+        }
+        return empty ? null : key;
+    }
+
+    /// The row a reference names, or null when it is not there. One the user does
+    /// not read is not there for them, or trying identifiers would tell which
+    /// exist. Who may read an entity that is not synced nobody has said, see
+    /// SyncRules.refuse.
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private Object referred(SessionImpl session, Collection<String> scopes, Relationship relation, Object[] key)
+            throws IOException {
+        Object other = session.find((Class<Object>) (Class) relation.target,
+                key.length == 1 ? key[0] : Identifier.of(key));
+        if (other == null || session.models().get(relation.target.getName()).syncName() == null) {
+            return other;
+        }
+        return Collections.disjoint(SyncLog.scopesOf(rules, other, session), scopes) ? null : other;
+    }
+
+    /// Whether the device has a reference to a row that is not there for it.
+    private boolean isLost(SessionImpl session, Collection<String> scopes, EntityModel<?> model,
+                           Relationship relation, Map<String, String> fields, Object[] stored) throws IOException {
+        Object[] key = reference(session, model, relation, fields, stored);
+        return key != null && referred(session, scopes, relation, key) == null;
+    }
+
+    private static Relationship relationOf(SessionImpl session, EntityModel<?> model, int index) {
+        int relation = relation(session, model.relationships(), index);
+        return relation < 0 ? null : model.relationships()[relation];
     }
 
     /// The to-one relationship attribute `index` is a key column of, or -1.
@@ -1205,14 +1318,14 @@ public final class SyncServer {
 
     // ---------------------------------------------------------------- pull
 
-    private void pull(String user, Map<?, ?> cursors, int limit, Map<String, Object> answer) throws IOException {
+    private void pull(String user, Map<?, ?> cursors, int limit, Room room, Map<String, Object> answer)
+            throws IOException {
         SessionImpl session = session();
         try {
             SqlAccess sql = session.sqlAccess();
             Map<String, Object> scopes = new LinkedHashMap<String, Object>();
             List<Object> rows = new ArrayList<Object>();
-            int room = limit;
-            int size = 0;
+            int left = limit;
             boolean more = false;
             Collection<String> mine = SyncLog.scopesFor(rules, user, session);
             List<String> waiting = new ArrayList<String>(new TreeSet<String>(mine));
@@ -1234,13 +1347,13 @@ public final class SyncServer {
                     from = head;
                 }
                 boolean behind = false;
-                if (room == 0) {
+                if (left == 0 || room.isFull()) {
                     behind = read < head;
                 } else if (read < head) {
                     long start = read;
-                    List<Object[]> page = page(sql, scope, start, room + 1);
-                    int count = Math.min(room, page.size());
-                    behind = page.size() > room;
+                    List<Object[]> page = page(sql, scope, start, left + 1);
+                    int count = Math.min(left, page.size());
+                    behind = page.size() > left;
                     // What the session read before its entry may be older.
                     session.clear();
                     List<Map<String, Object>> found = new ArrayList<Map<String, Object>>();
@@ -1251,8 +1364,8 @@ public final class SyncServer {
                                 ? gone((String) entry[1], (String) entry[2])
                                 : row(session, model, (String) entry[2]);
                         found.add(row);
-                        size += size(row);
-                        if (size > MAX_ANSWER && i + 1 < page.size()) {
+                        room.take(size(row));
+                        if (room.isFull() && i + 1 < page.size()) {
                             count = i + 1;
                             behind = true;
                         }
@@ -1289,8 +1402,8 @@ public final class SyncServer {
                                     (String) entry[2]);
                             if (elsewhere != null) {
                                 rows.add(elsewhere);
-                                size += size(elsewhere);
-                                if (size > MAX_ANSWER && i + 1 < count) {
+                                room.take(size(elsewhere));
+                                if (room.isFull() && i + 1 < count) {
                                     count = i + 1;
                                     behind = true;
                                 }
@@ -1299,7 +1412,7 @@ public final class SyncServer {
                         row.put("s", scope);
                         rows.add(row);
                     }
-                    room = size > MAX_ANSWER ? 0 : room - count;
+                    left -= count;
                     if (!behind) {
                         // Some numbers have no row of their own.
                         read = head > read ? head : read;
@@ -1369,17 +1482,23 @@ public final class SyncServer {
     }
 
     /// Rows a device asks for by name, because it gave up an edit to them.
-    private void wanted(String user, List<?> want, Map<String, Object> answer) throws IOException {
+    private void wanted(String user, List<?> want, Room room, Map<String, Object> answer) throws IOException {
         if (want.isEmpty()) {
+            return;
+        }
+        if (room.isFull()) {
+            // Without this a device that has nothing else to send would stop here.
+            answer.put("more", "1");
             return;
         }
         SessionImpl session = session();
         try {
             Collection<String> scopes = SyncLog.scopesFor(rules, user, session);
             List<Object> rows = new ArrayList<Object>();
-            int size = 0;
-            // What there is no room for is asked for again.
-            for (int i = 0; i < want.size() && i < MAX_PAGE && size < MAX_ANSWER; i++) {
+            // What there is no room for is asked for again. Half is left for what
+            // changed: a device can go on asking for rows it is not able to store.
+            for (int i = 0; i < want.size() && i < MAX_PAGE
+                    && (i == 0 || room.left > MAX_ANSWER / 2); i++) {
                 Map<?, ?> item = map(want.get(i));
                 EntityModel<?> model = SyncCodec.named(session.models(), text(item.get("e")));
                 String key = text(item.get("k"));
@@ -1394,7 +1513,7 @@ public final class SyncServer {
                 Map<String, Object> row = usable ? visible(session, scopes, model, key)
                         : gone(text(item.get("e")), key);
                 rows.add(row);
-                size += size(row);
+                room.take(size(row));
             }
             answer.put("wanted", rows);
         } finally {
@@ -1513,6 +1632,16 @@ public final class SyncServer {
         Refusal(String message, Throwable cause) {
             super(message, cause);
             this.recorded = false;
+        }
+    }
+
+    /// What went wrong with a change to a row its user has never had. They are not
+    /// told, since that would tell them of the row.
+    private static final class Hidden extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        Hidden(Throwable cause) {
+            super(cause);
         }
     }
 

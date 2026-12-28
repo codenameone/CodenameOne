@@ -371,9 +371,7 @@ def advance(s, user, job_id, status, lat, lng):
             if km > 0.5:
                 _note(j, "Checked in " + repr(planner.jround(km * 10) / 10.0) + " km from the site.")
     if status == catalog.COMPLETED:
-        for c in checks_of(s, job_id):
-            if len(c.result) == 0:
-                raise Status(409, "Answer every checklist line first: " + c.label)
+        _require_answers(s, job_id)
         if j.kind == catalog.INSPECTION and not _signed(s, job_id):
             raise Status(409, "An inspection needs the customer's signature")
         j.actual_end = now
@@ -552,6 +550,12 @@ def draft_report(s, user, job_id):
     return diagnostician.report(s, context(s, user, job_id))
 
 
+def _require_answers(s, job_id):
+    for c in checks_of(s, job_id):
+        if len(c.result) == 0:
+            raise Status(409, "Answer every checklist line first: " + c.label)
+
+
 def sign(s, user, job_id, wanted):
     j = reachable(s, user, job_id, True)
     png = None if wanted is None else wanted.get("png")
@@ -566,6 +570,9 @@ def sign(s, user, job_id, wanted):
         raise Status(409, "This job is already signed")
     if j.status != catalog.ON_SITE:
         raise Status(409, "The customer signs while you are on site")
+    # Signing closes the record, so a line still open then could never be
+    # answered, nor the job finished.
+    _require_answers(s, job_id)
     sig = Signature(job_id=job_id, signer_name=signer, png=png, signed_at=clock.wall(),
                     lat=_double(wanted, "lat"), lng=_double(wanted, "lng"))
     sig.report_hash = seal(s, j, sig)

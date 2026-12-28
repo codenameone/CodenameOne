@@ -425,8 +425,6 @@ public final class MCPHttpClient {
             r.addRequestHeader(h.getKey(), h.getValue());
         }
         r.setFailSilently(true);
-        // All go to one address, and are different calls.
-        r.setDuplicateSupported(true);
         r.setReadResponseForErrors(true);
         NetworkManager.getInstance().addToQueue(r);
         return r;

@@ -39,9 +39,13 @@ import java.util.List;
 final class SyncRow extends Container implements EntitySyncListener {
     private static final int PATIENCE = 5000;
 
+    /// Since when something is waiting to be sent, or 0, and in which sync. Not of
+    /// one row: the day makes a new one whenever it is drawn again.
+    private static long since;
+    private static EntitySync waiting;
+
     private final Form form;
-    /// Since when something is waiting to be sent, or 0.
-    private long since;
+    private boolean waking;
     private EntitySync heard;
     private String shown = "";
 
@@ -94,15 +98,21 @@ final class SyncRow extends Container implements EntitySyncListener {
             return false;
         }
         long now = System.currentTimeMillis();
-        if (since == 0) {
+        if (since == 0 || since > now || waiting != sync) {
             since = now;
-            CN.setTimeout(PATIENCE, () -> {
+            waiting = sync;
+        }
+        long left = since + PATIENCE - now;
+        if (left > 0 && !waking) {
+            waking = true;
+            CN.setTimeout((int) left, () -> {
+                waking = false;
                 if (heard != null) {
                     statusChanged(heard);
                 }
             });
         }
-        return sync.getError() != null || now - since >= PATIENCE;
+        return left <= 0;
     }
 
     /// Returns whether it reads differently now.
@@ -131,8 +141,10 @@ final class SyncRow extends Container implements EntitySyncListener {
                 detail = pending == 0 ? Lang.tr("Everything you did is sent")
                         : Lang.count(pending, "1 change will be sent when you are back online",
                                 "{0} changes will be sent when you are back online");
-            } else if (isLate(pending, sync)) {
-                title = Lang.count(pending, "1 change to send", "{0} changes to send");
+            } else if (isLate(pending, sync) || sync.getError() != null) {
+                // An answer that is no answer: the day may be out of date.
+                title = pending == 0 ? Lang.tr("The last sync failed")
+                        : Lang.count(pending, "1 change to send", "{0} changes to send");
                 detail = Lang.tr("Tap to see what happened");
             }
         }

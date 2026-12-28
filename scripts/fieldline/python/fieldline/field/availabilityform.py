@@ -1,5 +1,5 @@
 """The constraints a technician sets on their own week: which days, which
-hours, how far they will drive between jobs, how many hours at most.
+hours, how much they will drive in a day, how many hours a week at most.
 
 Saving is not just storing. The planner treats these as hard constraints, so
 it re-plans the coming days at once and moves whatever no longer fits to
@@ -34,8 +34,8 @@ def _fill(f, previous, p, a):
                     "The planner never books you outside these hours, and re-plans the week "
                     "the moment you change them.", "FlBannerIcon"))
     on = [False] * 7
-    start = [_time(d, "from", 8 * 60) for d in range(7)]
-    end = [_time(d, "to", 17 * 60) for d in range(7)]
+    # From and to, of each window of each day: there can be several.
+    times = [[] for d in range(7)]
     for w in a.week():
         # The server numbers the week 1 (Monday) to 7; the rows here are 0 to
         # 6. Read as row numbers, Monday's hours showed under Tuesday, Sunday's
@@ -43,32 +43,35 @@ def _fill(f, previous, p, a):
         row = w.day() - 1
         if 0 <= row < 7:
             on[row] = True
-            start[row].setTime(w.start())
-            end[row].setTime(w.end())
+            _add(times[row], row, w.start(), w.end())
     ui.section(p, "Week")
     week = ui.card()
     for d in range(7):
-        times = Container(GridLayout(1, 2))
-        times.add(start[d]).add(end[d])
-        times.setHidden(not on[d])
+        if not on[d]:
+            _add(times[d], d, 8 * 60, 17 * 60)
+        rows = Container(GridLayout(len(times[d]), 2))
+        for start, end in times[d]:
+            rows.add(start).add(end)
+        rows.setHidden(not on[d])
 
-        def flipped(value, day=d, times=times):
+        def flipped(value, day=d, rows=rows):
             on[day] = value
-            times.setHidden(not value)
+            rows.setHidden(not value)
             f.animateLayout(150)
 
         head = ui.row(None, _DAYS[d], None, ui.toggle("day-" + str(d), on[d], flipped))
         line = Container(BoxLayout.y())
         line.setUIID("FlDay")
-        line.add(head).add(times)
+        line.add(head).add(rows)
         week.add(line)
     p.add(week)
     ui.section(p, "Limits")
     limits = ui.card()
-    drive = _slider("maxDrive", 15, 90, 45 if a.maxDriveMinutes() <= 0 else a.maxDriveMinutes())
+    drive = _slider("maxDrive", 15, 8 * 60, 45 if a.maxDriveMinutes() <= 0 else a.maxDriveMinutes())
     driveValue = ui.label("", "FlSliderValue")
-    limits.add(_labelled("Longest drive between jobs", driveValue, drive, ui.duration))
-    hours = _slider("maxHours", 20, 60, 40 if a.maxHoursPerWeek() <= 0 else a.maxHoursPerWeek())
+    limits.add(_labelled("Most driving in a day", driveValue, drive, ui.duration))
+    hours = _slider("maxHours", 20 if a.maxHoursPerWeek() <= 0 else min(20, a.maxHoursPerWeek()), 70,
+                    40 if a.maxHoursPerWeek() <= 0 else a.maxHoursPerWeek())
     hoursValue = ui.label("", "FlSliderValue")
     limits.add(_labelled("Most hours in a week", hoursValue, hours, lambda v: lang.tr("{0} h", str(v))))
     p.add(limits)
@@ -86,10 +89,11 @@ def _fill(f, previous, p, a):
         windows = ArrayList()
         for d in range(7):
             if on[d]:
-                if end[d].getTime() <= start[d].getTime():
-                    ui.say(lang.tr("{0} ends before it starts", lang.tr(_DAYS[d])))
-                    return
-                windows.add(WindowDto(d + 1, start[d].getTime(), end[d].getTime()))
+                for start, end in times[d]:
+                    if end.getTime() <= start.getTime():
+                        ui.say(lang.tr("{0} ends before it starts", lang.tr(_DAYS[d])))
+                        return
+                    windows.add(WindowDto(d + 1, start.getTime(), end.getTime()))
         save.setEnabled(False)
         change = AvailabilityDto(a.techId(), windows, drive.getProgress(), hours.getProgress(),
                                  a.regularHoursPerWeek())
@@ -127,10 +131,15 @@ def _slider(name, lo, hi, value):
     return s
 
 
-def _time(day, which, minutes):
+def _add(windows, day, start, end):
+    name = str(day) + ("" if len(windows) == 0 else "-" + str(len(windows)))
+    windows.append((_time("from-" + name, start), _time("to-" + name, end)))
+
+
+def _time(name, minutes):
     p = Picker()
     p.setType(Display.PICKER_TYPE_TIME)
     p.setTime(minutes)
-    p.setName(which + "-" + str(day))
+    p.setName(name)
     p.setUIID("FlTimePicker")
     return p
