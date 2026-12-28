@@ -38,8 +38,8 @@ final class LocalAddress {
     private static final Pattern ADDRESS = Pattern.compile(REGEX + "[^\"\\s?]*");
     /// A sign-in, or a comparison with the address.
     private static final Pattern SIGN_IN = Pattern.compile("(?i)(?<!follow|follow_)(redirect|callback)|oauth|return[_-]?ur[il]"
-            + "|(startsWith|equals\\w*|indexOf|contains)\\s*\\(\\s*\"?$");
-    private static final Pattern COMPARED = Pattern.compile("[^\"]*\"\\s*\\.\\s*(equals|contentEquals)");
+            + "|(startsWith|equals\\w*|indexOf|contains)\\s*\\(\\s*\"?$|[=!]=\\s*\"?$");
+    private static final Pattern COMPARED = Pattern.compile("[^\"]*\"\\s*(\\.\\s*(equals|contentEquals)|[=!]=)");
     /// How far back is read: a line can be generated, and long.
     static final int WINDOW = 300;
 
@@ -75,8 +75,29 @@ final class LocalAddress {
             }
         }
         String own = line.substring(start);
-        String first = own.replace("\"", "").trim();
-        // On a line that starts with the address or goes on from the one above, the name is there.
-        return start == 0 && (first.isEmpty() || "?:+,(.".indexOf(first.charAt(0)) >= 0) ? before + own : own;
+        // Of a line that starts with the address or goes on from the one above, the name is there.
+        boolean starts = own.replace("\"", "").trim().isEmpty();
+        return start == 0 && (starts || goesOn(own.trim()) || isOpen(before)) ? before + own : own;
+    }
+
+    /// Whether a line belongs to the statement above it.
+    static boolean goesOn(String line) {
+        return !line.isEmpty() && "?:+,(.)]".indexOf(line.charAt(0)) >= 0;
+    }
+
+    /// Whether what follows `code` is still in its statement: in its brackets, or after an operator.
+    static boolean isOpen(String code) {
+        String t = code.trim();
+        boolean text = false;
+        int depth = 0;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c == '"') {
+                text = !text;
+            } else if (!text) {
+                depth += "([{".indexOf(c) >= 0 ? 1 : ")]}".indexOf(c) >= 0 ? -1 : 0;
+            }
+        }
+        return depth > 0 || !t.isEmpty() && "=+?,.&|".indexOf(t.charAt(t.length() - 1)) >= 0;
     }
 }

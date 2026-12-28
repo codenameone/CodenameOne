@@ -295,6 +295,22 @@ class AppAdvisorTest {
         assertTrue(Data.maps(summary, "targets").get(0).get("active") instanceof Boolean, summary.toString());
     }
 
+    @Test
+    @Order(9)
+    void theTextOfAPromptReachesTheSettings() throws Exception {
+        show("rules", "PURPOSE-MISSING");
+        press("Write the text...");
+        await("the dialog", AppAdvisorTest::isDialogUp);
+        onEdt(() -> input(dialog()).setText("Adds your photos to a trail"));
+        pressInDialog("Show the change");
+        await("the preview", () -> hasDialogText("Adds your photos to a trail") && dialogButton("Apply") != null);
+        Map<String, Object> old = app.getReport();
+        pressInDialog("Apply");
+        await("the next review", () -> app.getReport() != old && app.getReport() != null);
+        String written = read("common/codenameone_settings.properties");
+        assertTrue(written.matches("(?s).*\ncodename1\\.arg\\.ios\\.\\w+UsageDescription=Adds your photos to a trail\n.*"), written);
+    }
+
     // ------------------------------------------------------------------ driving
 
     private static void onEdt(Runnable r) {

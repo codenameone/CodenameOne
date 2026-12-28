@@ -3120,6 +3120,19 @@ abstract class ApplePermissionDecisions extends Executor {
     }
 
     /// The Info.plist fragment with the background modes added.
+    /// The modes a build writes for `ios.background_modes`: they are separated by commas alone, and
+    /// `music` is another name for `audio`.
+    static List<String> writtenModes(String hint) {
+        List<String> out = new ArrayList<String>();
+        for (String mode : hint.split(",")) {
+            String m = mode.trim();
+            if (!m.isEmpty()) {
+                out.add("music".equals(m) ? "audio" : m);
+            }
+        }
+        return out;
+    }
+
     String appendBackgroundModes(BuildRequest request, String plist) throws IOException {
         String inject = plist;
         String backgroundModesStr = request.getArg("ios.background_modes", null);
@@ -3157,7 +3170,6 @@ abstract class ApplePermissionDecisions extends Executor {
         }
 
         if (backgroundModesStr != null) {
-            String[] backgroundModes = backgroundModesStr.split(",");
             // The LIVE key, read the way the VoIP branch far above reads
             // it. A raw substring test saw a declaration the project had
             // COMMENTED OUT: that branch stripped comments, concluded the
@@ -3169,14 +3181,8 @@ abstract class ApplePermissionDecisions extends Executor {
             if (IPhoneBuilder.plistKeyNamed(IPhoneBuilder.plistWithoutComments(inject),
                     "UIBackgroundModes", 0) < 0) {
                 inject += "\n<key>UIBackgroundModes</key><array>";
-                for (String mode : backgroundModes) {
-                    if (mode.trim().isEmpty()) {
-                        continue;
-                    }
-                    if (mode.trim().equals("music")) {
-                        mode = "audio";
-                    }
-                    inject += "<string>"+mode.trim()+"</string>\n";
+                for (String mode : writtenModes(backgroundModesStr)) {
+                    inject += "<string>" + mode + "</string>\n";
                 }
                 inject += "</array>";
             } else {

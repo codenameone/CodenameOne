@@ -137,7 +137,8 @@ final class HintRules {
                     c.with(Fix.remove(name));
                 }
             }
-            String bad = problem(h, value);
+            String bad = "ios.background_modes".equals(name) && value.trim().matches("(?s).*[^,\\s]\\s+[^,\\s].*")
+                    ? "Commas separate the modes, and a space does not." : problem(h, value);
             if (bad != null) {
                 about(name, out.warning("HINT-VALUE", where, name + '=' + shown(h, value) + ": " + bad,
                         "Use a value the build knows.").about(name), bad);

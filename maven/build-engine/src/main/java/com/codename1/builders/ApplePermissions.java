@@ -381,7 +381,7 @@ public final class ApplePermissions {
                     out.add(entry);
                 }
             }
-            out.addAll(IPhoneBuilder.listedModes(request.getArg("ios.background_modes", "")));
+            out.addAll(writtenModes(request.getArg("ios.background_modes", "")));
             return out;
         }
 
@@ -410,8 +410,7 @@ public final class ApplePermissions {
                     hinted(hint, Collections.singleton(entry));
                 }
             }
-            hinted("ios.background_modes",
-                    IPhoneBuilder.listedModes(request.getArg("ios.background_modes", "")));
+            hinted("ios.background_modes", writtenModes(request.getArg("ios.background_modes", "")));
             hinted("ios.plistInject", WatchNativeBuilder.injectedPlistKeys(request));
             hinted("ios.plistInject",
                     WatchNativeBuilder.injectedPlistStringArray(request, "UIBackgroundModes"));
@@ -694,8 +693,7 @@ public final class ApplePermissions {
                 }
             }
             for (String hint : new TreeSet<String>(hints.stringPropertyNames())) {
-                if (hint.startsWith("macos.") || hint.startsWith("macNative.") || hint.startsWith("ios.NS")
-                        || hint.endsWith("plistInject")) {
+                if (explains(hint)) {
                     Properties rest = new Properties();
                     rest.putAll(hints);
                     rest.remove(hint);
@@ -707,7 +705,53 @@ public final class ApplePermissions {
                     }
                 }
             }
+            explainTogether(found, unexplained);
             trace.step(DEFAULTS, Collections.<String>emptySet(), unexplained);
+        }
+
+        private static boolean explains(String hint) {
+            return hint.startsWith("macos.") || hint.startsWith("macNative.") || hint.startsWith("ios.NS")
+                    || hint.endsWith("plistInject");
+        }
+
+        /// An entry with two causes is there without either of them, so each is tried alone as well.
+        private void explainTogether(MacOSCapabilities found, Collection<String> unexplained) {
+            Collection<String> open = new TreeSet<String>(unexplained);
+            Properties rest = new Properties();
+            for (String hint : hints.stringPropertyNames()) {
+                if (!explains(hint)) {
+                    rest.setProperty(hint, hints.getProperty(hint));
+                }
+            }
+            MacOSCapabilities none = new MacOSCapabilities();
+            Collection<String> always = declared(rest, none);
+            for (Capability c : Capability.values()) {
+                if (c.in(found)) {
+                    c.set(none, true);
+                    alone(c.feature(), declared(rest, none), always, open, unexplained);
+                    c.set(none, false);
+                }
+            }
+            for (String hint : new TreeSet<String>(hints.stringPropertyNames())) {
+                if (explains(hint)) {
+                    rest.setProperty(hint, hints.getProperty(hint));
+                    Collection<String> with = declared(rest, none);
+                    rest.remove(hint);
+                    if (!always.containsAll(with)) {
+                        trace.hinted(hint, hint);
+                    }
+                    alone(hint, with, always, open, unexplained);
+                }
+            }
+        }
+
+        private void alone(String cause, Collection<String> with, Collection<String> always, Collection<String> open,
+                           Collection<String> unexplained) {
+            Collection<String> added = new TreeSet<String>(with);
+            added.removeAll(always);
+            added.retainAll(open);
+            trace.step(cause, Collections.<String>emptySet(), added);
+            unexplained.removeAll(added);
         }
 
         private Collection<String> declared(Properties from, MacOSCapabilities caps) {

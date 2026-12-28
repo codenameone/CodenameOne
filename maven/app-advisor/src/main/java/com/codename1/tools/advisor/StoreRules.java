@@ -299,7 +299,7 @@ final class StoreRules {
 
     private void completeness() {
         for (Sources.Hit h : sources.grep("(?i)lorem ipsum|\"coming soon|\"under construction|\"test button"
-                + "|\"todo:|(?-i:\"TODO )|\"placeholder (text|title|image|label|description)"
+                + "|\"todo:|(?-i:\"TODO (?!(?i:lists?|apps?|items?)\\b))|\"placeholder (text|title|image|label|description)"
                 + "|(setText|Label|Button|TextField)\\s*\\(\\s*\"placeholder\"")) {
             out.blocker("PLACEHOLDER", h.where, "Placeholder text: " + h.text,
                     "Replace it with real content, or remove the screen.");

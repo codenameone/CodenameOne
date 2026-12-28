@@ -309,6 +309,23 @@ class ApplePermissionsTest {
         assertSupplied(r, "NSLocationWhenInUseUsageDescription", "Find shops");
         assertSupplied(r, "NSLocationAlwaysAndWhenInUseUsageDescription", "Find shops");
         assertEquals(Arrays.asList("location", "audio"), r.backgroundModes());
+        assertEquals("ios.background_modes", r.trace().causesOfEntry("audio").get(0).hint());
+    }
+
+    @Test
+    void anEntryOfTheMacWithTwoCausesNamesBoth() throws IOException {
+        app(APP, "com/codename1/capture/Capture#capturePhoto");
+        ApplePermissions.Result r = macos("macos.entitlements.device.camera", "true", "macNative.enabled", "true",
+                "ios.NSCameraUsageDescription", "Scan a receipt");
+        for (String entry : new String[] {"com.apple.security.device.camera", "NSCameraUsageDescription"}) {
+            boolean code = false;
+            boolean hint = false;
+            for (PermissionTrace.Cause c : r.trace().causesOfEntry(entry)) {
+                code |= c.api() != null && c.api().contains("capturePhoto");
+                hint |= c.hint() != null;
+            }
+            assertTrue(code && hint, entry + ": " + r.trace().causesOfEntry(entry));
+        }
     }
 
     @Test

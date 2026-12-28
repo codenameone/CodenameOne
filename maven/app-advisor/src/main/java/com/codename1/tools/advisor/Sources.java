@@ -197,7 +197,8 @@ final class Sources {
                 return "";
             }
         }
-        String all = before + t + ' ';
+        // Kotlin and Python end a statement with its line, unless it is open or the next one goes on.
+        String all = (LocalAddress.isOpen(before) || LocalAddress.goesOn(t) ? before : "") + t + ' ';
         return all.substring(Math.max(0, all.length() - LocalAddress.WINDOW));
     }
 
