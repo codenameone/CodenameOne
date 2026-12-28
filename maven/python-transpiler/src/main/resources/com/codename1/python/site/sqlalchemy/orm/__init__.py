@@ -1324,7 +1324,9 @@ class Session:
         lock = with_for_update is not None and with_for_update is not False
         if not lock and not populate_existing:
             obj = self._identity.get((m.identity_class, ident))
-            if obj is not None and isinstance(obj, entity):
+            # An expired one is read now, and is None when its row is gone.
+            if (obj is not None and isinstance(obj, entity)
+                    and not any(obj._sa_v[i] is _UNSET for k, c, i in m.attrs)):
                 return obj
         else:
             self._autoflush()
