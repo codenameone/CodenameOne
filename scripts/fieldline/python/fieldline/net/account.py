@@ -159,6 +159,9 @@ def saveProfile(name, phone, done, failed):
     def saved(user):
         # The answer is about the account that asked; see _send().
         if _signedInAs(owner):
+            if not session.isSomebody(user):
+                failed(0, "Could not reach the server. Check your connection.")
+                return
             _s.profile = wanted
             session.setUser(user)
         done()

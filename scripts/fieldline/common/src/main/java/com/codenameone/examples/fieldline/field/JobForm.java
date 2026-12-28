@@ -92,12 +92,13 @@ public final class JobForm {
     /// @param changed run after the job's status changes, for the route
     /// @param twoColumns whether there is room for the cards side by side
     public static Container pane(Form on, String jobId, Runnable changed, boolean twoColumns) {
-        final JobForm pane = new JobForm(on, changed, twoColumns);
-        FieldWork.job(jobId, pane::fill, Ui::fail);
+        final JobForm pane = new JobForm(on, jobId, changed, twoColumns);
+        FieldWork.job(jobId, pane::first, Ui::fail);
         return pane.root;
     }
 
-    private JobForm(Form on, Runnable changed, boolean twoColumns) {
+    private JobForm(Form on, String jobId, Runnable changed, boolean twoColumns) {
+        this.jobId = jobId;
         previous = null;
         form = on;
         this.changed = changed;
@@ -110,7 +111,8 @@ public final class JobForm {
         live(root);
     }
 
-    private JobForm(Form previous) {
+    private JobForm(Form previous, String jobId) {
+        this.jobId = jobId;
         this.previous = previous;
         form = Ui.form("Job", "Job");
         Ui.back(form, () -> {
@@ -121,7 +123,7 @@ public final class JobForm {
             // Listening again is harmless when it never stopped: a second
             // listen for the same owner replaces the first.
             live(form);
-            if (stale && job != null) {
+            if (stale) {
                 stale = false;
                 check(form);
             }
@@ -144,23 +146,19 @@ public final class JobForm {
         LiveChannel.listen(owner, new LiveChannel.Adapter() {
             @Override
             public void jobChanged(String id, String status) {
-                if (job != null && job.id().equals(id)) {
+                if (jobId.equals(id)) {
                     check(owner);
                 }
             }
 
             @Override
             public void workChanged() {
-                if (job != null) {
-                    check(owner);
-                }
+                check(owner);
             }
 
             @Override
             public void scheduleChanged(String runId, String summary) {
-                if (job != null) {
-                    check(owner);
-                }
+                check(owner);
             }
         });
     }
@@ -174,6 +172,7 @@ public final class JobForm {
     private boolean inked;
     /// A live frame arrived while another form covered this one.
     private boolean stale;
+    private final String jobId;
 
     /// Leaves the standalone job form for good.
     private void close() {
@@ -200,6 +199,11 @@ public final class JobForm {
             }
         } else if (owner.getComponentForm() == null) {
             LiveChannel.unlisten(owner);
+            return;
+        }
+        if (job == null) {
+            // It could not be read when the screen was opened.
+            FieldWork.job(jobId, this::first, (status, message) -> { });
             return;
         }
         read(now -> {
@@ -294,9 +298,16 @@ public final class JobForm {
     }
 
     public static void show(Form previous, String jobId) {
-        final JobForm screen = new JobForm(previous);
+        final JobForm screen = new JobForm(previous, jobId);
         screen.form.show();
-        FieldWork.job(jobId, screen::fill, Ui::fail);
+        FieldWork.job(jobId, screen::first, Ui::fail);
+    }
+
+    /// The job is here, unless an earlier question for it was answered before.
+    private void first(JobDto loaded) {
+        if (job == null) {
+            fill(loaded);
+        }
     }
 
     private void fill(JobDto loaded) {
@@ -367,6 +378,7 @@ public final class JobForm {
         notes.setUIID("WlField");
         notes.setHint(Lang.tr("What you found and what you did"));
         notes.setName("notes");
+        notes.setEditable(!isClosed(loaded));
         notes.setGrowByContent(true);
         notes.addActionListener(e -> saveChecklist(null));
         left.add(notes);
@@ -377,7 +389,9 @@ public final class JobForm {
                 "The assistant knows the equipment, the checklist and your photos", null));
         Container aiButtons = new Container(new GridLayout(1, 2));
         aiButtons.add(Ui.secondary("Ask", "askJob", e -> AssistantForm.show(form, job.id())));
-        aiButtons.add(Ui.secondary("Draft report", "draftReport", e -> draftReport()));
+        Button draft = Ui.secondary("Draft report", "draftReport", e -> draftReport());
+        draft.setEnabled(!isClosed(loaded));
+        aiButtons.add(draft);
         ai.add(aiButtons);
         if (isClosed(loaded)) {
             // A draft has nowhere to go any more.
@@ -547,7 +561,16 @@ public final class JobForm {
         read(this::update, Ui::fail);
     }
 
-    private void saveChecklist(final Runnable done) {
+    private void saveChecklist(Runnable done) {
+        saveChecklist(done, (status, message) -> {
+            // Told by the screen itself, once the news of it is here.
+            if (status != 409) {
+                Ui.fail(status, message);
+            }
+        });
+    }
+
+    private void saveChecklist(final Runnable done, Net.Failed failed) {
         if (job == null || isClosed(job)) {
             return;
         }
@@ -560,11 +583,7 @@ public final class JobForm {
             if (done != null) {
                 done.run();
             }
-        }, (status, message) -> {
-            if (status != 409) {
-                Ui.fail(status, message);
-            }
-        });
+        }, failed);
     }
 
     private void loadPhotos(Net.Failed failed) {
@@ -603,7 +622,11 @@ public final class JobForm {
             }
             photoGrid.setLayout(new GridLayout(Math.max(1, (shown + 2) / 3), 3));
             form.revalidate();
-        }, failed);
+        }, (status, message) -> {
+            // The next news asks again.
+            photoDue = true;
+            failed.failed(status, message);
+        });
     }
 
     /// Whether the assistant may still have something to say about a photo. It
@@ -819,6 +842,11 @@ public final class JobForm {
 
     private void showReport(ReportDto r) {
         report.removeAll();
+        if (isClosed(job)) {
+            form.revalidate();
+            Ui.say("This job is signed off; its record is closed");
+            return;
+        }
         Container card = new Container(BoxLayout.y());
         card.setUIID("FlReport");
         card.setName("report");
@@ -844,8 +872,7 @@ public final class JobForm {
                 }
             }
             notes.setText(text.toString());
-            saveChecklist(null);
-            Ui.say("Added to your notes");
+            saveChecklist(() -> Ui.say("Added to your notes"), Ui::fail);
         }));
         report.add(card);
         Ui.relayout(form, null);
@@ -871,9 +898,21 @@ public final class JobForm {
                 !onSite ? "Available once you have checked in on site"
                         : open > 0 ? Lang.count(open, "1 checklist item to answer", "{0} checklist items to answer")
                         : "The customer signs on your screen; the record is sealed with a hash", null));
-        // Saved before, so that they sign what is on the screen.
-        Button sign = Ui.primary("Get signature", "getSignature",
-                e -> saveChecklist(() -> SignOffForm.show(form, job, this::refill)));
+        Button sign = Ui.primary("Get signature", "getSignature", null);
+        sign.addActionListener(e -> {
+            // Saved before, so that they sign what is on the screen.
+            sign.setEnabled(false);
+            saveChecklist(() -> {
+                sign.setEnabled(true);
+                // Not over a screen that was opened meanwhile.
+                if (page.getComponentForm() == CN.getCurrentForm()) {
+                    SignOffForm.show(form, job, this::refill);
+                }
+            }, (status, message) -> {
+                sign.setEnabled(true);
+                Ui.fail(status, message);
+            });
+        });
         sign.setEnabled(onSite && open == 0);
         card.add(sign);
         signature.add(card);

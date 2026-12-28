@@ -51,6 +51,7 @@ public class StartTest extends E2e {
 
     @Override
     protected boolean run() throws Exception {
+        nobodyThere();
         final Keychain keychain = new Keychain();
         onEdt(() -> {
             Session.useStore(keychain);
@@ -87,6 +88,18 @@ public class StartTest extends E2e {
         signOut();
         assertTrue(Session.remembered() == null, "nobody is remembered after signing out");
         return true;
+    }
+
+    /// Signing in to a server that cannot be reached is answered too.
+    private void nobodyThere() {
+        final int[] answer = {-1};
+        onEdt(() -> {
+            Session.start("http://127.0.0.1:9");
+            Session.signIn(TECH, PASSWORD, () -> answer[0] = 200, (status, message) -> answer[0] = status);
+        });
+        until(() -> answer[0] >= 0, 60000, "the sign-in to give up");
+        assertEqual(0, answer[0], "nothing answered");
+        assertNull(Session.user());
     }
 
     /// As by a phone that was off.

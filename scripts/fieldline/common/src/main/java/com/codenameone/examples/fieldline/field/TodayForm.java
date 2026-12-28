@@ -99,7 +99,14 @@ public final class TodayForm implements Nav.Home {
                 }
             }
         });
-        form.addShowListener(e -> load());
+        form.addShowListener(e -> {
+            if (!seen) {
+                // The day can be here before the map has a size.
+                seen = true;
+                frame();
+            }
+            load();
+        });
         // A window widened past a phone's, or a tablet: the split day.
         Layouts.onChange(form, Nav::home);
         load();
@@ -109,6 +116,9 @@ public final class TodayForm implements Nav.Home {
         // Any job: one that was not ours a moment ago may have become ours.
         return id != null && Nav.isHome(form);
     }
+
+    /// Whether the screen has been up.
+    private boolean seen;
 
     void load() {
         FieldWork.today(this::show, Ui::fail);

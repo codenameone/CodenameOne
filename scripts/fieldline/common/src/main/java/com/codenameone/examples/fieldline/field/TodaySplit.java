@@ -78,6 +78,8 @@ public final class TodaySplit implements Nav.Home {
     private MapView map;
     private Maps.Line route;
     private TodayDto day;
+    /// Whether the screen has been up, and the map has had its size.
+    private boolean seen;
     /// The job in the pane.
     private String shown;
     /// The day the screen was last filled with, see [TodayForm#drawn(TodayDto)].
@@ -205,7 +207,13 @@ public final class TodaySplit implements Nav.Home {
                 }
             }
         });
-        form.addShowListener(e -> load());
+        form.addShowListener(e -> {
+            if (!seen) {
+                seen = true;
+                frame();
+            }
+            load();
+        });
         load();
     }
 
@@ -296,7 +304,7 @@ public final class TodaySplit implements Nav.Home {
                     "The planner gives you jobs within the hours you set.",
                     "FlBannerIconGood"));
         }
-        drawRoute(today, !samePlaces);
+        drawRoute(today);
         if (picked == null) {
             shown = null;
             job.removeAll();
@@ -306,6 +314,24 @@ public final class TodaySplit implements Nav.Home {
             open(picked);
         }
         Ui.relayout(form, null);
+        if (!samePlaces) {
+            // The map gets what the stops leave of the screen, so not before they
+            // are laid out.
+            CN.callSerially(this::frame);
+        }
+    }
+
+    /// Moves the map so that the whole route is on it.
+    private void frame() {
+        if (day == null) {
+            return;
+        }
+        List<LatLng> all = new ArrayList<LatLng>();
+        all.add(new LatLng(day.me().homeLat(), day.me().homeLng()));
+        for (JobDto each : day.jobs()) {
+            all.add(new LatLng(each.lat(), each.lng()));
+        }
+        Maps.show(map, all.toArray(new LatLng[all.size()]));
     }
 
     private void open(String id) {
@@ -337,7 +363,7 @@ public final class TodaySplit implements Nav.Home {
         });
     }
 
-    private void drawRoute(TodayDto today, boolean frame) {
+    private void drawRoute(TodayDto today) {
         for (Marker m : markers) {
             map.removeMarker(m);
         }
@@ -366,9 +392,6 @@ public final class TodaySplit implements Nav.Home {
         if (today.me().lat() != 0 || today.me().lng() != 0) {
             markers.add(Maps.person(map, new LatLng(today.me().lat(), today.me().lng()),
                     today.me().initials(), color, today.me().name(), null));
-        }
-        if (frame) {
-            Maps.show(map, line.toArray(new LatLng[line.size()]));
         }
     }
 

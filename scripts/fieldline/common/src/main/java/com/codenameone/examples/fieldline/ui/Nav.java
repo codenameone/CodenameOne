@@ -107,10 +107,10 @@ public final class Nav {
             FieldWork.signedOut(Session.remembered());
             Session.forget();
             WelcomeForm.show();
-        }), () -> once(mine, Nav::unreachable));
+        }), (status, message) -> once(mine, () -> unreachable(status)));
         CN.setTimeout(PATIENCE, () -> {
             if (mine == launches && canWorkOffline()) {
-                once(mine, Nav::unreachable);
+                once(mine, () -> unreachable(0));
             }
         });
     }
@@ -212,9 +212,10 @@ public final class Nav {
         Home home = !DISPATCH.equals(mode)
                 ? (TodaySplit.fits() ? new TodaySplit() : new TodayForm())
                 : Console.fits() ? new Console() : new BoardForm();
-        home.start();
+        // Before it starts: a day that is on this phone is there at once.
         homeForm = home.form();
         homeMode = mode;
+        home.start();
         return homeForm;
     }
 
@@ -420,9 +421,10 @@ public final class Nav {
         return FieldWork.hasCopy(known) && FIELD.equals(mode(known));
     }
 
-    /// There is a session, and no server to use it with. A technician goes on
+    /// There is a session, and no server to use it with: it did not answer, or it
+    /// did with the error `status`. A technician goes on
     /// with the copy of their work on this phone; everyone else has to wait.
-    private static void unreachable() {
+    private static void unreachable(int status) {
         if (canWorkOffline()) {
             Session.setUser(Session.remembered());
             home();
@@ -431,9 +433,11 @@ public final class Nav {
         }
         Form form = Ui.form("Fieldline", "Unreachable");
         Container page = Ui.page();
-        page.add(Ui.label("No connection", "WlTitle"));
-        page.add(Ui.text(Lang.tr("The server at {0} did not answer.", Session.serverUrl()),
-                "WlText"));
+        if (status == 0) {
+            page.add(Ui.label("No connection", "WlTitle"));
+        }
+        page.add(Ui.text(status == 0 ? Lang.tr("The server at {0} did not answer.", Session.serverUrl())
+                : Lang.tr("Something went wrong ({0}). Try again.", String.valueOf(status)), "WlText"));
         page.add(Ui.primary("Try again", "retry", e -> launch()));
         // The way on when the session cannot be used again.
         page.add(Ui.secondary("Sign in", "signInAgain", e -> WelcomeForm.show()));

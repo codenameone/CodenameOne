@@ -110,8 +110,8 @@ public final class FieldWork {
     /// what is under way is over.
     private boolean leaving;
     private long refreshed;
-    /// The day the screens last showed.
-    private String date = Ui.day(System.currentTimeMillis());
+    /// When the day the screens last showed began.
+    private long date;
     /// The pictures a screen asked for before they were here.
     private final Set<String> awaited = new HashSet<String>();
 
@@ -131,6 +131,7 @@ public final class FieldWork {
     private FieldWork(String name, UserDto user) throws IOException {
         this.name = name;
         techId = user.techId();
+        date = dayBegins(System.currentTimeMillis(), daysBeginLater());
         entities = EntityManager.open(name);
         boolean opened = false;
         try {
@@ -171,8 +172,8 @@ public final class FieldWork {
                 }
                 // A phone that lies on the seat all night shows the new day in the
                 // morning. It is asked once a minute, without a network as well.
-                String now = Ui.day(System.currentTimeMillis());
-                boolean next = !now.equals(date);
+                long now = dayBegins(System.currentTimeMillis(), daysBeginLater());
+                boolean next = now != date;
                 date = now;
                 if (hasAwaited() || next && isReady()) {
                     LiveChannel.workChanged();
@@ -454,7 +455,8 @@ public final class FieldWork {
 
     /// Runs `then` once everything done here has been sent, or could not be, or
     /// after `patience` milliseconds: what the server is about to work with should
-    /// be what is on the screen, but photos can take minutes.
+    /// be what is on the screen, but photos can take minutes. Not once the session
+    /// it was asked in has ended.
     public static void afterSending(int patience, Runnable then) {
         if (!isLocal() || pending() == 0) {
             then.run();
@@ -470,6 +472,7 @@ public final class FieldWork {
     private static final class Sending implements EntitySyncListener, Runnable {
         private final FieldWork asked;
         private final Runnable then;
+        private final int session = com.codenameone.examples.fieldline.net.Session.number();
         private boolean told;
 
         Sending(FieldWork asked, Runnable then) {
@@ -497,10 +500,12 @@ public final class FieldWork {
             }
             told = true;
             asked.sync.removeListener(this);
-            if (current == asked) {
-                // Not from in here: it may sign out, and close the database.
-                CN.callSerially(then);
-            }
+            // Not from in here: it may sign out, and close the database.
+            CN.callSerially(() -> {
+                if (session == com.codenameone.examples.fieldline.net.Session.number()) {
+                    then.run();
+                }
+            });
         }
     }
 
@@ -522,8 +527,14 @@ public final class FieldWork {
         } else if (work.isCopied()) {
             (work.isReady() ? local : remote).run();
         } else {
+            final int session = com.codenameone.examples.fieldline.net.Session.number();
             work.sync.syncNow(done -> {
                 if (current != work) {
+                    // Nobody waits for it after signing out. Who is no technician
+                    // any more is still signed in.
+                    if (session == com.codenameone.examples.fieldline.net.Session.number()) {
+                        remote.run();
+                    }
                     return;
                 }
                 if (done.booleanValue()) {
@@ -679,12 +690,20 @@ public final class FieldWork {
         return there - c.getTime().getTime();
     }
 
+    /// When the company's day that `now` is in began, where days begin `later`
+    /// than on this phone.
+    static long dayBegins(long now, long later) {
+        Calendar c = Calendar.getInstance();
+        c.setTime(new Date(now - later));
+        toMidnight(c);
+        return c.getTime().getTime() + later;
+    }
+
     private TodayDto day(Session session) throws IOException {
         long later = daysBeginLater();
+        long first = dayBegins(System.currentTimeMillis(), later);
         Calendar c = Calendar.getInstance();
-        c.setTime(new Date(System.currentTimeMillis() - later));
-        toMidnight(c);
-        long first = c.getTime().getTime() + later;
+        c.setTime(new Date(first - later));
         // As the server does: with nothing left today, the next day with work.
         long start = first;
         List<Job> day = null;
@@ -777,6 +796,11 @@ public final class FieldWork {
     }
 
     // ------------------------------------------------------------- one job
+
+    /// Whether this phone has that row.
+    static boolean isHere(Class<?> type, String id) {
+        return find(type, id) != null;
+    }
 
     /// What a job on this phone is called, or null when it is not here.
     static String titleOf(String id) {

@@ -183,6 +183,18 @@ public final class Session {
         return user;
     }
 
+    /// Whether an answer about who is signed in names somebody. The page of a
+    /// network that wants a password first does not.
+    static boolean isSomebody(UserDto described) {
+        return described != null && described.username() != null && described.username().length() > 0;
+    }
+
+    /// Which session this is. An answer that was waited for in one is not the
+    /// next one's, not even when the same account signed in again.
+    public static int number() {
+        return session;
+    }
+
     public static void setUser(UserDto described) {
         UserDto before = remembered();
         if (before != null && before.username() != null && described != null && described.username() != null
@@ -234,9 +246,9 @@ public final class Session {
     /// @param unreachable there may be one, but nothing was heard about it: the server
     ///     or something in front of it did not say, the access token could not be
     ///     renewed just now, or the device does not give the tokens out, as before it
-    ///     is unlocked
+    ///     is unlocked. The status is 0 unless the server answered
     public static void restore(final Runnable signedIn, final Runnable signedOut,
-            final Runnable unreachable) {
+            final Net.Failed unreachable) {
         // Loading the tokens can outlast the session it was asked in -- the
         // server is changed while it reads -- and then neither answer is this
         // session's to act on: see [#session].
@@ -254,14 +266,14 @@ public final class Session {
                 locked = false;
                 // A refusal that is final has ended the session by the time this
                 // fails, and is not told here.
-                refreshUser(signedIn, (status, message) -> unreachable.run());
+                refreshUser(signedIn, unreachable);
             }
         }).except(new SuccessCallback<Throwable>() {
             @Override
             public void onSucess(Throwable err) {
                 if (asked == session) {
                     locked = true;
-                    unreachable.run();
+                    unreachable.failed(0, "");
                 }
             }
         });
@@ -316,8 +328,7 @@ public final class Session {
             if (asked != session) {
                 return;
             }
-            if (described == null || described.username() == null || described.username().length() == 0) {
-                // The page of a network that wants a password first, or the like.
+            if (!isSomebody(described)) {
                 failed.failed(0, "Could not reach the server. Check your connection.");
                 return;
             }
@@ -550,6 +561,11 @@ public final class Session {
             setDuplicateSupported(true);
             setFailSilently(true);
             setAuthorizer(RequestAuthorizer.NONE);
+            // A silent request tells of a lost connection here and nowhere else.
+            addExceptionListener(failed -> {
+                status = 0;
+                report();
+            });
         }
 
         void send(Runnable next) {
@@ -616,12 +632,6 @@ public final class Session {
             if (status == 0) {
                 status = getResponseCode();
             }
-            report();
-        }
-
-        @Override
-        protected void handleException(Exception err) {
-            status = 0;
             report();
         }
 

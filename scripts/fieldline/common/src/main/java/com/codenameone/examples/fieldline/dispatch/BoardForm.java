@@ -104,6 +104,8 @@ public final class BoardForm implements Nav.Home {
     private int answered;
     /// The job drawn where it was dragged to, not where it is, or null.
     private String proposed;
+    /// Counts the moves that were asked about: only the last one is shown.
+    private int moves;
     /// Where technicians said they are since the board on the screen was asked for.
     private final Map<String, Position> live = new HashMap<String, Position>();
     /// What the view on the screen was made from, see [#drawn(BoardDto)].
@@ -962,7 +964,11 @@ public final class BoardForm implements Nav.Home {
         // about it, and takes this one along.
         final boolean alone = proposed == null || proposed.equals(j.id());
         proposed = j.id();
+        final int mine = ++moves;
         Api.dispatch().move(new MoveDto(j.id(), techId, start, false), Net.to(check -> {
+            if (mine != moves) {
+                return;
+            }
             done();
             String there = proposed;
             if (alone) {
@@ -973,6 +979,9 @@ public final class BoardForm implements Nav.Home {
                 proposed = there;
             }
         }, (status, message) -> {
+            if (mine != moves) {
+                return;
+            }
             done();
             Ui.fail(status, message);
             render();

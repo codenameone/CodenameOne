@@ -19,6 +19,7 @@
 package com.codenameone.examples.fieldline;
 
 import com.codename1.io.Preferences;
+import com.codenameone.examples.fieldline.field.CalendarSync;
 
 /// What the user has chosen in Settings.
 ///
@@ -142,6 +143,8 @@ public final class Prefs {
         if (owner.equals(text(OWNER, ""))) {
             return;
         }
+        // The events themselves, while it is known which they are.
+        CalendarSync.clear();
         for (String name : ACCOUNT_OWNED) {
             Preferences.delete(PREFIX + name);
         }

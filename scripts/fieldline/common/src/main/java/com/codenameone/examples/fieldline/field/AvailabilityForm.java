@@ -124,7 +124,8 @@ public final class AvailabilityForm {
             // The regular hours are the office's, and go back as they came.
             AvailabilityDto change = new AvailabilityDto(a.techId(), chosen,
                     drive.getProgress(), hours.getProgress(), a.regularHoursPerWeek());
-            Api.field().saveAvailability(change, Net.to(saved -> {
+            // The planner moves what it takes for not begun yet.
+            FieldWork.afterSending(JobForm.SENDING, () -> Api.field().saveAvailability(change, Net.to(saved -> {
                 Ui.say("Saved. Your week was re-planned around it.");
                 if (CN.getCurrentForm() == form) {
                     previous.showBack();
@@ -132,7 +133,7 @@ public final class AvailabilityForm {
             }, (status, message) -> {
                 save.setEnabled(true);
                 Ui.fail(status, message);
-            }));
+            })));
         });
         page.add(save);
         form.revalidate();

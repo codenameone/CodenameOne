@@ -28,19 +28,45 @@ import java.util.Map;
 /// Puts a technician's planned jobs into the phone's own calendar.
 ///
 /// The event made for each job is remembered on this device as
-/// `jobId=eventId`, with the calendar and the end of each, so a job the planner moved updates its event in place
-/// instead of adding a second one.
+/// `jobId=eventId`, with the calendar and the end of each, so a job the planner
+/// moved, to another day as well, updates its event in place instead of adding a
+/// second one. The events go when the account is closed or somebody else signs in.
 public final class CalendarSync {
     private static boolean asked;
+    /// Whether the user is looking at the question just now.
+    private static boolean asking;
     private static boolean allowed;
-    /// Whether events are being written, and the jobs to go on with after them.
-    private static boolean busy;
+    /// What is being written, or null, and the jobs to go on with after it.
+    private static Run current;
     private static List<JobDto> next;
     /// What each event was written from, by job: a day is shown far more often than
     /// it changes.
     private static final Map<String, String> WRITTEN = new HashMap<String, String>();
 
     private CalendarSync() {
+    }
+
+    /// One round through the calendar, for the session it began in.
+    private static final class Run {
+        private final CalendarSource source;
+        private final List<JobDto> jobs;
+        private final String owner = Session.owner();
+        private final int session = Session.number();
+        private String calendar;
+
+        Run(CalendarSource source, List<JobDto> jobs) {
+            this.source = source;
+            this.jobs = jobs;
+        }
+
+        boolean isSignedIn() {
+            return this == current && owner != null && session == Session.number() && owner.equals(Session.owner());
+        }
+
+        /// Whether it goes on: the switch is on as well.
+        boolean isOn() {
+            return isSignedIn() && Prefs.calendarSync();
+        }
     }
 
     /// The switch in Settings was turned on: ask the platform for access now,
@@ -62,9 +88,17 @@ public final class CalendarSync {
     /// finds an event again to change it.
     private static void ask(CalendarSource source, Runnable yes, Runnable no) {
         asked = true;
+        asking = true;
         source.requestAuthorization(CalendarAccess.EVENTS_FULL).onResult((status, err) -> {
+            asking = false;
             allowed = err == null && status == CalendarAuthorizationStatus.FULL;
+            // The day may have changed while the question was up.
+            List<JobDto> newer = next;
+            next = null;
             (allowed ? yes : no).run();
+            if (newer != null) {
+                sync(newer);
+            }
         });
     }
 
@@ -81,27 +115,49 @@ public final class CalendarSync {
             ask(source, () -> sync(jobs), () -> { });
             return;
         }
-        if (!allowed) {
-            return;
-        }
-        if (busy) {
-            // Or two of them would each add an event for the same new job.
+        if (asking || current != null && current.isSignedIn()) {
+            // Two at once would each add an event for the same new job.
             next = jobs;
             return;
         }
-        busy = true;
-        final String owner = Session.owner();
+        if (!allowed) {
+            return;
+        }
+        next = null;
+        final Run run = new Run(source, jobs);
+        current = run;
         source.listCalendars(CalendarInfo.ContentType.EVENTS, null).onResult((page, err) -> {
-            String calendar = err == null ? choose(page) : null;
-            if (calendar == null) {
+            run.calendar = err == null ? choose(page) : null;
+            if (run.calendar == null) {
                 if (err != null) {
                     Log.e(err);
                 }
-                done();
+                done(run);
             } else {
-                write(source, owner, calendar, jobs, 0);
+                write(run, 0);
             }
         });
+    }
+
+    /// Takes every event out again: the account they are of is closed, or somebody
+    /// else signed in. They have customers' names and addresses in them.
+    public static void clear() {
+        current = null;
+        next = null;
+        WRITTEN.clear();
+        CalendarSource source = LocalCalendarSource.getInstance();
+        if (!source.isAvailable()) {
+            return;
+        }
+        for (String kept : read().values()) {
+            String[] parts = parts(kept);
+            source.deleteEvent(parts == null ? null : parts[1], event(kept), CalendarMutationScope.THIS_INSTANCE, null)
+                    .onResult((ok, err) -> {
+                        if (err != null) {
+                            Log.e(err);
+                        }
+                    });
+        }
     }
 
     /// The user's main calendar, or else one that can be written to. Of several the
@@ -117,8 +173,11 @@ public final class CalendarSync {
         return out == null ? null : out.getId();
     }
 
-    private static void done() {
-        busy = false;
+    private static void done(Run run) {
+        if (run != current) {
+            return;
+        }
+        current = null;
         List<JobDto> more = next;
         next = null;
         if (more != null) {
@@ -126,56 +185,69 @@ public final class CalendarSync {
         }
     }
 
-    /// Whether this goes on: the switch is on, and `owner` is still signed in.
-    private static boolean isFor(String owner) {
-        return Prefs.calendarSync() && owner != null && owner.equals(Session.owner());
+    /// One after the other, from `at` on.
+    private static void write(Run run, int at) {
+        if (!run.isOn()) {
+            done(run);
+        } else if (at == run.jobs.size()) {
+            clean(run, new ArrayList<String>(read().keySet()));
+        } else {
+            JobDto job = run.jobs.get(at);
+            Runnable more = () -> write(run, at + 1);
+            if (isGone(job) || "COMPLETED".equals(job.status())) {
+                more.run();
+            } else {
+                save(run, job, more);
+            }
+        }
     }
 
-    /// One after the other, from `at` on.
-    private static void write(final CalendarSource source, final String owner, final String calendar,
-            final List<JobDto> jobs, int at) {
-        if (!isFor(owner)) {
-            done();
+    /// Writes the event of one job, if anything in it changed.
+    private static void save(final Run run, final JobDto job, final Runnable then) {
+        final String id = event(read().get(job.id()));
+        final String now = job.title() + '\n' + job.siteName() + '\n' + job.address() + '\n' + job.customer()
+                + '\n' + job.description() + '\n' + job.plannedStart() + '\n' + job.plannedEnd();
+        if (id != null && now.equals(WRITTEN.get(job.id()))) {
+            then.run();
             return;
         }
-        Map<String, String> known = read();
-        for (int iter = at; iter < jobs.size(); iter++) {
-            final JobDto job = jobs.get(iter);
-            if (isGone(job) || "COMPLETED".equals(job.status())) {
-                continue;
-            }
-            String id = event(known.get(job.id()));
-            final String now = job.title() + '\n' + job.siteName() + '\n' + job.address() + '\n' + job.customer()
-                    + '\n' + job.description() + '\n' + job.plannedStart() + '\n' + job.plannedEnd();
-            if (id != null && now.equals(WRITTEN.get(job.id()))) {
-                continue;
-            }
-            ZoneId zone = ZoneId.systemDefault();
-            CalendarEvent event = new CalendarEvent();
-            event.setCalendarId(calendar);
-            if (id != null) {
-                event.setId(id);
-            }
-            event.setTitle(job.title() + " - " + job.siteName());
-            event.setLocation(job.address());
-            event.setDescription(job.customer() + "\n" + job.description());
-            event.setStart(CalendarDateTime.instant(Instant.ofEpochMilli(job.plannedStart()), zone));
-            event.setEnd(CalendarDateTime.instant(Instant.ofEpochMilli(job.plannedEnd()), zone));
-            final int after = iter + 1;
-            source.saveEvent(event, CalendarMutationScope.THIS_INSTANCE).onResult((saved, err) -> {
-                if (err != null) {
-                    Log.e(err);
-                } else if (saved != null && saved.getId() != null && isFor(owner)) {
+        ZoneId zone = ZoneId.systemDefault();
+        CalendarEvent event = new CalendarEvent();
+        event.setCalendarId(run.calendar);
+        if (id != null) {
+            event.setId(id);
+        }
+        event.setTitle(job.title() + " - " + job.siteName());
+        event.setLocation(job.address());
+        event.setDescription(job.customer() + "\n" + job.description());
+        event.setStart(CalendarDateTime.instant(Instant.ofEpochMilli(job.plannedStart()), zone));
+        event.setEnd(CalendarDateTime.instant(Instant.ofEpochMilli(job.plannedEnd()), zone));
+        run.source.saveEvent(event, CalendarMutationScope.THIS_INSTANCE).onResult((saved, err) -> {
+            if (err != null) {
+                if (id != null && isMissing(err) && run.isOn()) {
+                    // The user deleted it: the job gets another.
+                    forget(job.id());
+                    save(run, job, then);
+                    return;
+                }
+                Log.e(err);
+            } else if (saved != null && saved.getId() != null) {
+                if (run.isSignedIn()) {
                     Map<String, String> events = read();
-                    events.put(job.id(), saved.getId() + '\t' + calendar + '\t' + job.plannedEnd());
+                    events.put(job.id(), saved.getId() + '\t' + run.calendar + '\t' + job.plannedEnd());
                     store(events);
                     WRITTEN.put(job.id(), now);
+                } else if (id == null) {
+                    // Nobody would know of it.
+                    run.source.deleteEvent(run.calendar, saved.getId(), CalendarMutationScope.THIS_INSTANCE, null);
                 }
-                write(source, owner, calendar, jobs, after);
-            });
-            return;
-        }
-        clean(source, owner, jobs, new ArrayList<String>(known.keySet()));
+            }
+            then.run();
+        });
+    }
+
+    private static boolean isMissing(Throwable err) {
+        return err instanceof CalendarException && ((CalendarException) err).getError() == CalendarError.NOT_FOUND;
     }
 
     /// Whether the technician does not go there: the job is somebody else's, on
@@ -186,52 +258,69 @@ public final class CalendarSync {
                 || me != null && !job.techId().equals(me.techId());
     }
 
-    /// Takes the events of jobs that are gone out of the calendar, one after the
-    /// other. What is over stays in it, and is not kept track of any more.
-    private static void clean(final CalendarSource source, final String owner, final List<JobDto> jobs,
-            final List<String> left) {
-        if (left.isEmpty() || !isFor(owner)) {
-            done();
+    /// Looks after the events of jobs that are not on this day, one after the
+    /// other: one that is gone is taken out of the calendar, and one that moved to
+    /// another day is moved. What is over stays in it, and is not kept track of any
+    /// more.
+    private static void clean(final Run run, final List<String> left) {
+        if (left.isEmpty() || !run.isOn()) {
+            done(run);
             return;
         }
         final String id = left.remove(left.size() - 1);
-        final String kept = read().get(id);
-        final Runnable more = () -> clean(source, owner, jobs, left);
-        final String[] parts = parts(kept);
+        final Runnable more = () -> clean(run, left);
+        final String[] parts = parts(read().get(id));
         if (parts == null) {
             // Of a version that did not keep the calendar. The next change adds it.
             more.run();
             return;
         }
-        if (Long.parseLong(parts[2]) < System.currentTimeMillis() - 86400000L) {
-            forget(id);
-            more.run();
-            return;
-        }
-        Runnable delete = () -> {
-            if (!isFor(owner)) {
+        final boolean over = isOver(Long.parseLong(parts[2]));
+        Runnable gone = () -> {
+            if (!run.isOn()) {
                 more.run();
+            } else if (over) {
+                forget(id);
+                more.run();
+            } else {
+                delete(run, id, parts, more);
+            }
+        };
+        for (JobDto job : run.jobs) {
+            if (job.id().equals(id)) {
+                (isGone(job) ? gone : more).run();
                 return;
             }
-            source.deleteEvent(parts[1], parts[0], CalendarMutationScope.THIS_INSTANCE, null).onResult((ok, err) -> {
-                boolean missing = err instanceof CalendarException
-                        && ((CalendarException) err).getError() == CalendarError.NOT_FOUND;
-                if (err != null && !missing) {
-                    Log.e(err);
-                } else if (isFor(owner)) {
+        }
+        FieldWork.job(id, job -> {
+            if (isGone(job)) {
+                gone.run();
+            } else if (!run.isOn()) {
+                more.run();
+            } else if ("COMPLETED".equals(job.status()) || isOver(job.plannedEnd())) {
+                if (over) {
                     forget(id);
                 }
                 more.run();
-            });
-        };
-        for (JobDto job : jobs) {
-            if (job.id().equals(id)) {
-                (isGone(job) ? delete : more).run();
-                return;
+            } else {
+                save(run, job, more);
             }
-        }
-        FieldWork.job(id, job -> (isGone(job) ? delete : more).run(),
-                (status, message) -> (status == 403 || status == 404 ? delete : more).run());
+        }, (status, message) -> (status == 403 || status == 404 ? gone : more).run());
+    }
+
+    private static boolean isOver(long end) {
+        return end < System.currentTimeMillis() - 86400000L;
+    }
+
+    private static void delete(Run run, String id, String[] parts, Runnable then) {
+        run.source.deleteEvent(parts[1], parts[0], CalendarMutationScope.THIS_INSTANCE, null).onResult((ok, err) -> {
+            if (err != null && !isMissing(err)) {
+                Log.e(err);
+            } else if (run.isSignedIn()) {
+                forget(id);
+            }
+            then.run();
+        });
     }
 
     private static void forget(String job) {

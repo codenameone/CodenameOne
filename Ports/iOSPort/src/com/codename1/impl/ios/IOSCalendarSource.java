@@ -219,6 +219,9 @@ final class IOSCalendarSource extends LocalCalendarSource {
                 if (deleted) {
                     fireChange(new CalendarChange(getId(), calendarId, eventId,
                             CalendarChange.EntityType.EVENT, CalendarChange.ChangeType.DELETED));
+                } else if (s(parse(nativeInstance.calendarEvent(calendarId, eventId)), "id") != null) {
+                    // False is for one that was not there. This one still is.
+                    throw new CalendarException(CalendarError.STORAGE, "The event could not be deleted");
                 }
                 return Boolean.valueOf(deleted);
             }

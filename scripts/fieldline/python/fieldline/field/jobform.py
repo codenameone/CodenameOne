@@ -52,17 +52,14 @@ class _Live(livechannel.Adapter):
         self._owner = owner
 
     def jobChanged(self, id, status):
-        job = self._screen._job
-        if job is not None and job.id() == id:
+        if self._screen._jobId == id:
             self._screen._check(self._owner)
 
     def workChanged(self):
-        if self._screen._job is not None:
-            self._screen._check(self._owner)
+        self._screen._check(self._owner)
 
     def scheduleChanged(self, runId, summary):
-        if self._screen._job is not None:
-            self._screen._check(self._owner)
+        self._screen._check(self._owner)
 
 
 class _Meter(Component):
@@ -84,12 +81,13 @@ class _Meter(Component):
 
 
 class JobForm:
-    def __init__(self, previous, on=None, changed=None, twoColumns=False):
+    def __init__(self, previous, jobId, on=None, changed=None, twoColumns=False):
         """A standalone screen over ``previous`` when ``on`` is None, else a
         pane of ``on``. ``changed`` is what a pane tells the screen it is on
         when the job changes; a standalone screen goes back to ``previous``
         instead. ``twoColumns`` is whether the cards go side by side."""
         self._previous = previous
+        self._jobId = jobId
         self._page = ui.page()
         self._bar = Container(BorderLayout())
         self._job = None
@@ -126,7 +124,7 @@ class JobForm:
             # Listening again is harmless when it never stopped: a second
             # listen for the same owner replaces the first.
             self._live(self._form)
-            if self._stale and self._job is not None:
+            if self._stale:
                 self._stale = False
                 self._check(self._form)
 
@@ -166,6 +164,10 @@ class JobForm:
             livechannel.unlisten(owner)
             return
         before = self._job
+        if before is None:
+            # It could not be read when the screen was opened.
+            api.field().job(self._jobId, Net.to(self._first, lambda status, message: None))
+            return
 
         def answered(now):
             if moved(before, now):
@@ -174,6 +176,14 @@ class JobForm:
                     ui.say(lang.tr("This job was updated"))
 
         api.field().job(before.id(), Net.to(answered, lambda status, message: None))
+
+    def _first(self, loaded):
+        # The job is here, unless an earlier question for it was answered before.
+        if self._job is None:
+            self._fill(loaded)
+
+    def _isClosed(self):
+        return self._job.signed() or self._job.status() == "COMPLETED"
 
     def _fill(self, loaded):
         self._job = loaded
@@ -233,6 +243,7 @@ class JobForm:
         self._notes.setUIID("WlField")
         self._notes.setHint(lang.tr("What you found and what you did"))
         self._notes.setName("notes")
+        self._notes.setEditable(not self._isClosed())
         self._notes.setGrowByContent(True)
         self._notes.addActionListener(lambda e: self._saveChecklist(None))
         left.add(self._notes)
@@ -242,7 +253,9 @@ class JobForm:
                       "The assistant knows the equipment, the checklist and your photos", None))
         aiButtons = Container(GridLayout(1, 2))
         aiButtons.add(ui.secondary("Ask", "askJob", lambda e: self._assistant()))
-        aiButtons.add(ui.secondary("Draft report", "draftReport", lambda e: self._draftReport()))
+        draft = ui.secondary("Draft report", "draftReport", lambda e: self._draftReport())
+        draft.setEnabled(not self._isClosed())
+        aiButtons.add(draft)
         ai.add(aiButtons)
         self._report.removeAll()
         ai.add(self._report)
@@ -356,7 +369,7 @@ class JobForm:
         self._stale = False
         api.field().job(self._job.id(), Net.to(self._fill, ui.fail))
 
-    def _saveChecklist(self, done):
+    def _saveChecklist(self, done, refused=None):
         job = self._job
         if job is None or job.signed() or job.status() == "COMPLETED":
             return
@@ -369,7 +382,9 @@ class JobForm:
                 done()
 
         def failed(status, message):
-            if status != 409:
+            if refused is not None:
+                refused(status, message)
+            elif status != 409:
                 ui.fail(status, message)
 
         api.field().saveChecklist(job.id(), ChecklistDto(self._checks, words), Net.to(saved, failed))
@@ -431,6 +446,10 @@ class JobForm:
 
     def _showReport(self, r):
         self._report.removeAll()
+        if self._isClosed():
+            self._form.revalidate()
+            ui.say("This job is signed off; its record is closed")
+            return
         card = Container(BoxLayout.y())
         card.setUIID("FlReport")
         card.setName("report")
@@ -451,8 +470,7 @@ class JobForm:
                 for f in r.findings():
                     words += "\n- " + f
             self._notes.setText(words)
-            self._saveChecklist(None)
-            ui.say("Added to your notes")
+            self._saveChecklist(lambda: ui.say("Added to your notes"), ui.fail)
 
         card.add(ui.link("Use as my notes", "useReport", use))
         self._report.add(card)
@@ -481,9 +499,24 @@ class JobForm:
         else:
             words = "The customer signs on your screen; the record is sealed with a hash"
         card.add(ui.row(FontImage.MATERIAL_DRAW, "Customer signature", words, None))
-        # Saved before, so that they sign what is on the screen.
-        sign = ui.primary("Get signature", "getSignature", lambda e: self._saveChecklist(
-            lambda: signoffform.show(self._form, self._job, self._refill)))
+        sign = ui.primary("Get signature", "getSignature", None)
+
+        def saved():
+            sign.setEnabled(True)
+            # Not over a screen that was opened meanwhile.
+            if self._page.getComponentForm() is CN.getCurrentForm():
+                signoffform.show(self._form, self._job, self._refill)
+
+        def refused(status, message):
+            sign.setEnabled(True)
+            ui.fail(status, message)
+
+        def tapped(e):
+            # Saved before, so that they sign what is on the screen.
+            sign.setEnabled(False)
+            self._saveChecklist(saved, refused)
+
+        sign.addActionListener(tapped)
         sign.setEnabled(onSite and unanswered == 0)
         card.add(sign)
         self._signature.add(card)
@@ -576,15 +609,15 @@ def pane(on, jobId, changed, twoColumns):
     the assistant come back to; ``changed`` runs after the job's status
     changes, for the route; ``twoColumns`` is whether there is room for the
     cards side by side."""
-    p = JobForm(None, on, changed, twoColumns)
-    api.field().job(jobId, Net.to(p._fill, ui.fail))
+    p = JobForm(None, jobId, on, changed, twoColumns)
+    api.field().job(jobId, Net.to(p._first, ui.fail))
     return p.root
 
 
 def show(previous, jobId):
-    screen = JobForm(previous)
+    screen = JobForm(previous, jobId)
     screen._form.show()
-    api.field().job(jobId, Net.to(screen._fill, ui.fail))
+    api.field().job(jobId, Net.to(screen._first, ui.fail))
 
 
 def _stepper(status):

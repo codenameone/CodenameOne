@@ -115,6 +115,9 @@ def ownedBy(account):
     owner = account or ""
     if owner == _text(_OWNER, ""):
         return
+    # The events themselves, while it is known which they are.
+    from fieldline.field import calendarsync
+    calendarsync.clear()
     for name in _ACCOUNT_OWNED:
         Preferences.delete(_PREFIX + name)
     Preferences.set(_PREFIX + _OWNER, owner)

@@ -19,6 +19,7 @@
 package com.codenameone.examples.fieldline;
 
 import com.codename1.ui.Image;
+import com.codename1.ui.TextArea;
 import com.codename1.ui.util.ImageIO;
 import com.codename1.util.Base64;
 import com.codenameone.examples.fieldline.api.CheckDto;
@@ -316,6 +317,11 @@ public class OfflineDayTest extends E2e {
             final List<CheckDto> answers = job(id).checklist();
             onEdt(() -> FieldWork.saveChecklist(id, new ChecklistDto(answers, notes(start)), saved -> { },
                     this::failed));
+            until(() -> has("getSignature") && findByName("getSignature").isEnabled(), 20000, "the customer's turn");
+            click("getSignature");
+            waitForForm("SignOff");
+            back();
+            waitForForm("Job");
             seal = null;
             onEdt(() -> FieldWork.sign(id, new SignatureDto(id, "Chris Customer", png, 0, 45.5, -122.6, "",
                     false), sealed -> seal = sealed, this::failed));
@@ -328,6 +334,7 @@ public class OfflineDayTest extends E2e {
             click("job-" + id);
             waitForForm("Job");
             until(() -> findByName("signed") != null, 20000, "the signature on the screen");
+            assertFalse(((TextArea) findByName("notes")).isEditable(), "nothing is added to a signed record");
         }
         click("jobAction");
         waitForForm("Today");

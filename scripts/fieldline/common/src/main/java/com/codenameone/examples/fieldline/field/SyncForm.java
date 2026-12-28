@@ -198,7 +198,10 @@ public final class SyncForm implements EntitySyncListener {
             side(card, "Yours", value(field, conflict.getDeviceValue()));
             side(card, "The office's", value(field, conflict.getServerValue()));
         }
-        if (!conflict.isDeviceKept()) {
+        // A value has nowhere to go once the row has left this phone, with a job
+        // that is somebody else's by now.
+        if (!conflict.isDeviceKept() && (field == null
+                || FieldWork.isHere(conflict.getEntity(), String.valueOf(conflict.getIdentifier())))) {
             card.add(Ui.secondary("Use mine", "keepMine-" + index, e -> act(() -> sync.keepDevice(conflict))));
         }
         card.add(Ui.link("Leave it as it is", "dismiss-" + index, e -> act(() -> sync.dismiss(conflict))));

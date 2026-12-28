@@ -79,7 +79,8 @@ def _fill(f, previous, p, a):
 
     def saved(answer):
         ui.say("Saved. Your week was re-planned around it.")
-        previous.showBack()
+        if Display.getInstance().getCurrent() is f:
+            previous.showBack()
 
     def failed(status, message):
         save.setEnabled(True)

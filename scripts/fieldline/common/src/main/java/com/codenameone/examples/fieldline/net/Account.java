@@ -182,6 +182,10 @@ public final class Account {
         Api.account().saveProfile(wanted, Net.to(user -> {
             // The answer is about the account that asked; see send().
             if (signedInAs(owner)) {
+                if (!Session.isSomebody(user)) {
+                    failed.failed(0, "Could not reach the server. Check your connection.");
+                    return;
+                }
                 profile = wanted;
                 Session.setUser(user);
             }

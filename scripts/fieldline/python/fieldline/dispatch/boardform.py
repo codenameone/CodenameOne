@@ -131,6 +131,7 @@ class BoardForm:
         self._sheet = BottomSheet()
         self._view = _CREW
         self._board = None
+        self._moves = 0
         self._map = None
         self._people = {}
         self._open = []
@@ -640,12 +641,19 @@ class BoardForm:
         # anything, then shown with its consequences for the dispatcher to
         # apply or put back.
         self._busy = True
+        # Only the last move that was asked about is shown.
+        self._moves += 1
+        mine = self._moves
 
         def checked(check):
+            if mine != self._moves:
+                return
             self._busy = False
             self._moveSheet(j, techId, start, check)
 
         def failed(status, message):
+            if mine != self._moves:
+                return
             self._busy = False
             ui.fail(status, message)
             self._render()

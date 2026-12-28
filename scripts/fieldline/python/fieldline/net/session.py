@@ -140,6 +140,18 @@ def user():
     return _user
 
 
+def isSomebody(described):
+    """Whether an answer about who is signed in names somebody. The page of a
+    network that wants a password first does not."""
+    return described is not None and bool(described.username())
+
+
+def number():
+    """Which session this is. An answer that was waited for in one is not the
+    next one's, not even when the same account signed in again."""
+    return _session
+
+
 def setUser(described):
     global _user
     _user = described
@@ -206,6 +218,9 @@ def refreshUser(done, failed):
 
     def ok(described):
         if asked != _session:
+            return
+        if not isSomebody(described):
+            failed(0, "Could not reach the server. Check your connection.")
             return
         setUser(described)
         done()
@@ -409,6 +424,8 @@ class _Step(ConnectionRequest):
         self.setDuplicateSupported(True)
         self.setFailSilently(True)
         self.setAuthorizer(RequestAuthorizer.NONE)
+        # A silent request tells of a lost connection here and nowhere else.
+        self.addExceptionListener(self._lost)
 
     def send(self, nxt):
         self.then = nxt
@@ -455,7 +472,7 @@ class _Step(ConnectionRequest):
             self.status = self.getResponseCode()
         self._report()
 
-    def handleException(self, err):
+    def _lost(self, failed):
         self.status = 0
         self._report()
 

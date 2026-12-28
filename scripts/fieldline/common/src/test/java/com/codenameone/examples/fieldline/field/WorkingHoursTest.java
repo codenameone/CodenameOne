@@ -42,6 +42,7 @@ public class WorkingHoursTest extends E2e {
     protected boolean run() throws Exception {
         signIn(TECH, "Today");
         split();
+        dayOfTheCompany();
         calendar();
         signOut();
         return true;
@@ -103,6 +104,41 @@ public class WorkingHoursTest extends E2e {
         assertTrue(saved.containsKey("week"), "the hours were not saved");
     }
 
+    /// A phone in New York goes to the next day three hours before a company in
+    /// Portland does.
+    private void dayOfTheCompany() {
+        long hour = 3600000L;
+        long midnight = FieldWork.dayBegins(System.currentTimeMillis(), 0);
+        assertEqual(midnight - 21 * hour, FieldWork.dayBegins(midnight + hour, 3 * hour), "still yesterday there");
+        assertEqual(midnight + 3 * hour, FieldWork.dayBegins(midnight + 3 * hour, 3 * hour), "and now today");
+        assertEqual(midnight, FieldWork.dayBegins(midnight + hour, 0));
+    }
+
+    /// One of the technician's own, moved by the planner to where it is now since
+    /// its event was made, and not on the day that is shown.
+    private void anotherDay(long start) {
+        final JobDto[] real = new JobDto[1];
+        onEdt(() -> FieldWork.today(day -> real[0] = day.jobs().isEmpty() ? null : day.jobs().get(0),
+                (status, message) -> { }));
+        until(() -> real[0] != null, 20000, "a job of the day");
+        final JobDto now = real[0];
+        if ("COMPLETED".equals(now.status())) {
+            return;
+        }
+        onEdt(() -> CalendarSync.sync(list(planned(now, start + 240000))));
+        untilEvents(start + 240000, 1, "the event where the job was", now.title());
+        onEdt(() -> CalendarSync.sync(list(job("T-5", "SCHEDULED", start))));
+        untilEvents(now.plannedStart(), 1, "the event where the job is", now.title());
+        untilEvents(start + 240000, 0, "and only there", now.title());
+    }
+
+    private static JobDto planned(JobDto j, long start) {
+        return new JobDto(j.id(), j.title(), j.kind(), "SCHEDULED", 3, "s-1", j.siteName(), j.address(), 0, 0,
+                j.customer(), "", "", "", j.description(), 60, new ArrayList<String>(), start, start + 7200000L,
+                j.techId(), "", start, start + 3600000L, 0, 0, 0, 0, new ArrayList<CheckDto>(), 0, false,
+                "", 0, new ArrayList<String>(), "", new ArrayList<String>(), "", "");
+    }
+
     private void calendar() {
         final long start = System.currentTimeMillis() + 3600000L;
         onEdt(() -> {
@@ -119,6 +155,14 @@ public class WorkingHoursTest extends E2e {
         onEdt(() -> CalendarSync.sync(list(job("T-3", "SCHEDULED", start + 120000))));
         untilEvents(start, 0, "no event for a job that is gone");
         untilEvents(start + 120000, 1, "the new one");
+        anotherDay(start);
+        // Somebody else has the phone now.
+        onEdt(() -> Prefs.ownedBy("somebody else"));
+        untilEvents(start, 0, "nothing of the first one's");
+        final boolean[] kept = {true};
+        onEdt(() -> kept[0] = Prefs.calendarEvents() != null && Prefs.calendarEvents().length() > 0);
+        assertFalse(kept[0], "nor what they were");
+        onEdt(() -> Prefs.ownedBy(Session.owner()));
         onEdt(() -> {
             Prefs.setCalendarSync(false);
             CalendarSync.sync(list(job("T-4", "SCHEDULED", start + 180000)));
@@ -127,20 +171,24 @@ public class WorkingHoursTest extends E2e {
     }
 
     /// Waits until `count` events of this test begin at `start`.
-    private void untilEvents(final long start, final int count, String what) {
+    private void untilEvents(long start, int count, String what) {
+        untilEvents(start, count, what, "Calendar test");
+    }
+
+    private void untilEvents(final long start, final int count, String what, String title) {
         until(() -> {
             final int[] found = {-1};
             onEdt(() -> LocalCalendarSource.getInstance().queryEvents(new CalendarQuery()
                     .setStartTime(Instant.ofEpochMilli(start - 1000)).setEndTime(Instant.ofEpochMilli(start + 1000)))
-                    .onResult((page, err) -> found[0] = count(page, start)));
+                    .onResult((page, err) -> found[0] = count(page, start, title)));
             return found[0] == count;
         }, 20000, what);
     }
 
-    private static int count(CalendarPage<CalendarEvent> page, long start) {
+    private static int count(CalendarPage<CalendarEvent> page, long start, String title) {
         int out = 0;
         for (CalendarEvent event : page.getItems()) {
-            if (event.getTitle().startsWith("Calendar test") && event.getStart().getDateTime().toInstant().toEpochMilli() == start) {
+            if (event.getTitle().startsWith(title) && event.getStart().getDateTime().toInstant().toEpochMilli() == start) {
                 out++;
             }
         }
