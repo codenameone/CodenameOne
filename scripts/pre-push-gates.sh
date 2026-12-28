@@ -222,6 +222,14 @@ if changed '^scripts/initializr/|^maven/cn1app-archetype/|^scripts/(sync-initial
   gate "Initializr downloads" on17 python3 scripts/tests/generate-initializr-fixtures.py "$(mktemp -d)/initializr-fixtures"
 fi
 
+# The Initializr's templates are copies of the samples, their tests included, and
+# samples.yml compares each with its sample. A change to one test, with the
+# template left behind, passed every gate here and failed there.
+if changed '^scripts/[a-z0-9-]+/|^scripts/sync-initializr-template\.py|^\.github/workflows/samples\.yml'; then
+  gate "samples.yml Initializr templates" $RUN $WF/samples.yml --job template-sync \
+    --all-run-steps --keep-going --base "$BASE"
+fi
+
 # ---------------------------------------------- tier 2: docs, minutes ---
 if selected developer-guide-docs; then
   DOC_STEPS=(--step "Render the build hint table"
