@@ -30,6 +30,7 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /// The rules on what the application asks the user and the platform for.
@@ -249,7 +250,7 @@ final class PermissionRules {
 
     /// The texts a hint leaves out although something needs them.
     private int turnedOff() {
-        int found = 0;
+        Set<String> found = new LinkedHashSet<String>();
         for (Map.Entry<String, String> h : hints.all().entrySet()) {
             String name = h.getKey();
             if (!isPurposeHint(name) || hints.text(name) != null) {
@@ -259,13 +260,14 @@ final class PermissionRules {
                     : name.substring("ios.".length());
             ApplePermissions.PurposeString written = permissions.ios().purposeStrings().get(key);
             // The general text for location is written as it is, "false" too.
-            if (inTable(key) || isReplaced(key)
+            // Two hints can hold the text for location, and one of them is enough.
+            if (found.contains(key) || inTable(key) || isReplaced(key)
                     || written != null && (written.isBuilderDefault() || !"false".equals(written.text().trim()))) {
                 continue;
             }
             for (PermissionTrace.Cause c : permissions.ios().trace().causesOfEntry(key)) {
                 if (c.api() != null || c.hint() != null && !isPurposeHint(c.hint())) {
-                    found++;
+                    found.add(key);
                     out.blocker("PURPOSE-MISSING", hints.where(name), name + " leaves the text out, and "
                             + (c.api() == null ? c.hint() : c.api().replace('/', '.')) + " needs it. iOS ends an application that asks without one.",
                             "Set it to what this application does with the access.").with(Fix.write(name, example(key)));
@@ -273,7 +275,7 @@ final class PermissionRules {
                 }
             }
         }
-        return found;
+        return found.size();
     }
 
     private static boolean isPurposeHint(String name) {

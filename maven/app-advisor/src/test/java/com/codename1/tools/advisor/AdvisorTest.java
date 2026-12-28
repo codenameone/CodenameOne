@@ -276,10 +276,80 @@ class AdvisorTest {
     }
 
     @Test
+    void textsAreFoundInEveryFormTheyAreWritten() {
+        assertEquals("  <a u=\"x>y\" v=\"it's\">\"t\"</a>", SourceText.readable("xml", "  <a u='x>y' v=\"it's\">t</a>"));
+        assertEquals("<a>\n \"one\"\r\n \"two\"\n</a>", SourceText.readable("xml", "<a>\n one\r\n two\n</a>"));
+        assertTrue(SourceText.readable("xml", "<!DOCTYPE r SYSTEM 'http://a/b.dtd' [\n<!ENTITY k 'http://b'>\n]>")
+                .contains("k \"http://b\""));
+        assertFalse(SourceText.readable("xml", "<!DOCTYPE r SYSTEM 'http://a/b.dtd' [\n]>").contains("http"));
+        assertEquals("p = r\"C:\\\"; u = \"x\";", SourceText.readable("dart", "p = r'C:\\'; u = 'x';"));
+        assertEquals("p = \"a\\'b\"; u = \"x\"", SourceText.readable("py", "p = 'a\\'b'; u = 'x'"));
+        assertEquals("  u = \"x\";", SourceText.readable("dart", "/* it's /* a ''' */ b */ u = 'x';"));
+        assertEquals("# it's\nu = \"x\"", SourceText.readable("py", "# it's\nu = 'x'"));
+    }
+
+    /// Whatever is in a file, nothing moves to another line and the time grows with its length.
+    @Test
+    void noLineMovesAndNoFileTakesLong() {
+        String pieces = "<>!-[]='\"\\/*#r\n&a ";
+        java.util.Random random = new java.util.Random(7);
+        for (int i = 0; i < 3000; i++) {
+            StringBuilder sb = new StringBuilder(i % 3 == 0 ? "<!DOCTYPE" : i % 3 == 1 ? "<![CDATA[" : "<!--");
+            for (int j = 0; j < 60; j++) {
+                sb.append(pieces.charAt(random.nextInt(pieces.length())));
+            }
+            for (String type : new String[] {"xml", "py", "dart"}) {
+                assertEquals(breaks(sb.toString()), breaks(SourceText.readable(type, sb.toString())), type + ": " + sb);
+            }
+        }
+        for (String s : new String[] {"<!--", "<![CDATA[", "<!DOCTYPE", "<a b='", "1.5-2.3c", "/*", "'''", "'", "<", "x ='a"}) {
+            StringBuilder big = new StringBuilder("<a ");
+            while (big.length() < 1000000) {
+                big.append(s);
+            }
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(20), () -> {
+                for (String type : new String[] {"xml", "py", "dart"}) {
+                    SourceText.readable(type, big.toString());
+                }
+            }, s);
+        }
+    }
+
+    private static int breaks(String s) {
+        return s.replaceAll("[^\n]", "").length();
+    }
+
+    @Test
+    void aCommentIsNotTextAndTheCodeAfterItIs() throws IOException {
+        Report r = new Fixture(new File(dir, "a")).source("/* \"Coming soon\" */ int x;").review();
+        assertEquals(Outcome.PASS, first(r, "PLACEHOLDER").outcome());
+        r = new Fixture(new File(dir, "b")).source("/* title */ String x = \"Coming soon\";").review();
+        assertEquals(Outcome.BLOCKER, first(r, "PLACEHOLDER").outcome());
+    }
+
+    @Test
+    void anAddressASignInReturnsToIsFineInEitherQuote() throws IOException {
+        Report r = new Fixture(dir).file("common/src/main/python/a.py", "callback = 'http://localhost:8080/x'\n").review();
+        assertEquals(Outcome.PASS, first(r, "LOCAL-BACKEND").outcome());
+    }
+
+    @Test
+    void oneMissingLocationTextIsOneFinding() throws IOException {
+        Report r = new Fixture(dir).call("com/codename1/io/wifi/WiFi#getInstance").hint("ios.locationUsageDescription", "false")
+                .hint("ios.NSLocationWhenInUseUsageDescription", "false").review();
+        assertEquals(java.util.Collections.singletonList(Outcome.BLOCKER), Fixture.outcomes(r, "PURPOSE-MISSING"));
+    }
+
+    @Test
     void scriptsOfTheUnityEditorDoNotShip() throws IOException {
         String text = "var s = \"Coming soon\";\n";
         assertEquals(Outcome.PASS, first(new Fixture(new File(dir, "a")).file(
                 "common/src/main/unity/Assets/Editor/Tool.cs", text).review(), "PLACEHOLDER").outcome());
+        File module = new File(dir, "m/src/main/unity/Assets/Editor");
+        Files.createDirectories(module.toPath());
+        Files.write(new File(module, "Tool.cs").toPath(), text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(0, Sources.read(new File(dir, "m"), java.util.Collections.singletonList(new File(dir, "m/src/main")))
+                .count());
         assertEquals(Outcome.BLOCKER, first(new Fixture(new File(dir, "b")).file(
                 "common/src/main/unity/Assets/Game/Tool.cs", text).review(), "PLACEHOLDER").outcome());
     }

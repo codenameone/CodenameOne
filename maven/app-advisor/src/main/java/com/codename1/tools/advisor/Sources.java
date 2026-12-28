@@ -47,8 +47,11 @@ final class Sources {
         final String path;
         /// The line, trimmed.
         final String text;
+        /// The line as the rules read it, every text in double quotes.
+        final String read;
 
-        Hit(String path, int line, String text) {
+        Hit(String path, int line, String text, String read) {
+            this.read = read;
             this.path = path;
             this.where = path + ':' + line;
             this.text = text;
@@ -84,85 +87,19 @@ final class Sources {
             String n = f.getName();
             if (f.isDirectory()) {
                 // Unity leaves the scripts of its editor out of the application, and so does the build.
-                if (!"Editor".equals(n) || !(relative(root, f) + '/').contains("/src/main/unity/")) {
+                if (!"Editor".equals(n) || !('/' + relative(root, f) + '/').contains("/src/main/unity/")) {
                     collect(root, f);
                 }
             } else if (TYPES.contains(type(n))) {
                 String text = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
                 files.put(relative(root, f), split(text));
-                texts.put(relative(root, f), split(readable(type(n), text)));
+                texts.put(relative(root, f), split(SourceText.readable(type(n), text)));
             }
         }
     }
 
     private static List<String> split(String text) {
         return Arrays.asList(text.split("\\r?\\n", -1));
-    }
-
-    /// The text with every literal in double quotes, which is what the rules look for. No line moves.
-    private static String readable(String type, String text) {
-        if ("xml".equals(type) || "fxml".equals(type) || "gui".equals(type)) {
-            return markup(text);
-        }
-        return "py".equals(type) || "dart".equals(type) ? doubleQuoted(text, "py".equals(type)) : text;
-    }
-
-    private static final Pattern XML_COMMENT = Pattern.compile("(?s)<!--.*?-->");
-    /// Addresses that are names: nothing is ever fetched from them.
-    private static final Pattern XML_NAMES = Pattern.compile("<!DOCTYPE[^>\\[]*(\\[[^\\]]*\\])?[^>]*>"
-            + "|\\b(xmlns(:[\\w.-]+)?|[\\w.-]+:(schemaLocation|noNamespaceSchemaLocation))\\s*=\\s*(\"[^\"]*\"|'[^']*')");
-
-    private static String markup(String text) {
-        String t = blank(XML_NAMES, blank(XML_COMMENT, text)).replaceAll("(?s)<!\\[CDATA\\[(.*?)\\]\\]>", "$1");
-        return t.replaceAll("=(\\s*)'([^'<>]*)'", "=$1\"$2\"").replaceAll(">(\\s*)([^<>\\s](?:[^<>]*[^<>\\s])?)(?=\\s*<)",
-                ">$1\"$2\"");
-    }
-
-    /// What `p` finds, taken out, with the line breaks left in.
-    private static String blank(Pattern p, String text) {
-        Matcher m = p.matcher(text);
-        StringBuffer sb = new StringBuffer();
-        while (m.find()) {
-            m.appendReplacement(sb, m.group().replaceAll("[^\\r\\n]+", " "));
-        }
-        return m.appendTail(sb).toString();
-    }
-
-    /// Python and Dart write a text in either quote. A quote of the other kind within one changes places.
-    private static String doubleQuoted(String text, boolean python) {
-        StringBuilder out = new StringBuilder(text.length());
-        String open = "";
-        boolean comment = false;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c == '\n') {
-                comment = false;
-                // Only three quotes hold a text of several lines.
-                open = open.length() == 1 ? "" : open;
-                out.append(c);
-            } else if (comment) {
-                out.append(c);
-            } else if (open.isEmpty()) {
-                comment = python ? c == '#' : text.startsWith("//", i);
-                if (c == '\'' || c == '"') {
-                    String three = "" + c + c + c;
-                    open = text.startsWith(three, i) ? three : String.valueOf(c);
-                    out.append(open.replace('\'', '"'));
-                    i += open.length() - 1;
-                } else {
-                    out.append(c);
-                }
-            } else if (c == '\\' && i + 1 < text.length() && text.charAt(i + 1) != '\n') {
-                out.append(c).append(text.charAt(++i));
-            } else if (text.startsWith(open, i)) {
-                out.append(open.replace('\'', '"'));
-                i += open.length() - 1;
-                open = "";
-            } else {
-                out.append(c == '"' && open.charAt(0) == '\'' ? '\'' : c);
-            }
-        }
-        return out.toString();
     }
 
     private static String type(String path) {
@@ -234,8 +171,9 @@ final class Sources {
             int number = 0;
             for (String line : e.getValue()) {
                 number++;
-                if (!isComment(type, line.trim()) && p.matcher(bundle ? quoted(line) : line).find()) {
-                    out.add(new Hit(e.getKey(), number, written.get(number - 1).trim()));
+                String read = bundle ? quoted(line) : isCode(type) ? afterComment(line) : line;
+                if (!isComment(type, read.trim()) && p.matcher(read).find()) {
+                    out.add(new Hit(e.getKey(), number, written.get(number - 1).trim(), read.trim()));
                 }
             }
         }
@@ -250,12 +188,21 @@ final class Sources {
         if ("py".equals(type)) {
             return t.startsWith("#") || t.startsWith("import ");
         }
-        if ("xml".equals(type) || "fxml".equals(type) || "gui".equals(type)) {
-            return false;
+        return isCode(type) && (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*") || t.startsWith("import "));
+    }
+
+    /// Whether comments are the ones of Java.
+    private static boolean isCode(String type) {
+        return !"properties".equals(type) && !"py".equals(type) && !SourceText.isMarkup(type);
+    }
+
+    /// What follows the comments a line starts with.
+    private static String afterComment(String line) {
+        String t = line.trim();
+        while (t.startsWith("/*") && t.indexOf("*/", 2) > 0) {
+            t = t.substring(t.indexOf("*/", 2) + 2).trim();
         }
-        int end = t.startsWith("/*") ? t.indexOf("*/") : -1;
-        return t.startsWith("//") || t.startsWith("*") || t.startsWith("import ")
-                || t.startsWith("/*") && (end < 0 || t.substring(end + 2).trim().isEmpty());
+        return t;
     }
 
     /// A line of a bundle as code would have it: a text in quotes.
