@@ -189,6 +189,12 @@ class AppAdvisorTest {
         assertEquals(before.replace("codename1.arg.android.targetSDKVersion=34\n", ""),
                 read("common/codenameone_settings.properties"));
         assertEquals(1, app.getFixed());
+        await("the cursor at the start of its line", () -> {
+            final int[] cursor = {-1};
+            fix().getEditor().getCursorPosition(at -> cursor[0] = at);
+            String now = before.replace("codename1.arg.android.targetSDKVersion=34\n", "");
+            return cursor[0] == 0 || cursor[0] > 0 && now.charAt(cursor[0] - 1) == '\n';
+        });
         assertTrue(fix().getStatus().startsWith("Fixed."), fix().getStatus());
         press("Undo my change");
         await("the finding to come back", () -> !fix().isFixed() && !fix().isBusy());

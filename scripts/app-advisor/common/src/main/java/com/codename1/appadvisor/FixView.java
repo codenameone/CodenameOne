@@ -273,7 +273,9 @@ final class FixView extends Container {
         }
     }
 
-    /// Puts the cursor at the end of a line and marks the line as the one the finding is about.
+    /// Puts the cursor on a line and marks the line as the one the finding is about. The cursor goes
+    /// to the end where something is written next, and else to the start: the end of a long line
+    /// would scroll the start of every line out of view.
     private void goTo(int line, boolean finding) {
         List<String> lines = Views.lines(text);
         int at = Math.min(line, lines.size());
@@ -292,7 +294,8 @@ final class FixView extends Container {
         } else {
             editor.setDiagnostics(null);
         }
-        final int cursor = offset;
+        Map<String, Object> s = check == null || mark.isFixed() ? null : Data.map(check, "suggestion");
+        final int cursor = s != null && !Data.b(s, "ready") ? offset : offset - lines.get(at - 1).length();
         final int before = Math.max(1, at - 5);
         final int after = Math.min(lines.size(), at + 5);
         final CodeEditor on = editor;
