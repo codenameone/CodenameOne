@@ -225,7 +225,7 @@ fi
 # The Initializr's templates are copies of the samples, their tests included, and
 # samples.yml compares each with its sample. A change to one test, with the
 # template left behind, passed every gate here and failed there.
-if changed '^scripts/[a-z0-9-]+/|^scripts/sync-initializr-template\.py|^\.github/workflows/samples\.yml'; then
+if changed '^scripts/[a-z0-9-]+/|^scripts/(sync-initializr-template|python-template)\.py|^\.github/workflows/samples\.yml'; then
   gate "samples.yml Initializr templates" $RUN $WF/samples.yml --job template-sync \
     --all-run-steps --keep-going --base "$BASE"
 fi
