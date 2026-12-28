@@ -175,7 +175,7 @@ public final class SyncServer {
     /// The generated wiring calls it before it creates the first bean.
     public static void prepare() {
         // Another server of this process goes on recording with the same one.
-        observe().forgetClosed();
+        observe().prepare();
     }
 
     /// The observer of this process, which stays once it is there: servers that
@@ -275,7 +275,9 @@ public final class SyncServer {
                 throw new IllegalStateException("Sync is not open for the database of this EntityManager");
             }
             List<SyncLog.Row> rows = rows(session, model);
-            Collection<String> deleted = SyncLog.keys(session.sqlAccess(), model.syncName());
+            // Before the first server of a database is opened it has no log.
+            Collection<String> deleted = session.sqlAccess().describe(SyncLog.CHANGES).isEmpty()
+                    ? new ArrayList<String>() : SyncLog.keys(session.sqlAccess(), model.syncName());
             for (SyncLog.Row row : rows) {
                 deleted.remove(SyncCodec.key(model, row.id));
             }

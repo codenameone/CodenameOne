@@ -60,8 +60,8 @@ final class SyncObserver implements RowObserver {
         void late(Collection<SyncLog.Row> rows);
     }
 
-    /// How many rows are kept for a database without a recorder while another
-    /// one has one.
+    /// How many rows are kept for a database without a recorder once another one
+    /// has one, or had.
     static final int MAX_EARLY = 50000;
 
     private static final Logger LOG = Logger.getLogger(SyncObserver.class);
@@ -69,6 +69,8 @@ final class SyncObserver implements RowObserver {
     private final Map<Object, Map<String, SyncLog.Row>> early
             = new WeakHashMap<Object, Map<String, SyncLog.Row>>();
     private final Map<Object, Recorder> recorders = new HashMap<Object, Recorder>();
+    /// Whether somebody recorded since the last [#prepare].
+    private boolean served;
     /// Where rows were written that nobody records, which is said once of each.
     /// True when there were too many to keep.
     private final Map<Object, Boolean> strangers = new WeakHashMap<Object, Boolean>();
@@ -78,7 +80,16 @@ final class SyncObserver implements RowObserver {
     Recorder serve(Object source, Recorder next) {
         synchronized (gate) {
             forgetClosed();
+            served |= next != null;
             return next == null ? recorders.remove(source) : recorders.put(source, next);
+        }
+    }
+
+    /// A server is about to start, and what is written until then is for it.
+    void prepare() {
+        synchronized (gate) {
+            forgetClosed();
+            served = !recorders.isEmpty();
         }
     }
 
@@ -151,6 +162,7 @@ final class SyncObserver implements RowObserver {
     /// is open.
     boolean hears(Object source) {
         synchronized (gate) {
+            forgetClosed();
             return recorders.isEmpty() || recorders.containsKey(source);
         }
     }
@@ -162,13 +174,15 @@ final class SyncObserver implements RowObserver {
             if (recorder != null || rows.isEmpty()) {
                 return recorder;
             }
+            // Nobody misses a server that was stopped.
+            forgetClosed();
             if (!recorders.isEmpty() && !strangers.containsKey(source)) {
                 strangers.put(source, Boolean.FALSE);
                 LOG.warn("sync: " + rows.keySet().iterator().next() + " was written through a pool or connection"
                         + " that has no SyncServer, so devices are not told unless one is opened with it");
             }
             Map<String, SyncLog.Row> kept = early.get(source);
-            if (recorders.isEmpty() || (kept == null ? 0 : kept.size()) + rows.size() <= MAX_EARLY) {
+            if (!served || (kept == null ? 0 : kept.size()) + rows.size() <= MAX_EARLY) {
                 keep(source, rows);
             } else {
                 strangers.put(source, Boolean.TRUE);

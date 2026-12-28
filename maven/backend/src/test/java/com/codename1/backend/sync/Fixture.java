@@ -240,15 +240,61 @@ final class Fixture {
     }
 
     private static void empty(Session s) throws IOException {
-        List<String> tables = new ArrayList<String>(Arrays.asList("sync_job", "sync_check", SyncLog.CHANGES,
-                SyncLog.SCOPES, SyncLog.APPLIED, SyncFiles.FILES, SyncFiles.PARTS, SyncFiles.REFERENCES));
+        // Those of SyncReferenceTest refer to jobs, and to each other in a circle.
+        List<String> tables = new ArrayList<String>(Arrays.asList("sync_note", "sync_contact", "sync_customer",
+                "sync_place", "sync_job", "sync_check", SyncLog.CHANGES, SyncLog.SCOPES, SyncLog.APPLIED,
+                SyncFiles.FILES, SyncFiles.PARTS, SyncFiles.REFERENCES));
         for (String table : tables) {
-            com.codename1.impl.orm.SqlAccess sql = ((com.codename1.impl.orm.SessionImpl) s).sqlAccess();
+            com.codename1.impl.orm.SqlAccess sql = ((SessionImpl) s).sqlAccess();
             if (!sql.describe(table).isEmpty()) {
-                sql.execute("DROP TABLE " + sql.quote(table), new Object[0]);
+                drop(sql, table);
             }
         }
         s.createTables();
+    }
+
+    /// Drops a table and the foreign keys that refer to it.
+    private static void drop(com.codename1.impl.orm.SqlAccess sql, String table) throws IOException {
+        String keys = null;
+        String more = "";
+        if ("mysql".equals(sql.dialect())) {
+            keys = "SELECT TABLE_NAME, CONSTRAINT_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS"
+                    + " WHERE CONSTRAINT_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = ?";
+        } else if ("sqlserver".equals(sql.dialect())) {
+            keys = "SELECT OBJECT_NAME(parent_object_id), name FROM sys.foreign_keys"
+                    + " WHERE referenced_object_id = OBJECT_ID(?)";
+        } else if ("postgresql".equals(sql.dialect())) {
+            more = " CASCADE";
+        } else if ("oracle".equals(sql.dialect())) {
+            more = " CASCADE CONSTRAINTS";
+        }
+        if (keys != null) {
+            for (Object[] key : sql.query(keys, new Object[] {table}, new int[] {Attribute.TEXT, Attribute.TEXT})) {
+                sql.execute("ALTER TABLE " + sql.quote((String) key[0]) + ("mysql".equals(sql.dialect())
+                        ? " DROP FOREIGN KEY " : " DROP CONSTRAINT ") + sql.quote((String) key[1]), new Object[0]);
+            }
+        }
+        sql.execute("DROP TABLE " + sql.quote(table) + more, new Object[0]);
+    }
+
+    /// Allows each title once. Not every engine has an index over a long text.
+    void uniqueTitles() throws IOException {
+        Session s = entities.openSession();
+        try {
+            com.codename1.impl.orm.SqlAccess sql = ((SessionImpl) s).sqlAccess();
+            String title = sql.quote("title");
+            if ("mysql".equals(sql.dialect())) {
+                title += "(100)";
+            } else if ("sqlserver".equals(sql.dialect())) {
+                sql.execute("ALTER TABLE sync_job ALTER COLUMN title NVARCHAR(200)", new Object[0]);
+            } else if ("oracle".equals(sql.dialect())) {
+                title = "DBMS_LOB.SUBSTR(" + title + ", 200, 1)";
+            }
+            sql.execute("CREATE UNIQUE INDEX one_title ON " + sql.quote("sync_job") + " (" + title + ")",
+                    new Object[0]);
+        } finally {
+            s.close();
+        }
     }
 
     interface Work {

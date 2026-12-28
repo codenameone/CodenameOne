@@ -62,7 +62,7 @@ class SyncServerTest {
     /// Before the pool they use is closed.
     static void end(ExecutorService threads) throws InterruptedException {
         threads.shutdownNow();
-        threads.awaitTermination(30, TimeUnit.SECONDS);
+        assertTrue(threads.awaitTermination(30, TimeUnit.SECONDS), "a thread of the test is still at work");
     }
 
     @AfterEach
@@ -107,30 +107,30 @@ class SyncServerTest {
         return result;
     }
 
-    private void office(String id, String title, String status, String tech) {
-        Session s = db.entities.openSession();
-        s.beginTransaction();
-        Job job = s.find(Job.class, id);
-        boolean fresh = job == null;
-        if (fresh) {
-            job = new Job();
-            job.id = id;
-        }
-        job.title = title;
-        job.status = status;
-        job.tech = tech;
-        if (fresh) {
-            s.persist(job);
-        }
-        s.commitTransaction();
-        s.close();
+    private void office(String id, String title, String status, String tech) throws java.io.IOException {
+        db.write(s -> {
+            Job job = s.find(Job.class, id);
+            boolean fresh = job == null;
+            if (fresh) {
+                job = new Job();
+                job.id = id;
+            }
+            job.title = title;
+            job.status = status;
+            job.tech = tech;
+            if (fresh) {
+                s.persist(job);
+            }
+        });
     }
 
     private Job job(String id) {
         Session s = db.entities.openSession();
-        Job job = s.find(Job.class, id);
-        s.close();
-        return job;
+        try {
+            return s.find(Job.class, id);
+        } finally {
+            s.close();
+        }
     }
 
     @ParameterizedTest
@@ -185,12 +185,21 @@ class SyncServerTest {
         assertEquals(4, job("j1").used);
 
         // Somebody else's row, and an id somebody else used.
-        assertEquals("refused", first(send("bob", null, tx("t3", op("Job", "j1", map("status", "open"),
-                map("status", "x")))), "results").get("status"));
+        Map<String, Object> strangers = tx("t3", op("Job", "j1", map("status", "open"), map("status", "x")));
+        Object no = first(send("bob", null, strangers), "results");
+        assertEquals("refused", ((Map<?, ?>) no).get("status"));
         assertEquals("refused", first(send("bob", null, change), "results").get("status"));
         assertEquals("refused", first(send("ann", null, tx("t5", op("Job", "j1", map("nope", "1"),
                 map("nope", "2")))), "results").get("status"));
         assertEquals("open", job("j1").status);
+
+        // A refusal is final for what was sent, also once the reason is gone: a copy
+        // that arrives late is of a change the user may have given up.
+        office("j1", "Boiler", "open", "bob");
+        assertEquals(no, first(send("bob", null, strangers), "results"));
+        assertEquals("open", job("j1").status);
+        assertEquals("ok", first(send("bob", null, tx("t6", op("Job", "j1", map("status", "open"),
+                map("status", "x")))), "results").get("status"));
     }
 
     @ParameterizedTest
@@ -224,11 +233,7 @@ class SyncServerTest {
         office("j1", "Boiler", "open", "ann");
         office("j2", "Pump", "open", "ann");
         Object cursor = send("ann", null).get("scopes");
-        Session s = db.entities.openSession();
-        s.beginTransaction();
-        s.remove(s.find(Job.class, "j1"));
-        s.commitTransaction();
-        s.close();
+        db.write(s -> s.remove(s.find(Job.class, "j1")));
         Map<?, ?> answer = send("ann", cursor, tx("t1", op("Job", "j1", map("status", "open"),
                 map("status", "done"))));
         Map<?, ?> conflict = first(first(answer, "results"), "conflicts");
@@ -320,6 +325,85 @@ class SyncServerTest {
         Set<String> expected = new TreeSet<String>(Arrays.asList("j0", "j1", "j2", "j3", "j4", "j5", "j6"));
         expected.remove(gone);
         assertEquals(expected, here, "started over: " + again);
+    }
+
+    /// Cursors that let somebody in when the server looks for one, which is after it
+    /// read how far the scope goes and before it reads the page.
+    private Map<String, Object> letting(Object cursors, java.util.concurrent.Callable<Object> in) {
+        final boolean[] was = new boolean[1];
+        return new LinkedHashMap<String, Object>(cursors == null ? map() : typed(cursors)) {
+            @Override
+            public Object get(Object scope) {
+                if (!was[0]) {
+                    was[0] = true;
+                    try {
+                        in.call();
+                    } catch (Exception error) {
+                        throw new IllegalStateException(error);
+                    }
+                }
+                return super.get(scope);
+            }
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> typed(Object map) {
+        return (Map<String, Object>) map;
+    }
+
+    /// The log is cleaned while a page of it is read, and what goes is not in the
+    /// page: the device has to be told to start over, or it keeps the row.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void pruningWithinAPageLosesNothing(String engine) throws Exception {
+        open(engine);
+        for (int i = 0; i < 3; i++) {
+            office("j" + i, "Job", "open", "ann");
+        }
+        Object cursor = send("ann", null).get("scopes");
+        office("j0", "Job", "open", "bob");
+        office("j1", "Changed", "open", "ann");
+        Thread.sleep(5);
+        Map<String, Object> scopes = letting(cursor, () -> {
+            server.prune(0);
+            return null;
+        });
+        Map<?, ?> answer = (Map<?, ?>) Json.parse(Json.write(server.sync("ann", map("scopes", scopes))));
+        assertEquals("1", ((Map<?, ?>) ((Map<?, ?>) answer.get("scopes")).get("tech/ann")).get("reset"));
+        assertEquals(new TreeSet<String>(Arrays.asList("+j1", "+j2")), new TreeSet<String>(keys(answer)));
+    }
+
+    /// A row becomes somebody else's between its entry in the log and the row.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aRowThatMovesWithinAPageIsNotShown(String engine) throws Exception {
+        open(engine);
+        office("j1", "Boiler", "open", "ann");
+        final boolean[] armed = new boolean[1];
+        com.codename1.impl.orm.Models.register(new Fixture.JobModel() {
+            @Override
+            public String syncName() {
+                // Asked for once the page is there, to find the row of an entry.
+                if (armed[0]) {
+                    armed[0] = false;
+                    try {
+                        office("j1", "Secret", "open", "bob");
+                    } catch (java.io.IOException error) {
+                        throw new IllegalStateException(error);
+                    }
+                }
+                return super.syncName();
+            }
+        });
+        Map<String, Object> scopes = letting(null, () -> {
+            armed[0] = true;
+            return null;
+        });
+        String text = Json.write(server.sync("ann", map("scopes", scopes)));
+        assertFalse(armed[0], "nobody came in between");
+        assertFalse(text.contains("Secret"), text);
+        assertEquals(Arrays.asList("-j1"), keys(send("ann", ((Map<?, ?>) Json.parse(text)).get("scopes"))));
     }
 
     private static void apply(Map<?, ?> answer, Set<String> here) {

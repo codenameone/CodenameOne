@@ -36,8 +36,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -456,35 +456,32 @@ class SyncReferenceTest {
     private SyncServer server;
     private Rules rules;
 
-    @BeforeEach
-    void open() throws Exception {
+    private void open(String engine) throws Exception {
         Models.register(new NoteModel());
         Models.register(new PlaceModel());
         Models.register(new CustomerModel());
         Models.register(new ContactModel());
-        db = new Fixture("SQLITE");
+        db = new Fixture(engine);
         rules = new Rules();
         server = SyncServer.open(db.entities, rules);
-        Session s = db.entities.openSession();
-        s.beginTransaction();
-        for (String tech : new String[] {"ann", "bob"}) {
-            Job job = new Job();
-            job.id = "of-" + tech;
-            job.title = "x";
-            job.tech = tech;
-            s.persist(job);
-        }
-        for (String company : new String[] {"acme", "other"}) {
-            for (int number = 1; number < 4; number++) {
-                Place place = new Place();
-                place.company = company;
-                place.number = number;
-                place.owner = number == 3 ? "bob" : "ann";
-                s.persist(place);
+        office(s -> {
+            for (String tech : new String[] {"ann", "bob"}) {
+                Job job = new Job();
+                job.id = "of-" + tech;
+                job.title = "x";
+                job.tech = tech;
+                s.persist(job);
             }
-        }
-        s.commitTransaction();
-        s.close();
+            for (String company : new String[] {"acme", "other"}) {
+                for (int number = 1; number < 4; number++) {
+                    Place place = new Place();
+                    place.company = company;
+                    place.number = number;
+                    place.owner = number == 3 ? "bob" : "ann";
+                    s.persist(place);
+                }
+            }
+        });
     }
 
     @AfterEach
@@ -499,8 +496,10 @@ class SyncReferenceTest {
     }
 
     /// The root of a tree can be its own parent.
-    @Test
-    void aNewRowCanReferToItself() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aNewRowCanReferToItself(String engine) throws Exception {
+        open(engine);
         Map<?, ?> root = apply(server, SyncServerTest.map("e", "Note", "k", "root", "b", null,
                 "a", SyncServerTest.map("id", "root", "owner", "ann", "peer", "root")));
         assertEquals("ok", root.get("status"), String.valueOf(root));
@@ -510,8 +509,10 @@ class SyncReferenceTest {
         assertEquals("refused", other.get("status"));
     }
 
-    @Test
-    void onlyARowTheUserReadsCanBeReferredTo() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void onlyARowTheUserReadsCanBeReferredTo(String engine) throws Exception {
+        open(engine);
         Map<?, ?> own = push(server, "n1", "of-ann");
         assertEquals("ok", own.get("status"), String.valueOf(own));
         assertEquals("ok", push(server, "n2", null).get("status"));
@@ -528,11 +529,11 @@ class SyncReferenceTest {
         assertEquals("refused", change("n1", SyncServerTest.map("job", "of-ann"),
                 SyncServerTest.map("job", "never")).get("status"));
 
-        Session s = db.entities.openSession();
-        assertEquals("of-ann", s.find(Note.class, "n1").job.id);
-        assertSame(null, s.find(Note.class, "n2").job);
-        assertSame(null, s.find(Note.class, "n3"));
-        s.close();
+        office(s -> {
+            assertEquals("of-ann", s.find(Note.class, "n1").job.id);
+            assertSame(null, s.find(Note.class, "n2").job);
+            assertSame(null, s.find(Note.class, "n3"));
+        });
 
         assertEquals("ok", change("n1", SyncServerTest.map("job", "of-ann"), SyncServerTest.map("job", null))
                 .get("status"));
@@ -545,17 +546,11 @@ class SyncReferenceTest {
     }
 
     /// Rules can decide by what a row would refer to.
-    @Test
-    void rulesFollowAReferenceThatIsContested() throws Exception {
-        Session s = db.entities.openSession();
-        s.beginTransaction();
-        Job second = new Job();
-        second.id = "second";
-        second.title = "second";
-        second.tech = "ann";
-        s.persist(second);
-        s.commitTransaction();
-        s.close();
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void rulesFollowAReferenceThatIsContested(String engine) throws Exception {
+        open(engine);
+        office(s -> s.persist(job("second", "second")));
         assertEquals("ok", push(server, "n1", "second").get("status"));
         rules.jobs = "";
         Map<?, ?> late = change("n1", SyncServerTest.map("job", null), SyncServerTest.map("job", "of-ann"));
@@ -567,8 +562,10 @@ class SyncReferenceTest {
     /// What the device chose is not there any more, or not for its user, and the
     /// office chose something else. That is an ordinary conflict: the rest of the
     /// edit is stored, and the rules are not asked about a row that cannot be.
-    @Test
-    void aContestedReferenceToARowThatIsGoneLoses() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aContestedReferenceToARowThatIsGoneLoses(String engine) throws Exception {
+        open(engine);
         for (String gone : new String[] {"never", "of-bob"}) {
             String note = "n-" + gone;
             assertEquals("ok", push(server, note, "of-ann").get("status"));
@@ -593,8 +590,10 @@ class SyncReferenceTest {
 
     /// A row that was refused is not there to refer to until the user settled it.
     /// Refused for good, the second edit would have to be settled as well.
-    @Test
-    void whatRefersToARefusedRowWaitsForIt() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void whatRefersToARefusedRowWaitsForIt(String engine) throws Exception {
+        open(engine);
         Device ann = new Device("ann");
         try {
             ann.settle(server);
@@ -645,8 +644,10 @@ class SyncReferenceTest {
 
     /// Two columns that name one row are one value. Half of the device's and half
     /// of the server's would be a third place, which nobody chose.
-    @Test
-    void aReferenceOfTwoColumnsIsMergedAsOne() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aReferenceOfTwoColumnsIsMergedAsOne(String engine) throws Exception {
+        open(engine);
         assertEquals("ok", push(server, "n1", null).get("status"));
         assertEquals("ok", change("n1", place(null, null), place("acme", "1")).get("status"));
         assertEquals("acme/1", at("n1"));
@@ -663,8 +664,10 @@ class SyncReferenceTest {
     }
 
     /// A rule that lets the device have the first column lets it have both.
-    @Test
-    void aReferenceOfTwoColumnsIsOneQuestionInAnUpdate() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aReferenceOfTwoColumnsIsOneQuestionInAnUpdate(String engine) throws Exception {
+        open(engine);
         assertEquals("ok", push(server, "n1", null).get("status"));
         assertEquals("ok", change("n1", place(null, null), place("acme", "2")).get("status"));
         rules.companies = new java.util.ArrayList<String>();
@@ -674,8 +677,10 @@ class SyncReferenceTest {
     }
 
     /// Whoever deletes a row is asked about such a reference once as well.
-    @Test
-    void aReferenceOfTwoColumnsIsOneQuestionInADeletion() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aReferenceOfTwoColumnsIsOneQuestionInADeletion(String engine) throws Exception {
+        open(engine);
         for (String number : new String[] {"1", "2"}) {
             String id = "n" + number;
             assertEquals("ok", push(server, id, null).get("status"));
@@ -725,10 +730,13 @@ class SyncReferenceTest {
 
     private void office(Work work) throws Exception {
         Session s = db.entities.openSession();
-        s.beginTransaction();
-        work.run(s);
-        s.commitTransaction();
-        s.close();
+        try {
+            s.beginTransaction();
+            work.run(s);
+            s.commitTransaction();
+        } finally {
+            s.close();
+        }
     }
 
     private static Job job(String id, String title) {
@@ -746,8 +754,10 @@ class SyncReferenceTest {
 
     /// Only one reference of the circle can be made afterwards, and it is not the
     /// one that closes it.
-    @Test
-    void aCircleIsOpenedWhereItCanBe() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aCircleIsOpenedWhereItCanBe(String engine) throws Exception {
+        open(engine);
         device(ann -> {
             ann.edit(session -> {
                 Customer customer = new Customer();
@@ -772,8 +782,10 @@ class SyncReferenceTest {
     }
 
     /// An update changed the identifier of what an edit in the queue refers to.
-    @Test
-    void aReferenceThisBuildCannotReadBlocksNothing() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aReferenceThisBuildCannotReadBlocksNothing(String engine) throws Exception {
+        open(engine);
         device(ann -> {
             ann.edit(session -> session.persist(job("j1", "first")));
             ann.execute("UPDATE cn1_sync_tx SET refused = 1, reason = 'No.'");
@@ -790,8 +802,10 @@ class SyncReferenceTest {
 
     /// An update of the app syncs an entity whose rows refer to one that is on
     /// its way, with an edit behind it.
-    @Test
-    void aFoundRowWaitsForWhatItRefersTo() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aFoundRowWaitsForWhatItRefersTo(String engine) throws Exception {
+        open(engine);
         device(ann -> {
             ann.edit(session -> session.persist(job("j1", "first")));
             ann.edit(session -> session.persist(job("j2", "second")));
@@ -822,8 +836,10 @@ class SyncReferenceTest {
     }
 
     /// Settling the conflict about one column settles the reference.
-    @Test
-    void keepingAReferenceOfTwoColumnsKeepsBoth() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void keepingAReferenceOfTwoColumnsKeepsBoth(String engine) throws Exception {
+        open(engine);
         for (boolean keep : new boolean[] {true, false}) {
             String id = "keep" + keep;
             device(ann -> {
@@ -856,8 +872,10 @@ class SyncReferenceTest {
     }
 
     /// Of two edits that lost, the user keeps the first: not half of each.
-    @Test
-    void keepingTheOlderOfTwoLostReferences() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void keepingTheOlderOfTwoLostReferences(String engine) throws Exception {
+        open(engine);
         device(ann -> {
             ann.edit(session -> {
                 Note note = new Note();
@@ -886,8 +904,10 @@ class SyncReferenceTest {
 
     /// Two updates of the app, before the device was online: the second finds what
     /// a row of the first refers to.
-    @Test
-    void whatALaterUpdateFindsGoesFirst() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void whatALaterUpdateFindsGoesFirst(String engine) throws Exception {
+        open(engine);
         device(ann -> {
             ann.execute("INSERT INTO sync_job (id, title, tech, status, used_parts, version) VALUES"
                     + " ('o1', 'Old', 'ann', 'open', 0, 0)");
@@ -907,13 +927,12 @@ class SyncReferenceTest {
 
     /// A row takes a unique value that another gives up later in the transaction,
     /// and a third refers to it.
-    @Test
-    void whatRefersToAPostponedRowWaitsWithIt() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void whatRefersToAPostponedRowWaitsWithIt(String engine) throws Exception {
+        open(engine);
         office(s -> s.remove(s.find(Job.class, "of-bob")));
-        db.pool.inTransaction(database -> {
-            database.execute("CREATE UNIQUE INDEX one_title ON sync_job (title)", null);
-            return null;
-        });
+        db.uniqueTitles();
         device(ann -> {
             ann.edit(session -> {
                 Job made = job("made", "for now");
@@ -936,8 +955,10 @@ class SyncReferenceTest {
 
     /// Its references are cleared before a row is deleted, which is no part of
     /// what the device tells the server, or the server its rules.
-    @Test
-    void aRowIsDeletedWithWhatItRefersTo() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aRowIsDeletedWithWhatItRefersTo(String engine) throws Exception {
+        open(engine);
         device(ann -> {
             ann.edit(session -> {
                 Note note = new Note();
@@ -958,8 +979,10 @@ class SyncReferenceTest {
 
     /// The server's own changes to a row show, although it was made anew here
     /// after a deletion the server refused.
-    @Test
-    void aRowMadeAnewAfterARefusedDeletionShowsWhatTheOfficeChanges() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aRowMadeAnewAfterARefusedDeletionShowsWhatTheOfficeChanges(String engine) throws Exception {
+        open(engine);
         rules.keepsAll = true;
         device(ann -> {
             ann.edit(session -> session.remove(session.find(Job.class, "of-ann")));
@@ -980,8 +1003,10 @@ class SyncReferenceTest {
 
     /// Two rows made in one transaction may refer to each other. Neither can be
     /// stored before the other, so one reference is made afterwards.
-    @Test
-    void rowsThatReferToEachOther() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void rowsThatReferToEachOther(String engine) throws Exception {
+        open(engine);
         Device ann = new Device("ann");
         try {
             ann.settle(server);

@@ -318,21 +318,26 @@ class SyncRecordingTest {
         ExecutorService threads = Executors.newFixedThreadPool(1);
         try {
             final java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.CountDownLatch begins = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
             Future<Object> arrives = threads.submit(() -> {
                 office(s -> {
                     s.find(Job.class, "j1").title = "Two";
                     s.persist(job("j2", "New", "ann"));
                     s.flush();
                     held.countDown();
-                    Thread.sleep(700);
+                    assertTrue(begins.await(20, TimeUnit.SECONDS), "the statement did not begin");
+                    assertFalse(ended.await(700, TimeUnit.MILLISECONDS), "the statement did not wait");
                 });
                 return null;
             });
             assertTrue(held.await(20, TimeUnit.SECONDS), "the other transaction did not begin");
             for (int attempt = 0; ; attempt++) {
                 try {
+                    begins.countDown();
                     office(s -> s.createQuery("UPDATE " + Job.class.getName()
                             + " j SET j.tech = 'bob' WHERE j.tech = 'ann'").executeUpdate());
+                    ended.countDown();
                     break;
                 } catch (RuntimeException error) {
                     if (attempt > 20) {
@@ -378,22 +383,27 @@ class SyncRecordingTest {
         ExecutorService threads = Executors.newFixedThreadPool(1);
         try {
             final java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.CountDownLatch begins = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
             Future<Object> swaps = threads.submit(() -> {
                 office(s -> {
                     s.find(Job.class, "j1").status = "held";
                     s.find(Check.class, "c1").job = "j2";
                     s.flush();
                     held.countDown();
-                    Thread.sleep(700);
+                    assertTrue(begins.await(20, TimeUnit.SECONDS), "the statement did not begin");
+                    assertFalse(ended.await(700, TimeUnit.MILLISECONDS), "the statement did not wait");
                 });
                 return null;
             });
             assertTrue(held.await(20, TimeUnit.SECONDS), "the other transaction did not begin");
             for (int attempt = 0; ; attempt++) {
                 try {
+                    begins.countDown();
                     office(s -> s.createQuery("UPDATE " + Job.class.getName()
                             + " j SET j.title = 'Bulk' WHERE j.id IN (SELECT c.job FROM " + Check.class.getName()
                             + " c)").executeUpdate());
+                    ended.countDown();
                     break;
                 } catch (RuntimeException error) {
                     if (attempt > 20) {
@@ -452,8 +462,13 @@ class SyncRecordingTest {
         if ("SQLITE".equals(engine)) {
             office(s -> assertEquals(620, s.createQuery(counted).executeUpdate()));
         } else {
+            RuntimeException refused = assertThrows(RuntimeException.class,
+                    () -> office(s -> s.createQuery(counted).executeUpdate()));
             // MySQL has no such statement at all.
-            assertThrows(RuntimeException.class, () -> office(s -> s.createQuery(counted).executeUpdate()));
+            assertTrue(refused.getMessage().contains("MYSQL".equals(engine)
+                    ? "cannot read the mutation target table" : "rows at a time, not 620"), refused.getMessage());
+            office(s -> assertEquals(1L, s.createQuery("SELECT SUM(j.used) FROM " + job + " j", Long.class).first()
+                    .longValue()));
         }
     }
 
@@ -522,15 +537,29 @@ class SyncRecordingTest {
         office(s -> s.persist(job("between", "Between", "ann")));
         rules.failure = null;
         Session old = db.entities.openSession();
-        server = SyncServer.open(db.entities, rules);
-        assertEquals(new TreeSet<String>(Arrays.asList("+before", "+between", "+early")),
-                new TreeSet<String>(keys(send("ann", null))));
-        // A session from before the start reports as well.
-        old.beginTransaction();
-        old.persist(job("old", "Old", "ann"));
-        old.commitTransaction();
-        old.close();
+        try {
+            server = SyncServer.open(db.entities, rules);
+            assertEquals(new TreeSet<String>(Arrays.asList("+before", "+between", "+early")),
+                    new TreeSet<String>(keys(send("ann", null))));
+            // A session from before the start reports as well.
+            old.beginTransaction();
+            old.persist(job("old", "Old", "ann"));
+            old.commitTransaction();
+        } finally {
+            old.close();
+        }
         assertTrue(keys(send("ann", null)).contains("+old"));
+
+        // Started again the server does not look for rows any more, so an early one is
+        // only known from what was kept.
+        Models.observeRows(null);
+        SyncServer.prepare();
+        office(s -> s.persist(job("again", "Again", "ann")));
+        rules.failure = new IllegalStateException("not yet");
+        assertThrows(IllegalStateException.class, () -> SyncServer.open(db.entities, rules));
+        rules.failure = null;
+        server = SyncServer.open(db.entities, rules);
+        assertTrue(keys(send("ann", null)).contains("+again"));
     }
 
     @Test
@@ -628,7 +657,11 @@ class SyncRecordingTest {
             op("Check", "c1", null, SyncServerTest.map("job", "j1", "done", null, "photo", null)),
             op("Job", "j1", SyncServerTest.map("title", "One"), SyncServerTest.map("title", "explode")),
             op("Nobody", "x", null, was), op("Job", null, null, was)}) {
-            assertTrue(outcome("ann", op).startsWith("refused:"), String.valueOf(op));
+            String answer = outcome("ann", op);
+            assertTrue(answer.startsWith("refused:"), String.valueOf(op));
+            if (String.valueOf(op).contains("Check")) {
+                assertEquals("refused:Some required information is missing or not valid.", answer);
+            }
         }
         assertEquals("ok:null", outcome("ann", op("Job", "j1", was, SyncServerTest.map("used", "1"))));
         // A row that was asked for and cannot be is answered, not ignored.
@@ -638,6 +671,35 @@ class SyncRecordingTest {
         assertEquals(3, wanted.size());
         assertNull(((Map<?, ?>) wanted.get(0)).get("r"));
         assertNotNull(((Map<?, ?>) wanted.get(1)).get("r"));
+    }
+
+    /// A device can go on asking for rows it is not able to store. It gets what
+    /// changed all the same, a part of the answer or at least a row.
+    @Test
+    void rowsAskedForLeaveRoomForWhatChanged() throws Exception {
+        open("SQLITE");
+        String much = String.join("", Collections.nCopies(900000, "x"));
+        List<Object> want = new ArrayList<Object>();
+        for (int i = 0; i < 3; i++) {
+            final String id = "j" + i;
+            office(s -> s.persist(job(id, much, "ann")));
+            want.add(SyncServerTest.map("e", "Job", "k", id));
+        }
+        Object cursor = send("ann", null).get("scopes");
+        while (!keys(send("ann", cursor)).isEmpty()) {
+            cursor = send("ann", cursor).get("scopes");
+        }
+        office(s -> s.persist(job("new", "New", "ann")));
+        Map<?, ?> answer = ask("ann", SyncServerTest.map("want", want, "scopes", cursor));
+        assertEquals(2, ((List<?>) answer.get("wanted")).size());
+        assertEquals(Arrays.asList("+new"), keys(answer));
+        // One that fills the answer by itself.
+        office(s -> s.find(Job.class, "j0").title = much + much + much);
+        office(s -> s.persist(job("newer", "Newer", "ann")));
+        answer = ask("ann", SyncServerTest.map("want", want, "scopes", answer.get("scopes")));
+        assertEquals(1, ((List<?>) answer.get("wanted")).size());
+        assertEquals(1, keys(answer).size());
+        assertNotNull(answer.get("more"));
     }
 
     @Test
@@ -754,10 +816,7 @@ class SyncRecordingTest {
     @Test
     void theDatabaseDoesNotTellAStrangerEither() throws Exception {
         db = new Fixture("SQLITE");
-        db.pool.inTransaction(database -> {
-            database.execute("CREATE UNIQUE INDEX one_title ON sync_job (title)", null);
-            return null;
-        });
+        db.uniqueTitles();
         server = SyncServer.open(db.entities, new Fixture.Rules() {
             @Override
             public Collection<String> scopesOf(Object row, Session session) {
@@ -801,16 +860,24 @@ class SyncRecordingTest {
                         Thread.sleep(5);
                     }
                 } catch (InterruptedException error) {
-                    Thread.currentThread().interrupt();
+                    // The request is over already.
+                    assertNotNull(error);
+                } finally {
+                    small.release(held);
                 }
-                small.release(held);
             });
             back.setDaemon(true);
             back.start();
             Map<?, ?> push = SyncServerTest.map("push", Arrays.asList(SyncServerTest.map("id", "one", "ops",
                     Arrays.asList(op("Job", "j1", null, SyncServerTest.map("title", "Mine", "tech", "ann"))))));
-            List<?> results = (List<?>) server.sync("ann", push).get("results");
-            back.join();
+            List<?> results;
+            try {
+                results = (List<?>) server.sync("ann", push).get("results");
+            } finally {
+                back.interrupt();
+                back.join(30000);
+            }
+            assertFalse(back.isAlive(), "the connection did not come back");
             assertEquals("retry", ((Map<?, ?>) results.get(0)).get("status"));
             results = (List<?>) server.sync("ann", push).get("results");
             assertEquals("ok", ((Map<?, ?>) results.get(0)).get("status"));
@@ -861,16 +928,27 @@ class SyncRecordingTest {
             other.beginTransaction();
             other.persist(job("j1", "Theirs", "ann"));
             other.flush();
-            java.util.concurrent.Future<String> second = threads.submit(() -> outcome("ann", op("Job", "j1", null,
-                    SyncServerTest.map("title", "Mine", "tech", "ann"))));
+            java.util.concurrent.CountDownLatch begins = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Future<Map<?, ?>> second = threads.submit(() -> {
+                begins.countDown();
+                return send("ann", null, tx("t1", op("Job", "j1", null,
+                        SyncServerTest.map("title", "Mine", "tech", "ann"))));
+            });
+            assertTrue(begins.await(20, TimeUnit.SECONDS));
             Thread.sleep(700);
+            assertFalse(second.isDone(), "it did not wait for the other one");
             other.commitTransaction();
-            assertEquals("ok:null", second.get(60, java.util.concurrent.TimeUnit.SECONDS));
+            Map<?, ?> result = (Map<?, ?>) ((List<?>) second.get(60, TimeUnit.SECONDS).get("results")).get(0);
+            assertEquals("ok", result.get("status"), String.valueOf(result));
+            assertEquals(1, ((List<?>) result.get("conflicts")).size());
+            Map<?, ?> conflict = (Map<?, ?>) ((List<?>) result.get("conflicts")).get(0);
+            assertEquals(Arrays.asList("title", "Mine", "Theirs", "server"), Arrays.asList(conflict.get("f"),
+                    conflict.get("device"), conflict.get("server"), conflict.get("won")));
         } finally {
             other.close();
-            threads.shutdownNow();
+            SyncServerTest.end(threads);
         }
-        assertEquals(1, count("sync_job", "id", "j1"));
+        office(s -> assertEquals("Theirs", s.find(Job.class, "j1").title));
     }
 
     /// A release changed what identifies an entity: the log has old keys still.
@@ -912,8 +990,38 @@ class SyncRecordingTest {
                 org.junit.jupiter.api.Assertions.assertSame(one.get(), two.get());
             }
         } finally {
-            threads.shutdownNow();
+            SyncServerTest.end(threads);
         }
+    }
+
+    /// A server without rules starts after one that had them stopped, as the
+    /// applications of two tests do. Nobody is missing a server then.
+    @Test
+    void aServerThatStoppedIsForgotten() throws Exception {
+        db = new Fixture("SQLITE");
+        rules = new Told();
+        second(entities -> SyncServer.open(entities, new Fixture.Rules()));
+        SyncObserver observer = (SyncObserver) Models.rowObserver();
+        assertTrue(observer.hears(source(db.entities)));
+        office(s -> s.persist(job("j1", "One", "ann")));
+        SyncServer.touchAll(db.entities, Job.class);
+        // What is kept has an end when no server may ever ask for it, and none for
+        // one that is about to start.
+        Object other = new Object();
+        for (int limit : new int[] {SyncObserver.MAX_EARLY, 2 * SyncObserver.MAX_EARLY}) {
+            for (int from = 0; from < 2 * SyncObserver.MAX_EARLY; from += 1000) {
+                Map<String, SyncLog.Row> rows = new java.util.HashMap<String, SyncLog.Row>();
+                for (int i = from; i < from + 1000; i++) {
+                    rows.put("Job|" + i, new SyncLog.Row(Models.snapshot().get(Job.class.getName()),
+                            String.valueOf(i), null, true));
+                }
+                assertNull(observer.keepOrRecorder(other, rows));
+            }
+            assertEquals(limit, observer.take(other).size());
+            SyncServer.prepare();
+        }
+        server = SyncServer.open(db.entities, rules);
+        assertEquals(Arrays.asList("+j1"), keys(send("ann", null)));
     }
 
     private static boolean isPulling(Thread thread) {
@@ -946,11 +1054,17 @@ class SyncRecordingTest {
     }
 
     private static void write(com.codename1.backend.orm.EntityManager entities, Job job) {
-        Session s = entities.openSession();
-        s.beginTransaction();
-        s.persist(job);
-        s.commitTransaction();
-        s.close();
+        write(entities.openSession(), job);
+    }
+
+    private static void write(Session s, Job job) {
+        try {
+            s.beginTransaction();
+            s.persist(job);
+            s.commitTransaction();
+        } finally {
+            s.close();
+        }
     }
 
     private static List<String> all(SyncServer server) throws Exception {
@@ -978,8 +1092,6 @@ class SyncRecordingTest {
         });
         // The pool of the second one is closed, and nothing holds on to it.
         SyncObserver observer = (SyncObserver) Models.rowObserver();
-        assertTrue(observer.hears(closed[0]));
-        SyncServer.prepare();
         assertFalse(observer.hears(closed[0]));
         office(s -> s.persist(job("last", "Last", "ann")));
         assertEquals(Arrays.asList("+here", "+last"), all(server));
@@ -1034,23 +1146,23 @@ class SyncRecordingTest {
     void conflictsAreLimitedInSizeToo() throws Exception {
         open("SQLITE");
         String much = String.join("", Collections.nCopies(900000, "x"));
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 8; i++) {
             final String id = "j" + i;
             office(s -> s.persist(job(id, "short", "ann")));
         }
         Device ann = new Device("ann");
         ann.settle(server);
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 8; i++) {
             final String id = "j" + i;
             office(s -> s.find(Job.class, id).title = much);
         }
-        // Three at once, and each of the others for itself.
+        // Five at once, for two of which there is no room, and each other for itself.
         ann.edit(s -> {
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 5; i++) {
                 s.find(Job.class, "j" + i).title = "mine";
             }
         });
-        for (int i = 3; i < 6; i++) {
+        for (int i = 5; i < 8; i++) {
             final String id = "j" + i;
             ann.edit(s -> s.find(Job.class, id).title = "mine");
         }
@@ -1058,14 +1170,24 @@ class SyncRecordingTest {
         assertTrue(answer.length() < 3 * 1024 * 1024 + 900000, "answered " + answer.length());
         List<?> results = (List<?>) ((Map<?, ?>) Json.parse(answer)).get("results");
         assertEquals(1, results.size(), "the others are for the next request");
-        assertEquals(3, ((List<?>) ((Map<?, ?>) results.get(0)).get("conflicts")).size());
+        List<Object> theirs = new ArrayList<Object>();
+        for (Object conflict : (List<?>) ((Map<?, ?>) results.get(0)).get("conflicts")) {
+            assertEquals("mine", ((Map<?, ?>) conflict).get("device"));
+            theirs.add(((Map<?, ?>) conflict).get("server"));
+        }
+        assertEquals(Arrays.asList(much, much, much, null, null), theirs);
         // Sent again it is as short, and the device gets everything in the end.
         assertTrue(Json.write(server.sync("ann", ann.request(10, 100))).length() < 3 * 1024 * 1024 + 900000);
         ann.settle(server);
         for (Job job : ann.all(Job.class)) {
             assertEquals(900000, job.title.length(), job.id);
         }
-        assertEquals(6, ann.store(store -> Integer.valueOf(store.conflicts().size())).intValue());
+        assertEquals(8, ann.store(store -> Integer.valueOf(store.conflicts().size())).intValue());
+        for (com.codename1.impl.orm.sync.SyncStore.Conflict conflict : ann.store(store -> store.conflicts())) {
+            // The row has it where there was no room.
+            boolean fits = !"j3".equals(conflict.key) && !"j4".equals(conflict.key);
+            assertTrue(fits ? much.equals(conflict.server) : conflict.server == null, conflict.key);
+        }
         assertEquals(0, ann.store(store -> Integer.valueOf(store.pending())).intValue());
         ann.close();
     }
@@ -1178,10 +1300,13 @@ class SyncRecordingTest {
                 SyncServerTest.map("id", "u1 ", "ops", Arrays.asList(op("Job", "j1", SyncServerTest.map("title", "One"),
                         SyncServerTest.map("title", "Two")))),
                 SyncServerTest.map("id", "u2", "ops", Arrays.asList(op("Job", "j1 ", null,
-                        SyncServerTest.map("title", "Two")))))));
+                        SyncServerTest.map("title", "Two", "tech", "ann")))))));
+        List<Object> reasons = new ArrayList<Object>();
         for (Object result : (List<?>) answer.get("results")) {
             assertEquals("refused", ((Map<?, ?>) result).get("status"));
+            reasons.add(((Map<?, ?>) result).get("reason"));
         }
+        assertEquals(Arrays.asList("The change has no usable id.", "The item has no usable identifier."), reasons);
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> server.sync("ann ", SyncServerTest.map("limit", "10")));
         org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
@@ -1300,13 +1425,11 @@ class SyncRecordingTest {
     }
 
     /// The device names one change per row, in no particular order.
-    @Test
-    void aUniqueValueMayPassFromRowToRow() throws Exception {
-        open("SQLITE");
-        db.pool.inTransaction(database -> {
-            database.execute("CREATE UNIQUE INDEX one_title ON sync_job (title)", null);
-            return null;
-        });
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aUniqueValueMayPassFromRowToRow(String engine) throws Exception {
+        open(engine);
+        db.uniqueTitles();
         for (String id : new String[] {"a", "b", "c"}) {
             office(s -> s.persist(job(id, id, "ann")));
         }
@@ -1425,12 +1548,14 @@ class SyncRecordingTest {
         open("SQLITE");
         office(s -> s.persist(job("j1", "One", "ann")));
         office(s -> s.persist(job("j2", "Two", "ann")));
+        Object cursor = send("ann", null).get("scopes");
         db.pool.inTransaction(database -> {
             database.execute("DELETE FROM sync_job WHERE id = 'j2'", null);
             return null;
         });
         SyncServer.touchAll(db.entities, Job.class);
-        assertEquals(new TreeSet<String>(Arrays.asList("+j1", "-j2")), new TreeSet<String>(keys(send("ann", null))));
+        assertEquals(new TreeSet<String>(Arrays.asList("+j1", "-j2")),
+                new TreeSet<String>(keys(send("ann", cursor))));
     }
 
     @Test
@@ -1483,10 +1608,7 @@ class SyncRecordingTest {
             com.codename1.backend.orm.EntityManager entities = com.codename1.backend.orm.EntityManager.open(second);
             Session s = entities.openSession();
             s.createTables();
-            s.beginTransaction();
-            s.persist(job("j9", "Elsewhere", "ann"));
-            s.commitTransaction();
-            s.close();
+            write(s, job("j9", "Elsewhere", "ann"));
             assertTrue(keys(send("ann", null)).isEmpty());
             // With a server of its own it is, and the first goes on.
             SyncServer other = SyncServer.open(entities, new Fixture.Rules());
@@ -1597,11 +1719,7 @@ class SyncRecordingTest {
     void aSessionOnABorrowedConnectionIsRecorded() throws Exception {
         open("SQLITE");
         db.pool.withConnection(connection -> {
-            Session s = com.codename1.backend.orm.EntityManager.open(connection).openSession();
-            s.beginTransaction();
-            s.persist(job("j1", "One", "ann"));
-            s.commitTransaction();
-            s.close();
+            write(com.codename1.backend.orm.EntityManager.open(connection), job("j1", "One", "ann"));
             return null;
         });
         assertEquals(Arrays.asList("+j1"), keys(send("ann", null)));
@@ -1636,20 +1754,19 @@ class SyncRecordingTest {
     void aWrappedConnectionStaysWithItsPool() throws Exception {
         open("SQLITE");
         com.codename1.backend.Database connection = db.pool.borrow();
-        com.codename1.backend.DataSource wrapper = com.codename1.backend.DataSource.of(connection);
-        com.codename1.backend.orm.EntityManager[] ways = {com.codename1.backend.orm.EntityManager.open(wrapper),
-            com.codename1.backend.orm.EntityManager.open(connection)};
-        for (int i = 0; i < 2; i++) {
-            if (i == 1) {
-                wrapper.close();
+        try {
+            com.codename1.backend.DataSource wrapper = com.codename1.backend.DataSource.of(connection);
+            com.codename1.backend.orm.EntityManager[] ways = {com.codename1.backend.orm.EntityManager.open(wrapper),
+                com.codename1.backend.orm.EntityManager.open(connection)};
+            for (int i = 0; i < 2; i++) {
+                if (i == 1) {
+                    wrapper.close();
+                }
+                write(ways[i], job("j" + i, "One", "ann"));
             }
-            Session s = ways[i].openSession();
-            s.beginTransaction();
-            s.persist(job("j" + i, "One", "ann"));
-            s.commitTransaction();
-            s.close();
+        } finally {
+            db.pool.release(connection);
         }
-        db.pool.release(connection);
         assertEquals(Arrays.asList("+j0", "+j1"), keys(send("ann", null)));
     }
 
@@ -1700,11 +1817,7 @@ class SyncRecordingTest {
             assertTrue(error.getMessage().contains("REPEATABLE_READ"), error.getMessage());
             single.execute("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED", null);
             SyncServer.open(entities, rules);
-            Session s = entities.openSession();
-            s.beginTransaction();
-            s.persist(job("single", "One", "ann"));
-            s.commitTransaction();
-            s.close();
+            write(entities, job("single", "One", "ann"));
         } finally {
             single.close();
         }
@@ -1787,22 +1900,28 @@ class SyncRecordingTest {
     @Test
     void aRowTouchedAndThenDeletedIsGone() throws Exception {
         open("SQLITE");
-        office(s -> s.persist(job("j1", "One", "ann")));
+        office(s -> {
+            s.persist(job("j1", "One", "ann"));
+            s.persist(check("c1", "j1"));
+        });
         Map<?, ?> first = send("ann", null);
-        assertEquals(Arrays.asList("+j1"), keys(first));
+        assertEquals(new TreeSet<String>(Arrays.asList("+c1", "+j1")), new TreeSet<String>(keys(first)));
         Transactions.execute(() -> {
             SyncServer.touchAll(db.entities, Job.class);
             office(s -> s.remove(s.find(Job.class, "j1")));
             return null;
         });
-        assertEquals(Arrays.asList("-j1"), keys(send("ann", first.get("scopes"))));
+        // The checklist goes by what the job was before.
+        assertEquals(new TreeSet<String>(Arrays.asList("-c1", "-j1")),
+                new TreeSet<String>(keys(send("ann", first.get("scopes")))));
     }
 
     /// Changes the database never accepts, in any order, are not tried in all.
-    @Test
-    void tryingOtherOrdersHasAnEnd() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void tryingOtherOrdersHasAnEnd(String engine) throws Exception {
         final int[] asked = new int[1];
-        db = new Fixture("SQLITE");
+        db = new Fixture(engine);
         server = SyncServer.open(db.entities, new Fixture.Rules() {
             @Override
             public String refuse(SyncWrite write, Session session) {
@@ -1810,10 +1929,7 @@ class SyncRecordingTest {
                 return null;
             }
         });
-        office(s -> {
-            ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute(
-                    "CREATE UNIQUE INDEX one_title ON sync_job (title)", new Object[0]);
-        });
+        db.uniqueTitles();
         office(s -> s.persist(job("j0", "taken twice", "ann")));
         Object[] ops = new Object[400];
         for (int i = 0; i < ops.length; i++) {
@@ -1830,6 +1946,7 @@ class SyncRecordingTest {
     @Test
     void aRowCommittedWhileRecordingBeginsIsRecorded() throws Exception {
         open("SQLITE");
+        ((SyncObserver) Models.rowObserver()).serve(source(db.entities), null);
         SyncServer.prepare();
         final com.codename1.impl.orm.RowObserver real = Models.rowObserver();
         Models.observeRows(new com.codename1.impl.orm.RowObserver() {

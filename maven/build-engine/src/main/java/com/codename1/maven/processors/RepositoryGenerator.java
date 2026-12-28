@@ -105,7 +105,8 @@ final class RepositoryGenerator {
     /// @param statements receives `{method, JPQL, result class}` for every
     ///     JPQL statement a method runs, declared or derived, so the build can
     ///     parse each one with the runtime parser ([JpqlBuildCheck]), and for
-    ///     every native UPDATE and DELETE, without a result class; may be null
+    ///     every native statement, without a result class: also a SELECT can have a
+    ///     write behind it; may be null
     static String generate(AnnotatedClass repository, Map<String, OrmAnnotationProcessor.EntityClass> entities,
             List<String[]> statements) {
         if (!repository.isInterface() || !repository.isPublic() || repository.getBinaryName().contains("$")) {

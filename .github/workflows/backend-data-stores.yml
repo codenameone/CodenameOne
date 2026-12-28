@@ -16,8 +16,8 @@ name: Backend data stores
 #                                          engines' full-text search: PostgreSQL,
 #                                          MariaDB, SQL Server, then Oracle)
 #   SyncRecordingTest, SyncServerTest,     CN1_TX_POSTGRES, _MYSQL, _SQLSERVER and
-#   SyncFilesTest, SyncConvergenceTest     _ORACLE (offline sync's server side; the
-#                                          other Sync*Test run on SQLite in pr.yml)
+#   SyncFilesTest, SyncConvergenceTest,    _ORACLE (offline sync's server side; the
+#   SyncReferenceTest                      other Sync*Test run on SQLite in pr.yml)
 #
 # Runs on a pull request that touches these clients or the shared ORM classes
 # they map, and nightly on master (see "Nightly CI" in CLAUDE.md).
@@ -271,9 +271,9 @@ jobs:
           CN1_TX_SQLSERVER: sqlserver://sa:Cn1-Secret-9x@127.0.0.1:1433/master?sslmode=disable
           CN1_TX_ORACLE: oracle://cn1:cn1secret@127.0.0.1:1521/FREEPDB1?sslmode=disable
         run: |
-          mvn -B -pl backend test -Dtest='SyncRecordingTest,SyncServerTest,SyncFilesTest,SyncConvergenceTest' \
+          mvn -B -pl backend test -Dtest='SyncRecordingTest,SyncServerTest,SyncFilesTest,SyncConvergenceTest,SyncReferenceTest' \
             -Dsurefire.failIfNoSpecifiedTests=false \
             -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true \
             -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
           bash "$GITHUB_WORKSPACE/.github/scripts/require-no-skipped-tests.sh" backend/target/surefire-reports \
-            SyncRecordingTest SyncServerTest SyncFilesTest SyncConvergenceTest
+            SyncRecordingTest SyncServerTest SyncFilesTest SyncConvergenceTest SyncReferenceTest
