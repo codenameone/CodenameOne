@@ -768,7 +768,13 @@ public class EncodedImage extends Image {
         if (opaqueChecked) {
             return opaque;
         }
-        opaque = getInternalImpl().isOpaque();
+        // A JPEG has no transparency, so there is no need to decode it and look at all of its pixels.
+        opaque = isJpeg(getImageData()) || getInternalImpl().isOpaque();
+        opaqueChecked = true;
         return opaque;
+    }
+
+    private static boolean isJpeg(byte[] data) {
+        return data != null && data.length > 3 && (data[0] & 0xff) == 0xff && (data[1] & 0xff) == 0xd8 && (data[2] & 0xff) == 0xff;
     }
 }

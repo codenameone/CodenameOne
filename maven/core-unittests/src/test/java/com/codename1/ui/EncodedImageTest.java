@@ -49,6 +49,35 @@ class EncodedImageTest extends UITestBase {
 
 
 
+    /// Looking at every pixel of a photo is slow, on the web above all, and a JPEG has no transparency to find.
+    @FormTest
+    void testJpegIsOpaqueWithoutBeingDecoded() {
+        final AtomicInteger decoded = new AtomicInteger();
+        class Counted extends EncodedImage {
+            private final byte[] data;
+
+            Counted(byte[] d) {
+                super(8, 8);
+                data = d;
+            }
+
+            @Override
+            public byte[] getImageData() {
+                return data;
+            }
+
+            @Override
+            protected Image getInternal() {
+                decoded.incrementAndGet();
+                return super.getInternal();
+            }
+        }
+        assertTrue(new Counted(new byte[]{(byte) 0xff, (byte) 0xd8, (byte) 0xff, (byte) 0xe0}).isOpaque());
+        assertEquals(0, decoded.get());
+        new Counted(new byte[]{(byte) 0x89, 'P', 'N', 'G'}).isOpaque();
+        assertTrue(decoded.get() > 0, "anything else may be transparent and has to be looked at");
+    }
+
     @FormTest
     void testCreateFromByteArrayReturnsSameData() {
         byte[] data = new byte[]{1, 2, 3, 4};
