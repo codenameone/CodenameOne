@@ -3,3 +3,8 @@
 #   OLD package@version reason                    why not the current version
 #   UNREAD path: what was not checked | reason    the text of its NOT CHECKED line, copied whole; how it was checked instead
 # A line that is about nothing in the tree is an error: take it out with what it was for.
+OLD com.github.spotbugs:spotbugs-maven-plugin@4.7.3.4 The version of every module on the gate, run on JDK 8; one module on another SpotBugs would be judged by other rules
+OLD org.apache.maven.plugins:maven-gpg-plugin@1.5 The version maven/pom.xml signs the rest of the release with, and it takes the passphrase the way release.yml passes it
+OLD org.sonatype.central:central-publishing-maven-plugin@0.8.0 The version maven/pom.xml stages the rest of the release with; the scripts that publish read the layout it writes
+OLD org.junit.jupiter:junit-jupiter-api@5.10.2 JUnit 6 needs Java 17, and the window and its tests are compiled for Java 8
+OLD org.junit.jupiter:junit-jupiter-engine@5.10.2 JUnit 6 needs Java 17, and the window and its tests are compiled for Java 8
