@@ -73,12 +73,23 @@ class BackgroundTransferPartialTest extends UITestBase {
         write(BackgroundTransfer.asidePath(target), "old");
         write(target + ".old", "the application's");
         write(target + ".part3", "left");
+        write(target + ".part12", "left");
+        write(target + ".part2x", "the application's");
         BackgroundTransfer.Transfer transfer = BackgroundTransfer.download("http://localhost/a", target, null);
         transfer.cancel();
         assertEquals(3L, fs.getLength(target));
         assertFalse(fs.exists(BackgroundTransfer.asidePath(target)));
         assertTrue(fs.exists(target + ".old"));
         assertFalse(fs.exists(target + ".part3"));
+        assertFalse(fs.exists(target + ".part12"));
+        assertTrue(fs.exists(target + ".part2x"));
+        fs.delete(target + ".part2x");
+        // It ended after the new file was there. The old one must not come back
+        // once the application has deleted this one.
+        write(BackgroundTransfer.asidePath(target), "outdated");
+        BackgroundTransfer.download("http://localhost/a", target, null).cancel();
+        assertEquals(3L, fs.getLength(target));
+        assertFalse(fs.exists(BackgroundTransfer.asidePath(target)));
         fs.delete(target);
         fs.delete(target + ".old");
     }
@@ -115,6 +126,38 @@ class BackgroundTransferPartialTest extends UITestBase {
         assertEquals(3L, fs.getLength(target));
         assertFalse(fs.exists(part));
         fs.delete(target);
+    }
+
+    /// The old file is aside already when the new one cannot take its place.
+    @Test
+    void anOldFileComesBackWhenTheNewOneCannotBeMoved() throws Exception {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String target = fs.getAppHomePath() + "bt-target7.bin";
+        String part = BackgroundTransfer.partPath(target);
+        write(target, "old");
+        write(part, "newer");
+        implementation.setUnrenamable(part);
+        try {
+            assertFalse(BackgroundTransfer.commitDownload(part, target, true));
+        } finally {
+            implementation.setUnrenamable(null);
+        }
+        assertEquals(3L, fs.getLength(target));
+        assertFalse(fs.exists(part));
+        assertFalse(fs.exists(BackgroundTransfer.asidePath(target)));
+        fs.delete(target);
+    }
+
+    /// A timeout is told before the request is killed, so its network thread can
+    /// still be at the file when the listener starts again.
+    @Test
+    void aDownloadAfterATimeoutHasItsOwnTemporaryFile() {
+        String target = FileSystemStorage.getInstance().getAppHomePath() + "bt-target8.bin";
+        BackgroundTransfer.Transfer first = BackgroundTransfer.download("http://localhost/a", target, null);
+        first.finish(-1);
+        BackgroundTransfer.Transfer second = BackgroundTransfer.download("http://localhost/a", target, null);
+        assertEquals(target + ".part2", second.part);
+        second.cancel();
     }
 
     /// The network thread of a cancelled download can still be at its file.

@@ -190,8 +190,9 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   a second pool isn't recorded, even when both have the same address, and the log
   says so once.
 * A user who knows the reference of a file can read it by putting the reference
-  into a row of their own. References can't be guessed, but don't log or
-  publish them.
+  into a row of their own. Don't log or publish references. They're made
+  from the content, so someone who can guess a file's content can find out whether
+  the server has it.
 * On SQL Server, turn on `READ_COMMITTED_SNAPSHOT` for the database. Without it,
   transactions that change related rows at the same time can block each other, and
   one of them fails and has to be repeated. That's rare on other databases, but

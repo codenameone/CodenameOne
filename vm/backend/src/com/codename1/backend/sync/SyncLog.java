@@ -80,7 +80,7 @@ final class SyncLog {
     /// tenant, a slash and the scope the rules named.
     private static final String TENANT = OWN + "tenant/";
     /// Its number is when the clean-up last began, in microseconds.
-    private static final String PRUNED = OWN + "pruned";
+    static final String PRUNED = OWN + "pruned";
     private static final int ROUNDS = 20;
 
     private static final int[] TEXT = {Attribute.TEXT};
@@ -426,9 +426,11 @@ final class SyncLog {
     }
 
     private static void write(SqlAccess sql, Entries entries) throws IOException {
+        TreeSet<String> gone = new TreeSet<String>();
         for (Object[] file : entries.files) {
-            SyncFiles.refer(sql, (EntityModel) file[0], (String) file[1], file[2]);
+            SyncFiles.refer(sql, (EntityModel) file[0], (String) file[1], file[2], gone);
         }
+        SyncFiles.letGo(sql, gone);
         Long now = Long.valueOf(System.currentTimeMillis());
         for (Map.Entry<String, List<String[]>> scope : entries.byScope.entrySet()) {
             long seq = reserve(sql, scope.getKey(), scope.getValue().size());
@@ -552,12 +554,14 @@ final class SyncLog {
     }
 
     /// Whether the last clean-up of any server began longer than `period`
-    /// milliseconds ago; if so, this one counts as begun.
+    /// milliseconds ago; if so, this one counts as begun. One that began longer than
+    /// that from now was a server's whose clock was wrong.
     static boolean isPruneDue(SqlAccess sql, long period) throws IOException {
         long now = System.currentTimeMillis() * 1000;
         if (sql.execute("UPDATE " + sql.quote(SCOPES) + " SET " + sql.quote("seq") + " = ? WHERE "
-                + sql.quote("scope") + " = ? AND " + sql.quote("seq") + " <= ?",
-                new Object[] {Long.valueOf(now), PRUNED, Long.valueOf(now - period * 1000)}) == 1) {
+                + sql.quote("scope") + " = ? AND (" + sql.quote("seq") + " <= ? OR " + sql.quote("seq") + " > ?)",
+                new Object[] {Long.valueOf(now), PRUNED, Long.valueOf(now - period * 1000),
+                    Long.valueOf(now + period * 1000)}) == 1) {
             return true;
         }
         if (sql.query("SELECT " + sql.quote("seq") + " FROM " + sql.quote(SCOPES) + " WHERE " + sql.quote("scope")
@@ -565,6 +569,17 @@ final class SyncLog {
             createScope(sql, PRUNED);
         }
         return false;
+    }
+
+    /// Closes a session after an attempt. When its connection was lost it cannot be
+    /// rolled back either, which must not take the place of the next attempt or
+    /// of what became of this one.
+    static void close(SessionImpl session) {
+        try {
+            session.close();
+        } catch (RuntimeException error) {
+            LOG.warn("sync: a session could not be closed", error);
+        }
     }
 
     /// Has the last clean-up count as begun `earlier` milliseconds before it was.

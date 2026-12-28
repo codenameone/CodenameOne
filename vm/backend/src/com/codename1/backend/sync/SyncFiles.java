@@ -49,9 +49,11 @@ import java.util.TreeSet;
 /// in parts, so every server of a cluster has it.
 ///
 /// Who may send or read a file follows from the rows: a user who reads a row
-/// reads its files. So a reference is worth as much as the file: it is made from
-/// the content and cannot be guessed, but whoever has it can put it into a row of
-/// their own and read the file. Treat it like a secret link, in logs too.
+/// reads its files. So a reference is worth as much as the file: whoever has
+/// it can put it into a row of their own and read the file. Treat it like a secret
+/// link, in logs too. It is made from the content alone, so nobody can guess it who
+/// could not guess the content. Who can, as of a form with one number filled in,
+/// can find out whether the server has that file.
 ///
 /// A file no row refers to any more goes with the daily
 /// clean-up, see [SyncServer#prune(long)].
@@ -149,8 +151,8 @@ public final class SyncFiles {
             byte[] part = new byte[(int) Math.min(PART, content.length - at)];
             System.arraycopy(content, (int) at, part, 0, part.length);
             long now = append(MANY, reference, at, part);
-            if (now == 0) {
-                // A device had sent a part that was wrong.
+            if (now <= at) {
+                // A device had sent a part that was wrong, or others are at it.
                 restarts++;
             }
             if (now < 0 || restarts > ATTEMPTS) {
@@ -187,11 +189,11 @@ public final class SyncFiles {
             try {
                 rules.fileArrived(user, reference, referring(reference));
             } catch (IOException error) {
-                LOG.error("sync: SyncRules.fileArrived was not called for {}", brief(reference), error);
+                LOG.error("sync: SyncRules.fileArrived was not called for {}", SyncCodec.brief(reference), error);
             } catch (RuntimeException error) {
                 // The file is stored. Failing here, the device would send it
                 // again, and none of its other files would get their turn.
-                LOG.error("sync: SyncRules.fileArrived failed for {}", brief(reference), error);
+                LOG.error("sync: SyncRules.fileArrived failed for {}", SyncCodec.brief(reference), error);
             }
         }
         return received;
@@ -206,11 +208,6 @@ public final class SyncFiles {
         } finally {
             session.close();
         }
-    }
-
-    /// Enough of a reference to find the file by, and too little to read it with.
-    private static String brief(String reference) {
-        return reference.substring(0, 8) + "...";
     }
 
     /// The part from `at` on, or null when there is none for this user.
@@ -304,7 +301,13 @@ public final class SyncFiles {
             try {
                 session.beginTransaction();
                 // One that is the caller's is lost with the first failure.
-                own = !((BackendSqlAccess) session.sqlAccess()).isJoined();
+                BackendSqlAccess joined = (BackendSqlAccess) session.sqlAccess();
+                own = !joined.isJoined();
+                if (joined.readsThePast()) {
+                    // It would not see what others do to the file meanwhile.
+                    throw new IOException("A transaction that asks for REPEATABLE_READ cannot store files on MySQL."
+                            + " Ask for no isolation, or for SERIALIZABLE.");
+                }
                 long result = append(session.sqlAccess(), sender, reference, at, content);
                 session.commitTransaction();
                 return result;
@@ -318,7 +321,7 @@ public final class SyncFiles {
                 }
             } finally {
                 // Rolls back what was not committed.
-                session.close();
+                SyncLog.close(session);
             }
         }
     }
@@ -333,19 +336,24 @@ public final class SyncFiles {
             throws IOException {
         long size = SyncCodec.fileSize(reference);
         long received = received(sql, reference);
+        if (received == size) {
+            // Somebody is about to refer to it, so it counts as new again for the
+            // clean-up of files no row refers to.
+            if (sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("created") + " = ? WHERE "
+                    + sql.quote("ref") + " = ? AND " + sql.quote("received") + " = ?",
+                    new Object[] {Long.valueOf(System.currentTimeMillis()), reference, Long.valueOf(size)}) == 1) {
+                return size;
+            }
+            // Which was just deleting it.
+            received = -1;
+        }
         if (received < 0) {
             sql.execute("INSERT INTO " + sql.quote(FILES) + " (" + sql.quote("ref") + ", " + sql.quote("received")
                     + ", " + sql.quote("created") + ", " + sql.quote("sender") + ") VALUES (?, 0, ?, ?)",
                     new Object[] {reference, Long.valueOf(System.currentTimeMillis()), sender});
             received = 0;
         }
-        if (received == size || at != received || content.length == 0) {
-            if (received == size) {
-                // Somebody is about to refer to it, so it counts as new again
-                // for the clean-up of files no row refers to.
-                sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("created") + " = ? WHERE "
-                        + sql.quote("ref") + " = ?", new Object[] {Long.valueOf(System.currentTimeMillis()), reference});
-            }
+        if (at != received || content.length == 0) {
             return received;
         }
         long now = at + content.length;
@@ -379,7 +387,7 @@ public final class SyncFiles {
             for (long start : starts(sql, reference)) {
                 byte[] stored = part(sql, reference, start);
                 if (stored == null) {
-                    throw new IOException("A part of the file " + brief(reference) + " is missing");
+                    throw new IOException("A part of the file " + SyncCodec.brief(reference) + " is missing");
                 }
                 hash.update(stored);
             }
@@ -426,9 +434,11 @@ public final class SyncFiles {
 
     // ---------------------------------------------------------- references
 
-    /// Notes which files a row refers to now; none for a deleted one.
+    /// Notes which files a row refers to now; none for a deleted one. Adds those it
+    /// referred to before to `gone`, for [#letGo].
     @SuppressWarnings({"unchecked", "rawtypes"})
-    static void refer(SqlAccess sql, EntityModel model, String key, Object row) throws IOException {
+    static void refer(SqlAccess sql, EntityModel model, String key, Object row, Set<String> gone)
+            throws IOException {
         Collection<String> references = new LinkedHashSet<String>();
         boolean files = false;
         for (int i = 0; i < model.attributes().length; i++) {
@@ -445,9 +455,6 @@ public final class SyncFiles {
             // the row and goes with it: another server may know the field yet.
             return;
         }
-        // One that is let go of is kept as long from now on as one that came now.
-        // In one order for every transaction, since each locks its rows.
-        Set<String> gone = new TreeSet<String>();
         for (Object[] each : sql.query("SELECT " + sql.quote("ref") + " FROM " + sql.quote(REFERENCES) + " WHERE "
                 + sql.quote("entity") + " = ? AND " + sql.quote("row_key") + " = ?",
                 new Object[] {model.syncName(), key}, TEXT)) {
@@ -455,16 +462,21 @@ public final class SyncFiles {
                 gone.add((String) each[0]);
             }
         }
-        for (String reference : gone) {
-            sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("created") + " = ? WHERE "
-                    + sql.quote("ref") + " = ?", new Object[] {Long.valueOf(System.currentTimeMillis()), reference});
-        }
         sql.execute("DELETE FROM " + sql.quote(REFERENCES) + " WHERE " + sql.quote("entity") + " = ? AND "
                 + sql.quote("row_key") + " = ?", new Object[] {model.syncName(), key});
         for (String reference : references) {
             sql.execute("INSERT INTO " + sql.quote(REFERENCES) + " (" + sql.quote("ref") + ", " + sql.quote("entity")
                     + ", " + sql.quote("row_key") + ") VALUES (?, ?, ?)",
                     new Object[] {reference, model.syncName(), key});
+        }
+    }
+
+    /// Files a row let go of are kept as long from now on as ones that came now. They
+    /// are all those of a transaction, in one order: each locks its row.
+    static void letGo(SqlAccess sql, TreeSet<String> gone) throws IOException {
+        for (String reference : gone) {
+            sql.execute("UPDATE " + sql.quote(FILES) + " SET " + sql.quote("created") + " = ? WHERE "
+                    + sql.quote("ref") + " = ?", new Object[] {Long.valueOf(System.currentTimeMillis()), reference});
         }
     }
 

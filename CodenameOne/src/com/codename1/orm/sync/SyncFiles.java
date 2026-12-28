@@ -82,8 +82,9 @@ public final class SyncFiles {
     private static final int RESTARTS = 2;
     /// How many files the server may fail at before the rest waits.
     private static final int ERRORS = 3;
-    /// How long a file no row refers to is kept at least, in milliseconds. It goes
-    /// when the database is opened after that.
+    /// How long a file is kept at least after no row referred to it any more, in
+    /// milliseconds: from the opening of the database that finds that to the one
+    /// that deletes it.
     static final long UNUSED = 24L * 60 * 60 * 1000;
 
     private final EntitySync sync;
@@ -124,8 +125,9 @@ public final class SyncFiles {
 
     /// Stores a file on this device and answers its reference, for a
     /// `@SyncedFile` field. In a transaction it is stored with the rest of it.
-    /// One that no row refers to is not sent, and is deleted when the database is
-    /// opened a day later or after that. It cannot be empty.
+    /// One that no row refers to is not sent. It is deleted once the database has
+    /// been opened twice without such a row, a day or more apart. It cannot be
+    /// empty.
     public String add(byte[] content) throws IOException {
         return store.add(content);
     }

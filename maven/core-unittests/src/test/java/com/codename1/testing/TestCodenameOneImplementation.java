@@ -4259,9 +4259,17 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         return fileSystem.containsKey(file);
     }
 
+    /// The one file a rename does nothing for. Test-only.
+    private String unrenamable;
+
+    /// Has renaming this file fail, and no other; null for none.
+    public void setUnrenamable(String file) {
+        this.unrenamable = file;
+    }
+
     @Override
     public void rename(String file, String newName) {
-        if (renameDisabled) {
+        if (renameDisabled || file.equals(unrenamable)) {
             // A platform whose rename cannot replace, or a filesystem error.
             // Silent, because that is how the real one fails: File.renameTo
             // answers false and CodenameOneImplementation.rename returns

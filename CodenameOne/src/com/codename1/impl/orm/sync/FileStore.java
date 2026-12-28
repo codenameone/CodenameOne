@@ -74,10 +74,11 @@ public final class FileStore {
     public void open() throws IOException {
         sql.execute("CREATE TABLE IF NOT EXISTS cn1_sync_part (ref TEXT NOT NULL, start INTEGER NOT NULL,"
                 + " content BLOB NOT NULL, PRIMARY KEY (ref, start))", NONE);
-        // have is how much is here, sent how much of it the server has.
+        // have is how much is here, sent how much of it the server has, and unused
+        // when collect first found no row that refers to it.
         sql.execute("CREATE TABLE IF NOT EXISTS cn1_sync_file (ref TEXT PRIMARY KEY NOT NULL, size INTEGER NOT NULL,"
                 + " have INTEGER NOT NULL, sent INTEGER NOT NULL, state INTEGER NOT NULL, created INTEGER NOT NULL,"
-                + " reason TEXT)", NONE);
+                + " reason TEXT, unused INTEGER)", NONE);
     }
 
     /// Stores a file to be sent, in the open transaction if there is one.
@@ -86,7 +87,7 @@ public final class FileStore {
         if (isHere(ref) && isWhole(ref)) {
             // Somebody is about to refer to it, so it counts as new for collect,
             // and one that was given up is sent after all.
-            sql.execute("UPDATE cn1_sync_file SET created = ?, sent = CASE state WHEN " + GIVEN_UP
+            sql.execute("UPDATE cn1_sync_file SET created = ?, unused = NULL, sent = CASE state WHEN " + GIVEN_UP
                     + " THEN 0 ELSE sent END, state = CASE state WHEN " + GIVEN_UP + " THEN " + NEW
                     + " ELSE state END WHERE ref = ?",
                     new Object[] {Long.valueOf(System.currentTimeMillis()), ref});
@@ -184,7 +185,7 @@ public final class FileStore {
             filled += part.length;
         }
         if (filled < result.length) {
-            throw new IOException("A part of the file " + ref + " is missing");
+            throw new IOException("A part of the file " + SyncCodec.brief(ref) + " is missing");
         }
         return result;
     }
@@ -202,7 +203,7 @@ public final class FileStore {
         List<Object[]> rows = sql.query("SELECT content FROM cn1_sync_part WHERE ref = ? AND start = ?",
                 new Object[] {ref, Long.valueOf(start)}, new int[] {Attribute.BLOB});
         if (rows.isEmpty()) {
-            throw new IOException("A part of the file " + ref + " is missing");
+            throw new IOException("A part of the file " + SyncCodec.brief(ref) + " is missing");
         }
         return (byte[]) rows.get(0)[0];
     }
@@ -353,6 +354,7 @@ public final class FileStore {
     void referred(String ref) throws IOException {
         sql.execute("UPDATE cn1_sync_file SET state = " + NEW + " WHERE ref = ? AND state = " + SENT,
                 new Object[] {ref});
+        sql.execute("UPDATE cn1_sync_file SET unused = NULL WHERE ref = ? AND unused IS NOT NULL", new Object[] {ref});
     }
 
     /// Why the server refused a file, or null.
@@ -476,7 +478,10 @@ public final class FileStore {
 
     /// Lets go of a file the server has, so that it can be read again.
     public void forgetSent(String ref) throws IOException {
-        if (state(ref) == SENT) {
+        // One that a row referred to again is offered once more, although the
+        // server had all of it.
+        if (state(ref) == SENT || !sql.query("SELECT 1 FROM cn1_sync_file WHERE ref = ? AND state = " + NEW
+                + " AND sent = size", new Object[] {ref}, NUMBER).isEmpty()) {
             forget(ref);
         }
     }
@@ -501,11 +506,16 @@ public final class FileStore {
         }
     }
 
-    /// Drops the files added before `time` that nothing here speaks of: no row,
-    /// no edit waiting and no conflict.
+    /// Drops the files that an earlier call, before `time`, found without a row that
+    /// refers to them, and that nothing here speaks of now: no row, no edit waiting
+    /// and no conflict.
     public void collect(long time) throws IOException {
-        for (Object[] row : sql.query("SELECT ref FROM cn1_sync_file WHERE created < ? AND ref NOT IN ("
-                + inRows() + ")", new Object[] {Long.valueOf(time)}, TEXT)) {
+        String rows = inRows();
+        sql.execute("UPDATE cn1_sync_file SET unused = NULL WHERE unused IS NOT NULL AND ref IN (" + rows + ")", NONE);
+        sql.execute("UPDATE cn1_sync_file SET unused = ? WHERE unused IS NULL AND ref NOT IN (" + rows + ")",
+                new Object[] {Long.valueOf(System.currentTimeMillis())});
+        for (Object[] row : sql.query("SELECT ref FROM cn1_sync_file WHERE unused < ?",
+                new Object[] {Long.valueOf(time)}, TEXT)) {
             String ref = (String) row[0];
             String like = "%" + ref + "%";
             if (sql.query("SELECT 1 FROM cn1_sync_op WHERE now LIKE ? OR was LIKE ? UNION ALL"

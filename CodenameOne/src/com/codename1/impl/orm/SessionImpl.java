@@ -891,8 +891,11 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     private static final String[] TABLES = {"UPDATE", "DELETE", "INSERT", "MERGE", "INTO", "TRUNCATE", "FROM",
         "JOIN", "STRAIGHT_JOIN", "USING", "APPLY", "WITH"};
     /// Behind these stand columns and values.
-    private static final String[] VALUES = {"SET", "WHERE", "SELECT", "VALUES", "VALUE", "HAVING", "GROUP", "ORDER",
-        "WHEN", "RETURNING", "OUTPUT", "LIMIT", "WINDOW"};
+    private static final String[] VALUES = {"SET", "WHERE", "SELECT", "VALUES", "HAVING", "GROUP", "ORDER",
+        "RETURNING", "LIMIT"};
+    /// Behind these stands a table, so none of `VALUES` does: in some databases it
+    /// is a name as well.
+    private static final String[] NAMED = {"UPDATE", "FROM", "JOIN", "STRAIGHT_JOIN", "INTO", "USING", ","};
     /// A parenthesis behind one of these, or behind a comma or another parenthesis,
     /// has tables in it where tables stand. Others there have columns or hints.
     private static final String[] NESTS = {"UPDATE", "DELETE", "INTO", "MERGE", "FROM", "JOIN", "STRAIGHT_JOIN",
@@ -953,14 +956,17 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                             tables = true;
                             condition = false;
                         }
-                    } else if (contains(VALUES, word) && !".".equals(last)) {
+                    } else if ((contains(VALUES, word) || isOutput(statement, i, word)) && !".".equals(last)
+                            && next(statement, i) != ',' && !(tables && contains(NAMED, last))) {
                         tables = false;
                         condition = false;
                     } else if ("ON".equalsIgnoreCase(word) && tables) {
                         tables = false;
                         condition = true;
-                    } else if (tables && next(statement, i) != '.') {
-                        // Before a dot it is a schema.
+                    } else if (tables && next(statement, i) != '.'
+                            && (start == 0 || statement.charAt(start - 1) != '#' && statement.charAt(start - 1) != '@')) {
+                        // Before a dot it is a schema, and behind these a temporary
+                        // table or a variable of SQL Server.
                         names.add(word);
                     }
                 }
@@ -995,6 +1001,17 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         for (int i = read < 0 ? names.size() : read; i < names.size(); i++) {
             refuseSynced(names.get(i), synced);
         }
+    }
+
+    /// Whether `word`, which ends at `position`, begins SQL Server's OUTPUT clause:
+    /// elsewhere it is a name.
+    private static boolean isOutput(String statement, int position, String word) {
+        int at = position + 1;
+        while (at < statement.length() && statement.charAt(at) <= ' ') {
+            at++;
+        }
+        return "OUTPUT".equalsIgnoreCase(word) && (statement.regionMatches(true, at, "INSERTED.", 0, 9)
+                || statement.regionMatches(true, at, "DELETED.", 0, 8) || statement.startsWith("$", at));
     }
 
     /// The next character behind `position` that is not blank, or 0.
@@ -4630,6 +4647,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                 entry.snapshot[i] = value instanceof byte[] ? ((byte[]) value).clone() : value;
             }
         }
+        // Before a callback can write to the row, which is a change after this one.
+        noteInserted(entry);
         model.lifecycle(entry.entity, 1);
         noteWritten(model, entry.entity, CommitObserver.PERSISTED);
         cascadePersist(entry);
@@ -4676,9 +4695,38 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             if (entry.deferredForeignKeys[i]) {
                 Object value = args.get(arg++);
                 entry.snapshot[i] = value instanceof byte[] ? ((byte[]) value).clone() : value;
+                if (entry.stored != null) {
+                    entry.stored[i] = entry.snapshot[i];
+                }
             }
         }
+        noteCompleted(entry);
         entry.deferredForeignKeys = null;
+    }
+    /// The references an insert left out for later are part of it, and of what the
+    /// row was for the writes since.
+    private void noteCompleted(Entry entry) {
+        if (!observesRows(entry.model)) {
+            return;
+        }
+        Object key = entry.model.identifierFromRow(entry.snapshot);
+        boolean found = false;
+        for (int i = rowChanges.size() - 1; i >= 0 && !found; i--) {
+            RowChange change = rowChanges.get(i);
+            if (change.model.table().equals(entry.model.table()) && same(key, change.key())) {
+                found = change.before == null;
+                for (int field = 0; field < entry.deferredForeignKeys.length; field++) {
+                    if (entry.deferredForeignKeys[field]) {
+                        if (change.before != null) {
+                            change.before[field] = entry.snapshot[field];
+                        }
+                        if (change.after != null) {
+                            change.after[field] = entry.snapshot[field];
+                        }
+                    }
+                }
+            }
+        }
     }
     private void checkTransientAssociations(Entry entry) {
         EntityModel owner = entry.model;
@@ -4735,7 +4783,6 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         } while (previous != inserted.size());
         for (int i = first; i < inserted.size(); i++) {
             completeInsert(inserted.get(i));
-            noteInserted(inserted.get(i));
         }
     }
     /// A column the insert leaves out has what the database gives it.

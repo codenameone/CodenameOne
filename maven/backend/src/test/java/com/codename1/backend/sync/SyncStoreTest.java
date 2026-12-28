@@ -732,6 +732,114 @@ class SyncStoreTest {
         assertEquals(0, ann.store(store -> store.wanted()).intValue());
     }
 
+    /// Nor must a key: the server went from int to long.
+    @Test
+    void anIdentifierThisBuildCannotHoldStopsNothing() throws Exception {
+        final com.codename1.impl.orm.EntityModel<?> narrow = new Fixture.JobModel() {
+            private final com.codename1.impl.orm.Attribute[] attrs = super.attributes().clone();
+            {
+                attrs[0] = new com.codename1.impl.orm.Attribute("id", "id", com.codename1.impl.orm.Attribute.INTEGER,
+                        true, false, false, false);
+            }
+            @Override
+            public com.codename1.impl.orm.Attribute[] attributes() {
+                return attrs;
+            }
+            @Override
+            public Object get(Job job, int index) {
+                return index == 0 && job.id != null ? (Object) Long.valueOf(job.id) : super.get(job, index);
+            }
+            @Override
+            public void set(Job job, int index, Object value) {
+                super.set(job, index, index == 0 ? String.valueOf(value) : value);
+            }
+        };
+        com.codename1.impl.orm.Models.register(narrow);
+        Device device = new Device("ann");
+        try {
+            device.apply((Map<?, ?>) com.codename1.backend.Json.parse("{\"results\":[],\"rows\":[{\"e\":\"Job\","
+                    + "\"k\":\"5000000000\",\"in\":[\"tech/ann\"],\"r\":{\"id\":\"5000000000\",\"used\":\"1\"}},"
+                    + "{\"e\":\"Job\",\"k\":\"5000000000\"},{\"e\":\"Job\",\"k\":\"7\",\"in\":[\"tech/ann\"],"
+                    + "\"r\":{\"id\":\"7\",\"title\":\"Next\",\"used\":\"1\"}}]}"), 50, 100);
+            List<Object[]> rows = device.query("SELECT id, title FROM sync_job", new Object[0],
+                    new int[] {com.codename1.impl.orm.Attribute.TEXT, com.codename1.impl.orm.Attribute.TEXT});
+            assertEquals(1, rows.size());
+            assertEquals("Next", rows.get(0)[1]);
+            assertEquals(0, device.store(store -> store.wanted()).intValue());
+        } finally {
+            device.close();
+            com.codename1.impl.orm.Models.register(new Fixture.JobModel());
+        }
+    }
+
+    /// Close to where a counter ends the edits still say what was counted.
+    @Test
+    void aCountThatDoesNotFitIsRefusedAndNotLost() throws Exception {
+        long most = Long.MAX_VALUE - 2;
+        for (boolean retried : new boolean[] {false, true}) {
+            office("j1", "Boiler", "open");
+            Session s = db.entities.openSession();
+            s.beginTransaction();
+            s.find(Job.class, "j1").used = most;
+            s.commitTransaction();
+            s.close();
+            ann.settle(server);
+            set(null, null, -10);
+            ann.execute("UPDATE cn1_sync_tx SET refused = 1, reason = 'No.'");
+            set(null, null, 11);
+            long refused = refused().get(0).id;
+            ann.store(store -> {
+                if (retried) {
+                    store.retry(refused);
+                } else {
+                    store.discard(refused);
+                }
+                return null;
+            });
+            ann.settle(server);
+            assertEquals(retried ? 0 : 1, refused().size(), "retried " + retried);
+            assertTrue(server().endsWith("/" + (retried ? most + 1 : most)), server());
+            if (!retried) {
+                long full = refused().get(0).id;
+                ann.store(store -> {
+                    store.discard(full);
+                    return null;
+                });
+                ann.settle(server);
+            }
+        }
+    }
+
+    /// An update dropped a field that an edit from before it still names.
+    @Test
+    void aFieldThisBuildDroppedDoesNotHoldBackTheRest() throws Exception {
+        set(null, "done", 0);
+        ann.execute("UPDATE cn1_sync_op SET was = '6:former1:a' || was, now = '6:former1:b' || now");
+        ann.settle(server);
+        assertEquals("This server does not know: Job.former", refused().get(0).reason);
+        long id = refused().get(0).id;
+        ann.store(store -> {
+            store.retry(id);
+            return null;
+        });
+        ann.settle(server);
+        assertEquals(0, refused().size());
+        assertTrue(server().contains("/done/"), server());
+        // And one in a row that was deleted while it was edited.
+        set("Newest", null, 0);
+        officeRemoves("j1");
+        ann.settle(server);
+        ann.execute("UPDATE cn1_sync_conflict SET content = '6:former1:a' || content, device = '6:former1:b' || device");
+        SyncStore.Conflict conflict = ann.store(store -> store.conflicts()).get(0);
+        ann.store(store -> {
+            store.keepDevice(conflict);
+            return null;
+        });
+        ann.settle(server);
+        assertEquals(0, refused().size());
+        assertTrue(server().startsWith("Newest/"), server());
+    }
+
     @Test
     void whatIsKeptIsOnlyWhatWasEditedHere() throws Exception {
         set(null, "done", 0);

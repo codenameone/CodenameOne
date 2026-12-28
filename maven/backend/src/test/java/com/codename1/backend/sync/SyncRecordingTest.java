@@ -788,6 +788,102 @@ class SyncRecordingTest {
         }
     }
 
+    /// The connection dies in the middle of a change, once.
+    @Test
+    void aLostConnectionIsAnotherAttempt() throws Exception {
+        db = new Fixture("SQLITE");
+        final int[] lost = new int[1];
+        rules = new Told() {
+            @Override
+            public Collection<String> scopesOf(Object row, Session session) {
+                com.codename1.impl.orm.SqlAccess sql = ((com.codename1.impl.orm.SessionImpl) session).sqlAccess();
+                if (lost[0] == 1) {
+                    lost[0] = 2;
+                    try {
+                        java.lang.reflect.Field open = sql.getClass().getDeclaredField("transaction");
+                        open.setAccessible(true);
+                        ((com.codename1.backend.Database) open.get(sql)).close();
+                    } catch (Exception error) {
+                        throw new AssertionError(error);
+                    }
+                }
+                return super.scopesOf(row, session);
+            }
+        };
+        server = SyncServer.open(db.entities, rules);
+        lost[0] = 1;
+        assertEquals("ok:null", outcome("ann", op("Job", "j1", null,
+                SyncServerTest.map("title", "Mine", "tech", "ann"))));
+        assertEquals(2, lost[0]);
+        assertEquals(1, count("sync_job", "id", "j1"));
+    }
+
+    /// Two devices create the row of one day, say. The later one edits it.
+    @ParameterizedTest
+    @ValueSource(strings = {"POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aRowCreatedTwiceAtOnceIsMerged(String engine) throws Exception {
+        open(engine);
+        Session other = db.entities.openSession();
+        java.util.concurrent.ExecutorService threads = java.util.concurrent.Executors.newFixedThreadPool(1);
+        try {
+            other.beginTransaction();
+            other.persist(job("j1", "Theirs", "ann"));
+            other.flush();
+            java.util.concurrent.Future<String> second = threads.submit(() -> outcome("ann", op("Job", "j1", null,
+                    SyncServerTest.map("title", "Mine", "tech", "ann"))));
+            Thread.sleep(700);
+            other.commitTransaction();
+            assertEquals("ok:null", second.get(60, java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            other.close();
+            threads.shutdownNow();
+        }
+        assertEquals(1, count("sync_job", "id", "j1"));
+    }
+
+    /// A release changed what identifies an entity: the log has old keys still.
+    @Test
+    void aKeyThatCannotBeReadStopsNobody() throws Exception {
+        open("SQLITE");
+        office(s -> s.persist(job("j1", "One", "ann")));
+        office(s -> ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute("UPDATE " + SyncLog.CHANGES
+                + " SET row_key = 'old|key'", new Object[0]));
+        office(s -> s.persist(job("j2", "Two", "ann")));
+        assertEquals(Arrays.asList("+j2"), keys(send("ann", null)));
+        office(s -> ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute("UPDATE " + SyncLog.CHANGES
+                + " SET gone = 1 WHERE row_key = 'old|key'", new Object[0]));
+        assertEquals(Arrays.asList("+j2"), keys(send("ann", null)));
+        office(s -> ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute("UPDATE " + SyncLog.CHANGES
+                + " SET gone = 0", new Object[0]));
+        SyncServer.touchAll(db.entities, Job.class);
+        List<String> found = keys(send("ann", null));
+        Collections.sort(found);
+        assertEquals(Arrays.asList("+j1", "+j2"), found);
+    }
+
+    /// The wiring of two servers of one process, on two threads.
+    @Test
+    void serversThatStartAtOnceShareTheObserver() throws Exception {
+        db = new Fixture("SQLITE");
+        java.util.concurrent.ExecutorService threads = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            for (int i = 0; i < 300; i++) {
+                Models.observeRows(null);
+                java.util.concurrent.CyclicBarrier start = new java.util.concurrent.CyclicBarrier(2);
+                java.util.concurrent.Callable<Object> prepare = () -> {
+                    start.await();
+                    SyncServer.prepare();
+                    return Models.rowObserver();
+                };
+                java.util.concurrent.Future<Object> one = threads.submit(prepare);
+                java.util.concurrent.Future<Object> two = threads.submit(prepare);
+                org.junit.jupiter.api.Assertions.assertSame(one.get(), two.get());
+            }
+        } finally {
+            threads.shutdownNow();
+        }
+    }
+
     private static boolean isPulling(Thread thread) {
         for (StackTraceElement frame : thread.getStackTrace()) {
             if (frame.getClassName().equals(SyncServer.class.getName()) && "pull".equals(frame.getMethodName())) {
@@ -1027,6 +1123,13 @@ class SyncRecordingTest {
         } catch (java.io.IOException expected) {
             assertTrue(server.isPruneDue(day));
         }
+        // Another server ran with a clock that was years ahead.
+        assertFalse(server.isPruneDue(day));
+        office(s -> ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute(
+                "UPDATE " + SyncLog.SCOPES + " SET seq = seq * 2 WHERE scope = '" + SyncLog.PRUNED + "'",
+                new Object[0]));
+        assertTrue(server.isPruneDue(day));
+        assertFalse(server.isPruneDue(day));
     }
 
     /// SQL Server takes a name with a space behind it for the one without, and
@@ -1269,6 +1372,10 @@ class SyncRecordingTest {
         assertEquals("[+c1]", TenantContext.runAs("b", () -> sorted(keys(send("ann", null)))));
         // What no tenant owns is everybody's.
         assertNotNull(TenantContext.runAs("b", () -> new SyncFiles(db.entities).get("bob", rules, ref, 0)));
+        // Asked for by a user who is of no tenant.
+        Map<?, ?> named = server.sync("ann", SyncServerTest.map("want", Arrays.asList(
+                SyncServerTest.map("e", "Job", "k", "j1"))));
+        assertNull(((Map<?, ?>) ((List<?>) named.get("wanted")).get(0)).get("r"));
         assertEquals("refused:You no longer have access to this item.", TenantContext.runAs("b",
                 () -> outcome("bob", op("Job", "j1", SyncServerTest.map("title", "Of a"),
                         SyncServerTest.map("title", "Mine")))));
@@ -1557,12 +1664,14 @@ class SyncRecordingTest {
         com.codename1.backend.Database single = com.codename1.backend.Database.open(url);
         try {
             com.codename1.backend.orm.EntityManager entities = com.codename1.backend.orm.EntityManager.open(single);
+            Exception error = assertThrows(java.io.IOException.class, () -> SyncServer.open(entities, rules));
+            assertTrue(error.getMessage().contains("REPEATABLE_READ"), error.getMessage());
+            single.execute("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED", null);
             SyncServer.open(entities, rules);
             Session s = entities.openSession();
             s.beginTransaction();
             s.persist(job("single", "One", "ann"));
-            Exception error = assertThrows(Exception.class, s::commitTransaction);
-            assertTrue(error.getMessage().contains("REPEATABLE_READ"), error.getMessage());
+            s.commitTransaction();
             s.close();
         } finally {
             single.close();
@@ -1631,6 +1740,10 @@ class SyncRecordingTest {
                     com.codename1.backend.annotations.Isolation.REPEATABLE_READ, write));
             assertTrue(refused.getMessage().contains("REPEATABLE_READ"), refused.getMessage());
             assertEquals(0, count("sync_job", "id", "j1"));
+            refused = assertThrows(Exception.class, () -> db.pool.inTransaction(
+                    com.codename1.backend.annotations.Isolation.REPEATABLE_READ,
+                    connection -> new SyncFiles(db.entities).store(new byte[] {1, 2, 3})));
+            assertTrue(refused.getMessage().contains("REPEATABLE_READ"), refused.getMessage());
             db.pool.inTransaction(com.codename1.backend.annotations.Isolation.SERIALIZABLE, write);
         } else {
             db.pool.inTransaction(com.codename1.backend.annotations.Isolation.REPEATABLE_READ, write);

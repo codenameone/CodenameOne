@@ -1190,7 +1190,13 @@ public final class SyncStore {
         for (int i = 0; i < ids.length; i++) {
             where.append(i == 0 ? "" : " AND ").append(sql.quote(attributes[ids[i]].column)).append(" = ?");
         }
-        Object[] id = SyncCodec.keyValues(model, key);
+        Object[] id;
+        try {
+            id = SyncCodec.keyValues(model, key);
+        } catch (IOException error) {
+            // An identifier this build cannot hold: no such row is here.
+            return row == null ? STORED : NOT_HELD;
+        }
         String table = sql.quote(model.table());
         changed.add(model.type().getName());
         if (row == null) {
@@ -1269,7 +1275,6 @@ public final class SyncStore {
         }
     }
 
-
     private static boolean isConstraint(IOException error) {
         String message = String.valueOf(error.getMessage());
         return message.indexOf("constraint") >= 0 || message.indexOf("CONSTRAINT") >= 0
@@ -1307,6 +1312,12 @@ public final class SyncStore {
     }
 
     private Object[] stored(EntityModel<?> model, String key) throws IOException {
+        Object[] id;
+        try {
+            id = SyncCodec.keyValues(model, key);
+        } catch (IOException error) {
+            return null;
+        }
         Attribute[] attributes = model.attributes();
         StringBuilder columns = new StringBuilder();
         int[] kinds = new int[attributes.length];
@@ -1315,11 +1326,11 @@ public final class SyncStore {
             kinds[i] = attributes[i].kind;
         }
         StringBuilder where = new StringBuilder();
-        for (int id : model.idIndexes()) {
-            where.append(where.length() == 0 ? "" : " AND ").append(sql.quote(attributes[id].column)).append(" = ?");
+        for (int index : model.idIndexes()) {
+            where.append(where.length() == 0 ? "" : " AND ").append(sql.quote(attributes[index].column)).append(" = ?");
         }
         List<Object[]> rows = sql.query("SELECT " + columns + " FROM " + sql.quote(model.table()) + " WHERE " + where,
-                SyncCodec.keyValues(model, key), kinds);
+                id, kinds);
         return rows.isEmpty() ? null : rows.get(0);
     }
 
@@ -1374,6 +1385,7 @@ public final class SyncStore {
             Set<String> rows = new HashSet<String>();
             Map<String, Edit> merged = new LinkedHashMap<String, Edit>();
             List<Tx> joined = new ArrayList<Tx>();
+            boolean unknown = false;
             for (Tx tx : transactions()) {
                 if (joined.isEmpty() ? tx.id != id || !tx.refused : !tx.follows(rows)) {
                     continue;
@@ -1385,6 +1397,7 @@ public final class SyncStore {
                 }
                 rows.addAll(tx.rows);
                 joined.add(tx);
+                unknown |= tx.refused && tx.reason != null && tx.reason.startsWith(SyncCodec.UNKNOWN);
                 for (Edit edit : edits("tx = ?", Long.valueOf(tx.id))) {
                     Edit first = merged.get(edit.name + "|" + edit.key);
                     if (first == null) {
@@ -1407,6 +1420,12 @@ public final class SyncStore {
                 boolean any = false;
                 List<Edit> gone = new ArrayList<Edit>();
                 for (Edit edit : inOrder(merged)) {
+                    if (unknown && edit.model != null) {
+                        // The server lacks a field, and this build may as well: it
+                        // would be refused for that however often it is sent.
+                        edit.was = held(edit.model, edit.was);
+                        edit.now = held(edit.model, edit.now);
+                    }
                     if (!edit.isEmpty()) {
                         add(place, edit);
                         any = true;
@@ -1490,11 +1509,19 @@ public final class SyncStore {
                     if (edit.isCounter(field)) {
                         // Every later value has the dropped increment in it.
                         if (dropped.now != null && dropped.now.containsKey(field)) {
-                            edit.was.put(field, sum(edit.model, field, edit.was.get(field), dropped.now.get(field),
-                                    dropped.was.get(field)));
-                            if (edit.now != null && edit.now.containsKey(field)) {
-                                edit.now.put(field, sum(edit.model, field, edit.now.get(field), dropped.now.get(field),
-                                        dropped.was.get(field)));
+                            boolean counts = edit.now != null && edit.now.containsKey(field);
+                            String from = exact(edit.model, field, edit.was.get(field), dropped.now.get(field),
+                                    dropped.was.get(field));
+                            String to = counts ? exact(edit.model, field, edit.now.get(field), dropped.now.get(field),
+                                    dropped.was.get(field)) : null;
+                            // The server only reads the difference. When one of the
+                            // two does not fit without the dropped increment, both
+                            // stay, and the server says whether the sum does.
+                            if (from != null && (to != null || !counts)) {
+                                edit.was.put(field, from);
+                                if (counts) {
+                                    edit.now.put(field, to);
+                                }
                             }
                         }
                     } else if (before.containsKey(field)) {
@@ -1638,7 +1665,8 @@ public final class SyncStore {
                     }
                 }
             }
-            Edit edit = new Edit(conflict.model, conflict.key, was, now);
+            // The conflict can be from before an update that dropped a field.
+            Edit edit = new Edit(conflict.model, conflict.key, held(conflict.model, was), held(conflict.model, now));
             if (!edit.isEmpty()) {
                 List<Edit> edits = new ArrayList<Edit>();
                 edits.add(edit);
@@ -1686,6 +1714,27 @@ public final class SyncStore {
         } catch (IOException error) {
             return after;
         }
+    }
+
+    /// The sum, or null when it does not fit.
+    private static String exact(EntityModel<?> model, String field, String current, String before, String after) {
+        try {
+            return SyncCodec.add(model.attributes()[model.index(field)], current, before, after);
+        } catch (IOException error) {
+            return null;
+        }
+    }
+
+    /// The part of `row` this build has fields for, or null for null.
+    private static Map<String, String> held(EntityModel<?> model, Map<String, String> row) {
+        if (row == null) {
+            return null;
+        }
+        Map<String, String> result = new LinkedHashMap<String, String>();
+        for (String field : known(model, row)) {
+            result.put(field, row.get(field));
+        }
+        return result;
     }
 
     static boolean has(EntityModel<?> model, String field) {
@@ -1963,9 +2012,21 @@ public final class SyncStore {
                 if (was != null && first) {
                     was.put(field.getKey(), next.was == null ? null : next.was.get(field.getKey()));
                 }
-                now.put(field.getKey(), !first && next.was != null && isCounter(field.getKey())
-                        ? sum(model, field.getKey(), now.get(field.getKey()), next.was.get(field.getKey()), field.getValue())
-                        : field.getValue());
+                String value = field.getValue();
+                if (!first && next.was != null && isCounter(field.getKey())) {
+                    String to = exact(model, field.getKey(), now.get(field.getKey()), next.was.get(field.getKey()), value);
+                    if (to != null) {
+                        value = to;
+                    } else if (was != null) {
+                        // Only the difference counts, so the start moves instead.
+                        String from = exact(model, field.getKey(), was.get(field.getKey()), now.get(field.getKey()),
+                                next.was.get(field.getKey()));
+                        if (from != null) {
+                            was.put(field.getKey(), from);
+                        }
+                    }
+                }
+                now.put(field.getKey(), value);
             }
         }
     }

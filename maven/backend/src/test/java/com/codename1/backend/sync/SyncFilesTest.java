@@ -497,6 +497,33 @@ class SyncFilesTest {
         }
     }
 
+    /// The clean-up is deleting it at that moment.
+    @ParameterizedTest
+    @ValueSource(strings = {"POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aFileStoredWhileItIsDeletedIsThere(String engine) throws Exception {
+        open(engine);
+        byte[] content = photo(24, 3000);
+        String made = files.store(content);
+        ExecutorService threads = Executors.newFixedThreadPool(1);
+        Session s = fixture.entities.openSession();
+        try {
+            s.beginTransaction();
+            SqlAccess sql = ((SessionImpl) s).sqlAccess();
+            for (String table : new String[] {SyncFiles.FILES, SyncFiles.PARTS}) {
+                sql.execute("DELETE FROM " + sql.quote(table) + " WHERE " + sql.quote("ref") + " = ?",
+                        new Object[] {made});
+            }
+            Future<String> stored = threads.submit(() -> files.store(content));
+            Thread.sleep(500);
+            s.commitTransaction();
+            assertEquals(made, stored.get(30, java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            s.close();
+            threads.shutdownNow();
+        }
+        assertArrayEquals(content, files.read(made));
+    }
+
     /// One picture of two rows is one file: it is sent once, and it stays as long
     /// as one of them does.
     @ParameterizedTest
@@ -518,7 +545,7 @@ class SyncFilesTest {
             assertEquals(Arrays.asList("ann " + ref), rules.arrived);
             ann.edit(session -> session.remove(session.find(Check.class, "c1")));
             ann.settle(server);
-            ann.execute("UPDATE cn1_sync_file SET created = 1");
+            ann.execute("UPDATE cn1_sync_file SET created = 1, unused = 1");
             collect(ann);
             age(ref);
             server.prune(HOUR);
@@ -634,6 +661,54 @@ class SyncFilesTest {
         assertEquals(Arrays.asList("ann " + ref), everybody.arrived);
     }
 
+    /// A picture of last month whose row lets go of it now is kept a day from here.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE"})
+    void aFileIsKeptOnTheDeviceAfterItsLastRow(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        try {
+            String ref = ann.files(f -> f.add(photo(25, 3000)));
+            check(ann, "c1", ref);
+            ann.settle(server);
+            upload(ann, 9);
+            ann.execute("UPDATE cn1_sync_file SET created = 1, unused = 1");
+            collect(ann);
+            check(ann, "c1", null);
+            ann.settle(server);
+            collect(ann);
+            assertTrue(ann.files(f -> f.isHere(ref)).booleanValue());
+            ann.execute("UPDATE cn1_sync_file SET unused = 1");
+            collect(ann);
+            assertFalse(ann.files(f -> f.isHere(ref)).booleanValue());
+        } finally {
+            ann.close();
+        }
+    }
+
+    /// It is damaged here, and offered to the server that has it.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE"})
+    void aDamagedFileThatWasOfferedAgainIsReadAgain(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        try {
+            String ref = ann.files(f -> f.add(photo(26, 3000)));
+            ann.execute("UPDATE cn1_sync_file SET sent = size");
+            ann.execute("DELETE FROM cn1_sync_part");
+            java.io.IOException missing = org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                    () -> ann.files(f -> f.read(ref)));
+            assertFalse(missing.getMessage().contains(ref), missing.getMessage());
+            ann.files(f -> {
+                f.forgetSent(ref);
+                return null;
+            });
+            assertEquals(0L, ann.files(f -> f.have(ref)).longValue());
+        } finally {
+            ann.close();
+        }
+    }
+
     private static void collect(Device device) throws Exception {
         device.files(f -> {
             f.collect(System.currentTimeMillis() - HOUR);
@@ -650,11 +725,11 @@ class SyncFilesTest {
         try {
             byte[] content = photo(10, 250 * 1000);
             String ref = ann.files(f -> f.add(content));
-            ann.execute("UPDATE cn1_sync_file SET created = 1");
+            ann.execute("UPDATE cn1_sync_file SET created = 1, unused = 1");
             assertEquals(ref, ann.files(f -> f.add(content)));
             collect(ann);
             assertArrayEquals(content, ann.files(f -> f.read(ref)));
-            ann.execute("UPDATE cn1_sync_file SET created = 1");
+            ann.execute("UPDATE cn1_sync_file SET created = 1, unused = 1");
             collect(ann);
             assertFalse(ann.files(f -> f.isHere(ref)).booleanValue());
 

@@ -163,6 +163,16 @@ final class Device {
         }
     }
 
+    /// What a statement finds, not by way of the mapping.
+    List<Object[]> query(String statement, Object[] args, int[] kinds) throws IOException {
+        SessionImpl session = session();
+        try {
+            return session.sqlAccess().query(statement, args, kinds);
+        } finally {
+            session.close();
+        }
+    }
+
     /// The queued edits to one row, as text.
     String queued(String key) throws IOException {
         SessionImpl session = session();

@@ -310,6 +310,15 @@ public final class SyncCodec {
         return Hash.toHex(Hash.sha256(user.getBytes("UTF-8"))).substring(0, 16);
     }
 
+    /// How the server begins to refuse an entity or a field it does not have.
+    public static final String UNKNOWN = "This server does not know: ";
+
+    /// Enough of a reference to find the file by in a log, and too little to read it
+    /// with.
+    public static String brief(String reference) {
+        return reference.length() < 9 ? reference : reference.substring(0, 8) + "...";
+    }
+
     /// The header of a request for a file that has its reference.
     public static final String FILE_HEADER = "X-Sync-File";
 

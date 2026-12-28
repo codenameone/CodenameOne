@@ -116,7 +116,7 @@ public final class SyncEndpoint implements HttpServer.Handler {
             return null;
         }
         if (!file && !"POST".equals(request.getMethod())) {
-            return HttpServer.Response.text(405, "Sync takes POST");
+            return HttpServer.Response.text(405, "Sync takes POST").header("Allow", "POST");
         }
         Authentication who = SecurityContextHolder.getContext().getAuthentication();
         // One who is not signed in may have a token that says who they are not.
@@ -130,7 +130,8 @@ public final class SyncEndpoint implements HttpServer.Handler {
             return HttpServer.Response.text(400, "A user name that ends in a space cannot sync");
         }
         if (file) {
-            return file(who.getName(), request);
+            // Every file has one address, so no cache may go by it.
+            return file(who.getName(), request).header("Cache-Control", "no-store");
         }
         Object body;
         try {
@@ -155,11 +156,11 @@ public final class SyncEndpoint implements HttpServer.Handler {
 
     /// `GET ?by=&at=` answers the part of a file from `at` on, `PUT` stores one
     /// and answers how much there is. The reference of the file is a header, since
-    /// addresses end up in logs. So no cache may go by the address.
+    /// addresses end up in logs.
     private HttpServer.Response file(String user, HttpServer.Request request) throws IOException {
         boolean get = "GET".equals(request.getMethod());
         if (!get && !"PUT".equals(request.getMethod())) {
-            return HttpServer.Response.text(405, "Files take GET and PUT");
+            return HttpServer.Response.text(405, "Files take GET and PUT").header("Allow", "GET, PUT");
         }
         String by = request.queryParam("by");
         if (by != null && !by.equals(SyncCodec.mark(user))) {
@@ -176,8 +177,7 @@ public final class SyncEndpoint implements HttpServer.Handler {
         if (get) {
             byte[] part = files.get(user, rules, ref, at);
             return part == null ? HttpServer.Response.text(404, "No such file")
-                    : new HttpServer.Response(200, "application/octet-stream", part)
-                            .header("Cache-Control", "no-store");
+                    : new HttpServer.Response(200, "application/octet-stream", part);
         }
         // None at all when the device only asks how much there is.
         byte[] body = request.getBodyBytes();
@@ -207,7 +207,8 @@ public final class SyncEndpoint implements HttpServer.Handler {
     private void prune() {
         long now = System.currentTimeMillis();
         long last = pruned.get();
-        if (now - last < HOUR || !pruned.compareAndSet(last, now)) {
+        // The clock can have been set back since.
+        if (now >= last && now - last < HOUR || !pruned.compareAndSet(last, now)) {
             return;
         }
         Thread thread = new Thread(BackendAccess.get().inServer(new Runnable() {

@@ -88,7 +88,7 @@ public final class SyncServer {
     private static final int CONFIRMS = 3;
     /// The name comes last in what the user may read, so that an application can
     /// translate the words before the colon.
-    private static final String UNKNOWN = "This server does not know: ";
+    private static final String UNKNOWN = SyncCodec.UNKNOWN;
     private static final String REQUIRED = "Some required information is missing or not valid.";
     private static final String GONE = "You no longer have access to this item.";
 
@@ -117,19 +117,28 @@ public final class SyncServer {
         SessionImpl session = server.session();
         BackendSqlAccess sql = (BackendSqlAccess) session.sqlAccess();
         Object source = sql.source();
-        boolean committed = sql.readCommitted(true);
+        boolean committed = false;
+        boolean lowered = false;
         boolean done = false;
         try {
+            committed = sql.readCommitted(true);
+            lowered = true;
+            session.beginTransaction();
+            if (sql.readsThePast()) {
+                throw new IOException("On MySQL sync needs an EntityManager with a DataSource, or a connection"
+                        + " whose default isolation is READ COMMITTED: at REPEATABLE_READ it goes on reading rows as"
+                        + " they were before others moved them");
+            }
+            session.rollbackTransaction();
             SyncLog.createTables(session);
             done = true;
         } finally {
-            if (!done) {
+            if (lowered && !done) {
                 sql.readCommitted(committed);
             }
             session.close();
         }
-        RowObserver installed = Models.rowObserver();
-        SyncObserver observer = installed instanceof SyncObserver ? (SyncObserver) installed : new SyncObserver();
+        SyncObserver observer = observe();
         SyncObserver.Recorder before = observer.serve(source, new SyncObserver.Recorder() {
             @Override
             public SyncLog log() {
@@ -141,7 +150,6 @@ public final class SyncServer {
                 server.late(rows);
             }
         });
-        Models.observeRows(observer);
         Collection<SyncLog.Row> early = observer.take(source);
         done = false;
         try {
@@ -157,7 +165,6 @@ public final class SyncServer {
                 // As if it had not been tried: the next attempt finds the rows.
                 sql.readCommitted(committed);
                 observer.serve(source, before);
-                Models.observeRows(installed);
                 observer.keep(source, early);
             }
         }
@@ -167,12 +174,21 @@ public final class SyncServer {
     /// Collects what sessions write from here on until [#open], which records it.
     /// The generated wiring calls it before it creates the first bean.
     public static void prepare() {
-        RowObserver installed = Models.rowObserver();
-        if (installed instanceof SyncObserver) {
-            // Another server of this process goes on recording with it.
-            ((SyncObserver) installed).forgetClosed();
-        } else {
-            Models.observeRows(new SyncObserver());
+        // Another server of this process goes on recording with the same one.
+        observe().forgetClosed();
+    }
+
+    /// The observer of this process, which stays once it is there: servers that
+    /// start at the same time share it.
+    private static SyncObserver observe() {
+        synchronized (SyncServer.class) {
+            RowObserver installed = Models.rowObserver();
+            if (installed instanceof SyncObserver) {
+                return (SyncObserver) installed;
+            }
+            SyncObserver observer = new SyncObserver();
+            Models.observeRows(observer);
+            return observer;
         }
     }
 
@@ -200,7 +216,7 @@ public final class SyncServer {
                         throw error;
                     }
                 } finally {
-                    session.close();
+                    SyncLog.close(session);
                 }
             }
         }
@@ -264,7 +280,12 @@ public final class SyncServer {
                 deleted.remove(SyncCodec.key(model, row.id));
             }
             for (String key : deleted) {
-                rows.add(new SyncLog.Row(model, SyncCodec.id(model, key), null, false));
+                if (isUsable(model, key)) {
+                    rows.add(new SyncLog.Row(model, SyncCodec.id(model, key), null, false));
+                } else {
+                    LOG.warn("sync: " + model.syncName() + " had another identifier when its row {} was recorded, so"
+                            + " devices are not told that it is gone", key);
+                }
             }
             for (int start = 0; start < rows.size(); start += BATCH) {
                 // As a write of the session would be: inside the caller's
@@ -565,7 +586,7 @@ public final class SyncServer {
             }
             session.commitTransaction();
         } finally {
-            session.close();
+            SyncLog.close(session);
         }
     }
 
@@ -671,7 +692,7 @@ public final class SyncServer {
                     return failed(session, user, uid, error, ops.begun);
                 }
             } finally {
-                session.close();
+                SyncLog.close(session);
             }
         }
     }
@@ -689,6 +710,8 @@ public final class SyncServer {
         boolean begun;
         private int moves;
         private int repeats;
+        /// The rows that were tried to be created once more as they are.
+        private final Set<String> created = new HashSet<String>();
 
         Ops(List<?> all) {
             this.all = new ArrayList<Object>(all);
@@ -696,10 +719,17 @@ public final class SyncServer {
 
         boolean isWorthAnother(Exception error, int attempt, Map<String, EntityModel<?>> models) {
             if (again(error)) {
-                return attempt - moves < ATTEMPTS;
+                return attempt - moves - created.size() < ATTEMPTS;
             }
             if (DataIntegrityViolationException.isCauseOf(error)) {
                 repeats += at + 1;
+                Map<?, ?> op = at < all.size() ? map(all.get(at)) : null;
+                if (op != null && op.get("b") == null && repeats <= REPEATS
+                        && created.add(text(op.get("e")) + "|" + text(op.get("k")))) {
+                    // Another device may have created it at this moment. Then it is
+                    // there now, and this is an edit to it.
+                    return true;
+                }
                 if (moves >= all.size() || repeats > REPEATS || !postpone(models)) {
                     return false;
                 }
@@ -708,7 +738,7 @@ public final class SyncServer {
             }
             // A connection that was lost, say. The same again is for good.
             return !(error instanceof ResponseStatusException && ((ResponseStatusException) error).getStatus() < 500)
-                    && attempt - moves < 2;
+                    && attempt - moves - created.size() < 2;
         }
 
         /// Moves the change that is being made behind the others, and those to the
@@ -1478,9 +1508,11 @@ public final class SyncServer {
                     for (int i = 0; i < count; i++) {
                         Object[] entry = page.get(i);
                         EntityModel<?> model = SyncCodec.named(session.models(), (String) entry[1]);
-                        Map<String, Object> row = SyncLog.number(entry[3]) != 0
-                                ? gone((String) entry[1], (String) entry[2])
-                                : row(session, model, (String) entry[2]);
+                        Map<String, Object> row = null;
+                        if (model == null ? SyncLog.number(entry[3]) != 0 : isUsable(model, (String) entry[2])) {
+                            row = SyncLog.number(entry[3]) != 0 ? gone((String) entry[1], (String) entry[2])
+                                    : row(session, model, (String) entry[2]);
+                        }
                         found.add(row);
                         room.take(size(row));
                         if (room.isFull() && i + 1 < page.size()) {
@@ -1510,6 +1542,8 @@ public final class SyncServer {
                             // log keeps those of one that is no longer synced, so
                             // it cannot be waited for: a release that adds one is
                             // to run on every server before any device has it.
+                            // Null as well for a key from before the entity's
+                            // identifier changed, which devices cannot read either.
                             continue;
                         }
                         if (SyncLog.number(entry[3]) != 0) {
@@ -1621,12 +1655,7 @@ public final class SyncServer {
                 Map<?, ?> item = map(want.get(i));
                 EntityModel<?> model = SyncCodec.named(session.models(), text(item.get("e")));
                 String key = text(item.get("k"));
-                boolean usable = model != null && key != null;
-                try {
-                    usable = usable && SyncCodec.id(model, key) != null;
-                } catch (IOException error) {
-                    usable = false;
-                }
+                boolean usable = model != null && key != null && isUsable(model, key);
                 // Also for what this server does not know there is an answer, or
                 // the device would ask for ever.
                 Map<String, Object> row = usable ? visible(session, scopes, model, key)
@@ -1640,11 +1669,32 @@ public final class SyncServer {
         }
     }
 
+    private static boolean isUsable(EntityModel<?> model, String key) {
+        try {
+            return SyncCodec.id(model, key) != null;
+        } catch (IOException error) {
+            LOG.debug("sync: a key that cannot be read", error);
+            return false;
+        }
+    }
+
+    /// The row with this key, or null. Also null for one of a tenant when this
+    /// request is of none.
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Object find(SessionImpl session, EntityModel model, String key) throws IOException {
+        try {
+            return session.find(model.type(), SyncCodec.id(model, key));
+        } catch (MissingTenantException error) {
+            LOG.debug("sync: a row of a tenant was asked for without one", error);
+            return null;
+        }
+    }
+
     /// A row as a reader of `scopes` may see it: gone when it is in none.
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Map<String, Object> visible(SessionImpl session, Collection<String> scopes, EntityModel model, String key)
             throws IOException {
-        Object entity = session.find(model.type(), SyncCodec.id(model, key));
+        Object entity = find(session, model, key);
         List<Object> through = new ArrayList<Object>();
         if (entity != null) {
             for (String scope : SyncLog.scopesOf(rules, entity, session)) {
@@ -1668,7 +1718,7 @@ public final class SyncServer {
         if (model == null) {
             return null;
         }
-        Object entity = session.find(model.type(), SyncCodec.id(model, key));
+        Object entity = find(session, model, key);
         if (entity == null) {
             return gone(model.syncName(), key);
         }

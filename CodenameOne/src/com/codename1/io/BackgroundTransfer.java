@@ -58,11 +58,9 @@ import java.util.Set;
 public final class BackgroundTransfer {
     private static final List<Transfer> ACTIVE = new ArrayList<Transfer>();
     private static final ProgressHolder PROGRESS = new ProgressHolder();
-    /// The temporary files of downloads that were cancelled, which are not used
-    /// again while the application runs.
+    /// The temporary files of downloads that ended without an answer, which are
+    /// not used again while the application runs.
     private static final Set<String> ABANDONED = new HashSet<String>();
-    /// How many temporary files of one target are looked for.
-    private static final int MAX_PARTS = 10;
 
     private BackgroundTransfer() {
     }
@@ -172,8 +170,10 @@ public final class BackgroundTransfer {
             if (!upload && !commitDownload(part, path, ok) && ok) {
                 status = -1;
             }
-            if (part != null && request != null && request.isKilled()) {
-                // Its network thread can be at it still, and deletes it then.
+            if (part != null && status < 0) {
+                // Its network thread can be at it still: a timeout is told before
+                // the request is killed. What that writes yet, a download to this
+                // target deletes when the application runs the next time.
                 ABANDONED.add(part);
             }
             ACTIVE.remove(this);
@@ -275,12 +275,17 @@ public final class BackgroundTransfer {
         return partPath(destinationPath) + ".old";
     }
 
-    /// Puts the old file back when the process ended while it was replaced.
+    /// Puts the old file back when the process ended while it was replaced, or
+    /// deletes it when the new one was there already.
     private static void recover(String destinationPath) {
         FileSystemStorage fs = FileSystemStorage.getInstance();
         String aside = asidePath(destinationPath);
-        if (fs.exists(aside) && !fs.exists(destinationPath)) {
-            fs.rename(aside, nameOf(destinationPath));
+        if (fs.exists(aside)) {
+            if (fs.exists(destinationPath)) {
+                fs.delete(aside);
+            } else {
+                fs.rename(aside, nameOf(destinationPath));
+            }
         }
     }
 
@@ -297,12 +302,37 @@ public final class BackgroundTransfer {
     /// those behind the first, which the next download overwrites.
     private static void deleteOldParts(String destinationPath) {
         FileSystemStorage fs = FileSystemStorage.getInstance();
-        for (int i = 2; i < MAX_PARTS; i++) {
-            String path = partPath(destinationPath) + i;
-            if (!isPart(path) && fs.exists(path)) {
-                fs.delete(path);
+        String part = partPath(destinationPath);
+        String[] names;
+        try {
+            names = fs.listFiles(part.substring(0, part.lastIndexOf('/') + 1));
+        } catch (IOException err) {
+            // They take up space, which is no reason not to download.
+            Log.e(err);
+            return;
+        }
+        if (names == null) {
+            return;
+        }
+        String prefix = nameOf(part);
+        for (String path : names) {
+            String name = nameOf(path);
+            if (name.startsWith(prefix) && isNumber(name, prefix.length())) {
+                String old = part + name.substring(prefix.length());
+                if (!isPart(old)) {
+                    fs.delete(old);
+                }
             }
         }
+    }
+
+    private static boolean isNumber(String text, int start) {
+        for (int i = start; i < text.length(); i++) {
+            if (text.charAt(i) < '0' || text.charAt(i) > '9') {
+                return false;
+            }
+        }
+        return start < text.length();
     }
 
     private static boolean isPart(String path) {

@@ -494,6 +494,55 @@ class RowObserverTest {
         }
     }
 
+    /// The callback of the second row writes to the first, which is new as well.
+    @Test
+    void aWriteOfACallbackComesAfterTheInsert() throws Exception {
+        for (String how : new String[] {"increment", "UPDATE", "DELETE"}) {
+            final Session[] current = new Session[1];
+            Models.register(new VisitModel() {
+                @Override
+                public void lifecycle(Visit visit, int event) {
+                    if (event != 1 || !visit.id.startsWith("b")) {
+                        return;
+                    }
+                    String first = "a" + how;
+                    if ("increment".equals(how)) {
+                        current[0].increment(Visit.class, first, "hits", 1);
+                    } else {
+                        current[0].createQuery("UPDATE".equals(how) ? "UPDATE " + Visit.class.getName()
+                                + " v SET v.note = 'bulk' WHERE v.id = :id" : "DELETE FROM " + Visit.class.getName()
+                                + " v WHERE v.id = :id", Object.class).setParameter("id", first)
+                                .executeUpdate();
+                    }
+                }
+            });
+            seen.clear();
+            Session s = entities.openSession();
+            current[0] = s;
+            s.beginTransaction();
+            for (String id : new String[] {"a", "b"}) {
+                Visit visit = new Visit();
+                visit.id = id + how;
+                visit.note = "one";
+                s.persist(visit);
+            }
+            s.commitTransaction();
+            s.close();
+            assertEquals(3, seen.size(), how);
+            assertNull(seen.get(0).before, how);
+            assertArrayEquals(new Object[] {"a" + how, "one", 0L}, seen.get(0).after);
+            RowChange last = seen.get(1).before == null ? seen.get(2) : seen.get(1);
+            assertEquals("a" + how, last.key());
+            assertArrayEquals(seen.get(0).after, last.before);
+            if ("DELETE".equals(how)) {
+                assertNull(last.after);
+            } else {
+                assertEquals("UPDATE".equals(how) ? "bulk" : "one", last.after[1]);
+                assertEquals("UPDATE".equals(how) ? 0L : 1L, last.after[2]);
+            }
+        }
+    }
+
     /// Removing one removes another in its callback, after the deletes began.
     @Test
     void aRowRemovedByACallbackIsTold() throws Exception {
@@ -568,6 +617,14 @@ class RowObserverTest {
             "SELECT 1 DELETE FROM jobs",
             "SELECT 1 UPDATE j SET x = 1 FROM jobs j",
             "SELECT id INTO jobs FROM crew",
+            "UPDATE items JOIN crew ON crew.id = CASE WHEN items.a = 1 THEN 1 ELSE 2 END, jobs SET jobs.x = 1",
+            "UPDATE items JOIN crew ON value = 1, jobs SET jobs.x = 1",
+            "UPDATE value, jobs SET jobs.x = 1",
+            "UPDATE items value, jobs SET jobs.x = 1",
+            "UPDATE items returning, jobs SET jobs.x = 1",
+            "UPDATE output o, jobs SET jobs.x = 1",
+            "UPDATE limit l, jobs SET jobs.x = 1",
+            "DELETE FROM items OUTPUT deleted.id INTO jobs WHERE id = 1",
             // Which of these are written is not told apart from those that are read.
             "DELETE FROM items USING jobs WHERE jobs.item = items.id",
             "UPDATE items SET x = jobs.x FROM jobs WHERE jobs.item = items.id"
@@ -592,6 +649,13 @@ class RowObserverTest {
             "INSERT INTO items (id, jobs) VALUES (1, 2) ON DUPLICATE KEY UPDATE x = 1, jobs = 2",
             "UPDATE items SET x = 1 FROM crew WITH (NOLOCK) WHERE crew.jobs = 1",
             "UPDATE jobs.items SET x = 1",
+            "UPDATE #jobs SET x = 1",
+            "UPDATE @jobs SET x = 1",
+            "DELETE FROM ##jobs WHERE x = 1",
+            "DELETE FROM items OUTPUT deleted.id, deleted.jobs WHERE id = 1",
+            "DELETE FROM items WHERE id = 1 RETURNING id, jobs",
+            "INSERT INTO items (id, jobs) VALUE (1, 2) ON DUPLICATE KEY UPDATE jobs = 2",
+            "MERGE INTO items USING crew ON items.id = crew.id WHEN MATCHED THEN UPDATE SET x = 1, jobs = 2",
             "UPDATE [jobs].items SET x = 1",
             "SELECT id FROM jobs FOR UPDATE",
             "SELECT j.id FROM jobs j JOIN crew c ON c.id = j.crew ORDER BY j.id",

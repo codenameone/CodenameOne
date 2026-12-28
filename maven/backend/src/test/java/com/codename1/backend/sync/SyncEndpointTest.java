@@ -194,7 +194,9 @@ class SyncEndpointTest {
         assertEquals("application/octet-stream", response.getContentType());
         assertArrayEquals(new byte[] {2, 3, 4}, response.getBody());
         assertEquals("no-store", headers(response).get("Cache-Control"));
-        assertEquals(404, send("GET", "/sync/file?at=1", null).getStatus());
+        response = send("GET", "/sync/file?at=1", null);
+        assertEquals(404, response.getStatus());
+        assertEquals("no-store", headers(response).get("Cache-Control"));
         String anns = "by=" + SyncCodec.mark("ann") + "&at=0";
         assertEquals(200, file("GET", ref, anns, null).getStatus());
         as(user("bob"));
@@ -216,7 +218,9 @@ class SyncEndpointTest {
         assertEquals("The file is larger than this server takes", text(response));
         assertEquals(405, file("POST", large, "at=0", new byte[10]).getStatus());
         assertEquals(405, file("DELETE", large, "", null).getStatus());
+        assertEquals("GET, PUT", headers(file("DELETE", large, "at=0", null)).get("Allow"));
         assertEquals(405, send("GET", "/sync", null).getStatus());
+        assertEquals("POST", headers(send("GET", "/sync", null)).get("Allow"));
         assertEquals(400, file("GET", large, "", null).getStatus());
     }
 
