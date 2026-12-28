@@ -338,8 +338,8 @@ final class ClassIndex {
                                          String[] exceptions) {
             return new MethodVisitor(Opcodes.ASM9) {
                 private int line;
-                /// Whether a null was the last thing put on the stack.
-                private boolean nothing;
+                /// The instruction that put null, or false, on the stack last, or 0.
+                private int constant;
                 private final Set<Label> targets = new HashSet<Label>();
 
                 @Override
@@ -354,7 +354,7 @@ final class ClassIndex {
 
                 @Override
                 public void visitFieldInsn(int opcode, String owner, String field, String fieldDescriptor) {
-                    nothing = false;
+                    constant = 0;
                     member(owner, owner + '#' + field, line);
                 }
 
@@ -362,33 +362,34 @@ final class ClassIndex {
                 public void visitMethodInsn(int opcode, String owner, String called, String calledDescriptor,
                                             boolean itf) {
                     // Null puts the store back to asking nothing.
-                    boolean off = nothing && "requireBiometrics".equals(called);
-                    nothing = false;
+                    boolean off = constant == Opcodes.ACONST_NULL && "requireBiometrics".equals(called);
+                    boolean silent = constant == Opcodes.ICONST_0 && "captureAudio".equals(called);
+                    constant = 0;
                     boolean here = "com/codename1/maps/MapComponent".equals(owner)
                             && CENTRES_ITSELF.matcher(called + calledDescriptor).matches();
-                    member(owner, owner + '#' + called + (off ? "(null)" : here ? HERE : ""), line);
+                    member(owner, owner + '#' + called + (off ? "(null)" : here ? HERE : silent ? "(false)" : ""), line);
                 }
 
                 @Override
                 public void visitInsn(int opcode) {
-                    nothing = opcode == Opcodes.ACONST_NULL;
+                    constant = opcode == Opcodes.ACONST_NULL || opcode == Opcodes.ICONST_0 ? opcode : 0;
                 }
 
                 @Override
                 public void visitVarInsn(int opcode, int variable) {
-                    nothing = false;
+                    constant = 0;
                 }
 
                 @Override
                 public void visitJumpInsn(int opcode, Label target) {
-                    nothing = false;
+                    constant = 0;
                     targets.add(target);
                 }
 
                 @Override
                 public void visitLabel(Label label) {
                     // Another branch may arrive here with a value: `c ? "Unlock" : null`.
-                    nothing = nothing && !targets.contains(label);
+                    constant = targets.contains(label) ? 0 : constant;
                 }
 
                 @Override
@@ -404,7 +405,7 @@ final class ClassIndex {
 
                 @Override
                 public void visitLdcInsn(Object value) {
-                    nothing = false;
+                    constant = 0;
                     if (value instanceof Type && ((Type) value).getSort() != Type.METHOD) {
                         type((Type) value, line);
                     }

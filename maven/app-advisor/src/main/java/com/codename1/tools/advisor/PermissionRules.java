@@ -212,11 +212,11 @@ final class PermissionRules {
                 used++;
                 out.feature(p[0]);
                 if (!own && !isSure(uses)) {
-                    out.note("PURPOSE-MISSING", permissions.where(uses.get(0)), "A file is picked here, and " + p[2]
+                    out.note("PURPOSE-MISSING", permissions.where(Permissions.call(uses)), "A file is picked here, and " + p[2]
                             + " is not set. Pictures and videos come from the photo library, which needs it.",
                             "Set it when the user picks a picture or a video here.").with(Fix.write(p[2], example(p[2])));
                 } else if (!own) {
-                    out.blocker("PURPOSE-MISSING", permissions.where(uses.get(0)),
+                    out.blocker("PURPOSE-MISSING", permissions.where(Permissions.call(uses)),
                             "The application uses the " + p[0] + ", and " + p[2] + (hints.get(p[2]) == null
                             ? " is not set." : " has no text.")
                             + (written == null ? "" : " The build would write \"" + written.text() + "\""),
@@ -276,7 +276,8 @@ final class PermissionRules {
             return true;
         }
         for (Permission p : permissions.all()) {
-            if (p.target() == Target.IOS && p.name().equals(key)) {
+            // The Mac takes its texts from the same hints.
+            if ((p.target() == Target.IOS || p.target() == Target.MAC) && p.name().equals(key)) {
                 for (Permission.Reason r : p.reasons()) {
                     if (!r.text().startsWith("Build hint ")) {
                         return true;

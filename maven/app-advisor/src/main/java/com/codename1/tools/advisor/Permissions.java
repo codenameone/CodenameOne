@@ -53,10 +53,12 @@ import java.util.zip.ZipFile;
 final class Permissions {
     /// The reason of a permission only the merged manifest has.
     static final String FROM_GRADLE = "A Gradle dependency";
+    /// A call or a voice chat, which a page asks for both.
+    private static final String MEDIA = "|com/codename1/webrtc/WebRtc#openUserMedia";
     /// `{what the browser asks for, API that makes it ask, what it does}`.
     private static final String[][] BROWSER = {
-        {"Camera", PermissionRules.reaches("camera"), "Takes pictures and video."},
-        {"Microphone", PermissionRules.reaches("microphone"), "Records sound."},
+        {"Camera", PermissionRules.reaches("camera") + MEDIA, "Takes pictures and video."},
+        {"Microphone", PermissionRules.reaches("microphone") + MEDIA, "Records sound."},
         {"Location", PermissionRules.reaches("location"), "Knows where the user is."},
         {"Notifications", "com/codename1/(ui/Display|ui/CN|push/Push|push/PushClient)#(registerPush|register)",
             "Shows notifications."},
@@ -260,7 +262,7 @@ final class Permissions {
     private void web() {
         for (String[] row : BROWSER) {
             List<ClassIndex.Use> uses = index.find(row[1]);
-            if ("Microphone".equals(row[0]) && index.find("com/codename1/camera/CameraSessionOptions#captureAudio").isEmpty()) {
+            if ("Microphone".equals(row[0]) && hasSound()) {
                 // The page opens a camera with its sound unless the application turns that off.
                 uses.addAll(index.find("com/codename1/camera/Camera#open"));
             }
@@ -273,14 +275,22 @@ final class Permissions {
         }
     }
 
-    /// The first call among some uses, which says more than a type or a constant, else the first use.
-    private static ClassIndex.Use call(List<ClassIndex.Use> uses) {
+    /// Whether a camera is opened with its sound: it is, unless every call that sets it says false.
+    private boolean hasSound() {
+        String set = "com/codename1/camera/CameraSessionOptions#captureAudio";
+        return !index.find(set).isEmpty() || index.find(set + "\\(false\\)").isEmpty();
+    }
+
+    /// The use that says most among some: the first call with a line, else the first use. One in a
+    /// library does not stand for one in the application.
+    static ClassIndex.Use call(List<ClassIndex.Use> uses) {
+        ClassIndex.Use first = uses.get(0);
         for (ClassIndex.Use u : uses) {
-            if (u.api.matches(".*#[a-z<].*")) {
+            if (u.line > 0 && (u.library == null || first.library != null) && u.api.matches(".*#[a-z<].*")) {
                 return u;
             }
         }
-        return uses.get(0);
+        return first;
     }
 
     private void add(Permission p) {

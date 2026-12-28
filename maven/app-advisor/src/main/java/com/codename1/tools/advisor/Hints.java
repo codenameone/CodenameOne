@@ -312,11 +312,12 @@ final class Hints {
         return "true".equals(values.get(name));
     }
 
-    /// Where a hint is set; the settings file when it is not set at all.
+    /// The settings file, as a report names it.
     String settingsPath() {
         return settingsPath;
     }
 
+    /// Where a hint is set; the settings file when it is not set at all.
     String where(String name) {
         Origin o = origins.get(name);
         return o == null ? settingsPath : o.where();

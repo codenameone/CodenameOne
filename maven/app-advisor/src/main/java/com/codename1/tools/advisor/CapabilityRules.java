@@ -26,6 +26,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,12 +47,12 @@ final class CapabilityRules {
         {"location", "ios.locationUsageDescription|ios.NSLocationWhenInUseUsageDescription",
             "(?i)location", "location while in use"},
         {"location-background", "ios.NSLocationAlwaysAndWhenInUseUsageDescription",
-            "(?i)background location|always", "background location and geofences"},
+            "(?i)background location|location[^.]*background|always", "background location and geofences"},
         {"contacts", "ios.NSContactsUsageDescription", "(?i)contacts", "address book"},
         {"calendar", "ios.NSCalendarsFullAccessUsageDescription", "(?i)calendar", "device calendar"},
         {"reminders", "ios.NSRemindersFullAccessUsageDescription", "(?i)reminder", "reminders"},
         {"biometrics", "ios.NSFaceIDUsageDescription", "(?i)face ?id|biometric", "Face ID / Touch ID"},
-        {"motion", "ios.NSMotionUsageDescription", "(?i)motion", "motion sensors, VR head tracking"},
+        {"motion", "ios.NSMotionUsageDescription", "(?i)motion|physical activity|\\bsteps\\b", "motion sensors, VR head tracking"},
         {"bluetooth", "ios.NSBluetoothAlwaysUsageDescription", "(?i)bluetooth", "Bluetooth"},
         {"nfc", "ios.NFCReaderUsageDescription", "(?i)nfc", "NFC tag reading"},
         {"speech", "ios.NSSpeechRecognitionUsageDescription",
@@ -84,11 +85,35 @@ final class CapabilityRules {
         {"webrtc", "", "(?i)webrtc|stun|turn", "WebRTC peers and relay servers"},
     };
 
-    /// As AREAS, for what only Android asks for. The second column is empty: no hint has a text for it.
+    /// As AREAS, for what only Android asks for. No hint has a text for it.
     private static final String[][] ANDROID_ONLY = {
         {"sms", "", "(?i)\\bsms\\b|text message", "text messages"},
         {"phone", "", "(?i)\\bphone\\b|\\bcalls?\\b", "phone calls and the call log"},
+        {"phone-state", "", "(?i)\\bphone\\b|device (id|information|data)", "the state and number of the phone"},
         {"accounts", "", "(?i)\\baccounts?\\b", "the accounts on the device"},
+        {"wifi-devices", "", "(?i)wi-?fi|nearby", "devices found over Wi-Fi"},
+        {"body-sensors", "", "(?i)health|heart|sensor", "heart rate and other body sensors"},
+        {"photo-places", "", "(?i)location|photo", "where a picture was taken"},
+    };
+    /// `{permission of Android or question of a browser, area it belongs to}`.
+    private static final String[][] NAMES = {
+        {"CAMERA|Camera", "camera"},
+        {"RECORD_AUDIO|Microphone", "microphone"},
+        {"READ_MEDIA_(IMAGES|VIDEO|VISUAL_USER_SELECTED)", "photos"},
+        {"ACCESS_(FINE|COARSE)_LOCATION|Location", "location"},
+        {"ACCESS_BACKGROUND_LOCATION", "location-background"},
+        {"(READ|WRITE)_CONTACTS", "contacts"},
+        {"(READ|WRITE)_CALENDAR", "calendar"},
+        {"ACTIVITY_RECOGNITION", "motion"},
+        {"BLUETOOTH_(SCAN|CONNECT|ADVERTISE)|Bluetooth", "bluetooth"},
+        {"UWB_RANGING|RANGING", "nearby"},
+        {"(READ|WRITE)_CALL_LOG|PROCESS_OUTGOING_CALLS|CALL_PHONE|ANSWER_PHONE_CALLS", "phone"},
+        {"READ_PHONE_(STATE|NUMBERS)", "phone-state"},
+        {"(READ|RECEIVE|SEND)_SMS|RECEIVE_(MMS|WAP_PUSH)", "sms"},
+        {"GET_ACCOUNTS", "accounts"},
+        {"NEARBY_WIFI_DEVICES", "wifi-devices"},
+        {"BODY_SENSORS(_BACKGROUND)?", "body-sensors"},
+        {"ACCESS_MEDIA_LOCATION", "photo-places"},
     };
     private static final Pattern LINE = Pattern.compile("([\\w-]+)\\s+(declare|simulate)\\s+--\\s*(\\S.*)");
     private static final Pattern PURPOSE = Pattern.compile("ios\\.((NS|NFC)\\w+|location)UsageDescription");
@@ -150,22 +175,38 @@ final class CapabilityRules {
         }
     }
 
-    /// Compares the policy with the permissions no prompt text stands for.
+    /// Compares the policy with the permissions, which a hint need not have set.
     private void asked(String policy) {
         for (Permission p : permissions.all()) {
-            if (p.level() != Permission.Level.PROMPT && p.level() != Permission.Level.RESTRICTED) {
-                continue;
+            if (p.level() == Permission.Level.PROMPT || p.level() == Permission.Level.RESTRICTED) {
+                String[] area = areaOf(p.name());
+                if (area.length > 0) {
+                    omits(area, policy);
+                }
             }
-            for (String[][] table : new String[][][] {AREAS, ANDROID_ONLY}) {
-                for (String[] c : table) {
-                    if ((table == ANDROID_ONLY || PURPOSE.matcher(c[1].split("[;|]")[0]).matches())
-                            && Pattern.compile(c[2]).matcher(p.name().replace('_', ' ')).find()) {
-                        omits(c, policy);
-                        break;
+        }
+    }
+
+    /// The row a permission belongs to, or none when a policy need not name it.
+    private static String[] areaOf(String permission) {
+        String name = permission.substring(permission.lastIndexOf('.') + 1);
+        for (String[] c : AREAS) {
+            if (Arrays.asList(c[1].split("[;|]")).contains("ios." + name)) {
+                return c;
+            }
+        }
+        for (String[] n : NAMES) {
+            if (name.matches(n[0])) {
+                for (String[][] table : new String[][][] {AREAS, ANDROID_ONLY}) {
+                    for (String[] c : table) {
+                        if (c[0].equals(n[1])) {
+                            return c;
+                        }
                     }
                 }
             }
         }
+        return new String[0];
     }
 
     private void omits(String[] area, String policy) {

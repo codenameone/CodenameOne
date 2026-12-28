@@ -99,11 +99,19 @@ class AdvisorTest {
     }
 
     @Test
+    void aPageAsksForACall(@TempDir File dir) throws IOException {
+        Report r = new Fixture(dir).call("com/codename1/webrtc/WebRtc#openUserMedia").review();
+        assertTrue(webAsksFor(r, "Camera") && webAsksFor(r, "Microphone"));
+    }
+
+    @Test
     void aPageOpensTheCameraWithItsSound(@TempDir File dir) throws IOException {
         Fixture f = new Fixture(dir).call("com/codename1/camera/Camera#open");
         assertTrue(webAsksFor(f.review(), "Microphone"));
-        f.call("com/codename1/camera/CameraSessionOptions#captureAudio");
+        f.call("com/codename1/camera/CameraSessionOptions#captureAudio(false)");
         assertFalse(webAsksFor(f.review(), "Microphone"));
+        f.call("com/codename1/camera/CameraSessionOptions#captureAudio");
+        assertTrue(webAsksFor(f.review(), "Microphone"));
     }
 
     @Test

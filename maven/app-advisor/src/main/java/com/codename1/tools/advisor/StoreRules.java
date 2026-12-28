@@ -217,8 +217,11 @@ final class StoreRules {
     }
 
     private void userContent() {
-        List<Sources.Hit> posts = sources.grep("(?i)\\b(postComment|uploadPhoto|sendMessage|sendText|sendMedia|createPost"
-                + "|publishPost|ChatView|comments?Endpoint)\\b|/(posts|comments|messages|reviews)\\b");
+        // The framework's own call opens the mail application, and its chat view also shows a model's answers.
+        boolean mail = !index.find("com/codename1/(ui/(Display|CN)|messaging/Message)#sendMessage.*").isEmpty();
+        boolean model = !index.find("com/codename1/ai/(Llm\\w*|\\w+Client)(#.*)?").isEmpty();
+        List<Sources.Hit> posts = sources.grep("(?i)\\b(postComment|uploadPhoto|sendText|sendMedia|createPost"
+                + (mail ? "" : "|sendMessage") + (model ? "" : "|ChatView") + "|publishPost|comments?Endpoint)\\b|/(posts|comments|messages|reviews)\\b");
         if (posts.isEmpty()) {
             out.notApplicable("UGC-MODERATION", "Nothing shows one user what another wrote.");
             return;
