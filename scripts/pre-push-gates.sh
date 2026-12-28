@@ -101,7 +101,7 @@ gate() {  # gate <label> <command...>
 }
 skip() { SKIPPED+=("$1: $2"); }
 stands_for() {  # stands_for <workflow> <job> <step>: what the gate after it calls by itself
-  [ "$VALIDATE" = 0 ] || gate "$1: $3" python3 scripts/ci/run-workflow-steps.py ".github/workflows/$1" --job "$2" --step "$3"
+  [ "$VALIDATE" = 0 ] || gate "$1: $3" python3 scripts/ci/run-workflow-steps.py ".github/workflows/$1" --job "$2" --step "$3" --allow-empty ""  # its name is all that is used
 }
 
 # ---------------------------------------------------------------- the diff ---
@@ -260,7 +260,7 @@ fi
 # hellocodenameone test or a manifest edit can fail it with no file under
 # .github/ touched -- a test without a screenshot_mappings entry reached CI that
 # way, and failed detect and check-workflows together.
-if changed '^\.github/|^scripts/ci/|^scripts/hellocodenameone/|^docs/website/data/port_status'; then
+if changed '^\.github/|^scripts/ci/|^scripts/pre-push-gates\.sh$|^scripts/hellocodenameone/|^docs/website/data/port_status'; then
   gate "check-workflows.yml (all steps)" $RUN $WF/check-workflows.yml --job check-workflows \
     --all-run-steps --keep-going --base "$BASE"
 fi
@@ -338,7 +338,8 @@ if selected website-docs; then
   gate "website-docs.yml unit checks" $RUN $WF/website-docs.yml --job build --keep-going --base "$BASE" \
     --step "Check redirect rule ordering" --step "Test website search index" \
     --step "Test developer guide chapter generation" \
-    --step "Check developer guide links against the routes this site serves"
+    --step "Check developer guide links against the routes this site serves" \
+    --allow-empty secrets.  # the job's keys for Cloudflare, which none of these uses
   if [ "$FULL" = 1 ]; then
     # As website-docs.yml runs it: against this checkout's snapshots, which is
     # what switches the site apps (Skin Designer, Initializr) to JDK 17; without
@@ -394,7 +395,8 @@ if selected pr; then
         --step "Run SpotBugs for ports, Maven plugin and backend runtime" \
         --step "Run SpotBugs for the Python runtime" --step "Run SpotBugs for ByteCodeTranslator" \
         --step "Check build hint catalog" --step "Check cast semantics" \
-        --step "Generate quality report summary"
+        --step "Generate quality report summary" \
+        --allow-empty steps.publish-quality-previews. --allow-empty steps.upload-quality-artifacts.  # links in its summary
     else
       skip "pr.yml static analysis" "the snapshots did not build"
     fi
@@ -427,7 +429,7 @@ fi
 if [ "$VALIDATE" = 1 ]; then
   if [ ${#FAILED[@]} -gt 0 ]; then
     for f in "${FAILED[@]}"; do echo "STALE NAME  $f"; done
-    echo "A workflow step or setting this script uses was renamed or removed; update scripts/pre-push-gates.sh."
+    echo "A workflow step or setting this script uses was renamed or removed, or has no value here; update scripts/pre-push-gates.sh."
     exit 1
   fi
   echo "Every workflow step and setting scripts/pre-push-gates.sh names exists."; exit 0

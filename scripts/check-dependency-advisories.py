@@ -96,6 +96,7 @@ import functools
 import hashlib
 import http.client
 import io
+import itertools
 import json
 import os
 import posixpath
@@ -312,7 +313,7 @@ def pom_chain(tree, path):
 
 
 def pom_properties(chain):
-    """The sets of properties a pom can be built with: without a profile, then with each.
+    """The sets of properties a pom can be built with: without a profile, then with each and with several.
 
     Maven lays a profile over the pom it stands in, before a child inherits from that, so what the child says itself wins."""
     sets = [{}]
@@ -332,7 +333,9 @@ def pom_properties(chain):
             elif own:
                 profiles.append(own)
         sets = [dict(one, **props) for one in sets]
-        sets += [dict(sets[0], **own) for own in profiles]
+        # Two profiles can each give a part of one version. Beyond six profiles: every one, every two, and all of them.
+        some = [c for n in range(1, len(profiles) + 1) if n <= 2 or n == len(profiles) or len(profiles) <= 6 for c in itertools.combinations(profiles, n)]
+        sets += [dict(sets[0], **{k: v for own in c for k, v in own.items()}) for c in some]
     return sets
 
 
@@ -774,8 +777,8 @@ QUIET = patterns(
     (r"\.toml(\.txt)?$", r"(?m)^version[ \t]*=.*(?=\n(?:description|requires-python|edition|authors)\b)|^(?:testpaths|pythonpath|packages)[ \t]*=.*"),
     # prose
     (XML, r"(?i)<(%s)>[^<]*</\1>" % WORDS),
-    (r"\.ya?ml$", r"""(?m)^[ \t]*(?:- )?%s:[ \t]+(?![\^~<>=v]*\s*\d|any\b|latest\b|dev-)[^\s"'\[{|>&*#][^\n]*$""" % WORDS),
-    (r"\.(json|toml|ya?ml)(\.txt)?$", r"""(?m)(?:^\s*(?:- )?|(?<=[{,])\s*)["']?%s["']?[ \t]*[:=][ \t]*(?!["']\s*(?:[\^~<>=v]*\s*\d|[*xX]["']|any["']|latest\b|dev-|[\w.-]+(?::[\w.${}+-]+){1,2}["']))%s""" % (WORDS, STRING)),
+    (r"\.ya?ml$", r"""(?m)^[ \t]*(?:- )?%s:[ \t]+(?![\^~<>=v]*\s*\d|any\b|latest\b|dev-|%s[ \t]*(?:\#.*)?$)[^\s"'\[{|>&*#][^\n]*$""" % (WORDS, TAG)),
+    (r"\.(json|toml|ya?ml)(\.txt)?$", r"""(?m)(?:^\s*(?:- )?|(?<=[{,])\s*)["']?%s["']?[ \t]*[:=][ \t]*(?!["']\s*(?:[\^~<>=v]*\s*\d|[*xX]["']|any["']|latest\b|dev-|%s["']|[\w.-]+(?::[\w.${}+-]+){1,2}["']))%s""" % (WORDS, TAG, STRING)),
     # the machine a job runs on, the level of a language, the platform of an application
     (r"\.ya?ml$", r"\b(?:ubuntu|macos|windows)-\d[\w.]*"),
     (XML, r"<%s>[^<]*|<(?:source|target|java|jdk|targetJdk|jdk\.version|kotlin\.compiler\.jvmTarget)>[\d.,\[\]()]*(?=<)" % LEVEL),
@@ -1252,6 +1255,9 @@ def newer(version, releases, today, ecosystem=""):
             continue
         if theirs.epoch == mine.epoch and begun and a_date != from_date:
             above = None if begun == 1 else 1
+        if above == 1 and theirs.numbers == mine.numbers and published and since and published[:10] <= since[:10] and \
+                all(re.search(r"[^\W\d_]", v.suffix) for v in (theirs, mine)) and not sooner:
+            continue  # -hadoop3 beside -hadoop2: a number that names a variant
         entry = ((theirs.epoch, theirs.numbers), name, (published or "")[:10])
         if above is None and not (published and since and published[:10] <= since[:10]):
             unsure.append(entry)
@@ -1405,6 +1411,9 @@ def self_test_poms(expect):
             return "<properties><j>%s</j></properties>" % j if j else ""
         expect("open in one profile", {"pom.xml": "<project>%s<profiles><profile>%s</profile><profile>%s</profile></profiles>%s</project>" % (said(base), said(first), said(second), dep("a.b:c", "${j}"))},
                ["Maven a.b:c " + v for v in judged_here], ["a.b:c:" + v for v in named])
+    halves = "<profiles>%s</profiles>" % "".join("<profile><properties>\n<%s>2</%s>\n</properties></profile>" % (x, x) for x in ("major", "minor"))
+    expect("a version of which two profiles give a part each", {"pom.xml": "<project><properties>\n<major>1</major>\n<minor>0</minor>\n</properties>" + halves
+                                                                + dep("a.b:c", "${major}.${minor}") + "</project>"}, ["Maven a.b:c 1.0", "Maven a.b:c 1.2", "Maven a.b:c 2.0", "Maven a.b:c 2.2"], [])
     expect("a parent's profile and the child's own property", {
         "pom.xml": "<project><groupId>g</groupId><artifactId>top</artifactId>\n<version>1.7</version><profiles><profile><properties>\n<k>2.0</k>\n</properties></profile></profiles></project>",
         "a/pom.xml": "<project>" + up + "<properties><k>3.0</k>\n<m>3.1</m></properties><profiles><profile><properties><m>4.1</m></properties></profile></profiles>" + dep("x.y:k", "${k}") + dep("x.y:m", "${m}") + "</project>"},
@@ -1568,7 +1577,7 @@ def self_test_forms(expect):
         expect("a version that goes on", {"build.gradle.kts": line + "\n"}, [], [line])
     expect("a version that is changed", {"src/main/java/A.java": "a(\"com.x:y:1.2.3\".replace(a, b));\nb(\"com.x:z:1.2.3\".equals(c));\n"}, ["Maven com.x:z 1.2.3"], ["a(\"com.x:y:1.2.3\".replace(a, b));"])
     words = {"gradle/libs.versions.toml": ['license = "com.x:license-core:1.0"', 'name = "com.github.x.license:0.16.1"'], "Cargo.toml": ['title = "*"'], "pyproject.toml": ['name = "latest"'],
-             "pubspec.yaml": ['license: "any"', "title: any"], "package.json.txt": ['"name": "*"', '"title": "latest"', '"license": "dev-master"'], "pnpm-workspace.yaml": ["title: latest"]}
+             "pubspec.yaml": ['license: "any"', "title: any"], "package.json.txt": ['"name": "*"', '"title": "latest"', '"license": "dev-master"'], "pnpm-workspace.yaml": ["title: latest", "title: next", "name: 'beta'"]}
     for path, lines in words.items():
         expect("a word that is a dependency in " + path, {path: "\n".join(["[dependencies]"] * path.endswith("toml") + ["dependencies:"] * path.endswith("yaml") + [" " * 2 * path.endswith("yaml") + line for line in lines]) + "\n"}, [], lines)
     lines = ['"a": "1 || 2"', '"b": "next"', '"c": "v1"', '"d": "github:o/r"', '"e": "o/r"', '"f": "o/r#main"']
@@ -1747,6 +1756,8 @@ def self_test_versions(check):
     check("numbers(1.0-print)", numbers("1.0-print"), (1,))
     for version, releases, want in (  # the newer one, one with no date, one nobody can order
             ("1.17.2", out, ("1.23.2", None, None)), ("1.23.2", out, (None, None, None)), ("1.24.0-beta1", out, ("2.0-rc1", None, None)), ("1.23.2-rc1", out, ("1.23.2", None, None)),
+            ("1.0-hadoop2", [("1.0-hadoop2", "2020-01-02"), ("1.0-hadoop3", "2020-01-02"), ("1.0-hadoop4", "2020-01-01")], (None, None, None)), ("1.0-hadoop2", [("1.0-hadoop2", None), ("1.0-hadoop3", "2020-01-01")], ("1.0-hadoop3", None, None)),
+            ("1.0-hadoop2", [("1.0-hadoop2", "2020-01-02"), ("1.0-hadoop3", "2020-01-03")], ("1.0-hadoop3", None, None)),
             ("33.0.0-jre", guava, ("33.8.0-jre", None, None)), ("33.0.0-android", guava, ("33.8.0-android", None, None)), ("33.7.0-jre", guava[:3], ("33.8.0-android", None, None)),
             ("2.9.0", [("2.9.0.post0", "2026-01-01")], ("2.9.0.post0", None, None)), ("1!2.0", [("1!3.0", "2026-01-01"), ("9.0", "2026-01-01")], ("1!3.0", None, None)),
             ("0.9.0", calendar, ("2026.2.0", None, None)), ("2021.4.0", calendar, ("2026.2.0", None, None)), ("1.23.2", out + [("3", None)], (None, "3", None)),

@@ -45,7 +45,7 @@ transcripts Claude Code keeps of its subagents and requires, for the commit push
   Reading each fix twice as well never came to an end. A larger change is read;
 - no agent reported a FINDING on that version. There is no severity, no "minor" and no
   way to wave one through: change the file;
-- one agent read the overview of the whole branch (BRANCH), commit messages included;
+- one agent, or several that shared a long one, read the overview of the whole branch (BRANCH), commit messages included;
 - the agents were given what `brief` prints and not one line more, then or later, since a
   line more is where the limits used to be; and the small model did not do the reading. What
   stands in <system-reminder> tags is taken for the harness's, unless it passes on a message:
@@ -80,6 +80,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import zlib
 
 MARK = "CN1-REVIEW"
@@ -96,9 +97,10 @@ PLAIN = tuple(".json .jsonl .ipynb .webmanifest .map .tmj .storekit .resolved .l
               ".sha1 .sha256 .sha512 .md5 .checksums .k .t .gitkeep .dic .aff .patch .diff .rtf .idx .ver .bytes "
               ".strict .sketch .mf .args .glb .meta .asset .unity .prefab .mat .anim .controller .physicsmaterial2d .pbxproj .xcscheme .xcworkspacedata .xib "
               ".storyboard .xcstrings .geojson .sum .nvmrc .node-version .python-version .java-version .ruby-version .plist .form .gui .repositories .launch .iml .rbxlx".split()) + IMAGES  # what an editor writes anew loses it
-# With no ending: a script says so in its first line; of others these.
+# Names that begin with a dot.
 OWN_WAY = re.compile(r"(?i)(?:^|/)\.[^/.]+$")  # .gitignore can, and .flutter-package is a name and nothing else
 OF_TOOLS = re.compile(r"(?i)(?:ignore|attributes|config|modules|mailmap|rc|env|profile|/\.(?:sh|bat|cmd|ps1))$")
+# With no ending: a script says so in its first line; of others these.
 NAMED = re.compile(r"(?i)(?:^|/)(?:(?:docker|container|caddy|gem|pod|pip|rake|fast|brew|jenkins|proc|vagrant|just)file|(?:gnu)?makefile|workspace|build|codeowners|_redirects|_headers|"
                    r"\.[^/.]+)$")  # .gitignore, .npmrc and the others with a dot before the name
 # A .txt has no comments of its own: without one in it, it is what it says (a store listing, a level, a list of words).
@@ -225,7 +227,8 @@ BLANK = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe
 
 
 def visible(c):
-    return c == "\t" or c.isprintable() and not BLANK.match(c)
+    # By the Unicode of 2002, which every Python has: by its own table one prints a newer character and another does not.
+    return c == "\t" or " " <= c <= "~" or c > "~" and unicodedata.ucd_3_2_0.category(c)[0] not in "CZ" and not BLANK.match(c)
 
 
 def printable(line):
@@ -467,7 +470,7 @@ def file_parts(root, change):
 DECLARES = re.compile(r"[-+]\s*(?!\s)(?:[-+]\s*\([\w ]|(?:public|protected|private|static|final|abstract|class|interface|enum|record|struct|union|typedef|package|def|func|fun|"
                       r"function|export|async|import|from|using|const|let|var|val|type|local|extern|native|require|require_relative|load|source|FROM|RUN|ADD|COPY|ENV|ARG|run:|uses:|- name:|- uses:|- run:)(?!\w)|"
                       r"#\s*(?:include|import|define|undef|if|ifdef|ifndef|elif|pragma)(?!\w)|\w+[ (]+['\"][\w.-]+:[\w.-]+(?::[^'\"]*)?['\"]|"
-                      r".*(?<![\w.-])(?:curl|wget|(?:pip3?|npm|yarn|pnpm|gem|brew|apt|apt-get|apk|dnf|yum|cargo|go|choco|winget|sdkmanager|git|docker|podman|npx|pipx|uvx?)\s+(?:-\S+\s+)*(?:install|add|i|get|clone|pull|run|update|ci|fetch))(?![\w-])|"
+                      r".*(?<![\w.-])(?:curl|wget|(?:pip3?|npm|yarn|pnpm|gem|brew|apt|apt-get|apk|dnf|yum|cargo|go|choco|winget|sdkmanager|git|docker|podman|npx|pipx|uvx?)\s+(?:-\S{1,99}\s+){0,9}(?:install|add|i|get|clone|pull|run|update|ci|fetch))(?![\w-])|"
                       r"@|<|[\w.\"-]+\s*[:=]|(?:[\w.<>\[\],*&]+\s+)*[\w*&]+\s*\([^;]*(?:\{|\)\s*)$|(?:[\w.<>\[\]*]+\s+)+[\w*]+\s*(?:=|;))")
 
 
@@ -482,7 +485,7 @@ def overview_of(root, fork, head, found):
     lines += ["    " + printable(x) if x else "" for x in git(root, "log", "--reverse", "--format=%B", fork + ".." + head).split("\n")]
     lines += ["Every changed file, and under it the changed lines that look like a declaration, a call for something from outside, or a setting.",
               "Look for what the files get wrong together, what is missing, and what else in the repository depends on it.", ""]
-    gone = {printable(x) for x in git(root, "log", "--format=", "--name-only", "--no-renames", "-c", "-z", fork + ".." + head).replace("\n", "").split("\0") if x} - {c.path for c in found}
+    gone = {"./BRANCH" if x == "BRANCH" else printable(x) for x in git(root, "log", "--format=", "--name-only", "--no-renames", "-c", "-z", fork + ".." + head).replace("\n", "").split("\0") if x} - {c.path for c in found}
     if gone:  # what a commit in between held is pushed as well
         lines += ["Files of commits of this branch that are as they were again; read what they held with git log -p -- <path>:"] + ["    " + x for x in sorted(gone)] + [""]
     for c in found:
@@ -653,8 +656,24 @@ class Reader:
         for i, (kind, text) in enumerate(self.events):
             if kind != "said":
                 continue
-            for line in (x for whole in text.split("\n") for x in apart(unquoted(whole.replace(root + "/", ""), quoted), paths)):
+            shown, listed = examples(text), False  # listed: these lines stand under a heading "FINDINGS"
+            for n, line in ((n, x) for n, whole in enumerate(text.split("\n")) for x in apart(unquoted(whole.replace(root + "/", ""), quoted), paths)):
+                # One with the version it was shown is none.
+                if n in shown and not (re.match(r"[\W_]*FINDING\b", line) and any(v[:12] in line and p in line for p, v in self.seen())):
+                    self.unsure += [line.strip()] if re.match(r"[\W_]*FINDING\b", line) else []
+                    continue
+                if re.fullmatch(r"[\W_]*(?:FINDINGS?|Findings?)[\W_]*", line):
+                    listed = True
+                    continue
                 m = re.match(LEAD + r"(CLEAN|FINDINGS?|Findings?|finding)(?![A-Za-z])(.*)", line)
+                if m or re.match(r"\s*#", line):
+                    listed = False
+                elif listed:
+                    path, after = path_in(line, paths)
+                    version = re.match(r"[\W_]*" + ALONE, after) if path else None
+                    if version:
+                        found.append((i, "FINDING", path, re.search(ALONE, after).group(0), line.strip()))
+                        continue
                 if not m or re.match(r"[\W_]*<path>", m.group(2)):
                     # With its file before the word, it is one when the version stands there as well.
                     version = re.search(ALONE, line)
@@ -694,6 +713,28 @@ LEAD = r"[^\w]*(?:(?:(?:(?i:step|item|point|issue|defect|bug|number|no\.?|nr\.?)
 WORD = re.compile(r"(?<![\w-])FINDINGS?(?![A-Za-z])")
 NONE = re.compile(r"(?i)[\W_]*(?:none|nothing|n/a|(?:no|zero|0)(?: (?:new|other|further|more|open|additional|remaining))?(?: (?:findings?|defects?|problems?|issues?|bugs?))?)(?:[\W_]+(?:found|at all|left|to report|here))?[\W_]*$")
 NO = re.compile(r"(?i)\b(?:no|zero|0|without)(?:[\W_]+(?:new|other|further|more|open|additional|remaining|any))?[\W_]+$")
+
+
+def examples(text):
+    """The numbers of the lines that show what a verdict looks like: under a line that says "example" and ends in a colon,
+    up to the next empty line or the end of its block of code; and in a block of code behind which verdicts follow outside of one."""
+    lines, blocks, begun, fence = text.split("\n"), [], 0, ""
+    for n, line in enumerate(lines):
+        ticks = re.match(r"[ \t>*+\-]*(`{3,}|~{3,})([^`]*)$", line)
+        if ticks and not fence:
+            begun, fence = n, ticks.group(1)
+        elif ticks and ticks.group(1).startswith(fence) and not ticks.group(2).strip():
+            blocks.append(range(begun, n + 1))
+            fence = ""
+    fenced = {n for block in blocks for n in block}
+    last = max((n for n, line in enumerate(lines) if n not in fenced and re.match(r"[\W_]*(?:CLEAN|FINDING)\b", line)), default=-1)
+    found = {n for block in blocks if block[0] < last for n in block}
+    for n, line in enumerate(lines):
+        if re.search(r"(?i)\bexamples?\b.*:[\s*_]*$", line):
+            at = next((k for k in range(n + 1, len(lines)) if lines[k].strip()), len(lines))
+            block = next((b for b in blocks if b[0] == at), None)
+            found.update(block or itertools.takewhile(lambda k: lines[k].strip(), range(at, len(lines))))
+    return found
 
 
 def denied(line, word):
@@ -893,12 +934,14 @@ def judge(root, base, readers):
         seen = r.seen()
         answers = r.answers(paths | {p for p, _ in seen}, root)
         why = r.refused(set(known), by)
+        doubts = ["%s wrote this, which is taken for no finding: %s" % (r.name, x[:300]) for x in r.unsure]
         if not why:
             good.append((r, answers))
             if any(p in by and by[p].version == v for p, v in seen):
-                notes += ["%s wrote this, which is taken for no finding: %s" % (r.name, x[:300]) for x in r.unsure]
+                notes += doubts
         elif any(p in by and by[p].version == v for p, v in seen):
             notes.append("%s %s; its reading does not count" % (r.name, why))
+            notes += doubts
         # Of this branch: under its name, or under one that is no branch (any more), it was renamed then, when it was
         # shown a version this branch had. A branch that was merged and deleted had other versions, also one whose
         # name is used again. By the name alone if it was shown nothing but the overview,
@@ -956,16 +999,16 @@ def judge(root, base, readers):
             name = os.path.join(*image_file(root, s.change))
             image = name, pdf_pages(content(root, s.change.new, s.change.new_mode)) if name.lower().endswith(".pdf") else None
         # What the overview shows is wrong in a file: a finding on that file is a verdict on the overview too.
-        verdicts = [(r, [i for i, w, p, _, _ in answers if p == s.path or s is whole and w == "FINDING"]) for r, answers in good]
+        verdicts = [(r, [(i, w, v) for i, w, p, v, _ in answers if p == s.path or s is whole and w == "FINDING"]) for r, answers in good]
         verdicts = [(r, at) for r, at in verdicts if at]
 
-        def needs(pieces, image):
+        def needs(pieces, image, version):
             # By name: one transcript can lie in two sessions.
-            return [max(0, READERS - len({r.name for r, said in verdicts if r.read(part, image) is not None and r.read(part, image) < max(said)})) for part in pieces]
-        s.needs = needs(s.pieces, image)
+            return [max(0, READERS - len({r.name for r, said in verdicts if (r.read(part, image) or 0) < last_word(said, version) and r.read(part, image) is not None})) for part in pieces]
+        s.needs = needs(s.pieces, image, s.version)
         if any(s.needs) and s.change and s.change.new and not image:
             for old in earlier(root, s.change, own, [x for r, _ in verdicts for x in r.seen()]):
-                if not any(needs(file_parts(root, old), None)):
+                if not any(needs(file_parts(root, old), None, old.version)):
                     s.needs = [0] * len(s.pieces)
         elif s is whole and any(s.needs) and overview_was_read(root, verdicts, answered, found):
             s.needs = [0] * len(s.pieces)
@@ -984,6 +1027,8 @@ def earlier(root, change, own, seen):
     """This change with the versions somebody was shown that the branch had before, and that are near enough to the present one."""
     for v in sorted({v for p, v in seen if p == change.path and v != change.version and (p, v) in own and not v.startswith("deleted-")}):
         blob, _, mode = v.partition("-")
+        if mode == "160000":
+            continue  # a submodule: its commit is in another repository
         old = Change(change.raw, change.old, git(root, "rev-parse", "--verify", blob + "^{blob}").strip(), change.old_mode, mode or "100644", change.status)
         lines = changed_lines(root, change, old)
         if lines is not None and lines <= FIX:
@@ -998,19 +1043,27 @@ def digest(bodies):
     return hashlib.sha256("\n".join(bodies).encode("utf-8", "replace")).hexdigest()[:12]
 
 
+def last_word(said, version):
+    """Where the last verdict stands that is on this version. CLEAN has to name it; a finding shows by itself that somebody looked."""
+    return max((i for i, word, v in said if word == "FINDING" or v == version), default=-1)
+
+
 def overview_was_read(root, verdicts, answered, found):
     """Was a whole overview of some commit this branch had, with these answers in it, printed before the verdicts on it?
 
     By one agent or by several that shared it. The version is that of the text, so nothing can be missing from it.
-    A file it does not name was added after it: with more than FIX lines, or no text, somebody has to look at the whole again."""
+    A file it does not name was changed after it for the first time: by more than FIX lines, or no text, somebody has to look at the whole again."""
     def small(change):
         text = text_of(content(root, change.new, change.new_mode)) if change.new else None
-        return text is not None and text.count("\n") <= FIX
+        lines = changed_lines(root, change, Change(change.raw, None, change.old, "", change.old_mode, "M")) if change.old else None if text is None else text.count("\n")
+        return lines is not None and lines <= FIX
 
     printed = collections.defaultdict(dict)
     for reader, said in verdicts:
-        for kind, text in reader.events[:max(said)]:
+        for i, (kind, text) in enumerate(reader.events):
             for version, n, count, body in OVERVIEW.findall(text) if kind == "shown" else ():
+                if i > last_word(said, version):
+                    continue
                 printed[version, int(count)][int(n)] = body
     ours = set(tips_of(root)) | {git(root, "rev-parse", "HEAD").strip()}
     for (version, count), bodies in printed.items():
@@ -1149,6 +1202,7 @@ def self_test():
         write("ends.java", b"\xff\xfe" + "class A {}\n".encode("utf-16-le"))
         write("byte.properties", b"a=\xe9\n\nb=1\n")
         write("turned", b"was text\n")
+        write("old.txt", b"\n".join(long_file[:300]))
         commit()
         git(root, "branch", "base")
         write("a.txt", b"one\r\n2\x07\nthree  \n")
@@ -1230,7 +1284,7 @@ def self_test():
             assert [x[1] for x in slow.answers({"a.txt"}, root)] == ["FINDING"], line[:20]
         # Eight times the line takes eight times as long and not 64 times, by the best of five each.
         for what, line in ((said, lambda n: "1" + "." * n), (said, lambda n: "1." * n), (said, lambda n: "1" * n), (said, lambda n: "a" * n), (said, lambda n: "- " * n), (said, lambda n: "CLEAN " + "1." * n),
-                           (said, lambda n: "CLEAN a.txt 0123456789ab" + "." * n + "?"), (DECLARES.match, lambda n: "+" + " " * n + "x"), (DECLARES.match, lambda n: "+" + "a " * n), (DECLARES.match, lambda n: "+" + "git " * n)):
+                           (said, lambda n: "CLEAN a.txt 0123456789ab" + "." * n + "?"), (DECLARES.match, lambda n: "+" + " " * n + "x"), (DECLARES.match, lambda n: "+" + "a " * n), (DECLARES.match, lambda n: "+" + "git " * n), (DECLARES.match, lambda n: "+" + "git -/" * n), (DECLARES.match, lambda n: "+" + "git -/ " * n)):
             best = []
             for size in (2500, 20000):
                 text, took = line(size), []
@@ -1403,6 +1457,25 @@ def self_test():
         assert left(agent("c", fine.replace("CLEAN a.txt " + a, "- **CLEAN** `a.txt` `%s`." % a), everything)) == {}
         ours = BRIEF + "\n" + "\n".join(heading(root, "base"))
         assert left(one, two, agent("g", "FINDING it is broken", everything)) == {}, "of another branch"
+        for some in ("Example of an invalid report (not a finding):\nFINDING a.txt 0123456789ab 3 x\n\n", "It says:\n```\nFINDING gone.c 0123456789ab 3 x\n```\n",
+                     "Two examples:\n\n```text\nFINDING nowhere it is bad\n\nCLEAN x\n```\n"):
+            shows = agent("c", some + fine, everything, (ours,))
+            assert left(shows) == {} and shows.unsure, some
+        for some in ("It fails on empty input, for example:\nFINDING a.txt %s 1 it crashes\n\n" % a, "```\nFINDING a.txt %s 1 it crashes\n```\n" % a):
+            assert "a.txt" in left(agent("c", some + fine, everything)), some
+        for some in ("FINDINGS:\n\n- old.txt 0123456789ab 1 crashes", "**FINDING**\nold.txt 0123456789ab crashes", "## Findings\n1. `old.txt` `0123456789ab` line 3"):
+            assert [x[1:4] for x in agent("f", some, []).answers({"old.txt"}, root)] == [("FINDING", "old.txt", "0123456789ab")], some
+        assert agent("f", "## Findings\nold.txt is long.\n## Files\nold.txt 0123456789ab", []).answers({"old.txt"}, root) == []
+        assert "a.txt" in left(agent("c", fine.replace("CLEAN a.txt " + a, "CLEAN a.txt 0123456789ab"), everything)), "a version that it did not read"
+        assert "BRANCH" in left(agent("c", fine.replace("BRANCH " + version, "BRANCH 0123456789ab"), everything)), "nor this"
+        odd_one = agent("o", "Also, the FINDING about a.txt: line 1 crashes", everything, (BRIEF, "Be quick."))
+        assert sum("line 1 crashes" in x for x in judge(root, "base", [odd_one])[1]) == 1, "a doubtful line of one that does not count"
+        assert "./BRANCH" in overview[0] or len(overview) > 1
+        assert "as they were again" not in "".join(overview), "a changed file of the name BRANCH"
+        assert printable("\U0001fae8\u00e9") == "\\U0001fae8\u00e9"
+        assert "a.txt" in left(agent("c", "An example:\n" + fine, everything)), "nothing but an example"
+        assert left(agent("c", "My verdicts:\n```\n" + fine + "\n```\nThat is all.", everything)) == {}, "all of them in a block of code"
+        assert "a.txt" in left(one, agent("f", "```\nFINDING a.txt %s 1 bad\n```" % a, everything)), "a finding in one"
         for line in ("FINDING: none", "FINDINGS: None found.", "FINDING none", "FINDING a.txt %s none" % a):
             assert left(one, two, agent("g", line, everything, (ours,))) == {}, line
         assert "BRANCH" in left(one, two, agent("g", "FINDING none of the callers checks it", everything, (ours,)))
@@ -1490,6 +1563,11 @@ def self_test():
             assert len(many) > 1
             halves = [agent(n, "CLEAN BRANCH " + stamp, some) for n, some in (("h1", many[:1]), ("h2", many[1:]))]
             assert branch(*halves) != good and branch(halves[0]), "shared by two, or of another branch"
+        git(root, "update-index", "--add", "--cacheinfo", "160000,%s,module" % ("2" * 40))
+        git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "the submodule moved again")
+        assert left(one, two, wrong, three)["module"].needs == [1], "its old commit is no blob here"
+        git(root, "rm", "-q", "--cached", "module")
+        git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "and is gone")
         write("added.txt", b"x\n" * FIX)
         commit()
         assert not branch(three), "a small file that came with a fix"
@@ -1497,6 +1575,11 @@ def self_test():
         commit()
         assert branch(three), "a larger one"
         os.remove(os.path.join(root, "added.txt"))
+        for some, want in (1, False), (FIX, True):
+            write("old.txt", b"\n".join([b"x"] * some + long_file[some:300]))
+            commit()
+            assert branch(three) == want, "a file that was there before, and not changed when the overview was read"
+        write("old.txt", b"\n".join(long_file[:300]))
         commit()
         assert "a.txt" in left(three) and "a.txt" in left(agent("n", fine, [p for p in everything if " a.txt " not in p])), "never shown to anybody"
         write("a.txt", b"one\nfixed\n" + b"more\n" * FIX)
@@ -1671,9 +1754,15 @@ def main():
                 except FileNotFoundError:
                     pass  # another agent's `show` was faster
             # Whole or not at all: an agent of another session may be opening it.
-            with tempfile.NamedTemporaryFile(dir=where, delete=False) as handle:
-                handle.write(content(root, change.new, change.new_mode))
-            os.replace(handle.name, os.path.join(where, name))
+            data = content(root, change.new, change.new_mode)
+            handle = tempfile.NamedTemporaryFile(dir=where, delete=False)
+            try:
+                with handle:
+                    handle.write(data)
+                os.replace(handle.name, os.path.join(where, name))
+            except BaseException:
+                os.unlink(handle.name)
+                raise
         sys.stdout.buffer.write((pieces[int(args[2]) - 1] + "\n").encode("utf-8", "replace"))
         return 0
     if args[:1] not in (["plan"], ["check"], ["brief"]) or len(args) != (2 if args[0] == "brief" else 1):

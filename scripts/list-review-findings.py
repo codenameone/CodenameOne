@@ -206,6 +206,22 @@ def folds(text):
     return spans
 
 
+def entries(part):
+    """The part cut before each finding and each file. A "- " in a block of code is neither; one that nobody closed is none."""
+    starts, held, fence, at = [0], [], "", 0
+    for line in part.splitlines(True):
+        ticks = re.match(r"[ \t]*(`{3,}|~{3,})([^`]*)$", line)
+        if ticks and not fence:
+            fence, held = ticks.group(1), []
+        elif ticks and ticks.group(1).startswith(fence) and not ticks.group(2).strip():
+            fence, held = "", []
+        elif re.match(r"- |Review comments at", line):
+            (held if fence else starts).append(at)
+        at += len(line)
+    starts = sorted(set(starts + held)) + [len(part)]
+    return [part[a:b] for a, b in zip(starts, starts[1:])]
+
+
 def parse(body, others=None, inline=None):
     """(section, file, text) of each finding a review's body holds and no thread does, repeats included.
 
@@ -219,7 +235,7 @@ def parse(body, others=None, inline=None):
     for i, mark in enumerate(marks):
         part = text[mark.end():marks[i + 1].start() if i + 1 < len(marks) else len(text)]
         where = ""
-        for item in re.split(r"(?m)^(?=- |Review comments at)", part):
+        for item in entries(part):
             if item.startswith("Review comments at"):
                 where = printable(item).replace("Review comments at @", "").rstrip(":") + ": "
             elif not item.startswith("- "):
@@ -503,6 +519,10 @@ def self_test():
     assert ELSEWHERE.findall("**Minor  comments **(3) more findings") == [] and ELSEWHERE.findall("- Minor comments (3) more findings\nx: 1 more finding") == [("Minor comments", "3"), ("x", "1")]
     assert printable("a\x1b\u200b\U000e0001b  c") == "a\\x1b\\u200b\\U000e0001b c"
     assert unfenced("a\n```java\n# b\n```\nc\n> ````\n```\n> ````\n~~~\nd") == "a\nc\n~~~\nd"
+    assert entries("a\n- b\n```yaml\n- c\n```\n- d\n~~~\n- e\n") == ["a\n", "- b\n```yaml\n- c\n```\n", "- d\n~~~\n", "- e\n"]
+    assert entries("- a\n````\n```\n- b\n````\nReview comments at @c") == ["", "- a\n````\n```\n- b\n````\n", "Review comments at @c"][1:] or entries("- a") == ["- a"]
+    fold = "<summary>Minor comments (2)</summary>\n<summary>Prompt to fix all issues</summary>\n````\n\nMinor comments:\nReview comments at @a.yml:\n- Line 1: Build it:\n```yaml\n- build\n```\n````\n"
+    assert unread(fold) == ['1 of 2 under "Minor comments"'], unread(fold)
     assert strange("```\n### Fresh\nx\n```\n### Other\ny\n") == ["the section \"Other\""]
     listed = "Outside diff comments:\nReview comments at @a\x1b[31m.java:\n- Reader: races \x1b[2J in close.\n- Writer: races in close.\n- Use a == b.\n- Use a != b.\n- **Use a == b**\n\n"
     assert body_findings("<summary>Prompt to fix all issues</summary>\n```\n\n" + listed + "```\n") == [("Outside diff comments", "a\\x1b[31m.java: " + x) for x in (

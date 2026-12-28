@@ -25,6 +25,7 @@ PUSHES = [
     'bash -c "git push"', "(git push)", "echo $(git push)", "env git push",
     "command git push", "time git push", "git push -o ci.skip origin",
     "gh pr create --fill", 'gh pr create --title x --body "$(cat body.md)"',
+    "bash -c 'echo $(git push)'", 'echo "it\'s $(git push)"', "echo '$x' \"$(git push)\"",
     'out=$(git push 2>&1); echo "$out"', 'out="$(git push origin HEAD)"', "out=`git push`", 'echo "$(git push)"', 'cd "$UNSET_DIR" && git push', "cat <<EOF\nhi\nEOF\ngit push",
     "for b in a; do git push origin $b; done", "if true; then git push; fi",
     "echo a#b; git push", "sudo -u bob git push", "nice -n 5 git push", 'git -C "dir with space" push', "git  --no-pager push",
@@ -35,6 +36,7 @@ NOT_PUSHES = [
     'git commit -qam "Pre-push gate: a, b" && scripts/pre-push-gates.sh; echo $?',
     "python3 - <<'EOF'\ns = '''unterminated\nprint('git push origin x')\nEOF\necho ok",
     "git commit -F - <<'EOF'\nfix: git push is gated now\nEOF",
+    "printf '%s\\n' '$(git push)'", 'echo "\\$(git push)"', "echo '`git push`'", 'echo \\`git push\\`',
     "git push --dry-run", "git push origin --delete topic",
 ]
 
@@ -110,6 +112,8 @@ class StampTest(unittest.TestCase):
                 self.assertEqual(2, run_hook(first + " && " + push, self.repo), first)
             self.assertEqual(0, run_hook("git push; " + first, self.repo), first)
             self.assertEqual(0, run_hook(first + "; git push origin :old", self.repo), first)
+        for inner in ('"$(git push origin topic 2>&1)"', "$(git push origin topic)"):  # which runs first
+            self.assertEqual(0, run_hook("git commit --allow-empty -m " + inner, self.repo), inner)
         self.assertEqual(0, run_hook("git status && git log -1 && git push", self.repo))
         with tempfile.TemporaryDirectory() as other:
             git(other, "init", "-q")

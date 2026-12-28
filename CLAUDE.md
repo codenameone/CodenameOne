@@ -276,7 +276,8 @@ export MAVEN_OPTS="-Dmaven.repo.local=$PWD/maven/.m2-repo" JAVA_HOME_17="$JAVA17
 python3 scripts/ci/run-workflow-steps.py .github/workflows/pr.yml --job build-test --matrix java-version=8 \
   --step "Run SpotBugs for ports, Maven plugin and backend runtime" \
   --step "Run SpotBugs for the Python runtime" --step "Run SpotBugs for ByteCodeTranslator" \
-  --step "Generate quality report summary"
+  --step "Generate quality report summary" \
+  --allow-empty steps.publish-quality-previews. --allow-empty steps.upload-quality-artifacts.
 ```
 
 The second command runs the steps of CI, so its list of modules is CI's. It needs `cn1-binaries`
