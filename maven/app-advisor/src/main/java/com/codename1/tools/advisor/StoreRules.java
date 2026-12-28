@@ -27,12 +27,21 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.Set;
 
 /// The rules of the stores on what the application does and says.
 final class StoreRules {
     private static final String TEXT = "Read the text of ";
 
+    /// What shows one user what another wrote.
+    private static final String POSTS = "(?i)\\b(postComment|uploadPhoto|sendText|sendMedia|createPost|publishPost"
+            + "|comments?Endpoint)\\b|/(posts|comments|messages|reviews)\\b";
+    private static final Pattern ANY_POST = Pattern.compile(POSTS);
+    /// What may do so.
+    private static final String OPEN_POSTS = "\\b(sendMessage|ChatView)\\b";
+    private static final Pattern CHAT_VIEW = Pattern.compile("(?i)\\bChatView\\b");
+    private static final Pattern MAIL = Pattern.compile("\\b(Display\\.getInstance\\(\\)|CN|Message)\\s*\\.sendMessage\\b");
     private final Findings out;
     private final Hints hints;
     private final ClassIndex index;
@@ -216,12 +225,45 @@ final class StoreRules {
         out.settle("AI-NO-REPORT", "A text offers to report it.");
     }
 
+    /// Whether the class file of a line uses something, on that very line if asked.
+    private boolean isIn(Sources.Hit h, String api, boolean sameLine) {
+        for (ClassIndex.Use u : index.find(api)) {
+            if (u.library == null && u.sourceFile != null && (h.path.equals(u.sourceFile) || h.path.endsWith('/' + u.sourceFile))
+                    && (!sameLine || h.where.endsWith(":" + u.line))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void userContent() {
-        // The framework's own call opens the mail application, and its chat view also shows a model's answers.
-        boolean mail = !index.find("com/codename1/(ui/(Display|CN)|messaging/Message)#sendMessage.*").isEmpty();
-        boolean model = !index.find("com/codename1/ai/(Llm\\w*|\\w+Client)(#.*)?").isEmpty();
-        List<Sources.Hit> posts = sources.grep("(?i)\\b(postComment|uploadPhoto|sendText|sendMedia|createPost"
-                + (mail ? "" : "|sendMessage") + (model ? "" : "|ChatView") + "|publishPost|comments?Endpoint)\\b|/(posts|comments|messages|reviews)\\b");
+        List<Sources.Hit> posts = sources.grep(POSTS + "|" + OPEN_POSTS);
+        Sources.Hit model = null;
+        for (Iterator<Sources.Hit> it = posts.iterator(); it.hasNext();) {
+            Sources.Hit h = it.next();
+            if (ANY_POST.matcher(h.read).find()) {
+                continue;
+            }
+            if (CHAT_VIEW.matcher(h.read).find()) {
+                // The framework's chat view shows a model's answers as well as what people write.
+                if (isIn(h, "com/codename1/ai/LlmChatBinding(#.*)?", false)) {
+                    it.remove();
+                } else if (isIn(h, "com/codename1/ai/(Llm\\w*|\\w+Client)(#.*)?", false)) {
+                    model = model == null ? h : model;
+                    it.remove();
+                }
+            } else if (MAIL.matcher(h.before + h.read).find()
+                    || isIn(h, "com/codename1/(ui/(Display|CN)|messaging/Message)#sendMessage", true)) {
+                // The framework's own call opens the mail application.
+                it.remove();
+            }
+        }
+        if (posts.isEmpty() && model != null) {
+            out.note("UGC-MODERATION", model.where, "A chat is shown by a class that also uses a model. If people write to "
+                    + "each other in it, they have to be able to report and to block.",
+                    "Add both, or accept this when only the model answers.");
+            return;
+        }
         if (posts.isEmpty()) {
             out.notApplicable("UGC-MODERATION", "Nothing shows one user what another wrote.");
             return;

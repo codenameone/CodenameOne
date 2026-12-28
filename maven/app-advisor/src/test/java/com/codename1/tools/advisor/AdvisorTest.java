@@ -102,6 +102,8 @@ class AdvisorTest {
     void aPageAsksForACall(@TempDir File dir) throws IOException {
         Report r = new Fixture(dir).call("com/codename1/webrtc/WebRtc#openUserMedia").review();
         assertTrue(webAsksFor(r, "Camera") && webAsksFor(r, "Microphone"));
+        r = new Fixture(new File(dir, "voice")).call("com/codename1/webrtc/WebRtc#openUserMedia(audio)").review();
+        assertTrue(!webAsksFor(r, "Camera") && webAsksFor(r, "Microphone"));
     }
 
     @Test

@@ -91,6 +91,22 @@ final class ClassIndex {
     static final String HERE = "(here)";
     private final Map<String, String> parents = new HashMap<String, String>();
 
+    /// What the constants a method is called with say about it, as a suffix of its name: a null puts a
+    /// store back to asking nothing, and a camera or a call may be without sound or without a picture.
+    private static String said(String method, String constants) {
+        if ("requireBiometrics".equals(method)) {
+            return constants.endsWith("n") ? "(null)" : "";
+        }
+        if ("captureAudio".equals(method)) {
+            return constants.endsWith("0") ? "(false)" : "";
+        }
+        if ("openUserMedia".equals(method) && constants.matches(".*[01]{3}")) {
+            String c = constants.substring(constants.length() - 3);
+            return c.startsWith("10") ? "(audio)" : c.startsWith("01") ? "(video)" : "";
+        }
+        return "";
+    }
+
     private ClassIndex() {
     }
 
@@ -338,8 +354,8 @@ final class ClassIndex {
                                          String[] exceptions) {
             return new MethodVisitor(Opcodes.ASM9) {
                 private int line;
-                /// The instruction that put null, or false, on the stack last, or 0.
-                private int constant;
+                /// The constants the last instructions put on the stack: `n` null, `0` false, `1` true.
+                private String constants = "";
                 private final Set<Label> targets = new HashSet<Label>();
 
                 @Override
@@ -354,42 +370,41 @@ final class ClassIndex {
 
                 @Override
                 public void visitFieldInsn(int opcode, String owner, String field, String fieldDescriptor) {
-                    constant = 0;
+                    constants = "";
                     member(owner, owner + '#' + field, line);
                 }
 
                 @Override
                 public void visitMethodInsn(int opcode, String owner, String called, String calledDescriptor,
                                             boolean itf) {
-                    // Null puts the store back to asking nothing.
-                    boolean off = constant == Opcodes.ACONST_NULL && "requireBiometrics".equals(called);
-                    boolean silent = constant == Opcodes.ICONST_0 && "captureAudio".equals(called);
-                    constant = 0;
+                    String said = said(called, constants);
+                    constants = "";
                     boolean here = "com/codename1/maps/MapComponent".equals(owner)
                             && CENTRES_ITSELF.matcher(called + calledDescriptor).matches();
-                    member(owner, owner + '#' + called + (off ? "(null)" : here ? HERE : silent ? "(false)" : ""), line);
+                    member(owner, owner + '#' + called + (here ? HERE : said), line);
                 }
 
                 @Override
                 public void visitInsn(int opcode) {
-                    constant = opcode == Opcodes.ACONST_NULL || opcode == Opcodes.ICONST_0 ? opcode : 0;
+                    constants = opcode == Opcodes.ACONST_NULL ? constants + 'n' : opcode == Opcodes.ICONST_0
+                            ? constants + '0' : opcode == Opcodes.ICONST_1 ? constants + '1' : "";
                 }
 
                 @Override
                 public void visitVarInsn(int opcode, int variable) {
-                    constant = 0;
+                    constants = "";
                 }
 
                 @Override
                 public void visitJumpInsn(int opcode, Label target) {
-                    constant = 0;
+                    constants = "";
                     targets.add(target);
                 }
 
                 @Override
                 public void visitLabel(Label label) {
                     // Another branch may arrive here with a value: `c ? "Unlock" : null`.
-                    constant = targets.contains(label) ? 0 : constant;
+                    constants = targets.contains(label) ? "" : constants;
                 }
 
                 @Override
@@ -405,7 +420,7 @@ final class ClassIndex {
 
                 @Override
                 public void visitLdcInsn(Object value) {
-                    constant = 0;
+                    constants = "";
                     if (value instanceof Type && ((Type) value).getSort() != Type.METHOD) {
                         type((Type) value, line);
                     }

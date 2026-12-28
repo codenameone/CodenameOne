@@ -53,12 +53,12 @@ import java.util.zip.ZipFile;
 final class Permissions {
     /// The reason of a permission only the merged manifest has.
     static final String FROM_GRADLE = "A Gradle dependency";
-    /// A call or a voice chat, which a page asks for both.
+    /// A call or a voice chat, which a page asks for what it needs.
     private static final String MEDIA = "|com/codename1/webrtc/WebRtc#openUserMedia";
     /// `{what the browser asks for, API that makes it ask, what it does}`.
     private static final String[][] BROWSER = {
-        {"Camera", PermissionRules.reaches("camera") + MEDIA, "Takes pictures and video."},
-        {"Microphone", PermissionRules.reaches("microphone") + MEDIA, "Records sound."},
+        {"Camera", PermissionRules.reaches("camera") + MEDIA + "(\\(video\\))?", "Takes pictures and video."},
+        {"Microphone", PermissionRules.reaches("microphone") + MEDIA + "(\\(audio\\))?", "Records sound."},
         {"Location", PermissionRules.reaches("location"), "Knows where the user is."},
         {"Notifications", "com/codename1/(ui/Display|ui/CN|push/Push|push/PushClient)#(registerPush|register)",
             "Shows notifications."},
@@ -332,7 +332,7 @@ final class Permissions {
 
     /// `com/x/Type#member` as `Type.member`.
     static String readable(String api) {
-        return api.replace(ClassIndex.HERE, "").substring(api.lastIndexOf('/') + 1).replace('#', '.').replace('$', '.');
+        return api.replace(ClassIndex.HERE, "").replaceAll("\\((audio|video)\\)$", "").substring(api.lastIndexOf('/') + 1).replace('#', '.').replace('$', '.');
     }
 
     /// `path:line` of a use, or the library and class it is in.

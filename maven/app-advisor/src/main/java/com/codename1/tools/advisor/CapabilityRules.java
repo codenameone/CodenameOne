@@ -45,14 +45,17 @@ final class CapabilityRules {
         {"photos", "ios.NSPhotoLibraryUsageDescription", "(?i)photo", "picking from the photo library"},
         {"photos-add", "ios.NSPhotoLibraryAddUsageDescription", "(?i)photo", "saving to the photo library"},
         {"location", "ios.locationUsageDescription|ios.NSLocationWhenInUseUsageDescription",
-            "(?i)location", "location while in use"},
+            "(?i)\\blocation", "location while in use"},
         {"location-background", "ios.NSLocationAlwaysAndWhenInUseUsageDescription",
-            "(?i)background location|location[^.]*background|always", "background location and geofences"},
+            "(?i)location[^.]*(background|always|closed|not in use|not using|not open)"
+                + "|(background|always|closed|not in use|not using|not open)[^.]*location", "background location and geofences"},
         {"contacts", "ios.NSContactsUsageDescription", "(?i)contacts", "address book"},
-        {"calendar", "ios.NSCalendarsFullAccessUsageDescription", "(?i)calendar", "device calendar"},
+        {"calendar", "ios.NSCalendarsFullAccessUsageDescription", "(?i)calendar(?! (year|month|quarter|day))", "device calendar"},
         {"reminders", "ios.NSRemindersFullAccessUsageDescription", "(?i)reminder", "reminders"},
         {"biometrics", "ios.NSFaceIDUsageDescription", "(?i)face ?id|biometric", "Face ID / Touch ID"},
-        {"motion", "ios.NSMotionUsageDescription", "(?i)motion|physical activity|\\bsteps\\b", "motion sensors, VR head tracking"},
+        {"motion", "ios.NSMotionUsageDescription", 
+            "(?i)\\bmotion|physical activity|pedometer|step count|(count|number of|daily) steps",
+            "motion sensors, VR head tracking"},
         {"bluetooth", "ios.NSBluetoothAlwaysUsageDescription", "(?i)bluetooth", "Bluetooth"},
         {"nfc", "ios.NFCReaderUsageDescription", "(?i)nfc", "NFC tag reading"},
         {"speech", "ios.NSSpeechRecognitionUsageDescription",
@@ -60,8 +63,8 @@ final class CapabilityRules {
         {"local-network", "ios.NSLocalNetworkUsageDescription", "(?i)local network", "local network"},
         {"nearby", "ios.NSNearbyInteractionUsageDescription", "(?i)nearby", "Nearby Interaction, peer to peer"},
         {"health", "ios.NSHealthShareUsageDescription;ios.NSHealthUpdateUsageDescription", "(?i)health", "HealthKit"},
-        {"home", "ios.NSHomeKitUsageDescription", "(?i)home ?kit|matter", "HomeKit and Matter"},
-        {"siri", "ios.NSSiriUsageDescription", "(?i)siri", "Siri and App Intents"},
+        {"home", "ios.NSHomeKitUsageDescription", "(?i)home ?kit|smart home|\\bmatter (device|accessor)", "HomeKit and Matter"},
+        {"siri", "ios.NSSiriUsageDescription", "(?i)\\bsiri\\b", "Siri and App Intents"},
         {"notifications", "", "(?i)notification", "local notifications"},
         {"push", "ios.includePush",
             "(?i)push", "remote push (tied to the app's identity, sends a device key to a server)"},
@@ -72,7 +75,7 @@ final class CapabilityRules {
         {"analytics", "", "(?i)analytics", "analytics providers"},
         {"crash-reporting", "", "(?i)crash", "crash reports sent to a server"},
         {"telemetry", "", "(?i)telemetry", "telemetry export"},
-        {"cloud-ai", "", "(?i)\\bAI\\b|model|LLM", "cloud AI providers"},
+        {"cloud-ai", "", "(?i)\\bAI\\b|language model|artificial intelligence|LLM", "cloud AI providers"},
         {"app-review", "", "(?i)review|rating", "store rating prompt (rates the host app)"},
         {"calls", "", "(?i)call", "CallKit and VoIP"},
         {"wifi", "", "(?i)wi-?fi", "Wi-Fi information and hotspot configuration"},
@@ -88,15 +91,22 @@ final class CapabilityRules {
     /// As AREAS, for what only Android asks for. No hint has a text for it.
     private static final String[][] ANDROID_ONLY = {
         {"sms", "", "(?i)\\bsms\\b|text message", "text messages"},
-        {"phone", "", "(?i)\\bphone\\b|\\bcalls?\\b", "phone calls and the call log"},
+        {"phone", "", "(?i)phone calls?|call (log|history)|\\bcalls (you|that)|(make|place|answer)s? (a )?calls?", "phone calls and the call log"},
         {"phone-state", "", "(?i)\\bphone\\b|device (id|information|data)", "the state and number of the phone"},
         {"accounts", "", "(?i)\\baccounts?\\b", "the accounts on the device"},
         {"wifi-devices", "", "(?i)wi-?fi|nearby", "devices found over Wi-Fi"},
         {"body-sensors", "", "(?i)health|heart|sensor", "heart rate and other body sensors"},
         {"photo-places", "", "(?i)location|photo", "where a picture was taken"},
     };
-    /// `{permission of Android or question of a browser, area it belongs to}`.
+    /// `{permission of Android, question of a browser or key of Apple, area it belongs to}`.
     private static final String[][] NAMES = {
+        {"NSBluetooth\\w*", "bluetooth"},
+        {"NSCalendars\\w*", "calendar"},
+        {"NSReminders\\w*", "reminders"},
+        {"NSLocationAlways\\w*", "location-background"},
+        {"NSLocation\\w*", "location"},
+        {"NSNearbyInteraction\\w*", "nearby"},
+        {"NSHealth\\w*|.*\\.permission\\.health\\..*", "health"},
         {"CAMERA|Camera", "camera"},
         {"RECORD_AUDIO|Microphone", "microphone"},
         {"READ_MEDIA_(IMAGES|VIDEO|VISUAL_USER_SELECTED)", "photos"},
@@ -178,6 +188,10 @@ final class CapabilityRules {
     /// Compares the policy with the permissions, which a hint need not have set.
     private void asked(String policy) {
         for (Permission p : permissions.all()) {
+            // The Mac build writes the text for reminders beside the one for the calendar, for nobody to ask.
+            if (p.target() == Target.MAC && p.name().startsWith("NSReminders") && !asksOnPhone("NSReminders")) {
+                continue;
+            }
             if (p.level() == Permission.Level.PROMPT || p.level() == Permission.Level.RESTRICTED) {
                 String[] area = areaOf(p.name());
                 if (area.length > 0) {
@@ -185,6 +199,15 @@ final class CapabilityRules {
                 }
             }
         }
+    }
+
+    private boolean asksOnPhone(String key) {
+        for (Permission p : permissions.all()) {
+            if (p.target() == Target.IOS && p.name().startsWith(key)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// The row a permission belongs to, or none when a policy need not name it.
@@ -196,7 +219,7 @@ final class CapabilityRules {
             }
         }
         for (String[] n : NAMES) {
-            if (name.matches(n[0])) {
+            if ((name.matches(n[0]) || permission.matches(n[0]))) {
                 for (String[][] table : new String[][][] {AREAS, ANDROID_ONLY}) {
                     for (String[] c : table) {
                         if (c[0].equals(n[1])) {

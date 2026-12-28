@@ -196,10 +196,15 @@ final class Fixture {
                 m.visitLabel(both);
                 api = api.substring(0, api.length() - "(either)".length());
                 nothing = true;
-            } else if (api.endsWith("(false)")) {
-                m.visitInsn(Opcodes.ICONST_0);
+            } else if (api.endsWith("(false)") || api.endsWith("(audio)")) {
+                boolean media = api.endsWith("(audio)");
+                m.visitInsn(media ? Opcodes.ICONST_1 : Opcodes.ICONST_0);
+                if (media) {
+                    m.visitInsn(Opcodes.ICONST_0);
+                    m.visitInsn(Opcodes.ICONST_0);
+                }
                 m.visitMethodInsn(Opcodes.INVOKESTATIC, api.substring(0, hash), api.substring(hash + 1, api.indexOf('(')),
-                        "(Z)V", false);
+                        media ? "(ZZZ)V" : "(Z)V", false);
                 continue;
             } else if (nothing) {
                 m.visitInsn(Opcodes.ACONST_NULL);
