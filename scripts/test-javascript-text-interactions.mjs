@@ -119,7 +119,7 @@ context.global.Touch = function(data) { Object.assign(this, data); };
 context.global.WheelEvent = function(type, data) { Object.assign(this, data, { type, target: canvas }); };
 context.global.TouchEvent = function(type, data) { Object.assign(this, data, { type, target: canvas }); };
 canvas.dispatchEvent = e => { relayed.push(e.type); listeners[e.type](e); };
-vm.runInContext(extract('reconcileNativeTextOrder') + '\n' + extract('installNativeTextInteractions'), context);
+vm.runInContext('function installTextSelection() {}\n' + extract('installNativeTextInteractions'), context);
 context.installNativeTextInteractions();
 text.tagName = 'TEXTAREA';
 const tab = Object.assign(event('keydown', text), { key: 'Tab' });

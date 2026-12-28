@@ -1922,6 +1922,14 @@ bindNative([
   return null;
 });
 
+// A press landed on text that can be selected; the browser selects it from here on.
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5Implementation__selectText_int_int_boolean_java_lang_String"
+], function*(clientX, clientY, touch, runs) {
+  yield jvm.invokeHostNative("__cn1_select_text__", [clientX, clientY, touch ? 1 : 0, jvm.toNativeString(runs)]);
+  return null;
+});
+
 // The iframe's window lives on the main thread, so posting to its page and telling its
 // messages from those of other windows both happen there.
 bindNative([

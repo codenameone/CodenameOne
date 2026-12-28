@@ -2058,7 +2058,7 @@
     if (global.addEventListener) global.addEventListener('blur', function() {
       mouseOwned = lastMouseReleaseOwned = false; pointers = {};
     });
-    doc.addEventListener('selectionchange', reconcileNativeTextOrder);
+    installTextSelection(doc);
     function canvas() { return doc.getElementById('codenameone-canvas'); }
     function relayTouch(type, event) {
       var target = canvas();
@@ -2157,6 +2157,162 @@
       }
     }, true);
   }
+
+  // Text that is only read is selected by the browser, but nothing is prepared for that. The text
+  // layer lets every press through to the canvas; the place of the press is noted here, and the
+  // worker says once whether the text there can be selected and what else can be. By then the
+  // pointer may have moved on or left: the selection still starts where the press was.
+  var textPress = null;
+  var textRuns = [];
+
+  function installTextSelection(doc) {
+    function forget() {
+      textRuns.forEach(function(run) {
+        run.el.classList.remove('cn1-native-selection', 'cn1-text-held');
+        run.el.removeAttribute('data-cn1-native-selection');
+      });
+      textRuns = [];
+    }
+    function clear() {
+      if (textRuns.length) global.getSelection().removeAllRanges();
+      forget();
+    }
+    doc.addEventListener('mousedown', function(event) {
+      if (!event.target || event.target.id !== 'codenameone-canvas') return;
+      if (event.button !== 0) return;
+      clear();
+      textPress = { x: event.clientX, y: event.clientY, toX: event.clientX, toY: event.clientY,
+        clicks: event.detail, down: true };
+    }, true);
+    doc.addEventListener('mousemove', function(event) {
+      if (!textPress || !textPress.down) return;
+      if (!(event.buttons & 1)) { textPress.down = false; return; }
+      textPress.toX = event.clientX;
+      textPress.toY = event.clientY;
+      if (textPress.ready) selectPressedText();
+    }, true);
+    doc.addEventListener('mouseup', function() { if (textPress) textPress.down = false; }, true);
+    doc.addEventListener('touchstart', function(event) {
+      if (!nativeSelectionElement(event.target)) clear();
+      textPress = null;
+    }, true);
+    // A finger that was lifted without a long press leaves nothing behind.
+    doc.addEventListener('touchend', function() {
+      if (textRuns.length && global.getSelection().isCollapsed) forget();
+    }, true);
+    // The menu of the browser belongs to a selection, which has to be under the pointer for it.
+    doc.addEventListener('mousedown', function(event) {
+      if (event.button === 0 && !event.ctrlKey || !textRuns.length) return;
+      var selection = global.getSelection();
+      if (selection.isCollapsed) return;
+      var held = textRuns.filter(function(run) { return selection.containsNode(run.el, true); });
+      held.forEach(function(run) { run.el.classList.add('cn1-text-held'); });
+      global.setTimeout(function() {
+        held.forEach(function(run) { run.el.classList.remove('cn1-text-held'); });
+      }, 500);
+    }, true);
+    doc.addEventListener('copy', function(event) {
+      var text = selectedRunText();
+      if (!text || !event.clipboardData) return;
+      event.clipboardData.setData('text/plain', text);
+      event.preventDefault();
+    }, true);
+  }
+
+  // The lines of a paragraph are texts of their own, and what is copied has to be the paragraph.
+  function selectedRunText() {
+    var selection = textRuns.length && global.getSelection();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return '';
+    var range = selection.getRangeAt(0), out = '', between = '';
+    textRuns.forEach(function(run) {
+      var node = run.el.firstChild;
+      if (!node || !range.intersectsNode(node)) return;
+      var from = range.startContainer === node ? range.startOffset : 0;
+      var to = range.endContainer === node ? range.endOffset : node.data.length;
+      if (from >= to) return;
+      out += (out ? between : '') + node.data.substring(from, to);
+      between = run.after;
+    });
+    return out;
+  }
+
+  // The letter nearest to a point of the screen.
+  function textPositionAt(x, y) {
+    var best = null, bestAway = Infinity;
+    textRuns.forEach(function(run) {
+      var node = run.el.firstChild;
+      if (!node || !node.data) return;
+      var box = run.el.getBoundingClientRect();
+      var away = Math.max(box.top - y, y - box.bottom, 0) * 1000 + Math.max(box.left - x, x - box.right, 0);
+      if (away < bestAway) { bestAway = away; best = { run: run, node: node }; }
+    });
+    if (!best) return null;
+    var range = global.document.createRange(), nearest = Infinity;
+    best.offset = 0;
+    for (var i = 0; i < best.node.data.length; i++) {
+      range.setStart(best.node, i);
+      range.setEnd(best.node, i + 1);
+      var letter = range.getBoundingClientRect(), rtl = best.run.el.style.direction === 'rtl';
+      var toLeft = Math.abs(letter.left - x), toRight = Math.abs(letter.right - x);
+      if (toLeft < nearest) { nearest = toLeft; best.offset = rtl ? i + 1 : i; }
+      if (toRight < nearest) { nearest = toRight; best.offset = rtl ? i : i + 1; }
+    }
+    return best;
+  }
+
+  function selectPressedText() {
+    var press = textPress;
+    // A hand that is not quite still has not dragged.
+    if (press.clicks < 2 && !press.dragged
+        && Math.max(Math.abs(press.toX - press.x), Math.abs(press.toY - press.y)) < 3) return;
+    press.dragged = true;
+    if (!press.from) press.from = textPositionAt(press.x, press.y);
+    var from = press.from, to = textPositionAt(press.toX, press.toY);
+    if (!from || !to || !from.node.parentNode) return;
+    var a = from.offset, b = to.offset;
+    if (press.clicks === 2) {
+      var letters = /[0-9A-Za-z_\u00aa-\uffff]/, text = from.node.data;
+      if (from.offset === text.length) a--;
+      b = a;
+      while (a > 0 && letters.test(text.charAt(a - 1))) a--;
+      while (b < text.length && letters.test(text.charAt(b))) b++;
+      if (a === b) return;
+      to = from;
+    } else if (press.clicks > 2) {
+      var same = textRuns.filter(function(run) { return run.part === from.run.part && run.el.firstChild; });
+      from = { node: same[0].el.firstChild };
+      to = { node: same[same.length - 1].el.firstChild };
+      a = 0;
+      b = to.node.data.length;
+    }
+    global.getSelection().setBaseAndExtent(from.node, a, to.node, b);
+  }
+
+  hostBridge.register('__cn1_select_text__', function(x, y, touch, runs) {
+    var layer = global.document.getElementById('cn1-text-layer');
+    // The answer may be to an earlier press than the last.
+    if (!layer || !touch && (!textPress || Math.abs(textPress.x - x) > 1 || Math.abs(textPress.y - y) > 1)) return null;
+    textRuns = [];
+    String(runs).split(';').forEach(function(part, index) {
+      part.replace(/(\d+)([snc]?)/g, function(all, id, after) {
+        var el = layer.querySelector('[data-cn1-run="' + id + '"]');
+        if (!el) return;
+        textRuns.push({ el: el, part: index, after: after === 's' ? ' ' : after === 'c' ? '' : '\n' });
+        el.classList.add('cn1-native-selection');
+        el.setAttribute('data-cn1-native-selection', 'true');
+      });
+    });
+    // A selection runs through the page in the order of its elements.
+    textRuns.forEach(function(run) { layer.appendChild(run.el.parentNode); });
+    if (touch) {
+      // The browser looks for the text under the finger when the long press is over.
+      textRuns.forEach(function(run) { run.el.classList.add('cn1-text-held'); });
+    } else {
+      textPress.ready = true;
+      selectPressedText();
+    }
+    return null;
+  });
 
   // What a NUMERIC field takes of the text typed at its caret, or null when it refuses it.
   // The place of a composition is not known, so a sign is taken anywhere in it.
@@ -3173,7 +3329,7 @@
     // Text-layer DOM mutations. They ride the draw stream so the elements and the pixels of
     // one frame are applied in one task; see SurfaceCommandRecorder.OP_TEXT_* and TextLayerOp.
     TEXT_ATTACH: 90, TEXT_DETACH: 91, TEXT_CLIP_CSS: 92, TEXT_RUN_CSS: 93,
-    TEXT_CONTENT: 94, TEXT_CLEAR: 95, TEXT_DISPLAY: 96, TEXT_SCROLL: 97, TEXT_ORDER: 98
+    TEXT_CONTENT: 94, TEXT_CLEAR: 95, TEXT_DISPLAY: 96, TEXT_SCROLL: 97
   };
   // The display surface id. Mirrors HTML5Implementation.DISPLAY_SURFACE_ID.
   var SURF_DISPLAY_ID = 1;
@@ -4012,22 +4168,6 @@
   }
 
   // Replay one command stream (opcodes + nums + objs) onto ``ctx``.
-  function reconcileNativeTextOrder() {
-    var doc = global.document;
-    var layer = doc && doc.getElementById('cn1-text-layer');
-    if (!layer || !layer.__cn1OrderDirty) return;
-    var selection = global.getSelection && global.getSelection();
-    if (selection && !selection.isCollapsed
-        && (layer.contains(selection.anchorNode) || layer.contains(selection.focusNode))) return;
-    var ordered = Array.prototype.slice.call(layer.children).sort(function(a, b) {
-      return Number(a.__cn1TextOrder || 0) - Number(b.__cn1TextOrder || 0);
-    });
-    for (var i = 0; i < ordered.length; i++) {
-      if (layer.children[i] !== ordered[i]) layer.insertBefore(ordered[i], layer.children[i] || null);
-    }
-    layer.__cn1OrderDirty = false;
-  }
-
   function replaySurfaceCommands(ctx, ops, opCount, nums, objs) {
     var ni = 0; // num cursor
     var oi = 0; // obj cursor
@@ -4255,7 +4395,6 @@
           // it, which drops any selection or focus inside it.
           if (taParent && taChild && taChild.parentNode !== taParent) {
             taParent.appendChild(taChild);
-            taParent.__cn1OrderDirty = true;
           }
           break;
         }
@@ -4273,15 +4412,6 @@
           var tcCss = objs[oi++];
           if (tcEl && tcEl.style) {
             tcEl.style.cssText = tcCss == null ? '' : String(tcCss);
-          }
-          break;
-        }
-        case SURF.TEXT_ORDER: {
-          var toEl = surfaceTextElement(objs[oi++]);
-          var toOrder = Number(objs[oi++]);
-          if (toEl) {
-            toEl.__cn1TextOrder = toOrder;
-            if (toEl.parentNode) toEl.parentNode.__cn1OrderDirty = true;
           }
           break;
         }
@@ -4324,7 +4454,6 @@
           break;
       }
     }
-    reconcileNativeTextOrder();
   }
 
   // Create / resize a surface. Fire-and-forget. Idempotent: an existing surface

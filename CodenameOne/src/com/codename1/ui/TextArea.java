@@ -585,7 +585,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
     public void setConstraint(int constraint) {
         if (this.constraint != constraint) {
             this.constraint = constraint;
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 
@@ -603,7 +603,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
         String old = this.autofillHint;
         this.autofillHint = autofillHint;
         if (old == null ? autofillHint != null : !old.equals(autofillHint)) {
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 
@@ -833,7 +833,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
     public void setMaxSize(int maxSize) {
         if (this.maxSize != maxSize) {
             this.maxSize = maxSize;
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 
@@ -1527,7 +1527,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
             actionListeners = new EventDispatcher();
         }
         actionListeners.addListener(a);
-        repaintTextSelection();
+        nativeOverlayChanged();
     }
 
     /// Removes an action listener
@@ -1544,7 +1544,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
         if (!actionListeners.hasListeners()) {
             actionListeners = null;
         }
-        repaintTextSelection();
+        nativeOverlayChanged();
     }
 
     /// Checks to see if the action event is suppressed.
@@ -1914,7 +1914,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
     /// - `hint`: the hint text to display
     public void setHint(String hint) {
         super.setHint(hint, getHintIcon());
-        repaintTextSelection();
+        nativeOverlayChanged();
     }
 
     /// Returns the hint icon
@@ -1948,7 +1948,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
     @Override
     public void setHint(String hint, Image icon) {
         super.setHint(hint, icon);
-        repaintTextSelection();
+        nativeOverlayChanged();
     }
 
     /// Returns the hint label component that can be customized directly
@@ -2159,7 +2159,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
     public void setEndsWith3Points(boolean endsWith3Points) {
         if (this.endsWith3Points != endsWith3Points) {
             this.endsWith3Points = endsWith3Points;
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 
@@ -2399,7 +2399,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
     /// - `l`: the listener
     public void setDoneListener(ActionListener l) {
         doneListener = l;
-        repaintTextSelection();
+        nativeOverlayChanged();
     }
 
     /// Fire the done event to done listener

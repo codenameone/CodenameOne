@@ -493,11 +493,6 @@ public class Form extends Container implements TopLevelContainer {
         return textSelection;
     }
 
-    /// Whether text selection was turned on for this form, without creating the object that says so.
-    boolean isTextSelectionActive() {
-        return textSelection != null && textSelection.isEnabled();
-    }
-
     /// Checks if custom cursors are enabled on this form.  They are turned off by default since
     /// they incur some overhead.
     ///
@@ -657,10 +652,7 @@ public class Form extends Container implements TopLevelContainer {
     ///
     /// - `b`: true to enable false to disable
     public void setFormBottomPaddingEditingMode(boolean b) {
-        if (bottomPaddingMode != b) {
-            bottomPaddingMode = b;
-            repaintTextSelection();
-        }
+        bottomPaddingMode = b;
     }
 
     /// This method returns a rectangle defining the "safe" area of the display, which excludes

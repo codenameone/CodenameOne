@@ -9,10 +9,12 @@ editable/readonly selection, Unicode rendering, and application-owned interactio
 ```sh
 bash scripts/build-javascript-selection-fixture.sh /tmp/cn1-selection
 node scripts/test-javascript-text-interactions.mjs
+node scripts/test-javascript-field-editing.mjs /tmp/cn1-selection/output/dist/JavaScriptSelectionApp-js
 node scripts/test-javascript-text-selection.mjs /tmp/cn1-selection/output/dist/JavaScriptSelectionApp-js
 ```
 
-The browser test runs Chromium and Firefox. Set `CN1_JS_CHROME_CHANNEL=chrome` to
+CI runs the field editing script, which also covers selecting text with the mouse and by touch.
+The text selection script runs Chromium and Firefox. Set `CN1_JS_CHROME_CHANNEL=chrome` to
 use installed Chrome, or `CN1_JS_FIREFOX_EXECUTABLE` for an existing Playwright
 Firefox binary. Append `--android` to run against the local Android emulator;
 `CN1_ANDROID_SERIAL` selects its adb serial (default `emulator-5584`). The emulator
