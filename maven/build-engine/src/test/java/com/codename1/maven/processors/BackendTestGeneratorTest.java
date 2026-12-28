@@ -170,6 +170,16 @@ public class BackendTestGeneratorTest {
             assertTrue(String.valueOf(refused.getMessage()),
                     refused.getMessage().contains("can't depend on a profile"));
         }
+        s.put("com.example.Rules", rules("Rules", "@Component @Primary public"));
+        File preferred = mainBuild(s);
+        try {
+            testBuild(preferred, rulesTest("@Primary "));
+            fail("two that are preferred");
+        } catch (Exception refused) {
+            String message = String.valueOf(refused.getMessage());
+            assertTrue(message, message.contains("and are @Primary: ") && message.contains("com.example.Rules")
+                    && message.contains("fake") && !message.contains("Mark the one"));
+        }
     }
 
     private static String rules(String name, String modifiers) {

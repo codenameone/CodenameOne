@@ -218,7 +218,7 @@ class SyncStoreTest {
     }
 
     @Test
-    void aRowDeletedHereCanBeBroughtBack() throws Exception {
+    void aRowTheServerDeletedCanBeBroughtBack() throws Exception {
         set(null, "done", 0);
         Session s = db.entities.openSession();
         s.beginTransaction();
@@ -358,29 +358,41 @@ class SyncStoreTest {
         assertTrue(ann.queued("j1").contains("title0:"), ann.queued("j1"));
     }
 
-    /// Two rows traded a unique value, and the user gives that up offline.
+    /// One row took the unique value of another, or both traded theirs, and the user
+    /// gives that up offline.
     @Test
     void discardingATradeShowsBothRows() throws Exception {
         office("j2", "Pump", "open");
         ann.settle(server);
         ann.execute("CREATE UNIQUE INDEX one_title ON sync_job (title)");
-        ann.edit(s -> {
-            s.find(Job.class, "j1").title = "tmp";
-            s.flush();
-            s.find(Job.class, "j2").title = "Boiler";
-        });
-        ann.execute("UPDATE cn1_sync_tx SET refused = 1");
-        long id = refused().get(0).id;
-        ann.store(store -> {
-            store.discard(id);
-            return null;
-        });
+        for (boolean both : new boolean[] {false, true}) {
+            ann.edit(s -> {
+                s.find(Job.class, "j1").title = "tmp";
+                s.flush();
+                s.find(Job.class, "j2").title = "Boiler";
+                if (both) {
+                    s.flush();
+                    s.find(Job.class, "j1").title = "Pump";
+                }
+            });
+            assertEquals(java.util.Arrays.asList(both ? "j1Pump" : "j1tmp", "j2Boiler"), titles());
+            ann.execute("UPDATE cn1_sync_tx SET refused = 1");
+            long id = refused().get(0).id;
+            ann.store(store -> {
+                store.discard(id);
+                return null;
+            });
+            assertEquals(java.util.Arrays.asList("j1Boiler", "j2Pump"), titles());
+        }
+    }
+
+    private List<String> titles() {
         List<String> titles = new java.util.ArrayList<String>();
         for (Job job : ann.all(Job.class)) {
             titles.add(job.id + job.title);
         }
         java.util.Collections.sort(titles);
-        assertEquals(java.util.Arrays.asList("j1Boiler", "j2Pump"), titles);
+        return titles;
     }
 
     /// Android's database joins half an emoji with what follows it.
@@ -1004,6 +1016,29 @@ class SyncStoreTest {
             SyncStore.Conflict conflict = ann.store(store -> store.conflicts()).get(0);
             assertEquals(much + " mine", conflict.device);
             assertEquals(much + " office", conflict.server);
+            ann.store(store -> {
+                store.dismiss(conflict);
+                return null;
+            });
+        }
+    }
+
+    /// One that ends where a piece does.
+    @Test
+    void aTextOfWholePiecesComesBackWhole() throws Exception {
+        int piece = 100 * 1024;
+        for (int length : new int[] {piece - 1, piece, piece + 1, 2 * piece, 2 * piece + 1}) {
+            char[] letters = new char[length];
+            java.util.Arrays.fill(letters, 'm');
+            String mine = new String(letters);
+            java.util.Arrays.fill(letters, 'o');
+            String theirs = new String(letters);
+            office("j1", theirs, "open");
+            set(mine, null, 0);
+            ann.settle(server);
+            SyncStore.Conflict conflict = ann.store(store -> store.conflicts()).get(0);
+            assertTrue(mine.equals(conflict.device), length + " came back as " + conflict.device.length());
+            assertTrue(theirs.equals(conflict.server), length + " came back as " + conflict.server.length());
             ann.store(store -> {
                 store.dismiss(conflict);
                 return null;

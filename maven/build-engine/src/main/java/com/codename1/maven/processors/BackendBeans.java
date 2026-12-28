@@ -987,6 +987,19 @@ final class BackendBeans {
         return null;
     }
 
+    /// Why none of several `SyncRules` beans of a test's application is in use.
+    String noSyncRulesInUse() {
+        StringBuilder primary = new StringBuilder();
+        for (Bean b : syncRules()) {
+            if (b.primary) {
+                primary.append(primary.length() == 0 ? "" : ", ").append(b.describe());
+            }
+        }
+        return "Several beans of this test's application extend com.codename1.backend.sync.SyncRules"
+                + (primary.length() == 0 ? ". Mark the one that answers devices @Primary"
+                : " and are @Primary: " + primary + ". Only the one that answers devices can be");
+    }
+
     /// The one that answers the devices, or null when there is none or it can't be
     /// told: an application declares one, and a test may add a `@Primary` one that
     /// takes its place.

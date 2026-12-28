@@ -785,9 +785,7 @@ final class BackendTestGenerator {
             }
             if (!model.syncRules().isEmpty()) {
                 BackendBeans.Bean rules = model.syncRulesInUse();
-                String refused = rules == null ? "Several beans of this test's application extend"
-                        + " com.codename1.backend.sync.SyncRules. Mark the one that answers devices @Primary"
-                        : BackendBeans.refuseSyncRules(rules);
+                String refused = rules == null ? model.noSyncRulesInUse() : BackendBeans.refuseSyncRules(rules);
                 if (refused != null) {
                     ctx.error(first.test, refused);
                 }
