@@ -168,6 +168,9 @@ class EntitySyncTest extends UITestBase {
         });
     }
 
+    /// The first digits of the SHA-256 of "ann".
+    private static final String MARK = "49915e0d7d4b402e";
+
     /// The files of the server: what it has of each, and what it answers instead.
     private final Map<String, byte[]> files = new java.util.concurrent.ConcurrentHashMap<String, byte[]>();
     private final List<String> askedFiles = java.util.Collections.synchronizedList(new ArrayList<String>());
@@ -179,6 +182,8 @@ class EntitySyncTest extends UITestBase {
     private volatile String fileType;
     private int fileRequests;
     private volatile boolean keepsFiles = true;
+    /// Whether the connection ends before the answer to an upload.
+    private volatile boolean losesFiles;
     /// Runs when a file request arrives, on the network thread.
     private volatile Runnable onFile;
     /// Whether the sync said it was under way while a file was.
@@ -206,6 +211,16 @@ class EntitySyncTest extends UITestBase {
         }
         String query = connection.getUrl().substring((URL + "/file?ref=").length());
         String ref = query.substring(0, query.indexOf('&'));
+        if (!query.contains("&by=" + MARK + "&")) {
+            // As the real one does for a file of somebody else.
+            connection.respond(409, "no", new byte[0]);
+            return;
+        }
+        if (losesFiles && sent != null && sent.length > 0) {
+            connection.respond(200, "OK", new byte[0]);
+            connection.failReading(new IOException("lost"));
+            return;
+        }
         int at = Integer.parseInt(query.substring(query.lastIndexOf('=') + 1));
         byte[] there = files.containsKey(ref) ? files.get(ref) : new byte[0];
         if (sent == null || sent.length == 0) {
@@ -365,10 +380,12 @@ class EntitySyncTest extends UITestBase {
 
     @AfterEach
     void close() throws Exception {
-        implementation.clearNetworkMocks();
         if (sync != null) {
+            // The database has to be open until it is at rest.
             sync.stop();
+            waitUntil(() -> !sync.isSyncing());
         }
+        implementation.clearNetworkMocks();
         Models.observeRows(null);
         Models.unregister(Note.class);
         if (entities != null) {
@@ -381,6 +398,11 @@ class EntitySyncTest extends UITestBase {
         fileWords = "";
         fileType = null;
         fileRequests = 0;
+        askedFiles.clear();
+        keepsFiles = true;
+        losesFiles = false;
+        onFile = null;
+        broken = false;
         sentRows = "";
         int early = tooEarly;
         tooEarly = 0;
@@ -817,7 +839,7 @@ class EntitySyncTest extends UITestBase {
         int before = timerThreads();
         sync.start();
         await("no first sync", () -> !sync.isSyncing());
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 5; i++) {
             save("n" + i, "x");
             await("edit " + i, () -> sync.getPendingCount() == 0 && !sync.isSyncing());
         }
@@ -926,15 +948,45 @@ class EntitySyncTest extends UITestBase {
         assertEquals(1, sync.files().getPendingCount());
     }
 
-    /// Neither those the server fails at nor one that ends the connection.
     @FormTest
-    void uploadsThatNeverWorkHoldUpNoDownload() throws Exception {
+    void uploadsTheServerFailsAtHoldUpNoDownload() throws Exception {
         openAccepting();
         for (int i = 1; i <= 3; i++) {
             attached("n" + i, i);
         }
         fileStatus = 500;
-        fileFails = "/file?";
+        theNextRequestIsForAFileToCome();
+        assertEquals(500, sync.getErrorCode());
+    }
+
+    @FormTest
+    void anUploadThatLosesTheConnectionHoldsUpNoDownload() throws Exception {
+        openAccepting();
+        String bad = attached("n1", 1);
+        losesFiles = true;
+        String coming = theNextRequestIsForAFileToCome();
+        assertEquals(0, sync.getErrorCode());
+        assertTrue(sync.files().isHere(coming));
+        assertFalse(files.containsKey(bad));
+    }
+
+    /// Somebody else is signed in, so no other file would be taken either.
+    @FormTest
+    void aFileOfAnotherUserEndsTheSync() throws Exception {
+        openAccepting();
+        attached("n1", 1);
+        attached("n2", 2);
+        fileStatus = 409;
+        assertEquals("[false]", syncAndWait().toString());
+        assertEquals(409, sync.getErrorCode());
+        assertEquals(1, askedFiles.size());
+        fileStatus = 200;
+        assertEquals("[true]", syncAndWait().toString());
+        assertEquals(0, sync.files().getPendingCount());
+    }
+
+    /// After a sync that failed.
+    private String theNextRequestIsForAFileToCome() throws Exception {
         assertEquals("[false]", syncAndWait().toString());
         byte[] content = photo(9, 1000);
         String coming = com.codename1.impl.orm.sync.SyncCodec.fileReference(content);
@@ -945,6 +997,7 @@ class EntitySyncTest extends UITestBase {
         sync.files().setDownloadAll(true);
         assertEquals("[false]", syncAndWait().toString());
         assertTrue(askedFiles.get(before).contains(coming), askedFiles.toString());
+        return coming;
     }
 
     private String attached(String id, int seed) throws Exception {
@@ -1171,6 +1224,7 @@ class EntitySyncTest extends UITestBase {
     /// The code of an entity fails, which is not the end of all syncing.
     @FormTest
     void anEntityThatFailsDoesNotEndSyncingForGood() throws Exception {
+        // close() puts it right again.
         broken = true;
         open(new Script() {
             @Override

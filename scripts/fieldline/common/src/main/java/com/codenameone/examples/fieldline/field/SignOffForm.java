@@ -5,6 +5,7 @@ import com.codename1.components.SpanLabel;
 import com.codename1.io.Log;
 import com.codename1.maps.LatLng;
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
@@ -115,11 +116,13 @@ public final class SignOffForm {
             FieldWork.sign(job.id(), request, sealed -> {
                 Telemetry.signed();
                 Ui.say("Signed and sealed");
-                previous.showBack();
+                if (CN.getCurrentForm() == form) {
+                    previous.showBack();
+                }
                 signed.run();
             }, (status, message) -> {
                 submit.setEnabled(true);
-                error.setText(Lang.tr(message));
+                error.setText(Lang.words(message));
                 Ui.refresh(form);
             });
         });

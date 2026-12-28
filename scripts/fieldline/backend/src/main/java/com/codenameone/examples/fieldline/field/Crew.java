@@ -240,7 +240,8 @@ public class Crew {
     }
 
     private static int minutes(int hours, int stored) {
-        return hours == stored / 60 ? stored : hours * 60;
+        // What no week has stays that, and is refused, also where it is too many minutes for an int.
+        return hours == stored / 60 ? stored : Math.max(0, Math.min(hours, 1000)) * 60;
     }
 
     /// The same for the technician and for the office, or what one of them saves
@@ -274,7 +275,7 @@ public class Crew {
         for (int a = 0; a < week.size(); a++) {
             WindowDto w = week.get(a);
             if (w.day() < 1 || w.day() > 7 || w.start() < 0 || w.end() > 24 * 60
-                    || w.end() - w.start() < 30) {
+                    || w.end() < w.start() || w.end() - w.start() < 30) {
                 throw new ResponseStatusException(400, "Each window is a weekday and at least "
                         + "half an hour inside it");
             }

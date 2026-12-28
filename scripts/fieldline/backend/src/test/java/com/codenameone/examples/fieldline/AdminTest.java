@@ -180,7 +180,9 @@ class AdminTest {
             mvc.perform(as(Http.body(post("/api/admin/technicians"),
                     String.format(theirs, over[0], over[1], over[2])), admin())).andExpect(status().isBadRequest());
         }
-        String[] wrong = {limits(day, 15, 71, 37), limits(day, 481, 70, 37), limits(day, 14, 70, 37),
+        // The first four are too much for an int on the way.
+        String[] wrong = {limits(day, 15, 71582790, 37), limits(day, 15, -71582787, 37), limits(day, 15, 70, 71582790),
+            limits("{\"day\":1,\"start\":1,\"end\":-2147483648}", 15, 70, 37), limits(day, 15, 71, 37), limits(day, 481, 70, 37), limits(day, 14, 70, 37),
             limits(day, 15, 70, 0), limits(day, 15, 70, 71), limits(day, 15, 0, 37), limits("null", 15, 70, 37), limits(
                     "{\"day\":1,\"start\":0,\"end\":60},{\"day\":1,\"start\":60,\"end\":120},"
                     + "{\"day\":1,\"start\":120,\"end\":180},{\"day\":1,\"start\":180,\"end\":240}", 15, 70, 37)};

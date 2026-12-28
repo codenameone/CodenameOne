@@ -83,12 +83,12 @@ public final class FileStore {
     /// Stores a file to be sent, in the open transaction if there is one.
     public String add(byte[] content) throws IOException {
         String ref = SyncCodec.fileReference(content);
-        if (state(ref) == COMING || state(ref) == GIVEN_UP) {
-            forget(ref);
-        }
-        if (state(ref) >= 0) {
-            // Somebody is about to refer to it, so it counts as new for collect.
-            sql.execute("UPDATE cn1_sync_file SET created = ? WHERE ref = ?",
+        if (isHere(ref) && isWhole(ref)) {
+            // Somebody is about to refer to it, so it counts as new for collect,
+            // and one that was given up is sent after all.
+            sql.execute("UPDATE cn1_sync_file SET created = ?, sent = CASE state WHEN " + GIVEN_UP
+                    + " THEN 0 ELSE sent END, state = CASE state WHEN " + GIVEN_UP + " THEN " + NEW
+                    + " ELSE state END WHERE ref = ?",
                     new Object[] {Long.valueOf(System.currentTimeMillis()), ref});
             return ref;
         }
@@ -98,6 +98,8 @@ public final class FileStore {
         }
         boolean done = false;
         try {
+            // What there is of it lacks a part.
+            forget(ref);
             // First, as one that is not whole: if the caller commits although this
             // fails, that is what it is.
             file(ref, content.length, 0, COMING);
@@ -152,6 +154,13 @@ public final class FileStore {
     public boolean isHere(String ref) throws IOException {
         int state = state(ref);
         return state >= 0 && state != COMING;
+    }
+
+    /// Whether no stored part of a file that should be here is missing.
+    private boolean isWhole(String ref) throws IOException {
+        Object stored = sql.query("SELECT SUM(LENGTH(content)) FROM cn1_sync_part WHERE ref = ?", new Object[] {ref},
+                NUMBER).get(0)[0];
+        return stored instanceof Number && ((Number) stored).longValue() == SyncCodec.fileSize(ref);
     }
 
     /// How much of a file is here.
@@ -321,7 +330,8 @@ public final class FileStore {
     /// Gives up on a refused file, which stays on this device while a row refers
     /// to it.
     public void discard(String ref) throws IOException {
-        sql.execute("UPDATE cn1_sync_file SET state = " + GIVEN_UP + " WHERE ref = ? AND state = " + REFUSED,
+        sql.execute("UPDATE cn1_sync_file SET state = " + GIVEN_UP + ", reason = NULL WHERE ref = ? AND state = "
+                + REFUSED,
                 new Object[] {ref});
     }
 
@@ -350,13 +360,26 @@ public final class FileStore {
 
     private List<String> referenced(int state) throws IOException {
         List<String> result = new ArrayList<String>();
-        for (Object[] row : sql.query("SELECT ref FROM cn1_sync_file WHERE state = " + state
-                + " ORDER BY created, rowid", NONE, TEXT)) {
-            if (isReferenced((String) row[0])) {
-                result.add((String) row[0]);
-            }
+        for (Object[] row : sql.query("SELECT ref FROM cn1_sync_file WHERE state = " + state + " AND ref IN ("
+                + inRows() + ") ORDER BY created, rowid", NONE, TEXT)) {
+            result.add((String) row[0]);
         }
         return result;
+    }
+
+    /// A query for the references in all rows. A row's column has no index, so
+    /// asking for each file would read the tables as often as there are files;
+    /// SQLite reads this one once.
+    private String inRows() {
+        StringBuilder query = new StringBuilder();
+        for (EntityModel<?> model : models.values()) {
+            for (String column : columns(model)) {
+                query.append(query.length() == 0 ? "" : " UNION ALL ").append("SELECT ").append(column)
+                        .append(" FROM ").append(sql.quote(model.table())).append(" WHERE ").append(column)
+                        .append(" <> ''");
+            }
+        }
+        return query.length() == 0 ? "SELECT ''" : query.toString();
     }
 
     // ------------------------------------------------------------ receiving
@@ -466,11 +489,11 @@ public final class FileStore {
     /// Drops the files added before `time` that nothing here speaks of: no row,
     /// no edit waiting and no conflict.
     public void collect(long time) throws IOException {
-        for (Object[] row : sql.query("SELECT ref FROM cn1_sync_file WHERE created < ?",
-                new Object[] {Long.valueOf(time)}, TEXT)) {
+        for (Object[] row : sql.query("SELECT ref FROM cn1_sync_file WHERE created < ? AND ref NOT IN ("
+                + inRows() + ")", new Object[] {Long.valueOf(time)}, TEXT)) {
             String ref = (String) row[0];
             String like = "%" + ref + "%";
-            if (!isReferenced(ref) && sql.query("SELECT 1 FROM cn1_sync_op WHERE now LIKE ? OR was LIKE ? UNION ALL"
+            if (sql.query("SELECT 1 FROM cn1_sync_op WHERE now LIKE ? OR was LIKE ? UNION ALL"
                     + " SELECT 1 FROM cn1_sync_conflict WHERE device LIKE ? OR server LIKE ? OR content LIKE ?"
                     + " UNION ALL SELECT 1 FROM cn1_sync_shadow WHERE content LIKE ?",
                     new Object[] {like, like, like, like, like, like}, NUMBER).isEmpty()) {

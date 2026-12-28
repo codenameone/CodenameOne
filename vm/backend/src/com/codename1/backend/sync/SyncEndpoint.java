@@ -126,6 +126,9 @@ public final class SyncEndpoint implements HttpServer.Handler {
         if (who.getName().length() > SyncLog.MAX_NAME) {
             return HttpServer.Response.text(400, "The user name is too long to sync");
         }
+        if (who.getName().endsWith(" ")) {
+            return HttpServer.Response.text(400, "A user name that ends in a space cannot sync");
+        }
         if (file) {
             return file(who.getName(), request);
         }
@@ -187,6 +190,10 @@ public final class SyncEndpoint implements HttpServer.Handler {
             // Not 413, after which a device gives the whole file up.
             return HttpServer.Response.text(400, "A part of a file is limited to " + SyncFiles.MAX_PART + " bytes");
         }
+        if (received == SyncFiles.PART_TOO_SMALL) {
+            return HttpServer.Response.text(400, "A part of a file has " + SyncFiles.MIN_PART
+                    + " bytes or more, unless the file ends with it");
+        }
         if (received == SyncFiles.DAMAGED) {
             return HttpServer.Response.text(422, "The file is not what its reference says");
         }
@@ -214,7 +221,7 @@ public final class SyncEndpoint implements HttpServer.Handler {
     private void pruneNow() {
         try {
             if (server.isPruneDue(DAY)) {
-                server.prune(keep);
+                server.pruneOrPostpone(keep, DAY - HOUR);
             }
         } catch (IOException error) {
             LOG.warn("sync: could not forget old deletions", error);

@@ -22,8 +22,8 @@
  */
 package com.codename1.impl.orm;
 
-/// Told about each entity a session wrote, once the transaction that wrote it
-/// has committed. A transaction that rolls back reports nothing.
+/// Told about each entity a session wrote, once that session has committed. A
+/// session that rolls back reports nothing.
 @com.codename1.impl.SharedWithBackend
 public interface CommitObserver {
     /// The entity was inserted.
@@ -33,9 +33,17 @@ public interface CommitObserver {
     /// The entity was deleted.
     int REMOVED = 5;
 
-    /// `entity` of `model` was written with `event` by a transaction that has
-    /// committed. The data is already durable: an exception thrown here does
-    /// not stop the other writes being delivered, and reaches the caller of
-    /// `commitTransaction` only after the commit, with the session intact.
-    void committed(EntityModel<?> model, Object entity, int event);
+    /// `session` just wrote an entity of `model`, and has yet to commit. What this
+    /// answers, which may be null, is handed to [#committed]: here is where the
+    /// order of the writes of several sessions can be told, and whether the
+    /// transaction is the session's own. One that it joined, as that of a
+    /// `@Transactional` method, can still roll back after the session committed.
+    Object noted(SessionImpl session, EntityModel<?> model);
+
+    /// `entity` of `model` was written with `event` by a session that has
+    /// committed since; `note` is what [#noted] answered then. An exception
+    /// thrown here does not stop the other writes being delivered, and reaches
+    /// the caller of `commitTransaction` only after the commit, with the session
+    /// intact.
+    void committed(EntityModel<?> model, Object entity, int event, Object note);
 }

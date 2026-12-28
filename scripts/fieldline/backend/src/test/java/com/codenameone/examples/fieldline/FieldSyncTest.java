@@ -262,6 +262,8 @@ class FieldSyncTest {
         // One that began again in 2020, whose hours nobody would find.
         other.put("startAt", "1577880000000");
         refused(ME, change("TimeEntry", "te-sync-2", null, other));
+        other.put("startAt", "-1");
+        refused(ME, change("TimeEntry", "te-sync-2", null, other));
     }
 
     private Map<String, Object> signature(String job, String signer, int size) throws Exception {
@@ -281,6 +283,11 @@ class FieldSyncTest {
         assertEquals("ok", result.get("status"), String.valueOf(result));
         refused(ME, change("Signature", id, null, signature(id, "", 300)));
         refused(ME, change("Signature", id, null, signature(id, "Ann Customer", 300001)));
+        for (String time : new String[] {"0", "1577880000000", String.valueOf(System.currentTimeMillis() + 7200000L)}) {
+            Map<String, Object> wrong = signature(id, "Ann Customer", 300);
+            wrong.put("signedAt", time);
+            refused(ME, change("Signature", id, null, wrong));
+        }
         result = result(sync(ME, change("Signature", id, null, signature(id, "Ann Customer", 300))));
         assertEquals("ok", result.get("status"), String.valueOf(result));
 
@@ -299,6 +306,45 @@ class FieldSyncTest {
             }
         }
         assertTrue(checks > 0);
+    }
+
+    /// The planner counts a job that was begun and never ended as worked on until now.
+    @Test
+    void aStepComesWithItsTime() throws Exception {
+        String id = (String) scheduled(ME).get("id");
+        String now = String.valueOf(System.currentTimeMillis());
+        refused(ME, change("Job", id, map("status", "SCHEDULED"), map("status", "ON_SITE")));
+        refused(ME, change("Job", id, map("actualStart", "0"), map("actualStart", now)));
+        refused(ME, change("Job", id, map("status", "SCHEDULED", "actualStart", "0", "actualEnd", "0"),
+                map("status", "ON_SITE", "actualStart", now, "actualEnd", now)));
+        for (Map check : rows(ME, "JobCheck").values()) {
+            if (id.equals(check.get("jobId"))) {
+                assertEquals("ok", result(sync(ME, change("JobCheck", (String) check.get("id"),
+                        map("result", check.get("result")), map("result", "PASS")))).get("status"));
+            }
+        }
+        refused(ME, change("Job", id, map("status", "SCHEDULED", "actualStart", "0"),
+                map("status", "COMPLETED", "actualStart", now)));
+        Map result = result(sync(ME, change("Job", id, map("status", "SCHEDULED", "actualStart", "0", "actualEnd", "0"),
+                map("status", "COMPLETED", "actualStart", now, "actualEnd", now))));
+        assertEquals("ok", result.get("status"), String.valueOf(result));
+    }
+
+    /// Nobody has to settle what both sides agree on.
+    @Test
+    void aJobThatBothFinishedIsFinished() throws Exception {
+        String id = (String) scheduled(ME).get("id");
+        long now = System.currentTimeMillis();
+        Job job = jobs.findById(id);
+        job.setStatus("COMPLETED");
+        job.setActualStart(now - 120000);
+        job.setActualEnd(now - 60000);
+        jobs.save(job);
+        Map result = result(sync(ME, change("Job", id, map("status", "SCHEDULED", "actualStart", "0", "actualEnd", "0"),
+                map("status", "COMPLETED", "actualStart", String.valueOf(now - 90000), "actualEnd", String.valueOf(now)))));
+        assertEquals("ok", result.get("status"), String.valueOf(result));
+        assertEquals(now - 60000, jobs.findById(id).getActualEnd());
+        refused(ME, change("Job", id, map("notes", job.getNotes()), map("notes", "Later")));
     }
 
     /// The phone and the office change one job from the same version of it.
@@ -337,7 +383,7 @@ class FieldSyncTest {
         photo.put("mime", "text/html");
         refused(ME, change("JobPhoto", "p-sync-9", null, photo));
         photo.put("mime", "image/png");
-        for (String time : new String[] {"1577880000000", String.valueOf(System.currentTimeMillis() + 7200000L), "0"}) {
+        for (String time : new String[] {"1577880000000", String.valueOf(System.currentTimeMillis() + 7200000L), "0", "-1"}) {
             Map<String, Object> wrong = new java.util.HashMap<String, Object>(photo);
             wrong.put("takenAt", time);
             refused(ME, change("JobPhoto", "p-sync-9", null, wrong));

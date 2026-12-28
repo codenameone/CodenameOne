@@ -221,8 +221,8 @@ The menu also has *Sync*. It shows how much the phone still has to send, and the
 --
 
 *Working hours* is the week the planner books into: the days the technician
-works, the hours on each, the longest drive they accept between jobs and the
-most hours in a week. The planner never books outside them, and saving them
+works, the hours on each, the most driving they accept in a day and the most
+hours in a week. The planner never books outside them, and saving them
 re-plans the week at once.
 
 image::img/fieldline-hours.png["Working hours: each day of the week switched on or off, with its start and end",scaledwidth=40%]

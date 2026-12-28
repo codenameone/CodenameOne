@@ -120,6 +120,76 @@ class SearchIndexerTest {
         }
     }
 
+    private static SessionImpl indexed(DataSource pool, Database db, Map<String, EntityModel<?>> models,
+            SearchEngine engine) throws Exception {
+        SessionImpl session = new SessionImpl(new BackendSqlAccess(pool, db, pool.dialect()), models);
+        session.setCommitObserver(SearchIndexer.to(engine));
+        return session;
+    }
+
+    private static void name(SessionImpl session, Object id, String name) {
+        session.find(ManagedSessionTest.Record.class, id).name = name;
+        session.flush();
+    }
+
+    /// Several sessions write in one transaction. What was written last is what
+    /// the index has, in whichever sequence the sessions end, and what a session
+    /// committed by itself is there although the transaction rolls back.
+    @Test
+    void theIndexFollowsTheWritesOfEverySession() throws Exception {
+        java.io.File file = java.io.File.createTempFile("cn1index", ".db");
+        DataSource pool = DataSource.open(file.getPath(), 2);
+        Database own = Database.open(":memory:");
+        SearchEngine engine = new SqlSearchEngine(DataSource.open(":memory:", 1), true);
+        Map<String, EntityModel<?>> models = new LinkedHashMap<String, EntityModel<?>>();
+        models.put(ManagedSessionTest.Record.class.getName(), new Searchable());
+        try {
+            ManagedSessionTest.Record record = new ManagedSessionTest.Record();
+            record.name = "first";
+            SessionImpl setup = indexed(pool, null, models, engine);
+            setup.createTables();
+            setup.beginTransaction();
+            setup.persist(record);
+            setup.commitTransaction();
+            setup.close();
+            com.codename1.backend.Transactions.execute(() -> {
+                SessionImpl early = indexed(pool, null, models, engine);
+                early.beginTransaction();
+                name(early, record.id, "early");
+                SessionImpl late = indexed(pool, null, models, engine);
+                late.beginTransaction();
+                name(late, record.id, "late");
+                late.commitTransaction();
+                late.close();
+                early.commitTransaction();
+                early.close();
+                return null;
+            });
+            engine.refresh("records");
+            assertEquals("late", engine.get("records", String.valueOf(record.id)).get("name"));
+
+            SessionImpl apart = indexed(pool, own, models, engine);
+            apart.createTables();
+            ManagedSessionTest.Record kept = new ManagedSessionTest.Record();
+            kept.name = "apart";
+            org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                    () -> com.codename1.backend.Transactions.execute(() -> {
+                        apart.beginTransaction();
+                        apart.persist(kept);
+                        apart.commitTransaction();
+                        throw new java.io.IOException("undone");
+                    }));
+            apart.close();
+            engine.refresh("records");
+            assertEquals("apart", engine.get("records", String.valueOf(kept.id)).get("name"));
+        } finally {
+            engine.close();
+            own.close();
+            pool.close();
+            file.delete();
+        }
+    }
+
     /// What somebody outside the transaction finds.
     private static Object elsewhere(SearchEngine engine, String id) throws Exception {
         java.util.concurrent.FutureTask<Object> look = new java.util.concurrent.FutureTask<Object>(() -> {

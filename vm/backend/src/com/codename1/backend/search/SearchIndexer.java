@@ -25,11 +25,14 @@ package com.codename1.backend.search;
 import com.codename1.backend.log.Logger;
 import com.codename1.impl.backend.BackendAccess;
 import com.codename1.impl.orm.Attribute;
+import com.codename1.impl.orm.BackendSqlAccess;
 import com.codename1.impl.orm.CommitObserver;
 import com.codename1.impl.orm.EntityModel;
+import com.codename1.impl.orm.SessionImpl;
 import com.codename1.impl.orm.Values;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 /// Keeps the index of each `@Searchable` entity in step with what a session
 /// committed. The ORM installs one on every session it opens inside a server;
@@ -40,6 +43,8 @@ import java.util.Map;
 /// time it is written.
 public final class SearchIndexer implements CommitObserver {
     private static final Logger LOG = Logger.getLogger(SearchIndexer.class);
+
+    private static final AtomicLong ORDER = new AtomicLong();
 
     // Null: the engine of the server whose thread commits.
     private final SearchEngine engine;
@@ -63,9 +68,28 @@ public final class SearchIndexer implements CommitObserver {
         return new SearchIndexer(engine);
     }
 
+    /// When a write was made, and whether in a transaction somebody else commits.
+    private static final class Note {
+        final long order = ORDER.incrementAndGet();
+        final boolean joined;
+
+        Note(boolean joined) {
+            this.joined = joined;
+        }
+    }
+
+    @Override
+    public Object noted(SessionImpl session, EntityModel<?> model) {
+        if (model.searchIndex() == null) {
+            return null;
+        }
+        return new Note(session != null && session.sqlAccess() instanceof BackendSqlAccess
+                && ((BackendSqlAccess) session.sqlAccess()).isJoined());
+    }
+
     @Override
     @SuppressWarnings({"unchecked", "rawtypes"})
-    public void committed(EntityModel<?> model, Object entity, int event) {
+    public void committed(EntityModel<?> model, Object entity, int event, Object note) {
         String index = model.searchIndex();
         if (index == null) {
             return;
@@ -81,11 +105,10 @@ public final class SearchIndexer implements CommitObserver {
                     write(name, id, document);
                 }
             };
-            // A session somebody opened inside a transaction is done, and the
-            // transaction can still roll back.
-            if (!BackendAccess.get().afterCommit(write)) {
-                write.run();
-            }
+            // Not inside a transaction of the calling thread: the index is no part
+            // of it, and may be on a connection that the transaction holds.
+            Note made = note instanceof Note ? (Note) note : new Note(false);
+            BackendAccess.get().afterTransaction(write, made.joined, made.order);
         } catch (Exception e) {
             LOG.error("could not update search index {} for {}", index, model.type().getName(), e);
         }

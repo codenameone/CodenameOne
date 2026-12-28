@@ -53,6 +53,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class SyncFilesTest {
     private static final List<String> NONE = Collections.<String>emptyList();
     private static final long MAX = 10 * 1024 * 1024;
+    private static final int P = SyncFiles.MIN_PART;
 
     private Fixture fixture;
     private Fixture.Rules rules;
@@ -232,7 +233,7 @@ class SyncFilesTest {
         ExecutorService threads = Executors.newFixedThreadPool(3);
         try {
             ann.settle(server);
-            byte[] content = photo(3, 5 * 1000);
+            byte[] content = photo(3, 5 * P);
             String ref = ann.files(f -> f.add(content));
             check(ann, "c1", ref);
             ann.settle(server);
@@ -240,7 +241,7 @@ class SyncFilesTest {
                 long at = 0;
                 for (int tries = 0; at < content.length; tries++) {
                     assertTrue(tries < 100, "still at " + at);
-                    at = files.put("ann", rules, ref, at, Arrays.copyOfRange(content, (int) at, (int) at + 1000), MAX);
+                    at = files.put("ann", rules, ref, at, Arrays.copyOfRange(content, (int) at, (int) at + P), MAX);
                     assertTrue(at >= 0, "answered " + at);
                 }
                 return Long.valueOf(at);
@@ -300,21 +301,21 @@ class SyncFilesTest {
                 job.tech = "|";
                 s.persist(job);
             });
-            byte[] content = photo(4, 3000);
+            byte[] content = photo(4, 3 * P);
             String ref = ann.files(f -> f.add(content));
             check(ann, "c1", ref);
             ann.settle(server);
-            assertEquals(SyncFiles.DAMAGED, files.put("|", rules, ref, 0, new byte[3000], MAX));
+            assertEquals(SyncFiles.DAMAGED, files.put("|", rules, ref, 0, new byte[3 * P], MAX));
             assertEquals(SyncFiles.PART_TOO_LARGE, files.put("|", rules, ref, 0, new byte[SyncFiles.MAX_PART + 1], MAX));
-            assertEquals(1000, files.put("|", rules, ref, 0, Arrays.copyOf(content, 1000), MAX));
+            assertEquals(P, files.put("|", rules, ref, 0, Arrays.copyOf(content, P), MAX));
             assertEquals(1, senders());
             SyncServer.forgetUser(fixture.entities, "|");
             assertEquals(0, senders());
-            assertEquals(2000, files.put("|", rules, ref, 1000, Arrays.copyOfRange(content, 1000, 2000), MAX));
+            assertEquals(2 * P, files.put("|", rules, ref, P, Arrays.copyOfRange(content, P, 2 * P), MAX));
             assertEquals(0, senders());
-            assertEquals(3000, files.put("|", rules, ref, 2000, Arrays.copyOfRange(content, 2000, 3000), MAX));
+            assertEquals(3 * P, files.put("|", rules, ref, 2 * P, Arrays.copyOfRange(content, 2 * P, 3 * P), MAX));
             fixture.forget(ref);
-            assertEquals(1000, files.put("|", rules, ref, 0, Arrays.copyOf(content, 1000), MAX));
+            assertEquals(P, files.put("|", rules, ref, 0, Arrays.copyOf(content, P), MAX));
             assertEquals(1, senders());
             Session s = fixture.entities.openSession();
             for (String table : new String[] {SyncLog.APPLIED + " SET applied = applied",
@@ -390,18 +391,18 @@ class SyncFilesTest {
         try {
             ann.settle(server);
             bob.settle(server);
-            byte[] content = photo(6, 2000);
+            byte[] content = photo(6, 2 * P);
             String ref = ann.files(f -> f.add(content));
             check(ann, "c1", ref);
             check(bob, "c2", ref);
             ann.settle(server);
             bob.settle(server);
-            byte[] wrong = photo(7, 1000);
-            assertEquals(1000, files.put("bob", rules, ref, 0, wrong, MAX));
-            byte[] rest = Arrays.copyOfRange(content, 1000, 2000);
-            assertEquals(0, files.put("ann", rules, ref, 1000, rest, MAX), "ann is to start over");
-            assertEquals(1000, files.put("ann", rules, ref, 0, Arrays.copyOf(content, 1000), MAX));
-            assertEquals(2000, files.put("ann", rules, ref, 1000, rest, MAX));
+            byte[] wrong = photo(7, P);
+            assertEquals(P, files.put("bob", rules, ref, 0, wrong, MAX));
+            byte[] rest = Arrays.copyOfRange(content, P, 2 * P);
+            assertEquals(0, files.put("ann", rules, ref, P, rest, MAX), "ann is to start over");
+            assertEquals(P, files.put("ann", rules, ref, 0, Arrays.copyOf(content, P), MAX));
+            assertEquals(2 * P, files.put("ann", rules, ref, P, rest, MAX));
             assertArrayEquals(content, files.read(ref));
         } finally {
             ann.close();
@@ -416,11 +417,11 @@ class SyncFilesTest {
         Device ann = new Device("ann");
         try {
             ann.settle(server);
-            byte[] content = photo(9, 2000);
+            byte[] content = photo(9, 2 * P);
             String ref = ann.files(f -> f.add(content));
             check(ann, "c1", ref);
             ann.settle(server);
-            assertEquals(1000, files.put("ann", rules, ref, 0, photo(10, 1000), MAX));
+            assertEquals(P, files.put("ann", rules, ref, 0, photo(10, P), MAX));
             assertEquals(ref, files.store(content));
             assertArrayEquals(content, files.read(ref));
         } finally {
@@ -561,6 +562,102 @@ class SyncFilesTest {
             assertNull(ann.files(f -> f.nextUpload(NONE)));
             assertEquals("A part of the file is missing on this device", ann.files(f -> f.reason(ref)));
             assertEquals(Collections.singletonList(ref), ann.files(f -> f.refused()));
+            // Chosen once more there is all of it again.
+            assertEquals(ref, ann.files(f -> f.add(content)));
+            assertArrayEquals(content, ann.files(f -> f.read(ref)));
+            assertNull(ann.files(f -> f.reason(ref)));
+            assertEquals(content.length, upload(ann, 9));
+        } finally {
+            ann.close();
+        }
+    }
+
+    /// Given up it stays readable here, and chosen again it is sent after all.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE"})
+    void aFileThatWasGivenUpCanBeAddedAgain(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        try {
+            ann.settle(server);
+            byte[] content = photo(12, 200 * 1000);
+            String ref = ann.files(f -> f.add(content));
+            check(ann, "c1", ref);
+            ann.settle(server);
+            ann.files(f -> {
+                f.refuse(ref, "too large");
+                f.discard(ref);
+                return null;
+            });
+            assertNull(ann.files(f -> f.reason(ref)));
+            assertEquals(NONE, ann.files(f -> f.refused()));
+            assertNull(ann.files(f -> f.nextUpload(NONE)));
+            assertArrayEquals(content, ann.files(f -> f.read(ref)));
+            assertEquals(ref, ann.files(f -> f.add(content)));
+            assertArrayEquals(content, ann.files(f -> f.read(ref)));
+            assertEquals(1, ann.files(f -> f.pending()).intValue());
+            assertEquals(content.length, upload(ann, 9));
+            assertArrayEquals(content, files.read(ref));
+        } finally {
+            ann.close();
+        }
+    }
+
+    /// Each part is a row, and a device that asks late is told it is done.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE"})
+    void partsHaveASmallestSize(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        try {
+            ann.settle(server);
+            int whole = 128 * 1024;
+            byte[] content = photo(13, whole + 10);
+            String ref = ann.files(f -> f.add(content));
+            check(ann, "c1", ref);
+            ann.settle(server);
+            assertEquals(SyncFiles.PART_TOO_SMALL, files.put("ann", rules, ref, 0, Arrays.copyOf(content, P - 1), MAX));
+            assertEquals(whole - 1, files.put("ann", rules, ref, 0, Arrays.copyOf(content, whole - 1), MAX));
+            // The rest of a part, and the end of the file.
+            assertEquals(whole, files.put("ann", rules, ref, whole - 1,
+                    Arrays.copyOfRange(content, whole - 1, whole), MAX));
+            byte[] end = Arrays.copyOfRange(content, whole, whole + 10);
+            assertEquals(whole + 10, files.put("ann", rules, ref, whole, end, MAX));
+            assertEquals(whole + 10, files.put("ann", rules, ref, whole + 10, end, MAX));
+            assertArrayEquals(content, files.read(ref));
+        } finally {
+            ann.close();
+        }
+    }
+
+    /// The entity had a field for files once, and rows from then.
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE"})
+    void aRowTakesTheFilesOfAFormerFieldWithIt(String engine) throws Exception {
+        open(engine);
+        Device ann = new Device("ann");
+        try {
+            ann.settle(server);
+            byte[] content = photo(14, 3000);
+            String ref = ann.files(f -> f.add(content));
+            check(ann, "c1", ref);
+            ann.settle(server);
+            upload(ann, 9);
+            com.codename1.impl.orm.Models.register(new Fixture.CheckModel() {
+                @Override
+                public boolean syncFile(int index) {
+                    return false;
+                }
+            });
+            server.prune(-1000);
+            assertNotNull(files.read(ref));
+            Session s = fixture.entities.openSession();
+            s.beginTransaction();
+            s.remove(s.find(Check.class, "c1"));
+            s.commitTransaction();
+            s.close();
+            server.prune(-1000);
+            assertNull(files.read(ref));
         } finally {
             ann.close();
         }

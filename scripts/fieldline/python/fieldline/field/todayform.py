@@ -39,6 +39,11 @@ class _Live(livechannel.Adapter):
         if id is not None and nav.isHome(self._screen._form):
             self._screen.load()
 
+    def workChanged(self):
+        from fieldline.ui import nav
+        if nav.isHome(self._screen._form):
+            self._screen.load()
+
     def scheduleChanged(self, runId, summary):
         from fieldline.ui import nav
         if nav.isHome(self._screen._form):

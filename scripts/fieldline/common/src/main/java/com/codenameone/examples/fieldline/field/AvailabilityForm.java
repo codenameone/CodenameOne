@@ -2,6 +2,7 @@ package com.codenameone.examples.fieldline.field;
 
 import com.codename1.appkit.Net;
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
@@ -125,7 +126,9 @@ public final class AvailabilityForm {
                     drive.getProgress(), hours.getProgress(), a.regularHoursPerWeek());
             Api.field().saveAvailability(change, Net.to(saved -> {
                 Ui.say("Saved. Your week was re-planned around it.");
-                previous.showBack();
+                if (CN.getCurrentForm() == form) {
+                    previous.showBack();
+                }
             }, (status, message) -> {
                 save.setEnabled(true);
                 Ui.fail(status, message);

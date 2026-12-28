@@ -1012,6 +1012,39 @@ class SyncRecordingTest {
         assertTrue(error.getMessage().contains("dependentsOf"), error.getMessage());
     }
 
+    /// A clean-up that fails is due again before its period is over.
+    @Test
+    void aCleanUpThatFailsIsTriedAgainSoon() throws Exception {
+        open("SQLITE");
+        long day = 24L * 60 * 60 * 1000;
+        server.isPruneDue(day);
+        assertFalse(server.isPruneDue(day));
+        office(s -> ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute("DROP TABLE " + SyncFiles.FILES,
+                new Object[0]));
+        try {
+            server.pruneOrPostpone(1000, day);
+            org.junit.jupiter.api.Assertions.fail("it cannot have worked");
+        } catch (java.io.IOException expected) {
+            assertTrue(server.isPruneDue(day));
+        }
+    }
+
+    /// SQL Server takes a name with a space behind it for the one without, and
+    /// SQLite's LIKE takes a mark of ours in capitals for ours.
+    @Test
+    void namesThatOnlySeemToBeAnothersAreRefused() throws Exception {
+        open("SQLITE");
+        office(s -> s.persist(job("j1", "One", "ann")));
+        Map<?, ?> answer = server.sync("ann", SyncServerTest.map("push", Arrays.asList(SyncServerTest.map(
+                "id", "CN1:forgotten/x", "ops", Arrays.asList(op("Job", "j1", SyncServerTest.map("title", "One"),
+                        SyncServerTest.map("title", "Two")))))));
+        assertEquals("refused", ((Map<?, ?>) ((List<?>) answer.get("results")).get(0)).get("status"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> server.sync("ann ", SyncServerTest.map("limit", "10")));
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> office(s -> s.persist(job("j2", "Two", "ann "))));
+    }
+
     /// Two tenants can each have an ann.
     @ParameterizedTest
     @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
@@ -1037,6 +1070,53 @@ class SyncRecordingTest {
         assertEquals(0, markers("b"));
         SyncServer.forgetUser(db.entities, "ann");
         assertEquals(0, count(SyncLog.APPLIED, "tenant", "b"));
+    }
+
+    /// The user of the same name in another tenant is somebody else, also to a
+    /// change identifier that is known.
+    @Test
+    void anOutcomeIsForTheTenantThatSentIt() throws Exception {
+        open("SQLITE");
+        office(s -> s.persist(job("j1", "One", "ann")));
+        Map<?, ?> request = SyncServerTest.map("push", Arrays.asList(SyncServerTest.map("id", "u1", "ops",
+                Arrays.asList(op("Job", "j1", SyncServerTest.map("title", "One"), SyncServerTest.map("title", "Two"))))));
+        String[] expected = {"ok", "refused", "ok"};
+        String[] tenants = {"a", "b", "a"};
+        for (int i = 0; i < tenants.length; i++) {
+            String wanted = expected[i];
+            TenantContext.runAs(tenants[i], () -> {
+                Map<?, ?> answer = server.sync("ann", request);
+                assertEquals(wanted, ((Map<?, ?>) ((List<?>) answer.get("results")).get(0)).get("status"));
+                return null;
+            });
+        }
+        TenantContext.runAs("b", () -> server.sync("ann", SyncServerTest.map("seen", Arrays.asList("u1"))));
+        assertEquals(1, count(SyncLog.APPLIED, "confirmed", "0"));
+        TenantContext.runAs("a", () -> server.sync("ann", SyncServerTest.map("seen", Arrays.asList("u1"))));
+        assertEquals(0, count(SyncLog.APPLIED, "confirmed", "0"));
+        // Nor is one whose name ends in a space.
+        SyncServer.forgetUser(db.entities, "ann ");
+        assertEquals(1, count(SyncLog.APPLIED, "who", "ann"));
+    }
+
+    /// A connection that is closed is let go of like a pool.
+    @Test
+    void aClosedConnectionHasNoRecorder() throws Exception {
+        open("SQLITE");
+        com.codename1.backend.Database single = com.codename1.backend.Database.open(":memory:");
+        com.codename1.backend.orm.EntityManager entities = com.codename1.backend.orm.EntityManager.open(single);
+        Session s = entities.openSession();
+        s.createTables();
+        Object source = ((com.codename1.impl.orm.BackendSqlAccess) ((com.codename1.impl.orm.SessionImpl) s)
+                .sqlAccess()).source();
+        s.close();
+        SyncServer.open(entities, rules);
+        SyncObserver observer = (SyncObserver) Models.rowObserver();
+        SyncObserver.Recorder recorder = observer.serve(source, null);
+        assertNotNull(recorder);
+        observer.serve(source, recorder);
+        single.close();
+        assertNull(observer.serve(source, null));
     }
 
     /// How many records there are that a user of the tenant was forgotten.
@@ -1136,9 +1216,10 @@ class SyncRecordingTest {
         office(s -> assertEquals("office", s.find(Check.class, "c1").photo));
     }
 
-    @Test
-    void aTenantsScopeIsItsOwn() throws Exception {
-        db = new Fixture("SQLITE");
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER", "ORACLE"})
+    void aTenantsScopeIsItsOwn(String engine) throws Exception {
+        db = new Fixture(engine);
         rules = new Told() {
             @Override
             public Collection<String> scopesFor(String user, Session session) {
@@ -1163,6 +1244,7 @@ class SyncRecordingTest {
         TenantContext.runAs("a", () -> {
             office(s -> s.persist(job("j1", "Of a", null)));
             office(s -> s.persist(job("j2", "Also of a", null)));
+            office(s -> s.find(Job.class, "j1").status = "busy");
             office(s -> s.remove(s.find(Job.class, "j2")));
             return null;
         });
@@ -1444,11 +1526,13 @@ class SyncRecordingTest {
                         assertNotNull(connection.queryOne(title, null), "read a snapshot");
                     } else {
                         // It locks what it reads, so nobody changes it meanwhile.
-                        assertThrows(Exception.class, () -> elsewhere(s -> {
+                        AssertionError waited = assertThrows(AssertionError.class, () -> elsewhere(s -> {
                             ((com.codename1.impl.orm.SessionImpl) s).sqlAccess().execute(
                                     "SET SESSION innodb_lock_wait_timeout = 1", new Object[0]);
                             s.persist(job("iso", "One", "ann"));
                         }));
+                        assertTrue(com.codename1.backend.ConcurrencyFailureException.isCauseOf(waited.getCause()),
+                                waited.getMessage());
                     }
                     connection.rollbackTransaction();
                 } finally {

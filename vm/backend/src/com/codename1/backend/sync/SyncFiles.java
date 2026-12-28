@@ -63,9 +63,12 @@ public final class SyncFiles {
     static final long TOO_LARGE = -2;
     static final long DAMAGED = -3;
     static final long PART_TOO_LARGE = -4;
+    static final long PART_TOO_SMALL = -5;
 
     static final int MAX_PART = 1024 * 1024;
     private static final int PART = 128 * 1024;
+    /// Each part is a row, so a file does not come byte by byte.
+    static final int MIN_PART = 16 * 1024;
     private static final int ATTEMPTS = 4;
     /// The sender of a file whose parts came from several, or from the server.
     private static final String MANY = null;
@@ -171,6 +174,11 @@ public final class SyncFiles {
         }
         if (content.length > MAX_PART) {
             return PART_TOO_LARGE;
+        }
+        if (content.length > 0 && content.length < MIN_PART && at + content.length < size
+                && (at + content.length) % PART != 0) {
+            // The rest of a part that was cut elsewhere on another device is fine.
+            return PART_TOO_SMALL;
         }
         long received = append(user, reference, at, content);
         if (received == size) {
@@ -308,7 +316,7 @@ public final class SyncFiles {
                     new Object[] {reference, Long.valueOf(System.currentTimeMillis()), sender});
             received = 0;
         }
-        if (at != received || content.length == 0) {
+        if (received == size || at != received || content.length == 0) {
             if (received == size) {
                 // Somebody is about to refer to it, so it counts as new again
                 // for the clean-up of files no row refers to.
@@ -406,7 +414,9 @@ public final class SyncFiles {
                 }
             }
         }
-        if (!files) {
+        if (!files && row != null) {
+            // It can have had such a field once. What that referred to stays with
+            // the row and goes with it: another server may know the field yet.
             return;
         }
         sql.execute("DELETE FROM " + sql.quote(REFERENCES) + " WHERE " + sql.quote("entity") + " = ? AND "

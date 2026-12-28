@@ -140,7 +140,16 @@ public final class SyncForm implements EntitySyncListener {
         int refused = FieldWork.refused();
         return pending > 0 ? Lang.count(pending, "1 change to send", "{0} changes to send")
                 : refused > 0 ? Lang.count(refused, "1 change needs your attention", "{0} changes need your attention")
+                : FieldWork.conflicts() > 0 ? Lang.tr("Changed by the office too")
                 : Lang.tr("This phone's copy could not be read.");
+    }
+
+    /// Why a picture was refused. Something in front of the server gives no reason
+    /// but a status.
+    private static String refusal(String reason) {
+        String plain = "The server answered ";
+        return reason != null && reason.startsWith(plain) ? Lang.tr("Something went wrong ({0}). Try again.",
+                reason.substring(plain.length())) : Lang.words(reason);
     }
 
     private Container picture(final String reference, int index) throws IOException {
@@ -149,7 +158,7 @@ public final class SyncForm implements EntitySyncListener {
         String job = FieldWork.jobOfPicture(reference);
         card.add(Ui.text(FieldWork.isSignature(reference) ? describe(Signature.class, job, null)
                 : describe(JobPhoto.class, null, job), "FlCardText"));
-        card.add(Ui.text(Lang.words(sync.files().getRefusal(reference)), "WlError"));
+        card.add(Ui.text(refusal(sync.files().getRefusal(reference)), "WlError"));
         card.add(Ui.primary("Send again", "retryPicture-" + index,
                 e -> act(() -> sync.files().retry(reference))));
         card.add(Ui.link("Leave it as it is", "keepPicture-" + index,
@@ -257,10 +266,10 @@ public final class SyncForm implements EntitySyncListener {
     /// goes on being sent meanwhile, and once it is, `leave` runs by itself.
     public static void beforeLeaving(final Form previous, final Runnable leave) {
         final Form form = Ui.form("Work not sent", "Unsent");
-        Ui.back(form, previous);
         final Container page = Ui.page();
         final EntitySync sync = FieldWork.sync();
         final Leaving listener = new Leaving(form, page, previous, sync, leave);
+        Ui.back(form, listener::stay);
         listener.fill();
         form.add(BorderLayout.CENTER, page);
         if (sync != null) {
@@ -294,24 +303,37 @@ public final class SyncForm implements EntitySyncListener {
             if (sync != null && sync.isSyncing()) {
                 page.add(Ui.label("Sending...", "WlMuted"));
             }
-            if (sync != null && !sync.isSyncing() && FieldWork.refused() > 0) {
+            if (sync != null && !sync.isSyncing() && FieldWork.refused() + FieldWork.conflicts() > 0) {
                 // What was built on a refused change waits for it.
                 page.add(Ui.link("Tap to see what happened", "openSync", e -> SyncForm.show(form)));
             }
-            page.add(Ui.primary("Stay signed in", "stay", e -> previous.showBack()));
+            page.add(Ui.primary("Stay signed in", "stay", e -> stay()));
             page.add(Ui.danger("Sign out anyway", "leaveUnsent", e -> go()));
         }
 
-        /// Once: signing out takes a moment, with this form still there.
-        private void go() {
+        /// Whether this is the first answer: leaving takes a moment, with this form
+        /// still there and the last change perhaps just sent.
+        private boolean end() {
             if (left) {
-                return;
+                return false;
             }
             left = true;
             if (sync != null) {
                 sync.removeListener(this);
             }
-            leave.run();
+            return true;
+        }
+
+        private void stay() {
+            if (end()) {
+                previous.showBack();
+            }
+        }
+
+        private void go() {
+            if (end()) {
+                leave.run();
+            }
         }
 
         /// It may all be sent before this form is on the screen.
@@ -319,7 +341,7 @@ public final class SyncForm implements EntitySyncListener {
             if (left) {
                 return;
             }
-            if (FieldWork.isAllSent()) {
+            if (FieldWork.isSettled()) {
                 go();
             } else {
                 fill();

@@ -41,10 +41,9 @@ import java.util.Timer;
 ///
 /// It only ever says *that* something changed. What the job or the plan now is, a
 /// dispatcher's screen asks the REST API. A technician's phone syncs its copy of
-/// the work ([FieldWork]), and its screens are told when that has changed. So a
-/// frame that is lost, or a socket that is down, costs a few seconds and
-/// nothing else. Every screen that listens here also polls, slowly while the
-/// socket is up and faster while it is not ([#connected] says which).
+/// the work ([FieldWork]), and its screens are told when that has changed. What
+/// was not heard while the socket was down is made up for when it is back: the
+/// phone syncs, and every screen that listens here is told that the work changed.
 ///
 /// A WebSocket handshake cannot carry the bearer token on every platform, so
 /// the connection is let in by a ticket: the app asks for one over the
@@ -96,7 +95,8 @@ public final class LiveChannel {
     private static final Map<Object, Listener> LISTENERS = new LinkedHashMap<Object, Listener>();
     private static final Object HOME = new Object();
     private static boolean wanted;
-    private static boolean connected;
+    /// Whether there may be news that no connection was open for.
+    private static boolean missed;
     private static int attempts;
     /// Counts the connections made, so that what a closed or replaced one
     /// still has to say -- its `onClose`, a frame already on its way -- is
@@ -114,13 +114,15 @@ public final class LiveChannel {
             return;
         }
         wanted = true;
+        // The screens load before the first connection opens.
+        missed = true;
         attempts = 0;
         connect();
     }
 
     public static void stop() {
         wanted = false;
-        connected = false;
+        missed = false;
         LISTENERS.clear();
         generation++;
         if (pinger != null) {
@@ -133,7 +135,6 @@ public final class LiveChannel {
         }
     }
 
-    /// The one screen that is listening: the one on display.
     /// The home screen's listener; a later home screen replaces it.
     public static void listen(Listener current) {
         listen(HOME, current);
@@ -153,15 +154,19 @@ public final class LiveChannel {
         LISTENERS.remove(owner);
     }
 
-    public static boolean connected() {
-        return connected;
-    }
-
     private static void connect() {
-        if (!wanted || !WebSocket.isSupported()) {
+        if (!wanted) {
             return;
         }
         final int mine = ++generation;
+        Session.unlock(() -> {
+            if (mine == generation && wanted && WebSocket.isSupported()) {
+                ticket(mine);
+            }
+        }, () -> lost(mine));
+    }
+
+    private static void ticket(final int mine) {
         Api.account().liveTicket(Net.to(ticket -> {
             if (mine == generation && wanted) {
                 open(ticket.ticket(), mine);
@@ -187,11 +192,14 @@ public final class LiveChannel {
         if (mine != generation) {
             return;
         }
-        connected = true;
         attempts = 0;
         // The server is there, which a sync that failed would find out much
         // later, and what it said meanwhile was not heard.
         FieldWork.nudge();
+        if (missed) {
+            missed = false;
+            soon();
+        }
         if (pinger != null) {
             pinger.cancel();
         }
@@ -224,7 +232,7 @@ public final class LiveChannel {
         if (mine != generation || !wanted) {
             return;
         }
-        connected = false;
+        missed = true;
         final int waiting = ++generation;
         if (socket != null) {
             socket.close();

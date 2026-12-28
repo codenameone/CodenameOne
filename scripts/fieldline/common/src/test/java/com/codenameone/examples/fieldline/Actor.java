@@ -90,6 +90,7 @@ public final class Actor {
         return new Actor(token[0]);
     }
 
+    /// A list is in what this answers under "root".
     public Map<String, Object> get(String path) {
         return send("GET", path, null);
     }
@@ -119,7 +120,7 @@ public final class Actor {
         NetworkManager.getInstance().addToQueueAndWait(request);
         status = request.getResponseCode();
         byte[] body = request.getResponseData();
-        if (body == null || body.length == 0 || body[0] != '{') {
+        if (body == null || body.length == 0 || body[0] != '{' && body[0] != '[') {
             return new HashMap<String, Object>();
         }
         try {

@@ -43,6 +43,12 @@ public final class ConnectionRequestFailureTestAccess {
         req.handleException(err);
     }
 
+    /** What the network thread does with a request that fails silently when its
+     *  connection is lost. */
+    public static void simulateSilentFailure(ConnectionRequest req, Exception err) {
+        req.failedSilently(err);
+    }
+
     /** Simulates a non-2xx/non-redirect HTTP status: {@code ConnectionRequest}'s own
      *  {@code handleErrorResponseCode}, which an {@code addResponseCodeListener}
      *  intercepts. */

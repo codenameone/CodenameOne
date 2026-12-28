@@ -306,9 +306,6 @@ public abstract class UITestBase {
     }
 
 
-    /**
-     * Processes any pending serial calls that were queued via {@link Display#callSerially(Runnable)}.
-     */
     /// Waits for `done`, on the EDT or not, and returns whether it came. For less
     /// than a test may take: one that runs out of time on the EDT is reported as
     /// that, and holds up those after it.
@@ -320,6 +317,9 @@ public abstract class UITestBase {
         return done.getAsBoolean();
     }
 
+    /**
+     * Processes any pending serial calls that were queued via {@link Display#callSerially(Runnable)}.
+     */
     protected void flushSerialCalls() {
         DisplayTest.flushEdt();
     }

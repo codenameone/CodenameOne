@@ -83,11 +83,16 @@ public final class Nav {
     private static final int PATIENCE = 10000;
     /// Counts the starts, so that one that was overtaken changes nothing.
     private static int launches;
+    /// Whether a sign-out is under way: the user is still known, and nothing may
+    /// open their home and start the sync again.
+    private static boolean away;
 
     /// The first screen: wherever the stored session leads.
     public static void launch() {
+        away = false;
         Session.onSignedOut(() -> {
             launches++;
+            away = false;
             Tracker.stop();
             LiveChannel.stop();
             FieldWork.signedOut(Session.remembered());
@@ -100,6 +105,7 @@ public final class Nav {
         final int mine = ++launches;
         Session.restore(() -> once(mine, Nav::enter), () -> once(mine, () -> {
             FieldWork.signedOut(Session.remembered());
+            Session.forget();
             WelcomeForm.show();
         }), () -> once(mine, Nav::unreachable));
         CN.setTimeout(PATIENCE, () -> {
@@ -120,10 +126,14 @@ public final class Nav {
     /// account's settings are fetched, applied, and then their home is shown in
     /// the language and the colours they chose.
     public static void enter() {
+        away = false;
         // Where this phone is to be sent notifications, now that there is
         // someone to send them to.
         Notifications.signedIn();
-        Account.load(() -> {
+        final int mine = ++launches;
+        final String owner = Session.owner();
+        final String was = look();
+        Runnable open = () -> {
             Look.apply();
             Lang.apply();
             if (Telemetry.asked()) {
@@ -133,7 +143,26 @@ public final class Nav {
                 // counted: whether it may be.
                 ConsentForm.show(Nav::home);
             }
+        };
+        final boolean[] waited = new boolean[1];
+        Account.load(() -> {
+            if (!waited[0]) {
+                once(mine, open);
+            } else if (owner != null && owner.equals(Session.owner())) {
+                loaded(was);
+            }
         });
+        CN.setTimeout(PATIENCE, () -> {
+            if (mine == launches && canWorkOffline()) {
+                waited[0] = true;
+                once(mine, open);
+            }
+        });
+    }
+
+    /// What the screens are drawn in.
+    private static String look() {
+        return Lang.current() + Prefs.theme();
     }
 
     /// Shows the home screen of the mode the user is in.
@@ -151,13 +180,21 @@ public final class Nav {
         UserDto user = Session.user();
         if (user == null || !mode(user).equals(homeMode)) {
             home();
+        } else if (!away) {
+            // A dispatcher who is no technician any more stays where they are,
+            // but their copy of the work goes.
+            FieldWork.start();
         }
     }
 
     /// Builds the home screen of the mode the user is in, without showing it:
     /// for a caller that is about to show something on top of it. Null, and
-    /// the welcome screen showing, when nobody is signed in.
+    /// the welcome screen showing, when nobody is signed in, and null while
+    /// somebody is signing out.
     public static Form build() {
+        if (away) {
+            return null;
+        }
         UserDto user = Session.user();
         if (user == null) {
             WelcomeForm.show();
@@ -218,15 +255,21 @@ public final class Nav {
     }
 
     public static void signOut() {
-        beforeLeaving(() -> leave("user", true, WelcomeForm::show));
+        beforeLeaving(() -> leave("user", true, WelcomeForm::show), null);
     }
 
     /// Whether [#beforeLeaving(Runnable)] is waiting: the button can be tapped again.
     private static boolean leaving;
+    /// What it does then, and instead if the session ended by itself or null: of
+    /// two that were asked for, the last.
+    private static Runnable whenLeaving;
+    private static Runnable whenEnded;
     private static final int SENDING = 1500;
 
     /// Sends what was done here first, and asks when that is not possible.
-    private static void beforeLeaving(final Runnable leave) {
+    private static void beforeLeaving(Runnable leave, Runnable ended) {
+        whenLeaving = leave;
+        whenEnded = ended;
         if (leaving) {
             return;
         }
@@ -241,12 +284,15 @@ public final class Nav {
             leaving = false;
             if (Session.user() == null) {
                 // The session ended by itself meanwhile.
+                if (whenEnded != null) {
+                    whenEnded.run();
+                }
                 return;
             }
-            if (FieldWork.isAllSent()) {
-                leave.run();
+            if (FieldWork.isSettled()) {
+                whenLeaving.run();
             } else {
-                SyncForm.beforeLeaving(from, leave);
+                SyncForm.beforeLeaving(from, whenLeaving);
             }
         };
         // Photos can take minutes, which the user should see and may not want.
@@ -267,6 +313,9 @@ public final class Nav {
     }
 
     private static void leave(final String reason, boolean forgetDevice, final Runnable then) {
+        // An account that is still loading opens nothing any more.
+        launches++;
+        away = true;
         Account.flush();
         Tracker.stop();
         LiveChannel.stop();
@@ -275,9 +324,17 @@ public final class Nav {
         homeMode = "";
         // The server forgets this phone for the account first, while there is
         // still a session to ask with.
+        final String owner = Session.owner();
         Runnable out = () -> {
+            if (Session.user() != null && !Session.owner().equals(owner)) {
+                // The session ended by itself, and somebody else signed in.
+                return;
+            }
             Telemetry.signedOut(reason);
-            Session.signOut(then);
+            Session.signOut(() -> {
+                away = false;
+                then.run();
+            });
         };
         if (forgetDevice) {
             Notifications.signingOut(out);
@@ -311,40 +368,49 @@ public final class Nav {
         // only forgets the tokens on this phone, so the old server would keep
         // a live refresh token and this phone's push registration, and go on
         // notifying it about that account's jobs.
-        beforeLeaving(() -> leave("server", true, switchOver));
+        beforeLeaving(() -> leave("server", true, switchOver), switchOver);
     }
 
     /// The app was started without a server and has now reached it: what
     /// signing in fetches is fetched, behind whatever is on the screen.
     public static void reconnected() {
         Notifications.signedIn();
-        final String was = Lang.current() + Prefs.theme();
+        final String was = look();
+        final String owner = Session.owner();
         Session.refreshUser(() -> Account.load(() -> {
-            if (was.equals(Lang.current() + Prefs.theme())) {
-                refreshed();
-                return;
+            // Not after signing out meanwhile.
+            if (owner != null && owner.equals(Session.owner())) {
+                loaded(was);
             }
-            // Chosen on another device. The home screen is built anew in it, now or
-            // when whatever is over it has been left.
-            Look.apply();
-            Lang.apply();
-            final Form old = homeForm;
-            if (old == null || old == CN.getCurrentForm()) {
-                home();
-                return;
-            }
-            old.addShowListener(e -> CN.callSerially(() -> {
-                if (isHome(old)) {
-                    home();
-                }
-            }));
-            refreshed();
         }), (status, message) -> {
             if (Session.user() != null) {
                 // Again after the next sync.
                 FieldWork.startedOffline();
             }
         });
+    }
+
+    /// The account's settings came after its home screen, which is drawn in `was`.
+    private static void loaded(String was) {
+        if (was.equals(look())) {
+            refreshed();
+            return;
+        }
+        // Chosen on another device. The home screen is built anew in it, now or
+        // when whatever is over it has been left.
+        Look.apply();
+        Lang.apply();
+        final Form old = homeForm;
+        if (old == null || old == CN.getCurrentForm()) {
+            home();
+            return;
+        }
+        old.addShowListener(e -> CN.callSerially(() -> {
+            if (isHome(old)) {
+                home();
+            }
+        }));
+        refreshed();
     }
 
     /// Whether somebody was signed in who has a copy of their work on this phone,
@@ -369,6 +435,8 @@ public final class Nav {
         page.add(Ui.text(Lang.tr("The server at {0} did not answer.", Session.serverUrl()),
                 "WlText"));
         page.add(Ui.primary("Try again", "retry", e -> launch()));
+        // The way on when the session cannot be used again.
+        page.add(Ui.secondary("Sign in", "signInAgain", e -> WelcomeForm.show()));
         if (AppConfig.serverSwitchable()) {
             page.add(Ui.secondary("Server address", "server", e -> ServerForm.show(form)));
         }

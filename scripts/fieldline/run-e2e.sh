@@ -46,7 +46,8 @@ fi
 
 # The server keeps its data in a file for the length of the run, because
 # OfflineDayTest has it go away and come back: the test asks by putting a file
-# called "down" in CONTROL, and "is-down" says that it is.
+# called "down" in CONTROL, and "is-down" says that it is. "stalled" is a server
+# that takes every request and answers none.
 CONTROL="$HERE/target/e2e-control"
 DATA="$HERE/target/e2e.db"
 rm -rf "$CONTROL"
@@ -79,6 +80,7 @@ serve() {
 }
 
 stop_server() {
+  kill -CONT "$SERVER_PID" >/dev/null 2>&1 || true
   kill "$SERVER_PID" >/dev/null 2>&1 || true
   wait "$SERVER_PID" 2>/dev/null || true
 }
@@ -94,6 +96,12 @@ supervise() {
     elif [ ! -e "$CONTROL/down" ] && [ -e "$CONTROL/is-down" ]; then
       serve || { touch "$CONTROL/failed"; exit 1; }
       rm -f "$CONTROL/is-down"
+    elif [ -e "$CONTROL/stalled" ] && [ ! -e "$CONTROL/is-stalled" ]; then
+      kill -STOP "$SERVER_PID"
+      touch "$CONTROL/is-stalled"
+    elif [ ! -e "$CONTROL/stalled" ] && [ -e "$CONTROL/is-stalled" ]; then
+      kill -CONT "$SERVER_PID"
+      rm -f "$CONTROL/is-stalled"
     fi
     sleep 0.2
   done

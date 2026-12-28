@@ -39,6 +39,7 @@ import com.codename1.util.SuccessCallback;
 import com.codenameone.examples.fieldline.AppConfig;
 import com.codenameone.examples.fieldline.Prefs;
 import com.codenameone.examples.fieldline.api.UserDto;
+import com.codenameone.examples.fieldline.field.FieldWork;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -53,7 +54,8 @@ import java.util.Map;
 /// posts the password to the server for a short-lived session, exchanges the
 /// session for an authorization code and the code for tokens. The password is
 /// sent once, to the server that owns it, and is never stored; what is stored
-/// is the token pair, in the device's secure storage.
+/// is the token pair, in the device's secure storage, and in the app's
+/// preferences who that is, for a start without a network.
 ///
 /// From then on [OidcRequestAuthorizer] does the work: it puts the access token
 /// on every request under `/api`, renews it shortly before it expires, and
@@ -77,6 +79,9 @@ public final class Session {
     /// another server's account, or the account before a sign-out on this
     /// one -- and is dropped rather than installed for whoever is now.
     private static int session;
+    /// Whether the device did not give the tokens out when it was asked. See
+    /// [#unlock].
+    private static boolean locked;
 
     private Session() {
     }
@@ -99,6 +104,7 @@ public final class Session {
             }
         }
         base = baseUrl;
+        locked = false;
         user = null;
         session++;
         client = OidcClient.create(OidcConfiguration.newBuilder()
@@ -120,16 +126,18 @@ public final class Session {
         // signs the new server out too: one more sign-in, after a server
         // switch that already asked for one, and nothing of either account is
         // exposed by it.
-        authorizer.addSignInRequiredListener((source, reason) -> {
-            user = null;
-            session++;
-            if (onSignedOut != null) {
-                // It may ask who was remembered.
-                onSignedOut.run();
-            }
-            Preferences.delete(REMEMBERED + storeKey(base));
-        });
+        authorizer.addSignInRequiredListener((source, reason) -> ended());
         Api.connect(base);
+    }
+
+    private static void ended() {
+        user = null;
+        session++;
+        if (onSignedOut != null) {
+            // It may ask who was remembered.
+            onSignedOut.run();
+        }
+        forget();
     }
 
     /// Where the tokens issued by one server are kept: under a name made from
@@ -176,6 +184,12 @@ public final class Session {
     }
 
     public static void setUser(UserDto described) {
+        UserDto before = remembered();
+        if (before != null && before.username() != null && described != null && described.username() != null
+                && !owner(before.username()).equals(owner(described.username()))) {
+            // Somebody else signed in where a session could not be used again.
+            FieldWork.signedOut(before);
+        }
         user = described;
         if (described != null && described.username() != null) {
             // What the device keeps about one person is not the next one's.
@@ -207,12 +221,20 @@ public final class Session {
         return storeKey(base == null ? "" : base) + "/" + accountName(username);
     }
 
-    /// Picks up the session a previous run left, if it is still good.
+    /// Forgets who [#remembered()] is.
+    public static void forget() {
+        Preferences.delete(REMEMBERED + storeKey(base));
+    }
+
+    /// Picks up the session a previous run left, if it is still good. One that the
+    /// server ends while it is asked is told to [#onSignedOut].
     ///
     /// @param signedIn there is a session, and [#user] is set
-    /// @param signedOut there is none, and who had one is still [#remembered()]
-    /// @param unreachable there is one, but the server did not say anything about it:
-    ///     no answer, or one of something in front of it
+    /// @param signedOut there is none
+    /// @param unreachable there may be one, but nothing was heard about it: the server
+    ///     or something in front of it did not say, the access token could not be
+    ///     renewed just now, or the device does not give the tokens out, as before it
+    ///     is unlocked
     public static void restore(final Runnable signedIn, final Runnable signedOut,
             final Runnable unreachable) {
         // Loading the tokens can outlast the session it was asked in -- the
@@ -226,33 +248,60 @@ public final class Session {
                     return;
                 }
                 if (tokens == null || tokens.getAccessToken() == null) {
-                    ended(signedOut);
+                    signedOut.run();
                     return;
                 }
-                refreshUser(signedIn, (status, message) -> {
-                    // The one thing the server says of a token that is no good.
-                    // A hotel's network, a proxy and a busy server have others.
-                    if (status == 401) {
-                        ended(signedOut);
-                    } else {
-                        unreachable.run();
-                    }
-                });
+                locked = false;
+                // A refusal that is final has ended the session by the time this
+                // fails, and is not told here.
+                refreshUser(signedIn, (status, message) -> unreachable.run());
             }
         }).except(new SuccessCallback<Throwable>() {
             @Override
             public void onSucess(Throwable err) {
                 if (asked == session) {
-                    ended(signedOut);
+                    locked = true;
+                    unreachable.run();
                 }
             }
         });
     }
 
-    private static void ended(Runnable signedOut) {
-        String of = REMEMBERED + storeKey(base);
-        signedOut.run();
-        Preferences.delete(of);
+    /// Asks the device for the tokens again if it did not give them out at the
+    /// start: a phone that was off starts the app before anybody unlocked it, and
+    /// without them the server refuses every request. A session that turns out not
+    /// to be there has ended, and is told to [#onSignedOut].
+    ///
+    /// @param ready the tokens are here
+    /// @param failed not yet
+    public static void unlock(final Runnable ready, final Runnable failed) {
+        if (!locked) {
+            ready.run();
+            return;
+        }
+        final int asked = session;
+        authorizer.load().ready(new SuccessCallback<OidcTokens>() {
+            @Override
+            public void onSucess(OidcTokens tokens) {
+                if (asked != session) {
+                    return;
+                }
+                if (tokens != null && tokens.getAccessToken() != null) {
+                    locked = false;
+                    ready.run();
+                } else if (authorizer.getTokens() == null) {
+                    locked = false;
+                    ended();
+                }
+            }
+        }).except(new SuccessCallback<Throwable>() {
+            @Override
+            public void onSucess(Throwable err) {
+                if (asked == session) {
+                    failed.run();
+                }
+            }
+        });
     }
 
     /// Asks the server who this is. The roles in the answer decide which modes
@@ -281,7 +330,6 @@ public final class Session {
         }));
     }
 
-    /// Signs in with an e-mail address and password.
     /// An e-mail address the way the server names its account: trimmed, with
     /// its ASCII letters in lower case (`Accounts.email` on the server). Signing
     /// in as `Tech@Fieldline.example` must reach, and record its mode under, the
@@ -301,6 +349,7 @@ public final class Session {
         return new String(chars);
     }
 
+    /// Signs in with an e-mail address and password.
     public static void signIn(String email, String password, final Runnable done,
             final Net.Failed failed) {
         // The server can be changed while the sign-in is under way, and
@@ -314,6 +363,8 @@ public final class Session {
                 return;
             }
             session++;
+            locked = false;
+            revoke();
             authorizer.setTokens(tokens);
             store.save(storeKey(base), tokens);
             refreshUser(done, failed);
@@ -423,23 +474,28 @@ public final class Session {
         });
     }
 
-    /// Signs out: the refresh token is revoked at the server, so the session
-    /// is over there too and not only forgotten here.
-    public static void signOut(final Runnable done) {
+    private static void revoke() {
         OidcTokens tokens = authorizer.getTokens();
         if (tokens != null && tokens.getRefreshToken() != null) {
             // Sent and not waited for. Signing out is something the user does
-            // to this phone, and it is done here whether or not the server
-            // answers: the tokens are gone from the device either way. A
-            // revocation that is lost leaves a refresh token only someone who
-            // already copied it off the phone could use, and it expires on
-            // its own; holding the sign-out until the network allows would
-            // trap the user signed in on a phone with no connection.
+            // to this phone, as is signing in as somebody else, and it is done
+            // here whether or not the server answers: the tokens are gone from
+            // the device either way. A revocation that is lost leaves a refresh
+            // token only someone who already copied it off the phone could use,
+            // and it expires on its own; holding the sign-out until the network
+            // allows would trap the user signed in on a phone with no
+            // connection.
             client.revoke(tokens.getRefreshToken());
         }
+    }
+
+    /// Signs out: the refresh token is revoked at the server, so the session
+    /// is over there too and not only forgotten here.
+    public static void signOut(final Runnable done) {
+        revoke();
         user = null;
         session++;
-        Preferences.delete(REMEMBERED + storeKey(base));
+        forget();
         authorizer.signOut().ready(new SuccessCallback<Boolean>() {
             @Override
             public void onSucess(Boolean cleared) {

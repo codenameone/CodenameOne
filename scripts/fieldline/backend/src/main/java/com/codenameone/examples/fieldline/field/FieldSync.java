@@ -22,6 +22,7 @@ import com.codename1.backend.annotations.Component;
 import com.codename1.backend.sync.SyncRules;
 import com.codename1.backend.sync.SyncWrite;
 import com.codename1.orm.session.Session;
+import com.codenameone.examples.fieldline.domain.Catalog;
 import com.codenameone.examples.fieldline.domain.ClockRules;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.JobCheck;
@@ -182,6 +183,11 @@ public class FieldSync extends SyncRules {
             return "That job is not assigned to you any more"
                     + (job != null && me.getId().equals(job.getPreviousTechId()) ? ": " + job.getTitle() : "");
         }
+        if (write.getBefore() != null && write.getChangedFields().isEmpty()) {
+            // What the phone did is done already, a job that the office finished
+            // as well for one.
+            return null;
+        }
         boolean signed = !(row instanceof Signature) && session.find(Signature.class, job.getId()) != null;
         if (row instanceof Job) {
             Job after = (Job) row;
@@ -211,7 +217,7 @@ public class FieldSync extends SyncRules {
             if (!"image/jpeg".equals(photo.getMime()) && !"image/png".equals(photo.getMime())) {
                 return "That is not a picture";
             }
-            if (isWrong(-1, photo.getTakenAt())) {
+            if (isWrong(photo.getTakenAt())) {
                 return WRONG_CLOCK;
             }
             String wrong = Work.refuseNote(photo.getNote());
@@ -221,6 +227,9 @@ public class FieldSync extends SyncRules {
         // they have gone home. It reads as altered instead. Nor is one refused for
         // an answer that is missing here: the phone had them all.
         Signature signature = (Signature) row;
+        if (isWrong(signature.getSignedAt())) {
+            return WRONG_CLOCK;
+        }
         return Work.refuseSignature(job, new ArrayList<JobCheck>(), false, signature.getSignerName(), Work.sizeOf(signature.getPng()));
     }
 
@@ -233,12 +242,25 @@ public class FieldSync extends SyncRules {
                 || after.getActualEnd() != 0 && after.getActualEnd() < after.getActualStart()) {
             return WRONG_CLOCK;
         }
+        if (after.getActualStart() != before.getActualStart() && !Catalog.ON_SITE.equals(after.getStatus())
+                && !Catalog.COMPLETED.equals(after.getStatus())
+                || after.getActualEnd() != before.getActualEnd() && !Catalog.COMPLETED.equals(after.getStatus())) {
+            // The step the time belongs to.
+            return Work.INCOMPLETE;
+        }
         String notes = Work.refuseNotes(after.getNotes());
         if (notes != null) {
             return notes;
         }
         if (after.getStatus().equals(before.getStatus())) {
             return Work.refuseChange(before, signed);
+        }
+        // As Work.move() leaves a job. The planner counts one that has a start and
+        // no end as worked on until now.
+        boolean done = Catalog.COMPLETED.equals(after.getStatus());
+        if ((done || Catalog.ON_SITE.equals(after.getStatus())) && after.getActualStart() == 0
+                || done && after.getActualEnd() == 0) {
+            return Work.INCOMPLETE;
         }
         String step = Work.refuseStatus(before, after.getStatus(), checks(before, session), signed);
         if (step == null && signed && (after.getActualStart() != before.getActualStart()
@@ -264,9 +286,12 @@ public class FieldSync extends SyncRules {
     /// Whether a time a phone changed is one of a clock that is wrong: ahead of
     /// ours, or in a month the phone no longer has, where nobody would find it.
     private boolean isWrong(long before, long after) {
+        return after != before && isWrong(after);
+    }
+
+    private boolean isWrong(long time) {
         long now = System.currentTimeMillis();
-        return after != before && (after <= 0 || after > now + AHEAD
-                || month(after).isBefore(month(now).minusMonths(1)));
+        return time <= 0 || time > now + AHEAD || month(time).isBefore(month(now).minusMonths(1));
     }
 
     /// The server ends a shift at the longest the company allows when nobody seems
@@ -282,7 +307,9 @@ public class FieldSync extends SyncRules {
     }
 
     /// Whether a time ends before the end the server assumed for it. That is told
-    /// by the shift, which may have its real end by now.
+    /// by the shift, which may have its real end by now. When the office changed how
+    /// long a shift may take in between, the assumed end stays and the phone is told:
+    /// correcting it is up to the office then, as with any other closed time.
     private static boolean isShorter(TimeEntry before, TimeEntry after, Session session) {
         if (after.getEndAt() == 0 || after.getEndAt() >= before.getEndAt()) {
             return false;
@@ -310,7 +337,7 @@ public class FieldSync extends SyncRules {
         if (!known || entry.getJobId() == null) {
             return Work.INCOMPLETE;
         }
-        return isWrong(before == null ? -1 : before.getStartAt(), entry.getStartAt()) || isWrong(0, entry.getEndAt())
+        return before == null && isWrong(entry.getStartAt()) || isWrong(0, entry.getEndAt())
                 || entry.getEndAt() != 0 && (entry.getEndAt() < entry.getStartAt()
                     || entry.getEndAt() - entry.getStartAt() > LONGEST_SPAN) ? WRONG_CLOCK : null;
     }

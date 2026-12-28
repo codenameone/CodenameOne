@@ -82,6 +82,8 @@ public final class SyncServer {
     /// How many changes may be made again because of others in one transaction
     /// that the database wanted in another order.
     private static final int REPEATS = 10000;
+    /// How often a clean-up is tried that others get in the way of.
+    private static final int PRUNES = 3;
     /// The name comes last in what the user may read, so that an application can
     /// translate the words before the colon.
     private static final String UNKNOWN = "This server does not know: ";
@@ -340,6 +342,52 @@ public final class SyncServer {
         }
     }
 
+    /// Cleans up, once more for each time another transaction was in the way. If
+    /// that does not help it is due again when the last one began `sooner`
+    /// milliseconds earlier than it did, rather than in a whole period.
+    void pruneOrPostpone(long keep, long sooner) throws IOException {
+        boolean done = false;
+        try {
+            for (int attempt = 1; !done; attempt++) {
+                try {
+                    prune(keep);
+                    done = true;
+                } catch (IOException error) {
+                    if (attempt >= PRUNES || !ConcurrencyFailureException.isCauseOf(error)) {
+                        throw error;
+                    }
+                } catch (PersistenceException error) {
+                    if (attempt >= PRUNES || !ConcurrencyFailureException.isCauseOf(error)) {
+                        throw error;
+                    }
+                }
+            }
+        } finally {
+            if (!done) {
+                postpone(sooner);
+            }
+        }
+    }
+
+    /// Fails with a line in the log: what made the clean-up fail is what its
+    /// caller is to see.
+    private void postpone(long sooner) {
+        try {
+            SessionImpl session = session();
+            try {
+                session.beginTransaction();
+                SyncLog.pruneSooner(session.sqlAccess(), sooner);
+                session.commitTransaction();
+            } finally {
+                session.close();
+            }
+        } catch (IOException error) {
+            LOG.warn("sync: the next clean-up is a day away", error);
+        } catch (RuntimeException error) {
+            LOG.warn("sync: the next clean-up is a day away", error);
+        }
+    }
+
     boolean isPruneDue(long period) throws IOException {
         SessionImpl session = session();
         try {
@@ -361,11 +409,23 @@ public final class SyncServer {
     /// itself stays in one record until the first [#prune] that comes more than ten
     /// minutes later, which also removes what a request still under way left behind.
     ///
+    /// A file the user sent belongs to the rows that refer to it, and other users
+    /// may read it with them. Once no row does, because the application deleted
+    /// them or cleared the field, it goes after the time given to [#prune].
+    ///
     /// With a tenant in `TenantContext` it is the user of this name in that
     /// tenant, and otherwise the one of every tenant.
     ///
     /// In a transaction of the caller it is part of that one.
     public static void forgetUser(EntityManager entities, String user) throws IOException {
+        if (user == null) {
+            throw new IllegalArgumentException("Which user is to be forgotten?");
+        }
+        if (user.endsWith(" ")) {
+            // Such a user cannot sync, so there is nothing, and SQL Server would
+            // forget the one whose name is the same without the space.
+            return;
+        }
         SessionImpl session = (SessionImpl) entities.openSession();
         try {
             session.beginTransaction();
@@ -391,6 +451,11 @@ public final class SyncServer {
         if (user.length() > SyncLog.MAX_NAME) {
             throw new IllegalArgumentException("The name of a user who syncs is limited to " + SyncLog.MAX_NAME
                     + " characters");
+        }
+        if (user.endsWith(" ")) {
+            // SQL Server compares names without the spaces they end in, so this
+            // would be another user there.
+            throw new IllegalArgumentException("The name of a user who syncs cannot end in a space");
         }
         Room room = new Room();
         List<Object> results = new ArrayList<Object>();
@@ -465,9 +530,12 @@ public final class SyncServer {
                 uids.add(String.valueOf(uid));
             }
             session.beginTransaction();
+            String tenant = SyncLog.tenant(sql);
+            String theirs = "UPDATE " + sql.quote(SyncLog.APPLIED) + " SET " + sql.quote("confirmed") + " = 1 WHERE "
+                    + sql.quote("uid") + " = ? AND " + sql.quote("who") + " = ? AND " + sql.quote("tenant")
+                    + (tenant == null ? " IS NULL" : " = ?");
             for (String uid : uids) {
-                sql.execute("UPDATE " + sql.quote(SyncLog.APPLIED) + " SET " + sql.quote("confirmed") + " = 1 WHERE "
-                        + sql.quote("uid") + " = ? AND " + sql.quote("who") + " = ?", new Object[] {uid, user});
+                sql.execute(theirs, tenant == null ? new Object[] {uid, user} : new Object[] {uid, user, tenant});
             }
             session.commitTransaction();
             answer.put("seen", new ArrayList<Object>(uids));
@@ -541,7 +609,8 @@ public final class SyncServer {
 
     private Map<String, Object> push(String user, Map<?, ?> transaction, Room room) {
         String uid = text(transaction.get("id"));
-        if (uid == null || uid.length() == 0 || uid.length() > SyncLog.MAX_NAME || uid.startsWith(SyncLog.OWN)) {
+        if (uid == null || uid.length() == 0 || uid.length() > SyncLog.MAX_NAME
+                || uid.regionMatches(true, 0, SyncLog.OWN, 0, SyncLog.OWN.length())) {
             return result(String.valueOf(uid), "refused", "The change has no usable id.");
         }
         Ops ops = new Ops(list(transaction.get("ops")));
@@ -732,15 +801,20 @@ public final class SyncServer {
         return refused(session, user, uid, "The server could not process this change.", false);
     }
 
+    /// What became of a change this user sent before, or null. The user of the same
+    /// name in another tenant is somebody else.
     private static byte[] outcome(SessionImpl session, String user, String uid) throws IOException {
         SqlAccess sql = session.sqlAccess();
-        List<Object[]> rows = sql.query("SELECT " + sql.quote("who") + ", " + sql.quote("outcome") + " FROM "
+        List<Object[]> rows = sql.query("SELECT " + sql.quote("who") + ", " + sql.quote("outcome") + ", "
+                + sql.quote("tenant") + " FROM "
                 + sql.quote(SyncLog.APPLIED) + " WHERE " + sql.quote("uid") + " = ?", new Object[] {uid},
-                new int[] {Attribute.TEXT, Attribute.BLOB});
+                new int[] {Attribute.TEXT, Attribute.BLOB, Attribute.TEXT});
         if (rows.isEmpty()) {
             return null;
         }
-        if (!user.equals(rows.get(0)[0])) {
+        String tenant = SyncLog.tenant(sql);
+        if (!user.equals(rows.get(0)[0])
+                || !(tenant == null ? rows.get(0)[2] == null : tenant.equals(rows.get(0)[2]))) {
             throw new Refusal("This change was sent by somebody else.", true);
         }
         return (byte[]) rows.get(0)[1];
@@ -1106,8 +1180,21 @@ public final class SyncServer {
         refuse(write, session);
         // Only what the device knew: an older app does not have every field.
         List<String> changed = SyncCodec.changed(model, current, base);
+        Set<Relationship> asked = new HashSet<Relationship>();
         for (String field : changed) {
-            if (!rules.deviceWins(write, field, model.syncClientWins(), session)) {
+            // A reference of several columns is one value, as in an update.
+            Relationship relation = relationOf(session, model, model.index(field));
+            if (relation != null && !asked.add(relation)) {
+                continue;
+            }
+            String name = field;
+            for (int i = relation == null ? model.index(field) : relation.column; i < model.index(field); i++) {
+                if (base.containsKey(model.attributes()[i].field)) {
+                    name = model.attributes()[i].field;
+                    break;
+                }
+            }
+            if (!rules.deviceWins(write, name, model.syncClientWins(), session)) {
                 // Somebody worked on what the device deleted without having seen it.
                 conflicts.add(conflict(model, key, null, base, null, "", false));
                 return;

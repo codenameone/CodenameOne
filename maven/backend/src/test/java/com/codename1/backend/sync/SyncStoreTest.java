@@ -174,6 +174,30 @@ class SyncStoreTest {
         assertEquals(0, ann.store(store -> store.conflicts()).size());
     }
 
+    /// The application holds a session, and with it a job as it was before a pull.
+    @Test
+    void discardingAnEditOfAnObjectReadLongAgoKeepsWhatCameSince() throws Exception {
+        com.codename1.impl.orm.SessionImpl held = ann.session();
+        try {
+            Job job = held.find(Job.class, "j1");
+            office("j1", "Boiler", "urgent");
+            ann.settle(server);
+            held.beginTransaction();
+            job.title = "";
+            held.commitTransaction();
+        } finally {
+            held.close();
+        }
+        assertEquals("/urgent/0", device());
+        ann.settle(server);
+        long id = refused().get(0).id;
+        ann.store(store -> {
+            store.discard(id);
+            return null;
+        });
+        assertEquals("Boiler/urgent/0", device());
+    }
+
     @Test
     void theLosingValueCanStillBeChosen() throws Exception {
         office("j1", "Boiler", "cancelled");

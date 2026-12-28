@@ -163,6 +163,8 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
 * The server keeps a record of the changes that a user sent, with the values that
   lost a conflict, for `cn1.sync.keepDays`, and until the device has the answer if
   that takes longer. When you delete an account, call `SyncServer.forgetUser` as well.
+  The files that a user sent stay as long as a row refers to them, so delete those
+  rows or clear the field. The next clean-up after `cn1.sync.keepDays` removes the files.
   With a tenant in `TenantContext` that's the user of the name in this tenant.
 * An edit can only refer to a synced row that its user reads. For an entity that
   isn't synced the server only checks that the row exists, so decide in

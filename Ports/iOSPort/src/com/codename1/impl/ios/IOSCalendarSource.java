@@ -103,6 +103,7 @@ final class IOSCalendarSource extends LocalCalendarSource {
                             .setName(s(m, "title"))
                             .setColor(i(m, "color"))
                             .setReadOnly(!b(m, "allowsModify"))
+                            .setPrimary(b(m, "primary"))
                             .setContentType(type)
                             .setCapabilities(capabilities));
                 }

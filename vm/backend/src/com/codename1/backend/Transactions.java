@@ -143,33 +143,79 @@ public final class Transactions {
         p.synchronizations.add(new Registration(synchronization));
     }
 
-    /// Has `work` run once the calling thread's transaction has committed. False,
-    /// and nothing is done, when there is none that is still open for work.
-    static boolean afterCommit(final Runnable work) {
+    /// See `BackendAccess.afterTransaction`.
+    static void afterTransaction(Runnable work, boolean joined, long order) {
         Physical p = used ? (Physical) CURRENT.get() : null;
-        if (p == null || p.completing || p.completed) {
-            return false;
+        if (p == null) {
+            work.run();
+            return;
         }
-        registerSynchronization(new Synchronization() {
-            @Override
-            public void afterCommit() {
-                try {
-                    // The thread's transaction is over, and takes no more work.
-                    execute(Propagation.NOT_SUPPORTED, false, -1, Isolation.DEFAULT, new Work() {
-                        @Override
-                        public Object run() {
-                            work.run();
-                            return null;
-                        }
-                    });
-                } catch (RuntimeException err) {
-                    throw err;
-                } catch (Exception err) {
-                    throw new TransactionException("Work after the commit failed", err);
+        if (p.completed) {
+            runOutside(work);
+            return;
+        }
+        if (p.later == null) {
+            p.later = new java.util.ArrayList();
+        }
+        p.later.add(new Later(work, joined, order));
+    }
+
+    /// Runs `work` while the calling thread's transaction, if any, is set aside.
+    private static void runOutside(final Runnable work) {
+        try {
+            execute(Propagation.NOT_SUPPORTED, false, -1, Isolation.DEFAULT, new Work() {
+                @Override
+                public Object run() {
+                    work.run();
+                    return null;
                 }
+            });
+        } catch (RuntimeException err) {
+            throw err;
+        } catch (Exception err) {
+            throw new TransactionException("Work outside the transaction failed", err);
+        }
+    }
+
+    /// Runs what waited for the transaction to end. The outcome stands, and each
+    /// has its turn whatever another throws.
+    private static void runLater(Physical p, boolean committed) {
+        java.util.List later = p.later;
+        if (later == null) {
+            return;
+        }
+        p.later = null;
+        java.util.Collections.sort(later, new java.util.Comparator() {
+            @Override
+            public int compare(Object a, Object b) {
+                long x = ((Later) a).order;
+                long y = ((Later) b).order;
+                return x < y ? -1 : x > y ? 1 : 0;
             }
         });
-        return true;
+        for (int i = 0; i < later.size(); i++) {
+            Later each = (Later) later.get(i);
+            if (committed || !each.joined) {
+                try {
+                    runOutside(each.work);
+                } catch (Throwable err) {
+                    System.err.println("Work after the transaction failed: " + err);
+                }
+            }
+        }
+    }
+
+    /// Work that waits for the transaction to end.
+    private static final class Later {
+        final Runnable work;
+        final boolean joined;
+        final long order;
+
+        Later(Runnable work, boolean joined, long order) {
+            this.work = work;
+            this.joined = joined;
+            this.order = order;
+        }
     }
 
     /// Binds a non-null value to a non-null key; duplicate bindings are refused.
@@ -228,6 +274,8 @@ public final class Transactions {
         final Isolation isolation;
         final java.util.List synchronizations = new java.util.ArrayList();
         final java.util.Map resources = new java.util.HashMap();
+        /// What waits for the end of this transaction, or null: [Later].
+        java.util.List later;
         boolean completing;
         boolean completed;
         final long deadline;
@@ -280,6 +328,7 @@ public final class Transactions {
         long writeMark;
         boolean completed;
         final int synchronizationStart;
+        final int laterStart;
         /// A NESTED call asked, by setRollbackOnly(), to undo its own work.
         boolean rollbackRequested;
         /// A read-write call that joined a read-only transaction; see readWriteJoins.
@@ -293,6 +342,7 @@ public final class Transactions {
             this.suspends = suspends;
             this.savepoint = savepoint;
             this.synchronizationStart = physical == null ? 0 : physical.synchronizations.size();
+            this.laterStart = physical == null || physical.later == null ? 0 : physical.later.size();
         }
 
         /// Whether this call began the physical transaction it runs in.
@@ -593,6 +643,12 @@ public final class Transactions {
         for (int i = tx.synchronizationStart; i < tx.physical.synchronizations.size(); i++) {
             ((Registration) tx.physical.synchronizations.get(i)).commitEligible = false;
         }
+        java.util.List later = tx.physical.later;
+        for (int i = later == null ? -1 : later.size() - 1; i >= tx.laterStart; i--) {
+            if (((Later) later.get(i)).joined) {
+                later.remove(i);
+            }
+        }
     }
 
     /// Undoes a NESTED call's work, back to its savepoint; never throws.
@@ -773,6 +829,7 @@ public final class Transactions {
         try {
             closeSession(p);
             release(p);
+            runLater(p, outcome == Outcome.COMMITTED);
             if (outcome == Outcome.COMMITTED) {
                 if (p.commitStep != null) {
                     try {

@@ -141,51 +141,58 @@ public final class Geocoding {
         if (locale != null) {
             url += "&language=" + Util.encodeUrl(locale.replace('_', '-'));
         }
-        class Lookup extends ConnectionRequest implements HandlesSilentFailure {
-            private List<?> found;
+        Lookup req = new Lookup(answer);
+        req.setUrl(url);
+        NetworkManager.getInstance().addToQueue(req);
+    }
 
-            @Override
-            protected void readResponse(InputStream input) throws IOException {
-                Map<String, Object> m = new JSONParser().parseJSON(new InputStreamReader(input, "UTF-8"));
-                Object r = m == null ? null : m.get("results");
-                found = r instanceof List ? (List<?>) r : null;
-            }
+    /// Answers once, on the EDT, whatever becomes of it.
+    static final class Lookup extends ConnectionRequest implements HandlesSilentFailure {
+        private final Answer answer;
+        private List<?> found;
 
-            @Override
-            protected void postResponse() {
-                if (found == null || found.isEmpty()) {
-                    answer.failed(new NoResultFoundException());
-                } else {
-                    answer.results(found);
-                }
-            }
+        Lookup(Answer answer) {
+            this.answer = answer;
+            // Else an error would be answered twice.
+            setReadResponseForErrors(false);
+            setPost(false);
+            setFailSilently(true);
+        }
 
-            @Override
-            protected void handleException(Exception err) {
-                failed(String.valueOf(err.getMessage()));
-            }
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+            Map<String, Object> m = new JSONParser().parseJSON(new InputStreamReader(input, "UTF-8"));
+            Object r = m == null ? null : m.get("results");
+            found = r instanceof List ? (List<?>) r : null;
+        }
 
-            @Override
-            protected void handleErrorResponseCode(int code, String message) {
-                failed("HTTP " + code);
-            }
-
-            private void failed(final String why) {
-                CN.callSerially(new Runnable() {
-                    @Override
-                    public void run() {
-                        answer.failed(new NoResultFoundException(why));
-                    }
-                });
+        @Override
+        protected void postResponse() {
+            if (found == null || found.isEmpty()) {
+                answer.failed(new NoResultFoundException());
+            } else {
+                answer.results(found);
             }
         }
-        Lookup req = new Lookup();
-        req.setUrl(url);
-        // Else an error would be answered twice.
-        req.setReadResponseForErrors(false);
-        req.setPost(false);
-        req.setFailSilently(true);
-        NetworkManager.getInstance().addToQueue(req);
+
+        @Override
+        protected void handleException(Exception err) {
+            failed(String.valueOf(err.getMessage()));
+        }
+
+        @Override
+        protected void handleErrorResponseCode(int code, String message) {
+            failed("HTTP " + code);
+        }
+
+        private void failed(final String why) {
+            CN.callSerially(new Runnable() {
+                @Override
+                public void run() {
+                    answer.failed(new NoResultFoundException(why));
+                }
+            });
+        }
     }
 
     static Placemark placemark(Map<?, ?> r) {

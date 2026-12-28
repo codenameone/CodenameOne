@@ -250,11 +250,14 @@ public final class FieldWork {
         }
         String name = databaseOf(last);
         try {
-            if (OPENED.containsKey(name) || !Database.exists(name)) {
-                return;
+            FieldWork work = OPENED.get(name);
+            if (work == null) {
+                if (!Database.exists(name)) {
+                    return;
+                }
+                work = new FieldWork(name, last);
+                OPENED.put(name, work);
             }
-            FieldWork work = new FieldWork(name, last);
-            OPENED.put(name, work);
             work.leaving = true;
             work.left();
         } catch (IOException broken) {
@@ -282,13 +285,7 @@ public final class FieldWork {
         if (current == this || sync.isSyncing() || OPENED.get(name) != this) {
             return;
         }
-        boolean settled = false;
-        try {
-            settled = leaving && sync.getPendingCount() == 0 && sync.files().getPendingCount() == 0
-                    && sync.files().getRefused().isEmpty() && sync.getRefused().isEmpty() && sync.getConflicts().isEmpty();
-        } catch (IOException failed) {
-            Log.e(failed);
-        }
+        boolean settled = leaving && isSettled(sync);
         close();
         if (settled) {
             delete(name);
@@ -412,6 +409,35 @@ public final class FieldWork {
         try {
             return sync == null || sync.getPendingCount() == 0 && sync.files().getPendingCount() == 0
                     && sync.getRefused().isEmpty() && sync.files().getRefused().isEmpty();
+        } catch (IOException failed) {
+            Log.e(failed);
+            return false;
+        }
+    }
+
+    /// How many changes met one of the office's.
+    public static int conflicts() {
+        EntitySync sync = sync();
+        try {
+            return sync == null ? 0 : sync.getConflicts().size();
+        } catch (IOException failed) {
+            Log.e(failed);
+            return 0;
+        }
+    }
+
+    /// Whether the copy has nothing in it that would be missed: everything is sent,
+    /// and no value that gave way to one of the office's is waiting to be looked at.
+    /// Signing out deletes it then.
+    public static boolean isSettled() {
+        EntitySync sync = sync();
+        return sync == null || isSettled(sync);
+    }
+
+    private static boolean isSettled(EntitySync sync) {
+        try {
+            return sync.getPendingCount() == 0 && sync.files().getPendingCount() == 0
+                    && sync.files().getRefused().isEmpty() && sync.getRefused().isEmpty() && sync.getConflicts().isEmpty();
         } catch (IOException failed) {
             Log.e(failed);
             return false;
@@ -586,6 +612,10 @@ public final class FieldWork {
         }, () -> {
             final FieldWork asked = current;
             Api.field().today(Net.to(day -> {
+                if (!isDay(day)) {
+                    failed.failed(0, "Could not reach the server. Check your connection.");
+                    return;
+                }
                 if (asked != null && asked == current) {
                     asked.remember(day);
                 }
@@ -613,11 +643,20 @@ public final class FieldWork {
             return;
         }
         refreshed = System.currentTimeMillis();
+        final Runnable again = () -> refreshed = System.currentTimeMillis() - REFRESH + AGAIN;
         Api.field().today(Net.to(day -> {
-            if (current == this && remember(day)) {
+            if (!isDay(day)) {
+                again.run();
+            } else if (current == this && remember(day)) {
                 LiveChannel.workChanged();
             }
-        }, (status, message) -> refreshed = System.currentTimeMillis() - REFRESH + AGAIN));
+        }, (status, message) -> again.run()));
+    }
+
+    /// Not the page of a network that wants a password first, or the like.
+    private static boolean isDay(TodayDto day) {
+        return day != null && day.me() != null && day.me().id() != null && day.me().id().length() > 0
+                && day.jobs() != null;
     }
 
     private static void toMidnight(Calendar c) {

@@ -342,9 +342,11 @@ final class SyncLog {
         Set<String> result = new LinkedHashSet<String>();
         if (scopes != null) {
             for (String scope : scopes) {
-                if (scope == null || scope.length() == 0 || scope.startsWith(OWN)) {
-                    throw new IOException("SyncRules answered a scope that is empty or begins with " + OWN + ": "
-                            + scope);
+                // SQL Server compares names without the spaces they end in, so one
+                // with a space would be another's scope there.
+                if (scope == null || scope.length() == 0 || scope.startsWith(OWN) || scope.endsWith(" ")) {
+                    throw new IOException("SyncRules answered a scope that is empty, begins with " + OWN
+                            + " or ends in a space: " + scope);
                 }
                 result.add(scope);
             }
@@ -565,6 +567,12 @@ final class SyncLog {
         return false;
     }
 
+    /// Has the last clean-up count as begun `earlier` milliseconds before it was.
+    static void pruneSooner(SqlAccess sql, long earlier) throws IOException {
+        sql.execute("UPDATE " + sql.quote(SCOPES) + " SET " + sql.quote("seq") + " = " + sql.quote("seq")
+                + " - ? WHERE " + sql.quote("scope") + " = ?", new Object[] {Long.valueOf(earlier * 1000), PRUNED});
+    }
+
     /// The keys of the rows of an entity that devices may have.
     static Collection<String> keys(SqlAccess sql, String entity) throws IOException {
         Set<String> result = new LinkedHashSet<String>();
@@ -611,10 +619,14 @@ final class SyncLog {
         SqlAccess sql = session.sqlAccess();
         long now = System.currentTimeMillis();
         for (Object[] row : sql.query("SELECT " + sql.quote("who") + ", " + sql.quote("applied") + ", "
-                + sql.quote("tenant") + " FROM "
+                + sql.quote("tenant") + ", " + sql.quote("uid") + " FROM "
                 + sql.quote(APPLIED) + " WHERE " + sql.quote("uid") + " LIKE ? AND " + sql.quote("applied") + " <= ?",
                 new Object[] {FORGOTTEN + "%", Long.valueOf(now - GRACE)},
-                new int[] {Attribute.TEXT, Attribute.BIGINT, Attribute.TEXT})) {
+                new int[] {Attribute.TEXT, Attribute.BIGINT, Attribute.TEXT, Attribute.TEXT})) {
+            if (!((String) row[3]).startsWith(FORGOTTEN)) {
+                // LIKE takes other letters for these on SQLite.
+                continue;
+            }
             session.beginTransaction();
             forget(sql, (String) row[0], (String) row[2], number(row[1]) + GRACE);
             session.commitTransaction();

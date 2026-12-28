@@ -72,7 +72,7 @@ final class Device {
     }
 
     /// The backend's SQLite adapter answering as a device's does.
-    private SessionImpl session() {
+    SessionImpl session() {
         SqlAccess device = new DeviceSql(((SessionImpl) entities.openSession()).sqlAccess());
         SessionImpl session = new SessionImpl(device);
         session.setRowObserver(new RowObserver() {

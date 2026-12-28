@@ -287,7 +287,8 @@ public abstract class BackendAccess {
     /// it is kept when a nested scope rolls back.
     public abstract void atCommit(CommitStep step);
 
-    /// Whether transactions on `pool` that ask for no isolation get READ COMMITTED.
+    /// Whether [#readCommitted] switched `pool` to READ COMMITTED. False as well where
+    /// that is the default anyway.
     public abstract boolean isReadCommitted(DataSource pool);
 
     /// Gives transactions on `pool` that ask for no isolation READ COMMITTED, or
@@ -298,15 +299,17 @@ public abstract class BackendAccess {
     /// committed since it began, while its writes do not.
     public abstract boolean readsThePast(Database db) throws IOException;
 
-    /// Has `work` run once the calling thread's transaction has committed. False,
-    /// and nothing is done, when there is none that is still open for work.
-    public abstract boolean afterCommit(Runnable work);
+    /// Has `work` run outside of any transaction: at once, or when the calling
+    /// thread's transaction has ended if there is one. With `joined` it belongs to
+    /// that transaction and only runs if that commits. What waits for one
+    /// transaction runs in the sequence of `order`.
+    public abstract void afterTransaction(Runnable work, boolean joined, long order);
 
     /// What tells the database behind `pool`, or behind `db` without one, from
     /// another.
     public abstract Object sourceOf(DataSource pool, Database db);
 
-    /// Whether what [#sourceOf] answered is a pool that was closed.
+    /// Whether what [#sourceOf] answered is a pool or a connection that was closed.
     public abstract boolean isClosed(Object source);
 
     /// The pool a connection was borrowed from, or null for one opened by itself.

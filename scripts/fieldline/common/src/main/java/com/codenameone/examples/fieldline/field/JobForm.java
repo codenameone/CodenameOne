@@ -71,6 +71,10 @@ public final class JobForm {
     /// Until when a diagnosis of a photo taken here is expected.
     private final Map<String, Long> expected = new HashMap<String, Long>();
     private boolean waking;
+    /// Counts what was stored, to tell an answer from before it.
+    private int writes;
+    /// Whether a photo was added that the grid was not read again for.
+    private boolean photoDue;
     /// The pictures being stored, each with its card.
     private final Map<Component, Component> uploads = new LinkedHashMap<Component, Component>();
     /// What a pane tells the screen it is on when the job changes; null on a
@@ -198,22 +202,35 @@ public final class JobForm {
             LiveChannel.unlisten(owner);
             return;
         }
-        FieldWork.job(job.id(), now -> {
+        read(now -> {
             if (moved(job, now)) {
                 update(now);
                 if (System.currentTimeMillis() - localChangeAt > 8000L) {
                     Ui.say(Lang.tr("This job was updated"));
                 }
-            } else if (FieldWork.isLocal(job.id())) {
+            } else if (photoDue || FieldWork.isLocal(job.id())) {
                 // The photo was here already; now its picture may be, or what
-                // the assistant saw in it. Without a copy on this phone both came
-                // with the photo.
+                // the assistant saw in it. Without a copy on this phone that is
+                // when the answer to the upload comes after news of it.
                 loadPhotos((status, message) -> { });
                 if (job.signed() && !inked) {
                     showSignature();
                 }
             }
         }, (status, message) -> { });
+    }
+
+    /// Reads the job, again when something was stored meanwhile: the answer may be
+    /// from before that, and would take it off the screen.
+    private void read(Net.Ok<JobDto> ok, Net.Failed failed) {
+        final int before = writes;
+        FieldWork.job(job.id(), now -> {
+            if (before == writes) {
+                ok.got(now);
+            } else {
+                read(ok, failed);
+            }
+        }, failed);
     }
 
     /// Whether the job changed in a way the screen shows: who, when, status, or
@@ -362,7 +379,10 @@ public final class JobForm {
         aiButtons.add(Ui.secondary("Ask", "askJob", e -> AssistantForm.show(form, job.id())));
         aiButtons.add(Ui.secondary("Draft report", "draftReport", e -> draftReport()));
         ai.add(aiButtons);
-        report.removeAll();
+        if (isClosed(loaded)) {
+            // A draft has nowhere to go any more.
+            report.removeAll();
+        }
         ai.add(report);
         right.add(ai);
 
@@ -524,7 +544,7 @@ public final class JobForm {
 
     private void refill() {
         stale = false;
-        FieldWork.job(job.id(), this::update, Ui::fail);
+        read(this::update, Ui::fail);
     }
 
     private void saveChecklist(final Runnable done) {
@@ -535,6 +555,7 @@ public final class JobForm {
         takeCheckNotes();
         touched();
         FieldWork.saveChecklist(job.id(), new ChecklistDto(checks, text), saved -> {
+            writes++;
             job = saved;
             if (done != null) {
                 done.run();
@@ -547,6 +568,7 @@ public final class JobForm {
     }
 
     private void loadPhotos(Net.Failed failed) {
+        photoDue = false;
         FieldWork.photos(job.id(), new HashSet<String>(thumbs.keySet()), list -> {
             photoGrid.removeAll();
             findings.removeAll();
@@ -678,6 +700,7 @@ public final class JobForm {
                     thinking.remove();
                     // The job counts one photo more, and shows it with what was
                     // seen in it.
+                    photoDue = true;
                     touched();
                     check(changed == null ? form : root);
                 }, (status, message) -> {

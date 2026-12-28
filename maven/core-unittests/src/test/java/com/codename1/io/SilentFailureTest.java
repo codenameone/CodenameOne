@@ -86,6 +86,46 @@ class SilentFailureTest extends UITestBase {
         assertEquals(Arrays.asList("refused"), request.heard);
     }
 
+    /// An error whose content is not read is the last word: whoever ends the
+    /// request after that adds nothing. The other way round it is the same.
+    @EdtTest
+    void anErrorStatusIsTheEndOfIt() {
+        final List<String> heard = new ArrayList<String>();
+        for (final boolean endedFirst : new boolean[] {false, true}) {
+            implementation.setNetworkMockHandler(connection -> connection.respond(500, "no", new byte[0]));
+            class Request extends ConnectionRequest implements HandlesSilentFailure {
+                Request() {
+                    super(URL, false);
+                    setFailSilently(true);
+                    setReadResponseForErrors(false);
+                }
+
+                @Override
+                protected void initConnection(Object connection) {
+                    super.initConnection(connection);
+                    if (endedFirst) {
+                        ended("urgent");
+                    }
+                }
+
+                @Override
+                protected void handleErrorResponseCode(int code, String message) {
+                    heard.add("status " + code);
+                }
+
+                @Override
+                protected void handleException(Exception err) {
+                    heard.add(err.getMessage());
+                }
+            }
+            Request request = new Request();
+            NetworkManager.getInstance().addToQueueAndWait(request);
+            request.ended("too late");
+        }
+        flushSerialCalls();
+        assertEquals(Arrays.asList("status 500", "urgent"), heard);
+    }
+
     /// Without a network both requests of an update check, the policy's and the
     /// store's, answer at once and not when the timers for a stuck one go off.
     @EdtTest

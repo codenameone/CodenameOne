@@ -42,6 +42,9 @@ class _Live(livechannel.Adapter):
     def scheduleChanged(self, runId, summary):
         self._reload()
 
+    def workChanged(self):
+        self._reload()
+
     def _reload(self):
         from fieldline.ui import nav
         b = self._board

@@ -413,8 +413,8 @@ final class Access extends BackendAccess {
     }
 
     @Override
-    public boolean afterCommit(Runnable work) {
-        return Transactions.afterCommit(work);
+    public void afterTransaction(Runnable work, boolean joined, long order) {
+        Transactions.afterTransaction(work, joined, order);
     }
 
     @Override
@@ -424,7 +424,8 @@ final class Access extends BackendAccess {
 
     @Override
     public boolean isClosed(Object source) {
-        return source instanceof DataSource && ((DataSource) source).isClosed();
+        return source instanceof DataSource ? ((DataSource) source).isClosed()
+                : source instanceof Database && !((Database) source).isOpen();
     }
 
     @Override

@@ -29,6 +29,7 @@ import com.codenameone.examples.fieldline.ui.Ui;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
+import java.util.TimeZone;
 
 /// A technician's day: the route on the map with a numbered pin per stop,
 /// and a sheet over it with what is next, how far through the day they are,
@@ -154,7 +155,9 @@ public final class TodayForm implements Nav.Home {
     /// edits among them, and a day that looks the same is not drawn again.
     static String drawn(TodayDto today) {
         // The date as well: the same jobs are the next ones today and today's tomorrow.
-        return greeting(today.me().name()) + Ui.day(System.currentTimeMillis()) + Mappers.toJson(today);
+        // And the zone, which their hours are shown in.
+        return greeting(today.me().name()) + Ui.day(System.currentTimeMillis()) + TimeZone.getDefault().getID()
+                + Mappers.toJson(today);
     }
 
     /// Where the day goes, which is what the map is moved to show.

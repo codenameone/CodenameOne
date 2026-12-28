@@ -42,6 +42,7 @@ import com.codename1.ui.TextArea;
 import com.codename1.ui.spinner.Picker;
 import com.codename1.ui.util.ImageIO;
 import com.codename1.util.AsyncResource;
+import com.codenameone.examples.fieldline.api.UserDto;
 import com.codenameone.examples.fieldline.field.FieldWork;
 import com.codenameone.examples.fieldline.live.LiveChannel;
 import com.codenameone.examples.fieldline.map.Locator;
@@ -73,6 +74,9 @@ public abstract class E2e extends AbstractTest {
     public static final String ADMIN = "admin@fieldline.example";
     /// Where the device stands: the middle of the bundled tiles.
     public static final LatLng HERE = new LatLng(45.5152, -122.6784);
+
+    /// Who signed in last, also when they are signed out again.
+    private UserDto signedIn;
 
     protected interface Check {
         boolean ok();
@@ -116,7 +120,20 @@ public abstract class E2e extends AbstractTest {
             log("Not a test for " + (desktopRun() ? "the desktop" : "the phone") + "; skipped");
             return true;
         }
-        return run();
+        boolean passed = false;
+        try {
+            passed = run();
+            return passed;
+        } finally {
+            // The runner calls cleanup() after a test that passed only.
+            if (!passed) {
+                try {
+                    reset();
+                } catch (RuntimeException error) {
+                    log(String.valueOf(error));
+                }
+            }
+        }
     }
 
     @Override
@@ -159,11 +176,15 @@ public abstract class E2e extends AbstractTest {
         if (!mine()) {
             return;
         }
+        reset();
+    }
+
+    /// Stops the app, and deletes the copy on this machine: after a test that failed
+    /// it has edits for a server that the next run starts empty.
+    private void reset() {
         onEdt(() -> {
             LiveChannel.stop();
-            // With the copy on this machine: after a test that failed it has edits
-            // for a server that the next run starts empty.
-            FieldWork.forget(Session.user());
+            FieldWork.forget(signedIn);
             Session.start(AppConfig.serverUrl());
         });
     }
@@ -271,6 +292,7 @@ public abstract class E2e extends AbstractTest {
         type("password", PASSWORD);
         click("submit");
         waitForForm(homeForm);
+        onEdt(() -> signedIn = Session.user());
     }
 
     /// Whether there is something to press called `name` on the screen.
@@ -340,17 +362,25 @@ public abstract class E2e extends AbstractTest {
     /// Has `run-e2e.sh` take the server away, or bring it back, and waits
     /// until it has.
     protected void server(final boolean up) throws java.io.IOException {
+        control("down", !up);
+    }
+
+    /// Has it take every request and answer none, as some networks do, or go on.
+    protected void stall(boolean stalled) throws java.io.IOException {
+        control("stalled", stalled);
+    }
+
+    private void control(String what, final boolean wanted) throws java.io.IOException {
         String control = fileUrl(System.getProperty("fieldline.control.dir"));
         final FileSystemStorage files = FileSystemStorage.getInstance();
-        final String down = control + "/down";
-        final String isDown = control + "/is-down";
-        if (up) {
-            files.delete(down);
-        } else {
-            OutputStream out = files.openOutputStream(down);
+        final String is = control + "/is-" + what;
+        if (wanted) {
+            OutputStream out = files.openOutputStream(control + "/" + what);
             out.close();
+        } else {
+            files.delete(control + "/" + what);
         }
-        until(() -> files.exists(isDown) != up, 100000, "the server to " + (up ? "start" : "stop"));
+        until(() -> files.exists(is) == wanted, 100000, "the server to be " + (wanted ? "" : "no longer ") + what);
     }
 
     /// Whether there is a script to do that; a run from an IDE has none.
@@ -500,7 +530,7 @@ public abstract class E2e extends AbstractTest {
     }
 
     /// Tokens kept for the length of the run and nowhere else.
-    static final class MemoryStore implements TokenStore {
+    static class MemoryStore implements TokenStore {
         private OidcTokens kept;
 
         @Override

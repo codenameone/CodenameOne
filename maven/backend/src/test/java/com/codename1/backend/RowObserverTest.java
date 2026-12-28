@@ -41,7 +41,9 @@ import com.codename1.orm.session.PersistenceException;
 import com.codename1.orm.session.Session;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -367,7 +369,11 @@ class RowObserverTest {
         Session s = Transactions.session(entities);
         ((SessionImpl) s).setCommitObserver(new CommitObserver() {
             @Override
-            public void committed(EntityModel<?> model, Object entity, int event) {
+            public Object noted(SessionImpl session, EntityModel<?> model) {
+                return null;
+            }
+            @Override
+            public void committed(EntityModel<?> model, Object entity, int event, Object note) {
                 told.add(((Visit) entity).id);
             }
         });
@@ -420,7 +426,11 @@ class RowObserverTest {
             Session s = Transactions.session(entities);
             ((SessionImpl) s).setCommitObserver(new CommitObserver() {
                 @Override
-                public void committed(EntityModel<?> model, Object entity, int event) {
+                public Object noted(SessionImpl session, EntityModel<?> model) {
+                return null;
+            }
+            @Override
+            public void committed(EntityModel<?> model, Object entity, int event, Object note) {
                     told.add(((Visit) entity).id);
                     if (told.size() == 1) {
                         throw new IllegalStateException("index");
@@ -449,6 +459,86 @@ class RowObserverTest {
         Session look = entities.openSession();
         assertEquals("x", look.find(Visit.class, "b").note);
         look.close();
+    }
+
+    /// Where the target ends in the statements of each engine.
+    /// A session that read a row before somebody else wrote it records what was
+    /// there when it wrote, not what it remembers.
+    @Test
+    void whatWasThereIsWhatIsRecorded() throws Exception {
+        save("a", "b");
+        Session held = entities.openSession();
+        Visit a = held.find(Visit.class, "a");
+        Visit b = held.find(Visit.class, "b");
+        Session other = entities.openSession();
+        other.beginTransaction();
+        other.find(Visit.class, "a").hits = 7;
+        other.find(Visit.class, "b").note = "moved";
+        other.commitTransaction();
+        other.close();
+        seen.clear();
+        held.beginTransaction();
+        a.note = "two";
+        held.remove(b);
+        held.commitTransaction();
+        held.close();
+        assertEquals(2, seen.size());
+        for (RowChange change : seen) {
+            if ("a".equals(change.key())) {
+                assertArrayEquals(new Object[] {"a", "new", 7L}, change.before);
+                assertArrayEquals(new Object[] {"a", "two", 7L}, change.after);
+            } else {
+                assertArrayEquals(new Object[] {"b", "moved", 0L}, change.before);
+                assertNull(change.after);
+            }
+        }
+    }
+
+    @Test
+    void theTargetOfANativeStatementIsFound() {
+        Map<String, String> synced = Collections.singletonMap("jobs", "Job");
+        for (String writes : new String[] {
+            "UPDATE jobs SET x = 1",
+            "UPDATE items JOIN crew USING (crew_id) JOIN jobs ON jobs.item = items.id SET jobs.title = 'x'",
+            "UPDATE items i JOIN (SELECT id FROM crew WHERE active = 1) c ON c.id = i.crew "
+                    + "JOIN jobs j ON j.item = i.id SET j.title = 'x'",
+            "WITH c AS (SELECT id FROM crew WHERE active = 1) UPDATE jobs SET x = 1",
+            "WITH c AS (SELECT id FROM crew WHERE active = 1) DELETE FROM jobs WHERE id IN (SELECT id FROM c)",
+            "UPDATE # set aside\n jobs SET x = 1",
+            "UPDATE items # '\n JOIN jobs ON 1 = 1 SET x = 1",
+            "DELETE FROM jobs USING crew WHERE crew.id = jobs.crew",
+            "DELETE j FROM items JOIN crew USING (crew_id) JOIN jobs j ON j.item = items.id",
+            "UPDATE j SET x = 1 FROM jobs j",
+            "UPDATE 'jobs' SET x = 1",
+            "UPDATE OR IGNORE 'jobs' SET x = 1",
+            "DELETE FROM 'jobs'",
+            "DELETE FROM main.'jobs' WHERE id = 1",
+            "INSERT INTO 'jobs' (id) VALUES (1)",
+            "UPDATE items SET x = 1 OUTPUT inserted.id INTO jobs WHERE id = 1",
+            "UPDATE items SET x = 1 WHERE id = 1 DELETE FROM jobs",
+            "UPDATE items SET x = 1 UPDATE jobs SET x = 1",
+            "DELETE FROM items WHERE id = 1 INSERT INTO dbo.jobs (id) VALUES (1)",
+            "UPDATE dbo.jobs SET x = 1"
+        }) {
+            assertThrows(PersistenceException.class, () -> SessionImpl.checkNativeTarget(writes, synced), writes);
+        }
+        for (String reads : new String[] {
+            "UPDATE items SET x = (SELECT COUNT(*) FROM jobs)",
+            "UPDATE #jobless SET x = 1",
+            "UPDATE items SET x = '# jobs' WHERE id = 1",
+            "DELETE FROM items USING jobs WHERE jobs.item = items.id",
+            "DELETE FROM items WHERE name NOT IN (SELECT title FROM jobs)",
+            "DELETE FROM items WHERE owner IN (SELECT jobs FROM crew)",
+            "INSERT INTO items (name) VALUES ('jobs')",
+            "UPDATE items SET x = 'jobs'",
+            "UPDATE items i JOIN crew c ON c.jobs = i.id SET i.x = 1",
+            "UPDATE dbo.items JOIN crew ON crew.[jobs] = items.id SET x = 1",
+            "MERGE INTO items USING crew ON items.id = crew.id WHEN MATCHED THEN UPDATE SET x = 1 "
+                    + "WHEN NOT MATCHED THEN INSERT (id, jobs) VALUES (crew.id, 1)",
+            "UPDATE items SET x = INSERT(jobs, 1, 1, 'x')"
+        }) {
+            SessionImpl.checkNativeTarget(reads, synced);
+        }
     }
 
     @Test
@@ -608,7 +698,11 @@ class RowObserverTest {
         SessionImpl s = (SessionImpl) entities.openSession();
         s.setCommitObserver(new com.codename1.impl.orm.CommitObserver() {
             @Override
-            public void committed(EntityModel<?> model, Object entity, int event) {
+            public Object noted(SessionImpl session, EntityModel<?> model) {
+                return null;
+            }
+            @Override
+            public void committed(EntityModel<?> model, Object entity, int event, Object note) {
                 throw new IllegalStateException("the index is down");
             }
         });

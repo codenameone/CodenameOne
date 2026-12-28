@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -147,9 +148,11 @@ class PlannerRetryTest {
         int same = 0;
         for (Job job : jobs.findAll()) {
             Job was = before.get(job.getId());
-            if (was.getPlannedStart() == job.getPlannedStart() && was.getTechId().equals(job.getTechId())
+            if (was.getPlannedStart() == job.getPlannedStart() && Objects.equals(was.getTechId(), job.getTechId())
                     && was.getPlannedEnd() == job.getPlannedEnd() && was.getSequence() == job.getSequence()
-                    && was.getTravelBefore() == job.getTravelBefore() && was.getStatus().equals(job.getStatus())) {
+                    && was.getTravelBefore() == job.getTravelBefore() && was.getStatus().equals(job.getStatus())
+                    && Objects.equals(was.getUnassignedReason(), job.getUnassignedReason())
+                    && Objects.equals(was.getPreviousTechId(), job.getPreviousTechId())) {
                 assertEquals(was.getVersion(), job.getVersion(), job.getId());
                 same++;
             }

@@ -410,9 +410,15 @@ class SyncReferenceTest {
         /// The job a contested change refers to, or null to go by the entity's own
         /// rule.
         private String jobs;
+        /// The fields asked about when only the company of a place is the device's.
+        private List<String> companies;
 
         @Override
         public boolean deviceWins(SyncWrite write, String field, boolean clientWins, Session session) {
+            if (companies != null) {
+                companies.add(field);
+                return "place.company".equals(field);
+            }
             if (jobs == null) {
                 return super.deviceWins(write, field, clientWins, session);
             }
@@ -645,6 +651,28 @@ class SyncReferenceTest {
         assertEquals("other/2", at("n1"));
     }
 
+    /// Whoever deletes a row is asked about such a reference once as well.
+    @Test
+    void aReferenceOfTwoColumnsIsOneQuestionInADeletion() throws Exception {
+        for (String number : new String[] {"1", "2"}) {
+            String id = "n" + number;
+            assertEquals("ok", push(server, id, null).get("status"));
+            assertEquals("ok", change(id, place(null, null), place("acme", number)).get("status"));
+            // The device knew another place: other in both columns, or in one.
+            rules.companies = new java.util.ArrayList<String>();
+            Map<?, ?> answer = change(id, place("other", "1"), null);
+            assertEquals(Arrays.asList("place.company"), rules.companies);
+            assertEquals("ok", answer.get("status"));
+            rules.companies = null;
+            office(s -> org.junit.jupiter.api.Assertions.assertNull(s.find(Note.class, id)));
+        }
+        assertEquals("ok", push(server, "n3", null).get("status"));
+        assertEquals("ok", change("n3", place(null, null), place("acme", "1")).get("status"));
+        rules.companies = new java.util.ArrayList<String>();
+        change("n3", place("acme", "2"), null);
+        assertEquals(Arrays.asList("place.company"), rules.companies);
+    }
+
     private static Map<String, Object> place(String company, String number) {
         return SyncServerTest.map("place.company", company, "place.number", number);
     }
@@ -814,6 +842,28 @@ class SyncReferenceTest {
             });
             ann.settle(server);
             assertEquals("made", stored("n1", "job"));
+        });
+    }
+
+    /// Its references are cleared before a row is deleted, which is no part of
+    /// what the device tells the server, or the server its rules.
+    @Test
+    void aRowIsDeletedWithWhatItRefersTo() throws Exception {
+        device(ann -> {
+            ann.edit(session -> {
+                Note note = new Note();
+                note.id = "gone";
+                note.owner = "ann";
+                note.relate(0, session.find(Job.class, "of-ann"));
+                session.persist(note);
+            });
+            ann.settle(server);
+            assertEquals("of-ann", stored("gone", "job"));
+            ann.edit(session -> session.remove(session.find(Note.class, "gone")));
+            ann.settle(server);
+            assertEquals(0, ann.store(store -> store.conflicts()).size());
+            office(s -> org.junit.jupiter.api.Assertions.assertNull(s.find(Note.class, "gone")));
+            assertEquals(0, ann.all(Note.class).size());
         });
     }
 

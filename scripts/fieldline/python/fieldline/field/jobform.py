@@ -56,6 +56,10 @@ class _Live(livechannel.Adapter):
         if job is not None and job.id() == id:
             self._screen._check(self._owner)
 
+    def workChanged(self):
+        if self._screen._job is not None:
+            self._screen._check(self._owner)
+
     def scheduleChanged(self, runId, summary):
         if self._screen._job is not None:
             self._screen._check(self._owner)
@@ -403,8 +407,9 @@ class JobForm:
 
         def added(photo):
             thinking.remove()
-            telemetry.photoTaken(photo.diagnosis() is not None)
+            telemetry.photoTaken()
             if photo.diagnosis() is not None:
+                telemetry.photoDiagnosed()
                 self._findings.addComponent(0, diagnosis(photo.diagnosis()))
             self._form.revalidate()
             self._updateBar()

@@ -1849,8 +1849,13 @@ public class ConnectionRequest implements IOProgressListener {
                     return false;
                 }
                 responseErrorMessge = impl.getResponseMessage(connection);
-                handleErrorResponseCode(responseCode, responseErrorMessge);
-                if (!isReadResponseForErrors()) {
+                boolean last = !isReadResponseForErrors();
+                // Nothing follows then, so this is the one time the request is told,
+                // unless it was ended a moment ago and told that.
+                if (!last || !told.getAndSet(true)) {
+                    handleErrorResponseCode(responseCode, responseErrorMessge);
+                }
+                if (last) {
                     // Capture before the early return. A 401/403 is exactly the
                     // response a guard needs to see -- it is how a token layer
                     // learns its token was refused -- and this branch is the

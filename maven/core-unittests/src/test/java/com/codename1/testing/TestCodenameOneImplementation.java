@@ -6100,7 +6100,8 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
         private IOException readFailure;
 
-        /// Loses the connection after the status and what there is of the content.
+        /// Loses the connection after the status and what there is of the content,
+        /// the next time that is read.
         public void failReading(IOException failure) {
             readFailure = failure;
         }
@@ -6109,6 +6110,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
             byte[] data = inputData == null ? new byte[0] : inputData;
             if (readFailure != null) {
                 final IOException failure = readFailure;
+                readFailure = null;
                 return new java.io.SequenceInputStream(new ByteArrayInputStream(data), new InputStream() {
                     @Override
                     public int read() throws IOException {
@@ -6252,6 +6254,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
                     ", outputOffset=" + outputOffset +
                     ", httpMethod='" + httpMethod + '\'' +
                     ", httpMethodException=" + httpMethodException +
+                    ", readFailure=" + readFailure +
                     '}';
         }
     }

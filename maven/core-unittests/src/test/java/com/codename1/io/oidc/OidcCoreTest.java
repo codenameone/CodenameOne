@@ -35,8 +35,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// Pure-Java tests for the OIDC core: PKCE generation, claim decoding,
-/// discovery JSON parsing. No network or UI involvement.
+/// Tests for the OIDC core: PKCE generation, claim decoding, discovery JSON
+/// parsing, and what a lost connection does to a request.
 public class OidcCoreTest extends UITestBase {
 
     @Test
