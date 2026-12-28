@@ -2297,6 +2297,10 @@ public class CodenameOneSettings extends Lifecycle {
                 Log.e(ex);
             }
         }
+        if (binding != null) {
+            // What the annotations set comes from a build, and that may have run since.
+            annotationOwnedHints = loadAnnotationOwnedHints();
+        }
         buildShell();
     }
 
