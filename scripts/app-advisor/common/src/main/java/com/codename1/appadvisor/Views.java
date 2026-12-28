@@ -35,6 +35,7 @@ import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.layouts.GridLayout;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -48,6 +49,8 @@ final class Views {
         FontImage.MATERIAL_HELP, FontImage.MATERIAL_CHECK_CIRCLE, FontImage.MATERIAL_REMOVE_CIRCLE_OUTLINE};
     /// How many findings the overview lists.
     private static final int FIRST = 6;
+    /// How many reasons a permission lists before it offers the rest.
+    private static final int REASONS = 5;
 
     private Views() {
     }
@@ -185,14 +188,48 @@ final class Views {
         } else {
             Container why = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
             why.add(new Label("Because of", "AdvisorWhy"));
-            for (Map<String, Object> reason : reasons) {
-                String where = Data.s(reason, "where", "");
-                why.add(place(app, Data.s(reason, "text", "") + (where.length() == 0 ? "" : ", " + shortPlace(where)), where));
-            }
+            because(app, why, places(reasons), REASONS);
             row.add(why);
         }
         text(row, Data.s(p, "advice"), "StudioHint");
         return row;
+    }
+
+    /// What each reason reads as, and its place: those with a line to show come first, and two that
+    /// read the same are one.
+    private static Map<String, String> places(List<Map<String, Object>> reasons) {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        for (int pass = 0; pass < 2; pass++) {
+            for (Map<String, Object> reason : reasons) {
+                String where = Data.s(reason, "where", "");
+                String title = Data.s(reason, "text", "") + (where.length() == 0 ? "" : ", " + shortPlace(where));
+                if (isSource(where) == (pass == 0) && !out.containsKey(title)) {
+                    out.put(title, where);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static void because(AppAdvisor app, Container why, Map<String, String> places, int most) {
+        int shown = 0;
+        // One more is as long as the button that would hide it.
+        int limit = places.size() <= most + 1 ? places.size() : most;
+        for (Map.Entry<String, String> e : places.entrySet()) {
+            if (shown++ == limit) {
+                Button more = new Button("and " + (places.size() - limit) + " more", "StudioLink");
+                more.addActionListener(ev -> {
+                    while (why.getComponentCount() > 1) {
+                        why.removeComponent(why.getComponentAt(1));
+                    }
+                    because(app, why, places, places.size());
+                    why.getComponentForm().revalidate();
+                });
+                why.add(more);
+                return;
+            }
+            why.add(isSource(e.getValue()) ? place(app, e.getKey(), e.getValue()) : new Label(e.getKey(), "AdvisorPlace"));
+        }
     }
 
     // ------------------------------------------------------------------ hints
@@ -481,6 +518,6 @@ final class Views {
 
     /// `Main.java:12` for the path the report has.
     private static String shortPlace(String where) {
-        return isSource(where) ? where.substring(where.lastIndexOf('/') + 1) : where;
+        return isSource(where) || where.indexOf(' ') < 0 ? where.substring(where.lastIndexOf('/') + 1) : where;
     }
 }

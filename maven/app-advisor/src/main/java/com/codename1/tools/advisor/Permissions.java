@@ -109,6 +109,7 @@ final class Permissions {
             p.iosProblems.addAll(p.ios.messages());
             if (p.ios.watch() != null) {
                 p.apple(Target.WATCH, p.ios.watch());
+                p.iosProblems.addAll(p.ios.watch().messages());
             }
             if (p.ios.tv() != null) {
                 p.apple(Target.TV, p.ios.tv());
@@ -229,7 +230,7 @@ final class Permissions {
             String value = e.getValue().replace('\n', ' ').trim();
             boolean off = "false".equals(value);
             add(new Permission(target, "Entitlement", e.getKey(),
-                    off ? Permission.Level.NORMAL : Permission.Level.valueOf(row[1]), value,
+                    off ? Permission.Level.NORMAL : Permission.Level.valueOf(row[1]), "true".equals(value) ? "" : value,
                     off ? "The build turns it off." : row[2], off ? "" : row[3],
                     reasons(result.trace().causesOfEntry(e.getKey()))));
         }
@@ -286,12 +287,21 @@ final class Permissions {
                 continue;
             }
             ClassIndex.Use u = c.from() == null ? null : index.first(c.from(), c.api());
-            String at = c.from() == null ? "" : c.from().replace('/', '.');
-            out.add(new Permission.Reason(readable(c.api()), u == null ? at : where(u)));
+            out.add(new Permission.Reason(readable(c.api()), u == null ? file(c.from()) : where(u)));
         }
         // The scan follows the order the file system lists the classes in.
         Collections.sort(out, new ByPlace());
         return out;
+    }
+
+    /// The file of a class that names a type without using it on a line, as one that implements it does.
+    private String file(String from) {
+        if (from == null) {
+            return "";
+        }
+        ClassIndex.Use any = index.anyIn(from);
+        String path = any == null || any.library != null ? null : sources.pathOf(from, any.sourceFile);
+        return path == null ? from.replace('/', '.') : path;
     }
 
     /// `com/x/Type#member` as `Type.member`.

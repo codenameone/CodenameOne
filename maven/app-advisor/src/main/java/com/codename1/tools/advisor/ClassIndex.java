@@ -134,6 +134,12 @@ final class ClassIndex {
         return typeOnly;
     }
 
+    /// Something class `from` refers to, or null when the application has no such class.
+    Use anyIn(String from) {
+        List<Use> all = byClass.get(from);
+        return all == null || all.isEmpty() ? null : all.get(0);
+    }
+
     private void directory(File dir) throws IOException {
         File[] children = dir.listFiles();
         if (children == null) {

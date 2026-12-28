@@ -26,6 +26,7 @@ import com.codename1.build.BuildFailureException;
 import com.codename1.build.Log;
 import com.codename1.build.shared.BuildHints;
 import com.codename1.maven.AnnotationBuildHints;
+import com.codename1.maven.AppBuilder;
 import com.codename1.maven.LibraryHintMerger;
 
 import java.io.File;
@@ -109,6 +110,7 @@ final class Hints {
                 merged = h.library(lib, name, merged);
             }
         }
+        h.entryPoints(merged, file, settingsPath);
         for (String key : merged.stringPropertyNames()) {
             if (key.startsWith(BuildHints.ARG_PREFIX)) {
                 h.values.put(key.substring(BuildHints.ARG_PREFIX.length()), merged.getProperty(key));
@@ -130,6 +132,22 @@ final class Hints {
     private void origin(String key, String kind, String where) {
         if (key.startsWith(BuildHints.ARG_PREFIX)) {
             origins.put(key.substring(BuildHints.ARG_PREFIX.length()), new Origin(kind, where));
+        }
+    }
+
+    /// The watch and TV applications are declared beside the main class, without the prefix of a
+    /// hint. A build hands them to the builders as hints, and so does this.
+    private void entryPoints(Properties merged, SettingsFile file, String settingsPath) {
+        Properties before = new Properties();
+        before.putAll(merged);
+        AppBuilder.mirrorSecondaryEntryPointsToBuildArgs(merged);
+        for (String key : merged.stringPropertyNames()) {
+            if (!merged.getProperty(key).equals(before.getProperty(key))) {
+                String declared = "codename1." + key.substring(BuildHints.ARG_PREFIX.length());
+                boolean given = overrides.getProperty(declared) != null;
+                origin(key, given ? OVERRIDE : "settings",
+                        given ? "command line or build script" : settingsPath + ':' + file.lineOf(declared));
+            }
         }
     }
 

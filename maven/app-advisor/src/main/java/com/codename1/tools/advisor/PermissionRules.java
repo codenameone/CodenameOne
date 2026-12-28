@@ -49,6 +49,18 @@ final class PermissionRules {
         {"Motion", "Count the steps of your walk"},
         {"LocalNetwork", "Find the speakers in your home"},
         {"Tracking", "Show ads for things you like instead of random ones"},
+        {"NFC", "Read the member card held to the phone"},
+        {"HealthUpdate", "Save the classes you record as workouts"},
+        {"Health", "Show your recent workouts next to your classes"},
+        {"Reminders", "Add the chores you pick to your reminders"},
+        {"NearbyInteraction", "Point the way to the bike you rented"},
+        {"SpeechRecognition", "Write down the note you dictate"},
+        {"HomeKit", "Turn on the lights when you come home"},
+        {"Siri", "Start a walk when you ask Siri"},
+        {"AppleMusic", "Play your own songs during a run"},
+        {"FallDetection", "Call your contact after a hard fall"},
+        {"Folder", "Open the document you pick"},
+        {"AppleEvents", "Send the finished invoice to your mail program"},
     };
 
     static final String SETTINGS = "codenameone_settings.properties";
@@ -65,7 +77,9 @@ final class PermissionRules {
             "NSLocationWhenInUseUsageDescription"},
         {"contacts", "com/codename1/contacts/ContactsManager#.*|com/codename1/ui/(Display|CN)#get(AllContacts|Contact.*)",
             "ios.NSContactsUsageDescription", "NSContactsUsageDescription"},
-        {"biometrics", "com/codename1/security/Biometrics#.*|.*/FingerprintScanner#.*", "ios.NSFaceIDUsageDescription",
+        // The sign-in store asks from within the framework, so its switch is all the application shows.
+        {"biometrics", "com/codename1/security/Biometrics#.*|.*/FingerprintScanner#.*"
+                + "|com/codename1/io/oidc/SecureStorageTokenStore#requireBiometrics", "ios.NSFaceIDUsageDescription",
             "NSFaceIDUsageDescription"},
         {"bluetooth", "com/codename1/(bluetooth|bluetoothle)/.*", "ios.NSBluetoothAlwaysUsageDescription",
             "NSBluetoothAlwaysUsageDescription"},
@@ -437,12 +451,13 @@ final class PermissionRules {
     }
 
     /// A text of the kind a prompt should have, for the permission a hint or a plist key names.
+    /// A text of the kind that passes a review, or null for a prompt this knows none for.
     static String example(String key) {
         for (String[] e : EXAMPLES) {
             if (key.contains(e[0])) {
                 return e[1];
             }
         }
-        return "Remind you of the class you booked";
+        return null;
     }
 }

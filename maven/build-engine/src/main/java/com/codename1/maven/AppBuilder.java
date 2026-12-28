@@ -1828,7 +1828,7 @@ public class AppBuilder {
      *
      * @param props the settings being prepared for upload, mutated in place
      */
-    static void mirrorSecondaryEntryPointsToBuildArgs(Properties props) {
+    public static void mirrorSecondaryEntryPointsToBuildArgs(Properties props) {
         for (Map.Entry<String, String> entry : SECONDARY_ENTRY_POINTS.entrySet()) {
             String value = props.getProperty(entry.getKey());
             if (value == null || value.trim().length() == 0) {

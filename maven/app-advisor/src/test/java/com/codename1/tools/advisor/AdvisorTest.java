@@ -450,6 +450,30 @@ class AdvisorTest {
         assertTrue(r.toMarkdown().contains("## Passed"));
     }
 
+    @Test
+    void aWatchApplicationIsReviewedAsTheBuildMakesIt() throws IOException {
+        Fixture f = new Fixture(dir).call("com/codename1/health/HealthStore#readSamples")
+                .hint("android.health.read", "heart_rate")
+                .hint("android.health.privacyPolicyUrl", "https://acme.com/privacy");
+        assertFalse(f.review().targets().contains(Target.WATCH));
+        f.setting("codename1.watchMain=com.acme.fixture.Main").setting("codename1.tvMain=com.acme.fixture.Main");
+        Report r = f.review();
+        assertTrue(r.targets().contains(Target.WATCH) && r.targets().contains(Target.TV), r.targets().toString());
+        assertTrue(first(r, "BUILD-REFUSES").message().contains("watch"), first(r, "BUILD-REFUSES").message());
+        assertTrue(r.toJson().contains("codenameone_settings.properties:"), "where the watch application is declared");
+    }
+
+    @Test
+    void everyPromptHasAnExampleOfItsOwn() {
+        for (String key : new String[] {"NSCameraUsageDescription", "NFCReaderUsageDescription",
+            "NSHealthShareUsageDescription", "NSHealthUpdateUsageDescription", "NSHomeKitUsageDescription",
+            "NSRemindersFullAccessUsageDescription", "NSSpeechRecognitionUsageDescription", "NSSiriUsageDescription"}) {
+            assertTrue(PermissionRules.example(key) != null, key);
+        }
+        assertTrue(PermissionRules.example("NFCReaderUsageDescription").contains("card"));
+        assertEquals(null, PermissionRules.example("NSSomethingNewUsageDescription"));
+    }
+
     private static String[] with(String[] args, String... more) {
         String[] all = java.util.Arrays.copyOf(args, args.length + more.length);
         System.arraycopy(more, 0, all, args.length, more.length);

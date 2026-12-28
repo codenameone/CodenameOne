@@ -48,7 +48,8 @@ final class Changes {
             final TextArea text = field("", value);
             final Dialog d = dialog("Write the text");
             d.add(new SpanLabel("The text of " + hint + ". The user reads it when the system asks, so say what this "
-                    + "application does with the access. For example: " + value, "StudioMessage"));
+                    + "application does with the access." + (value == null ? "" : " For example: " + value),
+                    "StudioMessage"));
             d.add(text);
             d.add(buttons(d, "Show the change", () -> {
                 String t = text.getText().trim();
@@ -160,8 +161,10 @@ final class Changes {
     }
 
     private static Dialog dialog(String title) {
-        Dialog d = new Dialog(title, BoxLayout.y());
+        // The window's native title bar mode leaves a dialog's own title blank, so the title is content.
+        Dialog d = new Dialog(BoxLayout.y());
         d.setDisposeWhenPointerOutOfBounds(false);
+        d.add(new Label(title, "StudioHeading"));
         return d;
     }
 
