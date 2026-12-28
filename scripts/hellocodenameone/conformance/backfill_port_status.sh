@@ -184,15 +184,18 @@ while IFS= read -r workflow; do
   # actually distinguishes finished from running.
   horizon="$(date -u -d "${sweep_stale_days} days ago" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
     || date -u -v-"${sweep_stale_days}"d +%Y-%m-%dT%H:%M:%SZ)"
+  # Age is when the run (its latest attempt) started, never updatedAt: GitHub
+  # changes that on runs months old, whose artifacts have expired. A September
+  # run "updated" this morning was then the newest one, with no report.
   # gh's --jq takes one expression and forwards no jq CLI options, so --arg has
   # to go to a separate jq invocation rather than being smuggled in after --jq.
   candidates="$(gh run list --workflow "${workflow}" --branch master --limit 100 \
-    --json databaseId,event,status,conclusion,updatedAt \
+    --json databaseId,event,status,conclusion,startedAt \
     | jq -r --arg horizon "${horizon}" '[.[] | select((.event == "push" or .event == "schedule" or .event == "workflow_dispatch") and
           (.status == "completed") and
           (.conclusion != null and .conclusion != "" and .conclusion != "cancelled" and .conclusion != "skipped") and
-          (.updatedAt >= $horizon))]
-          | sort_by(.updatedAt) | reverse | .[] | "\(.databaseId):\(.event)"')"
+          (.startedAt >= $horizon))]
+          | sort_by(.startedAt) | reverse | .[] | "\(.databaseId):\(.event)"')"
   if [ -z "${candidates}" ]; then
     echo "No completed master run for ${workflow}; nothing to publish." >&2
     continue

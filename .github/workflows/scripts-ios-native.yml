@@ -35,6 +35,10 @@ jobs:
     needs: [build-port]
     permissions:
       contents: read
+    # Not macos-15-intel: the hello app's TensorFlowLiteObjC pod is a git clone of
+    # TensorFlow, and there `pod install` ended without an error three times, in
+    # line with the builder's 5 minute limit on it. A failed job saves no pod
+    # cache, so the next one starts from nothing again.
     runs-on: macos-15
     env:
       # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see

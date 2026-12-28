@@ -32,7 +32,7 @@ jobs:
     # among them. The nightly's Mac budget is scripts-ios.yml alone; this job
     # still runs on the pull requests that touch its files, and on dispatch.
     if: ${{ github.event.pull_request.draft != true && github.event_name != 'schedule' }}
-    runs-on: macos-15
+    runs-on: macos-15-intel
     env:
       # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
       # .github/actions/select-xcode).

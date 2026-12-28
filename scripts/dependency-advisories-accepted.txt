@@ -1,0 +1,5 @@
+# What check-dependency-advisories.py reported, somebody read and found right as it is. One per line, with the reason:
+#   GHSA-xxxx-xxxx-xxxx package reason            the advisory does not apply; any of its names will do
+#   OLD package@version reason                    why not the current version
+#   UNREAD path: what was not checked | reason    the text of its NOT CHECKED line, copied whole; how it was checked instead
+# A line that is about nothing in the tree is an error: take it out with what it was for.

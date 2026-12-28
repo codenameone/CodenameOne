@@ -132,18 +132,22 @@ launcher drift, an Initializr fixture rule. So before every push:
 1. **Commit.** CI judges commits, and the selector and header gate here read
    `merge-base(origin/master)..HEAD`. `git fetch origin master` if it is old.
 2. **`scripts/pre-push-gates.sh`**, every time, whatever the change.
-3. **Add `--full`** when the branch changes Java (SpotBugs, PMD, Checkstyle,
+3. **Add `--full`** when the branch changes Java (SpotBugs, PMD, Checkstyle, Error Prone,
    build hint catalog, cast semantics), the website (Hugo build) or guide Java
    snippets (compiled against the demos).
-4. **Push only with no `FAILED` line.** `NOT RUN` lines are not passes; name
-   them when you report.
+4. **Push only after exit status 0 and the line `Recorded ... as cleared to push`.** A run
+   without a `FAILED` line can still end in `Not recorded for push`, with the reason.
+   `NOT RUN` lines are not passes; name them when you report.
 
-The script copies no commands. CI's own selector
+The script copies as little as it can. CI's own selector
 (`scripts/ci/select-ci-members.py`) picks the gates, and
 `scripts/ci/run-workflow-steps.py` executes the **workflow steps themselves**:
 `source-gates.yml` and `check-workflows.yml` in full, and the
-`developer-guide-docs.yml`, `blog-prose.yml` and `website-docs.yml` steps. They run with a real
-`GITHUB_ENV`, so the step that records a Vale count feeds the step that fails on
+`developer-guide-docs.yml`, `blog-prose.yml` and `website-docs.yml` steps, the markdown
+comment check of `pr.yml` and, with `--full`, `errorprone.yml` and the static analysis
+of `pr.yml`. A few steps need a runner around them, or run much more (the whole test suite of
+the core): of those the script calls what they call, and names the step in `stands_for`. The steps run with a
+real `GITHUB_ENV`, so the step that records a Vale count feeds the step that fails on
 it, as it does on the runner. Hand-run copies are how local and CI drifted: plain
 `vale` exits 0 on findings CI counts, a bare `check-copyright-headers.sh` sees
 only the working tree, and the guide checks without the final "Fail build on
@@ -153,7 +157,8 @@ developer guide quality issues" step judge nothing.
   HEAD in `<git common dir>/cn1-pre-push-gates`, and the Claude Code hook in
   `.claude/settings.json` (`scripts/ci/claude-pre-push-hook.py`) blocks a
   `git push` of any commit not recorded there, or of a Java-changing commit
-  recorded without `--full`. Do not hand-write that file or route around the
+  recorded without `--full`. Push in a command of its own: `git commit ... && git push`
+  is blocked. Do not hand-write that file or route around the
   hook; fix what the gate reports. Humans pushing from a terminal are not
   affected, and the hook allows what it cannot parse: it guards against
   forgetting the gate, not against evading it.
@@ -166,10 +171,28 @@ developer guide quality issues" step judge nothing.
 - Gates that compile against Codename One (the Playground snippets, the guide
   snippet compile) install the snapshots into this checkout's `maven/.m2-repo`
   (`mvn install -Plocal-dev-javase` on JDK 17, never `~/.m2`). They run it
-  once, and again only when the branch touches what it installs.
+  once, and again only when the sources they are built from are others.
 - The script warns when local Vale or Hugo differs from the workflow's pin.
 - CI alone runs the device and screenshot suites, the perf gates, the Xcode and
   Android builds, the guide figure comparison and the Initializr's Windows leg.
+
+### Review findings and new dependencies
+
+- **`scripts/list-review-findings.py <pr>`** lists the open threads of a pull request and
+  the findings that exist only in a review's body, which no thread shows, fixed ones among them.
+  It does not read the comments of the conversation: look at those yourself.
+- **`scripts/check-dependency-advisories.py`** (`source-gates.yml`) fails when a change
+  adds a version with a published advisory, one with a newer release that is 14 days old,
+  or one it cannot read or look up: a stored library, an action at a branch, any lock file
+  but npm's of version 2 or later. An action at a release, and a package that only npm's lock file names, is asked
+  for advisories alone. An exception goes with its reason into
+  `scripts/dependency-advisories-accepted.txt`, and leaves it with the dependency: a line there
+  about nothing in the tree fails too. It does not see everything: a tool, an npm or pip
+  package or an image that a script fetches, among others, passes without a word ("Not seen, as far as is known"
+  in the script's header is the list), so look those up yourself. Never write a version from
+  memory: ask the registry.
+- **A script that reads source is a parser**: strings, comments, nesting, CRLF
+  and an empty result each need a self-test case.
 
 ### Static Analysis Gates
 
@@ -213,11 +236,17 @@ To reproduce the SpotBugs gate locally:
 
 ```bash
 source tools/env.sh   # JDK 8
-cd maven && mvn -B -DskipTests=true -Pcompile-android \
-  -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model,db-model,app-advisor,ui-model -am verify
-mvn -B -DunitTests -DskipTests=true -pl core-unittests verify
-mvn -B -DskipTests=true -f ../vm/ByteCodeTranslator/pom.xml verify
+export MAVEN_OPTS="-Dmaven.repo.local=$PWD/maven/.m2-repo" JAVA_HOME_17="$JAVA17_HOME"
+(cd maven && mvn -B -DskipTests=true -DunitTests -Plocal-dev-javase -pl core-unittests -am verify)
+python3 scripts/ci/run-workflow-steps.py .github/workflows/pr.yml --job build-test --matrix java-version=8 \
+  --step "Run SpotBugs for ports, Maven plugin and backend runtime" \
+  --step "Run SpotBugs for the Python runtime" --step "Run SpotBugs for ByteCodeTranslator" \
+  --step "Generate quality report summary" \
+  --allow-empty steps.publish-quality-previews. --allow-empty steps.upload-quality-artifacts.
 ```
+
+The second command runs the steps of CI, so its list of modules is CI's. It needs `cn1-binaries`
+in `maven/target` and the snapshots in `maven/.m2-repo`; `scripts/pre-push-gates.sh --full` sees to both.
 
 And the Unity compatibility modules, which need the .NET SDK. `verify` fails on
 a SpotBugs finding or a Checkstyle error by itself; **PMD only writes
@@ -233,11 +262,11 @@ cd .. && QUALITY_REPORT_TARGET_DIRS=maven/cil-translator/target:maven/unity-comp
 scripts/check-cast-semantics.sh maven/unity-compat/target/classes
 ```
 
-**Run the `core-unittests` line too, and do not skip it because the first
+**Run the `core-unittests` line too, and do not skip it because the second
 command "already covered" that module -- it does not.** `core-unittests` is
 declared inside the `unittests` profile, so `-am` never reaches it and its
 `target/spotbugsXml.xml` is left exactly as some earlier run wrote it. Reading
-that file after the first command reports whatever was true last time, which is
+that file after the second command reports whatever was true last time, which is
 how a real finding was declared clean locally and then failed `build-test (8)`.
 Delete the report before re-running if you want to be certain you are reading
 this run's answer.
@@ -1712,15 +1741,20 @@ workflows of the samples, cn1libs and feature trees; nothing else.
 - **Only what needs Xcode 27 runs on `xcode-27`.** That image is a small pool
   GitHub sometimes cannot fill for hours ("not acquired by Runner of type
   hosted"), and we have no paid larger runners. With every macOS job on it,
-  the iOS nightly died waiting for its port build. Everything else -- the port
-  build, `native`, `packaging`, the samples, the cn1lib and natives checks --
-  runs on `macos-15` with `CN1_XCODE_MAJOR: '26'` and
-  `.github/actions/select-xcode`, which pins that Xcode for every step of the
-  job. Left on `xcode-27` besides the suites: the dispatch-only macOS legs of
+  the iOS nightly died waiting for its port build. Everything else uses Xcode
+  26, with `CN1_XCODE_MAJOR: '26'` and `.github/actions/select-xcode`, which
+  pins that Xcode for every step of the job. Left on `xcode-27` besides the suites: the dispatch-only macOS legs of
   `fidelity-desktop-native-ref.yml` and `scripts-fidelity-desktop.yml`, which
-  match the macOS 27 look, and `purchase-e2e`'s StoreKit 2 leg. A new
-  macOS job goes on `macos-15` unless it truly needs the newer SDK, simulator
-  or look.
+  match the macOS 27 look, and `purchase-e2e`'s StoreKit 2 leg.
+- **A new macOS job goes on `macos-15-intel`** unless its result depends on the
+  machine. GitHub is short of Apple silicon Macs and drops jobs that wait too
+  long; the Intel image has the same Xcode 26. The samples' iOS builds, the
+  cn1lib and syntax checks and the launchers run there. Screenshots, timings,
+  the desktop natives and whatever builds `hellocodenameone` (`native`,
+  `packaging`) stay on Apple silicon (`macos-15`): installing that app's
+  TensorFlow pods did not finish on Intel. Add `runner.arch` to the key of a cache that holds tools or
+  gems, and do not `brew install` there: Homebrew builds nothing new for Intel.
+  GitHub retires the image in fall 2027.
 - **One run shares its artifacts.** Inside a member `github.workflow` is `CI`, so each member's concurrency group
   starts with its own file name; keep that on a new one.
 - **Check names are `CI / <member> / <job>`.** Branch protection and anything
@@ -1750,12 +1784,14 @@ never failed there. They now run:
 - **On a pull request only when their own tree changes** -- the sample's
   `scripts/<name>/**`, the cn1lib's module, the feature's own files -- plus
   their workflow file. Never on core, ports, builders or backend paths.
-- **Nightly on master**, each with exactly `cron: '11 0 * * *'` -- off the top
-  of the hour, where GitHub delays and may drop scheduled runs. No `push`
+- **Nightly on master**, each with `cron: '11 0 * * *'` -- off the top of the
+  hour, where GitHub delays and may drop scheduled runs. A suite that needs an
+  Apple silicon Mac may take a later hour, up to `11 5 * * *`, so that they do
+  not all wait for one at once. No `push`
   trigger: a red master push went unread.
 - **`nightly-watchdog.yml`** (07:30, 13:30 and 19:30 UTC -- GitHub starts the
-  crons hours late) finds every workflow carrying exactly
-  that uncommented cron, judges its newest scheduled run (the previous
+  crons hours late) finds every workflow carrying such
+  an uncommented cron, minute 11 of hours 0 to 5, judges its newest scheduled run (the previous
   completed one while a run is still going), and keeps one issue, "Nightly
   CI failures", open and assigned to `vars.NIGHTLY_ALERT_ASSIGNEE` (default
   `shai-almog`) until a night where every suite finished green. A suite with
