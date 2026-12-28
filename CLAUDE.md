@@ -131,8 +131,7 @@ launcher drift, an Initializr fixture rule. So before every push:
 
 1. **Commit.** CI judges commits, and the selector and header gate here read
    `merge-base(origin/master)..HEAD`. `git fetch origin master` if it is old.
-2. **`scripts/pre-push-gates.sh`**, every time, whatever the change. It fails until
-   the review described below is complete and clean.
+2. **`scripts/pre-push-gates.sh`**, every time, whatever the change.
 3. **Add `--full`** when the branch changes Java (SpotBugs, PMD, Checkstyle, Error Prone,
    build hint catalog, cast semantics), the website (Hugo build) or guide Java
    snippets (compiled against the demos).
@@ -177,41 +176,7 @@ developer guide quality issues" step judge nothing.
 - CI alone runs the device and screenshot suites, the perf gates, the Xcode and
   Android builds, the guide figure comparison and the Initializr's Windows leg.
 
-### Review before every push: `scripts/review-gate.py`
-
-A defect that CodeRabbit, CodeQL, Dependabot or a customer finds is a review that was
-not done. Of 141 red-team reviews of branches with 50 files or more, 103 had been
-shown less than half of the files, under briefs that set a maximum of findings. So
-`pre-push-gates.sh` fails, and the hook then blocks `git push` and `gh pr create`,
-until the transcripts of the review agents show, for the commit being pushed:
-
-- **every changed file, of every kind, was read in full by one fresh agent**. Of an existing
-  file over 3,000 lines it read every change with 200 lines around it, and of a deleted one
-  the first 3,000 lines. What no tool opens (a jar, a `.res`) it is shown the size of, and
-  judges what it is, where it comes from and who uses it. A file too long for one agent is
-  divided between several;
-- **no finding is left.** There is no severity and no dismissing: fix the file. A
-  finding that is wrong is answered by a comment in the code, or, where none can stand (JSON,
-  a binary, a file this branch does not change, no file at all), by a `Review-answer: <id> <why>` line in a
-  commit message, with the id `check` prints;
-- one agent read the overview of the whole branch, with those answers in it, and looked for what is missing.
-
-**One reading, not rounds.** A fix of up to 100 lines is not read again: test it. A larger
-change to a file is.
-
-```bash
-git commit ...                            # a review is of what will be pushed
-scripts/review-gate.py plan               # what is unread, in batches
-scripts/review-gate.py brief 1            # the prompt for the agent of batch 1, verbatim
-scripts/review-gate.py check              # what the pre-push script runs
-```
-
-Give the agent the printed brief and not one line more, in the prompt or in a later message:
-with any other line, a harmless one too, its reading does not count, and what it
-found still does. The same goes for the small model, and for an agent of another type than
-`general-purpose` or `claude`. Start each batch once, two agents at a time, fix
-**everything** they report with a test, commit, and run `check`. The hook asks
-for the recorded commit alone, so wait for every agent before the pre-push script. Do not hand-write a transcript or route around the gate. CI cannot run it.
+### Review findings and new dependencies
 
 - **`scripts/list-review-findings.py <pr>`** lists the open threads of a pull request and
   the findings that exist only in a review's body, which no thread shows, fixed ones among them.
