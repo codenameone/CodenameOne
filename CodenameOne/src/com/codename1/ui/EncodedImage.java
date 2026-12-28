@@ -86,7 +86,7 @@ public class EncodedImage extends Image {
     private int locked;
     private boolean disposed;
 
-    private EncodedImage(byte[][] imageData) {
+    EncodedImage(byte[][] imageData) {
         super(null);
         this.imageData = imageData;
     }
@@ -767,6 +767,10 @@ public class EncodedImage extends Image {
     public boolean isOpaque() {
         if (opaqueChecked) {
             return opaque;
+        }
+        if (imageData == null) {
+            // One that loads its data later draws a placeholder until then, and what is so of that one is not kept.
+            return getInternalImpl().isOpaque();
         }
         // A JPEG has no transparency, so there is no need to decode it and look at all of its pixels.
         opaque = isJpeg(getImageData()) || getInternalImpl().isOpaque();

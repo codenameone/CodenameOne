@@ -6106,6 +6106,11 @@
     source.start(0);
   }
 
+  // A browser throws for a volume that is not a number.
+  function finite(n, other) {
+    return isFinite(n) ? n : other;
+  }
+
   hostBridge.register('__cn1_sound_open__', function() {
     return openAudio(0);
   });
@@ -6116,6 +6121,7 @@
       return 0;
     }
     return new Promise(function(resolve) {
+      setTimeout(function() { resolve(0); }, 8000);
       // The form with callbacks is the one every browser has.
       var asked = entry.ctx.decodeAudioData(request.data.buffer, function(clip) {
         entry.clips[entry.nextClip] = clip;
@@ -6138,30 +6144,34 @@
     var clip = entry.clips[request.sound];
     entry.paused = false;
     var touched = !navigator.userActivation || navigator.userActivation.hasBeenActive;
-    if (!clip || (request.loop >= 0 && !touched)) {
+    if (!clip || (request.loop >= 0 && !touched && ctx.state !== 'running')) {
       // Before the first touch nothing is heard, and a sound of then would come late, with all the others at once.
       endVoice(entry, request.voice);
       return;
     }
     wakeAudio(entry);
-    var voice = { clip: clip, loop: request.loop, rate: request.rate, stopped: false,
+    var voice = { clip: clip, loop: request.loop, rate: finite(request.rate, 1), stopped: false,
       gain: ctx.createGain(), pan: ctx.createStereoPanner ? ctx.createStereoPanner() : null };
-    voice.gain.gain.value = request.volume;
+    voice.gain.gain.value = finite(request.volume, 1);
     if (voice.pan) {
-      voice.pan.pan.value = request.pan;
+      voice.pan.pan.value = finite(request.pan, 0);
       voice.gain.connect(voice.pan);
       voice.pan.connect(ctx.destination);
     } else {
       voice.gain.connect(ctx.destination);
     }
     entry.voices[request.voice] = voice;
-    startSource(entry, request.voice, voice);
+    try {
+      startSource(entry, request.voice, voice);
+    } catch (e) {
+      endVoice(entry, request.voice);
+    }
   });
 
   hostBridge.register('__cn1_sound_set__', function(request) {
     var entry = audioContexts[request.pool];
     var voice = entry && entry.voices[request.voice];
-    if (!voice) {
+    if (!voice || !isFinite(request.value)) {
       return;
     }
     if (request.what === 'volume') {

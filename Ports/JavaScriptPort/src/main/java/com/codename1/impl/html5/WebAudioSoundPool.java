@@ -25,6 +25,7 @@ package com.codename1.impl.html5;
 import com.codename1.io.Util;
 import com.codename1.media.CompletionAwareSoundPoolPeer;
 import com.codename1.media.VoiceCompletionListener;
+import com.codename1.ui.Display;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashSet;
@@ -58,6 +59,7 @@ class WebAudioSoundPool implements CompletionAwareSoundPoolPeer {
     private final Set<Integer> stopped = new HashSet<Integer>();
     private int nextVoiceId = 1;
     private boolean listening;
+    private boolean released;
     private VoiceCompletionListener completionListener;
 
     private WebAudioSoundPool(HTML5Implementation impl, int pool, int maxStreams) {
@@ -80,9 +82,22 @@ class WebAudioSoundPool implements CompletionAwareSoundPoolPeer {
 
     @Override
     public Object loadSound(InputStream data, String mimeType) throws IOException {
-        byte[] bytes = Util.readInputStream(data);
+        final byte[] bytes = Util.readInputStream(data);
         Util.cleanup(data);
-        int sound = load(pool, bytes);
+        final int[] is = new int[1];
+        Runnable decode = new Runnable() {
+            @Override
+            public void run() {
+                is[0] = load(pool, bytes);
+            }
+        };
+        if (Display.getInstance().isEdt()) {
+            // The page takes its time for a long clip, and what is on the screen goes on meanwhile.
+            Display.getInstance().invokeAndBlock(decode);
+        } else {
+            decode.run();
+        }
+        int sound = is[0];
         if (sound == 0) {
             throw new IOException("WebAudio failed to decode sound");
         }
@@ -100,7 +115,7 @@ class WebAudioSoundPool implements CompletionAwareSoundPoolPeer {
 
     @Override
     public synchronized int play(Object soundHandle, float volume, float pan, float rate, int loop) {
-        if (soundHandle == null || voices.size() >= maxStreams) {
+        if (released || soundHandle == null || voices.size() >= maxStreams) {
             return -1;
         }
         int vid = nextVoiceId++;
@@ -129,7 +144,7 @@ class WebAudioSoundPool implements CompletionAwareSoundPoolPeer {
             }
         }
         synchronized (this) {
-            listening = !voices.isEmpty();
+            listening = !released && !voices.isEmpty();
             return listening;
         }
     }
@@ -215,6 +230,7 @@ class WebAudioSoundPool implements CompletionAwareSoundPoolPeer {
 
     @Override
     public synchronized void release() {
+        released = true;
         voices.clear();
         stopped.clear();
         control(pool, "release", 0);

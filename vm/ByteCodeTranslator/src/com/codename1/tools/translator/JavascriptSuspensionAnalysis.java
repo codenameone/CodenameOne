@@ -181,7 +181,7 @@ final class JavascriptSuspensionAnalysis {
             if (m.isAbstract() || m.isEliminated() || m.isStatic()) {
                 return null;
             }
-            if (JavascriptOpenWorld.isEnabled() && !m.isFinal() && !m.isPrivate()) {
+            if (JavascriptOpenWorld.isEnabled() && !(m.isFinal() && inherits(owner, m)) && !m.isPrivate()) {
                 // One body so far. A class that is loaded into this bundle later may override it:
                 // Graphics.drawImage() went to the one DynamicImage the bundle itself had, whatever
                 // image an application had drawn.
@@ -201,6 +201,16 @@ final class JavascriptSuspensionAnalysis {
             // the direct call reaches exactly what dispatch would. Its suspension is
             // the binding's (isSyncNativeBinding), which is what the call site uses.
             return m;
+        }
+
+        /// Whether every class that is an `owner` has this method from where it is declared. A final method of
+        /// one class that implements an interface says nothing about the others that do.
+        private boolean inherits(String owner, BytecodeMethod m) {
+            ByteCodeClass c = analysis.byName.get(JavascriptNameUtil.sanitizeClassName(owner));
+            while (c != null && !c.getClsName().equals(m.getClsName())) {
+                c = c.getBaseClassObject();
+            }
+            return c != null;
         }
 
         /// The body a virtual call reaches on a receiver whose class is exactly

@@ -2804,6 +2804,8 @@ public class MacOSNativeBuilder extends Executor {
      */
     private void seal(File bundle) throws BuildException {
         try {
+            // codesign refuses a file with leftovers of the Finder on it, and a resource can bring those along.
+            exec(resultDir, 600000, "xattr", "-cr", bundle.getAbsolutePath());
             if (exec(resultDir, 600000, sealCommand(bundle))) {
                 return;
             }

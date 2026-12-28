@@ -45,6 +45,8 @@ final class HTML5AudioOutput extends PushAudioOutput {
     /// How far ahead the page said the sound was, in seconds, and when it said so.
     private double ahead;
     private long at;
+    /// How often in a row the page had no room.
+    private int refused;
 
     private HTML5AudioOutput(int id, int rate, int channels, AudioRenderCallback cb) {
         super(rate, channels, cb);
@@ -64,13 +66,20 @@ final class HTML5AudioOutput extends PushAudioOutput {
     @Override
     protected int offer(float[] pcm, int offset, int frames) {
         // Asking the page takes a message there and back, so it is asked only when there may be room.
-        if (ahead - (System.currentTimeMillis() - at) / 1000.0 > AHEAD_SECONDS) {
+        long since = System.currentTimeMillis() - at;
+        // The clock of the device can be set back, and then only the page knows.
+        if (since >= 0 && ahead - since / 1000.0 > AHEAD_SECONDS) {
+            return 0;
+        }
+        // A context the browser holds back stands still, and is asked less and less often.
+        if (since >= 0 && refused > 1 && since < Math.min(100, 5 << Math.min(refused, 5))) {
             return 0;
         }
         double is = push(id, pcm, offset, frames, getChannels(), AHEAD_SECONDS);
         at = System.currentTimeMillis();
         ahead = Math.abs(is);
         // Below 0 it had no room after all, as while the browser holds audio back.
+        refused = is < 0 ? refused + 1 : 0;
         return is < 0 ? 0 : frames;
     }
 

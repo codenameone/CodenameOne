@@ -53,6 +53,12 @@ class JavascriptOpenWorldDispatchTest {
             "    static class Square extends Shape {",
             "        int area(int by) { return by * by; }",
             "    }",
+            "    interface Sized { int width(int by); }",
+            "    static class Wide implements Sized {",
+            "        public final int width(int by) { return by + 7; }",
+            "    }",
+            "    static int across(Sized s, int by) { return s.width(by); }",
+            "    static Sized sized = new Wide();",
             "    static class Row {",
             "        int size(int by) { return by + 2; }",
             "        int twice(int by) { return size(by) * 2; }",
@@ -63,7 +69,7 @@ class JavascriptOpenWorldDispatchTest {
             "    static int result;",
             "    public static void main(String[] args) {",
             "        for (int i = 0; i < 3; i++) {",
-            "            result += measure(shape, i) + still(shape, i) + new Row().twice(i);",
+            "            result += measure(shape, i) + still(shape, i) + across(sized, i) + new Row().twice(i);",
             "        }",
             "    }",
             "}",
@@ -74,6 +80,7 @@ class JavascriptOpenWorldDispatchTest {
         String js = translate("OpenWorldApp_Shape");
         assertFalse(calls(js, "measure", "cn1_OpenWorldApp_Square_area"), "the one body there is was called directly:\n" + body(js, "measure"));
         assertTrue(calls(js, "still", "cn1_OpenWorldApp_Shape_fixed"), "a final method has no other body:\n" + body(js, "still"));
+        assertFalse(calls(translate("OpenWorldApp_Sized"), "across", "cn1_OpenWorldApp_Wide_width"), "another class can implement the interface:\n" + body(js, "across"));
     }
 
     /// `ConversationList` calls its own `createRow()`, and nothing in the bundle extends it.

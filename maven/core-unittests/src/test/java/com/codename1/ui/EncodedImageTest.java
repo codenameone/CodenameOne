@@ -57,7 +57,7 @@ class EncodedImageTest extends UITestBase {
             private final byte[] data;
 
             Counted(byte[] d) {
-                super(8, 8);
+                super(d == null ? null : new byte[][]{d});
                 data = d;
             }
 
@@ -76,6 +76,12 @@ class EncodedImageTest extends UITestBase {
         assertEquals(0, decoded.get());
         new Counted(new byte[]{(byte) 0x89, 'P', 'N', 'G'}).isOpaque();
         assertTrue(decoded.get() > 0, "anything else may be transparent and has to be looked at");
+        // One whose data is still on its way shows a placeholder, and has to be asked again.
+        Counted later = new Counted(null);
+        later.isOpaque();
+        int before = decoded.get();
+        later.isOpaque();
+        assertTrue(decoded.get() > before, "what the placeholder was is not kept");
     }
 
     @FormTest
