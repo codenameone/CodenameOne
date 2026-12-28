@@ -2822,8 +2822,18 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         return TestImage.mutable(width, height, fillColor);
     }
 
+    private volatile boolean refusingImages;
+
+    /// Has image data fail to decode, as a port does with what is no image.
+    public void setRefusingImages(boolean refusingImages) {
+        this.refusingImages = refusingImages;
+    }
+
     @Override
     public Object createImage(byte[] bytes, int offset, int len) {
+        if (refusingImages) {
+            return null;
+        }
         byte[] data = Arrays.copyOfRange(bytes, offset, offset + len);
         return TestImage.fromEncoded(data);
     }

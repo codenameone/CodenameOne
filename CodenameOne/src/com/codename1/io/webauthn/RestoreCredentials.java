@@ -87,7 +87,7 @@ public final class RestoreCredentials {
     private RestoreCredentials() {
     }
 
-    /// The server half of the restore key: four requests, each taking or
+    /// The server half of the restore key: five requests, each taking or
     /// answering the JSON the WebAuthn specification defines. Every method is
     /// called off the EDT and may block.
     public interface Server {
@@ -190,8 +190,11 @@ public final class RestoreCredentials {
     /// #### Returns
     ///
     /// completes with true when the server signed the user in; false when
-    /// there is no key, no server, or no support on this device. Errors only
-    /// when the server could not be reached or answered something unexpected.
+    /// there is no key, no server, or no support on this device, and also when
+    /// the server refused the key, could not be reached or answered something
+    /// unexpected: that is an ordinary signed-out launch, and the log says why.
+    /// Only a key the server refused is deleted; otherwise the next launch
+    /// tries again.
     public static AsyncResource<Boolean> restore() {
         return start(Op.RESTORE, null);
     }
@@ -532,6 +535,7 @@ public final class RestoreCredentials {
     /// |---|---|
     /// | `POST /webauthn/restore/register/options` | options for a new restore key, for the signed-in user |
     /// | `POST /webauthn/restore/register` | stores the new key |
+    /// | `DELETE /webauthn/restore/register/{credentialId}` | deletes a key |
     /// | `POST /webauthn/restore/options` | a challenge to restore with |
     /// | `POST /login/webauthn/restore` | verifies it and signs the user in |
     public static final class BackendServer implements Server {
@@ -618,8 +622,12 @@ public final class RestoreCredentials {
         }
 
         private static String ok(JsonPost r) throws IOException {
-            if (r.failure != null) {
-                throw new IOException("Restore request failed: " + r.failure.getMessage());
+            // A status the server refused with stands, also when its text was lost.
+            if (r.failure != null && r.status < 300) {
+                IOException failed = new IOException("Restore request failed: "
+                        + (r.failure.getMessage() == null ? r.failure.toString() : r.failure.getMessage()));
+                failed.initCause(r.failure);
+                throw failed;
             }
             if (r.status < 200 || r.status >= 300) {
                 throw new IOException("Restore request answered HTTP " + r.status);

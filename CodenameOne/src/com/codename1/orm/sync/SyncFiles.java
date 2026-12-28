@@ -107,6 +107,8 @@ public final class SyncFiles {
     private final Map<String, Integer> stalled = new HashMap<String, Integer>();
     /// Whether to move everything there is, and not only what is asked for.
     private boolean all;
+    /// Whether what is in [#last] has to wait for another pass.
+    private boolean resting;
     private boolean downloadAll;
     private boolean busy;
     /// The calls to [EntitySync#stop()] when somebody last wanted a file moved.
@@ -248,9 +250,9 @@ public final class SyncFiles {
     /// Moves files until none is left. The rows were just exchanged, so what the
     /// server did not know before may be known now. `asked` is how many stops there
     /// were when that sync began: after another one nothing is sent.
-    void run(List<SuccessCallback<Boolean>> done, int asked) {
+    void run(List<SuccessCallback<Boolean>> done, int asked, boolean resting) {
         if (asked != sync.stops()) {
-            sync.filesFailed(EntitySync.STOPPED, -1);
+            sync.filesFailed(EntitySync.STOPPED, -1, false);
             for (SuccessCallback<Boolean> callback : done) {
                 EntitySync.tell(callback, false);
             }
@@ -261,6 +263,8 @@ public final class SyncFiles {
         // Everything is tried again, so what failed before is no failure yet.
         error = null;
         errors = 0;
+        // One under way that tries them goes on to.
+        this.resting = resting && (!all || this.resting);
         all = true;
         waiting.addAll(done);
         go(asked);
@@ -310,7 +314,7 @@ public final class SyncFiles {
                 download(partly);
                 return;
             }
-            if (downloadNext(later) || upload(skip) || downloadNext(skip)) {
+            if (downloadNext(later) || !resting && (upload(skip) || downloadNext(skip))) {
                 return;
             }
         } catch (IOException error) {
@@ -366,6 +370,7 @@ public final class SyncFiles {
 
     /// Nothing is under way any more.
     private void idle() {
+        boolean pass = all;
         busy = false;
         all = false;
         partly = null;
@@ -375,7 +380,12 @@ public final class SyncFiles {
         }
         if (!good) {
             // First, so that whoever is told can ask why.
-            sync.filesFailed(error, errorCode);
+            sync.filesFailed(error, errorCode, pass && stops == sync.stops());
+        } else if (pass && resting && !last.isEmpty()) {
+            sync.filesRest();
+        } else if (pass) {
+            last.clear();
+            sync.filesDone();
         }
         List<SuccessCallback<Boolean>> told = waiting;
         waiting = new ArrayList<SuccessCallback<Boolean>>();

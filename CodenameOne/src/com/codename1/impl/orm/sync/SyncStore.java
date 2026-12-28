@@ -708,8 +708,8 @@ public final class SyncStore {
 
     // ------------------------------------------------------------- request
 
-    /// What to send: up to `transactions` edits that wait for nothing, and how
-    /// far each scope was read.
+    /// What to send: up to `transactions` edits that wait for nothing, which can be
+    /// none, and how far each scope was read.
     public Map<String, Object> request(int transactions, int rows) throws IOException {
         Map<String, Object> request = new LinkedHashMap<String, Object>();
         String user = state("user");
@@ -727,7 +727,7 @@ public final class SyncStore {
         request.put("scopes", scopes);
         List<Object> push = new ArrayList<Object>();
         long size = 0;
-        for (Tx tx : transactions(Math.max(1, transactions))) {
+        for (Tx tx : transactions == 0 ? new ArrayList<Tx>() : transactions(transactions)) {
             if (tx.refused || tx.waits) {
                 continue;
             }

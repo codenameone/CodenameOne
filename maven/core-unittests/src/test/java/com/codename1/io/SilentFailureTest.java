@@ -555,6 +555,36 @@ class SilentFailureTest extends UITestBase {
         }
     }
 
+    /// The page of a network that wants a sign-in first is told as a failure.
+    @EdtTest
+    void aPageIsNotKeptAsAnImage() {
+        final List<String> heard = new ArrayList<String>();
+        com.codename1.ui.events.ActionListener listener = event ->
+                heard.add(((NetworkEvent) event).getError().getMessage());
+        final List<Object> images = new ArrayList<Object>();
+        com.codename1.io.services.ImageDownloadService.addErrorListener(listener);
+        implementation.setNetworkMockHandler(connection -> connection.respond(200, "OK", new byte[] {30, 20}));
+        String file = com.codename1.io.FileSystemStorage.getInstance().getAppHomePath() + "page.png";
+        try {
+            implementation.setRefusingImages(true);
+            com.codename1.io.services.ImageDownloadService.createImageToStorage(URL, images::add, "pageImage");
+            assertTrue(waitUntil(() -> heard.size() == 1));
+            com.codename1.io.services.ImageDownloadService.createImageToFileSystem(URL, images::add, file);
+            assertTrue(waitUntil(() -> heard.size() == 2));
+            assertEquals("The server did not send an image", heard.get(1));
+            assertTrue(images.isEmpty());
+            assertTrue(!Storage.getInstance().exists("pageImage"));
+            assertTrue(!com.codename1.io.FileSystemStorage.getInstance().exists(file));
+            implementation.setRefusingImages(false);
+            com.codename1.io.services.ImageDownloadService.createImageToStorage(URL, images::add, "pageImage", true);
+            assertTrue(waitUntil(() -> images.size() == 1));
+            assertTrue(Storage.getInstance().exists("pageImage"));
+        } finally {
+            implementation.setRefusingImages(false);
+            com.codename1.io.services.ImageDownloadService.removeErrorListener(listener);
+        }
+    }
+
     /// The server refused, and the connection broke before the end of what it said.
     private void refuseAndBreak(int status) {
         implementation.setConnectionResponseProvider(null);

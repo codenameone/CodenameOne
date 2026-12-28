@@ -125,7 +125,18 @@ public final class EntitySync {
     /// How many go into one request.
     private int transactions = TRANSACTIONS;
     private boolean again;
+    /// Whether the server could not store an edit in this sync. No more are sent
+    /// until the next, which is no reason not to read what there is.
+    private boolean unstored;
+    /// Whether a timer started this sync, and nobody asked for it since.
+    private boolean automatic;
     private int failures;
+    /// Why the last pass over the files failed, how long to wait after it and until
+    /// when. Files that failed rest until then, unless somebody asks for a sync.
+    private String fileError;
+    private int fileCode;
+    private int fileDelay;
+    private long filesAt;
     private int wanted;
     /// Counts the calls to [#stop()].
     private int stops;
@@ -172,6 +183,10 @@ public final class EntitySync {
         }
         if (address.length() == 0) {
             throw new IllegalArgumentException("The address of the sync server is empty");
+        }
+        // Also refused by the request, when nobody is there to be told.
+        if (!url.regionMatches(true, 0, "http://", 0, 7) && !url.regionMatches(true, 0, "https://", 0, 8)) {
+            throw new IllegalArgumentException("The address of the sync server is not http or https: " + url);
         }
         if (url.indexOf('?') >= 0 || url.indexOf('#') >= 0) {
             throw new IllegalArgumentException("The address of the sync server takes no query: " + url);
@@ -222,8 +237,10 @@ public final class EntitySync {
             throw new IllegalArgumentException("millis < 0");
         }
         pollInterval = millis;
-        if (started && !syncing && (due == 0 || polls)) {
-            due = 0;
+        if (started && !syncing) {
+            if (polls) {
+                due = 0;
+            }
             schedulePoll();
         }
     }
@@ -254,6 +271,11 @@ public final class EntitySync {
         if (done != null) {
             waiting.add(done);
         }
+        automatic = false;
+        begin();
+    }
+
+    private void begin() {
         due = 0;
         asked = stops;
         if (syncing) {
@@ -261,6 +283,7 @@ public final class EntitySync {
             return;
         }
         syncing = true;
+        unstored = false;
         wanted = 0;
         statusChanged();
         round();
@@ -308,8 +331,9 @@ public final class EntitySync {
         return result;
     }
 
-    /// Sends a refused transaction again, as one with the later edits to its
-    /// rows. So first correct the rows as usual, then retry.
+    /// Sends a refused transaction again, as one with all that waited behind it (see
+    /// [RefusedEdit]). The server takes that as a whole or refuses it as a whole. So
+    /// first correct the rows as usual, then retry.
     public void retry(RefusedEdit edit) throws IOException {
         requireIdle();
         store.retry(edit.id());
@@ -388,7 +412,7 @@ public final class EntitySync {
         again = false;
         Map<String, Object> request;
         try {
-            request = store.request(transactions, PAGE_ROWS);
+            request = store.request(unstored ? 0 : transactions, PAGE_ROWS);
         } catch (IOException | RuntimeException failure) {
             // Also of an entity's constructor or converter.
             Log.e(failure);
@@ -396,27 +420,43 @@ public final class EntitySync {
             return;
         }
         List<?> push = (List<?>) request.get("push");
-        NetworkManager.getInstance().addToQueue(new Post(JSONWriter.toJson(request), push));
+        try {
+            NetworkManager.getInstance().addToQueue(new Post(JSONWriter.toJson(request), push));
+        } catch (RuntimeException failure) {
+            Log.e(failure);
+            finish(reason(failure), ON_DEVICE);
+        }
     }
 
     /// A server, or one in front of it, takes no request of this size. Edits then
     /// go one transaction at a time, and one that is too large alone is handed
-    /// back to the user. False when it was not about edits.
-    private boolean cut(List<?> push) {
+    /// back to the user. When it was not about edits it is a failure like others.
+    private void cut(final List<?> push, final String message, final int code) {
         if (push.isEmpty()) {
-            return false;
+            finish(message, code);
+            return;
+        }
+        if (database.isInTransaction()) {
+            // It would be undone with that one.
+            later(new Runnable() {
+                @Override
+                public void run() {
+                    cut(push, message, code);
+                }
+            });
+            return;
         }
         if (push.size() == 1) {
             try {
                 store.tooLarge(String.valueOf(((Map<?, ?>) push.get(0)).get("id")));
             } catch (IOException failure) {
                 Log.e(failure);
-                return false;
+                finish(message, code);
+                return;
             }
         }
         transactions = 1;
         round();
-        return true;
     }
 
     /// Runs `what` when the transaction that is open may be over.
@@ -446,7 +486,12 @@ public final class EntitySync {
             if (asked != stops && !store.isBound()) {
                 // The first answer ever, after somebody may have signed out
                 // and somebody else in: it could be about that user.
-                finish("Stopped before the first sync was done", ON_DEVICE);
+                if (this.asked == stops) {
+                    // Whoever wanted a sync since then gets one of its own.
+                    round();
+                } else {
+                    finish("Stopped before the first sync was done", ON_DEVICE);
+                }
                 return;
             }
         } catch (IOException | RuntimeException failure) {
@@ -497,9 +542,9 @@ public final class EntitySync {
             // Rows that could not be stored are asked for again as long as that
             // gets somewhere; the rest waits for the next sync.
             int missing = store.wanted();
-            goOn = !reply.isRetry() && (again || reply.isMore()
-                    || (!pushed || reply.isSettled()) && store.canPush()
-                    || missing > 0 && (wanted == 0 || missing < wanted));
+            unstored |= reply.isRetry();
+            goOn = reply.isMore() || missing > 0 && (wanted == 0 || missing < wanted)
+                    || !unstored && (again || (!pushed || reply.isSettled()) && store.canPush());
             wanted = missing;
         } catch (IOException | RuntimeException failure) {
             // Also of an entity's constructor or converter.
@@ -509,16 +554,21 @@ public final class EntitySync {
         }
         statusChanged();
         // A listener may just have made an edit.
-        if (goOn || again && !reply.isRetry()) {
+        if (goOn || again && !unstored) {
             round();
-        } else if (reply.isRetry()) {
-            finish("The server could not store an edit and will be asked again", 200);
+        } else if (unstored) {
+            finish("The server could not store an edit and will be asked again", 200, true);
         } else {
             finish(null, 0);
         }
     }
 
     private void finish(String failure, int code) {
+        finish(failure, code, failure == null);
+    }
+
+    /// `read` is whether the rows of the server are all here, and the files next.
+    private void finish(String failure, int code, boolean read) {
         syncing = false;
         transactions = TRANSACTIONS;
         error = failure;
@@ -537,9 +587,17 @@ public final class EntitySync {
         }
         List<SuccessCallback<Boolean>> told = waiting;
         waiting = new ArrayList<SuccessCallback<Boolean>>();
+        // Not before the pause after their last failure is over, unless the clock was
+        // set back.
+        long rest = filesAt - System.currentTimeMillis();
+        boolean resting = automatic && rest > MIN_BACKOFF && rest <= fileDelay;
         if (failure == null) {
-            files.run(told, asked);
+            files.run(told, asked, resting);
         } else {
+            if (read) {
+                // First, so that whoever is told sees that it goes on.
+                files.run(new ArrayList<SuccessCallback<Boolean>>(), asked, resting);
+            }
             for (SuccessCallback<Boolean> callback : told) {
                 tell(callback, false);
             }
@@ -556,14 +614,36 @@ public final class EntitySync {
         }
     }
 
-    /// A file could not be moved; the next sync goes on with it.
-    void filesFailed(String failure, int code) {
-        if (failures == 0) {
-            error = failure;
-            errorCode = code;
-            // A sync that is under way gets to the files itself.
-            schedule(FILE_RETRY);
+    /// A file could not be moved. `pass` is whether all of them had their turn, and
+    /// not only one somebody wants to see: then the next waits, longer each time.
+    void filesFailed(String failure, int code, boolean pass) {
+        fileError = failure;
+        fileCode = code;
+        if (pass) {
+            fileDelay = fileDelay == 0 ? FILE_RETRY : Math.min(MAX_BACKOFF, fileDelay * 2);
+            filesAt = System.currentTimeMillis() + fileDelay;
         }
+        filesWait(pass ? fileDelay : FILE_RETRY);
+    }
+
+    /// Some files were left for later, because they failed before.
+    void filesRest() {
+        filesWait((int) Math.max(MIN_BACKOFF, Math.min(filesAt - System.currentTimeMillis(), fileDelay)));
+    }
+
+    private void filesWait(int millis) {
+        if (failures == 0) {
+            error = fileError;
+            errorCode = fileCode;
+            // A sync that is under way gets to the files itself.
+            schedule(millis);
+        }
+    }
+
+    /// No file is left that failed.
+    void filesDone() {
+        fileDelay = 0;
+        filesAt = 0;
     }
 
     /// How often [#stop()] was called.
@@ -585,24 +665,27 @@ public final class EntitySync {
             return false;
         }
         long at = System.currentTimeMillis() + millis;
+        polls = false;
         if (due != 0 && due <= at) {
+            // The timer for that can be late: it stands still while the device sleeps.
+            arm(at, millis);
             return false;
         }
         due = at;
         delay = millis;
-        polls = false;
-        arm(millis);
+        arm(at, millis);
         return true;
     }
 
-    /// Has a timer go off in `millis`, unless one does before the next sync.
-    private void arm(int millis) {
+    /// Has a timer go off in `millis`, unless one is sure to do so before. When it
+    /// was meant to go off does not tell that, how long it was given does.
+    private void arm(long at, int millis) {
         for (Alarm pending : alarms) {
-            if (pending.at <= due) {
+            if (pending.millis <= millis) {
                 return;
             }
         }
-        alarms.add(new Alarm(due, millis));
+        alarms.add(new Alarm(at, millis));
     }
 
     private void schedulePoll() {
@@ -614,10 +697,12 @@ public final class EntitySync {
     /// Syncs when it is time to, and otherwise waits for the rest of it.
     private final class Alarm implements Runnable {
         private final long at;
+        private final int millis;
         private final Timer timer;
 
         Alarm(long at, int millis) {
             this.at = at;
+            this.millis = millis;
             timer = CN.setTimeout(millis, this);
         }
 
@@ -628,10 +713,13 @@ public final class EntitySync {
                 return;
             }
             if (due <= at) {
-                syncNow();
+                if (!syncing) {
+                    automatic = true;
+                }
+                begin();
             } else {
                 // Never longer than was asked for, whatever became of the clock.
-                arm((int) Math.min(due - at, delay));
+                arm(due, (int) Math.min(due - at, delay));
             }
         }
     }
@@ -746,7 +834,9 @@ public final class EntitySync {
                         return;
                     }
                     over = true;
-                    if (code != 413 || !cut(push)) {
+                    if (code == 413) {
+                        cut(push, message, code);
+                    } else {
                         finish(message, code);
                     }
                 }

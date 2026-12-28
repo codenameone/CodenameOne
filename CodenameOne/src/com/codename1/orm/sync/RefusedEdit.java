@@ -31,10 +31,10 @@ import java.util.List;
 
 /// A transaction of this device the server did not accept.
 ///
-/// Its changes are still shown on the device. Edits to the same rows wait
-/// behind it until it is settled with [EntitySync#retry(RefusedEdit)] or
-/// [EntitySync#discard(RefusedEdit)], and with them the whole of any transaction
-/// that made one, along with later edits to its other rows. All the rest goes on.
+/// Its changes are still shown on the device. Until it is settled with
+/// [EntitySync#retry(RefusedEdit)] or [EntitySync#discard(RefusedEdit)], every later
+/// transaction waits behind it that changes one of its rows or refers to a row it
+/// creates, and so does what builds on those in the same way. All the rest goes on.
 public final class RefusedEdit {
     private final SyncStore.Tx tx;
 

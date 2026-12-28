@@ -1418,4 +1418,178 @@ class EntitySyncTest extends UITestBase {
         TestUtils.waitFor(50);
         assertEquals(before + 1, requests.size());
     }
+
+    /// The request refuses it as well, when nobody is there to be told.
+    @FormTest
+    void anAddressHasToBeHttp() throws Exception {
+        openAccepting();
+        for (String address : new String[] {"example.com/sync", "ftp://example.com/sync", "httpfoo"}) {
+            assertThrows(IllegalArgumentException.class, () -> EntitySync.open(entities, address, "ann"), address);
+        }
+        assertNotNull(EntitySync.open(entities, "HTTPS://example.com/sync", "ann"));
+    }
+
+    private void set(String field, Object value) throws Exception {
+        java.lang.reflect.Field due = EntitySync.class.getDeclaredField(field);
+        due.setAccessible(true);
+        due.set(sync, value);
+    }
+
+    /// Timers stand still while the device sleeps, and the clock does not.
+    @FormTest
+    void anEditDoesNotWaitForATimerThatSlept() throws Exception {
+        openAccepting();
+        sync.setPollInterval(60000);
+        sync.start();
+        await("no first sync", () -> requests.size() == 1 && !sync.isSyncing());
+        set("due", Long.valueOf(System.currentTimeMillis() - 3600000));
+        save("n1", "after a night");
+        await("not sent", () -> sync.getPendingCount() == 0 && !sync.isSyncing());
+        assertEquals(2, requests.size());
+        // The clock went on, but not past the time of the timer.
+        set("due", Long.valueOf(System.currentTimeMillis() + 100));
+        save("n1", "after a nap");
+        await("not sent", () -> sync.getPendingCount() == 0 && !sync.isSyncing());
+    }
+
+    /// The transaction of the application may be rolled back.
+    @FormTest
+    void aRefusalForSizeIsNotPartOfAnOpenTransaction() throws Exception {
+        final Session[] open = new Session[1];
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                if (((List<?>) request.get("push")).isEmpty()) {
+                    return accept(request);
+                }
+                com.codename1.ui.CN.callSeriallyAndWait(() -> {
+                    open[0] = entities.openSession();
+                    open[0].beginTransaction();
+                });
+                return "413";
+            }
+        });
+        save("n1", "large");
+        final List<Boolean> done = new ArrayList<Boolean>();
+        sync.syncNow(done::add);
+        await("no request", () -> open[0] != null);
+        TestUtils.waitFor(200);
+        assertTrue(sync.getRefused().isEmpty(), "written into the open transaction");
+        open[0].rollbackTransaction();
+        open[0].close();
+        await("not told", () -> done.size() == 1);
+        assertEquals(1, sync.getRefused().size());
+        int sent = 0;
+        for (Map<String, Object> request : requests) {
+            sent += ((List<?>) request.get("push")).size();
+        }
+        assertEquals(1, sent, "sent again");
+    }
+
+    /// The answer that was under way is not taken, and the newer request gets one.
+    @FormTest
+    void aSyncAskedForAfterAStopIsDone() throws Exception {
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                return "{\"user\":\"u" + requests.size() + "\"," + accept(request).substring(1);
+            }
+        });
+        save("n1", "one");
+        sync.syncNow();
+        sync.stop();
+        assertEquals("[true]", syncAndWait().toString());
+        assertNull(sync.getError());
+        assertEquals(2, requests.size());
+        assertEquals(0, sync.getPendingCount());
+        assertEquals("[true]", syncAndWait().toString());
+        assertEquals("u2", requests.get(2).get("user"));
+    }
+
+    /// A lock that is always in the way of one edit, say.
+    @FormTest
+    void anEditTheServerCannotStoreDoesNotHoldUpItsRows() throws Exception {
+        final String[] status = {"ok"};
+        open(new Script() {
+            @Override
+            public String answer(Map<String, Object> request) {
+                int page = requests.size() - 1;
+                if (page == 0) {
+                    return accept(request);
+                }
+                String answer = accept(request).replace("\"ok\"", "\"" + status[0] + "\"");
+                return page > 3 ? answer : answer.replace("\"rows\":[],\"end\"", "\"rows\":[{\"e\":\"Note\","
+                        + "\"k\":\"r" + page + "\",\"s\":\"s\",\"r\":{\"id\":\"r" + page + "\",\"text\":\"t\"}}],"
+                        + (page < 3 ? "\"more\":\"1\"," : "") + "\"end\"");
+            }
+        });
+        byte[] content = photo(1, 1000);
+        String ref = com.codename1.impl.orm.sync.SyncCodec.fileReference(content);
+        save("n0", "x");
+        attach("n0", ref);
+        assertEquals("[true]", syncAndWait().toString());
+        files.put(ref, content);
+        sync.files().setDownloadAll(true);
+        status[0] = "retry";
+        save("n1", "x");
+        assertEquals("[false]", syncAndWait().toString());
+        assertNotNull(sync.getError());
+        await("still busy", () -> !sync.isSyncing());
+        assertEquals(4, requests.size());
+        assertTrue(((List<?>) requests.get(2).get("push")).isEmpty(), "sent again at once");
+        assertEquals("t", text("r3"));
+        assertTrue(sync.files().isHere(ref), "files have their turn");
+        assertNotNull(sync.getError());
+        status[0] = "ok";
+        assertEquals("[true]", syncAndWait().toString());
+        assertEquals(0, sync.getPendingCount());
+        assertNull(sync.getError());
+    }
+
+    /// Every sync would send a part of it again, and that can be often.
+    @FormTest
+    void aFileThatFailedRestsUntilSomebodyAsks() throws Exception {
+        openAccepting();
+        String ref = attached("n1", 1);
+        fileStatus = 500;
+        sync.start();
+        await("no attempt", () -> fileRequests > 0 && !sync.isSyncing());
+        int before = fileRequests;
+        int rows = requests.size();
+        save("n2", "x");
+        await("not sent", () -> requests.size() > rows && sync.getPendingCount() == 0 && !sync.isSyncing());
+        assertEquals(before, fileRequests);
+        assertEquals(500, sync.getErrorCode(), "it still failed");
+        // Another one does not wait for it.
+        fileFails = ref;
+        String other = attached("n3", 2);
+        await("not sent", () -> files.containsKey(other) && !sync.isSyncing());
+        assertFalse(askedFiles.subList(before, askedFiles.size()).contains(ref));
+        // Each failure doubles the pause.
+        assertEquals("[false]", syncAndWait().toString());
+        java.lang.reflect.Field delay = EntitySync.class.getDeclaredField("fileDelay");
+        delay.setAccessible(true);
+        assertEquals(60000, delay.getInt(sync));
+        // The pause is over.
+        set("filesAt", Long.valueOf(System.currentTimeMillis()));
+        fileStatus = 200;
+        save("n2", "y");
+        await("not sent", () -> files.containsKey(ref) && !sync.isSyncing());
+        assertNull(sync.getError());
+        assertEquals(0, delay.getInt(sync));
+    }
+
+    /// Also while a file waits for its next attempt, which is no poll.
+    @FormTest
+    void aShorterIntervalCountsAtOnce() throws Exception {
+        openAccepting();
+        attached("n1", 1);
+        fileStatus = 500;
+        sync.setPollInterval(20000);
+        sync.start();
+        await("no attempt", () -> fileRequests > 0 && !sync.isSyncing());
+        int before = requests.size();
+        sync.setPollInterval(50);
+        await("no poll", () -> requests.size() > before);
+    }
 }

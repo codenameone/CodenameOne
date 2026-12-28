@@ -94,6 +94,47 @@ public class AdditionalServicesCoverageTest extends UITestBase {
         }
     }
 
+    /// With no size to fit in there is nothing to scale, and one that differs in one
+    /// direction only is scaled all the same.
+    @FormTest
+    public void anImageKeepsItsShapeAndSize() throws Exception {
+        byte[] wide = {40, 20};
+        for (final boolean ended : new boolean[] {false, true}) {
+            TestableImageDownloadService plain = new TestableImageDownloadService("http://example.com/a.png", new Label());
+            plain.setMaintainAspectRatio(true);
+            plain.set("cacheImages", Boolean.TRUE);
+            plain.set("cacheId", "shape" + ended);
+            if (ended) {
+                plain.kill();
+            }
+            plain.callReadResponse(new ByteArrayInputStream(wide));
+            assertEquals(!ended, Storage.getInstance().exists("shape" + ended));
+            if (ended) {
+                assertNull(plain.getResult());
+            } else {
+                assertEquals(40, plain.getResult().getWidth());
+                assertEquals(20, plain.getResult().getHeight());
+            }
+        }
+        String file = com.codename1.io.FileSystemStorage.getInstance().getAppHomePath() + "shape.png";
+        TestableImageDownloadService toFile = new TestableImageDownloadService("http://example.com/a.png", new Label());
+        toFile.setMaintainAspectRatio(true);
+        toFile.set("cacheImages", Boolean.TRUE);
+        toFile.set("destinationFile", file);
+        toFile.set("toScale", new com.codename1.ui.geom.Dimension(20, 20));
+        toFile.callReadResponse(new ByteArrayInputStream(wide));
+        assertEquals(20, toFile.getResult().getWidth());
+        assertEquals(10, toFile.getResult().getHeight());
+
+        Label label = new Label();
+        TestableImageDownloadService oneSide = new TestableImageDownloadService("http://example.com/a.png", label);
+        oneSide.set("toScale", new com.codename1.ui.geom.Dimension(40, 10));
+        oneSide.callReadResponse(new ByteArrayInputStream(wide));
+        oneSide.callPostResponse();
+        DisplayTest.flushEdt();
+        assertEquals(10, label.getIcon().getHeight());
+    }
+
     @FormTest
     public void testTwitterRESTService() throws Exception {
         TestCodenameOneImplementation impl = TestCodenameOneImplementation.getInstance();
@@ -195,6 +236,12 @@ public class AdditionalServicesCoverageTest extends UITestBase {
     public static class TestableImageDownloadService extends ImageDownloadService {
         public TestableImageDownloadService(String url, Label parentLabel) {
             super(url, parentLabel);
+        }
+
+        void set(String field, Object value) throws Exception {
+            java.lang.reflect.Field f = ImageDownloadService.class.getDeclaredField(field);
+            f.setAccessible(true);
+            f.set(this, value);
         }
 
         public void callReadResponse(InputStream input) throws IOException {

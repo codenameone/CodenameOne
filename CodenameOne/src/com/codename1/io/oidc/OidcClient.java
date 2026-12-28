@@ -36,6 +36,7 @@ import com.codename1.util.StringUtil;
 import com.codename1.util.SuccessCallback;
 import com.codename1.util.regex.StringReader;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -217,14 +218,10 @@ public final class OidcClient {
         // as trustworthy as the channel it came over. OIDC Discovery 4.3 would pin the issuer
         // to this URL's prefix; this method exists precisely for the host that differs, so
         // HTTPS (here and on the issuer it names) is the check that stays.
-        if (!isHttps(discoveryUrl)) {
+        if (!OidcRequest.isHttps(discoveryUrl)) {
             throw new IllegalArgumentException("discoveryUrl must be an https URL");
         }
         return fetchDiscovery(discoveryUrl, null);
-    }
-
-    private static boolean isHttps(String url) {
-        return url.regionMatches(true, 0, "https://", 0, 8);
     }
 
     /// Fetches a discovery document. `issuer` is the issuer the document must name, or null
@@ -234,8 +231,17 @@ public final class OidcClient {
         ConnectionRequest req = new OidcRequest() {
             @Override
             protected void readResponse(InputStream input) throws IOException {
+                byte[] body = read(input);
+                if (body == null) {
+                    return;
+                }
+                int status = getResponseCode();
+                if (status < 200 || status >= 300) {
+                    out.error(new OidcException(OidcException.TRANSPORT_ERROR,
+                            "The discovery document at " + url + " answered HTTP " + status));
+                    return;
+                }
                 try {
-                    byte[] body = Util.readInputStream(input);
                     String json = StringUtil.newString(body);
                     Map<String, Object> parsed = new JSONParser()
                             .parseJSON(new StringReader(json));
@@ -252,7 +258,7 @@ public final class OidcClient {
                                 "Discovery document names no issuer"));
                         return;
                     }
-                    if (issuer == null && !(named instanceof String && isHttps((String) named))) {
+                    if (issuer == null && !(named instanceof String && OidcRequest.isHttps((String) named))) {
                         out.error(new OidcException(OidcException.DISCOVERY_FAILED,
                                 "Discovery document issuer must be an https URL"));
                         return;
@@ -272,6 +278,9 @@ public final class OidcClient {
 
             @Override
             protected void handleException(Exception err) {
+                if (out.isDone()) {
+                    return;
+                }
                 out.error(new OidcException(OidcException.TRANSPORT_ERROR,
                         "Failed to fetch discovery document at " + url + ": "
                                 + err.getMessage(), err));
@@ -279,10 +288,7 @@ public final class OidcClient {
 
             @Override
             protected void handleErrorResponseCode(int code, String message) {
-                // The answer's body carries the error and readResponse() reports it. The
-                // default handling would put an error dialog in front of the user for what
-                // is an ordinary answer here -- a refused refresh token, a device not yet
-                // approved.
+                // readResponse() reports it, with what the body says.
             }
         };
         // The https check on discoverFromUrl's URL means nothing if a redirect may take
@@ -766,7 +772,10 @@ public final class OidcClient {
         ConnectionRequest req = new OidcRequest() {
             @Override
             protected void readResponse(InputStream input) throws IOException {
-                byte[] body = Util.readInputStream(input);
+                byte[] body = read(input);
+                if (body == null) {
+                    return;
+                }
                 int status = getResponseCode();
                 if (status < 200 || status >= 300) {
                     Map<String, Object> parsed = null;
@@ -792,16 +801,21 @@ public final class OidcClient {
 
             @Override
             protected void handleException(Exception err) {
+                if (out.isDone()) {
+                    return;
+                }
                 out.error(new OidcException(OidcException.TRANSPORT_ERROR,
                         "Token revocation failed: " + err.getMessage(), err));
             }
 
             @Override
             protected void handleErrorResponseCode(int code, String message) {
-                // readResponse() reports the status and any OAuth error without a dialog.
+                // readResponse() reports the status and any OAuth error.
             }
         };
         req.setUrl(configuration.getRevocationEndpoint());
+        // It has the client's secret and a token in it, for this address and no other.
+        req.setFollowRedirects(false);
         req.setPost(true);
         req.setReadResponseForErrors(true);
         // Never the application's own authorizer: these are the requests that fetch its
@@ -865,7 +879,11 @@ public final class OidcClient {
         ConnectionRequest req = new OidcRequest() {
             @Override
             protected void readResponse(InputStream input) throws IOException {
-                String json = StringUtil.newString(Util.readInputStream(input));
+                byte[] body = read(input);
+                if (body == null) {
+                    return;
+                }
+                String json = StringUtil.newString(body);
                 Map<String, Object> parsed;
                 try {
                     parsed = new JSONParser().parseJSON(new StringReader(json));
@@ -894,6 +912,9 @@ public final class OidcClient {
 
             @Override
             protected void handleException(Exception err) {
+                if (out.isDone()) {
+                    return;
+                }
                 out.error(new OidcException(OidcException.TRANSPORT_ERROR,
                         "Device authorization request failed: " + err.getMessage(), err));
             }
@@ -904,6 +925,8 @@ public final class OidcClient {
             }
         };
         req.setUrl(configuration.getDeviceAuthorizationEndpoint());
+        // It has the client's secret in it, for this address and no other.
+        req.setFollowRedirects(false);
         req.setPost(true);
         req.setReadResponseForErrors(true);
         req.setAuthorizer(RequestAuthorizer.NONE);
@@ -1353,7 +1376,10 @@ public final class OidcClient {
                 if (completed[0]) {
                     return;
                 }
-                byte[] body = Util.readInputStream(input);
+                byte[] body = read(input);
+                if (body == null) {
+                    return;
+                }
                 String json = StringUtil.newString(body);
                 Map<String, Object> parsed = null;
                 Exception malformed = null;
@@ -1382,8 +1408,9 @@ public final class OidcClient {
                     return;
                 }
                 if (malformed != null) {
+                    // Not what it was: that can hold tokens, and messages end up in logs.
                     out.error(new OidcException(OidcException.INVALID_RESPONSE,
-                            "Token endpoint returned malformed JSON: " + json, malformed));
+                            "Token endpoint returned malformed JSON", malformed));
                     return;
                 }
                 if (parsed == null) {
@@ -1470,13 +1497,12 @@ public final class OidcClient {
 
             @Override
             protected void handleErrorResponseCode(int code, String message) {
-                // The answer's body carries the error and readResponse() reports it. The
-                // default handling would put an error dialog in front of the user for what
-                // is an ordinary answer here -- a refused refresh token, a device not yet
-                // approved.
+                // readResponse() reports it, with what the body says.
             }
         };
         req.setUrl(configuration.getTokenEndpoint());
+        // It has the client's secret and a token in it, for this address and no other.
+        req.setFollowRedirects(false);
         req.setPost(true);
         req.setReadResponseForErrors(true);
         // Never the application's own authorizer: these are the requests that fetch its
@@ -1591,13 +1617,17 @@ public final class OidcClient {
                 if (answered[0]) {
                     return;
                 }
+                byte[] body = read(input);
+                if (body == null) {
+                    return;
+                }
                 answered[0] = true;
                 List<Map<String, Object>> keys = new ArrayList<Map<String, Object>>();
                 Map<String, Object> parsed = null;
                 if (getResponseCode() == 200) {
                     try {
                         parsed = new JSONParser().parseJSON(new StringReader(
-                                StringUtil.newString(Util.readInputStream(input))));
+                                StringUtil.newString(body)));
                     } catch (Exception unreadable) {
                         parsed = null;
                     }
@@ -1678,31 +1708,37 @@ public final class OidcClient {
         }
     }
 
+    /// Decodes a query part. What is no escape stays as it is.
     private static String decode(String s) {
         StringBuilder b = new StringBuilder(s.length());
         int i = 0;
         int len = s.length();
         while (i < len) {
-            char c = s.charAt(i);
-            if (c == '+') {
-                b.append(' ');
+            if (escaped(s, i) < 0) {
+                char c = s.charAt(i);
+                b.append(c == '+' ? ' ' : c);
                 i++;
-            } else if (c == '%' && i + 2 < len) {
-                int hi = Character.digit(s.charAt(i + 1), 16);
-                int lo = Character.digit(s.charAt(i + 2), 16);
-                if (hi >= 0 && lo >= 0) {
-                    b.append((char) ((hi << 4) | lo));
-                    i += 3;
-                } else {
-                    b.append(c);
-                    i++;
-                }
-            } else {
-                b.append(c);
-                i++;
+                continue;
             }
+            // A character can take several of them.
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            while (i < len && escaped(s, i) >= 0) {
+                bytes.write(escaped(s, i));
+                i += 3;
+            }
+            b.append(StringUtil.newString(bytes.toByteArray()));
         }
         return b.toString();
+    }
+
+    /// The byte of the percent escape at `i`, or -1 when there is none.
+    private static int escaped(String s, int i) {
+        if (s.charAt(i) != '%' || i + 2 >= s.length()) {
+            return -1;
+        }
+        int hi = Character.digit(s.charAt(i + 1), 16);
+        int lo = Character.digit(s.charAt(i + 2), 16);
+        return hi < 0 || lo < 0 ? -1 : hi << 4 | lo;
     }
 
     private static String join(String[] items) {

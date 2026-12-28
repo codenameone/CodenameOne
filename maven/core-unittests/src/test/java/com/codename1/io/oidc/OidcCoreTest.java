@@ -308,6 +308,120 @@ public class OidcCoreTest extends UITestBase {
         }
     }
 
+    private static OidcClient sensitive() {
+        return OidcClient.create(OidcConfiguration.newBuilder()
+                .authorizationEndpoint("https://idp.example.com/a").tokenEndpoint("https://idp.example.com/t")
+                .revocationEndpoint("https://idp.example.com/r")
+                .deviceAuthorizationEndpoint("https://idp.example.com/d").build()).setClientId("app")
+                .setClientSecret("s3cret").setScopes("openid");
+    }
+
+    /// The network queue takes equal requests for one, and each has a result.
+    @Test
+    public void theSameRequestTwiceHasTwoResults() {
+        com.codename1.testing.TestCodenameOneImplementation mocks = OidcTestSupport.impl();
+        mocks.setNetworkMockHandler(c -> c.respond(200, "OK", new byte[0]));
+        try {
+            java.util.List<com.codename1.util.AsyncResource<Boolean>> all =
+                    new java.util.ArrayList<com.codename1.util.AsyncResource<Boolean>>();
+            for (int i = 0; i < 5; i++) {
+                all.add(sensitive().revoke("token"));
+            }
+            for (com.codename1.util.AsyncResource<Boolean> each : all) {
+                assertEquals(Boolean.TRUE, OidcTestSupport.await(each).value);
+            }
+        } finally {
+            mocks.clearNetworkMocks();
+        }
+    }
+
+    /// The secret and the token are for the address they were sent to.
+    @Test
+    public void noRequestWithASecretFollowsARedirect() {
+        com.codename1.testing.TestCodenameOneImplementation mocks = OidcTestSupport.impl();
+        java.util.List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        mocks.setNetworkMockHandler(c -> {
+            asked.add(c.getUrl());
+            c.setHeader("location", "https://elsewhere.example.com/x");
+            c.respond(c.getUrl().contains("elsewhere") ? 200 : 307, "x", OidcTestSupport.utf8("{}"));
+        });
+        try {
+            for (com.codename1.util.AsyncResource<?> each : new com.codename1.util.AsyncResource<?>[] {
+                    sensitive().revoke("token"), sensitive().refresh("token"), sensitive().requestDeviceAuthorization()}) {
+                assertTrue(OidcTestSupport.await(each).error instanceof OidcException);
+            }
+            assertEquals(3, asked.size(), asked.toString());
+            assertTrue(!asked.toString().contains("elsewhere"), asked.toString());
+        } finally {
+            mocks.clearNetworkMocks();
+        }
+    }
+
+    @Test
+    public void discoveryStaysOnHttpsAndReportsTheStatus() {
+        com.codename1.testing.TestCodenameOneImplementation mocks = OidcTestSupport.impl();
+        String document = "{\"issuer\":\"https://idp.example.com\",\"authorization_endpoint\":\"https://idp.example.com/a\"}";
+        String[] to = {"http://idp.example.com/plain"};
+        mocks.setNetworkMockHandler(c -> {
+            c.setHeader("location", to[0]);
+            c.respond(c.getUrl().equals(to[0]) ? 200 : 302, "x", OidcTestSupport.utf8(document));
+        });
+        try {
+            OidcException error = (OidcException) OidcTestSupport.await(
+                    OidcClient.discover("https://idp.example.com")).error;
+            assertEquals(OidcException.TRANSPORT_ERROR, error.getError());
+            assertTrue(error.getMessage().contains("not https"), error.getMessage());
+            to[0] = "https://idp.example.com/moved";
+            Throwable none = OidcTestSupport.await(OidcClient.discover("https://idp.example.com")).error;
+            assertTrue(none == null, String.valueOf(none));
+            mocks.setNetworkMockHandler(c -> c.respond(503, "x", OidcTestSupport.utf8(document)));
+            error = (OidcException) OidcTestSupport.await(OidcClient.discover("https://idp.example.com")).error;
+            assertEquals(OidcException.TRANSPORT_ERROR, error.getError());
+            assertTrue(error.getMessage().contains("503"), error.getMessage());
+        } finally {
+            mocks.clearNetworkMocks();
+        }
+    }
+
+    /// What there is of an answer when the request is ended can look complete, and a
+    /// renewal must not go on with a token that is spent.
+    @Test
+    public void anAnswerThatWasNotReadToTheEndIsNotUsed() throws Exception {
+        String whole = "{\"access_token\":\"A2\",\"token_type\":\"Bearer\"}";
+        java.util.List<Exception> told = new java.util.ArrayList<Exception>();
+        OidcRequest request = new OidcRequest() {
+            @Override
+            protected void handleException(Exception err) {
+                told.add(err);
+            }
+        };
+        java.io.InputStream input = new java.io.ByteArrayInputStream(OidcTestSupport.utf8(whole)) {
+            @Override
+            public synchronized int read(byte[] b, int off, int len) {
+                request.kill();
+                return super.read(b, off, len);
+            }
+        };
+        assertEquals(null, request.read(input));
+        assertEquals(1, told.size());
+        assertEquals(whole, OidcTestSupport.text(new OidcRequest().read(
+                new java.io.ByteArrayInputStream(OidcTestSupport.utf8(whole)))));
+    }
+
+    @Test
+    public void aTokenAnswerIsNotRepeatedInTheMessage() {
+        com.codename1.testing.TestCodenameOneImplementation mocks = OidcTestSupport.impl();
+        mocks.setNetworkMockHandler(c -> c.respond(200, "OK",
+                OidcTestSupport.utf8("{\"access_token\":\"SECRET-1\",\"expires_in\":}{")));
+        try {
+            Throwable error = OidcTestSupport.await(sensitive().refresh("token")).error;
+            assertTrue(error instanceof OidcException, String.valueOf(error));
+            assertTrue(!error.toString().contains("SECRET-1"), error.toString());
+        } finally {
+            mocks.clearNetworkMocks();
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static <T extends Throwable> T unchecked(Throwable any) throws T {
         throw (T) any;

@@ -32,8 +32,8 @@ import com.codename1.io.ConnectionRequest;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.io.NetworkEvent;
 import com.codename1.io.NetworkManager;
-import com.codename1.io.Util;
 import com.codename1.io.Storage;
+import com.codename1.io.Util;
 import com.codename1.ui.Component;
 import com.codename1.ui.Display;
 import com.codename1.ui.EncodedImage;
@@ -238,6 +238,9 @@ public class ImageDownloadService extends ConnectionRequest {
             float r2 = Math.min(((float) toScale.getWidth()) / ((float) img.getWidth()), ((float) toScale.getHeight()) / ((float) img.getHeight()));
             int awidth = (int) (((float) img.getWidth()) * r2);
             int aheight = (int) (((float) img.getHeight()) * r2);
+            if (awidth == img.getWidth() && aheight == img.getHeight()) {
+                return img;
+            }
             img = img.scaled(awidth, aheight);
         } else {
             img = img.scaled(toScale.getWidth(), toScale.getHeight());
@@ -861,18 +864,22 @@ public class ImageDownloadService extends ConnectionRequest {
     /// {@inheritDoc}
     @Override
     protected void handleException(Exception err) {
-        if (onErrorListeners != null) {
+        // Removing the last listener, on another thread, clears it.
+        EventDispatcher listeners = onErrorListeners;
+        if (listeners != null) {
             NetworkEvent ne = new NetworkEvent(this, err);
-            onErrorListeners.fireActionEvent(ne);
+            listeners.fireActionEvent(ne);
         }
     }
 
     /// {@inheritDoc}
     @Override
     protected void handleErrorResponseCode(int code, String message) {
-        if (onErrorListeners != null) {
+        // Removing the last listener, on another thread, clears it.
+        EventDispatcher listeners = onErrorListeners;
+        if (listeners != null) {
             NetworkEvent ne = new NetworkEvent(this, code, message);
-            onErrorListeners.fireActionEvent(ne);
+            listeners.fireActionEvent(ne);
         }
     }
 
@@ -886,7 +893,7 @@ public class ImageDownloadService extends ConnectionRequest {
         result.getWidth();
         Image image = result;
 
-        if (toScale != null && toScale.getWidth() != image.getWidth() && toScale.getHeight() != image.getHeight()) {
+        if (toScale != null && (toScale.getWidth() != image.getWidth() || toScale.getHeight() != image.getHeight())) {
             image = scaleImage(image, toScale, maintainAspectRatio);
         }
 
@@ -956,6 +963,7 @@ public class ImageDownloadService extends ConnectionRequest {
         if (shouldStop()) {
             return;
         }
+        Image decoded = decode(content);
         InputStream input = new ByteArrayInputStream(content);
         int imageScaleWidth = -1;
         int imageScaleHeight = -1;
@@ -970,19 +978,18 @@ public class ImageDownloadService extends ConnectionRequest {
                 }
             }
         }
+        if (maintainAspectRatio && imageScaleWidth > 0 && imageScaleHeight > 0) {
+            float actualW = decoded.getWidth();
+            float actualH = decoded.getHeight();
+            float r2 = Math.min(imageScaleWidth / actualW, imageScaleHeight / actualH);
+            imageScaleWidth = (int) (actualW * r2);
+            imageScaleHeight = (int) (actualH * r2);
+        }
         if (cacheImages) {
             if (destinationFile != null) {
                 result = FileEncodedImage.create(destinationFile, input, imageScaleWidth, imageScaleHeight);
             } else {
                 EncodedImage e = EncodedImage.create(input);
-                if (maintainAspectRatio) {
-                    float actualW = e.getWidth();
-                    float actualH = e.getHeight();
-                    float r2 = Math.min(((float) imageScaleWidth) / actualW, ((float) imageScaleHeight) / actualH);
-                    imageScaleWidth = (int) (actualW * r2);
-                    imageScaleHeight = (int) (actualH * r2);
-                }
-
                 // workaround for http://stackoverflow.com/questions/35347353/label-image-scale-issue-in-codename-one-library-3-3/35354605
                 if (imageScaleWidth > -1 || imageScaleHeight > -1) {
                     e = e.scaledEncoded(imageScaleWidth, imageScaleHeight);
@@ -997,8 +1004,18 @@ public class ImageDownloadService extends ConnectionRequest {
         } else {
             result = EncodedImage.create(input);
         }
+    }
 
-
+    /// Fails when it is no image, such as the page of a network that wants a sign-in
+    /// first. It would be kept and shown as one from then on.
+    private static Image decode(byte[] content) throws IOException {
+        try {
+            return Image.createImage(content, 0, content.length);
+        } catch (RuntimeException failure) {
+            IOException error = new IOException("The server did not send an image");
+            error.initCause(failure);
+            throw error;
+        }
     }
 
     /// Returns the image returned from the server, this method is useful for renderers

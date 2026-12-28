@@ -354,8 +354,34 @@ public class RestoreCredentialsTest extends UITestBase {
             IOException error = org.junit.jupiter.api.Assertions.assertThrows(IOException.class,
                     () -> server.signIn("x"));
             assertTrue(error.getMessage().contains("cable cut"), error.getMessage());
+            assertTrue(error.getCause() instanceof IOException);
         } finally {
             mocks.setConnectionResponseProvider(null);
+        }
+    }
+
+    /// The connection broke in the middle of what the server said.
+    @Test
+    void aRefusalStandsAlsoWithoutItsText() throws Exception {
+        RestoreCredentials.BackendServer server = new RestoreCredentials.BackendServer("https://restore.example.com");
+        com.codename1.testing.TestCodenameOneImplementation mocks =
+                com.codename1.testing.TestCodenameOneImplementation.getInstance();
+        int[] status = {503};
+        mocks.setNetworkMockHandler(c -> {
+            c.respond(status[0], "no", "a page".getBytes());
+            c.failReading(new IOException());
+        });
+        try {
+            IOException error = org.junit.jupiter.api.Assertions.assertThrows(IOException.class,
+                    () -> server.signIn("x"));
+            assertTrue(error.getMessage().contains("503"), error.getMessage());
+            status[0] = 401;
+            assertFalse(server.signIn("x"));
+            status[0] = 200;
+            error = org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> server.signIn("x"));
+            assertTrue(error.getMessage().contains("java.io.IOException"), error.getMessage());
+        } finally {
+            mocks.clearNetworkMocks();
         }
     }
 

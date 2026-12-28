@@ -63,7 +63,8 @@ public final class EditedRow {
         return edit.fields();
     }
 
-    /// The value of a field before the change, null for a created row. Numbers
+    /// The value of a field before the change; null for a created row, and for a
+    /// field that is not one of [#getFields()], whatever the row has there. Numbers
     /// come as `Long` or `Double`, a boolean as 0 or 1, a `Date` as milliseconds,
     /// an enum as its name, bytes as `byte[]`, and anything else as the database
     /// has it: a `LocalDate` as the days since 1970, a `@Temporal` field as text in
@@ -72,8 +73,8 @@ public final class EditedRow {
         return value(edit.was, field);
     }
 
-    /// The value the change gave a field, null for a deleted row. See
-    /// [#getOldValue(String)] for the types.
+    /// The value the change gave a field; null for a deleted row, and for a field
+    /// that is not one of [#getFields()]. See [#getOldValue(String)] for the types.
     public Object getNewValue(String field) throws IOException {
         return value(edit.now, field);
     }
