@@ -53,7 +53,7 @@ def test_only_an_admin_reaches_the_console(client):
     assert get(client, "/api/admin/accounts", token=_dispatcher(client)).status_code == 403
     admin = _admin(client)
     assert "username" in ok(get(client, "/api/admin/accounts", token=admin))[0]
-    assert len(ok(get(client, "/api/admin/technicians", token=admin))) >= 12
+    assert len(ok(get(client, "/api/admin/technicians", token=admin))) == 12
 
 
 def test_a_suspended_account_is_turned_away_and_taken_off_the_plan(client):

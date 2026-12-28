@@ -568,6 +568,34 @@ def solve(s, pin, from_scratch_too, budget):
     return o
 
 
+def _facts(job):
+    """What a plan was made from."""
+    return (job.status, job.tech_id, job.planned_start, job.planned_end, job.travel_before, job.sequence,
+            job.actual_start, job.site_id, job.duration_minutes, job.priority, job.skills, job.window_start,
+            job.window_end, job.due_at, job.certifications, job.excluded_techs, job.after_job_id)
+
+
+def _outdated(s, o):
+    """Whether somebody changed a job while the plan was made. From here on nobody
+    does until this is over, so a second plan is never outdated."""
+    planned = o.model.jobs
+    if not planned:
+        return False
+    s.flush()
+    before = {job_id: _facts(job) for job_id, job in planned.items()}
+    for job in planned.values():
+        s.expire(job)
+    now = {job.id: _facts(job) for job in s.scalars(
+        select(Job).where(Job.id.in_(sorted(planned))).order_by(Job.id).with_for_update()).all()}
+    return now != before
+
+
+def plan(s, from_scratch_too, budget):
+    """``solve``, from the jobs as they are when it is written."""
+    o = solve(s, None, from_scratch_too, budget)
+    return solve(s, None, from_scratch_too, budget) if _outdated(s, o) else o
+
+
 def write(s, o, kind, summary, actor):
     m = o.model
     h = m.horizon
@@ -696,7 +724,7 @@ def publish(s, body):
 
 def optimize(s, actor):
     def body():
-        o = solve(s, None, True, iterations())
+        o = plan(s, True, iterations())
         return write(s, o, OPTIMIZE, summarize(o, "Optimized the next %d days" % HORIZON_DAYS), actor)
     return publish(s, body)
 
@@ -704,7 +732,7 @@ def optimize(s, actor):
 def repair(s, kind, headline, actor):
     def body():
         s.flush()
-        o = solve(s, None, False, max(200, iterations() // 3))
+        o = plan(s, False, max(200, iterations() // 3))
         return write(s, o, kind, summarize(o, headline), actor)
     return publish(s, body)
 
@@ -723,7 +751,7 @@ def absence(s, wanted, actor):
         end = number(wanted, "end")
         crew.add_time_off(s, tech.id, start, end, reason if isinstance(reason, str) else None, catalog.APPROVED)
         h = horizon()
-        o = solve(s, None, False, max(300, iterations() // 2))
+        o = plan(s, False, max(300, iterations() // 2))
         head = tech.name + " out " + h.label(start) + " to " + h.label(end)
         return write(s, o, ABSENCE, summarize(o, head), actor)
     return publish(s, body)
@@ -746,7 +774,7 @@ def decide(s, off_id, approve, actor):
                               0, 0)
         off.status = catalog.APPROVED
         s.flush()
-        o = solve(s, None, False, max(300, iterations() // 2))
+        o = plan(s, False, max(300, iterations() // 2))
         return write(s, o, TIME_OFF, summarize(o, "Approved " + name + "'s time off from " + h.label(off.start_at)),
                      actor)
     return publish(s, body)
@@ -781,6 +809,8 @@ def _move_now(s, wanted, actor):
         v["message"] = hard
         return v
     o = solve(s, Pin(job.id, tech.id, start), False, max(200, iterations() // 4) if apply else 150)
+    if apply and _outdated(s, o):
+        return _move_now(s, wanted, actor)
     placed = o.after.visit_of(job.id)
     want = h.minute(start)
     if placed is None or placed.tech_id != tech.id or abs(placed.start - want) > 1:

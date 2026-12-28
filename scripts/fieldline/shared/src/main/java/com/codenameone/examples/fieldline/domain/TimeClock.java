@@ -101,17 +101,20 @@ public final class TimeClock {
     private TimeEntry openShift(String techId) throws IOException {
         long length = rules.getAutoClockOutHours() * 3600000L;
         List<TimeEntry> open = new ArrayList<TimeEntry>();
-        long forgotten = 0;
+        List<TimeEntry> shifts = new ArrayList<TimeEntry>();
         for (TimeEntry e : entries.open(techId)) {
-            if (!SHIFT.equals(e.getKind())) {
-                continue;
+            if (SHIFT.equals(e.getKind())) {
+                shifts.add(e);
             }
+        }
+        long forgotten = 0;
+        for (TimeEntry e : shifts) {
             // The forgotten ones first: an old one must not take the place of
             // the shift that is worked now.
             long limit = e.getStartAt() + length;
             if (now > limit) {
                 end(e, limit);
-                closeWork(techId, limit);
+                closeWork(techId, e, limit, shifts);
                 forgotten = Math.max(forgotten, limit);
             } else {
                 open.add(e);
@@ -138,10 +141,17 @@ public final class TimeClock {
         return shift;
     }
 
-    /// Ends the work that began before a shift did end.
-    private void closeWork(String techId, long at) throws IOException {
+    /// Ends the work of a shift that ended at `at`. Of `shifts`, in any order, work
+    /// is of the last that had begun by then.
+    private void closeWork(String techId, TimeEntry shift, long at, List<TimeEntry> shifts) throws IOException {
         for (TimeEntry e : entries.open(techId)) {
-            if (!SHIFT.equals(e.getKind()) && e.getStartAt() <= at) {
+            boolean its = !SHIFT.equals(e.getKind()) && e.getStartAt() <= at;
+            for (TimeEntry other : shifts) {
+                its &= other.getStartAt() <= shift.getStartAt()
+                        ? other.getStartAt() == shift.getStartAt() || shift.getStartAt() <= e.getStartAt()
+                        : other.getStartAt() > e.getStartAt();
+            }
+            if (its) {
                 end(e, at);
             }
         }

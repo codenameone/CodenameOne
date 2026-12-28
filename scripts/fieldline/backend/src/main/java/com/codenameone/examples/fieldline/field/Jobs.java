@@ -284,7 +284,7 @@ public class Jobs {
             pauses.add(new BreakDto(b.getTechId(), b.getStartAt(), b.getEndAt()));
         }
         List<ScheduleRunDto> last = planner.history(1);
-        return new BoardDto(h.origin(), h.days(), people, list, planner.currentKpis(),
+        return new BoardDto(h.origin(), h.dayStart(1), h.days(), people, list, planner.currentKpis(),
                 last.isEmpty() ? null : last.get(0), offs, pauses);
     }
 

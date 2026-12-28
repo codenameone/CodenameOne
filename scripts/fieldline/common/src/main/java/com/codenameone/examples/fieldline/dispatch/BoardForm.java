@@ -524,7 +524,7 @@ public final class BoardForm implements Nav.Home {
                 first = j.plannedStart();
             }
         }
-        if (first == Long.MAX_VALUE || first < day + 86400000L) {
+        if (first == Long.MAX_VALUE || first < board.dayEnd()) {
             return day;
         }
         return first;
@@ -758,10 +758,9 @@ public final class BoardForm implements Nav.Home {
             people.put(t.id(), person(t, lat, lng));
             all.add(new LatLng(lat, lng));
         }
-        long dayEnd = board.dayStart() + 24L * 3600000L;
         for (final JobDto j : board.jobs()) {
             boolean waiting = j.techId() == null || j.techId().length() == 0;
-            boolean today = j.plannedStart() > 0 && j.plannedStart() < dayEnd;
+            boolean today = j.plannedStart() > 0 && j.plannedStart() < board.dayEnd();
             if (!waiting && !today) {
                 continue;
             }
@@ -836,7 +835,7 @@ public final class BoardForm implements Nav.Home {
         peek.add(skills);
         Button absent = Ui.danger("Out today: cover their jobs", "markAbsent", e -> {
             long now = System.currentTimeMillis();
-            long end = board.dayStart() + 24L * 3600000L;
+            long end = board.dayEnd();
             busy = true;
             Api.dispatch().absence(new com.codenameone.examples.fieldline.api.AbsenceDto(t.id(),
                     now, end, "SICK"), Net.to(run -> {

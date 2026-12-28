@@ -135,16 +135,17 @@ def _open_shift(s, tech_id, p):
     still_open = []
     forgotten = 0
     entries = _open_entries(s, tech_id)
-    for e in entries:
-        if e.kind != SHIFT:
-            continue
+    shifts = [e for e in entries if e.kind == SHIFT]
+    for e in shifts:
         # The forgotten ones first: an old one must not take the place of the
         # shift that is worked now.
         limit = e.start_at + length
         if now > limit:
             e.end_at = limit
             for work in entries:
-                if work.kind != SHIFT and work.end_at == 0 and work.start_at <= limit:
+                # What began in a later shift is that one's.
+                if work.kind != SHIFT and work.end_at == 0 and work.start_at <= limit \
+                        and not any(e.start_at < other.start_at <= work.start_at for other in shifts):
                     work.end_at = limit
             forgotten = max(forgotten, limit)
         else:

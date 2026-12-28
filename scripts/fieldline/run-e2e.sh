@@ -97,10 +97,11 @@ supervise() {
       serve || { touch "$CONTROL/failed"; exit 1; }
       rm -f "$CONTROL/is-down"
     elif [ -e "$CONTROL/stalled" ] && [ ! -e "$CONTROL/is-stalled" ]; then
-      kill -STOP "$SERVER_PID"
+      # One that is gone would otherwise end this loop without a word.
+      kill -STOP "$SERVER_PID" || { touch "$CONTROL/failed"; exit 1; }
       touch "$CONTROL/is-stalled"
     elif [ ! -e "$CONTROL/stalled" ] && [ -e "$CONTROL/is-stalled" ]; then
-      kill -CONT "$SERVER_PID"
+      kill -CONT "$SERVER_PID" || { touch "$CONTROL/failed"; exit 1; }
       rm -f "$CONTROL/is-stalled"
     fi
     sleep 0.2

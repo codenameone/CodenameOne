@@ -193,7 +193,7 @@ def board(s):
               for b in planner.breaks_overlapping(s, h.origin(), h.end())]
     last = planner.history(s, 1)
     # BoardDto
-    return {"dayStart": h.origin(), "days": h.days(), "technicians": people, "jobs": jobs_out,
+    return {"dayStart": h.origin(), "dayEnd": h.day_start(1), "days": h.days(), "technicians": people, "jobs": jobs_out,
             "kpis": planner.current_kpis(s), "lastRun": last[0] if last else None, "timeOff": offs,
             "breaks": pauses}
 
@@ -320,7 +320,8 @@ def intake(s, job_id, status):
 def hold(s, job_id, status, previous_tech):
     if status != catalog.UNASSIGNED and not catalog.is_held(status):
         raise Status(409, "Jobs are scheduled on the board, not here")
-    j = None if job_id is None else s.get(Job, job_id)
+    # A technician may set out while this is decided.
+    j = None if job_id is None else s.get(Job, job_id, with_for_update=True, populate_existing=True)
     if j is None:
         raise Status(404, "No such job")
     frm = j.status
@@ -566,6 +567,10 @@ def sign(s, user, job_id, wanted):
     signer = wanted.get("signerName").strip() if isinstance(wanted.get("signerName"), str) else ""
     if len(signer) == 0 or len(signer) > 120:
         raise Status(400, "Who is signing?")
+    lat = _double(wanted, "lat")
+    lng = _double(wanted, "lng")
+    if abs(lat) > 90 or abs(lng) > 180:
+        raise Status(400, "That is not a position")
     if _signed(s, job_id, True):
         raise Status(409, "This job is already signed")
     if j.status != catalog.ON_SITE:
@@ -574,7 +579,7 @@ def sign(s, user, job_id, wanted):
     # answered, nor the job finished.
     _require_answers(s, job_id)
     sig = Signature(job_id=job_id, signer_name=signer, png=png, signed_at=clock.wall(),
-                    lat=_double(wanted, "lat"), lng=_double(wanted, "lng"))
+                    lat=lat, lng=lng)
     sig.report_hash = seal(s, j, sig)
     s.add(sig)
     s.flush()

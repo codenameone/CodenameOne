@@ -70,10 +70,14 @@ class TimeClockTest {
     }
 
     private TimeEntry shift(String id, long start) {
+        return entry(id, TimeClock.SHIFT, start);
+    }
+
+    private TimeEntry entry(String id, String kind, long start) {
         TimeEntry e = new TimeEntry();
         e.setId(id);
         e.setTechId(ME);
-        e.setKind(TimeClock.SHIFT);
+        e.setKind(kind);
         e.setStartAt(start);
         all.add(e);
         return e;
@@ -100,6 +104,42 @@ class TimeClockTest {
         assertEquals(today.getStartAt(), at(EIGHT + 26 * HOUR).clockedInAt(ME));
         assertEquals(EIGHT + limit(), old.getEndAt());
         assertEquals(0, today.getEndAt());
+    }
+
+    /// The second shift began before the first one's hours were over.
+    @Test
+    void workGoesWithTheShiftItBeganIn() throws IOException {
+        long second = EIGHT + limit() - 2 * HOUR;
+        for (int iter = 0; iter < 2; iter++) {
+            all.clear();
+            backwards = iter == 1;
+            shift("a", EIGHT);
+            TimeEntry old = entry("b", TimeClock.JOB, EIGHT + HOUR);
+            shift("c", second);
+            TimeEntry work = entry("d", TimeClock.JOB, second + HOUR / 2);
+            assertEquals(second, at(EIGHT + limit() + HOUR).clockedInAt(ME));
+            assertEquals(EIGHT + limit(), old.getEndAt());
+            assertEquals(0, work.getEndAt());
+            // Forgotten as well, it ends with its own shift.
+            assertEquals(0, at(EIGHT + 64 * HOUR).clockedInAt(ME));
+            assertEquals(second + limit(), work.getEndAt());
+        }
+    }
+
+    @Test
+    void bothShiftsForgottenAtOnceEndTheirOwnWork() throws IOException {
+        long second = EIGHT + limit() - 2 * HOUR;
+        for (int iter = 0; iter < 2; iter++) {
+            all.clear();
+            backwards = iter == 1;
+            shift("a", EIGHT);
+            TimeEntry old = entry("b", TimeClock.JOB, EIGHT + HOUR);
+            shift("c", second);
+            TimeEntry work = entry("d", TimeClock.JOB, second + HOUR / 2);
+            assertEquals(0, at(EIGHT + 64 * HOUR).clockedInAt(ME));
+            assertEquals(EIGHT + limit(), old.getEndAt());
+            assertEquals(second + limit(), work.getEndAt());
+        }
     }
 
     @Test

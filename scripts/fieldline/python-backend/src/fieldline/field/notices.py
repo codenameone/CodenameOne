@@ -77,5 +77,7 @@ def schedule_changed(s, run):
                       else "%d of your jobs moved. Tap to see your day." % n) \
                 .collapseKey("schedule").deepLink("fieldline://today").data("run", run["id"]).build()
             sender().send(devices, message, None)
-    except RuntimeError as failed:
+    except Exception as failed:
+        # The plan is stored and told of: a notice that fails must not make it look undone.
+        s.rollback()
         print("Could not send schedule notices: %s" % failed, file=sys.stderr)

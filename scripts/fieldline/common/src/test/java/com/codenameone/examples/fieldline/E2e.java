@@ -28,6 +28,7 @@ import com.codename1.maps.MapView;
 import com.codename1.maps.vector.BundledTileSource;
 import com.codename1.maps.vector.TileCallback;
 import com.codename1.maps.vector.TileSource;
+import com.codename1.orm.sync.EntitySync;
 import com.codename1.testing.AbstractTest;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
@@ -264,10 +265,28 @@ public abstract class E2e extends AbstractTest {
             if (System.currentTimeMillis() > deadline) {
                 Form current = Display.getInstance().getCurrent();
                 throw new RuntimeException("Timed out waiting for " + what + " (on "
-                        + (current == null ? "no form" : current.getName()) + ")");
+                        + (current == null ? "no form" : current.getName()) + "; " + syncState() + ")");
             }
             waitFor(100);
         }
+    }
+
+    /// What the phone's copy is waiting for, for the message of a test that failed.
+    private String syncState() {
+        final String[] out = {"no sync"};
+        onEdt(() -> {
+            EntitySync sync = FieldWork.sync();
+            if (sync != null) {
+                try {
+                    out[0] = sync.getPendingCount() + " edits and " + sync.files().getPendingCount()
+                            + " files to send, " + (sync.isSyncing() ? "syncing" : "idle") + ", last error "
+                            + sync.getErrorCode() + " " + sync.getError();
+                } catch (java.io.IOException broken) {
+                    out[0] = String.valueOf(broken);
+                }
+            }
+        });
+        return out[0];
     }
 
     /// Waits for the screen called `name` to be the one showing.
@@ -380,7 +399,9 @@ public abstract class E2e extends AbstractTest {
         } else {
             files.delete(control + "/" + what);
         }
-        until(() -> files.exists(is) == wanted, 100000, "the server to be " + (wanted ? "" : "no longer ") + what);
+        until(() -> files.exists(is) == wanted || files.exists(control + "/failed"), 100000,
+                "the server to be " + (wanted ? "" : "no longer ") + what);
+        assertTrue(!files.exists(control + "/failed"), "The server is gone; see target/e2e-server.log");
     }
 
     /// Whether there is a script to do that; a run from an IDE has none.

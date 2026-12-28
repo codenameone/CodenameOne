@@ -195,7 +195,8 @@ public final class Catalog {
         return dx > 0 ? "EAST" : "WEST";
     }
 
-    /// `CODE=yyyy-mm-dd` items as `{code, date}` pairs, malformed ones dropped.
+    /// `CODE=yyyy-mm-dd` items as `{code, date}` pairs. One without a date has an
+    /// empty one, and a code that is not in the catalog is dropped.
     public static List<String[]> certifications(String csv) {
         List<String[]> out = new ArrayList<String[]>();
         for (String item : split(csv)) {
@@ -272,8 +273,8 @@ public final class Catalog {
     }
 
     /// The checklist a job starts with: the general lines, then the asset's.
-    /// A repair carries only the general lines and a "fault fixed and tested"
-    /// one; an inspection or maintenance visit the asset's full list.
+    /// A repair or an installation has three lines about the work instead: that it
+    /// was done, tested and shown to the customer.
     public static List<String> checklist(String kind, String assetType) {
         List<String> out = new ArrayList<String>();
         for (String line : GENERAL) {

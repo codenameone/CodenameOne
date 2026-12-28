@@ -22,9 +22,11 @@ import com.codename1.annotations.Mapped;
 import java.util.List;
 
 /// The dispatch board: everyone's routes over a number of days from `dayStart`.
+/// The first of them ends at `dayEnd`, not always 24 hours later.
 @Mapped
 public record BoardDto(
         long dayStart,
+        long dayEnd,
         int days,
         List<TechnicianDto> technicians,
         List<JobDto> jobs,

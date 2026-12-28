@@ -80,7 +80,29 @@ def body():
         return None
     if not isinstance(value, dict):
         raise Status(400, "That request body is not a JSON object")
+    if not _storable(value):
+        raise Status(400, "That request body is not JSON")
     return value
+
+
+def _storable(value):
+    """Whether the database can hold what a body says: Python reads ``NaN``,
+    numbers of any size and half a character, which JSON has no meaning for."""
+    if isinstance(value, dict):
+        return all(_storable(k) and _storable(v) for k, v in value.items())
+    if isinstance(value, list):
+        return all(_storable(v) for v in value)
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            return False
+        return True
+    if isinstance(value, float):
+        return abs(value) <= 1.7976931348623157e308
+    if isinstance(value, int):
+        return -(1 << 63) <= value < 1 << 63
+    return True
 
 
 def string(b, name):

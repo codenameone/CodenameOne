@@ -19,7 +19,11 @@
 the board's rules, intake, absences and the assistant without a model."""
 from api import DISPATCHER, SECOND_TECHNICIAN, TECHNICIAN, get, ok, post, put
 
-from fieldline import clock
+from sqlalchemy.exc import OperationalError
+
+from fieldline import clock, db, ids
+from fieldline.domain import Job, Signature
+from fieldline.field import jobs, notices, planner
 
 PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 
@@ -103,6 +107,144 @@ def test_a_job_is_taken_from_the_road_to_a_signed_record(client):
     assert put(client, path + "/checklist", me, answers).status_code == 409
     assert ok(post(client, path + "/status", me, {"status": "COMPLETED", "lat": 0, "lng": 0}))["status"] \
         == "COMPLETED"
+
+
+def _on_site(client, kind="REPAIR", answer=True):
+    """The path of a job whose technician is there, its checklist answered."""
+    path = "/api/jobs/" + _job_of(client, "t102", kind)["id"]
+    ok(post(client, path + "/status", SECOND_TECHNICIAN, {"status": "ON_SITE", "lat": 0, "lng": 0}))
+    if answer:
+        checks = ok(get(client, path, SECOND_TECHNICIAN))["checklist"]
+        ok(put(client, path + "/checklist", SECOND_TECHNICIAN, {
+            "checklist": [{"index": i, "result": "PASS", "note": "n%d" % i} for i in range(len(checks))]}))
+    return path
+
+
+def _sign(client, path, **more):
+    return post(client, path + "/signature", SECOND_TECHNICIAN,
+                dict({"signerName": "Chris Customer", "png": PIXEL + PIXEL, "lat": 45.5, "lng": -122.6}, **more))
+
+
+def test_a_signature_seals_what_was_shown(client):
+    path = _on_site(client)
+    ok(post(client, path + "/photos", SECOND_TECHNICIAN, {"data": PIXEL, "mime": "image/png", "note": "Before"}))
+    # A clef is one character here and two in Java.
+    ok(_sign(client, path, signerName="Chris \U0001d11e"))
+    job_id = path[len("/api/jobs/"):]
+
+    s = db.session()
+
+    def verified():
+        return jobs.signature(s, {"dispatcher": True}, job_id)["verified"]
+
+    try:
+        photo = jobs.photos_of(s, job_id)[0]
+        check = jobs.checks_of(s, job_id)[0]
+        for row, name in ((photo, "data"), (photo, "note"), (check, "label"), (check, "result"), (check, "note")):
+            was = getattr(row, name)
+            assert verified()
+            setattr(row, name, was + "x")
+            s.commit()
+            assert not verified(), name
+            setattr(row, name, was)
+            s.commit()
+        assert verified()
+
+        # The other edition reads the same record, and so must seal it alike.
+        job = s.get(Job, job_id)
+        sig = s.get(Signature, job_id)
+        assert sig.report_hash == _java_seal(s, job, sig)
+        # One that was signed before the seal covered all of that.
+        sig.report_hash = ids.sha256(jobs.canonical(s, job, sig))
+        s.commit()
+        assert verified()
+    finally:
+        s.close()
+
+
+def _java_seal(s, job, sig):
+    from java.com.codenameone.examples.fieldline.domain import Job as JavaJob, JobCheck, JobPhoto, \
+        Signature as JavaSignature, Work
+    from java.java.util import ArrayList
+    j = JavaJob()
+    j.setId(job.id)
+    j.setTitle(job.title)
+    j.setSiteId(job.site_id)
+    j.setTechId(job.tech_id)
+    j.setActualStart(job.actual_start)
+    j.setNotes(job.notes)
+    checks = ArrayList()
+    for c in jobs.checks_of(s, job.id):
+        k = JobCheck()
+        k.setOrdinal(c.ordinal)
+        k.setLabel(c.label)
+        k.setResult(c.result)
+        k.setNote(c.note)
+        checks.add(k)
+    photos = ArrayList()
+    for p in jobs.photos_of(s, job.id):
+        k = JobPhoto()
+        k.setId(p.id)
+        k.setNote(p.note)
+        k.setData(p.data)
+        photos.add(k)
+    k = JavaSignature()
+    k.setSignerName(sig.signer_name)
+    k.setSignedAt(sig.signed_at)
+    k.setLat(sig.lat)
+    k.setLng(sig.lng)
+    k.setPng(sig.png)
+    return Work.seal(j, checks, photos, k)
+
+
+def test_what_no_record_can_hold_is_refused(client):
+    path = _on_site(client)
+    for bad in ({"lat": float("nan")}, {"lng": float("inf")}, {"lat": 1e300}, {"lng": -181}, {"lat": 10 ** 400},
+                {"signerName": "\ud800x"}):
+        assert _sign(client, path, **bad).status_code == 400, bad
+    ok(_sign(client, path))
+
+
+def test_a_plan_is_made_again_when_a_technician_set_out_meanwhile(client, monkeypatch):
+    job = _job_of(client, "t102", "REPAIR")
+    s = db.session()
+    real = planner.solve
+    made = []
+
+    def solve(session, *rest):
+        out = real(session, *rest)
+        if not made:
+            # Another session's change, as it is stored: this one has not seen it.
+            session.connection().execute(
+                Job.__table__.update().where(Job.__table__.c.id == job["id"]).values(status="EN_ROUTE"))
+        made.append(1)
+        return out
+
+    monkeypatch.setattr(planner, "solve", solve)
+    try:
+        planner.optimize(s, "test")
+    finally:
+        s.close()
+    assert len(made) == 2
+    after = _find(client, job["id"])
+    assert (after["status"], after["techId"]) == ("EN_ROUTE", "t102")
+
+
+def test_a_plan_stands_when_its_notices_fail(client, monkeypatch):
+    def broken(s, run_id):
+        raise OperationalError("select", {}, Exception("gone"))
+
+    monkeypatch.setattr(notices, "_touched", broken)
+    # Something has to have moved for anybody to be told.
+    run = ok(post(client, "/api/dispatch/absence", DISPATCHER, {
+        "techId": "t102", "start": clock.wall(), "end": clock.wall() + 5 * 86400000, "reason": "SICK"}))
+    assert run["changes"]
+
+
+def test_the_board_says_when_its_first_day_ends(client):
+    board = ok(get(client, "/api/dispatch/board", DISPATCHER))
+    h = planner.horizon()
+    assert (board["dayStart"], board["dayEnd"]) == (h.day_start(0), h.day_start(1))
 
 
 def test_a_drag_is_checked_against_the_rules(client):
