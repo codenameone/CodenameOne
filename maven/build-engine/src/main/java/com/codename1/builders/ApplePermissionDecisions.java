@@ -2196,8 +2196,8 @@ abstract class ApplePermissionDecisions extends Executor {
         // but empty produced an empty purpose string, which is
         // exactly what App Review rejects and what iOS enforces at
         // runtime -- the validation existed to prevent that.
-        String share = healthText(request, "NSHealthShareUsageDescription");
-        String update = healthText(request, "NSHealthUpdateUsageDescription");
+        String share = healthText(request, "ios.NSHealthShareUsageDescription");
+        String update = healthText(request, "ios.NSHealthUpdateUsageDescription");
         if (share != null) {
             request.putArgument("ios.NSHealthShareUsageDescription",
                     share);
@@ -2253,9 +2253,10 @@ abstract class ApplePermissionDecisions extends Executor {
 
     /// The text of a health prompt, or null. One that is turned off is not written, so it is missing too,
     /// unless the application's own fragment has it.
-    private static String healthText(BuildRequest request, String key) {
-        String text = trimToNull(request.getArg("ios." + key, null));
-        return isOff(text) && !WatchNativeBuilder.injectedPlistKeys(request.getArg("ios.plistInject", "")).contains(key) ? null : text;
+    private static String healthText(BuildRequest request, String hint) {
+        String text = trimToNull(request.getArg(hint, null));
+        return isOff(text) && !WatchNativeBuilder.injectedPlistKeys(request.getArg("ios.plistInject", "")).contains(hint.substring(4))
+                ? null : text;
     }
 
     /// The HealthKit entitlement and its two sub-capabilities.
