@@ -77,6 +77,10 @@ final class ClassIndex {
     private final Map<String, List<Use>> byClass = new HashMap<String, List<Use>>();
     private final java.util.Set<String> application = new java.util.HashSet<String>();
     private int applicationClasses;
+    /// The runtime of a compatibility layer, which the build copies among the application's classes.
+    private static final Pattern RUNTIME = Pattern.compile("com/codename1/(android|desktop|fx|unity)compat/.*");
+    /// The classes of a runtime the application calls, without the classes nested in them.
+    private final Set<String> called = new HashSet<String>();
 
     private ClassIndex() {
     }
@@ -103,6 +107,17 @@ final class ClassIndex {
         return application.contains(cls);
     }
 
+    /// Whether a reference is there because of the application. Its runtime holds everything the layer
+    /// can do, and an application that extends a class of it does not use all of that.
+    private boolean counts(Use u) {
+        return !RUNTIME.matcher(u.from).matches() || called.contains(outer(u.from));
+    }
+
+    private static String outer(String cls) {
+        int nested = cls.indexOf('$');
+        return nested < 0 ? cls : cls.substring(0, nested);
+    }
+
     /// The references whose API matches `regex` as a whole, the application's own first.
     List<Use> find(String regex) {
         Pattern p = Pattern.compile(regex);
@@ -111,7 +126,9 @@ final class ClassIndex {
         for (Map.Entry<String, List<Use>> e : uses.entrySet()) {
             if (p.matcher(e.getKey()).matches()) {
                 for (Use u : e.getValue()) {
-                    (u.library == null ? own : libs).add(u);
+                    if (counts(u)) {
+                        (u.library == null ? own : libs).add(u);
+                    }
                 }
             }
         }
@@ -152,8 +169,10 @@ final class ClassIndex {
             if (f.isDirectory()) {
                 directory(f);
             } else if (f.getName().endsWith(".class")) {
-                applicationClasses++;
-                scan(Files.readAllBytes(f.toPath()), null);
+                byte[] bytes = Files.readAllBytes(f.toPath());
+                boolean runtime = RUNTIME.matcher(new ClassReader(bytes).getClassName()).matches();
+                applicationClasses += runtime ? 0 : 1;
+                scan(bytes, runtime ? "the compatibility runtime" : null);
             }
         }
     }
@@ -194,6 +213,7 @@ final class ClassIndex {
         private final String library;
         private String name;
         private String source;
+        private String parent;
         private final List<String> header = new ArrayList<String>();
 
         Scanner(String library) {
@@ -231,6 +251,13 @@ final class ClassIndex {
             mine.add(u);
         }
 
+        private void member(String owner, String api, int line) {
+            if (!owner.equals(parent) && RUNTIME.matcher(owner).matches() && !RUNTIME.matcher(name).matches()) {
+                called.add(outer(owner));
+            }
+            add(api, line);
+        }
+
         private void type(Type t, int line) {
             Type element = t.getSort() == Type.ARRAY ? t.getElementType() : t;
             if (element.getSort() == Type.OBJECT) {
@@ -242,6 +269,7 @@ final class ClassIndex {
         public void visit(int version, int access, String cls, String signature, String superName,
                           String[] interfaces) {
             name = cls;
+            parent = superName;
             if (library == null) {
                 application.add(cls);
             }
@@ -294,7 +322,7 @@ final class ClassIndex {
                 @Override
                 public void visitFieldInsn(int opcode, String owner, String field, String fieldDescriptor) {
                     nothing = false;
-                    add(owner + '#' + field, line);
+                    member(owner, owner + '#' + field, line);
                 }
 
                 @Override
@@ -303,7 +331,7 @@ final class ClassIndex {
                     // Null puts the store back to asking nothing.
                     boolean off = nothing && "requireBiometrics".equals(called);
                     nothing = false;
-                    add(owner + '#' + called + (off ? "(null)" : ""), line);
+                    member(owner, owner + '#' + called + (off ? "(null)" : ""), line);
                 }
 
                 @Override
@@ -334,7 +362,7 @@ final class ClassIndex {
                     for (Object a : args) {
                         if (a instanceof org.objectweb.asm.Handle) {
                             org.objectweb.asm.Handle h = (org.objectweb.asm.Handle) a;
-                            add(h.getOwner() + '#' + h.getName(), line);
+                            member(h.getOwner(), h.getOwner() + '#' + h.getName(), line);
                         }
                     }
                 }

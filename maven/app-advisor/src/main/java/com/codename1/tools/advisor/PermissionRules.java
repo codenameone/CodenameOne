@@ -347,7 +347,7 @@ final class PermissionRules {
     private void location() {
         for (String h : new String[] {"ios.NSLocationAlwaysUsageDescription",
             "ios.NSLocationAlwaysAndWhenInUseUsageDescription"}) {
-            if (hints.get(h) != null && !hints.get("ios.background_modes", "").contains("location")) {
+            if (hints.text(h) != null && !hints.get("ios.background_modes", "").contains("location")) {
                 out.note("HINT-INERT", hints.where(h), h + " is set, and the build writes it only with location among "
                         + "ios.background_modes.", "Remove it if the application uses location only while it is open.")
                         .with(Fix.remove(h));
@@ -360,7 +360,7 @@ final class PermissionRules {
         }
         for (String h : new String[] {"ios.NSLocationAlwaysUsageDescription",
             "ios.NSLocationAlwaysAndWhenInUseUsageDescription"}) {
-            if (hints.get(h) != null) {
+            if (hints.text(h) != null && permissions.ios().purposeStrings().get(h.substring("ios.".length())) != null) {
                 out.warning("LOCATION-ALWAYS", hints.where(h), h + " asks to follow the user in the background.",
                         "Remove it unless a feature works in the background, and then name that feature in the text.")
                         .with(Fix.remove(h));

@@ -42,12 +42,15 @@ import javax.imageio.ImageIO;
 /// Its classes are written with ASM: a rule reads only which API a class names, and compiling
 /// against the framework would tie these tests to a build of it.
 final class Fixture {
+    private static final String RUNTIME = "com/codename1/androidcompat/android/Web";
+
     private final File root;
     private final StringBuilder settings = new StringBuilder("codename1.displayName=Fixture\n"
             + "codename1.packageName=com.acme.fixture\ncodename1.version=1.0\n");
     private final List<String> arguments = new ArrayList<String>();
     private final List<String> calls = new ArrayList<String>();
     private final List<String> interfaces = new ArrayList<String>();
+    private final List<String> runtime = new ArrayList<String>();
     private final StringBuilder source = new StringBuilder("package com.acme.fixture;\nclass Main {\n"
             + "    String privacy = \"Privacy policy\";\n");
 
@@ -106,7 +109,7 @@ final class Fixture {
         return this;
     }
 
-    /// One step of a case: `call x`, `src x`, `hint k=v`, `set k=v`, `file path|text`, `rm path` or
+    /// One step of a case: `call x`, `runtime x` (the runtime of a layer calls it), `src x`, `hint k=v`, `set k=v`, `file path|text`, `rm path` or
     /// `arg --name value`, where `@` in a value stands for the project's directory.
     Fixture step(String step) throws IOException {
         int space = step.indexOf(' ');
@@ -114,6 +117,9 @@ final class Fixture {
         String rest = step.substring(space + 1);
         if ("call".equals(what)) {
             return call(rest);
+        } else if ("runtime".equals(what)) {
+            runtime.add(rest);
+            return this;
         } else if ("src".equals(what)) {
             return source(rest);
         } else if ("hint".equals(what)) {
@@ -135,7 +141,11 @@ final class Fixture {
     String[] write() throws IOException {
         file("common/codenameone_settings.properties", settings.toString());
         file("common/src/main/java/com/acme/fixture/Main.java", source + "}\n");
-        Files.write(at("common/target/classes/com/acme/fixture/Main.class").toPath(), main());
+        Files.write(at("common/target/classes/com/acme/fixture/Main.class").toPath(), classFile("com/acme/fixture/Main", interfaces, calls));
+        if (!runtime.isEmpty()) {
+            Files.write(at("common/target/classes/" + RUNTIME + ".class").toPath(),
+                    classFile(RUNTIME, Collections.<String>emptyList(), runtime));
+        }
         List<String> all = new ArrayList<String>();
         all.add("--project");
         all.add(root.getPath());
@@ -148,9 +158,9 @@ final class Fixture {
         return Advisor.review(o.project(), o.network(), o.urls(), Options.quiet());
     }
 
-    private byte[] main() {
+    private static byte[] classFile(String name, List<String> interfaces, List<String> calls) {
         ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-        w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "com/acme/fixture/Main", null, "java/lang/Object",
+        w.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object",
                 interfaces.toArray(new String[0]));
         w.visitSource("Main.java", null);
         MethodVisitor m = w.visitMethod(Opcodes.ACC_STATIC, "run", "()V", null, null);

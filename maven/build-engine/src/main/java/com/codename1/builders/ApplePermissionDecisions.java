@@ -1662,8 +1662,8 @@ abstract class ApplePermissionDecisions extends Executor {
         declares("maps", "NSLocationWhenInUseUsageDescription");
         // One that is turned off stays off.
         if (locationText(request) == null
-                && !"false".equals(request.getArg("ios.NSLocationWhenInUseUsageDescription", null))
-                && !"false".equals(request.getArg("ios.locationUsageDescription", null))) {
+                && !isOff(request.getArg("ios.NSLocationWhenInUseUsageDescription", null))
+                && !isOff(request.getArg("ios.locationUsageDescription", null))) {
             request.putArgument("ios.NSLocationWhenInUseUsageDescription",
                     "Shows your location on the map.");
         }
@@ -3058,7 +3058,7 @@ abstract class ApplePermissionDecisions extends Executor {
                     continue;
                 }
                 String val = privacyUsageDescriptions.get(privacyKey);
-                if (!"false".equals(val)) {
+                if (!isOff(val)) {
                     inject += "\n<key>"+privacyKey+"</key><string>"+val+"</string>";
                 }
             }
@@ -3085,7 +3085,12 @@ abstract class ApplePermissionDecisions extends Executor {
 
     /// The text of a hint, or `otherwise` when it is not set, blank or turned off.
     private static String textOr(String hint, String otherwise) {
-        return hint == null || hint.trim().isEmpty() || "false".equals(hint) ? otherwise : hint;
+        return hint == null || hint.trim().isEmpty() || isOff(hint) ? otherwise : hint;
+    }
+
+    /// Whether a text is turned off. A settings file keeps the spaces after a value.
+    private static boolean isOff(String hint) {
+        return hint != null && "false".equals(hint.trim());
     }
 
     /// The Info.plist fragment with the location purpose strings.

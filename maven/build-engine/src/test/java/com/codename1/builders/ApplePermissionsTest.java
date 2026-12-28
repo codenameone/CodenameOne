@@ -293,7 +293,8 @@ class ApplePermissionsTest {
         assertNull(ios("maps.provider", "apple", "ios." + key, "false").purposeStrings().get(key), "it is turned off");
         assertNull(ios("maps.provider", "apple", "ios.locationUsageDescription", "false").purposeStrings().get(key),
                 "the general text is turned off");
-        assertNull(ios("ios.locationUsageDescription", "false").purposeStrings().get(key));
+        assertNull(ios("ios.locationUsageDescription", "false ").purposeStrings().get(key));
+        assertNull(ios("ios.NSCameraUsageDescription", "false ").purposeStrings().get("NSCameraUsageDescription"));
         ApplePermissions.Result r = ios("ios." + key, "Find shops", "ios.background_modes", "location",
                 "ios.NSLocationAlwaysUsageDescription", "Record the walk");
         assertSupplied(r, "NSLocationAlwaysAndWhenInUseUsageDescription", "Record the walk");

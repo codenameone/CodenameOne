@@ -74,6 +74,15 @@ class AdvisorTest {
     }
 
     @Test
+    void theIconIsTheOneTheSettingsName(@TempDir File dir) throws IOException {
+        File icon = new File(dir, "common/icon.png");
+        Fixture f = new Fixture(dir).setting("codename1.icon=branding/app.png");
+        assertTrue(new File(dir, "common/branding").mkdirs());
+        assertTrue(icon.renameTo(new File(dir, "common/branding/app.png")));
+        assertEquals(Arrays.asList(Outcome.PASS), Fixture.outcomes(f.review(), "ICON-MISSING"));
+    }
+
+    @Test
     void aCleanProjectHasNoFindingAndSaysWhatWasRead() throws IOException {
         Report r = new Fixture(dir).review();
         assertTrue(Check.open(r.checks()).isEmpty(), r.toText());

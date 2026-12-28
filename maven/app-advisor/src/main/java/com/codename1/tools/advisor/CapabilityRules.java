@@ -124,7 +124,7 @@ final class CapabilityRules {
         if (policy != null) {
             for (String[] c : AREAS) {
                 for (String n : c[1].split("[;|]")) {
-                    if (PURPOSE.matcher(n).matches() && hints.get(n) != null) {
+                    if (PURPOSE.matcher(n).matches() && isSet(n)) {
                         omits(c, policy);
                         break;
                     }
@@ -191,12 +191,17 @@ final class CapabilityRules {
         }
     }
 
+    /// A text that is turned off is not set.
+    private boolean isSet(String hint) {
+        return (PURPOSE.matcher(hint).matches() ? hints.text(hint) : hints.get(hint)) != null;
+    }
+
     /// `either` holds the hints of which one is enough, separated by a bar.
     private void area(String path, String area, String either, boolean declared) {
         String[] names = either.split("\\|");
         boolean set = false;
         for (String hint : names) {
-            set |= hints.get(hint) != null;
+            set |= isSet(hint);
             if (!declared) {
                 unused(path, area, hint);
             }
@@ -209,7 +214,7 @@ final class CapabilityRules {
     }
 
     private void unused(String path, String area, String hint) {
-        if (hints.get(hint) != null && PURPOSE.matcher(hint).matches()) {
+        if (PURPOSE.matcher(hint).matches() && isSet(hint)) {
             out.warning("CAPABILITY-PROMPT-UNUSED", path, area + " is marked simulate, and " + hint + " is set, so the "
                     + "application asks for something the simulation never uses.", "Remove the hint, or mark the area "
                     + "declare.").with(Fix.remove(hint));

@@ -72,7 +72,14 @@ final class ListingRules {
     }
 
     private void icon() throws IOException {
-        File icon = new File(project.module(), "icon.png");
+        String named = hints.setting("codename1.icon");
+        File icon = new File(named == null ? "" : named.trim());
+        if (!icon.isAbsolute()) {
+            icon = new File(project.module(), named == null || named.trim().isEmpty() ? "icon.png" : named.trim());
+        }
+        if (!icon.isFile()) {
+            icon = new File(project.module(), "icon.png");
+        }
         if (!icon.isFile()) {
             icon = new File(project.root(), "icon.png");
         }

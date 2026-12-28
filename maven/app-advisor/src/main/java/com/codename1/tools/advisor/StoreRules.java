@@ -298,11 +298,16 @@ final class StoreRules {
     private static final String STAGE = "(staging|stage|dev|test|sandbox)";
 
     private void completeness() {
-        for (Sources.Hit h : sources.grep("(?i)lorem ipsum|\"coming soon|\"under construction|\"test button"
+        for (Sources.Hit h : sources.grep("(?i)lorem ipsum|\"coming soon[\\s.!\\u2026]*\"|\"under construction|\"test button"
                 + "|\"todo:\\s+\\w|(?-i:\"TODO (?!(?i:lists?|apps?|items?)\\b))|\"placeholder (text|title|image|label|description)"
-                + "|(setText|Label|Button|TextField)\\s*\\(\\s*\"(placeholder|(?-i:TODO))\"")) {
+                + "|(setText|Label|Button|TextField)\\s*\\(\\s*\"placeholder\"")) {
             out.blocker("PLACEHOLDER", h.where, "Placeholder text: " + h.text,
                     "Replace it with real content, or remove the screen.");
+        }
+        for (Sources.Hit h : sources.grep("(?i)\"coming soon(?![\\s.!\\u2026]*\")"
+                + "|(setText|Label|Button|TextField)\\s*\\(\\s*\"(?-i:TODO)\"")) {
+            out.warning("PLACEHOLDER", h.where, "This may be placeholder text: " + h.text,
+                    "Replace it with real content, or accept it when it is meant for the user.");
         }
         out.settle("PLACEHOLDER", read());
         for (Sources.Hit h : sources.grep(LocalAddress.REGEX)) {
@@ -378,15 +383,28 @@ final class StoreRules {
     }
 
     private void security() {
-        for (Sources.Hit h : sources.grep("\"(sk-[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,})\"")) {
+        for (Sources.Hit h : sources.grep("\"sk-[A-Za-z0-9_-]{16,}\"")) {
             out.blocker("SECRET-IN-CLIENT", h.where, "The key of a paid service is in the code, where anyone can read it.",
                     "Call the service from the server, and cancel this key.");
+        }
+        // The key of a map or of Firebase belongs in the application, and has the form of a Gemini one.
+        boolean gemini = !index.find("com/codename1/ai/(GeminiClient(#.*)?|LlmClient#gemini)").isEmpty()
+                || !sources.grep("generativelanguage\\.googleapis\\.com").isEmpty();
+        for (Sources.Hit h : sources.grep("\"AIza[0-9A-Za-z_-]{30,}\"")) {
+            if (gemini) {
+                out.blocker("SECRET-IN-CLIENT", h.where, "The key of a Google service is in the code of an application that "
+                        + "uses Gemini, where anyone can read it.", "Call Gemini from the server, and cancel this key. Accept it "
+                        + "when it is the key of a map or of Firebase.");
+            } else {
+                out.note("SECRET-IN-CLIENT", h.where, "The key of a Google service is in the code, where anyone can read it.",
+                        "Restrict the key in the Google Cloud console to this application and to the services it uses.");
+            }
         }
         out.settle("SECRET-IN-CLIENT", read());
         for (Sources.Hit h : sources.grep("(?i)(Preferences\\.set|Storage\\.getInstance\\(\\)\\.writeObject)\\(\\s*"
                 + "\"[^\"]*(token|password|secret|session|jwt|apikey|api_key|credential)"
                 // A counter, a flag or a time is none.
-                + "(?![^\"]*(count|shown|seen|enabled|length|start|time)\")(?![^\"]*\"\\s*,\\s*(true|false|-?\\d))")) {
+                + "(?![^\"]*(count|shown|seen|enabled|length|start|time|date|expiry|expires)\")(?![^\"]*\"\\s*,\\s*((true|false)\\b|-?\\d))")) {
             out.warning("INSECURE-TOKEN", h.where, "A credential is written to plain storage, which is also backed up.",
                     "Keep it in com.codename1.security.SecureStorage.");
         }
