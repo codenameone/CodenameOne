@@ -129,8 +129,10 @@ Choose *New program* and fill in:
   Store Connect under *TestFlight*; the ID is the last part of the page address.
   Approving uses the App Store Connect API key from your store credentials, so
   store that key first.
-* *Google Play opt-in link* -- for Android testers, the testing link of your
-  closed or open track (`+https://play.google.com/apps/testing/...+`).
+* *Google Play test* -- open testing, or closed or internal testing with an email
+  list. See <<beta-testers-play>>.
+* *Google Play opt-in link* -- for Android testers, the testing link of that
+  track (`+https://play.google.com/apps/testing/...+`).
 
 image::img/beta-console-editor.png[The program editor with the store fields and the Who can sign up options,scaledwidth=90%]
 
@@ -185,7 +187,8 @@ image::img/beta-tester-confirm.png[The confirmation page with its confirm button
 Requests wait under *Pending*. For each one you can:
 
 * *Approve* -- an iPhone tester is added to the TestFlight group, and Apple emails
-  them the invitation. An Android tester is emailed the Play opt-in link.
+  them the invitation. An Android tester is emailed the Play opt-in link, at once
+  for an open test and after you add them in Play Console for an email list.
 * *Decline* -- the tester hears nothing more.
 * *Block* -- declines and blocks the address, or its whole domain, from every
   program your organization runs.
@@ -199,11 +202,41 @@ Without verification the tester sees this as soon as they submit, and after conf
 
 image::img/beta-tester-thanks.png[The page thanking the tester for their request,scaledwidth=40%]
 
-NOTE: Google Play's API can't add one person to a testing track; tracks take
-testers from email lists or Google Groups you manage in the Play Console. That's
-why an approved Android tester gets an email with the opt-in link instead. Use a
-track whose testers list is open to them, such as a Google Group they can join,
-or an open testing track.
+[[beta-testers-play]]
+==== Choosing a Google Play test
+
+Google Play's API can't add one person to a testing track, so the kind of track
+decides what's left for you to do:
+
+* *Open testing* is the simplest choice. Anyone with the link can join, so an approved
+  tester is emailed the link at once and you do nothing in Play Console.
+* *Closed or internal testing, with an email list* fits an account that can't use
+  open testing yet. Google requires newer personal developer accounts to run a closed
+  test before it gives them production access.
+
+With an email list, approved testers collect under *Add in Google Play* on
+the *Beta testers* page:
+
+. Press *Copy addresses*.
+. In Play Console, open the *Testers* tab of your test, paste the addresses into its email
+  list and save.
+. Back on the *Beta testers* page, press the blue button to confirm. Each tester whose address you copied is emailed the opt-in
+  link.
+
+image::img/beta-console-play-list.png[The Add in Google Play panel with the addresses to copy and the button that emails the testers,scaledwidth=90%]
+
+The email waits for that last step because the link doesn't work for an address that
+isn't on the list yet. A tester you approve after copying stays for the next batch.
+
+When you switch an existing program to an email list, testers who were already emailed
+aren't queued again. If they aren't in your test yet, take their addresses from *Export
+approved*.
+
+An agent does the same with `GET /programs/{id}/play-list` and
+`POST /programs/{id}/play-list/added`, which takes up to 25 `signupIds` per call.
+
+Testers must open the link with the Google account they signed up with. The email
+names that address.
 
 ==== Abuse protection
 
