@@ -8,3 +8,6 @@ OLD org.apache.maven.plugins:maven-gpg-plugin@1.5 The version maven/pom.xml sign
 OLD org.sonatype.central:central-publishing-maven-plugin@0.8.0 The version maven/pom.xml stages the rest of the release with; the scripts that publish read the layout it writes
 OLD org.junit.jupiter:junit-jupiter-api@5.10.2 JUnit 6 needs Java 17, and the window and its tests are compiled for Java 8
 OLD org.junit.jupiter:junit-jupiter-engine@5.10.2 JUnit 6 needs Java 17, and the window and its tests are compiled for Java 8
+UNREAD .github/workflows/app-advisor.yml: container: defaults: | The image is pr-ci-container, built in this repository and used by the other workflows
+UNREAD maven/CodeNameOneBuildClient.jar: a binary file, sha256 6365415ddf67c4a9 | Compared entry by entry with the one it replaces: only our own CodeNameOneBuildTask.class differs, which takes a 1024x1024 icon
+UNREAD maven/update-version.sh: [ -f "$f" ] && perl -pi -e "s{<version>\Q$oldVersion\E</version>}{<version>$version</version>}g" "$f" | Writes the version of this release into our own poms, and names no dependency
