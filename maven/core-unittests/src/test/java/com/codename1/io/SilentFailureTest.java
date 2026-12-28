@@ -101,6 +101,29 @@ class SilentFailureTest extends UITestBase {
         assertEquals(request.heard, listener);
     }
 
+    /// A transfer has a handler of its own for what is no connection problem.
+    @EdtTest
+    void aTransferHearsOfAnUnexpectedFailure() {
+        implementation.setConnectionResponseProvider(url -> {
+            throw new IllegalStateException("unexpected");
+        });
+        final List<String> heard = new ArrayList<String>();
+        BackgroundTransfer.download(URL, "file://silent.bin", new BackgroundTransfer.Listener() {
+            @Override
+            public void onProgress(BackgroundTransfer.Transfer transfer, long done, long total) {
+            }
+
+            @Override
+            public void onComplete(BackgroundTransfer.Transfer transfer, boolean success, int status) {
+                heard.add("transfer " + success);
+            }
+        });
+        for (int i = 0; i < 400 && heard.isEmpty(); i++) {
+            TestUtils.waitFor(5);
+        }
+        assertEquals(Arrays.asList("transfer false"), heard);
+    }
+
     @EdtTest
     void transfersAndPaymentsHearOfALostConnection() {
         refuseConnections();

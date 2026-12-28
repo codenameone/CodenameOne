@@ -185,7 +185,8 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   one of them fails and has to be repeated. That's rare on other databases, but
   possible, so repeat a transaction that fails with a `ConcurrencyFailureException`.
 * An older version of the app can go on syncing after you add a field or an
-  entity to the server.
+  entity to the server, but not after you rename one: both sides know an entity by
+  its class name without the package, and a field by its Java name.
 * After you restore the server's database from a backup, delete the
   `cn1_sync_scope` and `cn1_sync_change` tables before you start it. Devices then
   read their rows again. What they had sent after the backup was made is lost with

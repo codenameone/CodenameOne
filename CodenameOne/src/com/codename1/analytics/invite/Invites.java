@@ -25,7 +25,6 @@ package com.codename1.analytics.invite;
 import com.codename1.analytics.Analytics;
 import com.codename1.analytics.AnalyticsConsent;
 import com.codename1.analytics.ConsentMode;
-import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
 import com.codename1.io.Log;
@@ -3271,7 +3270,7 @@ public final class Invites {
     // the two call sites share a single implementation, and so the equals()
     // exemption a one-shot request needs is scoped to one class.
     // Package private so a test can exercise the response handling directly.
-    static final class InviteConnection extends ConnectionRequest implements HandlesSilentFailure {
+    static final class InviteConnection extends ConnectionRequest {
         private final String matchType;
         private final boolean deferred;
         private final boolean registration;

@@ -170,7 +170,8 @@ public final class FigmaClient {
         }
         NetworkManager.getInstance().addToQueueAndWait(r);
         if (r.failure != null) {
-            IOException e = new IOException("Figma request failed: " + r.failure.getMessage());
+            IOException e = new IOException("Figma request failed: "
+                    + (r.failure.getMessage() == null ? r.failure.toString() : r.failure.getMessage()));
             e.initCause(r.failure);
             throw e;
         }

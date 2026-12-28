@@ -386,14 +386,13 @@ public final class NetworkManager {
                                 }
                                 if (c.getTimeSinceLastActivity() > cTimeout) {
                                     // we have a timeout problem on our hands! We need to try and kill!
-                                    boolean known = c.isKilled();
-                                    c.kill();
-                                    if (!known && c.isFailSilently()) {
+                                    if (!c.isKilled() && c.isFailSilently()) {
                                         // Its own thread says nothing about a
-                                        // request that was killed, or never
-                                        // comes back from it.
+                                        // request that was killed. Before that,
+                                        // since whoever waits goes on after it.
                                         c.timedOut();
                                     }
+                                    c.kill();
                                     networkThreads[iter].interrupt();
                                     try {
                                         Thread.sleep(500);
@@ -408,6 +407,14 @@ public final class NetworkManager {
                                             if (running) {
                                                 networkThreads[iter] = createNetworkThread();
                                                 networkThreads[iter].start();
+                                            }
+                                            // That thread may never say that the
+                                            // request is over.
+                                            c.complete = true;
+                                            EventDispatcher waiting = progressListeners;
+                                            if (waiting != null) {
+                                                waiting.fireActionEvent(new NetworkEvent(c,
+                                                        NetworkEvent.PROGRESS_TYPE_COMPLETED));
                                             }
                                         }
                                     }

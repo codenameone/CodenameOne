@@ -3283,6 +3283,8 @@ public class ConnectionRequest implements IOProgressListener {
             if (handles) {
                 if (err instanceof IOException) {
                     handleIOException((IOException) err);
+                } else if (err instanceof RuntimeException) {
+                    handleRuntimeException((RuntimeException) err);
                 } else {
                     handleException(err);
                 }

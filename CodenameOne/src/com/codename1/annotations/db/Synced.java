@@ -39,13 +39,17 @@ import java.lang.annotation.Target;
 /// by the application or generated with `GenerationType.UUID`. It
 /// is written through a managed session; the plain dao and native SQL updates
 /// are refused, since neither would be recorded.
+///
+/// Devices and server know the entity by its simple class name and its fields by
+/// their Java names. After a rename the server refuses the edits of an installed
+/// app that has the old one.
 @Retention(RetentionPolicy.CLASS)
 @Target(ElementType.TYPE)
 @com.codename1.impl.SharedWithBackend
 public @interface Synced {
     /// Which side wins when both changed the same field.
     SyncConflict conflict() default SyncConflict.SERVER_WINS;
-    /// Java names of integral fields that count something. Changes to one are
+    /// Java names of `int` or `long` fields that count something. Changes to one are
     /// added up instead of competing, so two devices adding 1 make 2.
     String[] counters() default {};
 }

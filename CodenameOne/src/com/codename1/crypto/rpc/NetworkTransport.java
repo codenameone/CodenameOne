@@ -81,7 +81,10 @@ public class NetworkTransport implements RpcTransport {
             if (r.failure instanceof IOException) {
                 throw (IOException) r.failure;
             }
-            throw new IOException(String.valueOf(r.failure.getMessage()));
+            IOException failed = new IOException(
+                    r.failure.getMessage() == null ? r.failure.toString() : r.failure.getMessage());
+            failed.initCause(r.failure);
+            throw failed;
         }
         byte[] data = r.getResponseData();
         String text = data == null ? "" : new String(data, StandardCharsets.UTF_8);

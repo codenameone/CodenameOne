@@ -22,11 +22,16 @@
  */
 package com.codename1.impl;
 
-/// Marks a `ConnectionRequest` whose `handleException` is called on the network
-/// thread although it fails silently.
+/// Marks a `ConnectionRequest` that is told of a failure although it fails
+/// silently, through `handleIOException` or `handleRuntimeException`, which call
+/// `handleException` unless they are overridden.
 ///
-/// `setFailSilently(true)` keeps a failure from the user, and with it from every
-/// `handleException`. A request of the framework that somebody waits for has to
-/// say that it failed all the same.
+/// `setFailSilently(true)` keeps a failure from the user, and with it from all of
+/// these. A request of the framework that somebody waits for has to say that it
+/// failed all the same.
+///
+/// It is told once, on the network thread, or for a timeout on the thread that
+/// watches for those, while the network thread may still be busy with the request.
+/// It is not told of a request that the application killed.
 public interface HandlesSilentFailure {
 }

@@ -15,8 +15,9 @@ name: Backend data stores
 #                                          CN1_TEST_DATABASE_URL (the SQL
 #                                          engines' full-text search: PostgreSQL,
 #                                          MariaDB, SQL Server, then Oracle)
-#   Sync*Test                              CN1_TX_POSTGRES, _MYSQL, _SQLSERVER and
-#                                          _ORACLE (offline sync's server side)
+#   SyncRecordingTest, SyncServerTest,     CN1_TX_POSTGRES, _MYSQL, _SQLSERVER and
+#   SyncFilesTest, SyncConvergenceTest     _ORACLE (offline sync's server side; the
+#                                          other Sync*Test run on SQLite in pr.yml)
 #
 # Runs on a pull request that touches these clients or the shared ORM classes
 # they map, and nightly on master (see "Nightly CI" in CLAUDE.md).
@@ -40,6 +41,11 @@ on:
       # The SQL clients the full-text search steps run over.
       - 'CodenameOne/src/com/codename1/db/sql/**'
       - 'vm/backend/src/com/codename1/backend/Database.java'
+      # The transactions offline sync records in.
+      - 'vm/backend/src/com/codename1/backend/DataSource.java'
+      - 'vm/backend/src/com/codename1/backend/Transactions.java'
+      - 'vm/backend/src/com/codename1/backend/Access.java'
+      - 'vm/backend/src/com/codename1/impl/backend/BackendAccess.java'
       - 'vm/backend/src/com/codename1/impl/orm/**'
       - 'vm/backend/src/com/codename1/backend/BackendSqlPlatform.java'
       - 'maven/backend/src/test/java/com/codename1/backend/document/**'

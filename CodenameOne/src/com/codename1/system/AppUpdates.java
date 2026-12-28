@@ -1073,7 +1073,7 @@ public final class AppUpdates {
         }
 
         @Override
-        protected void handleIOException(IOException err) {
+        protected void handleException(Exception err) {
             deliver(null);
         }
     }
