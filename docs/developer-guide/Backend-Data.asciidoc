@@ -168,7 +168,7 @@ question mark that isn't a parameter is written `??`, which matters on
 PostgreSQL, whose `jsonb` operators are spelled `?`, `?|` and `?&`.
 
 A parameter count that doesn't match the statement is refused before the
-statement is sent. The three engines answer a mismatch three different ways, and
+statement is sent. The engines each answer a mismatch in their own way, and
 SQLite's answer is to bind the missing parameters to NULL and commit the row.
 
 The other thing the engines disagree about is the key an insert generated.
@@ -199,7 +199,7 @@ include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/D
 
 Quoting every identifier isn't caution. PostgreSQL folds an unquoted name to
 lower case while SQLite and MySQL preserve it, so a column called `createdAt`
-becomes `createdat` on one engine of the three, and code that reads rows by name
+becomes `createdat` on one engine and not on another, and code that reads rows by name
 stops finding it there.
 
 A `Database` -- one connection rather than a pool -- is still available through
@@ -304,14 +304,13 @@ that is, so it's a convenience for development and for tests rather than a
 migration tool; see <<backend-schema-migrations>> for that. And a boolean, a date and a char are stored as integers on every
 engine -- 0 or 1, epoch milliseconds, and the UTF-16 code unit -- because a
 native timestamp comes back as text whose format follows the server's own time
-zone and would not round-trip the same way on three engines, and because a char
+zone and would not round-trip the same way on every engine, and because a char
 that was never assigned holds NUL, which PostgreSQL refuses inside a text value.
 A field declared as a primitive gets a `NOT NULL` column, because a primitive has
 no null to read: a nullable column would load as `0`, `false` or `\0`, which is
 indistinguishable from a row that holds those. Declare the field as its boxed
 type -- `Integer` rather than `int` -- when the column can be empty.
 
-[[backend-schema-migrations]]
 === Multi-tenancy
 
 A server that hosts many customers in one deployment has to keep each customer's rows away from the others. Adding `WHERE tenant_id = ?` by hand to every query works until one query forgets it. The backend does that filtering itself, in the managed session, so a forgotten clause can't leak data.
@@ -392,6 +391,7 @@ A task submitted to an executor runs on another thread, which has no tenant. `Te
 include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/TenancySnippets.java[tag=backend-tenancy-decorator,indent=0]
 ----
 
+[[backend-schema-migrations]]
 === Schema migrations
 
 A schema changes for as long as the application does, and every database the
@@ -891,13 +891,18 @@ is rejected for that request. Other explicit levels are unsupported.
 `READ_UNCOMMITTED` is rejected instead of mapping it to `READ_COMMITTED`.
 | MySQL/MariaDB | `READ_UNCOMMITTED`, `READ_COMMITTED`, `REPEATABLE_READ`, `SERIALIZABLE`.
 Use transactional tables such as InnoDB.
+| SQL Server | `READ_UNCOMMITTED`, `READ_COMMITTED`, `REPEATABLE_READ`, `SERIALIZABLE`.
+| Oracle | `READ_COMMITTED`, `SERIALIZABLE`. Oracle has only these two:
+`REPEATABLE_READ` runs as `SERIALIZABLE`, and `READ_UNCOMMITTED` as `READ_COMMITTED`.
 |===
 
 Support is checked when the lazy transaction first borrows a connection, before
 application SQL executes. A failure to acquire a connection or start a transaction
 marks the scope rollback-only.
 PostgreSQL uses transaction-local `BEGIN` characteristics; MySQL uses a
-next-transaction setting. Neither changes the session default. SQLite's supported
+next-transaction setting, and Oracle a setting of the transaction. None of them
+changes the session default. On SQL Server the level belongs to the session, so
+the connection goes back to `READ_COMMITTED` when the transaction ends. SQLite's supported
 level requires no setting change. Commit and rollback therefore leave pooled
 connections with their original defaults; connections with uncertain state are
 discarded. This also applies to read-only transactions.
@@ -982,7 +987,7 @@ savepoint. Here the annotation is part of the method, so the call gets its
 savepoint however it's made.
 
 The savepoints are named by the runtime and released when the method returns
-normally. All three engines support them.
+normally. Every engine supports them.
 
 [[backend-transaction-session]]
 ==== The transaction's session

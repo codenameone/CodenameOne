@@ -49,13 +49,13 @@ public class WorkOrderSync extends SyncRules {
     /** Why a device's edit isn't stored, or null to store it. */
     @Override
     public String refuse(SyncWrite write, Session session) {
-        if (!write.isInUserScope()) {
-            return "This order is no longer yours";
+        boolean work = write.changesOnly("status", "notes", "visits", "photo");
+        // Technicians may also open orders of their own
+        if (write.isInUserScope() && (work || write.isInsert())) {
+            return null;
         }
-        if (write.isInsert()) {
-            return null;   // technicians may open orders of their own
-        }
-        return write.changesOnly("status", "notes", "visits", "photo") ? null
+        // The office reassigned it, or this edit does more than report work
+        return work && !write.isInsert() ? "This order is no longer yours"
                 : "Only the office can change that";
     }
 }

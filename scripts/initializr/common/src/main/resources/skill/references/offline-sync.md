@@ -33,10 +33,15 @@ public class WorkOrder {
 ## 2. The app: one database per user
 
 ```java
-EntityManager entities = EntityManager.open("work-" + userId);
+// A hash, because the id becomes a file name (com.codename1.security.Hash)
+String name = "work-" + Hash.toHex(Hash.sha256(userId.getBytes("UTF-8")));
+EntityManager entities = EntityManager.open(name);
 Session session = entities.openSession();
-session.createTables();
-session.close();
+try {
+    session.createTables();
+} finally {
+    session.close();
+}
 EntitySync sync = EntitySync.open(entities, serverUrl + "/sync", userId);
 sync.addListener(listener);             // rowsChanged: read the screen again
 sync.start();
@@ -84,11 +89,10 @@ public class WorkOrderSync extends SyncRules {
 
     @Override
     public String refuse(SyncWrite write, Session session) {
-        if (!write.isInUserScope()) {
-            return "This order is no longer yours";
+        if (!write.changesOnly("status", "notes", "visits", "photo")) {
+            return "Only the office can change that";
         }
-        return write.changesOnly("status", "notes", "visits", "photo") ? null
-                : "Only the office can change that";
+        return write.isInUserScope() ? null : "This order is no longer yours";
     }
 }
 ```

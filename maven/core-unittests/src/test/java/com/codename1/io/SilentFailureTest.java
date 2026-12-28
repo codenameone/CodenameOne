@@ -25,6 +25,8 @@ package com.codename1.io;
 import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.junit.EdtTest;
 import com.codename1.junit.UITestBase;
+import com.codename1.system.AppUpdates;
+import com.codename1.ui.Display;
 import com.codename1.payment.terminal.HttpTerminalTransport;
 import com.codename1.payment.terminal.TerminalTransport;
 import com.codename1.testing.TestUtils;
@@ -82,6 +84,29 @@ class SilentFailureTest extends UITestBase {
         Handler request = new Handler();
         NetworkManager.getInstance().addToQueueAndWait(request);
         assertEquals(Arrays.asList("refused"), request.heard);
+    }
+
+    /// Without a network both requests of an update check, the policy's and the
+    /// store's, answer at once and not when the timers for a stuck one go off.
+    @EdtTest
+    void anUpdateCheckAnswersWithoutANetwork() {
+        String[] names = {"build_key", "package_name", "AppVersion"};
+        String[] old = new String[names.length];
+        for (int i = 0; i < names.length; i++) {
+            old[i] = Display.getInstance().getProperty(names[i], null);
+            Display.getInstance().setProperty(names[i], "1.0");
+        }
+        try {
+            refuseConnections();
+            List<AppUpdates.UpdateInfo> told = new ArrayList<AppUpdates.UpdateInfo>();
+            AppUpdates.check(told::add);
+            assertTrue(waitUntil(() -> !told.isEmpty()));
+            assertEquals(AppUpdates.LEVEL_NONE, told.get(0).getLevel());
+        } finally {
+            for (int i = 0; i < names.length; i++) {
+                Display.getInstance().setProperty(names[i], old[i]);
+            }
+        }
     }
 
     /// The thread that watches the time ends the request, and what its own thread

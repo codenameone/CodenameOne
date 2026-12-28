@@ -361,9 +361,9 @@ public final class AppUpdates {
             r.addArgument("version", current);
         }
         // Silent: an app's global network-error listener (the archetype's shows a dialog) must
-        // not fire for a background check. Silent also means a refused connection reaches no
-        // handler of the request, so a timer answers from the cached policy instead; without
-        // it an offline launch would skip a cached required gate.
+        // not fire for a background check. The request hears of a refused connection itself and
+        // answers from the cached policy, or an offline launch would skip a cached required
+        // gate. The timer is for one that never ends.
         r.setFailSilently(true);
         r.setTimeout(POLICY_TIMEOUT_MS);
         final PolicyRequest req = r;
@@ -842,7 +842,7 @@ public final class AppUpdates {
 
     private static void checkStore(SuccessCallback<UpdateInfo> target) {
         // The policy is adopted whether or not the store answers: a lookup or provider that never
-        // calls back (a refused silent connection, a provider stuck offline) answers "unknown"
+        // calls back (a provider stuck offline) answers "unknown"
         // after a deadline, so a cached gate still closes offline and a lowered one still opens.
         final AtomicBoolean answered = new AtomicBoolean();
         final SuccessCallback<UpdateInfo> deliver = target;
@@ -962,7 +962,7 @@ public final class AppUpdates {
         private boolean requiredGate = true;
     }
 
-    private static final class PolicyRequest extends ConnectionRequest {
+    private static final class PolicyRequest extends ConnectionRequest implements HandlesSilentFailure {
         private final String current;
         private final SuccessCallback<UpdateInfo> callback;
         private Policy result;
@@ -1021,7 +1021,7 @@ public final class AppUpdates {
         }
 
         @Override
-        protected void handleIOException(IOException err) {
+        protected void handleException(Exception err) {
             finishFromCache();
         }
     }

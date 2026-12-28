@@ -57,7 +57,8 @@ public final class RefusedEdit {
         return new Date(tx.created);
     }
 
-    /// The rows it changed.
+    /// The rows it changed. Those of an entity this version of the app no longer
+    /// has are left out, so the list can be empty after an update.
     public List<EditedRow> getRows() {
         List<EditedRow> rows = new ArrayList<EditedRow>();
         for (SyncStore.Edit edit : tx.edits) {

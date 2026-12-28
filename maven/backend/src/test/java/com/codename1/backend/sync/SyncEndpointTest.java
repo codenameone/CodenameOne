@@ -38,6 +38,7 @@ import com.codename1.backend.security.UsernamePasswordAuthenticationToken;
 import com.codename1.backend.sync.Fixture.Check;
 import com.codename1.backend.sync.Fixture.Job;
 import com.codename1.orm.session.Session;
+import com.codename1.impl.orm.sync.SyncCodec;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.Properties;
@@ -129,7 +130,12 @@ class SyncEndpointTest {
         assertEquals(200, response.getStatus());
         assertEquals("application/octet-stream", response.getContentType());
         assertArrayEquals(new byte[] {2, 3, 4}, response.getBody());
+        String anns = "/sync/file?ref=" + ref + "&by=" + SyncCodec.mark("ann") + "&at=0";
+        assertEquals(200, send("GET", anns, null).getStatus());
         as(user("bob"));
+        // Queued by ann's device, sent when bob had signed in there.
+        assertEquals(409, send("GET", anns, null).getStatus());
+        assertEquals(409, send("PUT", anns, content).getStatus());
         assertEquals(404, send("GET", "/sync/file?ref=" + ref + "&at=0", null).getStatus());
         assertEquals(404, send("PUT", "/sync/file?ref=" + ref + "&at=4", null).getStatus());
     }

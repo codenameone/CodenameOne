@@ -31,6 +31,7 @@ import com.codename1.backend.security.Authentication;
 import com.codename1.backend.security.SecurityContextHolder;
 import com.codename1.impl.backend.BackendAccess;
 import com.codename1.impl.backend.security.MethodSecurity;
+import com.codename1.impl.orm.sync.SyncCodec;
 
 import java.io.IOException;
 import java.util.Map;
@@ -149,12 +150,17 @@ public final class SyncEndpoint implements HttpServer.Handler {
         return HttpServer.Response.json(200, answer);
     }
 
-    /// `GET ?ref=&at=` answers the part of a file from `at` on, `PUT` stores one
+    /// `GET ?ref=&by=&at=` answers the part of a file from `at` on, `PUT` stores one
     /// and answers how much there is.
     private HttpServer.Response file(String user, HttpServer.Request request) throws IOException {
         boolean get = "GET".equals(request.getMethod());
         if (!get && !"PUT".equals(request.getMethod())) {
             return HttpServer.Response.text(405, "Files take GET and PUT");
+        }
+        String by = request.queryParam("by");
+        if (by != null && !by.equals(SyncCodec.mark(user))) {
+            // As for the rows: it waited while somebody else signed in there.
+            return HttpServer.Response.text(409, "This file belongs to another user");
         }
         String ref = request.queryParam("ref");
         long at;

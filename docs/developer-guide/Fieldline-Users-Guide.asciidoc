@@ -166,10 +166,11 @@ it needs. The diagnosis shows as a card on the job.
 The whole day works without a network: the route, the checklists, photos, the
 customer's signature and the clock. A line on the day says so, and counts the
 changes that wait. They're sent on their own when the phone is back online, also
-after it was switched off for a while. The assistant and photo diagnosis need the
-server.
+after it was switched off for a while. The assistant, photo diagnosis, *Draft
+report*, the working hours and time off need the server.
 
-Tap the line, or *Sync* in the menu, to see what's waiting. If the dispatcher gave
+Tap the line, or *Sync* in the menu, to see how much is waiting and what needs a
+decision. If the dispatcher gave
 a job to somebody else in the meantime, the screen says that the work on it wasn't
 accepted. If the same notes were changed in two places, it shows both and
 asks which to keep.
@@ -216,8 +217,7 @@ image::img/fieldline-menu.png["The technician's menu: the field assistant, worki
 
 [only=jvm]
 --
-A newer version of the app also has *Sync* here. It shows what the phone still has to
-send, and the changes that the office turned down or that met one of its own.
+The menu also has *Sync*. It shows how much the phone still has to send, and the changes that the office turned down or that met one of its own.
 --
 
 *Working hours* is the week the planner books into: the days the technician

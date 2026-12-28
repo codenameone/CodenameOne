@@ -170,6 +170,7 @@ class EntitySyncTest extends UITestBase {
 
     /// The files of the server: what it has of each, and what it answers instead.
     private final Map<String, byte[]> files = new java.util.concurrent.ConcurrentHashMap<String, byte[]>();
+    private final List<String> askedFiles = java.util.Collections.synchronizedList(new ArrayList<String>());
     private volatile int fileStatus = 200;
     /// The one it is about, or null for every file.
     private volatile String fileFails;
@@ -198,6 +199,7 @@ class EntitySyncTest extends UITestBase {
         if (fileType != null) {
             connection.setHeader("Content-Type", fileType);
         }
+        askedFiles.add(connection.getUrl());
         if (fileStatus != 200 && (fileFails == null || connection.getUrl().contains(fileFails))) {
             connection.respond(fileStatus, "no", fileWords.getBytes());
             return;
@@ -922,6 +924,27 @@ class EntitySyncTest extends UITestBase {
         assertFalse(files.containsKey(bad));
         assertEquals(500, sync.getErrorCode());
         assertEquals(1, sync.files().getPendingCount());
+    }
+
+    /// Neither those the server fails at nor one that ends the connection.
+    @FormTest
+    void uploadsThatNeverWorkHoldUpNoDownload() throws Exception {
+        openAccepting();
+        for (int i = 1; i <= 3; i++) {
+            attached("n" + i, i);
+        }
+        fileStatus = 500;
+        fileFails = "/file?";
+        assertEquals("[false]", syncAndWait().toString());
+        byte[] content = photo(9, 1000);
+        String coming = com.codename1.impl.orm.sync.SyncCodec.fileReference(content);
+        files.put(coming, content);
+        save("n4", "x");
+        attach("n4", coming);
+        int before = askedFiles.size();
+        sync.files().setDownloadAll(true);
+        assertEquals("[false]", syncAndWait().toString());
+        assertTrue(askedFiles.get(before).contains(coming), askedFiles.toString());
     }
 
     private String attached(String id, int seed) throws Exception {

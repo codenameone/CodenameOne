@@ -36,8 +36,11 @@
 ///
 /// EntitySync open(EntityManager entities, String userId) throws IOException {
 ///     Session session = entities.openSession();
-///     session.createTables();
-///     session.close();
+///     try {
+///         session.createTables();
+///     } finally {
+///         session.close();
+///     }
 ///     EntitySync sync = EntitySync.open(entities, "https://api.example.com/sync", userId);
 ///     sync.start();
 ///     return sync;

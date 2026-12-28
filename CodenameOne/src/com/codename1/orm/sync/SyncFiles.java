@@ -77,7 +77,8 @@ import java.util.Set;
 public final class SyncFiles {
     /// How long a reason of the server may be.
     private static final int WORDS = 1000;
-    /// How often a file may start over before the rest gets its turn.
+    /// How often the server may lose what it has of a file before the rest gets
+    /// its turn.
     private static final int RESTARTS = 2;
     /// How many files the server may fail at before the rest waits.
     private static final int ERRORS = 3;
@@ -89,6 +90,8 @@ public final class SyncFiles {
     private final Database database;
     private final FileStore store;
     private final String url;
+    /// Whose files these are, for the server.
+    private final String mark;
     private final Map<String, List<SuccessCallback<byte[]>>> asked =
             new LinkedHashMap<String, List<SuccessCallback<byte[]>>>();
     /// What the server did not take or have since the last sync.
@@ -111,11 +114,12 @@ public final class SyncFiles {
     private int errorCode;
     private int errors;
 
-    SyncFiles(EntitySync sync, Database database, FileStore store, String url) {
+    SyncFiles(EntitySync sync, Database database, FileStore store, String url, String mark) {
         this.sync = sync;
         this.database = database;
         this.store = store;
         this.url = url;
+        this.mark = mark;
     }
 
     /// Stores a file on this device and answers its reference, for a
@@ -207,13 +211,18 @@ public final class SyncFiles {
         return busy;
     }
 
-    /// The references of the files the server refused, oldest first: this device
-    /// has the only copy. [#getRefusal(String)] tells why.
+    /// The references of the files that cannot be sent, oldest first. The server
+    /// refused them and this device has the only copy, or a part of the file is
+    /// missing on this device: then [#read(String)] fails, sending it again does
+    /// not help, and the file can only be given up. [#getRefusal(String)] tells
+    /// why.
     public List<String> getRefused() throws IOException {
         return store.refused();
     }
 
-    /// Why the server will not take a file, or null when it did not refuse it.
+    /// Why a file cannot be sent, or null when it is not one of
+    /// [#getRefused()]: in the server's words, or in English when it never got
+    /// there because a part is missing.
     public String getRefusal(String reference) throws IOException {
         return store.reason(reference);
     }
@@ -290,31 +299,16 @@ public final class SyncFiles {
             }
             Set<String> later = new HashSet<String>(skip);
             later.addAll(last);
-            FileStore.Part part = null;
-            try {
-                part = store.nextUpload(later);
-                if (part == null) {
-                    part = store.nextUpload(skip);
-                }
-            } catch (IOException failure) {
-                // One that cannot be read does not keep others from arriving.
-                Log.e(failure);
-                failed(EntitySync.reason(failure), -1);
-            }
-            if (part != null) {
-                send(new Transfer(part.ref, part.start, part.content));
+            // What failed before comes after everything else, in both directions:
+            // uploads that never work would keep every file from arriving.
+            if (upload(later)) {
                 return;
             }
             if (partly != null && !later.contains(partly)) {
                 download(partly);
                 return;
             }
-            String missing = downloadAll ? store.nextDownload(later) : null;
-            if (missing == null && downloadAll) {
-                missing = store.nextDownload(skip);
-            }
-            if (missing != null) {
-                download(missing);
+            if (downloadNext(later) || upload(skip) || downloadNext(skip)) {
                 return;
             }
         } catch (IOException error) {
@@ -323,6 +317,31 @@ public final class SyncFiles {
             return;
         }
         idle();
+    }
+
+    /// Sends a part of a file that is not in `except`. False when there is none.
+    private boolean upload(Set<String> except) {
+        try {
+            FileStore.Part part = store.nextUpload(except);
+            if (part != null) {
+                send(new Transfer(part.ref, part.start, part.content));
+                return true;
+            }
+        } catch (IOException failure) {
+            // One that cannot be read does not keep others from arriving.
+            Log.e(failure);
+            failed(EntitySync.reason(failure), -1);
+        }
+        return false;
+    }
+
+    /// Asks for a file that is not in `except`. False when there is none.
+    private boolean downloadNext(Set<String> except) throws IOException {
+        String missing = downloadAll ? store.nextDownload(except) : null;
+        if (missing != null) {
+            download(missing);
+        }
+        return missing != null;
     }
 
     private void failed(String reason, int code) {
@@ -399,7 +418,8 @@ public final class SyncFiles {
                 store.refuse(reference, transfer.reason);
                 sync.statusChanged();
             } else {
-                boolean unreachable = transfer.code == 0 || transfer.code == 401;
+                boolean unreachable = transfer.code == 0 || transfer.code == 401
+                        || transfer.code == 409;
                 if (!unreachable) {
                     errors++;
                 }
@@ -478,7 +498,7 @@ public final class SyncFiles {
             this.reference = reference;
             this.start = start;
             this.content = content;
-            setUrl(url + "/file?ref=" + reference + "&at=" + start);
+            setUrl(url + "/file?ref=" + reference + "&by=" + mark + "&at=" + start);
             setPost(content != null);
             setHttpMethod(content == null ? "GET" : "PUT");
             // It has the reason of a refusal.

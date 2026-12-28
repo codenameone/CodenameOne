@@ -184,8 +184,8 @@ The project has three modules:
 | The data classes (`api/*Dto`) and the `@RestClient` interfaces, such as
   `AdminApi` and `GeoApi`, that both sides build from, and the scheduling
   engine, package `scheduler`, which depends on nothing outside `java.lang` and
-  `java.util`. Package `domain` has the entities that phones keep a copy of, the
-  `Catalog`, and the rules that both sides apply.
+  `java.util`. Package `domain` has the entities, the `Catalog`, and the rules of
+  the work.
 
 | `common`
 | The app, for every platform. Its pom depends on `shared`.
@@ -317,7 +317,12 @@ taken between three and five hours into a shift), the travel, overtime, lateness
 continuity, balance and territory weights, strict territories, the deadlines a new
 urgent and routine job gets (4 and 72 hours), the rush-hour windows and their extra
 percentage, and the clock's rounding and automatic clock-out. `Planner` copies the
-row into `Weights` before each run. Phones get only the last two, as `ClockRules`.
+row into `Weights` before each run.
+
+[only=jvm]
+--
+Phones get only the clock's rounding and automatic clock-out, as `ClockRules`.
+--
 
 A new soft rule is a field in `Weights`, a cost where `Schedule.evaluate` adds up a
 schedule and, if admins should tune it, a column of `PlannerPolicy` and a migration. A new
@@ -370,8 +375,18 @@ image::img/fieldline-intake-board.png["The intake board on a phone",scaledwidth=
 
 === Time and pay
 
+[only=jvm]
+--
 `Timekeeping` holds the labor rates and the timesheets, and `TimeClock`, in the
-`shared` module, the clock. A technician
+`shared` module, the clock.
+--
+
+[only=python]
+--
+`field/timekeeping.py` holds the labor rates, the timesheets, and the clock.
+--
+
+A technician
 clocks a shift in and out, and the job flow records the rest without being asked:
 setting off opens a travel span, arriving closes it and opens a job span, and
 finishing closes that. A technician who sets off without clocking in is clocked in then.

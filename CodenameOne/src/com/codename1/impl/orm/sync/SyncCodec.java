@@ -302,6 +302,13 @@ public final class SyncCodec {
         return Hash.toHex(Hash.sha256(content)) + "." + content.length;
     }
 
+    /// What a request for a file says of the user whose device made it, so that
+    /// one sent after somebody else signed in is told apart. Not the name: an
+    /// address ends up in logs.
+    public static String mark(String user) throws IOException {
+        return Hash.toHex(Hash.sha256(user.getBytes("UTF-8"))).substring(0, 16);
+    }
+
     /// The size a reference tells, or -1 for a text that is none.
     public static long fileSize(String ref) {
         if (ref == null || ref.length() < 66 || ref.length() > 75 || ref.charAt(64) != '.' || ref.charAt(65) == '0') {

@@ -32,6 +32,7 @@ import com.codename1.orm.sync.EntitySyncListener;
 import com.codename1.orm.sync.RefusedEdit;
 import java.io.IOException;
 import java.util.List;
+import com.codename1.security.Hash;
 
 /** The offline chapter's examples, compiled so they cannot drift. */
 public final class OfflineSyncSnippets {
@@ -40,10 +41,15 @@ public final class OfflineSyncSnippets {
 
     public static EntitySync open(String user, String server, final Runnable refresh) throws IOException {
 // tag::offline-sync-open[]
-EntityManager entities = EntityManager.open("work-" + user);
+// One database for each user. Any name is a file name as a hash.
+String name = "work-" + Hash.toHex(Hash.sha256(user.getBytes("UTF-8")));
+EntityManager entities = EntityManager.open(name);
 Session session = entities.openSession();
-session.createTables();
-session.close();
+try {
+    session.createTables();
+} finally {
+    session.close();
+}
 
 EntitySync sync = EntitySync.open(entities, server + "/sync", user);
 sync.addListener(new EntitySyncListener() {

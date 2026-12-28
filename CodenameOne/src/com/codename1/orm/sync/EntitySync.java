@@ -27,6 +27,7 @@ import com.codename1.impl.orm.EntityModel;
 import com.codename1.impl.orm.Models;
 import com.codename1.impl.orm.SessionSqlAccess;
 import com.codename1.impl.orm.sync.FileStore;
+import com.codename1.impl.orm.sync.SyncCodec;
 import com.codename1.impl.orm.sync.SyncJournal;
 import com.codename1.impl.orm.sync.SyncStore;
 import com.codename1.io.ConnectionRequest;
@@ -145,11 +146,11 @@ public final class EntitySync {
     /// Whether that is for the next poll and nothing else.
     private boolean polls;
 
-    private EntitySync(Database database, SyncStore store, FileStore fileStore, String url) {
+    private EntitySync(Database database, SyncStore store, FileStore fileStore, String url, String mark) {
         this.database = database;
         this.store = store;
         this.url = url;
-        this.files = new SyncFiles(this, database, fileStore, url);
+        this.files = new SyncFiles(this, database, fileStore, url, mark);
     }
 
     /// Prepares sync for a database whose entity tables exist already.
@@ -177,7 +178,7 @@ public final class EntitySync {
         FileStore files = new FileStore(new SessionSqlAccess(entities.database(), true), Models.snapshot());
         files.open();
         files.collect(System.currentTimeMillis() - SyncFiles.UNUSED);
-        return new EntitySync(entities.database(), store, files, address);
+        return new EntitySync(entities.database(), store, files, address, SyncCodec.mark(user));
     }
 
     /// The files that `@SyncedFile` fields refer to.
