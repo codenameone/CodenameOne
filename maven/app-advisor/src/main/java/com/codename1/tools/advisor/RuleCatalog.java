@@ -188,9 +188,9 @@ public final class RuleCatalog {
                 "", Target.IOS);
         add("CAPABILITY-PROMPT-UNUSED", "Capabilities", "A simulated area asks for nothing",
                 "", Target.IOS);
-        add("ACCEPT-NO-REASON", "Accepted findings", "Every accepted finding has a reason",
+        add("ACCEPT-NO-REASON", "Dismissed findings", "Every dismissed finding has a reason",
                 "", Target.values());
-        add("STALE-ACCEPT", "Accepted findings", "Every accepted finding still exists",
+        add("STALE-ACCEPT", "Dismissed findings", "Every dismissed finding still exists",
                 "", Target.values());
     }
 

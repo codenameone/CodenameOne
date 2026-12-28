@@ -236,7 +236,7 @@ public final class AdvisorSupport {
             }
         }
         if (status == 1) {
-            throw new BuildFailureException("The App Advisor has open findings (see above). Fix them, or accept one that "
+            throw new BuildFailureException("The App Advisor has open findings (see above). Fix them, or dismiss one that "
                     + "does not apply in store-audit-accepted.txt with the reason. advisor.failOn=never only reports.");
         }
         if (status != 0) {

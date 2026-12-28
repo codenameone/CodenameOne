@@ -65,7 +65,7 @@ final class FixView extends Container {
     private final Container card = new Container(BoxLayout.y());
     private final Button save = new Button("Save and check", "StudioToolOn");
     private final Button undo = new Button("Undo my change", "StudioTool");
-    private final Button accept = new Button("Accept...", "StudioTool");
+    private final Button accept = new Button("Dismiss...", "StudioTool");
     private final Button next = new Button("Next finding", "StudioToolOn");
     private CodeEditor editor;
     private UITimer timer;
@@ -281,7 +281,6 @@ final class FixView extends Container {
         for (int i = 0; i < at; i++) {
             offset += lines.get(i).length() + (i == 0 ? 0 : 1);
         }
-        editor.setCursorPosition(offset);
         boolean open = check != null && !mark.isFixed();
         editor.setLineHighlights(Collections.singletonList(new CodeLineHighlight(at, at,
                 getUIManager().getComponentStyle(open && finding ? "AdvisorRemoved" : "AdvisorAdded").getFgColor(), 40)));
@@ -293,10 +292,15 @@ final class FixView extends Container {
         } else {
             editor.setDiagnostics(null);
         }
-        final int show = Math.max(1, at - 5);
+        final int cursor = offset;
+        final int before = Math.max(1, at - 5);
+        final int after = Math.min(lines.size(), at + 5);
         final CodeEditor on = editor;
         CN.callSerially(() -> {
-            on.scrollToLine(show);
+            // Each of these takes the cursor along, so the cursor goes back to its line last.
+            on.scrollToLine(after);
+            on.scrollToLine(before);
+            on.setCursorPosition(cursor);
             on.requestFocus();
         });
     }

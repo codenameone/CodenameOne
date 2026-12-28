@@ -61,16 +61,16 @@ The window compiles Java into a copy of your classes, so your next build starts 
 
 For the text of a permission prompt you write the sentence yourself, since only you know what the app does with the access.
 
-A finding can be right about the code and still not apply to your app. *Accept* asks for the reason and writes it to `store-audit-accepted.txt` in the project, where you can also add lines by hand:
+A finding can be right about the code and still not apply to your app. *Dismiss...* asks for the reason and writes it to `store-audit-accepted.txt` in the project, where you can also add lines by hand:
 
 [source,text]
 ----
 include::../demos/common/src/main/snippets/developer-guide/appendix-goal-advisor.txt[tag=appendix-goal-advisor-text-001,indent=0]
 ----
 
-A line with only the rule accepts all its findings. A path limits it to one file or directory, and the name of a build hint or a permission to the finding about it.
+A line with only the rule dismisses all its findings. A path limits it to one file or directory, and the name of a build hint or a permission to the finding about it.
 
-An accepted finding no longer fails the review. Its reason goes into the Markdown checklist as a draft for your notes to the reviewer. A line that no longer matches anything is reported, so the file stays true.
+A dismissed finding no longer fails the review. Its reason goes into the Markdown checklist as a draft for your notes to the reviewer. A line that no longer matches anything is reported, so the file stays true.
 
 ==== Command line and continuous integration
 
@@ -139,7 +139,7 @@ The directory of the store listing, when it's not `cn1-metadata`.
 
 `advisor.accepted`::
 
-The file of accepted findings, when it's not `store-audit-accepted.txt`.
+The file of dismissed findings, when it's not `store-audit-accepted.txt`.
 
 `advisor.capabilities`::
 

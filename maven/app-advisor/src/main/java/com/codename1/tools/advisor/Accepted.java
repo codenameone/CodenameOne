@@ -44,10 +44,10 @@ final class Accepted {
         File file = project.accepted();
         if (!file.isFile()) {
             if (project.isAcceptedNamed()) {
-                throw new UsageException("No accepted-findings file at " + file);
+                throw new UsageException("No file of dismissed findings at " + file);
             }
-            out.notApplicable("ACCEPT-NO-REASON", "Nothing is accepted.");
-            out.notApplicable("STALE-ACCEPT", "Nothing is accepted.");
+            out.notApplicable("ACCEPT-NO-REASON", "Nothing is dismissed.");
+            out.notApplicable("STALE-ACCEPT", "Nothing is dismissed.");
             return;
         }
         String path = project.path(file);
@@ -63,7 +63,7 @@ final class Accepted {
             String[] head = (dash < 0 ? l : l.substring(0, dash)).trim().split("\\s+", 2);
             String where = path + ':' + (i + 1);
             if (reason.isEmpty()) {
-                out.warning("ACCEPT-NO-REASON", where, head[0] + " is accepted without a reason, so it is not accepted.",
+                out.warning("ACCEPT-NO-REASON", where, head[0] + " is dismissed without a reason, so it still counts.",
                         "Write it as \"" + head[0] + " [path] -- <why, as you would tell the reviewer>\".");
                 continue;
             }
@@ -110,7 +110,7 @@ final class Accepted {
     static String line(String id, String where, String reason) {
         String r = reason == null ? "" : reason.replaceAll("\\s+", " ").trim();
         if (r.isEmpty()) {
-            throw new IllegalArgumentException("A finding is accepted with a reason, written for the reviewer.");
+            throw new IllegalArgumentException("A finding is dismissed with a reason, written for the reviewer.");
         }
         String place = where == null ? "" : written(where);
         return id + (place.isEmpty() ? "" : ' ' + place) + SEPARATOR + r;

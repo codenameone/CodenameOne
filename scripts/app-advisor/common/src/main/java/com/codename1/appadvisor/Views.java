@@ -23,6 +23,7 @@
 package com.codename1.appadvisor;
 
 import com.codename1.components.SpanLabel;
+import com.codename1.util.StringUtil;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
@@ -139,7 +140,7 @@ final class Views {
                     .append(n == 1 && i < 3 ? Data.asciiLower(WORDS[i]) : PLURALS[i]);
         }
         int accepted = Data.i(counts, "ACCEPTED", 0);
-        return accepted == 0 ? sb.toString() : sb + ", " + accepted + " accepted";
+        return accepted == 0 ? sb.toString() : sb + ", " + accepted + " dismissed";
     }
 
     // ------------------------------------------------------------------ permissions
@@ -285,7 +286,7 @@ final class Views {
         text.add(head);
         text(text, Data.s(h, "value"), "AdvisorValue");
         text(text, Data.s(h, "message"), "StudioMessage");
-        text(text, Data.s(h, "doc"), "StudioHint");
+        text(text, StringUtil.replaceAll(Data.s(h, "doc", ""), "`", ""), "StudioHint");
         for (Map<String, Object> c : Data.maps(r, "checks")) {
             Map<String, Object> fix = Data.map(c, "fix");
             if (fix != null && name.equals(Data.s(fix, "hint")) && Data.s(c, "accepted") == null) {
@@ -307,7 +308,7 @@ final class Views {
             filters.add(filter(app, "rules", WORDS[i], OUTCOMES[i], target));
         }
         if (Data.i(Data.map(r, "counts"), "ACCEPTED", 0) > 0) {
-            filters.add(filter(app, "rules", "Accepted", "ACCEPTED", target));
+            filters.add(filter(app, "rules", "Dismissed", "ACCEPTED", target));
         }
         String title = "Store rules";
         for (Map<String, Object> t : Data.maps(r, "targets")) {
@@ -398,7 +399,7 @@ final class Views {
             text(text, Data.s(c, "message"), "StudioMessage");
         }
         if (accepted != null) {
-            text(text, "Accepted: " + accepted, "StudioHint");
+            text(text, "Dismissed: " + accepted, "StudioHint");
         } else if (isFinding(outcome) || "NOT_CHECKED".equals(outcome)) {
             text(text, Data.s(c, "advice"), "StudioHint");
         }
@@ -489,7 +490,7 @@ final class Views {
             buttons.add(link(s != null && Data.b(s, "ready") ? "Edit..." : "Fix...", s != null && Data.b(s, "ready")
                     ? "AdvisorAction" : "AdvisorUse", () -> fix(app, number, false)));
         }
-        buttons.add(link("Accept...", "AdvisorAction", () -> Changes.accept(app, c)));
+        buttons.add(link("Dismiss...", "AdvisorAction", () -> Changes.accept(app, c)));
         return buttons;
     }
 

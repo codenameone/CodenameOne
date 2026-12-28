@@ -105,7 +105,8 @@ final class Suggestions {
         if (c.fix() != null) {
             return hint(c.fix(), p, text);
         }
-        if (("CLEARTEXT".equals(id) || "LOCAL-BACKEND".equals(id)) && p.line() > 0) {
+        // A note on a local address is about one a sign-in returns to, which is right as it is.
+        if (("CLEARTEXT".equals(id) || "LOCAL-BACKEND".equals(id) && c.outcome() != Outcome.NOTE) && p.line() > 0) {
             return address(p, text);
         }
         if ("INSECURE-TOKEN".equals(id) && p.isThere()) {

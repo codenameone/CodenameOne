@@ -190,7 +190,7 @@ final class ListingRules {
             out.warning(ANSWERS, where, "Not answered: " + missing + ". Every application has to declare both from "
                     + "2027-01-12." + (out.has("location")
                     ? " This one uses location: sharedLocation is true if users see where others are." : ""),
-                    "Set each to true or false in this file, or answer in App Store Connect and accept this finding.");
+                    "Set each to true or false in this file, or answer in App Store Connect and dismiss this finding.");
         }
         if (file.isFile()) {
             out.settle(AGE_FILE, where);

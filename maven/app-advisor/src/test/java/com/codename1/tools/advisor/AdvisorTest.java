@@ -908,7 +908,7 @@ class AdvisorTest {
         assertEquals(Outcome.WARNING, target(f.review()).outcome());
         f.file("store-audit-accepted.txt", "PLAY-TARGET-PINNED -- Another store takes it\n");
         assertEquals(Outcome.PASS, target(f.review()).outcome());
-        assertEquals("Accepted: Another store takes it", target(f.review()).message());
+        assertEquals("Dismissed: Another store takes it", target(f.review()).message());
     }
 
     private static HintRow target(Report r) {

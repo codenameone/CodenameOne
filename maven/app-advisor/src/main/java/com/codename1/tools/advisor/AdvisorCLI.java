@@ -54,7 +54,7 @@ public final class AdvisorCLI {
             + "  --libraries PATH    the libraries it is built with\n"
             + "  --sources PATH      source directories outside src/main\n"
             + "  --metadata DIR      the store listing\n"
-            + "  --accepted FILE     the findings that were accepted\n"
+            + "  --accepted FILE     the findings that were dismissed\n"
             + "  --policy FILE       the privacy policy\n"
             + "  --capabilities FILE the capabilities of the project\n"
             + "  --manifest FILE     a merged Android manifest\n"

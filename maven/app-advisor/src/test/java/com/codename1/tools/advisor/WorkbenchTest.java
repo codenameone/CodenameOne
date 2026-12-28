@@ -213,6 +213,19 @@ class WorkbenchTest {
     }
 
     @Test
+    void anAddressASignInReturnsToKeepsItsValue() throws IOException {
+        Report r = new Fixture(dir).source("String redirectUri = \"http://127.0.0.1/callback\";").review();
+        int seen = 0;
+        for (Check c : r.checks()) {
+            if ("LOCAL-BACKEND".equals(c.rule().id()) && c.outcome() == Outcome.NOTE) {
+                assertEquals(null, c.suggestion());
+                seen++;
+            }
+        }
+        assertEquals(1, seen, r.toText());
+    }
+
+    @Test
     void aLineNobodyChangedKeepsItsEnd() {
         assertEquals("a\r\nX\r\nc\nd", Workbench.merge("a\r\nb\r\nc\nd", "a\nX\nc\nd"));
         assertEquals("a\nb\r\nnew\nc\r\n", Workbench.merge("a\nb\r\nc\r\n", "a\nb\nnew\nc\n"));

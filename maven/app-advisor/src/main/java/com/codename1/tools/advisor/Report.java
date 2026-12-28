@@ -252,7 +252,7 @@ public final class Report {
                     .append(p.level().label()).append("). ").append(why(p)).append('\n');
         }
         if (accepted() > 0) {
-            sb.append("\nACCEPTED\n");
+            sb.append("\nDISMISSED\n");
             for (Check c : checks) {
                 if (c.accepted() != null) {
                     sb.append("  ").append(c.rule().id()).append("  ").append(c.where()).append(": ").append(c.accepted())
@@ -286,7 +286,7 @@ public final class Report {
 
     private String summary() {
         return plural(Outcome.BLOCKER, "blocker") + plural(Outcome.WARNING, "warning") + plural(Outcome.NOTE, "note") + count(Outcome.PASS) + " passed, " + count(Outcome.NOT_CHECKED) + " not checked, "
-                + count(Outcome.NOT_APPLICABLE) + " do not apply" + (accepted() > 0 ? ", " + accepted() + " accepted" : "");
+                + count(Outcome.NOT_APPLICABLE) + " do not apply" + (accepted() > 0 ? ", " + accepted() + " dismissed" : "");
     }
 
     /// What it does that a privacy policy has to name.
@@ -361,7 +361,7 @@ public final class Report {
             }
         }
         if (accepted() > 0) {
-            sb.append("\n## Draft of the review notes\n\nA reviewer may trip over what was accepted here. Answer it first.\n\n");
+            sb.append("\n## Draft of the review notes\n\nA reviewer may trip over what was dismissed here. Answer it first.\n\n");
             Set<String> seen = new java.util.LinkedHashSet<String>();
             for (Check c : checks) {
                 if (c.accepted() != null && seen.add(c.accepted())) {

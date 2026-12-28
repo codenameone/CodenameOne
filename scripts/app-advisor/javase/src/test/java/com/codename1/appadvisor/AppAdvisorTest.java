@@ -229,24 +229,24 @@ class AppAdvisorTest {
     @Order(5)
     void acceptingWritesTheReason() throws Exception {
         show("rules", "SUB-NO-MANAGE");
-        press("Accept...");
+        press("Dismiss...");
         await("the dialog", AppAdvisorTest::isDialogUp);
-        pressInDialog("Accept");
+        pressInDialog("Dismiss");
         assertTrue(isDialogUp(), "nothing is accepted without a reason");
         onEdt(() -> input(dialog()).setText("Members cancel on our web page"));
         Map<String, Object> old = app.getReport();
-        pressInDialog("Accept");
+        pressInDialog("Dismiss");
         await("the next review", () -> app.getReport() != old && app.getReport() != null);
         assertTrue(read("store-audit-accepted.txt").contains("SUB-NO-MANAGE"));
         show("rules", "SUB-NO-MANAGE");
-        assertTrue(hasText("Accepted: Members cancel on our web page"), texts().toString());
+        assertTrue(hasText("Dismissed: Members cancel on our web page"), texts().toString());
         String outcome = Data.s(Data.maps(call("advisor_report", "{\"part\":\"checks\",\"filter\":\"SUB-NO-MANAGE\"}"),
                 "checks").get(0), "outcome");
         show("rules", outcome);
         assertEquals(Data.i(Data.map(app.getReport(), "counts"), outcome, 0), count("AdvisorTitle"),
                 "the list has what the count says");
         show("rules", "");
-        press("Accepted");
+        press("Dismissed");
         assertEquals(1, count("AdvisorTitle"));
     }
 
@@ -278,6 +278,12 @@ class AppAdvisorTest {
         show("rules", "SUB-NO-MANAGE");
         press("Fix...");
         await("the editor", () -> fix() != null && fix().getEditor() != null && fix().getPath().equals(path));
+        // Code is inserted at the cursor, so it has to be on the line of the finding.
+        final int[] cursor = new int[1];
+        await("the cursor on the line of the finding", () -> {
+            fix().getEditor().getCursorPosition(at -> cursor[0] = at);
+            return before.substring(0, cursor[0]).endsWith("subscribe(\"trails.yearly\");");
+        });
         type(before.replace("    void restore() {", "    void manage() {\n        Purchase.getInAppPurchase().manage(null);\n"
                 + "    }\n\n    void restore() {"));
         press("Save and check");
@@ -307,10 +313,14 @@ class AppAdvisorTest {
         return app.getFixView();
     }
 
+    /// Waits for the text: the editor answers once the part that holds it is there.
     private static String editorText() {
-        final String[] out = new String[1];
-        fix().getEditor().getText(t -> out[0] = t);
-        return out[0] == null ? "" : out[0];
+        final java.util.concurrent.atomic.AtomicReference<String> out = new java.util.concurrent.atomic.AtomicReference<String>();
+        fix().getEditor().getText(out::set);
+        for (int i = 0; i < 200 && out.get() == null && !Display.getInstance().isEdt(); i++) {
+            Display.getInstance().callSeriallyAndWait(() -> { }, 25);
+        }
+        return out.get() == null ? "" : out.get();
     }
 
     private static void type(String text) throws Exception {

@@ -34,24 +34,25 @@ import com.codename1.ui.layouts.FlowLayout;
 
 import java.util.Map;
 
-/// The dialogs beside the editor: accepting a finding and leaving a change that is not saved.
+/// The dialogs beside the editor: dismissing a finding and leaving a change that is not saved.
 final class Changes {
     private Changes() {
     }
 
-    /// Accepts a finding with a reason.
+    /// Dismisses a finding with a reason: it is right about the code and does not apply.
     static void accept(final AppAdvisor app, Map<String, Object> check) {
         final String id = Data.s(check, "id");
         // By name where it has one: a place can hold several findings of a rule.
         String subject = Data.s(check, "subject", "");
         final String where = subject.length() > 0 ? subject : Data.s(check, "where", "");
         final TextArea text = field("", "Why it does not apply, as you would tell the reviewer");
-        final Dialog d = dialog("Accept " + id);
+        final Dialog d = dialog("Dismiss " + id);
         d.add(new SpanLabel(Data.s(check, "message", ""), "StudioMessage"));
         d.add(text);
-        d.add(new SpanLabel("The reason goes to store-audit-accepted.txt, and into the draft of the review notes.",
+        d.add(new SpanLabel("The finding stops counting, and nothing in the application changes. The reason goes to "
+                + "store-audit-accepted.txt, and into the draft of the review notes.",
                 "StudioHint"));
-        d.add(buttons(d, "Accept", () -> {
+        d.add(buttons(d, "Dismiss", () -> {
             String reason = text.getText().trim();
             if (reason.length() > 0) {
                 d.dispose();

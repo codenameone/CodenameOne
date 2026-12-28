@@ -285,7 +285,7 @@ final class StoreRules {
         if (posts.isEmpty() && open != null) {
             out.note("UGC-MODERATION", open.where, "This may show one user what another wrote. If it does, users have to be "
                     + "able to report content and to block a user.",
-                    "Add both, or accept this when it only sends a mail or shows the answers of a model.");
+                    "Add both, or dismiss this when it only sends a mail or shows the answers of a model.");
             return;
         }
         if (posts.isEmpty()) {
@@ -376,7 +376,7 @@ final class StoreRules {
         for (Sources.Hit h : sources.grep("(?i)\"coming soon(?![\\s.!\\u2026]*\")"
                 + "|(setText|Label|Button|TextField)\\s*\\(\\s*\"(?-i:TODO)\"")) {
             out.warning("PLACEHOLDER", h.where, "This may be placeholder text: " + h.text,
-                    "Replace it with real content, or accept it when it is meant for the user.");
+                    "Replace it with real content, or dismiss it when it is meant for the user.");
         }
         out.settle("PLACEHOLDER", read());
         for (Sources.Hit h : sources.grep(LocalAddress.REGEX)) {
@@ -390,7 +390,7 @@ final class StoreRules {
         }
         for (Sources.Hit h : sources.grep(LocalAddress.NETWORK)) {
             out.warning("LOCAL-BACKEND", h.where, "An address of a private network, which the reviewer cannot reach.",
-                    "Deploy the server and use its public https address. Accept it for a device in the user's own network.");
+                    "Deploy the server and use its public https address. Dismiss it for a device in the user's own network.");
         }
         for (Sources.Hit h : sources.grep(LocalAddress.HOST)) {
             out.note("LOCAL-BACKEND", h.where, "The name of the developer's own machine.",
@@ -463,7 +463,7 @@ final class StoreRules {
         for (Sources.Hit h : sources.grep("\"AIza[0-9A-Za-z_-]{30,}\"")) {
             if (gemini) {
                 out.blocker("SECRET-IN-CLIENT", h.where, "The key of a Google service is in the code of an application that "
-                        + "uses Gemini, where anyone can read it.", "Call Gemini from the server, and cancel this key. Accept it "
+                        + "uses Gemini, where anyone can read it.", "Call Gemini from the server, and cancel this key. Dismiss it "
                         + "when it is the key of a map or of Firebase.");
             } else {
                 out.note("SECRET-IN-CLIENT", h.where, "The key of a Google service is in the code, where anyone can read it.",

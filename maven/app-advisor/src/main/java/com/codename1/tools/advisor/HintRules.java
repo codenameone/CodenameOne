@@ -76,7 +76,7 @@ final class HintRules {
                     worst = f.check.outcome();
                     message = f.message;
                 } else if (message.isEmpty() && f.check.accepted() != null) {
-                    message = "Accepted: " + f.check.accepted();
+                    message = "Dismissed: " + f.check.accepted();
                 }
             }
             rows.add(new HintRow(name, hints.originOf(name), shown(h, e.getValue()), h == null || h.doc() == null ? ""
@@ -149,7 +149,7 @@ final class HintRules {
                 boolean blocks = h.riskBlocksRelease();
                 Outcome worst = blocks ? Outcome.BLOCKER : bad != null || h.riskWhen().length() > 0
                         ? Outcome.WARNING : Outcome.NOTE;
-                Check c = out.add("HINT-RISK", worst, where, name + ": " + risk, "Remove it, or accept this finding and "
+                Check c = out.add("HINT-RISK", worst, where, name + ": " + risk, "Remove it, or dismiss this finding and "
                         + "say why the application needs it.").about(name);
                 about(name, c, risk);
                 if (h.type() == HintType.BOOLEAN || h.type() == HintType.ENUM) {
