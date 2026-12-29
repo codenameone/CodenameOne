@@ -428,8 +428,28 @@ final class Lexer {
                 return '\b';
             case 'f':
                 return '\f';
+            case 'v':
+                return 11;
             case '0':
-                return '\0';
+            case '1':
+            case '2':
+            case '3':
+            case '4':
+            case '5':
+            case '6':
+            case '7':
+                if (py) {
+                    // up to three octal digits
+                    int v = e - '0';
+                    for (int i = 0; i < 2 && at < src.length() && src.charAt(at) >= '0'
+                            && src.charAt(at) <= '7'; i++) {
+                        v = v * 8 + src.charAt(at++) - '0';
+                    }
+                    return (char) v;
+                }
+                return e == '0' ? '\0' : e;
+            case 'a':
+                return py ? 7 : e;
             case 'x':
                 at += 2;
                 return (char) hex(at - 2, 2);
@@ -514,6 +534,11 @@ final class Lexer {
             }
             at++;
             if (ch == '\\' && !raw && at < src.length()) {
+                if ("ntrbfavxu01234567\\'\"\n".indexOf(src.charAt(at)) < 0) {
+                    // Python keeps the backslash of an escape it does not know: "\\d"
+                    sb.append(ch);
+                    continue;
+                }
                 char e = escape();
                 if (e != 0 || src.charAt(at - 1) != '\n') {
                     sb.append(e);

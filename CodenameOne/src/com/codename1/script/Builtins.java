@@ -86,7 +86,15 @@ final class Builtins {
         Object invoke(Ctx c, Object receiver, Object[] args, String[] kn, Object[] kv,
                 int line) {
             c.step(line);
-            return callMethod(c, self, name, args, kn, kv, line);
+            Object[] a = args;
+            String[] names = kn;
+            if (c.py) {
+                String kind = self instanceof String ? "str." : self instanceof List ? "list."
+                        : "dict.";
+                a = bind(c, kind + name, args, kn, kv, line);
+                names = a == args ? kn : null; //NOPMD CompareObjectsWithEquals - bind made a new array
+            }
+            return callMethod(c, self, name, a, names, kv, line);
         }
 
         @Override
@@ -113,12 +121,23 @@ final class Builtins {
         @Override
         Object invoke(Ctx c, Object self, Object[] args, String[] kn, Object[] kv, int line) {
             c.step(line);
-            return callGlobal(c, name, args, kn, kv, line);
+            Object[] a = c.py ? bind(c, name, args, kn, kv, line) : args;
+            return callGlobal(c, name, a, a == args ? kn : null, kv, line); //NOPMD CompareObjectsWithEquals - bind made a new array
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Fn && ((Fn) o).name.equals(name);
+        }
+
+        @Override
+        public int hashCode() {
+            return name.hashCode();
         }
 
         @Override
         public String toString() {
-            return "function " + name;
+            return ctx.py && in(TYPES, name) ? "<class '" + name + "'>" : "function " + name;
         }
     }
 
@@ -139,7 +158,25 @@ final class Builtins {
 
         @Override
         Object invoke(Ctx c, Object self, Object[] args, String[] kn, Object[] kv, int line) {
+            if (kn != null) {
+                throw c.error("TypeError", name + "() takes no keyword arguments", line);
+            }
             return new ScriptError(name, args.length > 0 ? Ops.toStr(args[0], c.py, c) : "");
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof ErrorType && ((ErrorType) o).name.equals(name);
+        }
+
+        @Override
+        public int hashCode() {
+            return name.hashCode();
+        }
+
+        @Override
+        public String toString() {
+            return ctx.py ? "<class '" + name + "'>" : "function " + name;
         }
     }
 
@@ -216,6 +253,99 @@ final class Builtins {
         return null;
     }
 
+    /// What `type` answers for a value: the function of that name, or a name alone.
+    static final String[] TYPES = {"str", "int", "float", "bool", "list", "dict", "tuple", "set",
+        "range", "NoneType", "function", "object"};
+
+    /// The parameters of Python's built-in functions and methods, in order. One that is not
+    /// here takes any number of arguments, or keywords of its own that its code reads. `*`
+    /// starts the parameters given by keyword only and `_` marks one that has no keyword.
+    private static final String[] SIGNATURES = {
+        "len:_o", "range:_a,_b,_c", "str:object", "repr:_o", "int:_x,base", "float:_x", "bool:_x",
+        "abs:_x", "sum:_i,start", "reversed:_i", "enumerate:iterable,start",
+        "round:number,ndigits", "list:_i", "tuple:_i", "set:_i", "isinstance:_o,_t", "type:_o",
+        "any:_i", "all:_i", "map:_f,_i", "filter:_f,_i", "chr:_i", "ord:_c", "divmod:_a,_b",
+        "pow:base,exp", "json.dumps:obj,*,indent,sort_keys", "json.loads:s",
+        "random.random:", "random.randint:a,b", "random.uniform:a,b", "random.choice:seq",
+        "random.shuffle:x",
+        "str.upper:", "str.lower:", "str.strip:_c", "str.lstrip:_c", "str.rstrip:_c",
+        "str.split:sep,maxsplit", "str.splitlines:", "str.join:_i", "str.replace:_o,_n,count",
+        "str.startswith:_p,_s,_e", "str.endswith:_p,_s,_e", "str.find:_s,_s,_e",
+        "str.index:_s,_s,_e", "str.rfind:_s,_s,_e", "str.count:_s,_s,_e", "str.isdigit:",
+        "str.isalpha:", "str.isspace:", "str.isupper:", "str.islower:", "str.title:",
+        "str.capitalize:", "str.zfill:_w", "str.ljust:_w,_f", "str.rjust:_w,_f",
+        "list.append:_o", "list.extend:_i", "list.insert:_i,_o", "list.pop:_i", "list.remove:_o",
+        "list.index:_o,_s,_e", "list.count:_o", "list.reverse:",
+        "list.copy:", "list.clear:", "dict.keys:", "dict.values:", "dict.items:", "dict.get:_k,_d",
+        "dict.pop:_k,_d", "dict.setdefault:_k,_d", "dict.copy:", "dict.clear:"};
+
+    /// The arguments of a Python built-in as its code reads them, by position: a keyword moves
+    /// to its parameter's place, and what the function does not take is an error, as it is for
+    /// a function of the script. Ignoring one would give a wrong answer without a word.
+    static Object[] bind(Ctx c, String name, Object[] args, String[] kn, Object[] kv, int line) {
+        String found = null;
+        for (int i = 0; i < SIGNATURES.length && found == null; i++) {
+            String s = SIGNATURES[i];
+            if (s.length() > name.length() && s.charAt(name.length()) == ':' && s.startsWith(name)) {
+                found = s.substring(name.length() + 1);
+            }
+        }
+        if (found == null) {
+            String[] known = "print".equals(name) ? new String[] {"sep", "end", "flush"}
+                    : "sorted".equals(name) || "list.sort".equals(name) ? new String[] {"key", "reverse"}
+                    : "min".equals(name) || "max".equals(name) ? new String[] {"key", "default"}
+                    : "dict".equals(name) || "dict.update".equals(name) || "str.format".equals(name)
+                    ? null : new String[0];
+            for (int i = 0; known != null && kn != null && i < kn.length; i++) {
+                if (!in(known, kn[i])) {
+                    throw unexpected(c, name, kn[i], line);
+                }
+            }
+            return args;
+        }
+        List<Object> names = found.length() == 0 ? new ArrayList<Object>() : split(found, ",", -1);
+        int only = names.indexOf("*");
+        if (only >= 0) {
+            names.remove(only);
+        }
+        int most = only >= 0 ? only : names.size();
+        if (args.length > most) {
+            throw c.error("TypeError", name + "() takes at most " + most + " arguments ("
+                    + args.length + " given)", line);
+        }
+        if (kn == null || kn.length == 0) {
+            return args;
+        }
+        Object[] all = new Object[names.size()];
+        System.arraycopy(args, 0, all, 0, args.length);
+        int size = args.length;
+        for (int i = 0; i < kn.length; i++) {
+            int at = kn[i].startsWith("_") ? -1 : names.indexOf(kn[i]);
+            if (at < 0) {
+                throw unexpected(c, name, kn[i], line);
+            }
+            if (at < args.length) {
+                throw c.error("TypeError", name + "() got multiple values for argument '" + kn[i]
+                        + "'", line);
+            }
+            all[at] = kv[i];
+            size = Math.max(size, at + 1);
+        }
+        Object[] out = new Object[size];
+        System.arraycopy(all, 0, out, 0, size);
+        return out;
+    }
+
+    private static ScriptException unexpected(Ctx c, String name, String keyword, int line) {
+        return c.error("TypeError", name + "() got an unexpected keyword argument '" + keyword
+                + "'", line);
+    }
+
+    /// Whether `o` is a built-in function or type, which are equal by name.
+    static boolean isType(Object o) {
+        return o instanceof Fn || o instanceof ErrorType;
+    }
+
     static final String[] JS_GLOBALS = {"String", "Number", "Boolean", "parseInt",
         "parseFloat", "isNaN", "isFinite", "print"};
     static final String[] PY_GLOBALS = {"print", "len", "range", "str", "int", "float", "bool",
@@ -276,6 +406,11 @@ final class Builtins {
             }
         }
         if (c.py) {
+            if ("__name__".equals(name) && o instanceof Callable) {
+                return o instanceof Fn ? ((Fn) o).name : o instanceof ErrorType
+                        ? ((ErrorType) o).name : o instanceof Closure ? ((Closure) o).name
+                        : ((Method) o).name;
+            }
             throw c.error("AttributeError", "'" + Ops.typeName(o, true)
                     + "' object has no attribute '" + name + "'", line);
         }
@@ -370,14 +505,38 @@ final class Builtins {
     /// `replaceAll` as a script calls it, paid for by what it builds.
     private static String replaceAll(Ctx c, int line, String s, String from, String to) {
         if (from.length() == 0) {
-            return s;
+            return replaceFirst(c, line, s, from, to, -1);
         }
+        c.scan(s.length(), line);
         long found = 0;
         for (int i = s.indexOf(from); i >= 0; i = s.indexOf(from, i + from.length())) {
             found++;
         }
         Ops.chargeConcat(c, line, s.length() + found * (to.length() - from.length()));
         return replaceAll(s, from, to);
+    }
+
+    /// `split` as a script calls it: the text is read through, and each piece is a string.
+    private static List<Object> split(Ctx c, int line, String s, String sep, int max) {
+        Ops.chargeText(c, line, s.length(), s.length());
+        if (sep != null && sep.length() == 0) {
+            Ops.chargePieces(c, line, s.length());
+        } else {
+            long pieces = 1;
+            char first = sep == null ? ' ' : sep.charAt(0);
+            for (int i = 0; i < s.length(); i++) {
+                if (sep == null ? Character.isWhitespace(s.charAt(i)) : s.charAt(i) == first) {
+                    pieces++;
+                }
+            }
+            Ops.chargePieces(c, line, pieces);
+        }
+        return split(s, sep, max);
+    }
+
+    /// A text method that reads its receiver through, and whose result is no longer than it.
+    private static void read(Ctx c, int line, String s) {
+        Ops.chargeText(c, line, s.length(), s.length());
     }
 
     static List<Object> split(String s, String sep, int max) {
@@ -461,7 +620,8 @@ final class Builtins {
             }
             String w = o == null ? "" : Ops.toStr(o, c.py, c);
             int added = w.length() + (i > 0 ? sep.length() : 0);
-            c.charge(1 + added / 1024, line);
+            c.charge(1, line);
+            Ops.chargeText(c, line, added, sb.length() + (long) added);
             if (i > 0) {
                 sb.append(sep);
             }
@@ -482,7 +642,7 @@ final class Builtins {
             return listMethod(c, (List<Object>) self, name, a, kn, kv, line);
         }
         if (self instanceof Map) {
-            return mapMethod(c, (Map<Object, Object>) self, name, a, line);
+            return mapMethod(c, (Map<Object, Object>) self, name, a, kn, kv, line);
         }
         if (self instanceof Double) {
             double d = ((Double) self).doubleValue();
@@ -494,7 +654,12 @@ final class Builtins {
                 }
                 return fixed(d, digits, false);
             }
-            return Ops.toStr(self, false, c);
+            int radix = integer(a, 0, 10, c, line);
+            if (radix < 2 || radix > 36) {
+                throw c.error("RangeError", "toString() radix must be between 2 and 36", line);
+            }
+            return radix == 10 || Double.isNaN(d) || Double.isInfinite(d)
+                    ? Ops.toStr(self, false, c) : radixStr(d, radix);
         }
         throw c.error("TypeError", name + " is not a function", line);
     }
@@ -517,6 +682,138 @@ final class Builtins {
             s = s.substring(0, s.length() - digits) + "." + s.substring(s.length() - digits);
         }
         return neg ? "-" + s : s;
+    }
+
+    /// A number in another base, with as many digits after the point as tell it from its
+    /// neighbours.
+    private static String radixStr(double value, int radix) {
+        double d = Math.abs(value);
+        double whole = Math.floor(d);
+        double rest = d - whole;
+        StringBuilder sb = new StringBuilder();
+        while (whole >= 9007199254740992.0) {
+            // the last digits of a number this large are not known: JavaScript writes zeros
+            whole /= radix;
+            sb.append('0');
+        }
+        do {
+            double digit = whole % radix;
+            sb.append(Character.forDigit((int) digit, radix));
+            whole = (whole - digit) / radix;
+        } while (whole > 0);
+        if (value < 0) {
+            sb.append('-');
+        }
+        sb.reverse();
+        if (rest > 0) {
+            sb.append('.');
+            // half the distance to the next double: digits below it say nothing
+            double unit = (Double.longBitsToDouble(Double.doubleToLongBits(d) + 1) - d) / 2;
+            do {
+                rest *= radix;
+                unit *= radix;
+                int digit = (int) rest;
+                rest -= digit;
+                if (rest + unit > 1 && (rest > 0.5 || rest == 0.5 && (digit & 1) == 1)) {
+                    // rounds up, carrying through digits that are already the highest
+                    while (digit == radix - 1 && sb.charAt(sb.length() - 1) != '.') {
+                        digit = Character.digit(sb.charAt(sb.length() - 1), radix);
+                        sb.setLength(sb.length() - 1);
+                    }
+                    digit++;
+                    rest = 0;
+                }
+                sb.append(Character.forDigit(digit, radix));
+            } while (rest >= unit);
+        }
+        return sb.toString();
+    }
+
+    /// `x` as `DIGITS` with `digits` of them and the exponent of the first in `exp[0]`,
+    /// rounded half to even on the exact value.
+    private static String significant(double x, int digits, int[] exp) {
+        if (x == 0) {
+            exp[0] = 0;
+            StringBuilder zero = new StringBuilder();
+            for (int i = 0; i < digits; i++) {
+                zero.append('0');
+            }
+            return zero.toString();
+        }
+        int[] point = new int[1];
+        String all = Ops.digits(x, point);
+        int e = point[0] - 1;
+        int decimals = digits - 1 - e;
+        String s;
+        if (decimals >= 0 && decimals <= 20) {
+            s = scaledDigits(x, decimals, true);
+        } else if (all.length() <= digits) {
+            StringBuilder sb = new StringBuilder(all);
+            while (sb.length() < digits) {
+                sb.append('0');
+            }
+            s = sb.toString();
+        } else {
+            // outside what is computed exactly: rounds the shortest digits that name the value
+            boolean up = all.charAt(digits) >= '5';
+            char[] c = all.substring(0, digits).toCharArray();
+            int i = digits - 1;
+            for (; up && i >= 0; i--) {
+                up = c[i] == '9';
+                c[i] = up ? '0' : (char) (c[i] + 1);
+            }
+            s = up ? "1" + new String(c) : new String(c);
+        }
+        if (s.length() > digits) {
+            // 9.99 rounded up to 10.0
+            s = s.substring(0, digits);
+            e++;
+        }
+        exp[0] = e;
+        return s;
+    }
+
+    /// `d` in exponent form with `precision` digits after the point.
+    private static String scientific(double d, int precision) {
+        int[] exp = new int[1];
+        String s = significant(Math.abs(d), precision + 1, exp);
+        return (Double.doubleToLongBits(d) < 0 ? "-" : "") + s.charAt(0)
+                + (precision > 0 ? "." + s.substring(1) : "") + Ops.exponent(exp[0], true);
+    }
+
+    /// Python's `g`: `precision` significant digits, in exponent form when the exponent is
+    /// below -4 or from `limit` up, without trailing zeros.
+    private static String general(double d, int precision, int limit) {
+        int[] exp = new int[1];
+        String s = significant(Math.abs(d), precision, exp);
+        int n = s.length();
+        while (n > 1 && s.charAt(n - 1) == '0') {
+            n--;
+        }
+        s = s.substring(0, n);
+        StringBuilder sb = new StringBuilder(Double.doubleToLongBits(d) < 0 ? "-" : "");
+        int e = exp[0];
+        if (e < -4 || e >= limit) {
+            sb.append(s.charAt(0));
+            if (n > 1) {
+                sb.append('.').append(s.substring(1));
+            }
+            return sb.append(Ops.exponent(e, true)).toString();
+        }
+        if (e < 0) {
+            sb.append("0.");
+            for (int i = -1; i > e; i--) {
+                sb.append('0');
+            }
+            return sb.append(s).toString();
+        }
+        for (int i = 0; i < Math.max(n, e + 1); i++) {
+            if (i == e + 1) {
+                sb.append('.');
+            }
+            sb.append(i < n ? s.charAt(i) : '0');
+        }
+        return sb.toString();
     }
 
     private static final int LIMB = 1000000000;
@@ -640,26 +937,66 @@ final class Builtins {
         return Character.isUpperCase(ch) || Character.isLowerCase(ch);
     }
 
+    /// A Python start or end argument: from the end when negative, and held to the text.
+    private static int clip(Object[] a, int i, int def, int len, Ctx c, int line) {
+        if (arg(a, i) != null) {
+            pyInt(c, a[i], line);
+        }
+        return bound(a, i, def, len, c, line);
+    }
+
+    private static String piece(Ctx c, int line, String s, int from, int to) {
+        Ops.chargeText(c, line, to - from, to - from);
+        return s.substring(from, to);
+    }
+
+    /// Python's `replace`, at most `max` times when it is not negative.
+    private static String replaceFirst(Ctx c, int line, String s, String from, String to, int max) {
+        if (max < 0 && from.length() > 0) {
+            return replaceAll(c, line, s, from, to);
+        }
+        // an empty `from` is found before every character and at the end
+        read(c, line, s);
+        StringBuilder sb = new StringBuilder();
+        int at = 0;
+        for (int n = 0; max < 0 || n < max; n++) {
+            int i = from.length() == 0 ? n : s.indexOf(from, at);
+            if (i < 0 || i > s.length()) {
+                break;
+            }
+            sb.append(s.substring(at, i));
+            Ops.append(c, line, sb, to);
+            at = i + from.length();
+        }
+        return sb.append(s.substring(at)).toString();
+    }
+
     private static Object stringMethod(Ctx c, String s, String name, Object[] a, String[] kn,
             Object[] kv, int line) {
         int len = s.length();
         if (c.py) {
             if ("upper".equals(name)) {
+                read(c, line, s);
                 return caseOf(s, true);
             }
             if ("lower".equals(name)) {
+                read(c, line, s);
                 return caseOf(s, false);
             }
             if ("strip".equals(name) || "lstrip".equals(name) || "rstrip".equals(name)) {
+                read(c, line, s);
                 String chars = arg(a, 0) == null ? null : str(a, 0, c);
                 return strip(s, chars, !"rstrip".equals(name), !"lstrip".equals(name));
             }
             if ("split".equals(name)) {
-                return split(s, arg(a, 0) == null ? null : str(a, 0, c), integer(a, 1, -1, c,
+                if ("".equals(arg(a, 0))) {
+                    throw c.error("ValueError", "empty separator", line);
+                }
+                return split(c, line, s, arg(a, 0) == null ? null : str(a, 0, c), integer(a, 1, -1, c,
                         line));
             }
             if ("splitlines".equals(name)) {
-                List<Object> l = split(replaceAll(s, "\r\n", "\n"), "\n", -1);
+                List<Object> l = split(c, line, replaceAll(s, "\r\n", "\n"), "\n", -1);
                 if (!l.isEmpty() && "".equals(l.get(l.size() - 1))) {
                     l.remove(l.size() - 1);
                 }
@@ -669,40 +1006,63 @@ final class Builtins {
                 return join(Ops.iterate(arg(a, 0), c, line, false), s, c, line);
             }
             if ("replace".equals(name)) {
-                return replaceAll(c, line, s, str(a, 0, c), str(a, 1, c));
+                return replaceFirst(c, line, s, str(a, 0, c), str(a, 1, c), integer(a, 2, -1, c, line));
             }
-            if ("startswith".equals(name)) {
-                return Boolean.valueOf(s.startsWith(str(a, 0, c)));
+            if ("startswith".equals(name) || "endswith".equals(name)) {
+                int from = clip(a, 1, 0, len, c, line);
+                int to = clip(a, 2, len, len, c, line);
+                List<?> any = arg(a, 0) instanceof List ? (List<?>) a[0]
+                        : Collections.singletonList(str(a, 0, c));
+                for (Object o : any) {
+                    String w = Ops.toStr(o, true, c);
+                    int at = "startswith".equals(name) ? from : to - w.length();
+                    if (at >= from && at + w.length() <= to && s.startsWith(w, at)) {
+                        return Boolean.TRUE;
+                    }
+                }
+                return Boolean.FALSE;
             }
-            if ("endswith".equals(name)) {
-                return Boolean.valueOf(s.endsWith(str(a, 0, c)));
-            }
-            if ("find".equals(name) || "index".equals(name)) {
-                int i = s.indexOf(str(a, 0, c));
+            if ("find".equals(name) || "index".equals(name) || "rfind".equals(name)
+                    || "count".equals(name)) {
+                String sub = str(a, 0, c);
+                int from = clip(a, 1, 0, len, c, line);
+                int to = clip(a, 2, len, len, c, line);
+                boolean beyond = arg(a, 1) != null && Ops.toDouble(a[1], c, line) > len || from > to;
+                if ("count".equals(name)) {
+                    c.scan(to - from, line);
+                    if (sub.length() == 0) {
+                        return Long.valueOf(beyond ? 0 : to - from + 1L);
+                    }
+                    int n = 0;
+                    for (int i = s.indexOf(sub, from); i >= 0 && i + sub.length() <= to;
+                            i = s.indexOf(sub, i + sub.length())) {
+                        n++;
+                    }
+                    return Long.valueOf(n);
+                }
+                int i;
+                if (beyond || sub.length() > to - from) {
+                    i = -1;
+                } else if ("rfind".equals(name)) {
+                    i = s.lastIndexOf(sub, to - sub.length());
+                    c.scan(to - Math.max(i, 0), line);
+                    i = i < from ? -1 : i;
+                } else {
+                    i = s.indexOf(sub, from);
+                    c.scan((i < 0 ? len : i) - from, line);
+                    i = i + sub.length() > to ? -1 : i;
+                }
                 if (i < 0 && "index".equals(name)) {
                     throw c.error("ValueError", "substring not found", line);
                 }
                 return Long.valueOf(i);
-            }
-            if ("rfind".equals(name)) {
-                return Long.valueOf(s.lastIndexOf(str(a, 0, c)));
-            }
-            if ("count".equals(name)) {
-                String sub = str(a, 0, c);
-                if (sub.length() == 0) {
-                    return Long.valueOf(len + 1);
-                }
-                int n = 0;
-                for (int i = s.indexOf(sub); i >= 0; i = s.indexOf(sub, i + sub.length())) {
-                    n++;
-                }
-                return Long.valueOf(n);
             }
             if ("isdigit".equals(name) || "isalpha".equals(name) || "isspace".equals(name)
                     || "isupper".equals(name) || "islower".equals(name)) {
                 if (len == 0) {
                     return Boolean.FALSE;
                 }
+                c.scan(len, line);
                 boolean cased = false;
                 for (int i = 0; i < len; i++) {
                     char ch = s.charAt(i);
@@ -727,6 +1087,7 @@ final class Builtins {
                         || "isspace".equals(name));
             }
             if ("title".equals(name) || "capitalize".equals(name)) {
+                read(c, line, s);
                 StringBuilder sb = new StringBuilder(len);
                 boolean start = true;
                 for (int i = 0; i < len; i++) {
@@ -760,43 +1121,53 @@ final class Builtins {
                 int i = integer(a, 0, 0, c, line);
                 return i >= 0 && i < len ? Ops.num(s.charAt(i)) : Ops.num(Double.NaN);
             }
-            if ("indexOf".equals(name)) {
-                return Ops.num(s.indexOf(str(a, 0, c), Math.max(0, integer(a, 1, 0, c, line))));
+            if ("indexOf".equals(name) || "includes".equals(name)) {
+                int from = Math.max(0, Math.min(len, integer(a, 1, 0, c, line)));
+                int i = s.indexOf(str(a, 0, c), from);
+                c.scan((i < 0 ? len : i) - from, line);
+                return "includes".equals(name) ? (Object) Boolean.valueOf(i >= 0) : Ops.num(i);
             }
             if ("lastIndexOf".equals(name)) {
-                return Ops.num(s.lastIndexOf(str(a, 0, c)));
-            }
-            if ("includes".equals(name)) {
-                return Boolean.valueOf(s.indexOf(str(a, 0, c)) >= 0);
+                boolean end = arg(a, 1) == null || Double.isNaN(Ops.toDouble(a[1], c, line));
+                int from = end ? len : Math.max(0, integer(a, 1, len, c, line));
+                int i = s.lastIndexOf(str(a, 0, c), from);
+                c.scan(Math.min(from, len) - Math.max(i, 0), line);
+                return Ops.num(i);
             }
             if ("startsWith".equals(name)) {
-                return Boolean.valueOf(s.startsWith(str(a, 0, c)));
+                int from = Math.max(0, Math.min(len, integer(a, 1, 0, c, line)));
+                return Boolean.valueOf(s.startsWith(str(a, 0, c), from));
             }
             if ("endsWith".equals(name)) {
-                return Boolean.valueOf(s.endsWith(str(a, 0, c)));
+                String w = str(a, 0, c);
+                int to = Math.max(0, Math.min(len, integer(a, 1, len, c, line)));
+                return Boolean.valueOf(to >= w.length() && s.startsWith(w, to - w.length()));
             }
             if ("slice".equals(name)) {
                 int from = bound(a, 0, 0, len, c, line);
                 int to = bound(a, 1, len, len, c, line);
-                return from < to ? s.substring(from, to) : "";
+                return piece(c, line, s, from, Math.max(from, to));
             }
             if ("substring".equals(name)) {
                 int from = Math.max(0, Math.min(len, integer(a, 0, 0, c, line)));
                 int to = Math.max(0, Math.min(len, integer(a, 1, len, c, line)));
-                return s.substring(Math.min(from, to), Math.max(from, to));
+                return piece(c, line, s, Math.min(from, to), Math.max(from, to));
             }
             if ("substr".equals(name)) {
                 int from = bound(a, 0, 0, len, c, line);
                 int n = Math.max(0, integer(a, 1, len - from, c, line));
-                return s.substring(from, Math.min(len, from + n));
+                return piece(c, line, s, from, from + Math.min(len - from, n));
             }
             if ("toUpperCase".equals(name)) {
+                read(c, line, s);
                 return caseOf(s, true);
             }
             if ("toLowerCase".equals(name)) {
+                read(c, line, s);
                 return caseOf(s, false);
             }
             if ("trim".equals(name) || "trimStart".equals(name) || "trimEnd".equals(name)) {
+                read(c, line, s);
                 return strip(s, null, !"trimEnd".equals(name), !"trimStart".equals(name));
             }
             if ("split".equals(name)) {
@@ -817,7 +1188,7 @@ final class Builtins {
                     l = new ArrayList<Object>();
                     l.add(s);
                 } else {
-                    l = split(s, str(a, 0, c), -1);
+                    l = split(c, line, s, str(a, 0, c), -1);
                 }
                 while (l.size() > limit) {
                     l.remove(l.size() - 1);
@@ -827,15 +1198,31 @@ final class Builtins {
             if ("replace".equals(name)) {
                 String from = str(a, 0, c);
                 int i = s.indexOf(from);
+                c.scan(i < 0 ? len : i, line);
                 if (i < 0) {
                     return s;
                 }
                 String to = arg(a, 1) instanceof ScriptFunction
-                        ? Ops.toStr(call(c, a[1], line, from), false) : str(a, 1, c);
+                        ? Ops.toStr(call(c, a[1], line, from, Ops.num(i), s), false, c) : str(a, 1, c);
                 Ops.chargeConcat(c, line, s.length() + (long) to.length());
                 return s.substring(0, i) + to + s.substring(i + from.length());
             }
             if ("replaceAll".equals(name)) {
+                if (arg(a, 1) instanceof ScriptFunction) {
+                    String from = str(a, 0, c);
+                    read(c, line, s);
+                    StringBuilder sb = new StringBuilder();
+                    int at = 0;
+                    int i = s.indexOf(from);
+                    while (i >= 0 && i <= len) {
+                        sb.append(s.substring(at, i));
+                        Ops.append(c, line, sb,
+                                Ops.toStr(call(c, a[1], line, from, Ops.num(i), s), false, c));
+                        at = i + from.length();
+                        i = from.length() == 0 ? i + 1 : s.indexOf(from, at);
+                    }
+                    return sb.append(s.substring(at)).toString();
+                }
                 return replaceAll(c, line, s, str(a, 0, c), str(a, 1, c));
             }
             if ("repeat".equals(name)) {
@@ -883,6 +1270,7 @@ final class Builtins {
                 if (i < 0) {
                     i += l.size();
                 }
+                c.scan(l.size(), line);
                 l.add(Math.max(0, Math.min(l.size(), i)), arg(a, 1));
                 return null;
             }
@@ -897,10 +1285,14 @@ final class Builtins {
                 if (i < 0 || i >= l.size()) {
                     throw c.error("IndexError", "pop index out of range", line);
                 }
+                c.scan(l.size() - i, line);
                 return l.remove(i);
             }
             if ("remove".equals(name) || "index".equals(name)) {
-                for (int i = 0; i < l.size(); i++) {
+                boolean index = "index".equals(name);
+                int to = index ? clip(a, 2, l.size(), l.size(), c, line) : l.size();
+                for (int i = index ? clip(a, 1, 0, l.size(), c, line) : 0; i < to && i < l.size(); i++) {
+                    paced(c, i, line);
                     if (Ops.equal(l.get(i), arg(a, 0), true, c, line)) {
                         if ("remove".equals(name)) {
                             l.remove(i);
@@ -913,6 +1305,7 @@ final class Builtins {
             }
             if ("count".equals(name)) {
                 long n = 0;
+                c.charge(l.size() / 16, line);
                 for (Object o : l) {
                     if (Ops.equal(o, arg(a, 0), true, c, line)) {
                         n++;
@@ -921,6 +1314,7 @@ final class Builtins {
                 return Long.valueOf(n);
             }
             if ("reverse".equals(name)) {
+                c.scan(l.size() * 4L, line);
                 Collections.reverse(l);
                 return null;
             }
@@ -948,12 +1342,12 @@ final class Builtins {
                 return l.isEmpty() ? null : l.remove(l.size() - 1);
             }
             if ("shift".equals(name)) {
+                c.scan(l.size(), line);
                 return l.isEmpty() ? null : l.remove(0);
             }
             if ("unshift".equals(name)) {
-                for (int i = a.length - 1; i >= 0; i--) {
-                    l.add(0, a[i]);
-                }
+                c.scan(l.size() + (long) a.length, line);
+                l.addAll(0, java.util.Arrays.asList(a));
                 return Ops.num(l.size());
             }
             if ("slice".equals(name)) {
@@ -967,17 +1361,22 @@ final class Builtins {
                 int from = bound(a, 0, 0, l.size(), c, line);
                 int n = Math.max(0, Math.min(l.size() - from, integer(a, 1, l.size() - from, c,
                         line)));
+                Ops.chargeList(c, line, l.size() - from);
                 List<Object> removed = new ArrayList<Object>(l.subList(from, from + n));
-                for (int i = 0; i < n; i++) {
-                    l.remove(from);
+                // written once: taking elements out one at a time moves the rest every time
+                List<Object> tail = new ArrayList<Object>(l.subList(from + n, l.size()));
+                while (l.size() > from) {
+                    l.remove(l.size() - 1);
                 }
                 for (int i = 2; i < a.length; i++) {
-                    l.add(from + i - 2, a[i]);
+                    l.add(a[i]);
                 }
+                l.addAll(tail);
                 return removed;
             }
             if ("indexOf".equals(name) || "includes".equals(name)) {
-                for (int i = 0; i < l.size(); i++) {
+                for (int i = bound(a, 1, 0, l.size(), c, line); i < l.size(); i++) {
+                    paced(c, i, line);
                     if (Ops.equal(l.get(i), arg(a, 0), true, c, line)) {
                         return "includes".equals(name) ? (Object) Boolean.TRUE : Ops.num(i);
                     }
@@ -1071,11 +1470,13 @@ final class Builtins {
                 return out;
             }
             if ("reverse".equals(name)) {
+                c.scan(l.size() * 4L, line);
                 Collections.reverse(l);
                 return l;
             }
             if ("sort".equals(name)) {
                 final Object f = arg(a, 0);
+                chargeSort(c, line, l.size());
                 sort(l, new Comparator<Object>() {
                     @Override
                     public int compare(Object x, Object y) {
@@ -1086,7 +1487,7 @@ final class Builtins {
                             return Ops.toStr(x, false, c).compareTo(Ops.toStr(y, false, c));
                         }
                         double d = Ops.toDouble(call(c, f, line, x, y), c, line);
-                        return Double.compare(d, 0);
+                        return Double.isNaN(d) ? 0 : Double.compare(d, 0);
                     }
                 });
                 return l;
@@ -1122,8 +1523,26 @@ final class Builtins {
         l.addAll(from);
     }
 
+    /// A step for sixteen elements looked at, so that a search in a long list is paid for as
+    /// far as it goes.
+    private static void paced(Ctx c, int i, int line) {
+        if ((i & 15) == 15) {
+            c.charge(1, line);
+        }
+    }
+
+    /// Pays for the comparisons of a sort, which nothing else counts when they compare numbers.
+    private static void chargeSort(Ctx c, int line, int n) {
+        int rounds = 1;
+        for (int i = n; i > 1; i >>= 1) {
+            rounds++;
+        }
+        c.charge((long) n * rounds / 8, line);
+    }
+
     static void sortPy(final Ctx c, List<Object> l, final Object key, boolean reverse,
             final int line) {
+        chargeSort(c, line, l.size());
         final List<Object> keys = new ArrayList<Object>(l.size());
         // a copy: the key function may change the list, which is written whole at the end
         List<Object> items = new ArrayList<Object>(l);
@@ -1157,18 +1576,44 @@ final class Builtins {
         l.addAll(sorted);
     }
 
-    private static Object mapMethod(Ctx c, Map<Object, Object> m, String name, Object[] a,
+    /// Adds to `m` what `dict` and `update` take: a dictionary or pairs, and keywords.
+    private static void merge(Ctx c, Map<Object, Object> m, Object from, String[] kn, Object[] kv,
             int line) {
+        if (from instanceof Map) {
+            Ops.chargeList(c, line, ((Map<?, ?>) from).size() * 9L);
+            m.putAll((Map<?, ?>) from);
+        } else if (from != null) {
+            for (Object p : Ops.iterate(from, c, line, false)) {
+                List<Object> pair = Ops.iterate(p, c, line, false);
+                if (pair.size() != 2) {
+                    throw c.error("ValueError", "dictionary update sequence element has length "
+                            + pair.size() + "; 2 is required", line);
+                }
+                m.put(Ops.key(pair.get(0), true, c), pair.get(1));
+            }
+        }
+        if (kn != null) {
+            for (int i = 0; i < kn.length; i++) {
+                m.put(kn[i], kv[i]);
+            }
+        }
+    }
+
+    private static Object mapMethod(Ctx c, Map<Object, Object> m, String name, Object[] a,
+            String[] kn, Object[] kv, int line) {
         if ("hasOwnProperty".equals(name)) {
             return Boolean.valueOf(m.containsKey(Ops.key(arg(a, 0), false, c)));
         }
         if ("keys".equals(name)) {
+            Ops.chargeList(c, line, m.size());
             return new ArrayList<Object>(m.keySet());
         }
         if ("values".equals(name)) {
+            Ops.chargeList(c, line, m.size());
             return new ArrayList<Object>(m.values());
         }
         if ("items".equals(name)) {
+            Ops.chargeList(c, line, m.size() * 8L);
             List<Object> out = new ArrayList<Object>();
             for (Map.Entry<Object, Object> e : m.entrySet()) {
                 List<Object> p = new ArrayList<Object>(2);
@@ -1200,12 +1645,14 @@ final class Builtins {
             return m.get(k);
         }
         if ("update".equals(name)) {
-            if (arg(a, 0) instanceof Map) {
-                m.putAll((Map<?, ?>) a[0]);
+            if (a.length > 1) {
+                throw c.error("TypeError", "update expected at most 1 argument, got " + a.length, line);
             }
+            merge(c, m, arg(a, 0), kn, kv, line);
             return null;
         }
         if ("copy".equals(name)) {
+            Ops.chargeList(c, line, m.size() * 9L);
             Map<Object, Object> n = Ops.newMap();
             n.putAll(m);
             return n;
@@ -1231,9 +1678,9 @@ final class Builtins {
             Object sep = Callable.kw(kn, kv, "sep");
             for (int i = 0; i < a.length; i++) {
                 if (i > 0) {
-                    sb.append(sep == null ? " " : Ops.toStr(sep, c.py, c));
+                    Ops.append(c, line, sb, sep == null ? " " : Ops.toStr(sep, c.py, c));
                 }
-                sb.append(Ops.toStr(a[i], c.py, c));
+                Ops.append(c, line, sb, Ops.toStr(a[i], c.py, c));
             }
             Object end = Callable.kw(kn, kv, "end");
             if (end != null) {
@@ -1298,6 +1745,20 @@ final class Builtins {
             if (o instanceof String) {
                 String t = strip((String) o, null, true, true);
                 int base = integer(a, 1, 10, c, line);
+                boolean minus = t.startsWith("-");
+                String body = minus || t.startsWith("+") ? t.substring(1) : t;
+                char kind = body.length() > 2 && body.charAt(0) == '0' ? body.charAt(1) : 0;
+                int named = kind == 'x' || kind == 'X' ? 16 : kind == 'o' || kind == 'O' ? 8
+                        : kind == 'b' || kind == 'B' ? 2 : 0;
+                if (named != 0 && (base == named || base == 0)) {
+                    t = (minus ? "-" : "") + body.substring(2);
+                    base = named;
+                } else if (base == 0) {
+                    base = 10;
+                }
+                if (base < 2 || base > 36) {
+                    throw c.error("ValueError", "int() base must be >= 2 and <= 36, or 0", line);
+                }
                 try {
                     return Long.valueOf(Long.parseLong(replaceAll(t, "_", ""), base));
                 } catch (NumberFormatException e) {
@@ -1325,21 +1786,21 @@ final class Builtins {
             Object o = arg(a, 0);
             if (o instanceof String) {
                 String t = strip((String) o, null, true, true);
-                if ("inf".equals(t) || "infinity".equals(t)) {
+                if ("inf".equalsIgnoreCase(t) || "infinity".equalsIgnoreCase(t)
+                        || "+inf".equalsIgnoreCase(t)) {
                     return Double.valueOf(Double.POSITIVE_INFINITY);
                 }
-                if ("-inf".equals(t)) {
+                if ("-inf".equalsIgnoreCase(t) || "-infinity".equalsIgnoreCase(t)) {
                     return Double.valueOf(Double.NEGATIVE_INFINITY);
                 }
-                if ("nan".equals(t)) {
+                if ("nan".equalsIgnoreCase(t)) {
                     return Double.valueOf(Double.NaN);
                 }
-                try {
-                    return Double.valueOf(Double.parseDouble(t));
-                } catch (NumberFormatException e) {
-                    throw c.error("ValueError", "could not convert string to float: " //NOPMD PreserveStackTrace - script error replaces it
+                if (!Ops.isDecimal(t)) {
+                    throw c.error("ValueError", "could not convert string to float: "
                             + Ops.repr(o, c), line);
                 }
+                return Double.valueOf(Double.parseDouble(t));
             }
             return Double.valueOf(o == null ? 0 : Ops.toDouble(o, c, line));
         }
@@ -1366,6 +1827,7 @@ final class Builtins {
             Object best = items.get(0);
             Object bestKey = key == null ? best : call(c, key, line, best);
             for (int i = 1; i < items.size(); i++) {
+                paced(c, i, line);
                 Object v = items.get(i);
                 Object k = key == null ? v : call(c, key, line, v);
                 int r = Ops.compare(k, bestKey, c, line);
@@ -1398,6 +1860,7 @@ final class Builtins {
             List<Object> out = new ArrayList<Object>();
             long i = a.length > 1 ? pyInt(c, a[1], line) : 0;
             for (Object o : Ops.iterate(arg(a, 0), c, line, false)) {
+                c.made(56, line);
                 List<Object> p = new ArrayList<Object>(2);
                 p.add(Long.valueOf(i++));
                 p.add(o);
@@ -1416,6 +1879,7 @@ final class Builtins {
             List<Object> out = new ArrayList<Object>();
             for (int i = 0; i < n && !ls.isEmpty(); i++) {
                 List<Object> t = new ArrayList<Object>();
+                Ops.chargeList(c, line, 4L + ls.size());
                 for (List<Object> l : ls) {
                     t.add(l.get(i));
                 }
@@ -1445,23 +1909,10 @@ final class Builtins {
         }
         if ("dict".equals(name)) {
             Map<Object, Object> m = Ops.newMap();
-            if (arg(a, 0) instanceof Map) {
-                m.putAll((Map<Object, Object>) a[0]);
-            } else if (arg(a, 0) != null) {
-                for (Object p : Ops.iterate(a[0], c, line, false)) {
-                    List<Object> kvp = Ops.iterate(p, c, line, false);
-                    if (kvp.size() != 2) {
-                        throw c.error("ValueError", "dictionary update sequence element has length "
-                                + kvp.size() + "; 2 is required", line);
-                    }
-                    m.put(Ops.key(kvp.get(0), true, c), kvp.get(1));
-                }
+            if (a.length > 1) {
+                throw c.error("TypeError", "dict expected at most 1 argument, got " + a.length, line);
             }
-            if (kn != null) {
-                for (int i = 0; i < kn.length; i++) {
-                    m.put(kn[i], kv[i]);
-                }
-            }
+            merge(c, m, arg(a, 0), kn, kv, line);
             return m;
         }
         if ("isinstance".equals(name)) {
@@ -1473,8 +1924,10 @@ final class Builtins {
             }
             String actual = Ops.typeName(arg(a, 0), true);
             for (Object ty : types) {
-                if (ty instanceof Fn && (((Fn) ty).name.equals(actual)
-                        || "int".equals(((Fn) ty).name) && "bool".equals(actual))) {
+                String n = ty instanceof Fn ? ((Fn) ty).name : "";
+                // tuples and sets are lists here
+                if (n.equals(actual) || "int".equals(n) && "bool".equals(actual)
+                        || "list".equals(actual) && ("tuple".equals(n) || "set".equals(n))) {
                     return Boolean.TRUE;
                 }
                 if (ty instanceof ErrorType && arg(a, 0) instanceof ScriptError
@@ -1485,7 +1938,9 @@ final class Builtins {
             return Boolean.FALSE;
         }
         if ("type".equals(name)) {
-            return "<class '" + Ops.typeName(arg(a, 0), true) + "'>";
+            Object o = arg(a, 0);
+            return o instanceof ScriptError ? new ErrorType(((ScriptError) o).type, c)
+                    : new Fn(Ops.typeName(o, true), c);
         }
         if ("any".equals(name) || "all".equals(name)) {
             boolean any = "any".equals(name);
@@ -1599,39 +2054,66 @@ final class Builtins {
         }
         if ("parseFloat".equals(name)) {
             String s = strip(str(a, 0, c), null, true, true);
+            c.scan(s.length(), line);
+            if (s.startsWith("Infinity") || s.startsWith("+Infinity") || s.startsWith("-Infinity")) {
+                return Ops.num(s.charAt(0) == '-' ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY);
+            }
             int end = 0;
             while (end < s.length() && ("0123456789.eE+-".indexOf(s.charAt(end)) >= 0)) {
                 end++;
             }
-            for (int e = end; e > 0; e--) {
-                double d = Ops.parseNumber(s.substring(0, e));
-                if (!Double.isNaN(d)) {
-                    return Ops.num(d);
+            // the longest prefix that is a number: past it come at most a second sign, point or
+            // exponent, so the end is found going forward instead of trying every length
+            int good = 0;
+            boolean dot = false;
+            boolean digit = false;
+            for (int i = 0; i < end; i++) {
+                char ch = s.charAt(i);
+                if (ch >= '0' && ch <= '9') {
+                    digit = true;
+                    good = i + 1;
+                } else if (ch == '.' && !dot) {
+                    dot = true;
+                } else if ((ch == 'e' || ch == 'E') && digit) {
+                    int e = i + 1;
+                    if (e < end && (s.charAt(e) == '-' || s.charAt(e) == '+')) {
+                        e++;
+                    }
+                    while (e < end && s.charAt(e) >= '0' && s.charAt(e) <= '9') {
+                        good = ++e;
+                    }
+                    break;
+                } else if (i > 0 || ch == '.' || ch == 'e' || ch == 'E') {
+                    break;
                 }
             }
-            return Ops.num(Double.NaN);
+            return Ops.num(good == 0 ? Double.NaN : Double.parseDouble(s.substring(0, good)));
         }
         if ("parseInt".equals(name)) {
             String s = strip(str(a, 0, c), null, true, true);
-            int radix = integer(a, 1, 10, c, line);
+            int radix = integer(a, 1, 0, c, line);
+            boolean guess = radix == 0 || radix == 16;
+            radix = radix == 0 ? 10 : radix;
+            if (radix < 2 || radix > 36) {
+                return Ops.num(Double.NaN);
+            }
             boolean neg = s.startsWith("-");
             if (neg || s.startsWith("+")) {
                 s = s.substring(1);
             }
-            if ((radix == 16 || arg(a, 1) == null) && (s.startsWith("0x") || s.startsWith("0X"))) {
+            if (guess && (s.startsWith("0x") || s.startsWith("0X"))) {
                 s = s.substring(2);
                 radix = 16;
             }
-            long v = 0;
+            c.scan(s.length(), line);
             int i = 0;
-            for (; i < s.length(); i++) {
-                int d = Character.digit(s.charAt(i), radix);
-                if (d < 0) {
-                    break;
-                }
-                v = v * radix + d;
+            while (i < s.length() && Character.digit(s.charAt(i), radix) >= 0) {
+                i++;
             }
-            return i == 0 ? Ops.num(Double.NaN) : Ops.num(neg ? -v : v);
+            String run = s.substring(0, i);
+            // Java's decimal parser rounds once; adding up digits rounds at each of them
+            double v = radix == 10 && i > 0 ? Double.parseDouble(run) : Ops.digits(run, radix);
+            return Ops.num(neg ? -v : v);
         }
         if ("isNaN".equals(name)) {
             return Boolean.valueOf(Double.isNaN(Ops.toDouble(arg(a, 0), c, line)));
@@ -1652,8 +2134,8 @@ final class Builtins {
                 if (i > 0) {
                     sb.append(' ');
                 }
-                sb.append(a[i] instanceof Map || a[i] instanceof List ? Json.write(a[i], c)
-                        : Ops.toStr(a[i], false, c));
+                Ops.append(c, line, sb, a[i] instanceof Map || a[i] instanceof List
+                        ? Json.write(a[i], c) : Ops.toStr(a[i], false, c));
             }
             c.engine.print(sb.toString(), "", false);
             return null;
@@ -1663,10 +2145,28 @@ final class Builtins {
                 if (!c.py && arg(a, 0) instanceof ScriptFunction) {
                     return null; // undefined, as for any value JSON has no form for
                 }
-                return Json.write(arg(a, 0), c);
+                Object indent = arg(a, c.py ? 1 : 2);
+                String level = null;
+                if (indent instanceof String) {
+                    level = (String) indent;
+                } else if (indent != null) {
+                    int n = Math.max(0, Math.min(c.py ? 100 : 10, integer(a, c.py ? 1 : 2, 0, c, line)));
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < n; i++) {
+                        sb.append(' ');
+                    }
+                    level = sb.toString();
+                }
+                if (!c.py && "".equals(level)) {
+                    level = null;
+                }
+                return Json.write(arg(a, 0), c, level, c.py && Ops.truthy(arg(a, 2), true));
             }
+            String text = str(a, 0, c);
+            // the values made are at most half as many as the characters read
+            Ops.chargePieces(c, line, text.length() / 2);
             try {
-                return Json.read(str(a, 0, c), c.py);
+                return Json.read(text, c.py);
             } catch (IllegalArgumentException e) {
                 throw c.error(c.py ? "ValueError" : "SyntaxError", e.getMessage(), line); //NOPMD PreserveStackTrace - script error replaces it
             }
@@ -1678,6 +2178,7 @@ final class Builtins {
                         : Ops.newMap());
                 for (int i = 1; i < a.length; i++) {
                     if (a[i] instanceof Map) {
+                        Ops.chargeList(c, line, ((Map<?, ?>) a[i]).size() * 9L);
                         target.putAll((Map<Object, Object>) a[i]);
                     }
                 }
@@ -1687,7 +2188,7 @@ final class Builtins {
                 return new ArrayList<Object>();
             }
             return mapMethod(c, (Map<Object, Object>) o, "entries".equals(fn) ? "items" : fn,
-                    new Object[0], line);
+                    new Object[0], null, null, line);
         }
         if ("Array".equals(module)) {
             if ("isArray".equals(fn)) {
@@ -1708,6 +2209,9 @@ final class Builtins {
                 long lo = pyInt(c, arg(a, 0), line);
                 long hi = pyInt(c, arg(a, 1), line);
                 return Long.valueOf(lo + (long) (RANDOM.nextDouble() * (hi - lo + 1)));
+            }
+            if ("choice".equals(fn) && arg(a, 0) instanceof List && !((List<?>) a[0]).isEmpty()) {
+                return ((List<?>) a[0]).get(RANDOM.nextInt(((List<?>) a[0]).size()));
             }
             List<Object> l = Ops.iterate(arg(a, 0), c, line, false);
             if ("choice".equals(fn)) {
@@ -1829,6 +2333,10 @@ final class Builtins {
         int b = sliceBound(hi, st > 0 ? len : -1, len, st, c, line);
         if (o instanceof String) {
             String s = (String) o;
+            Ops.chargeText(c, line, sliceSize(a, b, st), sliceSize(a, b, st));
+            if (st == 1) {
+                return a < b ? s.substring(a, b) : "";
+            }
             StringBuilder sb = new StringBuilder();
             for (long i = a; st > 0 ? i < b : i > b; i = sliceNext(i, st, b)) {
                 sb.append(s.charAt((int) i));
@@ -1836,11 +2344,49 @@ final class Builtins {
             return sb.toString();
         }
         List<?> l = (List<?>) o;
+        Ops.chargeList(c, line, sliceSize(a, b, st));
         List<Object> out = new ArrayList<Object>();
         for (long i = a; st > 0 ? i < b : i > b; i = sliceNext(i, st, b)) {
             out.add(l.get((int) i));
         }
         return out;
+    }
+
+    private static long sliceSize(long a, long b, long st) {
+        if (st > 0 ? a >= b : a <= b) {
+            return 0;
+        }
+        return st > 0 ? (b - a - 1) / st + 1 : (b - a + 1) / st + 1;
+    }
+
+    /// Python's `del l[a:b:step]`.
+    @SuppressWarnings("unchecked")
+    static void deleteSlice(Object o, Object lo, Object hi, Object step, Ctx c, int line) {
+        if (!(o instanceof List)) {
+            throw c.error("TypeError", "'" + Ops.typeName(o, true)
+                    + "' object does not support item deletion", line);
+        }
+        List<Object> l = (List<Object>) o;
+        int len = l.size();
+        long st = step == null ? 1 : pyInt(c, step, line);
+        if (st == 0) {
+            throw c.error("ValueError", "slice step cannot be zero", line);
+        }
+        int a = sliceBound(lo, st > 0 ? 0 : len - 1, len, st, c, line);
+        int b = sliceBound(hi, st > 0 ? len : -1, len, st, c, line);
+        Ops.chargeList(c, line, len);
+        boolean[] gone = new boolean[len];
+        for (long i = a; st > 0 ? i < b : i > b; i = sliceNext(i, st, b)) {
+            gone[(int) i] = true;
+        }
+        List<Object> kept = new ArrayList<Object>();
+        for (int i = 0; i < len; i++) {
+            if (!gone[i]) {
+                kept.add(l.get(i));
+            }
+        }
+        l.clear();
+        l.addAll(kept);
     }
 
     /// The next slice index, or the end when the step passes it: `i + st` itself can
@@ -1878,17 +2424,19 @@ final class Builtins {
         int i = 0;
         char fill = ' ';
         char align = 0;
-        if (spec.length() > 1 && "<>^".indexOf(spec.charAt(1)) >= 0) {
+        if (spec.length() > 1 && "<>^=".indexOf(spec.charAt(1)) >= 0) {
             fill = spec.charAt(0);
             align = spec.charAt(1);
             i = 2;
-        } else if (spec.length() > 0 && "<>^".indexOf(spec.charAt(0)) >= 0) {
+        } else if (spec.length() > 0 && "<>^=".indexOf(spec.charAt(0)) >= 0) {
             align = spec.charAt(0);
             i = 1;
         }
         boolean plus = false;
-        if (i < spec.length() && (spec.charAt(i) == '+' || spec.charAt(i) == '-')) {
+        boolean space = false;
+        if (i < spec.length() && "+- ".indexOf(spec.charAt(i)) >= 0) {
             plus = spec.charAt(i) == '+';
+            space = spec.charAt(i) == ' ';
             i++;
         }
         if (i < spec.length() && spec.charAt(i) == '0' && align == 0) {
@@ -1913,10 +2461,43 @@ final class Builtins {
                 precision = decimal(precision, spec.charAt(i++));
             }
         }
-        char type = i < spec.length() ? spec.charAt(i) : 0;
+        char type = i < spec.length() ? spec.charAt(i++) : 0;
+        if (i < spec.length()) {
+            throw c.error("ValueError", "Invalid format specifier " + Ops.repr(spec, c), line);
+        }
         String body;
         boolean numeric = Ops.isNum(v);
-        if (type == 'f' || type == '%' || numeric && precision >= 0 && type == 0) {
+        boolean number = numeric || v instanceof Boolean;
+        if (type != 0 && ("bcdoxXeEfFgG%s".indexOf(type) < 0
+                || (type == 's' ? number : "eEfFgG%".indexOf(type) >= 0 ? !number : !Ops.isPyInt(v)))) {
+            throw c.error("ValueError", "Unknown format code '" + type + "' for object of type '"
+                    + Ops.typeName(v, true) + "'", line);
+        }
+        double value = number ? Ops.toDouble(v, c, line) : 0;
+        boolean special = Double.isNaN(value) || Double.isInfinite(value);
+        if (precision > 100 && "eEgG".indexOf(type) >= 0) {
+            throw c.error("ValueError", "Too many decimal digits in format string", line);
+        }
+        if (special) {
+            body = Ops.numStr(value, true) + (type == '%' ? "%" : "");
+        } else if (type == 'e' || type == 'E') {
+            body = scientific(value, precision < 0 ? 6 : precision);
+        } else if (type == 'g' || type == 'G' || numeric && type == 0 && precision >= 0) {
+            if (type == 0 && v instanceof Long) {
+                throw c.error("ValueError", "Precision not allowed in integer format specifier", line);
+            }
+            int p = precision < 0 ? 6 : Math.min(100, Math.max(1, precision));
+            // without a type a float keeps a digit after the point, and leaves room for it
+            body = general(value, p, type == 0 ? p - 1 : p);
+            if (type == 0 && body.indexOf('.') < 0 && body.indexOf('e') < 0) {
+                body += ".0";
+            }
+            if (comma) {
+                body = groups(body);
+            }
+        } else if (type == 'c') {
+            body = String.valueOf((char) Ops.toLong(v));
+        } else if (type == 'f' || type == 'F' || type == '%') {
             double d = Ops.toDouble(v, c, line);
             if (type == '%') {
                 d *= 100;
@@ -1928,7 +2509,7 @@ final class Builtins {
             if (type == '%') {
                 body += "%";
             }
-        } else if (type == 'd' || numeric && comma) {
+        } else if (type == 'd' || number && type == 0 && (comma || v instanceof Boolean && width > 0)) {
             body = Ops.isPyInt(v) ? Long.toString(Ops.toLong(v)) : Ops.toStr(v, c.py, c);
             if (comma) {
                 body = groups(body);
@@ -1937,19 +2518,17 @@ final class Builtins {
             long n = Ops.toLong(v);
             int radix = type == 'b' ? 2 : type == 'o' ? 8 : 16;
             body = Long.toString(n, radix);
-            if (type == 'X') {
-                body = caseOf(body, true);
-            }
-        } else if (type == 'e') {
-            body = Ops.toStr(v, c.py, c);
         } else {
             body = Ops.toStr(v, c.py, c);
             if (precision >= 0 && body.length() > precision) {
                 body = body.substring(0, precision);
             }
         }
-        if (plus && numeric && !body.startsWith("-")) {
-            body = "+" + body;
+        if (type == 'X' || type == 'E' || type == 'G') {
+            body = caseOf(body, true);
+        }
+        if ((plus || space) && number && !body.startsWith("-")) {
+            body = (plus ? "+" : " ") + body;
         }
         if (body.length() >= width) {
             return body;
@@ -1969,7 +2548,7 @@ final class Builtins {
             int half = p.length() / 2;
             return p.substring(0, half) + body + p.substring(half);
         }
-        if (align == '=' && (body.startsWith("-") || body.startsWith("+"))) {
+        if (align == '=' && body.length() > 0 && "-+ ".indexOf(body.charAt(0)) >= 0) {
             return body.charAt(0) + p.toString() + body.substring(1);
         }
         return p + body;
@@ -1978,7 +2557,8 @@ final class Builtins {
     private static String groups(String num) {
         int start = num.startsWith("-") ? 1 : 0;
         int dot = num.indexOf('.');
-        int end = dot < 0 ? num.length() : dot;
+        int e = num.indexOf('e');
+        int end = dot >= 0 ? dot : e >= 0 ? e : num.length();
         StringBuilder sb = new StringBuilder(num.substring(0, start));
         for (int i = start; i < end; i++) {
             if (i > start && (end - i) % 3 == 0) {
@@ -2056,6 +2636,7 @@ final class Builtins {
 
     /// `"%s is %d" % (a, b)`.
     static String percentFormat(String s, Object args, Ctx c, int line) {
+        Map<?, ?> named = args instanceof Map ? (Map<?, ?>) args : null;
         List<Object> a;
         if (args instanceof List) {
             a = Ops.iterate(args, c, line, false);
@@ -2063,43 +2644,89 @@ final class Builtins {
             a = new ArrayList<Object>();
             a.add(args);
         }
+        Ops.chargeText(c, line, s.length(), s.length());
         StringBuilder sb = new StringBuilder();
         int n = 0;
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
-            if (ch != '%' || i + 1 >= s.length()) {
+            if (ch != '%') {
                 sb.append(ch);
                 continue;
             }
             int j = i + 1;
-            while (j < s.length() && "0123456789.-+".indexOf(s.charAt(j)) >= 0) {
+            String key = null;
+            if (j < s.length() && s.charAt(j) == '(') {
+                int close = s.indexOf(')', j);
+                if (close < 0) {
+                    throw c.error("ValueError", "incomplete format key", line);
+                }
+                key = s.substring(j + 1, close);
+                j = close + 1;
+            }
+            boolean left = false;
+            boolean zero = false;
+            String sign = "";
+            for (; j < s.length() && "-+ 0#".indexOf(s.charAt(j)) >= 0; j++) {
+                char flag = s.charAt(j);
+                left |= flag == '-';
+                zero |= flag == '0';
+                if (flag == '+' || flag == ' ' && sign.length() == 0) {
+                    sign = String.valueOf(flag);
+                }
+            }
+            int start = j;
+            while (j < s.length() && "0123456789.".indexOf(s.charAt(j)) >= 0) {
                 j++;
             }
             if (j >= s.length()) {
-                sb.append(s.substring(i));
-                break;
+                throw c.error("ValueError", "incomplete format", line);
             }
             char t = s.charAt(j);
-            String flags = s.substring(i + 1, j);
+            i = j;
             if (t == '%') {
                 sb.append('%');
+                continue;
+            }
+            Object v;
+            if (key != null) {
+                if (named == null) {
+                    throw c.error("TypeError", "format requires a mapping", line);
+                }
+                if (!named.containsKey(key)) {
+                    throw c.error("KeyError", Ops.repr(key, c), line);
+                }
+                v = named.get(key);
             } else {
                 if (n >= a.size()) {
                     throw c.error("TypeError", "not enough arguments for format string", line);
                 }
-                Object v = a.get(n++);
-                String spec = flags.startsWith("-") ? "<" + flags.substring(1) : flags;
-                if (t == 's') {
-                    Ops.append(c, line, sb, formatSpec(Ops.toStr(v, true, c), spec, c, line));
-                } else if (t == 'r') {
-                    Ops.append(c, line, sb, Ops.repr(v, c));
-                } else if (t == 'i') {
-                    Ops.append(c, line, sb, formatSpec(v, spec + "d", c, line));
-                } else {
-                    Ops.append(c, line, sb, formatSpec(v, spec + t, c, line));
-                }
+                v = a.get(n++);
             }
-            i = j;
+            String size = s.substring(start, j);
+            if (t == 's' || t == 'r' || t == 'c' && v instanceof String) {
+                Ops.append(c, line, sb, formatSpec(t == 'r' ? Ops.repr(v, c) : Ops.toStr(v, true, c),
+                        (left ? "<" : ">") + size, c, line));
+                continue;
+            }
+            if (!Ops.isNum(v) && !(v instanceof Boolean)) {
+                throw c.error("TypeError", "%" + t + " format: a real number is required, not "
+                        + Ops.typeName(v, true), line);
+            }
+            if (t == 'd' || t == 'i' || t == 'u') {
+                double d = Ops.toDouble(v, c, line);
+                if (Double.isNaN(d) || Double.isInfinite(d)) {
+                    throw c.error("ValueError", "cannot convert float to integer", line);
+                }
+                v = Long.valueOf(Ops.toLong(v));
+                t = 'd';
+                int dot = size.indexOf('.');
+                size = dot < 0 ? size : size.substring(0, dot);
+            }
+            Ops.append(c, line, sb, formatSpec(v, (left ? "<" : "") + sign
+                    + (zero && !left ? "0" : "") + size + t, c, line));
+        }
+        if (n < a.size() && named == null) {
+            throw c.error("TypeError", "not all arguments converted during string formatting", line);
         }
         return sb.toString();
     }

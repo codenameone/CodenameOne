@@ -23,7 +23,7 @@
 package com.codename1.backend.security.crypto;
 
 import com.codename1.backend.Crypto;
-import com.codename1.security.Hash;
+import com.codename1.security.Argon2;
 import java.io.IOException;
 
 /// Argon2 (RFC 9106) as a [PasswordEncoder]: argon2id, argon2i and argon2d,
@@ -59,15 +59,12 @@ public final class Argon2PasswordEncoder implements PasswordEncoder {
     }
 
     /// argon2d: data-dependent memory access.
-    public static final int ARGON2_D = 0;
+    public static final int ARGON2_D = Argon2.ARGON2_D;
     /// argon2i: data-independent memory access.
-    public static final int ARGON2_I = 1;
+    public static final int ARGON2_I = Argon2.ARGON2_I;
     /// argon2id: the hybrid RFC 9106 recommends.
-    public static final int ARGON2_ID = 2;
+    public static final int ARGON2_ID = Argon2.ARGON2_ID;
 
-    private static final int VERSION_10 = 0x10;
-    private static final int VERSION_13 = 0x13;
-    private static final int BLOCK_WORDS = 128;
     private static final String[] NAMES = {"argon2d", "argon2i", "argon2id"};
 
     private final Format format;
@@ -158,8 +155,8 @@ public final class Argon2PasswordEncoder implements PasswordEncoder {
         } catch (IOException err) {
             throw new IllegalStateException("Could not hash a password: " + err.getMessage(), err);
         }
-        byte[] hash = hash(ARGON2_ID, VERSION_13, HashText.utf8(rawPassword.toString()), salt,
-                new byte[0], new byte[0], iterations, memory, parallelism, hashLength);
+        byte[] hash = Argon2.hash(ARGON2_ID, Argon2.VERSION_13, HashText.utf8(rawPassword.toString()), salt,
+                null, null, iterations, memory, parallelism, hashLength);
         String phc = "$argon2id$v=19$m=" + memory + ",t=" + iterations + ",p=" + parallelism
                 + "$" + HashText.b64NoPad(salt) + "$" + HashText.b64NoPad(hash);
         return format == Format.DJANGO ? "argon2" + phc : phc;
@@ -174,8 +171,8 @@ public final class Argon2PasswordEncoder implements PasswordEncoder {
         if (parsed == null) {
             return false;
         }
-        byte[] actual = hash(parsed.type, parsed.version, HashText.utf8(rawPassword.toString()),
-                parsed.salt, new byte[0], new byte[0], parsed.t, parsed.m, parsed.p,
+        byte[] actual = Argon2.hash(parsed.type, parsed.version, HashText.utf8(rawPassword.toString()),
+                parsed.salt, null, null, parsed.t, parsed.m, parsed.p,
                 parsed.hash.length);
         return Crypto.equalsConstantTime(parsed.hash, actual);
     }
@@ -242,13 +239,13 @@ public final class Argon2PasswordEncoder implements PasswordEncoder {
             return null;
         }
         int at = 2;
-        out.version = VERSION_10;
+        out.version = Argon2.VERSION_10;
         if (parts.length == 6) {
             if (!parts[2].startsWith("v=")) {
                 return null;
             }
             long version = HashText.number(parts[2].substring(2));
-            if (version != VERSION_10 && version != VERSION_13) {
+            if (version != Argon2.VERSION_10 && version != Argon2.VERSION_13) {
                 return null;
             }
             out.version = (int) version;
@@ -279,248 +276,6 @@ public final class Argon2PasswordEncoder implements PasswordEncoder {
         out.hash = HashText.b64(parts[at + 2]);
         if (out.salt == null || out.hash == null) {
             return null;
-        }
-        return out;
-    }
-
-    /// RFC 9106 Argon2. The caller bounds the cost.
-    static byte[] hash(int type, int version, byte[] password, byte[] salt, byte[] secret,
-                       byte[] associated, int passes, int memoryKib, int lanes, int tagLength) {
-        Hash h0 = Hash.blake2b(64, new byte[0], new byte[0], new byte[0]);
-        h0.update(le32(lanes));
-        h0.update(le32(tagLength));
-        h0.update(le32(memoryKib));
-        h0.update(le32(passes));
-        h0.update(le32(version));
-        h0.update(le32(type));
-        h0.update(le32(password.length));
-        h0.update(password);
-        h0.update(le32(salt.length));
-        h0.update(salt);
-        h0.update(le32(secret.length));
-        h0.update(secret);
-        h0.update(le32(associated.length));
-        h0.update(associated);
-        byte[] seed = new byte[72];
-        System.arraycopy(h0.digest(), 0, seed, 0, 64);
-
-        int segmentLength = memoryKib / (4 * lanes);
-        int laneLength = segmentLength * 4;
-        long[][] memory = new long[lanes * laneLength][];
-        for (int lane = 0 ; lane < lanes ; lane++) {
-            for (int col = 0 ; col < 2 ; col++) {
-                writeLe32(seed, 64, col);
-                writeLe32(seed, 68, lane);
-                memory[lane * laneLength + col] = toWords(hashLong(seed, 1024));
-            }
-        }
-        long[] scratch = new long[BLOCK_WORDS];
-        long[] work = new long[BLOCK_WORDS];
-        long[] address = new long[BLOCK_WORDS];
-        long[] input = new long[BLOCK_WORDS];
-        long[] zero = new long[BLOCK_WORDS];
-        for (int pass = 0 ; pass < passes ; pass++) {
-            for (int slice = 0 ; slice < 4 ; slice++) {
-                for (int lane = 0 ; lane < lanes ; lane++) {
-                    boolean independent = type == ARGON2_I
-                            || (type == ARGON2_ID && pass == 0 && slice < 2);
-                    int start = pass == 0 && slice == 0 ? 2 : 0;
-                    if (independent) {
-                        java.util.Arrays.fill(input, 0);
-                        input[0] = pass;
-                        input[1] = lane;
-                        input[2] = slice;
-                        input[3] = memory.length;
-                        input[4] = passes;
-                        input[5] = type;
-                        if (start != 0) {
-                            nextAddresses(input, address, zero, scratch, work);
-                        }
-                    }
-                    int current = lane * laneLength + slice * segmentLength + start;
-                    int previous = current % laneLength == 0 ? current + laneLength - 1
-                            : current - 1;
-                    for (int index = start ; index < segmentLength ;
-                            index++, current++, previous++) {
-                        if (current % laneLength == 1) {
-                            previous = current - 1;
-                        }
-                        long pseudo;
-                        if (independent) {
-                            if (index % BLOCK_WORDS == 0) {
-                                nextAddresses(input, address, zero, scratch, work);
-                            }
-                            pseudo = address[index % BLOCK_WORDS];
-                        } else {
-                            pseudo = memory[previous][0];
-                        }
-                        int refLane = (int) ((pseudo >>> 32) % lanes);
-                        if (pass == 0 && slice == 0) {
-                            refLane = lane;
-                        }
-                        boolean sameLane = refLane == lane;
-                        long area;
-                        if (pass == 0) {
-                            if (slice == 0) {
-                                area = index - 1;
-                            } else if (sameLane) {
-                                area = (long) slice * segmentLength + index - 1;
-                            } else {
-                                area = (long) slice * segmentLength + (index == 0 ? -1 : 0);
-                            }
-                        } else if (sameLane) {
-                            area = laneLength - segmentLength + index - 1;
-                        } else {
-                            area = laneLength - segmentLength + (index == 0 ? -1 : 0);
-                        }
-                        long relative = pseudo & 0xffffffffL;
-                        relative = (relative * relative) >>> 32;
-                        relative = area - 1 - ((area * relative) >>> 32);
-                        long startPosition = pass == 0 || slice == 3 ? 0
-                                : (long) (slice + 1) * segmentLength;
-                        int refIndex = (int) ((startPosition + relative) % laneLength);
-                        long[] ref = memory[refLane * laneLength + refIndex];
-                        long[] prev = memory[previous];
-                        long[] target = memory[current];
-                        if (target == null) {
-                            target = new long[BLOCK_WORDS];
-                            memory[current] = target;
-                            compress(prev, ref, target, false, scratch, work);
-                        } else {
-                            compress(prev, ref, target, version != VERSION_10, scratch, work);
-                        }
-                    }
-                }
-            }
-        }
-        long[] last = new long[BLOCK_WORDS];
-        for (int lane = 0 ; lane < lanes ; lane++) {
-            long[] block = memory[lane * laneLength + laneLength - 1];
-            for (int iter = 0 ; iter < BLOCK_WORDS ; iter++) {
-                last[iter] ^= block[iter];
-            }
-        }
-        return hashLong(toBytes(last), tagLength);
-    }
-
-    private static void nextAddresses(long[] input, long[] address, long[] zero, long[] scratch,
-                                      long[] work) {
-        input[6]++;
-        compress(zero, input, address, false, scratch, work);
-        compress(zero, address, address, false, scratch, work);
-    }
-
-    /// `next = G(prev, ref)`, or `next ^= G(prev, ref)` when `xor`.
-    private static void compress(long[] prev, long[] ref, long[] next, boolean xor,
-                                 long[] r, long[] q) {
-        for (int iter = 0 ; iter < BLOCK_WORDS ; iter++) {
-            r[iter] = prev[iter] ^ ref[iter];
-            q[iter] = r[iter];
-        }
-        for (int row = 0 ; row < 8 ; row++) {
-            int b = row * 16;
-            permute(q, b, b + 1, b + 2, b + 3, b + 4, b + 5, b + 6, b + 7, b + 8, b + 9, b + 10,
-                    b + 11, b + 12, b + 13, b + 14, b + 15);
-        }
-        for (int col = 0 ; col < 8 ; col++) {
-            int b = col * 2;
-            permute(q, b, b + 1, b + 16, b + 17, b + 32, b + 33, b + 48, b + 49, b + 64, b + 65,
-                    b + 80, b + 81, b + 96, b + 97, b + 112, b + 113);
-        }
-        for (int iter = 0 ; iter < BLOCK_WORDS ; iter++) {
-            long value = q[iter] ^ r[iter];
-            next[iter] = xor ? next[iter] ^ value : value;
-        }
-    }
-
-    @SuppressWarnings("checkstyle:ParameterNumber")
-    private static void permute(long[] v, int i0, int i1, int i2, int i3, int i4, int i5, int i6, //NOPMD ExcessiveParameterList - the sixteen words of one permutation
-                                int i7, int i8, int i9, int i10, int i11, int i12, int i13,
-                                int i14, int i15) {
-        mix(v, i0, i4, i8, i12);
-        mix(v, i1, i5, i9, i13);
-        mix(v, i2, i6, i10, i14);
-        mix(v, i3, i7, i11, i15);
-        mix(v, i0, i5, i10, i15);
-        mix(v, i1, i6, i11, i12);
-        mix(v, i2, i7, i8, i13);
-        mix(v, i3, i4, i9, i14);
-    }
-
-    private static long blaMka(long x, long y) {
-        return x + y + 2 * (x & 0xffffffffL) * (y & 0xffffffffL);
-    }
-
-    private static void mix(long[] v, int a, int b, int c, int d) {
-        v[a] = blaMka(v[a], v[b]);
-        v[d] = Long.rotateRight(v[d] ^ v[a], 32);
-        v[c] = blaMka(v[c], v[d]);
-        v[b] = Long.rotateRight(v[b] ^ v[c], 24);
-        v[a] = blaMka(v[a], v[b]);
-        v[d] = Long.rotateRight(v[d] ^ v[a], 16);
-        v[c] = blaMka(v[c], v[d]);
-        v[b] = Long.rotateRight(v[b] ^ v[c], 63);
-    }
-
-    /// H', the variable-length hash of RFC 9106 section 3.3.
-    private static byte[] hashLong(byte[] input, int length) {
-        if (length <= 64) {
-            Hash h = Hash.blake2b(length, new byte[0], new byte[0], new byte[0]);
-            h.update(le32(length));
-            h.update(input);
-            return h.digest();
-        }
-        byte[] out = new byte[length];
-        Hash h = Hash.blake2b(64, new byte[0], new byte[0], new byte[0]);
-        h.update(le32(length));
-        h.update(input);
-        byte[] v = h.digest();
-        int blocks = (length + 31) / 32 - 2;
-        int at = 0;
-        System.arraycopy(v, 0, out, at, 32);
-        at += 32;
-        for (int iter = 1 ; iter < blocks ; iter++) {
-            v = Hash.blake2b(64, new byte[0], new byte[0], new byte[0]).digest(v);
-            System.arraycopy(v, 0, out, at, 32);
-            at += 32;
-        }
-        v = Hash.blake2b(length - at, new byte[0], new byte[0], new byte[0]).digest(v);
-        System.arraycopy(v, 0, out, at, length - at);
-        return out;
-    }
-
-    private static byte[] le32(int value) {
-        byte[] out = new byte[4];
-        writeLe32(out, 0, value);
-        return out;
-    }
-
-    private static void writeLe32(byte[] out, int at, int value) {
-        out[at] = (byte) value;
-        out[at + 1] = (byte) (value >>> 8);
-        out[at + 2] = (byte) (value >>> 16);
-        out[at + 3] = (byte) (value >>> 24);
-    }
-
-    private static long[] toWords(byte[] data) {
-        long[] out = new long[BLOCK_WORDS];
-        for (int iter = 0 ; iter < BLOCK_WORDS ; iter++) {
-            long word = 0;
-            for (int k = 7 ; k >= 0 ; k--) {
-                word = (word << 8) | (data[iter * 8 + k] & 0xff);
-            }
-            out[iter] = word;
-        }
-        return out;
-    }
-
-    private static byte[] toBytes(long[] words) {
-        byte[] out = new byte[words.length * 8];
-        for (int iter = 0 ; iter < words.length ; iter++) {
-            long word = words[iter];
-            for (int k = 0 ; k < 8 ; k++) {
-                out[iter * 8 + k] = (byte) (word >>> (8 * k));
-            }
         }
         return out;
     }

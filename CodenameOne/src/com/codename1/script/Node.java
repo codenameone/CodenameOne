@@ -196,9 +196,24 @@ abstract class Node {
 
         @Override
         Object eval(Ctx c, Scope s) {
-            Object a = left.eval(c, s);
-            Object b = right.eval(c, s);
-            return apply(op, a, b, c, line);
+            if (!(left instanceof Binary)) {
+                return apply(op, left.eval(c, s), right.eval(c, s), c, line);
+            }
+            // `a + b + c + ...` nests to the left: walked in a loop, so that a long sum
+            // written on one line needs no stack
+            List<Binary> chain = new ArrayList<Binary>();
+            Node n = this;
+            while (n instanceof Binary) {
+                Binary b = (Binary) n;
+                chain.add(b);
+                n = b.left;
+            }
+            Object v = n.eval(c, s);
+            for (int i = chain.size() - 1; i >= 0; i--) {
+                Binary b = chain.get(i);
+                v = apply(b.op, v, b.right.eval(c, s), c, b.line);
+            }
+            return v;
         }
 
         static Object apply(String op, Object a, Object b, Ctx c, int line) {
@@ -242,7 +257,8 @@ abstract class Node {
             if (a == null || b == null) {
                 return a == b; //NOPMD CompareObjectsWithEquals - null identity
             }
-            if (a instanceof Boolean || a instanceof Long || a instanceof String) {
+            if (a instanceof Boolean || a instanceof Long || a instanceof String
+                    || Builtins.isType(a)) {
                 return a.equals(b);
             }
             return a == b; //NOPMD CompareObjectsWithEquals - Python 'is' is identity
@@ -287,15 +303,24 @@ abstract class Node {
 
         @Override
         Object eval(Ctx c, Scope s) {
-            Object a = left.eval(c, s);
-            if ("??".equals(op)) {
-                return a != null ? a : right.eval(c, s);
+            // in a loop down the left side, as Binary
+            List<Logical> chain = new ArrayList<Logical>();
+            Node n = this;
+            while (n instanceof Logical) {
+                Logical l = (Logical) n;
+                chain.add(l);
+                n = l.left;
             }
-            boolean t = Ops.truthy(a, c.py);
-            if ("&&".equals(op) ? !t : t) {
-                return a;
+            Object v = n.eval(c, s);
+            for (int i = chain.size() - 1; i >= 0; i--) {
+                Logical l = chain.get(i);
+                boolean done = "??".equals(l.op) ? v != null
+                        : "&&".equals(l.op) != Ops.truthy(v, c.py);
+                if (!done) {
+                    v = l.right.eval(c, s);
+                }
             }
-            return right.eval(c, s);
+            return v;
         }
     }
 
@@ -338,6 +363,10 @@ abstract class Node {
             }
             if ("~".equals(op)) {
                 if (c.py) {
+                    if (!Ops.isPyInt(v)) {
+                        throw c.error("TypeError", "bad operand type for unary ~: '"
+                                + Ops.typeName(v, true) + "'", line);
+                    }
                     return Long.valueOf(~Ops.toLong(v));
                 }
                 return Ops.num(~(int) (long) Ops.toDouble(v, c, line));
@@ -422,6 +451,7 @@ abstract class Node {
                 if (keys[i] == null) {
                     Object src = values[i].eval(c, s);
                     if (src instanceof Map) {
+                        Ops.chargeList(c, line, ((Map<?, ?>) src).size() * 9L);
                         m.putAll((Map<Object, Object>) src);
                     }
                     continue;
@@ -436,11 +466,14 @@ abstract class Node {
     static final class Template extends Node {
         final Node[] parts;
         final String[] specs;
+        /// For a format spec with fields of its own, `{x:{width}}`: the spec as a template.
+        final Node[] computed;
 
-        Template(int line, Node[] parts, String[] specs) {
+        Template(int line, Node[] parts, String[] specs, Node[] computed) {
             super(line);
             this.parts = parts;
             this.specs = specs;
+            this.computed = computed;
         }
 
         @Override
@@ -448,7 +481,8 @@ abstract class Node {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < parts.length; i++) {
                 Object v = parts[i].eval(c, s);
-                String spec = specs == null ? null : specs[i];
+                String spec = computed != null && computed[i] != null
+                        ? Ops.toStr(computed[i].eval(c, s), c.py, c) : specs == null ? null : specs[i];
                 if (spec != null && spec.startsWith("!")) {
                     v = spec.length() > 1 && spec.charAt(1) == 'r' ? Ops.repr(v, c)
                             : Ops.toStr(v, c.py, c);
@@ -588,6 +622,9 @@ abstract class Node {
             }
             if (f instanceof ScriptFunction) {
                 c.step(line);
+                for (int i = 0; i < args.length; i++) {
+                    args[i] = c.engine.toHost(args[i]);
+                }
                 try {
                     return c.engine.fromHost(((ScriptFunction) f).call(args));
                 } catch (ScriptException e) {
@@ -1118,7 +1155,11 @@ abstract class Node {
 
         @Override
         Object eval(Ctx c, Scope s) {
-            Object v = value == null ? s.get("$caught") : value.eval(c, s);
+            Object v = value == null ? s.find("$caught") == null ? null : s.get("$caught")
+                    : value.eval(c, s);
+            if (value == null && v == null) {
+                throw c.error("RuntimeError", "No active exception to reraise", line);
+            }
             if (c.py && v instanceof Builtins.ErrorType) {
                 v = new ScriptError(((Builtins.ErrorType) v).name, "");
             }
@@ -1202,8 +1243,15 @@ abstract class Node {
                                 h.declare(names[i], v, false);
                             }
                         }
+                        // put back afterwards: in Python the handler shares its function's
+                        // variables, and a `raise` after a nested `except` means this error
+                        Object before = h.vars.get("$caught");
                         h.declare("$caught", v, false);
-                        handlers[i].eval(c, h);
+                        try {
+                            handlers[i].eval(c, h);
+                        } finally {
+                            h.declare("$caught", before, false);
+                        }
                         return;
                     }
                 }
@@ -1341,7 +1389,12 @@ abstract class Node {
         @Override
         @SuppressWarnings("unchecked")
         Object eval(Ctx c, Scope s) {
-            if (target instanceof Index) {
+            if (target instanceof Slice) {
+                Slice p = (Slice) target;
+                Builtins.deleteSlice(p.target.eval(c, s), p.lo == null ? null : p.lo.eval(c, s),
+                        p.hi == null ? null : p.hi.eval(c, s),
+                        p.step == null ? null : p.step.eval(c, s), c, line);
+            } else if (target instanceof Index) {
                 Index ix = (Index) target;
                 Object o = ix.target.eval(c, s);
                 Object k = ix.index.eval(c, s);
@@ -1365,7 +1418,11 @@ abstract class Node {
                     if (i < 0 || i >= l.size()) {
                         throw c.error("IndexError", "list index out of range", line);
                     }
+                    c.scan(l.size(), line);
                     l.remove(i);
+                } else if (c.py) {
+                    throw c.error("TypeError", "'" + Ops.typeName(o, true)
+                            + "' object doesn't support item deletion", line);
                 }
             } else if (target instanceof Member) {
                 Member m = (Member) target;

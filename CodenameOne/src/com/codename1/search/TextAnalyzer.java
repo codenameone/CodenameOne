@@ -210,18 +210,25 @@ public final class TextAnalyzer {
             return w.substring(0, n - 3) + "y";
         }
         if (w.endsWith("ing") && n > 5) {
-            return undouble(w.substring(0, n - 3));
+            return dropE(undouble(w.substring(0, n - 3)));
         }
         if (w.endsWith("ed") && n > 4) {
-            return undouble(w.substring(0, n - 2));
+            return dropE(undouble(w.substring(0, n - 2)));
         }
         if (w.endsWith("ly") && n > 4) {
             return w.substring(0, n - 2);
         }
         if (w.charAt(n - 1) == 's' && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is")) {
-            return w.substring(0, n - 1);
+            return dropE(w.substring(0, n - 1));
         }
-        return w;
+        return dropE(w);
+    }
+
+    /// Without a final silent e, which endings replace: "making", "makes" and "make" meet at
+    /// "mak", and "boxes" at "box".
+    private static String dropE(String s) {
+        int n = s.length();
+        return n > 3 && s.charAt(n - 1) == 'e' ? s.substring(0, n - 1) : s;
     }
 
     private static String undouble(String s) {

@@ -25,9 +25,18 @@ package com.codename1.security;
 /// Argon2id password hashing (RFC 9106, version 0x13), computed on one thread whatever the
 /// lane count; the lanes change the result, not the speed. Memory is `memoryKiB` kibibytes of
 /// `long` arrays, held for the duration of the call.
+@com.codename1.impl.SharedWithBackend
 public final class Argon2 {
-    private static final int VERSION = 0x13;
-    private static final int TYPE_ID = 2;
+    /// Data dependent addressing.
+    public static final int ARGON2_D = 0;
+    /// Data independent addressing.
+    public static final int ARGON2_I = 1;
+    /// The recommended hybrid of the two.
+    public static final int ARGON2_ID = 2;
+    /// The version from before RFC 9106, for hashes stored long ago.
+    public static final int VERSION_10 = 0x10;
+    /// The version RFC 9106 describes.
+    public static final int VERSION_13 = 0x13;
     private static final int SYNC_POINTS = 4;
     private static final int WORDS = 128;
     private static final int[][] ROWS = new int[8][16];
@@ -48,10 +57,14 @@ public final class Argon2 {
     private final int segmentLength;
     private final int passes;
     private final int blocks;
+    private final int type;
+    private final int version;
     private final long[] r = new long[WORDS];
     private final long[] tmp = new long[WORDS]; //NOPMD SingularField - reused for every block instead of allocating one per block
 
-    private Argon2(int passes, int blocks, int lanes) {
+    private Argon2(int type, int version, int passes, int blocks, int lanes) {
+        this.type = type;
+        this.version = version;
         this.passes = passes;
         this.blocks = blocks;
         this.lanes = lanes;
@@ -99,7 +112,39 @@ public final class Argon2 {
     /// the tag
     public static byte[] argon2id(byte[] password, byte[] salt, byte[] key, byte[] ad, int iterations,
             int memoryKiB, int lanes, int length) {
-        if (iterations < 1 || lanes < 1 || lanes > 255 || length < 4 || salt.length < 8
+        if (salt.length < 8) {
+            throw new IllegalArgumentException("Argon2 parameters out of range");
+        }
+        return hash(ARGON2_ID, VERSION_13, password, salt, key, ad, iterations, memoryKiB, lanes, length);
+    }
+
+    /// Any type and version of Argon2, for checking hashes made elsewhere. New hashes should
+    /// use [#argon2id(byte\[\], byte\[\], int, int, int, int)].
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: [#ARGON2_D], [#ARGON2_I] or [#ARGON2_ID]
+    /// - `version`: [#VERSION_10] or [#VERSION_13]
+    /// - `password`: the password bytes
+    /// - `salt`: the salt
+    /// - `key`: an optional secret, or null
+    /// - `ad`: optional associated data, or null
+    /// - `iterations`: the number of passes, at least 1
+    /// - `memoryKiB`: the memory in kibibytes, at least 8 per lane
+    /// - `lanes`: the degree of parallelism, 1 to 255
+    /// - `length`: the tag length in bytes, at least 4
+    ///
+    /// #### Returns
+    ///
+    /// the tag
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: for a parameter out of range
+    public static byte[] hash(int type, int version, byte[] password, byte[] salt, byte[] key, byte[] ad, //NOPMD ExcessiveParameterList - the inputs RFC 9106 names
+            int iterations, int memoryKiB, int lanes, int length) {
+        if (type < ARGON2_D || type > ARGON2_ID || version != VERSION_10 && version != VERSION_13
+                || iterations < 1 || lanes < 1 || lanes > 255 || length < 4
                 || memoryKiB < 8 * lanes || memoryKiB > Integer.MAX_VALUE / WORDS) {
             throw new IllegalArgumentException("Argon2 parameters out of range");
         }
@@ -109,15 +154,15 @@ public final class Argon2 {
         int32(h0, length);
         int32(h0, memoryKiB);
         int32(h0, iterations);
-        int32(h0, VERSION);
-        int32(h0, TYPE_ID);
+        int32(h0, version);
+        int32(h0, type);
         field(h0, password);
         field(h0, salt);
         field(h0, key);
         field(h0, ad);
         byte[] seed = new byte[72];
         System.arraycopy(h0.digest(), 0, seed, 0, 64);
-        Argon2 a = new Argon2(iterations, blocks, lanes);
+        Argon2 a = new Argon2(type, version, iterations, blocks, lanes);
         byte[] block = new byte[1024];
         for (int l = 0; l < lanes; l++) {
             for (int i = 0; i < 2; i++) {
@@ -164,7 +209,8 @@ public final class Argon2 {
     }
 
     private void fillSegment(int pass, int lane, int slice) {
-        boolean independent = pass == 0 && slice < SYNC_POINTS / 2;
+        boolean independent = type == ARGON2_I
+                || type == ARGON2_ID && pass == 0 && slice < SYNC_POINTS / 2;
         long[] address = null;
         long[] input = null;
         long[] zero = null;
@@ -177,7 +223,7 @@ public final class Argon2 {
             input[2] = slice;
             input[3] = blocks;
             input[4] = passes;
-            input[5] = TYPE_ID;
+            input[5] = type;
         }
         int start = 0;
         if (pass == 0 && slice == 0) {
@@ -207,7 +253,7 @@ public final class Argon2 {
             }
             int refIndex = indexAlpha(pass, slice, i, rand & 0xFFFFFFFFL, refLane == lane);
             fillBlock(mem, prev * WORDS, mem, (refLane * laneLength + refIndex) * WORDS, mem, cur * WORDS,
-                    pass != 0);
+                    pass != 0 && version == VERSION_13);
         }
     }
 

@@ -498,10 +498,7 @@ public final class SearchIndex {
                 int close = query.indexOf('"', i + 1);
                 int end = close < 0 ? n : close;
                 List<TextAnalyzer.Token> t = TextAnalyzer.tokenize(query.substring(i + 1, end));
-                if (t.size() == 1) {
-                    q.words.add(t.get(0).surface);
-                    q.prefix.add(Boolean.FALSE);
-                } else if (t.size() > 1) {
+                if (!t.isEmpty()) {
                     String[] ph = new String[t.size()];
                     for (int k = 0; k < ph.length; k++) {
                         ph[k] = t.get(k).term;

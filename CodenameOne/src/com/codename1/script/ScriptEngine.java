@@ -179,8 +179,7 @@ public final class ScriptEngine {
         ScriptDebugger dbg = outer && program != null ? ctx.debugger : null;
         if (outer) {
             running = true;
-            ctx.steps = 0;
-            ctx.depth = 0;
+            ctx.begin();
         }
         ctx.flow = Ctx.NORMAL;
         if (dbg != null) {
@@ -197,6 +196,9 @@ public final class ScriptEngine {
         } catch (StackOverflowError e) {
             throw new ScriptException("RecursionError: the script recursed too deeply", 0, //NOPMD PreserveStackTrace - script error replaces it
                     new ScriptError("RecursionError", "maximum recursion depth exceeded"));
+        } catch (OutOfMemoryError e) {
+            throw new ScriptException("MemoryError: the script needs more memory than there is", 0, //NOPMD PreserveStackTrace - script error replaces it
+                    new ScriptError("MemoryError", "out of memory"));
         } finally {
             if (outer) {
                 running = false;
@@ -400,11 +402,44 @@ public final class ScriptEngine {
         return l;
     }
 
-    /// The value handed back to Java: ranges become lists.
+    /// The value handed back to Java: ranges become lists, those inside a list or map too. The
+    /// container itself is the script's own, so what Java changes in it the script sees.
     Object toHost(Object v) {
         if (v instanceof Range) {
             return Ops.iterate(v, ctx, 0, false);
         }
+        if (v instanceof List || v instanceof Map) {
+            hostRanges(v, new java.util.IdentityHashMap<Object, Object>(), 0);
+        }
         return v;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void hostRanges(Object v, Map<Object, Object> seen, int nest) {
+        if (nest > Ops.MAX_NEST || seen.put(v, v) != null) {
+            return;
+        }
+        if (v instanceof List) {
+            List<Object> l = (List<Object>) v;
+            ctx.charge(l.size() / 16, 0);
+            for (int i = 0; i < l.size(); i++) {
+                Object o = l.get(i);
+                if (o instanceof Range) {
+                    l.set(i, toHost(o));
+                } else if (o instanceof List || o instanceof Map) {
+                    hostRanges(o, seen, nest + 1);
+                }
+            }
+        } else {
+            ctx.charge(((Map<?, ?>) v).size() / 16, 0);
+            for (Map.Entry<Object, Object> e : ((Map<Object, Object>) v).entrySet()) {
+                Object o = e.getValue();
+                if (o instanceof Range) {
+                    e.setValue(toHost(o));
+                } else if (o instanceof List || o instanceof Map) {
+                    hostRanges(o, seen, nest + 1);
+                }
+            }
+        }
     }
 }

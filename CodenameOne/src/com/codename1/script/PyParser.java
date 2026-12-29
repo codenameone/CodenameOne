@@ -345,7 +345,12 @@ final class PyParser extends Parser {
                 next();
                 List<Node> l = new ArrayList<Node>();
                 do {
-                    l.add(new Node.Delete(line, expression()));
+                    Node what = expression();
+                    if (!(what instanceof Node.Name || what instanceof Node.Index
+                            || what instanceof Node.Slice || what instanceof Node.Member)) {
+                        throw error("cannot delete expression");
+                    }
+                    l.add(new Node.Delete(line, what));
                 } while (accept(","));
                 return new Node.Block(line, nodes(l), false);
             }

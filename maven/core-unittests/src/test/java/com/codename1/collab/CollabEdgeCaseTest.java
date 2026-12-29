@@ -429,4 +429,31 @@ class CollabEdgeCaseTest {
         assertEquals(6, b.getMap("m").keys().size());
         assertEquals(0, b.getPendingCount());
     }
+
+    /// Undoing the delete brings the character back under a new id; undoing the insert after
+    /// it has to find that one.
+    @Test
+    void undoGoesPastAnUndoneDelete() {
+        CollabDocument d = new CollabDocument("a");
+        SharedText t = d.getText("t");
+        t.insert(0, "x");
+        t.remove(0, 1);
+        d.undo();
+        assertEquals("x", t.toString());
+        d.undo();
+        assertEquals("", t.toString());
+        assertFalse(d.canUndo());
+        d.redo();
+        assertEquals("x", t.toString());
+        d.redo();
+        assertEquals("", t.toString());
+        for (int i = 0; i < 3; i++) {
+            d.undo();
+            assertEquals("x", t.toString());
+            d.undo();
+            assertEquals("", t.toString());
+            d.redo();
+            d.redo();
+        }
+    }
 }

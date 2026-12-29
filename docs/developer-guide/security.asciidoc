@@ -784,7 +784,7 @@ Use the key with AES-GCM. A damaged ciphertext doesn't fail in `decapsulate`: it
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PostQuantumSnippets.java[tag=hybrid-signature,indent=0]
 ----
 
-A hybrid public key is about 1.2 KB for key exchange and 2 KB for signing, and a signature is 3.4 KB, so check that they fit your protocol. The combinations are Codename One's own formats and don't interoperate with other libraries. When a protocol names one algorithm, use `MlKem768`, `MlDsa65`, `X25519`, or `Sha3` by itself. All of these are portable Java, and work on a Codename One backend too.
+A hybrid public key is about 1.2 KB for key exchange and 2 KB for signing, and a signature is 3.4 KB, so check that they fit your protocol. The combinations are Codename One's own formats and don't interoperate with other libraries. When a protocol names one algorithm, use `MlKem768`, `MlDsa65`, `X25519`, or `Sha3` by itself. All of these are portable Java and give the same result on every platform.
 
 ==== Turning a password into a key (Argon2)
 

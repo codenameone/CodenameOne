@@ -187,4 +187,23 @@ class SearchIndexTest extends UITestBase {
             assertTrue(TextAnalyzer.isWordChar(c), Integer.toHexString(c));
         }
     }
+
+    @EdtTest
+    void wordsEndingInEShareTheirStem() {
+        SearchIndex ix = new SearchIndex();
+        ix.put(new SearchDocument("d", "").add(null, "1", "searches boxes making uses"));
+        for (String q : new String[] {"search", "box", "make", "use"}) {
+            assertEquals(1, ix.search(q, 5).size(), q);
+        }
+    }
+
+    @EdtTest
+    void aQuotedWordIsRequired() {
+        SearchIndex ix = new SearchIndex();
+        ix.put(new SearchDocument("a", "").add(null, "1", "sales report"));
+        ix.put(new SearchDocument("b", "").add(null, "1", "holiday report"));
+        List<SearchHit> hits = ix.search("\"sales\" report", 5);
+        assertEquals(1, hits.size());
+        assertEquals("a", hits.get(0).getDocumentId());
+    }
 }

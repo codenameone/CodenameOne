@@ -75,6 +75,34 @@ final class Ctx {
         steps += units > 0 ? units : 0;
     }
 
+    private static final long FREE_BYTES = 32 << 20;
+    private long made;
+
+    /// Counts memory a script asked for. Copying is charged a small fraction of a step, which
+    /// is right for its time and lets a script that keeps the copies fill the heap; past the
+    /// first megabytes of a run each step therefore buys 16 bytes, whatever made them: the default
+    /// budget ends near 200 MB.
+    void made(long bytes, int line) {
+        made += bytes;
+        if (made > FREE_BYTES) {
+            charge(Math.min(bytes, made - FREE_BYTES) / 16, line);
+        }
+    }
+
+    /// Starts a run with its whole budget.
+    void begin() {
+        steps = 0;
+        depth = 0;
+        made = 0;
+    }
+
+    /// Counts reading through `units` characters, or moving as many list elements.
+    void scan(long units, int line) {
+        if (units > 1024) {
+            charge(units / 1024, line);
+        }
+    }
+
     /// Text and lists up to this size are allowed whatever the step limit: a host that gives
     /// a formula a few hundred steps still hands it ordinary text.
     private static final long FREE_SIZE = 1 << 20;

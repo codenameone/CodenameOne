@@ -23,7 +23,7 @@
 /// Sandboxed JavaScript and Python interpreters for scripting an application.
 ///
 /// `ScriptEngine.javascript()` and `ScriptEngine.python()` run a practical subset of
-/// each language -- functions and closures, arrow functions and lambdas, destructuring,
+/// each language -- functions and closures, arrow functions and lambdas, unpacking of lists,
 /// template literals and f-strings, comprehensions, exceptions -- written in plain Java
 /// with no reflection, so it runs the same on every Codename One target. A script reaches
 /// only what the host passes in as `ScriptObject` and `ScriptFunction` values, and a step

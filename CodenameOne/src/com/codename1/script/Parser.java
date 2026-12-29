@@ -137,10 +137,12 @@ abstract class Parser {
         Lexer.Parts p = (Lexer.Parts) t.value;
         List<Node> parts = new ArrayList<Node>();
         List<String> specs = new ArrayList<String>();
+        List<Node> computed = new ArrayList<Node>();
         for (int i = 0; i < p.code.size(); i++) {
             if (p.text.get(i).length() > 0) {
                 parts.add(new Node.Lit(t.line, p.text.get(i)));
                 specs.add(null);
+                computed.add(null);
             }
             Parser sub = sub(p.code.get(i), p.starts.get(i));
             // a template inside a template inside a template is nesting too
@@ -151,15 +153,44 @@ abstract class Parser {
             }
             functions += sub.functions;
             parts.add(e);
-            specs.add(p.specs.get(i));
+            String spec = p.specs.get(i);
+            specs.add(spec);
+            computed.add(spec == null || spec.indexOf('{') < 0 ? null
+                    : spec(t.line, spec, p.starts.get(i)));
         }
         String last = p.text.get(p.text.size() - 1);
         if (last.length() > 0 || parts.isEmpty()) {
             parts.add(new Node.Lit(t.line, last));
             specs.add(null);
+            computed.add(null);
         }
-        return new Node.Template(t.line, parts.toArray(new Node[parts.size()]),
-                specs.toArray(new String[specs.size()]));
+        return new Node.Template(t.line, nodes(parts), specs.toArray(new String[specs.size()]),
+                nodes(computed));
+    }
+
+    /// A format spec with fields in it, such as `>{width}`, as a template of its own. Errors
+    /// in a field name the place of the value it formats.
+    private Node spec(int line, String text, int[] origin) {
+        List<Node> parts = new ArrayList<Node>();
+        int at = 0;
+        for (int open = text.indexOf('{'); open >= 0; open = text.indexOf('{', at)) {
+            int close = text.indexOf('}', open);
+            if (close < 0) {
+                throw error("f-string: expecting '}'");
+            }
+            parts.add(new Node.Lit(line, text.substring(at, open)));
+            Parser sub = sub(text.substring(open + 1, close), origin);
+            sub.nesting = nesting;
+            Node e = sub.expression();
+            if (sub.peek().type != Lexer.EOF && sub.peek().type != Lexer.NEWLINE) {
+                throw sub.error("bad expression in format: " + text);
+            }
+            functions += sub.functions;
+            parts.add(e);
+            at = close + 1;
+        }
+        parts.add(new Node.Lit(line, text.substring(at)));
+        return new Node.Template(line, nodes(parts), null, null);
     }
 
     /// A parser of the same language for code at `origin` of the script.

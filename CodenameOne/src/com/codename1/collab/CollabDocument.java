@@ -404,15 +404,27 @@ public final class CollabDocument {
         }
     }
 
+    /// The id under which what `id` named is in the document now, after undo and redo.
+    private OpId latest(OpId id) {
+        OpId now = id;
+        while (superseded.containsKey(now)) {
+            now = superseded.get(now);
+        }
+        return now;
+    }
+
     private void replay(List<Edit> step) {
         beginGroupInternal();
         try {
             for (int i = step.size() - 1; i >= 0; i--) {
                 Edit e = step.get(i);
+                OpId ref = e.ref;
                 if (e.kind == Op.DELETE) {
+                    // an element whose deletion was undone is back under a new id
+                    ref = latest(ref);
                     SharedObject o = holder(e.target, true);
                     if (o instanceof SharedSequence) {
-                        Rga.Node n = ((SharedSequence) o).rga.node(e.ref);
+                        Rga.Node n = ((SharedSequence) o).rga.node(ref);
                         if (n == null || n.deleted) {
                             continue;
                         }
@@ -420,16 +432,16 @@ public final class CollabDocument {
                 }
                 if (e.expect != null) {
                     SharedObject o = holder(e.target, false);
-                    OpId want = e.expect;
-                    while (superseded.containsKey(want)) {
-                        want = superseded.get(want);
-                    }
+                    OpId want = latest(e.expect);
                     if (!(o instanceof SharedMap) || !want.equals(((SharedMap) o).stampOf(e.key))) {
                         continue;
                     }
                 }
-                Op done = issue(e.target, e.kind, e.ref, e.key, e.value);
-                if (e.restores != null) {
+                Op done = issue(e.target, e.kind, ref, e.key, e.value);
+                if (e.kind == Op.INSERT) {
+                    // puts back the element `ref` names, which older steps know by that id
+                    superseded.put(e.ref, done.getId());
+                } else if (e.restores != null) {
                     // a remote write in between gets a stamp nobody maps, so it still blocks
                     superseded.put(e.restores, done.getId());
                 }

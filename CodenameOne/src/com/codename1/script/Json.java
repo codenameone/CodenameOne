@@ -43,9 +43,25 @@ final class Json {
     /// length, because a shared value is written once per reference: thirty levels of
     /// `a = [a, a]` are a small graph and a text of a billion values.
     static String write(Object v, Ctx c) {
+        return write(v, c, null, false);
+    }
+
+    /// `indent` is what one level is indented by, or null to write everything on one line;
+    /// `sorted` orders the keys of each object, as Python's `sort_keys` does.
+    static String write(Object v, Ctx c, String indent, boolean sorted) {
         StringBuilder sb = new StringBuilder();
-        write(sb, v, c, new ArrayList<Object>());
+        write(sb, v, c, new ArrayList<Object>(), indent, sorted);
         return sb.toString();
+    }
+
+    private static void newline(StringBuilder sb, Ctx c, String indent, int levels) {
+        if (indent != null) {
+            Ops.chargeConcat(c, 0, 1 + indent.length() * (long) levels);
+            sb.append('\n');
+            for (int i = 0; i < levels; i++) {
+                sb.append(indent);
+            }
+        }
     }
 
     // JSON has no way to write a value inside itself: both languages refuse it
@@ -57,7 +73,8 @@ final class Json {
         }
     }
 
-    private static void write(StringBuilder sb, Object v, Ctx c, List<Object> open) {
+    private static void write(StringBuilder sb, Object v, Ctx c, List<Object> open, String indent,
+            boolean sorted) {
         boolean py = c.py;
         c.step(0);
         if (v == null) {
@@ -75,7 +92,7 @@ final class Json {
             }
         } else if (v instanceof String) {
             String t = (String) v;
-            Ops.chargeConcat(c, 0, t.length());
+            Ops.chargeText(c, 0, t.length(), sb.length() + (long) t.length());
             sb.append('"');
             for (int i = 0; i < t.length(); i++) {
                 char ch = t.charAt(i);
@@ -105,9 +122,13 @@ final class Json {
             List<?> l = (List<?>) v;
             for (int i = 0; i < l.size(); i++) {
                 if (i > 0) {
-                    sb.append(py ? ", " : ",");
+                    sb.append(py && indent == null ? ", " : ",");
                 }
-                write(sb, l.get(i), c, open);
+                newline(sb, c, indent, open.size());
+                write(sb, l.get(i), c, open, indent, sorted);
+            }
+            if (!l.isEmpty()) {
+                newline(sb, c, indent, open.size() - 1);
             }
             sb.append(']');
             open.remove(open.size() - 1);
@@ -115,17 +136,27 @@ final class Json {
             enterContainer(open, v, py);
             sb.append('{');
             boolean first = true;
-            for (Map.Entry<?, ?> e : ((Map<?, ?>) v).entrySet()) {
-                if (!py && (e.getValue() instanceof ScriptFunction)) {
+            Map<?, ?> m = (Map<?, ?>) v;
+            List<Object> keys = new ArrayList<Object>(m.keySet());
+            if (sorted) {
+                Builtins.sortPy(c, keys, null, false, 0);
+            }
+            for (Object k : keys) {
+                Object value = m.get(k);
+                if (!py && value instanceof ScriptFunction) {
                     continue;
                 }
                 if (!first) {
-                    sb.append(py ? ", " : ",");
+                    sb.append(py && indent == null ? ", " : ",");
                 }
                 first = false;
-                write(sb, Ops.toStr(e.getKey(), false, c), c, open);
-                sb.append(py ? ": " : ":");
-                write(sb, e.getValue(), c, open);
+                newline(sb, c, indent, open.size());
+                write(sb, Ops.toStr(k, false, c), c, open, indent, sorted);
+                sb.append(py || indent != null ? ": " : ":");
+                write(sb, value, c, open, indent, sorted);
+            }
+            if (!first) {
+                newline(sb, c, indent, open.size() - 1);
             }
             sb.append('}');
             open.remove(open.size() - 1);
@@ -140,7 +171,7 @@ final class Json {
             // an array keeps its length: a function in it becomes null
             sb.append("null");
         } else {
-            write(sb, String.valueOf(v), c, open);
+            write(sb, String.valueOf(v), c, open, indent, sorted);
         }
     }
 

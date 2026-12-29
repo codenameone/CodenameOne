@@ -47,7 +47,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/S
 
 A script runs on the thread that calls `eval`, so on the EDT a long one blocks the
 UI. `setMaxSteps` ends a script that doesn't. Work that's hidden in one call, such as
-repeating a string or sorting a list, counts for as much as it does.
+repeating a string or sorting a list, counts by its size, and so does the memory it takes.
 `setMaxDepth` limits how deep functions can call each other.
 
 A `ScriptException` has the line, the column, and the offsets of the text that
@@ -68,11 +68,14 @@ can't catch a `STOP`.
 
 === What the languages cover
 
-Both have functions and closures, exceptions, destructuring, and the common methods of
-strings, lists, and dictionaries. JavaScript adds arrow functions, template
+Both have functions and closures, exceptions, unpacking of lists into variables, and the
+common methods of strings, lists, and dictionaries. JavaScript adds arrow functions, template
 literals, and spread. Python adds f-strings, comprehensions, and the `math`, `json`,
 and `random` modules.
 
 * There are no classes, generators, `async`, or regular expression literals.
 * In JavaScript, `null` and `undefined` are one value.
-* In Python, tuples are lists, and an integer has 64 bits.
+* Destructuring covers plain lists of names: there are no object patterns, rest elements, or
+  defaults.
+* In Python, tuples and sets are lists, and an integer has 64 bits. A set keeps each value
+  once, but comparing two sets compares their order as well.

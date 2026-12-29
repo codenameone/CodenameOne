@@ -323,4 +323,163 @@ class ScriptSemanticsTest {
         });
         assertEquals(Double.valueOf(43), j.eval("o['x'] + 1"));
     }
+
+    /// `body` run with the default budget has to end by itself, whatever it keeps.
+    private static void ends(final ScriptEngine e, final String text, final String src) {
+        e.set("s", text);
+        assertTimeoutPreemptively(Duration.ofSeconds(30),
+                () -> assertThrows(ScriptException.class, () -> e.eval(src)), src);
+    }
+
+    private static String text(int length) {
+        char[] c = new char[length];
+        java.util.Arrays.fill(c, 'a');
+        return new String(c);
+    }
+
+    @Test
+    void memoryAndScansCountAsSteps() {
+        String big = text(1000000);
+        for (String src : new String[] {
+            "let k=[]; for(let i=0;i<100;i++) k.push(s.split(''))",
+            "while(true) s.indexOf('b')", "while(true) s.toUpperCase()",
+            "let l=[]; l.length=150000; for(let i=0;i<2000;i++){l.shift();l.unshift(1)}"}) {
+            ScriptEngine e = ScriptEngine.javascript();
+            e.setMaxSteps(200000);
+            ends(e, big, src);
+        }
+        for (String src : new String[] {
+            "l=list(range(100000))\nk=[]\nwhile True:\n    k.append(l[:])",
+            "l=[i*7919%90001 for i in range(9000)]\nwhile True:\n    l.sort()",
+            "d=dict(enumerate(range(9000)))\nk=[]\nwhile True:\n    k.append(d.copy())"}) {
+            ScriptEngine e = ScriptEngine.python();
+            e.setMaxSteps(200000);
+            ends(e, big, src);
+        }
+        ends(ScriptEngine.python(), text(9000000), "x=str([s]*400)");
+        ends(ScriptEngine.python(), text(9000000), "x=''.join([s]*400)");
+    }
+
+    @Test
+    void aLongSumOnOneLineNeedsNoStack() {
+        StringBuilder sum = new StringBuilder("1");
+        StringBuilder or = new StringBuilder("0");
+        for (int i = 0; i < 60000; i++) {
+            sum.append("+1");
+            or.append("||0");
+        }
+        js("60001", sum.toString());
+        py("60001", sum.toString());
+        js("0", or.toString());
+    }
+
+    @Test
+    void operatorsRejectWhatTheyCannotTake() {
+        raises("TypeError", "~'a'");
+        raises("TypeError", "~1.5");
+        raises("ValueError", "'{:x}'.format('a')");
+        raises("ValueError", "'{:d}'.format(1.5)");
+        raises("ValueError", "1 << -1");
+        py("[0, -1, -4]", "[5 >> 64, -5 >> 70, -8 >> 1]");
+    }
+
+    @Test
+    void deletesSlices() {
+        py("[3]", "x = [1, 2, 3]\ndel x[0:2]\nx");
+        py("[1, 2, 4, 5]", "x = list(range(7))\ndel x[::3]\nx");
+        py("[1, 2]", "x = [1, 2, 3]\ndel x[-1:]\nx");
+        assertThrows(ScriptException.class, () -> ScriptEngine.python().eval("del 1 + 2"));
+        raises("TypeError", "del 'abc'[0]");
+    }
+
+    @Test
+    void builtInsTakeTheirKeywords() {
+        py("[[1, 5], [2, 6]]", "list(enumerate([5, 6], start=1))");
+        py("[255, 6, 2.57]", "[int('ff', base=16), sum([1, 2], start=3), round(2.567, ndigits=2)]");
+        py("['a', 'b,c']", "'a,b,c'.split(',', maxsplit=1)");
+        py("{'a': 1, 'b': 2}", "d = {}\nd.update(a=1)\nd.update([('b', 2)])\nd");
+        py("{\n  \"a\": 2,\n  \"b\": 1\n}", "import json\njson.dumps({'b': 1, 'a': 2}, indent=2, sort_keys=True)");
+        raises("TypeError", "'a'.split(foo=1)");
+        raises("TypeError", "len([1], 2)");
+        raises("TypeError", "enumerate([1], 2, start=3)");
+    }
+
+    @Test
+    void searchesHonourTheirBounds() {
+        py("[3, 3, -1, 2, 'baa', True, True]", "['banana'.find('a', 2), 'banana'.rfind('a', 0, 5), "
+                + "'banana'.find('a', 2, 3), 'banana'.count('a', 2), 'aaa'.replace('a', 'b', 1), "
+                + "'x.png'.endswith(('.jpg', '.png')), 'abc'.startswith('b', 1)]");
+        js("[2,3,false,true,true]", "JSON.stringify([[1,2,1].indexOf(1,1), 'banana'.lastIndexOf('a',3), "
+                + "[1,2].includes(1,1), 'abc'.startsWith('b',1), 'abc'.endsWith('b',2)])");
+        js("a-X-b-X-c", "'aXbXc'.replaceAll('X', m => '-' + m + '-')");
+        js("bc", "'abc'.substr(1, Infinity)");
+    }
+
+    @Test
+    void numbersAreWrittenAsEachLanguageWritesThem() {
+        js("12345678.9 1e+21 1e-7 0.000001 0.0001 123456789012345680000",
+                "[12345678.9, 1e21, 1e-7, 0.000001, 0.0001, 123456789012345680000].join(' ')");
+        py("[12345678.9, 1e+16, 1000000000000000.0, 0.0001, 1e-05]",
+                "[12345678.9, 1e16, 1e15, 0.0001, 0.00001]");
+        js("ff 0.1 -73 11.11", "[(255).toString(16), (0.5).toString(2), (-255).toString(36), "
+                + "(3.75).toString(2)].join(' ')");
+    }
+
+    @Test
+    void readsOnlyDecimalNotation() {
+        js("NaN NaN 12 Infinity 31", "[Number('12f'), Number('12d'), Number(' 12 '), "
+                + "Number('Infinity'), Number('0x1F')].join(' ')");
+        js("100000000000000000000 12 NaN 31",
+                "[parseInt('99999999999999999999'), parseInt('12', 0), parseInt('5', 1), "
+                + "parseInt('0x1f', 16)].join(' ')");
+        js("1.2 100000 -0.5", "[parseFloat('1.2.3'), parseFloat('1e5x'), parseFloat('-.5')].join(' ')");
+        raises("ValueError", "float('1f')");
+        raises("ValueError", "float('0x1p3')");
+    }
+
+    @Test
+    void formatsAsPythonDoes() {
+        py("     5|3.14|1.23e+03|1e+10", "w = 6\nf\"{5:{w}}|{3.14159:.3g}|{1234.5:.2e}|{1e10:g}\"");
+        py("   ab|3|x is 7|1.234568e+04", "'%5s|%d|%(k)s' % ('ab', 3.7, 1) if False else "
+                + "'%5s|%d|x is %s|%e' % ('ab', 3.7, 7, 12345.678)");
+        py("a=1", "'%(k)s=%(v)d' % {'k': 'a', 'v': 1}");
+        py("1e+03 100.0 -0042", "'{:.3} {:.4} {:05d}'.format(1000.0, 100.0, -42)");
+        raises("TypeError", "'%d %d' % (1, 2, 3)");
+        raises("ValueError", "'{:q}'.format(5)");
+    }
+
+    @Test
+    void aBareRaiseMeansTheErrorBeingHandled() {
+        py("ValueError A", "def f():\n    try:\n        raise ValueError('A')\n    except ValueError:\n"
+                + "        try:\n            raise KeyError('B')\n        except KeyError:\n            pass\n"
+                + "        raise\nr = ''\ntry:\n    f()\nexcept Exception as e:\n"
+                + "    r = type(e).__name__ + ' ' + str(e)\nr");
+        raises("RuntimeError", "raise");
+    }
+
+    @Test
+    void typesCompareByName() {
+        py("[True, False, 'str', \"<class 'int'>\", True]",
+                "[type(1) == int, type(1) == str, type('').__name__, str(type(1)), isinstance((1, 2), tuple)]");
+        py("2", "len('\\d')");
+    }
+
+    @Test
+    void rangesReachJavaAsLists() {
+        ScriptEngine e = ScriptEngine.python();
+        final Object[] seen = new Object[1];
+        e.set("take", new ScriptFunction() {
+            @Override
+            public Object call(Object[] args) {
+                seen[0] = args[0];
+                return null;
+            }
+        });
+        e.eval("take(range(3))");
+        assertTrue(seen[0] instanceof java.util.List, String.valueOf(seen[0]));
+        e.eval("take([range(2)])");
+        assertTrue(((java.util.List<?>) seen[0]).get(0) instanceof java.util.List);
+        assertTrue(((java.util.Map<?, ?>) e.eval("{'a': range(2)}")).get("a") instanceof java.util.List);
+        js("b,a,c", "['b', 'a', 'c'].sort((a, b) => a - b).join()");
+    }
 }

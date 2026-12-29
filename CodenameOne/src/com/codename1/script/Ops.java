@@ -100,12 +100,60 @@ final class Ops {
         }
         try {
             if (s.startsWith("0x") || s.startsWith("0X")) {
-                return Long.parseLong(s.substring(2), 16);
+                return digits(s.substring(2), 16);
             }
-            return Double.parseDouble(s);
+            if ("Infinity".equals(s) || "+Infinity".equals(s)) {
+                return Double.POSITIVE_INFINITY;
+            }
+            if ("-Infinity".equals(s)) {
+                return Double.NEGATIVE_INFINITY;
+            }
+            return isDecimal(s) ? Double.parseDouble(s) : Double.NaN;
         } catch (NumberFormatException e) {
             return Double.NaN;
         }
+    }
+
+    /// The value of a run of digits, or NaN when a character is not one or there are none.
+    static double digits(String s, int radix) {
+        double v = 0;
+        for (int i = 0; i < s.length(); i++) {
+            int d = Character.digit(s.charAt(i), radix);
+            if (d < 0) {
+                return Double.NaN;
+            }
+            v = v * radix + d;
+        }
+        return s.length() == 0 ? Double.NaN : v;
+    }
+
+    /// Whether `s` is a decimal number as both languages write one. Java's own parser also
+    /// takes `12f`, `12d` and hexadecimal floats.
+    static boolean isDecimal(String s) {
+        int i = s.length() > 0 && (s.charAt(0) == '-' || s.charAt(0) == '+') ? 1 : 0;
+        int seen = 0;
+        boolean dot = false;
+        for (; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch >= '0' && ch <= '9') {
+                seen++;
+            } else if (ch == '.' && !dot) {
+                dot = true;
+            } else if ((ch == 'e' || ch == 'E') && seen > 0) {
+                int e = i + 1;
+                if (e < s.length() && (s.charAt(e) == '-' || s.charAt(e) == '+')) {
+                    e++;
+                }
+                int from = e;
+                while (e < s.length() && s.charAt(e) >= '0' && s.charAt(e) <= '9') {
+                    e++;
+                }
+                return e > from && e == s.length();
+            } else {
+                return false;
+            }
+        }
+        return seen > 0;
     }
 
     static boolean isPyInt(Object v) {
@@ -119,7 +167,10 @@ final class Ops {
         if (v instanceof Boolean) {
             return ((Boolean) v).booleanValue() ? 1 : 0;
         }
-        return (long) ((Double) v).doubleValue();
+        if (v instanceof Double) {
+            return (long) ((Double) v).doubleValue();
+        }
+        return 0;
     }
 
     static Object num(double d) {
@@ -233,11 +284,15 @@ final class Ops {
             if ("^".equals(op)) {
                 return Long.valueOf(x ^ y);
             }
-            if ("<<".equals(op)) {
-                return Long.valueOf(x << y);
-            }
-            if (">>".equals(op)) {
-                return Long.valueOf(x >> y);
+            if ("<<".equals(op) || ">>".equals(op)) {
+                if (y < 0) {
+                    throw c.error("ValueError", "negative shift count", line);
+                }
+                // Java shifts by the count modulo 64
+                if ("<<".equals(op)) {
+                    return Long.valueOf(y > 63 ? 0 : x << y);
+                }
+                return Long.valueOf(x >> Math.min(y, 63));
             }
         }
         double x = toDouble(a, c, line);
@@ -317,6 +372,7 @@ final class Ops {
     /// Pays for adding `added` characters to a text that is `total` long with them.
     static void chargeText(Ctx c, int line, long added, long total) {
         c.limitSize(total, line);
+        c.made(added, line);
         if (added > 1024) {
             c.charge(added / 1024, line);
         }
@@ -332,6 +388,7 @@ final class Ops {
     /// as an element is a reference and not a character.
     static void chargeList(Ctx c, int line, long size) {
         c.limitSize(size, line);
+        c.made(size * 8, line);
         c.charge(size / 16, line);
     }
 
@@ -349,6 +406,12 @@ final class Ops {
             r.addAll(l);
         }
         return r;
+    }
+
+    /// Pays for the string objects of `count` pieces a text was cut into.
+    static void chargePieces(Ctx c, int line, long count) {
+        chargeList(c, line, count);
+        c.made(count * 40, line);
     }
 
     static boolean equal(Object a, Object b, boolean strict, Ctx c, int line) {
@@ -409,7 +472,11 @@ final class Ops {
             }
             return true;
         }
-        if (a instanceof String || a instanceof Boolean) {
+        if (a instanceof String) {
+            c.scan(((String) a).length(), line);
+            return a.equals(b);
+        }
+        if (a instanceof Boolean || Builtins.isType(a)) {
             return a.equals(b);
         }
         return a == b; //NOPMD CompareObjectsWithEquals - objects compare by identity
@@ -446,6 +513,7 @@ final class Ops {
 
     private static int compare(Object a, Object b, Ctx c, int line, int nest) {
         if (a instanceof String && b instanceof String) {
+            c.scan(Math.min(((String) a).length(), ((String) b).length()), line);
             return ((String) a).compareTo((String) b);
         }
         if (c.py && a instanceof List && b instanceof List) {
@@ -523,7 +591,67 @@ final class Ops {
             }
             return s;
         }
-        return Double.toString(d);
+        int[] point = new int[1];
+        String digits = digits(Math.abs(d), point);
+        int n = digits.length();
+        int p = point[0];
+        StringBuilder sb = new StringBuilder(d < 0 ? "-" : "");
+        if (p > (py ? 16 : 21) || p < (py ? -3 : -5)) {
+            sb.append(digits.charAt(0));
+            if (n > 1) {
+                sb.append('.').append(digits.substring(1));
+            }
+            return sb.append(exponent(p - 1, py)).toString();
+        }
+        if (p <= 0) {
+            sb.append("0.");
+            zeros(sb, -p);
+            return sb.append(digits).toString();
+        }
+        if (p < n) {
+            return sb.append(digits.substring(0, p)).append('.').append(digits.substring(p)).toString();
+        }
+        sb.append(digits);
+        zeros(sb, p - n);
+        return py ? sb.append(".0").toString() : sb.toString();
+    }
+
+    private static void zeros(StringBuilder sb, int n) {
+        for (int i = 0; i < n; i++) {
+            sb.append('0');
+        }
+    }
+
+    /// An exponent as the language writes it: `e+21`, and in Python at least two digits.
+    static String exponent(int e, boolean py) {
+        String s = Integer.toString(Math.abs(e));
+        return (e < 0 ? "e-" : "e+") + (py && s.length() < 2 ? "0" : "") + s;
+    }
+
+    /// The significant digits Java prints `d` with, and in `point[0]` where the decimal point
+    /// is: the value is `0.DIGITS * 10^point`. Java's own notation switches to an exponent
+    /// at ten million, where neither language does.
+    static String digits(double d, int[] point) {
+        String s = Double.toString(d);
+        int e = s.indexOf('E');
+        int exp = 0;
+        if (e >= 0) {
+            exp = Integer.parseInt(s.charAt(e + 1) == '+' ? s.substring(e + 2) : s.substring(e + 1));
+            s = s.substring(0, e);
+        }
+        int dot = s.indexOf('.');
+        int whole = dot < 0 ? s.length() : dot;
+        String all = dot < 0 ? s : s.substring(0, dot) + s.substring(dot + 1);
+        int from = 0;
+        while (from < all.length() - 1 && all.charAt(from) == '0') {
+            from++;
+        }
+        int to = all.length();
+        while (to > from + 1 && all.charAt(to - 1) == '0') {
+            to--;
+        }
+        point[0] = whole - from + exp;
+        return all.substring(from, to);
     }
 
     /// The string of a value for the host (a debugger view, an error message): nothing is
@@ -540,9 +668,10 @@ final class Ops {
     }
 
     /// Charges one element written into a list's or map's string, and what it added.
-    private static void chargeElement(Ctx c, String written) {
+    private static void chargeElement(Ctx c, StringBuilder sb, String written) {
         if (c != null) {
-            c.charge(1 + written.length() / 1024, 0); // 0: the line of the last step
+            c.charge(1, 0); // 0: the line of the last step
+            chargeText(c, 0, written.length(), sb.length() + (long) written.length());
         }
     }
 
@@ -608,7 +737,7 @@ final class Ops {
                 Object o = l.get(i);
                 if (o != null) {
                     String w = toStr(o, false, c, open);
-                    chargeElement(c, w);
+                    chargeElement(c, sb, w);
                     sb.append(w);
                 }
             }
@@ -633,7 +762,11 @@ final class Ops {
 
     private static String repr(Object v, Ctx c, List<Object> open) {
         if (v instanceof String) {
-            return quote((String) v, '\'');
+            if (c != null) {
+                chargeText(c, 0, ((String) v).length(), ((String) v).length());
+            }
+            String text = (String) v;
+            return quote(text, text.indexOf('\'') >= 0 && text.indexOf('"') < 0 ? '"' : '\'');
         }
         if ((v instanceof List || v instanceof Map) && open == null) {
             open = new ArrayList<Object>();
@@ -650,7 +783,7 @@ final class Ops {
                     sb.append(", ");
                 }
                 String w = repr(l.get(i), c, open);
-                chargeElement(c, w);
+                chargeElement(c, sb, w);
                 sb.append(w);
             }
             open.remove(open.size() - 1);
@@ -668,7 +801,7 @@ final class Ops {
                 }
                 first = false;
                 String w = repr(e.getKey(), c, open) + ": " + repr(e.getValue(), c, open);
-                chargeElement(c, w);
+                chargeElement(c, sb, w);
                 sb.append(w);
             }
             open.remove(open.size() - 1);
@@ -916,7 +1049,7 @@ final class Ops {
             out.addAll(((Map<?, ?>) v).keySet());
         } else if (v instanceof String) {
             String s = (String) v;
-            chargeList(c, line, s.length());
+            chargePieces(c, line, s.length());
             for (int i = 0; i < s.length(); i++) {
                 out.add(keys ? (Object) String.valueOf(i) : String.valueOf(s.charAt(i)));
             }
@@ -941,6 +1074,7 @@ final class Ops {
                 throw c.error("TypeError", "'in <string>' requires string as left operand",
                         line);
             }
+            c.scan(((String) container).length(), line);
             return ((String) container).indexOf((String) item) >= 0;
         }
         if (container instanceof Map) {
