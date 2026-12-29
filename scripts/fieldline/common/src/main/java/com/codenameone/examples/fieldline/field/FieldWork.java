@@ -426,12 +426,14 @@ public final class FieldWork {
     }
 
     private static void delete(String name) {
-        remember(name, null);
+        // Noted until it is gone: what could not be deleted is tried again by [#resume()].
+        remember(name, "");
         forgetCopied(name);
         try {
             if (Database.exists(name)) {
                 Database.delete(name);
             }
+            remember(name, null);
         } catch (IOException failed) {
             Log.e(failed);
         }
@@ -796,6 +798,11 @@ public final class FieldWork {
 
     /// How much later than here a day begins where the company is: 0 unless the
     /// phone is in another time zone.
+    ///
+    /// Each day the server answers with says it anew. It is an hour off only on a phone
+    /// in another zone than its company that has been offline since before the clocks
+    /// changed in one of them, and then for the hour around midnight, until the next
+    /// answer. That is not worth sending the company's time zone for.
     private long daysBeginLater() {
         long there = Preferences.get(DAY + name, 0L);
         if (there == 0) {
