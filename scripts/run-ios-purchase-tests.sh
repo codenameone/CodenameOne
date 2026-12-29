@@ -220,27 +220,20 @@ fi
 rm -rf "$ARTIFACTS_DIR/warmup.xcresult" "$ARTIFACTS_DIR/test.xcresult"
 if [ "$CN1_IAP_STOREKIT" = 2 ]; then
   ri_log "Warm-up run so StoreKit 2 settles on the local configuration (result ignored)"
-  # One that was killed (124) may never have launched the app, and the run that
-  # counts would be the first launch: seen on a runner where xcodebuild hung for
-  # the whole limit and the app then asked the sandbox. So it gets a second try.
-  for WARMUP_TRY in 1 2; do
-    rm -rf "$ARTIFACTS_DIR/warmup.xcresult"
-    WARMUP_START=$(date +%s)
-    set +e
-    run_bounded "${CN1_IAP_WARMUP_TIMEOUT_SEC:-600}" warmup \
-      "$ARTIFACTS_DIR/xcode-purchase-tests-warmup.log" -- \
-      xcodebuild \
-      "$XCODE_CONTAINER_FLAG" "$WORKSPACE_PATH" \
-      -scheme "$TEST_SCHEME" \
-      -destination "$DESTINATION" \
-      -resultBundlePath "$ARTIFACTS_DIR/warmup.xcresult" \
-      -only-testing:"${TEST_SCHEME}/PurchaseStoreKit2Tests" \
-      test
-    WARMUP_RC=$?
-    set -e
-    ri_log "Warm-up $WARMUP_TRY exit code: $WARMUP_RC (ignored) after $(( $(date +%s) - WARMUP_START ))s"
-    [ "$WARMUP_RC" -eq 124 ] || break
-  done
+  WARMUP_START=$(date +%s)
+  set +e
+  run_bounded "${CN1_IAP_WARMUP_TIMEOUT_SEC:-600}" warmup \
+    "$ARTIFACTS_DIR/xcode-purchase-tests-warmup.log" -- \
+    xcodebuild \
+    "$XCODE_CONTAINER_FLAG" "$WORKSPACE_PATH" \
+    -scheme "$TEST_SCHEME" \
+    -destination "$DESTINATION" \
+    -resultBundlePath "$ARTIFACTS_DIR/warmup.xcresult" \
+    -only-testing:"${TEST_SCHEME}/PurchaseStoreKit2Tests" \
+    test
+  WARMUP_RC=$?
+  set -e
+  ri_log "Warm-up exit code: $WARMUP_RC (ignored) after $(( $(date +%s) - WARMUP_START ))s"
 fi
 
 ri_log "Running xcodebuild test (scheme=$TEST_SCHEME, destination=$DESTINATION, StoreKit $CN1_IAP_STOREKIT)"
