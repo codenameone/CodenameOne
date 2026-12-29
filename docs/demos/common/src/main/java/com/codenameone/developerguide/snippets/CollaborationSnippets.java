@@ -30,20 +30,19 @@ import com.codename1.collab.SharedList;
 import com.codename1.collab.SharedMap;
 import com.codename1.collab.SharedObject;
 import com.codename1.collab.SharedText;
-import com.codename1.io.WebSocket;
+import com.codename1.io.Log;
 import com.codename1.ui.CN;
 
 import java.util.List;
-import java.util.Map;
 
 /** The collaboration chapter's examples, compiled so they cannot drift. */
 public final class CollaborationSnippets {
     private CollaborationSnippets() {
     }
 
-    public static CollabDocument edit(String replicaId) {
+    public static CollabDocument edit() {
         // tag::collab-edit[]
-        CollabDocument doc = new CollabDocument(replicaId);
+        CollabDocument doc = new CollabDocument("device-1");
         SharedText notes = doc.getText("notes");
         SharedList slides = doc.getList("slides");
         SharedMap style = doc.getMap("style");
@@ -58,52 +57,72 @@ public final class CollaborationSnippets {
         return doc;
     }
 
-    public static void connect(final CollabDocument doc, final WebSocket socket) {
+    public static void connect() {
         // tag::collab-send[]
-        doc.addListener(new CollabAdapter() {
+        final CollabDocument mine = new CollabDocument("device-1");
+        final CollabDocument theirs = new CollabDocument("device-2");
+        mine.addListener(new CollabAdapter() {
             @Override
             public void localOperation(Op op) {
-                socket.send(OpCodec.encode(op));
+                String line = OpCodec.encode(op);        // what goes over the network
+                theirs.receive(OpCodec.decode(line));
             }
-
+        });
+        theirs.addListener(new CollabAdapter() {
             @Override
             public void inserted(SharedObject object, int index, String value, boolean remote) {
                 if (remote) {
-                    // somebody else typed: show value at index
+                    Log.p("Somebody typed " + value + " at " + index);
                 }
             }
         });
+        mine.getText("notes").insert(0, "Hello");
         // end::collab-send[]
     }
 
-    public static void received(final CollabDocument doc, final String frame) {
+    public static void received() {
         // tag::collab-receive[]
-        CN.callSerially(() -> doc.receiveAll(OpCodec.decodeAll(frame)));
+        CollabDocument sender = new CollabDocument("device-1");
+        sender.getText("notes").insert(0, "Hello");
+        final String message = OpCodec.encodeAll(sender.getLog());   // came over the network
+
+        final CollabDocument doc = new CollabDocument("device-2");
+        CN.callSerially(() -> {
+            doc.receiveAll(OpCodec.decodeAll(message));
+            Log.p(doc.getText("notes").toString());
+        });
         // end::collab-receive[]
     }
 
-    public static String catchUp(CollabDocument doc, String peerVersionText) {
+    public static CollabDocument catchUp() {
         // tag::collab-catch-up[]
-        // The peer sent OpCodec.encodeVersion(itsDocument.getVersion())
-        Map<String, Long> peerVersion = OpCodec.decodeVersion(peerVersionText);
-        List<Op> missing = doc.opsSince(peerVersion);
-        String reply = OpCodec.encodeAll(missing);
+        CollabDocument mine = new CollabDocument("device-1");
+        CollabDocument theirs = new CollabDocument("device-2");
+        mine.getText("notes").insert(0, "Written on the train");
+
+        String version = OpCodec.encodeVersion(theirs.getVersion());        // they send this
+        List<Op> missing = mine.opsSince(OpCodec.decodeVersion(version));
+        String reply = OpCodec.encodeAll(missing);                          // this goes back
+        theirs.receiveAll(OpCodec.decodeAll(reply));
         // end::collab-catch-up[]
-        return reply;
+        return theirs;
     }
 
-    public static CollabDocument reopen(CollabDocument doc, String replicaId, List<Op> newer) {
+    public static CollabDocument reopen() {
         // tag::collab-snapshot[]
+        CollabDocument doc = new CollabDocument("device-1");
+        doc.getText("notes").insert(0, "Hello");
         String saved = doc.snapshot();
 
-        CollabDocument later = CollabDocument.fromSnapshot(replicaId, saved);
-        later.receiveAll(newer);             // what arrived after the snapshot
+        CollabDocument later = CollabDocument.fromSnapshot("device-1", saved);
+        Log.p(later.getText("notes").toString());
         // end::collab-snapshot[]
         return later;
     }
 
-    public static void undo(CollabDocument doc) {
+    public static CollabDocument undo() {
         // tag::collab-undo[]
+        CollabDocument doc = new CollabDocument("device-1");
         doc.beginGroup();
         try {
             doc.getText("notes").insert(0, "Title\n");
@@ -113,5 +132,6 @@ public final class CollaborationSnippets {
         }
         doc.undo();                          // takes back both, and nobody else's work
         // end::collab-undo[]
+        return doc;
     }
 }

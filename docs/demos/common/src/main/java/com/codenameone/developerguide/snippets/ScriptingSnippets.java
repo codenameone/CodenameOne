@@ -29,6 +29,7 @@ import com.codename1.script.ScriptException;
 import com.codename1.script.ScriptFunction;
 import com.codename1.script.ScriptObject;
 
+import java.util.HashMap;
 import java.util.Map;
 
 /** The scripting chapter's examples, compiled so they cannot drift. */
@@ -49,8 +50,11 @@ public final class ScriptingSnippets {
         return total + String.valueOf(label);
     }
 
-    public static ScriptEngine host(final Map<String, String> cells) {
+    public static ScriptEngine host() {
         // tag::scripting-host[]
+        final Map<String, String> cells = new HashMap<>();
+        cells.put("A1", "42");
+
         ScriptEngine engine = ScriptEngine.javascript();
         engine.set("sheet", new ScriptObject() {
             @Override
@@ -66,24 +70,25 @@ public final class ScriptingSnippets {
                 return false;           // assigning is an error in the script
             }
         });
-        engine.eval("sheet.value('A1')");
+        Log.p("A1 is " + engine.eval("sheet.value('A1')"));
         // end::scripting-host[]
         return engine;
     }
 
-    public static void limits(ScriptEngine engine, String source) {
+    public static void limits() {
         // tag::scripting-limits[]
+        ScriptEngine engine = ScriptEngine.javascript();
         engine.setMaxSteps(200000);
         engine.setOutput((text, partial) -> Log.p("script: " + text));
         try {
-            engine.eval(source);
+            engine.eval("console.log('counting'); let n = 0; while (true) { n++ }");
         } catch (ScriptException e) {
             Log.p("Line " + e.getLine() + ", column " + e.getColumn() + ": " + e.getMessage());
         }
         // end::scripting-limits[]
     }
 
-    public static void debug(ScriptEngine engine, String source) {
+    public static void debug() {
         // tag::scripting-debug[]
         ScriptDebugger debugger = new ScriptDebugger();
         debugger.setBreakpoint(3);
@@ -93,8 +98,10 @@ public final class ScriptingSnippets {
             Log.p("total * 2 is " + d.evaluate("total * 2", 0));
             return ScriptDebugger.STEP_OVER;
         });
+
+        ScriptEngine engine = ScriptEngine.javascript();
         engine.setDebugger(debugger);
-        engine.eval(source);
+        engine.eval("let price = 40;\nlet total = price * 1.2;\ntotal = Math.round(total);\ntotal");
         // end::scripting-debug[]
     }
 }

@@ -2,9 +2,10 @@
 from java.com.codename1.security import HybridSignature
 
 
-def snippet(document):
+def snippet():
     # tag::hybrid-signature[]
     signer = HybridSignature.generateKeyPair()  # [publicKey, privateKey]
+    document = b"Pay 100 to Alice"
     context = b"invoice v1"
 
     signature = HybridSignature.sign(signer[1], document, context)

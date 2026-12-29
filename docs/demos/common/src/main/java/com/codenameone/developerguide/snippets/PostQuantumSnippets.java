@@ -49,9 +49,10 @@ public final class PostQuantumSnippets {
     }
 
     /** A signature both algorithms have to accept. */
-    public static boolean sign(byte[] document) {
+    public static boolean sign() {
         // tag::hybrid-signature[]
         byte[][] signer = HybridSignature.generateKeyPair(); // {publicKey, privateKey}
+        byte[] document = "Pay 100 to Alice".getBytes();
         byte[] context = "invoice v1".getBytes();
 
         byte[] signature = HybridSignature.sign(signer[1], document, context);
@@ -61,10 +62,11 @@ public final class PostQuantumSnippets {
     }
 
     /** A key from a password. */
-    public static byte[] password(byte[] passwordBytes) {
+    public static byte[] password() {
         // tag::argon2-derive[]
+        byte[] password = "correct horse battery staple".getBytes();
         byte[] salt = SecureRandom.bytes(16);                // store it beside the result
-        byte[] key = Argon2.argon2id(passwordBytes, salt, 2, 19 * 1024, 1, 32);
+        byte[] key = Argon2.argon2id(password, salt, 2, 19 * 1024, 1, 32);
         // end::argon2-derive[]
         return key;
     }

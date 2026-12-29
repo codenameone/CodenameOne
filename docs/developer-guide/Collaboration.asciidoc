@@ -21,8 +21,8 @@ The technique is known as a conflict-free replicated data type (CRDT).
 --
 For rows of the server's database on the device, with rules about who may change them,
 use `EntitySync`, see <<offline-sync>>. The two work together: a document can be a
-row that `EntitySync` lists for the user, while the text inside it is a
-`CollabDocument`.
+row that `EntitySync` lists for the user, and a
+`CollabDocument` holds the text inside it.
 --
 
 === The document
@@ -44,7 +44,8 @@ the same key of a map, the later write wins on every device.
 === Sending changes
 
 Every edit produces an operation, an `Op`. Send it with whatever connects your
-users, here a WebSocket:
+users, such as a WebSocket. Here the other device is a second document in the same
+program:
 
 [source,java]
 ----

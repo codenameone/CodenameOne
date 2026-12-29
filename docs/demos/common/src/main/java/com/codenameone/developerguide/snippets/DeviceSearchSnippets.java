@@ -22,6 +22,7 @@
  */
 package com.codenameone.developerguide.snippets;
 
+import com.codename1.io.Log;
 import com.codename1.search.SearchDocument;
 import com.codename1.search.SearchHit;
 import com.codename1.search.SearchIndex;
@@ -34,14 +35,15 @@ public final class DeviceSearchSnippets {
     private DeviceSearchSnippets() {
     }
 
-    public static void index(SearchIndex index) {
+    public static void index() {
         // tag::device-search-index[]
+        SearchIndex index = new SearchIndex();
         index.put(new SearchDocument("trip-7", "Lisbon in May")
                 .add(SearchDocument.FIELD_HEADING, "h1", "Where to stay")
                 .add(SearchDocument.FIELD_BODY, "p1", "The guest house near the river has two rooms"));
 
         for (SearchHit hit : index.search("\"guest house\" riv", 20)) {
-            String line = hit.getTitle() + ": " + hit.getMarkedSnippet("[", "]");
+            Log.p(hit.getTitle() + ": " + hit.getMarkedSnippet("[", "]"));
             // Lisbon in May: The [guest] [house] near the [river] has two rooms
         }
         index.remove("trip-7");
@@ -60,21 +62,18 @@ public final class DeviceSearchSnippets {
         return index;
     }
 
-    /** Computes one vector for a text with the application's embedding model. */
-    public interface Embedder {
-        float[] embed(String text);
-    }
-
-    public static List<SearchHit> hybrid(SearchIndex index, Embedder model, String query) {
+    public static List<SearchHit> hybrid() {
         // tag::device-search-hybrid[]
-        List<SearchDocument.Passage> passages = index.getIndexedPassages("trip-7");
-        float[][] vectors = new float[passages.size()][];
-        for (int i = 0; i < vectors.length; i++) {
-            vectors[i] = model.embed(passages.get(i).getText());
-        }
-        index.setVectors("trip-7", vectors);
+        SearchIndex index = new SearchIndex();
+        index.put(new SearchDocument("trip-7", "Lisbon in May")
+                .add(SearchDocument.FIELD_BODY, "p1", "The guest house has two rooms"));
 
-        List<SearchHit> hits = index.search(query, model.embed(query), 0.5, 20);
+        // One vector for each of index.getIndexedPassages("trip-7"), in that order.
+        // Take them from your embedding model; these are made up.
+        index.setVectors("trip-7", new float[][] {{0.2f, 0.9f}, {0.8f, 0.6f}});
+
+        float[] query = {0.7f, 0.7f};        // the same model's vector for the query
+        List<SearchHit> hits = index.search("place to sleep", query, 0.5, 20);
         // end::device-search-hybrid[]
         return hits;
     }
