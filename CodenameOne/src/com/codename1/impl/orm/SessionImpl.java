@@ -1216,6 +1216,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     private void detachOne(Object entity) {
         Entry entry = entries.remove(entity);
         if (entry != null) {
+            waiting.remove(entry);
             identities.remove(new Key(entry.model.hierarchyRoot().getName(),
                     entry.snapshot == null ? entry.initialId : entry.model.identifierFromRow(entry.snapshot)));
         }

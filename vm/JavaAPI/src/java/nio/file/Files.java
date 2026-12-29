@@ -172,7 +172,7 @@ public final class Files {
             return target;
         }
         // A link is moved itself, so it is not the file it leads to.
-        if (source.equals(target)
+        if (sameName(source, target)
                 || !isSymbolicLink(source) && !isSymbolicLink(target) && same(source, target)) {
             return target;
         }
@@ -190,6 +190,15 @@ public final class Files {
             delete(source);
         }
         return target;
+    }
+
+    /// Whether both are one name in one directory, `link` and `./link` say, which
+    /// must not be deleted to make room for itself.
+    private static boolean sameName(Path a, Path b) throws IOException {
+        Path x = a.toAbsolutePath();
+        Path y = b.toAbsolutePath();
+        return x.equals(y) || x.getParent() != null && y.getParent() != null
+                && x.getFileName().equals(y.getFileName()) && same(x.getParent(), y.getParent());
     }
 
     /// Whether both lead to one file. Two hard links of a file count as two files:
@@ -224,7 +233,7 @@ public final class Files {
         }
         File from = existing(source);
         // A link at the target is replaced itself, wherever it leads.
-        if (source.equals(target) || !isSymbolicLink(target) && same(source, target)) {
+        if (sameName(source, target) || !isSymbolicLink(target) && same(source, target)) {
             return target;
         }
         makeRoom(target, replace);

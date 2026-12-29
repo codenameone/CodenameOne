@@ -727,7 +727,10 @@ public final class Config {
                 fallback = reference.substring(colon + 1);
                 reference = reference.substring(0, colon);
             }
-            // ${prefix.${name}}: the inner reference names part of the key.
+            // ${prefix.${name}}: the inner reference names part of the key. Messages
+            // give it as written: what was put in may be a credential.
+            String written = reference;
+            boolean computed = written.indexOf("${") >= 0;
             reference = expand(reference, key, depth);
             String resolved = environment(reference);
             if (resolved == null) {
@@ -735,16 +738,17 @@ public final class Config {
             }
             if (resolved == null || resolved.length() == 0) {
                 String nested = raw(reference);
-                resolved = nested == null ? null : expand(nested, reference, depth + 1);
+                resolved = nested == null ? null : expand(nested,
+                        computed ? "The key ${" + written + "} names in " + key : reference, depth + 1);
             }
             if (resolved == null) {
                 if (fallback == null) {
                     // LOUDLY. Left alone, the caller opens a database named
                     // "${DATABASE_URL}" -- or, worse, a SQLite file by that name,
                     // which succeeds and is empty.
-                    throw new UnsetReference(key + " refers to ${" + reference + "}, which is "
+                    throw new UnsetReference(key + " refers to ${" + written + "}, which is "
                             + "not set in the environment or the configuration. Set it, or "
-                            + "give it a fallback as ${" + reference + ":value}.");
+                            + "give it a fallback as ${" + written + ":value}.");
                 }
                 // Only now: a reference inside a fallback that is not used may
                 // be unset. The depth does not grow, since the text gets shorter;
