@@ -688,15 +688,18 @@ public final class JavaScriptTextLayer {
      * @return the number of every run followed by what stands between it and the next: s for a
      *     space, n for a new line, c for nothing. A semicolon ends a component.
      */
-    String selectableRuns(Component root) {
+    String selectableRuns(Component root, boolean touch) {
         StringBuilder out = new StringBuilder();
-        appendSelectableRuns(root, out);
+        appendSelectableRuns(root, touch, out);
         return out.toString();
     }
 
-    private void appendSelectableRuns(Component component, StringBuilder out) {
+    private void appendSelectableRuns(Component component, boolean touch, StringBuilder out) {
         ComponentRuns held = byComponent.get(component);
-        if (held != null && HTML5Implementation.offersTextSelection(component)) {
+        // For a finger the page keeps the texts under it, so the next tap on one is the page's too.
+        // A text the application listens on must not be among them.
+        if (held != null && HTML5Implementation.offersTextSelection(component)
+                && (!touch || com.codename1.ui.Accessor.allowsNativeTextSelection(component))) {
             String text = component instanceof com.codename1.ui.TextArea
                     ? ((com.codename1.ui.TextArea) component).getText() : null;
             int at = 0;
@@ -723,7 +726,7 @@ public final class JavaScriptTextLayer {
         }
         if (component instanceof com.codename1.ui.Container) {
             for (Component child : ((com.codename1.ui.Container) component).getChildrenAsList(false)) {
-                if (child.isVisible()) appendSelectableRuns(child, out);
+                if (child.isVisible()) appendSelectableRuns(child, touch, out);
             }
         }
     }

@@ -440,7 +440,9 @@ public class JavaScriptSelectionApp extends Lifecycle {
             own.addPointerPressedListener(e -> heard.setText("Listener pressed"));
             Label off = new Label("Not to be selected");
             off.setTextSelectionEnabled(false);
-            form.add(own).add(off);
+            com.codename1.components.MultiButton lead = new com.codename1.components.MultiButton("Leads its texts");
+            lead.addActionListener(e -> heard.setText("Lead pressed"));
+            form.add(own).add(off).add(lead);
             for (int i = 0; i < 40; i++) form.add(new Label("Row number " + i));
         } else if (query.indexOf("review=ignorepointer") >= 0) {
             Label label = new Label("Ignore pointer label");

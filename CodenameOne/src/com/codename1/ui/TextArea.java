@@ -574,6 +574,13 @@ public class TextArea extends Component implements ActionSource, TextHolder {
         return constraint;
     }
 
+    // What is drawn changed, on every platform. Constructors get here before there is anything to draw.
+    private void shownTextChanged() {
+        if (isInitialized()) {
+            repaint();
+        }
+    }
+
     /// Sets the constraint which provides a hint to the virtual keyboard input, notice this **doesn't**
     /// limit input type in any way!
     ///
@@ -585,7 +592,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
     public void setConstraint(int constraint) {
         if (this.constraint != constraint) {
             this.constraint = constraint;
-            nativeOverlayChanged();
+            shownTextChanged();
         }
     }
 
@@ -1914,7 +1921,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
     /// - `hint`: the hint text to display
     public void setHint(String hint) {
         super.setHint(hint, getHintIcon());
-        nativeOverlayChanged();
+        shownTextChanged();
     }
 
     /// Returns the hint icon
@@ -1948,7 +1955,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
     @Override
     public void setHint(String hint, Image icon) {
         super.setHint(hint, icon);
-        nativeOverlayChanged();
+        shownTextChanged();
     }
 
     /// Returns the hint label component that can be customized directly
@@ -2159,7 +2166,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
     public void setEndsWith3Points(boolean endsWith3Points) {
         if (this.endsWith3Points != endsWith3Points) {
             this.endsWith3Points = endsWith3Points;
-            nativeOverlayChanged();
+            shownTextChanged();
         }
     }
 

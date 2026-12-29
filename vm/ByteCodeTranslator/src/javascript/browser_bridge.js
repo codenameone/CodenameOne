@@ -2163,6 +2163,7 @@
   // worker says once whether the text there can be selected and what else can be. By then the
   // pointer may have moved on or left: the selection still starts where the press was.
   var textPress = null;
+  var textTouched = false;
   var textRuns = [];
 
   function installTextSelection(doc) {
@@ -2179,7 +2180,8 @@
     }
     doc.addEventListener('mousedown', function(event) {
       if (!event.target || event.target.id !== 'codenameone-canvas') return;
-      if (event.button !== 0) return;
+      // With the control key it is the right button of a Mac.
+      if (event.button !== 0 || event.ctrlKey) return;
       clear();
       textPress = { x: event.clientX, y: event.clientY, toX: event.clientX, toY: event.clientY,
         clicks: event.detail, down: true };
@@ -2195,10 +2197,19 @@
     doc.addEventListener('touchstart', function(event) {
       if (!nativeSelectionElement(event.target)) clear();
       textPress = null;
+      textTouched = event.touches.length === 1;
     }, true);
     // A finger that was lifted without a long press leaves nothing behind.
     doc.addEventListener('touchend', function() {
+      textTouched = false;
       if (textRuns.length && global.getSelection().isCollapsed) forget();
+    }, true);
+    // A touch is cancelled for a scroll of the page, but also for the selection a long press makes.
+    doc.addEventListener('touchcancel', function() {
+      textTouched = false;
+      global.setTimeout(function() {
+        if (!textTouched && textRuns.length && global.getSelection().isCollapsed) forget();
+      }, 300);
     }, true);
     // The menu of the browser belongs to a selection, which has to be under the pointer for it.
     doc.addEventListener('mousedown', function(event) {
@@ -2212,6 +2223,8 @@
       }, 500);
     }, true);
     doc.addEventListener('copy', function(event) {
+      // A field copies what is selected in it, whatever is selected beside it.
+      if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName)) return;
       var text = selectedRunText();
       if (!text || !event.clipboardData) return;
       event.clipboardData.setData('text/plain', text);
@@ -2290,8 +2303,8 @@
 
   hostBridge.register('__cn1_select_text__', function(x, y, touch, runs) {
     var layer = global.document.getElementById('cn1-text-layer');
-    // The answer may be to an earlier press than the last.
-    if (!layer || !touch && (!textPress || Math.abs(textPress.x - x) > 1 || Math.abs(textPress.y - y) > 1)) return null;
+    // The answer may be to an earlier press than the last, or to a finger that was lifted already.
+    if (!layer || touch && !textTouched || !touch && (!textPress || Math.abs(textPress.x - x) > 1 || Math.abs(textPress.y - y) > 1)) return null;
     textRuns = [];
     String(runs).split(';').forEach(function(part, index) {
       part.replace(/(\d+)([snc]?)/g, function(all, id, after) {

@@ -1431,7 +1431,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         // A text the application listens on keeps its presses, for the framework's selection too.
         if (!Accessor.allowsNativeTextSelection(hit)) return;
         selectingText = !touch;
-        _selectText(clientX, clientY, touch, textLayer.selectableRuns(form));
+        _selectText(clientX, clientY, touch, textLayer.selectableRuns(form, touch));
     }
 
     private static native void _selectText(int clientX, int clientY, boolean touch, String runs);
@@ -3201,6 +3201,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     public void run() {
                         try {
                             applyMouseMetadata(me);
+                            selectingText = false;
                             if (!isRightMouseButtonDown()) {
                                 selectTextAt(x, y, me.getClientX(), me.getClientY(), false);
                             }

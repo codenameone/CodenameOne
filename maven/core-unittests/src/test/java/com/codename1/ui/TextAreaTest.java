@@ -577,4 +577,29 @@ class TextAreaTest extends UITestBase {
         assertEquals(0x00ff00, field.getHintLabel().getUnselectedStyle().getFgColor(),
                 "the hint label is not in the tree; the field refreshes it");
     }
+
+    @FormTest
+    void whatAFieldShowsIsDrawnAgainWhenItChanges() {
+        final int[] repaints = {0};
+        TextArea area = new TextArea("") {
+            @Override
+            public void repaint() {
+                repaints[0]++;
+                super.repaint();
+            }
+        };
+        area.setHint("Before it is shown");
+        Form form = Display.getInstance().getCurrent();
+        form.add(area);
+        form.revalidate();
+        repaints[0] = 0;
+        area.setHint("New hint");
+        assertTrue(repaints[0] > 0);
+        repaints[0] = 0;
+        area.setConstraint(TextArea.PASSWORD);
+        assertTrue(repaints[0] > 0);
+        repaints[0] = 0;
+        area.setEndsWith3Points(!area.isEndsWith3Points());
+        assertTrue(repaints[0] > 0);
+    }
 }
