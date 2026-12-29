@@ -85,6 +85,7 @@ public final class DataSource {
     private final int busyTimeoutMillis;
     private final long borrowTimeoutMillis;
     private final Dialect dialect;
+    private final java.util.concurrent.atomic.AtomicBoolean readCommitted = new java.util.concurrent.atomic.AtomicBoolean();
     /// A statement run on every connection as it opens, or null. How a pool is
     /// pinned to one schema (`SET search_path`, `USE`) for a schema per tenant.
     private final String connectionInit;
@@ -93,6 +94,9 @@ public final class DataSource {
     /// Whether the connections are this pool's to close. False for [#of],
     /// which wraps one somebody else opened and still owns.
     private final boolean owns;
+    /// What tells the database of this pool from another one: itself, or for
+    /// [#of] what the connection says.
+    private Object source = this;
     private boolean closed;
     /// Slots reserved by borrowers opening a connection outside the monitor.
     private int opening;
@@ -209,6 +213,7 @@ public final class DataSource {
             first.close();
             throw err;
         }
+        first.belongsTo(out);
         out.all.add(first);
         out.idle.add(first);
         return out;
@@ -252,6 +257,10 @@ public final class DataSource {
         // In `all` as well as `idle`, or the pool would count itself empty and
         // try to open a second connection from a URL it does not have -- the
         // description this was constructed with is not one.
+        out.source = db.source();
+        if (db.pool() == null) {
+            db.belongsTo(out);
+        }
         out.all.add(db);
         out.idle.add(db);
         return out;
@@ -401,6 +410,7 @@ public final class DataSource {
         try {
             try {
                 opened = Database.open(url);
+                opened.belongsTo(this);
             } catch (IOException err) {
                 // Spring's CannotGetJdbcConnectionException is a data access
                 // failure too, and rolls a transaction back.
@@ -471,6 +481,49 @@ public final class DataSource {
         } finally {
             release(db);
         }
+    }
+
+    /// Whether transactions that ask for no isolation read what is committed.
+    boolean isReadCommitted() {
+        return root().readCommitted.get();
+    }
+
+    /// The other engines do already: PostgreSQL, SQL Server and Oracle by
+    /// default, and SQLite lets one transaction write at a time. So does a MySQL
+    /// that was given another default than REPEATABLE READ, which is left alone.
+    void readCommitted(boolean on) throws IOException {
+        DataSource root = root();
+        if (on && !root.readCommitted.get()) {
+            if (!"mysql".equals(dialect.getName())) {
+                return;
+            }
+            Database db = borrow();
+            try {
+                if (!db.isUnfitByDefault()) {
+                    return;
+                }
+            } finally {
+                release(db);
+            }
+        }
+        root.readCommitted.set(on);
+    }
+
+    /// The pool a wrapped connection came from, or this one. A connection that was
+    /// opened by itself asks the first one it was wrapped in.
+    private DataSource root() {
+        if (source instanceof Database && ((Database) source).pool() != null) {
+            return ((Database) source).pool();
+        }
+        return source instanceof DataSource ? (DataSource) source : this;
+    }
+
+    synchronized boolean isClosed() {
+        return closed;
+    }
+
+    Object source() {
+        return source;
     }
 
     /// One transaction on one borrowed connection.

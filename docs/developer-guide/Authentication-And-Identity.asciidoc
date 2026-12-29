@@ -585,7 +585,7 @@ Check `RestoreCredentials.isSupported()` only to decide whether to say something
 
 ===== A Codename One backend
 
-`RestoreCredentials.backend(url)` talks to a backend whose `webAuthn()` setup calls `restoreCredentials()`. <<backend-security-restore-keys>> shows the setup and lists the four endpoints. The backend knows the user from the session cookie, which `ConnectionRequest` keeps between requests. If your app signs requests with a bearer token instead, add it to the requests with `header(name, value)`; calling it again with the same name replaces the value, so you can call it after each token refresh.
+`RestoreCredentials.backend(url)` talks to a backend whose `webAuthn()` setup calls `restoreCredentials()`. <<backend-security-restore-keys>> shows the setup and lists the five endpoints. The backend knows the user from the session cookie, which `ConnectionRequest` keeps between requests. If your app signs requests with a bearer token instead, add it to the requests with `header(name, value)`; calling it again with the same name replaces the value, so you can call it after each token refresh.
 
 The restore requests arrive without a CSRF token, because an app has no page to read one from, so the chain must leave them out of the check. The backend snippet in <<backend-security-restore-keys>> does that.
 

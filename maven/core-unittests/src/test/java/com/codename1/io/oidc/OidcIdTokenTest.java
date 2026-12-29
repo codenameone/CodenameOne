@@ -94,6 +94,7 @@ public class OidcIdTokenTest extends UITestBase {
     private volatile int jwksFetches;
     private volatile String jwksBody;
     private volatile int jwksStatus;
+    private volatile boolean losesKeys;
     private volatile String idToken;
     private volatile String accessToken;
     private OidcTestSupport.MemoryStore store;
@@ -104,6 +105,7 @@ public class OidcIdTokenTest extends UITestBase {
         tokenRequests.clear();
         jwksFetches = 0;
         jwksStatus = 200;
+        losesKeys = false;
         jwksBody = jwks(jwk("k-rsa", rsa), jwk("k-256", p256), jwk("k-384", p384));
         accessToken = "AT-1";
         idToken = null;
@@ -127,6 +129,9 @@ public class OidcIdTokenTest extends UITestBase {
                                 throw new IllegalStateException("offline");
                             }
                             c.respond(jwksStatus, "x", utf8(jwksBody));
+                            if (losesKeys) {
+                                c.failReading(new java.io.IOException("lost"));
+                            }
                         } else {
                             c.respond(404, "Not Found", utf8("nothing"));
                         }
@@ -611,6 +616,24 @@ public class OidcIdTokenTest extends UITestBase {
         client.setScopes("profile");
         assertNull(redirect("code=c&state=s", "s", "n").error,
                 "plain OAuth does not require an ID token");
+    }
+
+    /// Percent escapes are UTF-8, and what is no escape stays.
+    @Test
+    void theProvidersWordsAreReadAsUtf8() {
+        OidcTestSupport.Outcome<OidcTokens> result = redirect(
+                "error=access_denied&error_description=Zugriff+f%C3%BCr+100%25+gesperrt%2&state=s", "s", "n");
+        assertTrue(result.error.getMessage().contains("Zugriff f\u00fcr 100% gesperrt%2"), result.error.getMessage());
+    }
+
+    /// The keys were on their way when the connection was lost.
+    @Test
+    void keysThatDidNotArriveWholeEndTheSignIn() throws Exception {
+        idToken = sign("RS256", "k-rsa", rsa, claims());
+        losesKeys = true;
+        refused(OidcException.TRANSPORT_ERROR, "could not be fetched");
+        losesKeys = false;
+        assertNull(refresh().error);
     }
 
     private OidcTestSupport.Outcome<OidcTokens> redirect(String query, String state, String nonce) {

@@ -33,6 +33,7 @@ import com.codename1.io.FileSystemStorage;
 import com.codename1.io.NetworkEvent;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.Storage;
+import com.codename1.io.Util;
 import com.codename1.ui.Component;
 import com.codename1.ui.Display;
 import com.codename1.ui.EncodedImage;
@@ -46,6 +47,7 @@ import com.codename1.ui.list.DefaultListModel;
 import com.codename1.ui.list.ListModel;
 import com.codename1.ui.util.EventDispatcher;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
@@ -231,11 +233,19 @@ public class ImageDownloadService extends ConnectionRequest {
         defaultTimeout = aDefaultTimeout;
     }
 
+    /// The length of a side in another size. A thin image is a line at least.
+    private static int fitted(float side, float ratio) {
+        return Math.max(1, (int) (side * ratio));
+    }
+
     private static Image scaleImage(Image img, Dimension toScale, boolean maintainAspectRatio) {
         if (maintainAspectRatio) {
             float r2 = Math.min(((float) toScale.getWidth()) / ((float) img.getWidth()), ((float) toScale.getHeight()) / ((float) img.getHeight()));
-            int awidth = (int) (((float) img.getWidth()) * r2);
-            int aheight = (int) (((float) img.getHeight()) * r2);
+            int awidth = fitted(img.getWidth(), r2);
+            int aheight = fitted(img.getHeight(), r2);
+            if (awidth == img.getWidth() && aheight == img.getHeight()) {
+                return img;
+            }
             img = img.scaled(awidth, aheight);
         } else {
             img = img.scaled(toScale.getWidth(), toScale.getHeight());
@@ -745,6 +755,7 @@ public class ImageDownloadService extends ConnectionRequest {
         ImageDownloadService i = new ImageDownloadService(url, callback);
         i.cacheImages = true;
         i.cacheId = cacheId;
+        i.keep = keep;
         i.setFailSilently(true);
         NetworkManager.getInstance().addToQueue(i);
     }
@@ -764,8 +775,8 @@ public class ImageDownloadService extends ConnectionRequest {
                             float actualW = f.getWidth();
                             float actualH = f.getHeight();
                             float r2 = Math.min(((float) w) / actualW, ((float) h) / actualH);
-                            w = (int) (actualW * r2);
-                            h = (int) (actualH * r2);
+                            w = fitted(actualW, r2);
+                            h = fitted(actualH, r2);
                         }
                         f = FileEncodedImage.create(destFile, w, h);
                     } else {
@@ -788,8 +799,8 @@ public class ImageDownloadService extends ConnectionRequest {
                             float actualW = s.getWidth();
                             float actualH = s.getHeight();
                             float r2 = Math.min(((float) w) / actualW, ((float) h) / actualH);
-                            w = (int) (actualW * r2);
-                            h = (int) (actualH * r2);
+                            w = fitted(actualW, r2);
+                            h = fitted(actualH, r2);
                         }
                         s = StorageImage.create(cacheKey, w, h, keep);
                     } else {
@@ -840,6 +851,16 @@ public class ImageDownloadService extends ConnectionRequest {
     private void init(String url) {
         setUrl(url);
         setPost(false);
+        // The page that comes with an error is no image, and would be cached as one.
+        setReadResponseForErrors(false);
+        // The downloads fail silently, which keeps handleException from being
+        // called. The listeners of this class are to be told all the same.
+        addExceptionListener(new ActionListener<NetworkEvent>() {
+            @Override
+            public void actionPerformed(NetworkEvent event) {
+                handleException(event.getError());
+            }
+        });
         if (defaultTimeout > -1) {
             setTimeout(defaultTimeout);
         }
@@ -848,29 +869,36 @@ public class ImageDownloadService extends ConnectionRequest {
     /// {@inheritDoc}
     @Override
     protected void handleException(Exception err) {
-        if (onErrorListeners != null) {
+        // Removing the last listener, on another thread, clears it.
+        EventDispatcher listeners = onErrorListeners;
+        if (listeners != null) {
             NetworkEvent ne = new NetworkEvent(this, err);
-            onErrorListeners.fireActionEvent(ne);
+            listeners.fireActionEvent(ne);
         }
     }
 
     /// {@inheritDoc}
     @Override
     protected void handleErrorResponseCode(int code, String message) {
-        if (onErrorListeners != null) {
+        // Removing the last listener, on another thread, clears it.
+        EventDispatcher listeners = onErrorListeners;
+        if (listeners != null) {
             NetworkEvent ne = new NetworkEvent(this, code, message);
-            onErrorListeners.fireActionEvent(ne);
+            listeners.fireActionEvent(ne);
         }
     }
 
     /// {@inheritDoc}
     @Override
     protected void postResponse() {
-        // trigger an exception in case of an invalid image
+        if (result == null) {
+            return;
+        }
+        // Decoded now rather than while something is painted
         result.getWidth();
         Image image = result;
 
-        if (toScale != null && toScale.getWidth() != image.getWidth() && toScale.getHeight() != image.getHeight()) {
+        if (toScale != null && (toScale.getWidth() != image.getWidth() || toScale.getHeight() != image.getHeight())) {
             image = scaleImage(image, toScale, maintainAspectRatio);
         }
 
@@ -934,7 +962,14 @@ public class ImageDownloadService extends ConnectionRequest {
 
     /// {@inheritDoc}
     @Override
-    protected void readResponse(InputStream input) throws IOException {
+    protected void readResponse(InputStream response) throws IOException {
+        // Whole, before any of it is cached: one that is killed just ends early.
+        byte[] content = Util.readInputStream(response);
+        if (shouldStop()) {
+            return;
+        }
+        Image decoded = decode(content);
+        InputStream input = new ByteArrayInputStream(content);
         int imageScaleWidth = -1;
         int imageScaleHeight = -1;
         if (fastScale) {
@@ -948,19 +983,18 @@ public class ImageDownloadService extends ConnectionRequest {
                 }
             }
         }
+        if (maintainAspectRatio && imageScaleWidth > 0 && imageScaleHeight > 0) {
+            float actualW = decoded.getWidth();
+            float actualH = decoded.getHeight();
+            float r2 = Math.min(imageScaleWidth / actualW, imageScaleHeight / actualH);
+            imageScaleWidth = fitted(actualW, r2);
+            imageScaleHeight = fitted(actualH, r2);
+        }
         if (cacheImages) {
             if (destinationFile != null) {
                 result = FileEncodedImage.create(destinationFile, input, imageScaleWidth, imageScaleHeight);
             } else {
                 EncodedImage e = EncodedImage.create(input);
-                if (maintainAspectRatio) {
-                    float actualW = e.getWidth();
-                    float actualH = e.getHeight();
-                    float r2 = Math.min(((float) imageScaleWidth) / actualW, ((float) imageScaleHeight) / actualH);
-                    imageScaleWidth = (int) (actualW * r2);
-                    imageScaleHeight = (int) (actualH * r2);
-                }
-
                 // workaround for http://stackoverflow.com/questions/35347353/label-image-scale-issue-in-codename-one-library-3-3/35354605
                 if (imageScaleWidth > -1 || imageScaleHeight > -1) {
                     e = e.scaledEncoded(imageScaleWidth, imageScaleHeight);
@@ -975,8 +1009,18 @@ public class ImageDownloadService extends ConnectionRequest {
         } else {
             result = EncodedImage.create(input);
         }
+    }
 
-
+    /// Fails when it is no image, such as the page of a network that wants a sign-in
+    /// first. It would be kept and shown as one from then on.
+    private static Image decode(byte[] content) throws IOException {
+        try {
+            return Image.createImage(content, 0, content.length);
+        } catch (RuntimeException failure) {
+            IOException error = new IOException("The server did not send an image");
+            error.initCause(failure);
+            throw error;
+        }
     }
 
     /// Returns the image returned from the server, this method is useful for renderers

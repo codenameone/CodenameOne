@@ -2157,6 +2157,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         if (controllers.isEmpty() && webSockets.isEmpty() && !beans.hasJobs()
                 && !beans.hasListeners() && !beans.hasTools() && !beans.hasManaged()
                 && !beans.hasGraphQL() && !beans.hasGrpc() && !beans.hasRouterFunctions()
+                && beans.syncRules().isEmpty()
                 && !settings.management
                 && !settings.corsProxy && !staticFiles) {
             // NOTHING LEFT, so a marker from an earlier build has to go. Maven
@@ -2181,6 +2182,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             }
             return;
         }
+        checkSyncRules(ctx);
         resolveTelemetry(ctx);
         resolveVirtualThreadStack(ctx);
         if (ctx.hasErrors()) {
@@ -3225,6 +3227,38 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             return false;
         }
         return implementsWritable(ctx, resolve(ctx, parent), seen);
+    }
+
+    /// A server that stores a synced entity has to say who gets it. Without the
+    /// rules none of its writes would be recorded, and devices would show old
+    /// rows for good, with nothing failing anywhere.
+    private void checkSyncRules(ProcessorContext ctx) {
+        int rules = beans.syncRules().size();
+        for (BackendBeans.Bean bean : beans.syncRules()) {
+            String refused = BackendBeans.refuseSyncRules(bean);
+            if (refused != null) {
+                ctx.error(refused);
+            }
+        }
+        if (rules > 0 && !beans.hasSecurityChains()) {
+            ctx.error(beans.syncRules().get(0).describe() + " answers devices as the user who signed in, and this"
+                    + " module declares no SecurityFilterChain bean, so nobody ever does. Declare a bean that"
+                    + " says how users sign in");
+        }
+        if (rules > 1) {
+            ctx.error("Several beans extend com.codename1.backend.sync.SyncRules. Declare one");
+        }
+        // Left by the pass over the entities, which come before the controllers:
+        // they are usually in a module the application shares, not in this one.
+        Object synced = ctx.getAttribute(OrmAnnotationProcessor.SYNCED_ENTITY);
+        if (rules > 0 && synced == null) {
+            ctx.error(beans.syncRules().get(0).describe() + " extends SyncRules, and there is no @Synced entity"
+                    + " its rules could be about. Annotate the entities that devices keep a copy of");
+        }
+        if (rules == 0 && synced != null) {
+            ctx.error(synced + " is @Synced, so this server needs a bean that extends"
+                    + " com.codename1.backend.sync.SyncRules to say which rows each user gets");
+        }
     }
 
     /** The index first, then the compile classpath -- the same order as the caller. */

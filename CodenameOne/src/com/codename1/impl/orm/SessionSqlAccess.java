@@ -25,6 +25,7 @@ package com.codename1.impl.orm;
 import com.codename1.db.Cursor;
 import com.codename1.db.Database;
 import com.codename1.db.Row;
+import com.codename1.io.Log;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,9 +37,12 @@ import java.util.Map;
 /// @hidden
 public final class SessionSqlAccess implements SqlAccess {
     private final Database db;
+    private final boolean joins;
     private boolean ownsTransaction;
+    /// Whether foreign keys are off until its end, see [#beginReplica()].
+    private boolean replica;
     private void checkOwner() throws IOException {
-        if (db.isInTransaction() && !ownsTransaction) {
+        if (db.isInTransaction() && !ownsTransaction && !joins) {
             throw new IOException("Database is in another transaction");
         }
         if (!db.isInTransaction()) {
@@ -46,7 +50,14 @@ public final class SessionSqlAccess implements SqlAccess {
         }
     }
     public SessionSqlAccess(Database db) {
+        this(db, false);
+    }
+    /// With `joins`, statements also run in a transaction that somebody else
+    /// opened on this database, as part of it. Starting one of its own then
+    /// still fails.
+    public SessionSqlAccess(Database db, boolean joins) {
         this.db = db;
+        this.joins = joins;
     }
     @Override
     public String dialect() {
@@ -299,19 +310,40 @@ public final class SessionSqlAccess implements SqlAccess {
     }
     @Override
     public void begin() throws IOException {
+        begin("ON");
+    }
+    @Override
+    public boolean partialCopy() {
+        return true;
+    }
+    @Override
+    public void beginReplica() throws IOException {
+        // Every other transaction switches them on again before it begins.
+        begin("OFF");
+        replica = true;
+    }
+    private void begin(String foreignKeys) throws IOException {
         synchronized (db) {
             if (db.isInTransaction()) {
                 throw new IOException("Database already has an active transaction");
             }
-            db.execute("PRAGMA foreign_keys = ON");
-            db.beginTransaction();
+            db.execute("PRAGMA foreign_keys = " + foreignKeys);
+            boolean begun = false;
+            try {
+                db.beginTransaction();
+                begun = true;
+            } finally {
+                if (!begun) {
+                    foreignKeysOn();
+                }
+            }
             ownsTransaction = true;
         }
     }
     @Override
     public boolean isTransactionActive() {
         synchronized (db) {
-            return ownsTransaction && db.isInTransaction();
+            return (ownsTransaction || joins) && db.isInTransaction();
         }
     }
     @Override
@@ -324,6 +356,7 @@ public final class SessionSqlAccess implements SqlAccess {
                 db.commitTransaction();
             } finally {
                 ownsTransaction = db.isInTransaction();
+                endReplica();
             }
         }
     }
@@ -337,7 +370,24 @@ public final class SessionSqlAccess implements SqlAccess {
                 db.rollbackTransaction();
             } finally {
                 ownsTransaction = db.isInTransaction();
+                endReplica();
             }
+        }
+    }
+    /// SQL the application runs on this connection by itself has them again too.
+    private void endReplica() {
+        if (replica && !ownsTransaction) {
+            replica = false;
+            foreignKeysOn();
+        }
+    }
+    /// Does not fail: the transaction is over by then, and that it was committed
+    /// must not look like a failure.
+    private void foreignKeysOn() {
+        try {
+            db.execute("PRAGMA foreign_keys = ON");
+        } catch (IOException error) {
+            Log.e(error);
         }
     }
     @Override

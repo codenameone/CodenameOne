@@ -1,0 +1,218 @@
+[[offline-sync,Offline sync]]
+== Working offline and syncing entities
+
+A technician in a basement, a driver in a tunnel, or a nurse in a lift can't
+wait for a server. With `@Synced` on an entity, the app works on its own
+database, and the changes travel between that database and the server's
+whenever there's a network. The same class is the entity on both sides.
+
+Every write is recorded in the transaction that makes it, so an edit is never
+stored without being queued, and an app that's killed loses neither. Sync needs
+a managed session and a Codename One backend with an SQL database: SQLite,
+PostgreSQL, MySQL, MariaDB, SQL Server, or Oracle.
+
+=== Marking an entity
+
+Put the entity in the module that the app and the server share:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/sync/WorkOrder.java[tag=offline-sync-entity,indent=0]
+----
+
+A device creates rows while it can't ask the server for a key, so the
+application assigns the identifier, normally a UUID. The build fails for a
+synced entity whose key the database generates.
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/sync/OfflineSyncSnippets.java[tag=offline-sync-create,indent=0]
+----
+
+=== The app
+
+Open one database for each user, create the tables, and start:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/sync/OfflineSyncSnippets.java[tag=offline-sync-open,indent=0]
+----
+
+From then on, screens read and write the local database and never call the
+server:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/sync/OfflineSyncSnippets.java[tag=offline-sync-edit,indent=0]
+----
+
+While it's started, `EntitySync` sends shortly after a commit, and asks for news
+once a minute (`setPollInterval`) and when the network returns. When the server
+tells the app that something changed, over a WebSocket or a push notification,
+call `syncNow()`. Requests carry the app's own sign-in: an authorizer installed
+for the server's address covers sync as well.
+
+A session that has already loaded a row keeps the values it loaded. Read again
+in a new session when `rowsChanged` is called. A change made to the old values
+of a field that somebody else changed in the meantime is a conflict, like one made
+offline. A counter goes on from its newest value.
+
+=== The server
+
+A server with synced entities needs one component that extends `SyncRules`. It
+says who may see which rows, and what a device may change. Users have to sign in
+for that, so the server needs a `SecurityFilterChain` bean too, see
+<<backend-security-users>>. The build fails without either, and when the rules
+depend on a profile or a property, or have the scope of a request or a session:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/sync/WorkOrderSync.java[tag=offline-sync-rules,indent=0]
+----
+
+A _scope_ is a name you make up for a set of rows that are read together, such as
+the work of one technician. When an order moves to a colleague, its scope
+changes, and the row leaves the first phone and arrives on the second.
+
+By default a user can change and delete every row they can see. When several
+people read the same rows, such as a price list, override `refuse` to say who can
+write them.
+
+Override `dependentsOf` when the scope of one row follows another's, as a
+checklist line follows its order. Override `changed` to notify the devices of a
+scope.
+
+The server's own code needs no changes. Whatever it writes through a session or
+a repository is recorded and sent. JPQL updates are recorded too. A plain `Dao`
+and native SQL updates of a synced entity are refused, because nothing could
+record them. A native update of another table may read a synced one in a
+nested query.
+
+The endpoint takes these settings:
+
+[cols="2,1,3",options="header"]
+|===
+| Setting | Default | Meaning
+| `cn1.sync.path` | `/sync` | Where devices sync. Protect it like any other path, and what's under it: files travel at `/sync/file`.
+| `cn1.sync.keepDays` | 90 | How long a device can stay away and still receive only what changed. After longer, it reads its rows again and keeps its unsent edits, but an edit to a row that was deleted meanwhile comes back refused instead of as a conflict. Files that no row refers to and the record of what each user sent are kept as long.
+| `cn1.sync.maxFileMegabytes` | 25 | The largest file a device can send.
+|===
+
+=== When both sides changed something
+
+Edits merge field by field. If the office moves an appointment while the
+technician writes a note, both changes stand. When both changed the _same_ field:
+
+* The server's value stands, and the device's value goes to the list of
+  conflicts, so that nothing is lost.
+* `@Synced(conflict = SyncConflict.CLIENT_WINS)` turns that around for an entity,
+  and `SyncRules.deviceWins` decides it for one field.
+* Fields named in `counters` are added up instead.
+
+When one side deleted the row that the other changed, the server's side stands too.
+The conflict is then about a whole row, and `getKind()` says which side deleted it.
+For a row deleted on the server, `getRowFields()` and `getRowValue(field)` have what
+the device had written. With `CLIENT_WINS` a row deleted on the device
+goes on the server too, while a row deleted on the server stays deleted.
+
+An edit that `refuse` turned down stays on the device with the reason. Later
+edits to the same row, or that refer to a row it creates, wait behind it until
+the user has corrected or discarded it. Everything else goes on. Show both lists to the user:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/sync/OfflineSyncSnippets.java[tag=offline-sync-settle,indent=0]
+----
+
+=== Photos and other files
+
+A picture in a row would hold up every row after it on a slow connection. A
+`@SyncedFile` field holds a reference instead:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/sync/OfflineSyncSnippets.java[tag=offline-sync-file,indent=0]
+----
+
+The row goes first. The file follows in parts, and goes on where it stopped when
+a connection is lost. Read one with `files().read(reference)`, which returns null
+until the file is on the device, or with `fetch`, which gets it.
+`files().setDownloadAll(true)` brings every file of the user's rows in advance. On the
+server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
+`SyncRules.fileArrived` tells you when one is complete, and which rows refer to it.
+
+=== Things to know
+
+* The user is `Authentication.getName()` on the server. Use a name that an account
+  keeps: a device remembers it, and the server refuses its edits under another.
+* Users, not devices, have scopes. A user with two phones sees the same rows on
+  both.
+* Call `stop()` when the user signs out, before anybody else signs in. Otherwise the
+  first user's sync goes on with the next user's sign-in, and the server refuses it.
+  Close the database once `isSyncing()` is false: a request under way is still
+  finished after `stop()`.
+* Signing out doesn't delete the local database. Unsent work is sent when the
+  same user signs in on that device again, so warn the user when
+  `getPendingCount()` or `files().getPendingCount()` isn't zero, or
+  `getRefused()` or `files().getRefused()` isn't empty.
+* Rows that a table held on a device before its entity became `@Synced` are sent
+  as new rows.
+* Rows that you write with raw SQL on the device's `Database` aren't recorded, and
+  so aren't sent.
+* An edit that's too large for one request is handed back with the refused edits.
+  Keep pictures and documents in `@SyncedFile` fields.
+* To swap a unique value between two rows on a device, commit each step in a
+  transaction of its own. The server can't store both changes at once.
+* The scopes of an entity with a `@TenantId` belong to its tenant, so two tenants
+  can both have a `catalog`. An entity without one is shared by all tenants.
+* After a release that puts stored rows into other scopes, and after another
+  program or raw SQL changed synced rows on the server, call
+  `SyncServer.touchAll` for the entity. Do the same if a release that didn't
+  yet have the entity as `@Synced` wrote rows while the new one was running, or
+  after you went back to it for a time.
+* The server keeps a record of the changes that a user sent, with the values that
+  lost a conflict, for `cn1.sync.keepDays`, and until the device has the answer if
+  that takes longer. When you delete an account, call `SyncServer.forgetUser` as well.
+  With a tenant in `TenantContext`, it forgets the user of that name in this tenant.
+  The files that a user sent stay as long as a row refers to them, so delete those
+  rows or clear the field. The next clean-up after `cn1.sync.keepDays` removes the files.
+* An edit can only refer to a synced row that its user reads. For an entity that
+  isn't synced the server only checks that the row exists, so decide in
+  `SyncRules.refuse` whether the user can refer to it.
+* Install a release that adds an entity or a field on every server before you
+  publish the app that uses it. An older server refuses edits it doesn't know,
+  and leaves out rows it doesn't know.
+* On MySQL and MariaDB, transactions of the server's connection pool read committed data
+  instead of a snapshot while sync is open, unless they ask for another isolation
+  or the database's default is `SERIALIZABLE`.
+  One that asks for `REPEATABLE_READ` can't write synced entities there, and one that
+  asks for `READ_UNCOMMITTED` can't there or on SQL Server. Don't ask
+  for `REPEATABLE_READ` on the other databases either when a transaction changes synced rows: it
+  fails and has to be repeated whenever another one changed a related row.
+* A JPQL `UPDATE` or `DELETE` of a synced entity first reads and locks the rows it
+  changes. When another transaction adds a matching row at that moment, the server
+  throws an `OptimisticLockException`: run the transaction again. Split
+  a change to a large table over several transactions, because the server holds
+  the rows in memory. An `UPDATE` that selects its rows with a nested query and also
+  sets a value read from the same table can change 500 rows at most, and fewer with
+  a composite key or many parameters. The server refuses a larger one, except on
+  SQLite, which has no such limit.
+* Open the server's sessions from the pool that sync uses. What's written through
+  a second pool isn't recorded, even when both have the same address, and the log
+  says so once.
+* A user who knows the reference of a file can read it by putting the reference
+  into a row of their own. Don't log or publish references. They're made
+  from the content, so someone who can guess a file's content can find out whether
+  the server has it.
+* On SQL Server, turn on `READ_COMMITTED_SNAPSHOT` for the database. Without it,
+  transactions that change related rows at the same time can block each other, and
+  one of them fails and has to be repeated. That's rare on other databases, but
+  possible, so repeat a transaction when `ConcurrencyFailureException.isCauseOf` says that
+  its failure was one.
+* An older version of the app can go on syncing after you add a field or an
+  entity to the server, but not after you rename one: both sides know an entity by
+  its class name without the package, and a field by its Java name.
+* After you restore the server's database from a backup, delete the
+  `cn1_sync_scope` and `cn1_sync_change` tables before you start it. Devices then
+  read their rows again. What they had sent after the backup was made is lost with
+  the rest: they no longer have it waiting.

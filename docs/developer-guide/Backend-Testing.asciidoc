@@ -232,6 +232,10 @@ its own injections, and the test can `@Autowired` it. It can't be request-scoped
 session-scoped or lazy, and it can't carry `@Transactional`, `@Async` or the
 other annotations the build weaves; the build says so when one does.
 
+In an application with <<offline-sync,offline sync>>, a test bean that extends
+`SyncRules` and is `@Primary` decides what devices see and change, instead of the
+application's own rules.
+
 === Mocking a bean with Mockito
 
 With `org.mockito:mockito-core` on the test classpath, `@MockitoBean` replaces

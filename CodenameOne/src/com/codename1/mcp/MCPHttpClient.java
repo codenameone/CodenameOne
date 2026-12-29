@@ -25,6 +25,7 @@ package com.codename1.mcp;
 import com.codename1.ai.Tool;
 import com.codename1.ai.ToolCall;
 import com.codename1.ai.ToolLoop;
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.NetworkManager;
 import com.codename1.ui.Display;
@@ -425,11 +426,14 @@ public final class MCPHttpClient {
         }
         r.setFailSilently(true);
         r.setReadResponseForErrors(true);
+        // All calls go to one address and differ only in the body, which is not
+        // compared: a second one would be taken for a duplicate and never answered.
+        r.setDuplicateSupported(true);
         NetworkManager.getInstance().addToQueue(r);
         return r;
     }
 
-    private final class Request extends ConnectionRequest {
+    private final class Request extends ConnectionRequest implements HandlesSilentFailure {
         private final byte[] body;
         private final boolean init;
         final AsyncResource<String> result = new AsyncResource<String>();

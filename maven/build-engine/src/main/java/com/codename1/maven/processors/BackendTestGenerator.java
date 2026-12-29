@@ -783,6 +783,13 @@ final class BackendTestGenerator {
                     }
                 }
             }
+            if (!model.syncRules().isEmpty()) {
+                BackendBeans.Bean rules = model.syncRulesInUse();
+                String refused = rules == null ? model.noSyncRulesInUse() : BackendBeans.refuseSyncRules(rules);
+                if (refused != null) {
+                    ctx.error(first.test, refused);
+                }
+            }
             model.weaveTests(ctx.getOutputClassDir(), ctx.getClassIndex());
             String pkg = entryPackage != null ? entryPackage : model.entryPackage == null ? ""
                     : model.entryPackage;

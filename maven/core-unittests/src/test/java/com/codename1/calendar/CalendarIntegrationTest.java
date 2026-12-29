@@ -340,6 +340,87 @@ class CalendarIntegrationTest {
         assertEquals(0, engine.getPendingCount());
     }
 
+    /// The calendar somebody else deleted the event from. The edits behind it still go.
+    @Test
+    void whatIsGoneThereHoldsNothingUp() throws Exception {
+        final List<String> saved = new ArrayList<String>();
+        final List<String> sent = new ArrayList<String>();
+        CalendarSource source = new CalendarSource("gone", "Gone") {
+            public AsyncResource<CalendarEvent> saveEvent(CalendarEvent event, CalendarMutationScope scope) {
+                sent.add(event.getId());
+                sent.add(event.getProviderData().get("cn1.mutationId"));
+                if (!"fine".equals(event.getTitle())) {
+                    return failed(new CalendarException(CalendarError.NOT_FOUND, "gone"));
+                }
+                saved.add(event.getTitle());
+                return complete(event);
+            }
+            public AsyncResource<Boolean> deleteEvent(String calendarId, String eventId, CalendarMutationScope scope,
+                    String version) {
+                return failed(new CalendarException(CalendarError.NOT_FOUND, "gone"));
+            }
+            public AsyncResource<CalendarEvent> getEvent(String calendarId, String eventId) {
+                assertNotNull(eventId);
+                return failed(new CalendarException(CalendarError.NOT_FOUND, "gone"));
+            }
+        };
+        CalendarSyncEngine engine = new CalendarSyncEngine(source, new MemoryCalendarCache());
+        String kept = engine.queueEventSave(new CalendarEvent().setCalendarId("work").setId("event-1")
+                .setTitle("edited"), CalendarMutationScope.ALL);
+        engine.queueEventSave(new CalendarEvent().setCalendarId("closed").setTitle("new"), CalendarMutationScope.ALL);
+        engine.queueEventDelete("work", "event-2", null, CalendarMutationScope.ALL);
+        engine.queueEventSave(new CalendarEvent().setCalendarId("work").setTitle("fine"), CalendarMutationScope.ALL);
+        CalendarSyncResult result = engine.sync().get();
+        assertEquals(java.util.Arrays.asList("fine"), saved);
+        assertEquals(2, result.getConflicts().size());
+        assertEquals(2, result.getAppliedCount());
+        assertEquals(2, engine.getPendingCount());
+        // Kept it is created anew, and known when it is sent twice.
+        engine.resolveConflict(kept, CalendarConflict.Resolution.KEEP_LOCAL, null);
+        sent.clear();
+        engine.sync().get();
+        assertEquals(java.util.Arrays.asList(null, kept), sent);
+        engine.resolveConflict(kept, CalendarConflict.Resolution.KEEP_REMOTE, null);
+        assertEquals(1, engine.getPendingCount());
+    }
+
+    /// The conflict that could not be stored is found by the next sync.
+    @Test
+    void aConflictThatIsNotStoredIsNotLost() throws Exception {
+        final boolean[] full = new boolean[1];
+        final MemoryCalendarCache stored = new MemoryCalendarCache();
+        CalendarCache cache = new CalendarCache() {
+            @Override
+            public Map<String, Object> load(String sourceId) throws CalendarException {
+                return stored.load(sourceId);
+            }
+
+            @Override
+            public void store(String sourceId, Map<String, Object> state) throws CalendarException {
+                if (full[0]) {
+                    throw new CalendarException(CalendarError.STORAGE, "full");
+                }
+                stored.store(sourceId, state);
+            }
+
+            @Override
+            public void clear(String sourceId) throws CalendarException {
+                stored.clear(sourceId);
+            }
+        };
+        CalendarSource source = new CalendarSource("gone", "Gone") {
+            public AsyncResource<CalendarEvent> saveEvent(CalendarEvent event, CalendarMutationScope scope) {
+                return failed(new CalendarException(CalendarError.NOT_FOUND, "gone"));
+            }
+        };
+        CalendarSyncEngine engine = new CalendarSyncEngine(source, cache);
+        engine.queueEventSave(new CalendarEvent().setCalendarId("work").setTitle("new"), CalendarMutationScope.ALL);
+        full[0] = true;
+        assertThrows(AsyncResource.AsyncExecutionException.class, () -> engine.sync().get());
+        full[0] = false;
+        assertEquals(1, engine.sync().get().getConflicts().size());
+    }
+
     @Test
     void concurrentSyncCallsShareOneReplay() throws Exception {
         DelayedSource source = new DelayedSource();

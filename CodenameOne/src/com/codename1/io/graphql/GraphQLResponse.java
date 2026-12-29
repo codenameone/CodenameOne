@@ -70,21 +70,24 @@ public final class GraphQLResponse<T> {
     }
 
     /// The underlying HTTP status code. `0` signals a transport-level
-    /// failure (network error, unparseable body) that never produced
-    /// an HTTP response.
+    /// failure that never produced an HTTP response. When the connection was
+    /// lost after the status had arrived it is that status, and the server may
+    /// have done what it was asked.
     public int getResponseCode() {
         return httpCode;
     }
 
-    /// `true` iff the response carried no GraphQL errors. Note this is
-    /// independent of [#getData()] being non-null -- a valid response
-    /// to a nullable root field can be error-free with null data.
+    /// `true` iff the server answered with a 2xx status and a readable
+    /// response without GraphQL errors. Note this is independent of
+    /// [#getData()] being non-null -- a valid response to a nullable root
+    /// field can be error-free with null data.
     public boolean isOk() {
-        return errors.isEmpty();
+        return httpCode >= 200 && httpCode < 300 && errors.isEmpty() && responseErrorMessage == null;
     }
 
-    /// The first error message (a transport-failure description when
-    /// the call never reached the server), or null on clean success.
+    /// The first error message, or null on clean success. Without a GraphQL
+    /// error it describes what else went wrong: the connection, the HTTP
+    /// status or an unreadable response.
     public String getResponseErrorMessage() {
         return responseErrorMessage;
     }

@@ -215,6 +215,12 @@
                                         <containsregexp expression="^@(com\.codename1\.impl\.)?SharedWithBackend\s*$"/>
                                     </fileset>
                                 </copy>
+                                <!-- The device's half of entity sync, for the
+                                     tests that run both halves against each other. -->
+                                <delete dir="${project.build.directory}/generated-test-sources/device-sync"/>
+                                <copy todir="${project.build.directory}/generated-test-sources/device-sync">
+                                    <fileset dir="${core.src.dir}" includes="com/codename1/impl/orm/sync/SyncStore.java,com/codename1/impl/orm/sync/FileStore.java"/>
+                                </copy>
                                 <fail message="No core source is marked @com.codename1.impl.SharedWithBackend; the backend cannot compile without the shared ORM classes.">
                                     <condition>
                                         <resourcecount when="equal" count="0">
@@ -397,8 +403,9 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <!-- One in-memory mail server for the core and backend mail tests. -->
-                        <id>add-mail-test-support</id>
+                        <!-- One in-memory mail server for the core and backend mail tests, and the
+                             device's half of sync, which the sync tests run against the server. -->
+                        <id>add-shared-test-sources</id>
                         <phase>generate-test-sources</phase>
                         <goals>
                             <goal>add-test-source</goal>
@@ -406,6 +413,7 @@
                         <configuration>
                             <sources>
                                 <source>${project.basedir}/../mail-test-support</source>
+                                <source>${project.build.directory}/generated-test-sources/device-sync</source>
                             </sources>
                         </configuration>
                     </execution>

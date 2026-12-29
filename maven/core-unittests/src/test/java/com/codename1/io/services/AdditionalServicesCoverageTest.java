@@ -1,3 +1,25 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
 package com.codename1.io.services;
 
 import com.codename1.io.Storage;
@@ -92,6 +114,87 @@ public class AdditionalServicesCoverageTest extends UITestBase {
         } finally {
             impl.setImageIO(null);
         }
+    }
+
+    /// With no size to fit in there is nothing to scale, and one that differs in one
+    /// direction only is scaled all the same.
+    @FormTest
+    public void anImageKeepsItsShapeAndSize() throws Exception {
+        // At this size half of the height is rounded to nothing when it is scaled to none.
+        byte[] odd = {82, 41};
+        byte[] wide = {40, 20};
+        for (final boolean ended : new boolean[] {false, true}) {
+            TestableImageDownloadService plain = new TestableImageDownloadService("http://example.com/a.png", new Label());
+            plain.setMaintainAspectRatio(true);
+            plain.set("cacheImages", Boolean.TRUE);
+            plain.set("cacheId", "shape" + ended);
+            if (ended) {
+                plain.kill();
+            }
+            plain.callReadResponse(new ByteArrayInputStream(odd));
+            assertEquals(!ended, Storage.getInstance().exists("shape" + ended));
+            if (ended) {
+                assertNull(plain.getResult());
+            } else {
+                assertEquals(82, plain.getResult().getWidth());
+                assertEquals(41, plain.getResult().getHeight());
+            }
+        }
+        String file = com.codename1.io.FileSystemStorage.getInstance().getAppHomePath() + "shape.png";
+        // For storage the scaled image is encoded, here as its size.
+        TestCodenameOneImplementation.getInstance().setImageIO(new com.codename1.ui.util.ImageIO() {
+            @Override
+            public void save(InputStream image, java.io.OutputStream response, String format, int width, int height,
+                    float quality) throws IOException {
+                response.write(new byte[] {(byte) width, (byte) height});
+            }
+
+            @Override
+            protected void saveImage(Image img, java.io.OutputStream response, String format, float quality)
+                    throws IOException {
+                response.write(new byte[] {(byte) img.getWidth(), (byte) img.getHeight()});
+            }
+
+            @Override
+            public boolean isFormatSupported(String format) {
+                return true;
+            }
+        });
+        for (final boolean storage : new boolean[] {false, true}) {
+            for (byte[] shape : new byte[][] {wide, {100, 2}, {2, 100}}) {
+                TestableImageDownloadService kept = new TestableImageDownloadService("http://example.com/a.png",
+                        new Label());
+                kept.setMaintainAspectRatio(true);
+                kept.set("cacheImages", Boolean.TRUE);
+                kept.set(storage ? "cacheId" : "destinationFile", storage ? "shapeScaled" : file);
+                kept.set("toScale", new com.codename1.ui.geom.Dimension(20, 20));
+                kept.callReadResponse(new ByteArrayInputStream(shape));
+                // The thin ones are a line at least.
+                assertEquals(shape[0] == 2 ? 1 : 20, kept.getResult().getWidth());
+                assertEquals(shape[0] == 2 ? 20 : shape[0] == 100 ? 1 : 10, kept.getResult().getHeight());
+            }
+        }
+
+        TestCodenameOneImplementation.getInstance().setImageIO(null);
+
+        // What fits as it is stays the very same.
+        Label fits = new Label();
+        TestableImageDownloadService same = new TestableImageDownloadService("http://example.com/a.png", fits);
+        same.setMaintainAspectRatio(true);
+        same.set("toScale", new com.codename1.ui.geom.Dimension(40, 100));
+        same.callReadResponse(new ByteArrayInputStream(wide));
+        Image read = same.getResult();
+        same.callPostResponse();
+        DisplayTest.flushEdt();
+        org.junit.jupiter.api.Assertions.assertSame(read, fits.getIcon());
+
+        Label label = new Label();
+        TestableImageDownloadService oneSide = new TestableImageDownloadService("http://example.com/a.png", label);
+        oneSide.set("toScale", new com.codename1.ui.geom.Dimension(40, 10));
+        oneSide.callReadResponse(new ByteArrayInputStream(wide));
+        oneSide.callPostResponse();
+        DisplayTest.flushEdt();
+        assertEquals(10, label.getIcon().getHeight());
     }
 
     @FormTest
@@ -195,6 +298,12 @@ public class AdditionalServicesCoverageTest extends UITestBase {
     public static class TestableImageDownloadService extends ImageDownloadService {
         public TestableImageDownloadService(String url, Label parentLabel) {
             super(url, parentLabel);
+        }
+
+        void set(String field, Object value) throws Exception {
+            java.lang.reflect.Field f = ImageDownloadService.class.getDeclaredField(field);
+            f.setAccessible(true);
+            f.set(this, value);
         }
 
         public void callReadResponse(InputStream input) throws IOException {

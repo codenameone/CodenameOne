@@ -169,7 +169,9 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
         await page.evaluate(lag => { window.__lag = lag; }, lag);
         await page.keyboard.type('abcdefghij', { delay: 15 });
       }
-      await page.waitForTimeout(1500);
+      // Every letter takes the worker some round trips: late is fine, never is not.
+      await page.waitForFunction(() => document.activeElement.value === 'ABCDEFGHIJABCDEFGHIJ', null,
+        { timeout: 20000 }).catch(() => {});
       assert.deepEqual(await active(page), { value: 'ABCDEFGHIJABCDEFGHIJ', tag: 'INPUT' });
       await page.evaluate(() => { window.__lag = 0; });
       await press(page, 'Report fields');

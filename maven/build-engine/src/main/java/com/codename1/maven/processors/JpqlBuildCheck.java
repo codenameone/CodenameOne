@@ -56,7 +56,7 @@ final class JpqlBuildCheck {
     }
 
     /// @param statements `{method, JPQL, result class}` per statement, as
-    ///     [RepositoryGenerator] records them
+    ///     [RepositoryGenerator] records them, without the native ones
     static void check(ProcessorContext ctx, Iterable<String> modelClasses, List<String[]> statements) {
         if (statements.isEmpty()) return;
         List<URL> urls = new ArrayList<URL>();

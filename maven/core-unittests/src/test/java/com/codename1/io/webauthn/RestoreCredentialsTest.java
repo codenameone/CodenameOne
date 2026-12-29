@@ -317,4 +317,76 @@ public class RestoreCredentialsTest extends UITestBase {
         }
         return (WebAuthnException) t;
     }
+
+    /// Only a refusal is a reason to give up the key.
+    @Test
+    void anAnswerThatSaysNothingIsNoRefusal() throws Exception {
+        String url = "https://restore.example.com";
+        RestoreCredentials.BackendServer server = new RestoreCredentials.BackendServer(url);
+        com.codename1.testing.TestCodenameOneImplementation mocks =
+                com.codename1.testing.TestCodenameOneImplementation.getInstance();
+        final AtomicReference<String> body = new AtomicReference<String>();
+        mocks.setNetworkMockHandler(c -> c.respond(200, "OK", body.get().getBytes()));
+        try {
+            for (String nothing : new String[] {"", "{\"authenticated\":", "<html></html>"}) {
+                body.set(nothing);
+                org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> server.signIn("x"), nothing);
+            }
+            body.set("{\"authenticated\":false}");
+            assertFalse(server.signIn("x"));
+            body.set("{\"authenticated\":true}");
+            assertTrue(server.signIn("x"));
+        } finally {
+            mocks.clearNetworkMocks();
+        }
+    }
+
+    /// The cause is what a log of it needs.
+    @Test
+    void aLostConnectionSaysWhy() {
+        RestoreCredentials.BackendServer server = new RestoreCredentials.BackendServer("https://restore.example.com");
+        com.codename1.testing.TestCodenameOneImplementation mocks =
+                com.codename1.testing.TestCodenameOneImplementation.getInstance();
+        mocks.setConnectionResponseProvider(url -> {
+            throw RestoreCredentialsTest.<RuntimeException>unchecked(new IOException("cable cut"));
+        });
+        try {
+            IOException error = org.junit.jupiter.api.Assertions.assertThrows(IOException.class,
+                    () -> server.signIn("x"));
+            assertTrue(error.getMessage().contains("cable cut"), error.getMessage());
+            assertTrue(error.getCause() instanceof IOException);
+        } finally {
+            mocks.setConnectionResponseProvider(null);
+        }
+    }
+
+    /// The connection broke in the middle of what the server said.
+    @Test
+    void aRefusalStandsAlsoWithoutItsText() throws Exception {
+        RestoreCredentials.BackendServer server = new RestoreCredentials.BackendServer("https://restore.example.com");
+        com.codename1.testing.TestCodenameOneImplementation mocks =
+                com.codename1.testing.TestCodenameOneImplementation.getInstance();
+        int[] status = {503};
+        mocks.setNetworkMockHandler(c -> {
+            c.respond(status[0], "no", "a page".getBytes());
+            c.failReading(new IOException());
+        });
+        try {
+            IOException error = org.junit.jupiter.api.Assertions.assertThrows(IOException.class,
+                    () -> server.signIn("x"));
+            assertTrue(error.getMessage().contains("503"), error.getMessage());
+            status[0] = 401;
+            assertFalse(server.signIn("x"));
+            status[0] = 200;
+            error = org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> server.signIn("x"));
+            assertTrue(error.getMessage().contains("java.io.IOException"), error.getMessage());
+        } finally {
+            mocks.clearNetworkMocks();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> T unchecked(Throwable any) throws T {
+        throw (T) any;
+    }
 }

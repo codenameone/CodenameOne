@@ -114,10 +114,45 @@ class MCPHttpClientTest extends UITestBase {
         args.put("code", "engine.block.findAll()");
         Map<String, Object> r = await(mcp.callTool("edit", args));
         assertEquals("{\"design\":\"d42\"}", MCPHttpClient.textOf(r));
+        // Both wait at once, and to the network queue they look the same.
+        AsyncResource<Map<String, Object>> one = mcp.callTool("edit", args);
+        AsyncResource<Map<String, Object>> two = mcp.callTool("edit", args);
+        assertEquals("{\"design\":\"d42\"}", MCPHttpClient.textOf(await(one)));
+        assertEquals("{\"design\":\"d42\"}", MCPHttpClient.textOf(await(two)));
         assertEquals("initialize", methods.get(0));
         assertTrue(methods.contains("notifications/initialized"));
         assertEquals("s-42", sessions.get(sessions.size() - 1), "the session id is sent after initialize");
         assertEquals("Bearer tok", auth.get(0));
+    }
+
+    /// Whoever asked hears that nobody answered.
+    @Test
+    void aLostConnectionIsAnError() {
+        TestCodenameOneImplementation.getInstance().setConnectionResponseProvider(url -> {
+            throw MCPHttpClientTest.<RuntimeException>unchecked(new java.io.IOException("refused"));
+        });
+        try {
+            AsyncResource<List<Tool>> tools = new MCPHttpClient(URL).listTools();
+            final List<String> heard = new ArrayList<String>();
+            tools.except(error -> heard.add(String.valueOf(error.getMessage())));
+            for (int i = 0; i < 300 && heard.isEmpty(); i++) {
+                DisplayTest.flushEdt();
+                try {
+                    Thread.sleep(10);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            assertEquals(1, heard.size(), "nobody was told");
+            assertTrue(heard.get(0).contains("refused"), heard.get(0));
+        } finally {
+            TestCodenameOneImplementation.getInstance().setConnectionResponseProvider(null);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> T unchecked(Throwable any) throws T {
+        throw (T) any;
     }
 
     @Test
