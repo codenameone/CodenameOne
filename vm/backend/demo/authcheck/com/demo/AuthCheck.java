@@ -54,6 +54,7 @@ public class AuthCheck {
         AuthCheckCredentials.run();
         AuthCheckPki.run();
         AuthCheckServer.run();
+        AuthCheckPki.generatedKeys();
         System.out.println("passed=" + passed + " failed=" + failures.size());
         for(int iter = 0 ; iter < failures.size() ; iter++) {
             System.out.println("FAIL " + failures.get(iter));

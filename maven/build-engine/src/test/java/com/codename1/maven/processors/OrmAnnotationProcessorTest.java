@@ -2833,8 +2833,8 @@ public class OrmAnnotationProcessorTest {
             s.beginTransaction();org.junit.Assert.assertEquals(1,s.createQuery("update converted.Entry e set e.code = :code where e.id = :id").setParameter("code",null).setParameter("id",id).executeUpdate());s.commitTransaction();s.clear();
             org.junit.Assert.assertNull(type.getField("code").get(s.find(type,id)));
             s.beginTransaction();s.createQuery("update converted.Entry e set e.code = :code").setParameter("code",codeType.getConstructor(String.class).newInstance("DEF")).executeUpdate();s.commitTransaction();
-            s.beginTransaction();Object duplicate=type.newInstance();type.getField("code").set(duplicate,codeType.getConstructor(String.class).newInstance("DEF"));s.persist(duplicate);
-            try { s.commitTransaction();fail("Unique index must reject duplicate domain values"); } catch(com.codename1.orm.session.PersistenceException expected) { s.rollbackTransaction(); }
+            s.beginTransaction();Object duplicate=type.newInstance();type.getField("code").set(duplicate,codeType.getConstructor(String.class).newInstance("DEF"));
+            try { s.persist(duplicate);s.commitTransaction();fail("Unique index must reject duplicate domain values"); } catch(com.codename1.orm.session.PersistenceException expected) { s.rollbackTransaction(); }
         } finally { s.close();em.close();loader.close(); }
     }
 
@@ -3286,8 +3286,8 @@ public class OrmAnnotationProcessorTest {
             try {
                 s.createTables();List<Map<String,Object>> indexes=db.query("PRAGMA index_list(derived_entries)",new Object[0]);org.junit.Assert.assertEquals(2,indexes.size());
                 s.beginTransaction();Object a=type.newInstance();type.getField("code").set(a,"same");s.persist(a);s.commitTransaction();
-                s.beginTransaction();Object b=type.newInstance();type.getField("code").set(b,"same");s.persist(b);
-                try { s.commitTransaction();fail("Derived unique index must reject duplicate values"); } catch(com.codename1.orm.session.PersistenceException expected) { s.rollbackTransaction(); }
+                s.beginTransaction();Object b=type.newInstance();type.getField("code").set(b,"same");
+                try { s.persist(b);s.commitTransaction();fail("Derived unique index must reject duplicate values"); } catch(com.codename1.orm.session.PersistenceException expected) { s.rollbackTransaction(); }
             } finally { s.close();em.close(); }
         }
     }

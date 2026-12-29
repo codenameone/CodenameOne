@@ -331,6 +331,11 @@ public class File implements java.io.Serializable {
         return getPath();
     }
 
+    /// This file as a path of `java.nio.file`.
+    public java.nio.file.Path toPath() {
+        return java.nio.file.Paths.get(getPath());
+    }
+
     public static File[] listRoots() {
         return new File[]{new File(separator)};
     }

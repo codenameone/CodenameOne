@@ -1029,6 +1029,73 @@ public class SelfTest {
         check("a CA path carrying a NUL is refused", "refused", outcome);
     }
 
+    /// `/3` redirects to `/2`, on to `/0`, which answers 200.
+    private static void redirectsAreFollowedAsFarAsTheClientSays() throws Exception {
+        final ServerSocket listener = ServerSocket.bind("127.0.0.1", 0, 16);
+        final int port = listener.getPort();
+        final java.util.concurrent.atomic.AtomicInteger requests =
+                new java.util.concurrent.atomic.AtomicInteger();
+        Thread stub = new Thread(new Runnable() {
+            public void run() {
+                while(true) {
+                    int client = -1;
+                    try {
+                        client = listener.accept();
+                        if(client < 0) {
+                            return;
+                        }
+                        ServerSocket.setTimeout(client, 10000);
+                        byte[] scratch = new byte[4096];
+                        int n = ServerSocket.read(client, scratch, 0, scratch.length);
+                        requests.incrementAndGet();
+                        // "GET /3 HTTP/1.1"
+                        int left = n > 5 ? scratch[5] - '0' : 0;
+                        String response = (left == 0 ? "HTTP/1.1 200 OK\r\n"
+                                : "HTTP/1.1 302 Found\r\nLocation: /" + (left - 1) + "\r\n")
+                                + "Content-Length: 0\r\nConnection: close\r\n\r\n";
+                        byte[] bytes = response.getBytes("UTF-8");
+                        ServerSocket.write(client, bytes, 0, bytes.length);
+                    } catch (Exception closed) {
+                        return;
+                    } finally {
+                        if(client >= 0) {
+                            ServerSocket.closeFd(client);
+                        }
+                    }
+                }
+            }
+        });
+        stub.start();
+        String url = "http://127.0.0.1:" + port + "/3";
+        try {
+            check("no redirect is followed at 0", "302 after 1", redirected(0, url, requests));
+            check("redirects are followed to the limit", "200 after 4", redirected(3, url, requests));
+            check("one more than the limit fails", "failed after 3", redirected(2, url, requests));
+            check("the default follows", "200 after 4", redirected(-1, url, requests));
+        } finally {
+            listener.close();
+        }
+        stub.join(10000);
+    }
+
+    private static String redirected(int limit, String url,
+            java.util.concurrent.atomic.AtomicInteger requests) {
+        requests.set(0);
+        com.codename1.backend.WebClient client = new com.codename1.backend.WebClient();
+        if(limit >= 0) {
+            client.setFollowRedirects(limit);
+        }
+        String outcome;
+        try {
+            outcome = String.valueOf(client.request("GET", url, null, null).getStatus());
+        } catch (java.io.IOException err) {
+            outcome = "failed";
+        } finally {
+            client.close();
+        }
+        return outcome + " after " + requests.get();
+    }
+
     private static void aRepeatedResponseHeaderKeepsEveryValue() throws Exception {
         final ServerSocket listener = ServerSocket.bind("127.0.0.1", 0, 1);
         final int port = listener.getPort();
@@ -6344,6 +6411,7 @@ public class SelfTest {
         aGetWithABodyKeepsItsVerb();
         theOtherClientChecksItsRequestLine();
         anIpv6HostIsBracketed();
+        redirectsAreFollowedAsFarAsTheClientSays();
         outboundHeadersCannotCarryANewline();
         aRepeatedResponseHeaderKeepsEveryValue();
         aCaPathCannotBeTruncated();

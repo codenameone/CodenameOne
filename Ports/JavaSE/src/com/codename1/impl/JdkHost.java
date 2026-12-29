@@ -145,6 +145,20 @@ public abstract class JdkHost {
         throw new UnsupportedOperationException("No secure random source");
     }
 
+    /// What makes key pairs for `algorithm`, `RSA` or `EC`, or null when the
+    /// platform makes none.
+    public KeyPairs keyPairs(String algorithm) {
+        return null;
+    }
+
+    /// Makes key pairs of one algorithm.
+    public interface KeyPairs {
+        /// A new pair of `bits` bits: the private key as PKCS#8 and then the
+        /// public key as an X.509 SubjectPublicKeyInfo, both DER. Null when it
+        /// could not be made.
+        byte[][] generate(int bits);
+    }
+
     /// A new digest for `algorithm` (`MD5`, `SHA-1`, `SHA-256` and the like),
     /// or null when the platform has none.
     public Digest digest(String algorithm) {

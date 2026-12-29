@@ -23,6 +23,10 @@
 package com.demo;
 
 import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.spec.ECGenParameterSpec;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -37,6 +41,7 @@ import com.codename1.backend.security.pki.CertificateValidator;
 import com.codename1.backend.security.pki.CertificationRequest;
 import com.codename1.backend.security.pki.DistinguishedName;
 import com.codename1.backend.security.pki.Pkcs12;
+import com.codename1.backend.security.pki.SignedData;
 
 /// Certificates, chains, requests, key stores, ECDH and AES-CBC on whichever
 /// runtime this is built for. Everything printed as a VALUE is deterministic,
@@ -56,6 +61,56 @@ final class AuthCheckPki {
         keyStores();
         keyAgreement();
         aesCbc();
+        signedData();
+    }
+
+    /// CMS signatures openssl made with the intermediate's RSA key.
+    private static void signedData() throws IOException {
+        Certificate signer = cert(PkiFixtures.INTER_PEM);
+        Certificate other = cert(PkiFixtures.ROOT_PEM);
+        String[][] signed = {{"sha1", PkiFixtures.SIGNED_SHA1}, {"sha256", PkiFixtures.SIGNED_SHA256}};
+        for (int iter = 0 ; iter < signed.length ; iter++) {
+            byte[] der = Base64.decode(signed[iter][1]);
+            AuthCheck.check("pki.cms." + signed[iter][0], "true",
+                    String.valueOf(SignedData.decode(der).verify(signer)));
+            AuthCheck.check("pki.cms.other." + signed[iter][0], "false",
+                    String.valueOf(SignedData.decode(der).verify(other)));
+            der[der.length - 1] ^= 1;
+            AuthCheck.check("pki.cms.tampered." + signed[iter][0], "false",
+                    String.valueOf(SignedData.decode(der).verify(signer)));
+        }
+        SignedData detached = SignedData.decode(Base64.decode(PkiFixtures.SIGNED_DETACHED));
+        AuthCheck.check("pki.cms.detached", "true", String.valueOf(
+                detached.verifyDetached(AuthCheck.ascii("signed content\n"), signer)));
+        AuthCheck.check("pki.cms.detached.changed", "false", String.valueOf(
+                detached.verifyDetached(AuthCheck.ascii("signed content"), signer)));
+    }
+
+    /// `java.security.KeyPairGenerator`, whose keys the backend's own signatures take.
+    /// Called once a server has started, which is what installs its key source.
+    static void generatedKeys() throws IOException {
+        byte[] message = AuthCheck.ascii("generated");
+        try {
+            KeyPairGenerator rsa = KeyPairGenerator.getInstance("RSA");
+            rsa.initialize(2048);
+            generated("rsa", Crypto.RS256, rsa.generateKeyPair(), message);
+            KeyPairGenerator ec = KeyPairGenerator.getInstance("EC");
+            ec.initialize(new ECGenParameterSpec("secp256r1"));
+            generated("p256", Crypto.ES256, ec.generateKeyPair(), message);
+            ec.initialize(384);
+            generated("p384", Crypto.ES384, ec.generateKeyPair(), message);
+        } catch (GeneralSecurityException err) {
+            AuthCheck.fail("pki.generated", String.valueOf(err));
+        }
+    }
+
+    private static void generated(String name, String algorithm, KeyPair pair, byte[] message)
+            throws IOException {
+        AuthCheck.value("pki.generated." + name, pair.getPublic().getAlgorithm() + " "
+                + pair.getPublic().getFormat() + " " + pair.getPrivate().getFormat());
+        AuthCheck.check("pki.generated." + name + ".signs", "true", String.valueOf(Crypto.verify(algorithm,
+                pair.getPublic().getEncoded(), message,
+                Crypto.sign(algorithm, pair.getPrivate().getEncoded(), message))));
     }
 
     private static Certificate cert(String pem) throws IOException {

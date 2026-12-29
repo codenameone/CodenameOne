@@ -32,7 +32,8 @@ import com.codename1.backend.security.crypto.Der;
 ///
 /// The profile: RSA PKCS#1 v1.5 with SHA-256, SHA-384 or SHA-512; RSASSA-PSS
 /// with SHA-256, MGF1-SHA-256 and a 32 byte salt; ECDSA with SHA-256 over P-256
-/// and SHA-384 over P-384. SHA-1 and MD5 signatures are refused, and so is
+/// and SHA-384 over P-384. RSA PKCS#1 v1.5 with SHA-1 is
+/// accepted for checking and never made. MD5 signatures are refused, and so is
 /// ECDSA with a digest that does not match its curve.
 final class SignatureAlgorithms {
     static final String SHA1_RSA = "1.2.840.113549.1.1.5";
@@ -42,7 +43,10 @@ final class SignatureAlgorithms {
     static final String RSA_PSS = "1.2.840.113549.1.1.10";
     static final String ECDSA_SHA256 = "1.2.840.10045.4.3.2";
     static final String ECDSA_SHA384 = "1.2.840.10045.4.3.3";
+    private static final String SHA1 = "1.3.14.3.2.26";
     private static final String SHA256 = "2.16.840.1.101.3.4.2.1";
+    private static final String SHA384 = "2.16.840.1.101.3.4.2.2";
+    private static final String SHA512 = "2.16.840.1.101.3.4.2.3";
     private static final String MGF1 = "1.2.840.113549.1.1.8";
 
     private SignatureAlgorithms() {
@@ -79,6 +83,21 @@ final class SignatureAlgorithms {
         throw new CertificateException("Not a supported signature algorithm: " + name(oid)
                 + ". Supported are RSA with SHA-256/384/512, RSASSA-PSS with SHA-256, "
                 + "and ECDSA P-256/SHA-256 and P-384/SHA-384");
+    }
+
+    /// RSA PKCS#1 v1.5 with the digest `digestOid` names, or null for a digest
+    /// outside the profile.
+    static String rsaWith(String digestOid) {
+        if (SHA1.equals(digestOid)) {
+            return Crypto.RS1;
+        }
+        if (SHA256.equals(digestOid)) {
+            return Crypto.RS256;
+        }
+        if (SHA384.equals(digestOid)) {
+            return Crypto.RS384;
+        }
+        return SHA512.equals(digestOid) ? Crypto.RS512 : null;
     }
 
     /// The algorithm a key signs a certificate request with: RS256 for RSA,

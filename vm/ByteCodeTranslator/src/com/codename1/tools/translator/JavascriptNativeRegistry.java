@@ -208,6 +208,8 @@ final class JavascriptNativeRegistry {
             "cn1_java_lang_Throwable_fillInStack",
             "cn1_java_lang_Throwable_getStack_R_java_lang_String",
             "cn1_java_lang_reflect_Array_newInstanceImpl_java_lang_Class_int_R_java_lang_Object",
+            "cn1_java_nio_file_NativeFiles_isLink_java_lang_String_R_boolean",
+            "cn1_java_nio_file_NativeFiles_remove_java_lang_String_R_boolean",
             "cn1_java_text_DateFormat_format_java_util_Date_java_lang_StringBuffer_R_java_lang_String",
             "cn1_java_lang_String_compareTo_java_lang_String_R_int",
             "cn1_java_util_ArrayList_addAllNative_int_java_util_Collection_R_int",

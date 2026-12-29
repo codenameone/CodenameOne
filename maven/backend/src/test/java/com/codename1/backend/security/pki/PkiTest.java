@@ -306,6 +306,133 @@ class PkiTest {
     }
 
     @Test
+    void verifiesOpensslSignedData() throws Exception {
+        Certificate leaf = cert("leaf.pem");
+        Certificate rsa = cert("inter.pem");
+        SignedData ec = SignedData.decode(bytes("signed.p7"));
+        assertTrue(ec.verify(leaf));
+        assertTrue(ec.verify(rsa, leaf));
+        assertFalse(ec.verify(rsa));
+        assertFalse(ec.verify(cert("root.pem")));
+        assertFalse(ec.verify());
+        for (String name : new String[] {"signed-sha1.p7", "signed-sha256.p7", "signed-sha512.p7",
+            "signed-pss.p7", "signed-noattr.p7"}) {
+            SignedData signed = SignedData.decode(bytes(name));
+            assertTrue(signed.verify(rsa), name);
+            assertFalse(signed.verify(leaf), name);
+        }
+        // Every signature has to be by somebody the caller named.
+        SignedData two = SignedData.decode(bytes("signed-two.p7"));
+        assertEquals(2, two.getSignerCount());
+        assertTrue(two.verify(leaf, rsa));
+        assertFalse(two.verify(leaf));
+        assertFalse(two.verify(rsa));
+        SignedData detached = SignedData.decode(bytes("signed-detached.p7"));
+        byte[] content = "signed content\n".getBytes(StandardCharsets.US_ASCII);
+        assertTrue(detached.verifyDetached(content, rsa));
+        assertFalse(detached.verifyDetached(new byte[0], rsa));
+        assertThrows(CertificateException.class, () -> detached.verify(rsa));
+        assertThrows(CertificateException.class, () -> ec.verifyDetached(content, leaf));
+    }
+
+    /// No byte of the content, the signed attributes or the signature can
+    /// change and still verify; one outside them may, and must not throw
+    /// anything but an IOException.
+    @Test
+    void refusesTamperedSignedData() throws Exception {
+        for (String name : new String[] {"signed-sha256.p7", "signed-noattr.p7"}) {
+            byte[] der = bytes(name);
+            int content = indexOf(der, "signed content\n".getBytes(StandardCharsets.US_ASCII), 0);
+            int[] attributes = attributes(der);
+            assertEquals(name.contains("noattr"), attributes == null);
+            for (int iter = 0 ; iter < der.length ; iter++) {
+                boolean covered = iter >= content && iter < content + 15 || iter >= der.length - 256
+                        || attributes != null && iter >= attributes[0] && iter < attributes[1];
+                if (!covered) {
+                    // Certificates in the envelope, versions and the signer id.
+                    continue;
+                }
+                byte[] bad = der.clone();
+                bad[iter] ^= 1;
+                boolean ok;
+                try {
+                    ok = SignedData.decode(bad).verify(cert("inter.pem"));
+                } catch (IOException refused) {
+                    ok = false;
+                }
+                assertFalse(ok, name + " accepted a change at " + iter);
+            }
+        }
+    }
+
+    /// A signature over signed attributes is not one over content of the same bytes.
+    @Test
+    void refusesSignedAttributesPassedOffAsContent() throws Exception {
+        byte[] der = bytes("signed-sha256.p7");
+        int[] range = attributes(der);
+        byte[] set = tlv(0x31, Arrays.copyOfRange(der, range[0], range[1]));
+        byte[] signature = Arrays.copyOfRange(der, der.length - 256, der.length);
+        byte[] key = cert("inter.pem").getPublicKey();
+        assertTrue(Crypto.verify(Crypto.RS256, key, set, signature));
+        assertFalse(SignedData.decode(envelope(set, signature)).verify(cert("inter.pem")));
+        // The envelope itself is sound: with a signature over its content it verifies.
+        byte[] text = "text".getBytes(StandardCharsets.US_ASCII);
+        assertTrue(SignedData.decode(envelope(text, Crypto.sign(Crypto.RS256,
+                KeyFiles.privateKey(text("inter.key")), text))).verify(cert("inter.pem")));
+    }
+
+    /// SignedData with one RSA signer, SHA-256 and no signed attributes.
+    private static byte[] envelope(byte[] content, byte[] signature) throws IOException {
+        byte[] data = {6, 9, 0x2a, (byte) 0x86, 0x48, (byte) 0x86, (byte) 0xf7, 0x0d, 1, 7, 1};
+        byte[] signedData = {6, 9, 0x2a, (byte) 0x86, 0x48, (byte) 0x86, (byte) 0xf7, 0x0d, 1, 7, 2};
+        byte[] rsa = {6, 9, 0x2a, (byte) 0x86, 0x48, (byte) 0x86, (byte) 0xf7, 0x0d, 1, 1, 1, 5, 0};
+        byte[] sha256 = {6, 9, 0x60, (byte) 0x86, 0x48, 1, 0x65, 3, 4, 2, 1};
+        byte[] one = {2, 1, 1};
+        byte[] signer = tlv(0x30, one, tlv(0x30, tlv(0x30), one), tlv(0x30, sha256), tlv(0x30, rsa),
+                tlv(4, signature));
+        return tlv(0x30, signedData, tlv(0xa0, tlv(0x30, one, tlv(0x31, tlv(0x30, sha256)),
+                tlv(0x30, data, tlv(0xa0, tlv(4, content))), tlv(0x31, signer))));
+    }
+
+    private static byte[] tlv(int tag, byte[]... parts) throws IOException {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        for (byte[] part : parts) {
+            body.write(part);
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(tag);
+        if (body.size() < 128) {
+            out.write(body.size());
+        } else if (body.size() < 256) {
+            out.write(0x81);
+            out.write(body.size());
+        } else {
+            out.write(0x82);
+            out.write(body.size() >> 8);
+            out.write(body.size());
+        }
+        body.writeTo(out);
+        return out.toByteArray();
+    }
+
+    /// Where the signed attributes start and end, or null: from the content type
+    /// openssl writes first, to the algorithm in front of the 2048 bit signature.
+    private static int[] attributes(byte[] der) {
+        byte[] type = {6, 9, 0x2a, (byte) 0x86, 0x48, (byte) 0x86, (byte) 0xf7, 0x0d, 1, 9, 3};
+        int at = indexOf(der, type, 0);
+        return at < 0 ? null : new int[] {at - 2, der.length - 256 - 4 - 15};
+    }
+
+    private static int indexOf(byte[] data, byte[] wanted, int from) {
+        for (int iter = from ; iter + wanted.length <= data.length ; iter++) {
+            if (Arrays.equals(wanted, Arrays.copyOfRange(data, iter, iter + wanted.length))) {
+                return iter;
+            }
+        }
+        return -1;
+    }
+
+    @Test
     void readsOpensslKeyStores() throws Exception {
         Pkcs12 store = Pkcs12.decode(bytes("leaf.p12"), "changeit");
         assertEquals("api", store.getAlias());

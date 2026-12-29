@@ -146,6 +146,12 @@ public class OutputStreamWriter extends java.io.Writer {
         if ("ISO88591".equals(key) || "LATIN1".equals(key)) {
             return "ISO8859_1";
         }
+        if ("UTF16BE".equals(key)) {
+            return "UnicodeBigUnmarked";
+        }
+        if ("WINDOWS1252".equals(key)) {
+            return "Cp1252";
+        }
         return name;
     }
 

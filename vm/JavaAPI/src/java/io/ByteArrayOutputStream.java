@@ -173,6 +173,11 @@ public class ByteArrayOutputStream extends OutputStream {
         return new String(buf, 0, count, charsetName);
     }
 
+    /// Writes all of `b`, without the checked exception of [#write(byte[])].
+    public void writeBytes(byte[] b) {
+        write(b, 0, b.length);
+    }
+
     /// The contents decoded with `charset`.
     public synchronized String toString(java.nio.charset.Charset charset) {
         return new String(buf, 0, count, charset);

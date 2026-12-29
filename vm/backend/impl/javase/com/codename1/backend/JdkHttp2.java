@@ -173,20 +173,17 @@ final class JdkHttp2 {
         return call(builder, builderType, "build", new Class[0]);
     }
 
-    static Web.Result perform(WebClient client, Clients clients, String method, String url,
-                              List headers, byte[] body, List trace, long maxBytes)
-            throws IOException {
-        return perform(client, clients, method, url, headers, body, trace, maxBytes, true);
-    }
-
-    /// As above; `http2` false sends over HTTP/1.1 and accepts it, which is how
-    /// a verb HttpURLConnection refuses (PATCH) is sent on this arm.
+    /// @param http2 false sends over HTTP/1.1 and accepts it, which is how a verb
+    /// HttpURLConnection refuses (PATCH) is sent on this arm
+    /// @param mayFollow false when the caller handles redirects itself
+    /// @param requestTimeout the whole-request ceiling, 0 for none
     static Web.Result perform(WebClient client, Clients clients, String method, String url,
                               List headers, byte[] body, List trace, long maxBytes,
-                              boolean http2) throws IOException {
+                              boolean http2, boolean mayFollow, int requestTimeout)
+            throws IOException {
         String verb = method == null ? "GET" : method;
         boolean safe = "GET".equals(verb) || "HEAD".equals(verb);
-        boolean follow = (headers == null || headers.isEmpty())
+        boolean follow = mayFollow && (headers == null || headers.isEmpty())
                 && (body == null || body.length == 0) && safe
                 && client.getClientCertificate() == null;
         Object http = clients.get(client, follow, http2);
@@ -234,8 +231,7 @@ final class JdkHttp2 {
             call(rb, rbType, "header", new Class[] {String.class, String.class},
                     "User-Agent", "codenameone-backend");
         }
-        int ceiling = client.getRequestTimeoutMillis() > 0 ? client.getRequestTimeoutMillis()
-                : client.getReadTimeoutMillis();
+        int ceiling = requestTimeout > 0 ? requestTimeout : client.getReadTimeoutMillis();
         if (ceiling > 0) {
             call(rb, rbType, "timeout", new Class[] {java.time.Duration.class},
                     duration(ceiling));

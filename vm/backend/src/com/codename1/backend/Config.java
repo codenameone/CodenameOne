@@ -695,7 +695,7 @@ public final class Config {
         StringBuilder out = new StringBuilder(value.length() + 16);
         int from = 0;
         while (at >= 0) {
-            int end = value.indexOf('}', at + 2);
+            int end = closingBrace(value, at + 2);
             if (end < 0) {
                 // THE KEY AND THE POSITION, NEVER THE VALUE. This one is reached
                 // with cn1.datasource.url in hand more often than with anything
@@ -722,11 +722,13 @@ public final class Config {
                 continue;
             }
             String fallback = null;
-            int colon = reference.indexOf(':');
+            int colon = fallbackColon(reference);
             if (colon >= 0) {
                 fallback = reference.substring(colon + 1);
                 reference = reference.substring(0, colon);
             }
+            // ${prefix.${name}}: the inner reference names part of the key.
+            reference = expand(reference, key, depth);
             String resolved = environment(reference);
             if (resolved == null) {
                 resolved = System.getProperty(reference);
@@ -744,7 +746,10 @@ public final class Config {
                             + "not set in the environment or the configuration. Set it, or "
                             + "give it a fallback as ${" + reference + ":value}.");
                 }
-                resolved = fallback;
+                // Only now: a reference inside a fallback that is not used may
+                // be unset. The depth does not grow, since the text gets shorter;
+                // a cycle has to pass through a key, which is counted above.
+                resolved = expand(fallback, key, depth);
             }
             out.append(resolved);
             from = end + 1;
@@ -752,6 +757,49 @@ public final class Config {
         }
         out.append(value, from, value.length());
         return out.toString();
+    }
+
+    /// The index of the brace that closes a reference whose text starts at
+    /// `from`, or -1. Braces nest, as in Spring: `${a:${b}/x}` ends at the last
+    /// one, and so does a JSON fallback, `${a:{"b":1}}`. A fallback holding a
+    /// lone `{`, a password say, balances only when plain braces do not count.
+    private static int closingBrace(String value, int from) {
+        int end = closingBrace(value, from, true);
+        return end >= 0 ? end : closingBrace(value, from, false);
+    }
+
+    private static int closingBrace(String value, int from, boolean plainBraces) {
+        int open = 0;
+        for (int iter = from ; iter < value.length() ; iter++) {
+            char c = value.charAt(iter);
+            if (c == '{' && (plainBraces || iter > from && value.charAt(iter - 1) == '$')) {
+                open++;
+            } else if (c == '}') {
+                if (open == 0) {
+                    return iter;
+                }
+                open--;
+            }
+        }
+        return -1;
+    }
+
+    /// The colon between a reference's name and its fallback, or -1: the first
+    /// one outside a nested reference.
+    private static int fallbackColon(String reference) {
+        int open = 0;
+        for (int iter = 0 ; iter < reference.length() ; iter++) {
+            char c = reference.charAt(iter);
+            if (c == ':' && open == 0) {
+                return iter;
+            }
+            if (c == '{') {
+                open++;
+            } else if (c == '}') {
+                open--;
+            }
+        }
+        return -1;
     }
 
     /// One properties file, or an empty set when it is not there. Read through

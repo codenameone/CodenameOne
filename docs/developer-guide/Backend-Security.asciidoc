@@ -2501,8 +2501,11 @@ A file outside the profile is refused with a message that names what it uses.
 `Certificate.selfSigned` makes a self-signed certificate for a key, and
 `Certificate.fetchChain` returns the chain a server presents, which is what a
 pinning check compares. `SignedData` reads the content and certificates of a
-CMS envelope, such as a provisioning profile, but it doesn't check the
-signature. `Asn1` is the DER reader and writer the package is built on, for
+CMS envelope, such as a provisioning profile or an App Store receipt. Reading
+one proves nothing: `verify(certificate)` tells whether that certificate's key
+signed the content, for RSA with SHA-1 and SHA-2 and for ECDSA. Validate the
+certificate with `CertificateValidator` first when it came in the envelope.
+`Asn1` is the DER reader and writer the package is built on, for
 formats it doesn't cover.
 
 [[backend-security-testing]]

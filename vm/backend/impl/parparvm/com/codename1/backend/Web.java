@@ -384,6 +384,8 @@ public final class Web {
     private static final int FLAG_NO_REUSE = 4;
     /// Bit 3: a streamed exchange, stepped from Java; see Exchange.
     private static final int FLAG_STREAM = 8;
+    /// From this bit up: a WebClient's redirect limit plus one, 0 when it set none.
+    private static final int REDIRECTS_SHIFT = 8;
 
     private static final int WANT_HEADERS = 1;
     private static final int WANT_DATA = 2;
@@ -728,6 +730,7 @@ public final class Web {
         if (!client.isReuseConnections()) {
             flags |= FLAG_NO_REUSE;
         }
+        flags |= (client.getFollowRedirects() + 1) << REDIRECTS_SHIFT;
         ClientCertificate credential = client.getClientCertificate();
         byte[] certificate = null;
         byte[] key = null;

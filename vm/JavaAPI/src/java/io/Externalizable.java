@@ -23,10 +23,10 @@
 
 package java.io;
 
-/**
- * Here to simplify porting, won't actually work...
- *
- */
+/// An object that writes and reads its own contents, on an
+/// [ObjectOutputStream] and an [ObjectInputStream]. The class declares a
+/// `serialVersionUID` and, to be read, has a public constructor without
+/// parameters.
 public interface Externalizable extends Serializable {
     void readExternal(ObjectInput in) throws IOException, ClassNotFoundException;
 

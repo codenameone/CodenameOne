@@ -44,7 +44,9 @@ public class InputStreamReader extends java.io.Reader{
 
     private void complete() throws IOException{
         byte[] b = readInputStream(internal);
-        cbuffer = bytesToChars(b, 0, b.length, enc);
+        cbuffer = com.codename1.impl.JavaCharsets.handles(enc)
+                ? com.codename1.impl.JavaCharsets.decode(b, 0, b.length, enc)
+                : bytesToChars(b, 0, b.length, enc);
     }
 
     private static byte[] readInputStream(InputStream i) throws IOException {
@@ -119,6 +121,12 @@ public class InputStreamReader extends java.io.Reader{
         }
         if ("ISO88591".equals(key) || "LATIN1".equals(key)) {
             return "ISO8859_1";
+        }
+        if ("UTF16BE".equals(key)) {
+            return "UnicodeBigUnmarked";
+        }
+        if ("WINDOWS1252".equals(key)) {
+            return "Cp1252";
         }
         return name;
     }

@@ -78,6 +78,12 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     private RowObserver rowObserver;
     private final List<RowChange> rowChanges = new ArrayList<RowChange>();
     private int mergeDepth;
+    /// How many persist calls are on the stack: a callback of one may call
+    /// persist itself.
+    private int persistDepth;
+    /// New entities whose key the database assigns, registered since the last
+    /// [#insertGenerated].
+    private final List<Entry> unkeyed = new ArrayList<Entry>();
     private int deferredFetch;
     private int aliasSequence;
     /// The tenant this session's identity map holds rows of, [#UNSCOPED_BINDING]
@@ -1156,7 +1162,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         return rollbackOnly;
     }
     /// Makes this a read-only unit of work: queries stop flushing first. Commit
-    /// and an explicit [#flush()] still write. The backend sets it for
+    /// and an explicit [#flush()] still write, and so does persisting an entity
+    /// whose key the database assigns. The backend sets it for
     /// `@Transactional(readOnly = true)`.
     public void setManualFlush(boolean manualFlush) {
         this.manualFlush = manualFlush;
@@ -1229,6 +1236,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             }
         }
         entries.clear();
+        unkeyed.clear();
         identities.clear();
         valueStates.clear();
         forwards.clear();
@@ -1328,6 +1336,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     }
     @Override
     public <T> void persist(T entity) {
+        persistDepth++;
         try {
             persistInternal(entity, new IdentityHashMap<Object, Boolean>());
         } catch (RuntimeException error) {
@@ -1335,7 +1344,83 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                 rollbackOnly = true;
             }
             throw error;
+        } finally {
+            persistDepth--;
         }
+        insertGenerated(entity);
+    }
+    /// Inserts what a finished [#persist] or [#merge] registered and only an
+    /// INSERT can give a key: JPA providers do it inside the call, so the
+    /// caller of `save()` reads the id from the entity it passed.
+    ///
+    /// An entity that cannot be written yet -- a required attribute is null, or a
+    /// reference leads to a new entity nobody persisted -- waits for the flush,
+    /// which reports it if it is still so by then. The caller may fill it in, or
+    /// save the other entity, meanwhile.
+    ///
+    /// @param entity what the caller passed: it may have waited since an earlier call
+    private void insertGenerated(Object entity) {
+        if (persistDepth > 0 || mergeDepth > 0 || flushing) {
+            return;
+        }
+        List<Entry> candidates = new ArrayList<Entry>(unkeyed);
+        unkeyed.clear();
+        Entry own = entries.get(entity);
+        if (own != null && own.fresh && generatedKey(own.model) && !candidates.contains(own)) {
+            candidates.add(own);
+        }
+        if (candidates.isEmpty() || rollbackOnly) {
+            return;
+        }
+        List<Entry> inserted = new ArrayList<Entry>();
+        boolean completed = false;
+        // A callback's query must not flush a half-written graph, and what a
+        // callback persists is the next flush's, as in flush() itself.
+        flushing = true;
+        try {
+            for (Entry entry : candidates) {
+                if (insertable(entry, new IdentityHashMap<Object, Boolean>())) {
+                    insert(entry, inserted);
+                }
+            }
+            for (Entry entry : inserted) {
+                completeInsert(entry);
+                entry.collectionsPending = true;
+            }
+            completed = true;
+        } finally {
+            if (!completed) {
+                rollbackOnly = true;
+            }
+            flushing = false;
+        }
+    }
+    /// Whether the database assigns the key and the session can hand it out: an
+    /// immutable entity is written by merge(), which returns the keyed copy.
+    private static boolean generatedKey(EntityModel model) {
+        return model.attributes()[model.idIndex()].generated && !model.immutable();
+    }
+    /// Whether [#insert] could write the entity now, and every new entity it
+    /// refers to with it.
+    private boolean insertable(Entry entry, IdentityHashMap<Object, Boolean> visited) {
+        if (!entry.fresh || entry.removed || visited.put(entry, Boolean.TRUE) != null) {
+            return true;
+        }
+        stampTenant(entry);
+        resolveTargets(entry);
+        if (associationProblem(entry) != null) {
+            return false;
+        }
+        Relationship[] relations = entry.model.relationships();
+        for (int i = 0; i < relations.length; i++) {
+            if (relations[i].column >= 0) {
+                Entry dependency = entries.get(entry.model.relation(entry.entity, i));
+                if (dependency != null && !insertable(dependency, visited)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
     private <T> void persistInternal(T entity, IdentityHashMap<Object, Boolean> visited) {
         persistInternal(entity, visited, true);
@@ -1407,6 +1492,9 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         }
         entries.put(entity, e);
         attachState(e, true, null);
+        if (!flushing && generatedKey(model)) {
+            unkeyed.add(e);
+        }
         if (cascade) {
             cascadePersist(e, visited);
         }
@@ -1456,6 +1544,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         }
         Entry entry = merged == null ? null : entries.get(merged);
         if (entry == null || !entry.model.immutable() || mergeDepth > 0) {
+            insertGenerated(merged);
             return merged;
         }
         // AN IMMUTABLE ENTITY IS WRITTEN THROUGH. A record cannot be handed back
@@ -1816,6 +1905,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             return;
         }
         flushing = true;
+        unkeyed.clear();
         boolean completed = false;
         try {
             List<Entry> inserted = new ArrayList<Entry>();
@@ -1840,7 +1930,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                     int insertedIndex = inserted.indexOf(entry);
                     // Initial collection writes belong to INSERT. Scalars can
                     // already be dirty because a later callback changed them.
-                    boolean checkCollections = insertedIndex < 0 || insertedIndex < collectionsReady;
+                    boolean checkCollections = !entry.collectionsPending
+                            && (insertedIndex < 0 || insertedIndex < collectionsReady);
                     if (!entry.removed && update(entry, inserted, checkCollections)) {
                         updated.add(entry);
                     }
@@ -1855,6 +1946,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
                 for (Entry entry : pending) {
                     if (!entry.removed) {
                         syncCollections(entry, false);
+                        entry.collectionsPending = false;
                     }
                 }
                 collectionsReady = inserted.size();
@@ -4765,6 +4857,13 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         }
     }
     private void checkTransientAssociations(Entry entry) {
+        PersistenceException problem = associationProblem(entry);
+        if (problem != null) {
+            throw problem;
+        }
+    }
+    /// Why the row cannot be written as the entity stands, or null.
+    private PersistenceException associationProblem(Entry entry) {
         EntityModel owner = entry.model;
         Attribute[] attributes = owner.attributes();
         for (int i = 0; i < attributes.length; i++) {
@@ -4778,7 +4877,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             }
             if (!association && !attributes[i].generated && !attributes[i].version && owner.required(entry.entity, i)
                     && owner.get(entry.entity, i) == null) {
-                throw new PersistenceException("Required attribute is null: " + owner.type().getName() + "."
+                return new PersistenceException("Required attribute is null: " + owner.type().getName() + "."
                         + attributes[i].field);
             }
         }
@@ -4791,22 +4890,23 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             Object target = owner.relation(entry.entity, i);
             if (target == null && owner.required(entry.entity, relation.column)
                     && owner.get(entry.entity, relation.column) == null) {
-                throw new PersistenceException("Required relationship is null: " + relation.field);
+                return new PersistenceException("Required relationship is null: " + relation.field);
             }
             if (target != null && entries.get(target) == null) {
                 EntityModel targetModel = model(relation.target);
                 Object targetId = targetModel.identifier(target);
                 if (targetId == null || (targetModel.attributes()[targetModel.idIndex()].generated &&
                         targetId instanceof Number && ((Number) targetId).longValue() == 0)) {
-                    throw new PersistenceException("Transient association without cascade PERSIST: " + relation.field);
+                    return new PersistenceException("Transient association without cascade PERSIST: " + relation.field);
                 }
                 try {
                     targetModel.keyValues(targetId);
                 } catch (IllegalArgumentException error) {
-                    throw new PersistenceException("Incomplete relationship identifier: " + relation.field, error);
+                    return new PersistenceException("Incomplete relationship identifier: " + relation.field, error);
                 }
             }
         }
+        return null;
     }
     private void insertPending(List<Entry> inserted) {
         int first = inserted.size();
@@ -5370,6 +5470,9 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         boolean inserting;
         /// Its @PrePersist already ran, in persist(); the INSERT does not run it again.
         boolean prePersisted;
+        /// Inserted before any flush, which has yet to write its collections:
+        /// they are part of the INSERT, not a change that makes the row dirty.
+        boolean collectionsPending;
         boolean[] deferredForeignKeys;
         boolean deleting;
         List[] collections;

@@ -93,6 +93,10 @@ managed behavior. That holds for record entities too: a record works with the
 
 A managed session maintains one instance per entity identity, detects changes
 at flush time, and flushes before commit and before queries in a transaction.
+An entity whose key the database generates is the exception: `persist` and `save`
+insert it right away, so its key is there when the call returns. One that can't be
+written yet waits for the flush: a required value is missing, or it refers to a new
+entity that wasn't saved.
 `persist`, `merge`, and `remove` require an active transaction. `merge` returns
 the managed copy; it doesn't attach the supplied detached instance. Merging an
 entity already scheduled for removal is rejected.

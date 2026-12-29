@@ -63,4 +63,12 @@ $O pkcs12 -export -legacy -inkey leaf.key -in leaf.pem -name api -passout pass:c
 $O req -new -key leaf.key -subj "/CN=api.example.com" -addext "subjectAltName=DNS:api.example.com,DNS:www.example.com" -config ext.cnf -out openssl.csr
 printf 'signed content\n' > content.txt
 $O cms -sign -nodetach -binary -in content.txt -signer leaf.pem -inkey leaf.key -certfile inter.pem -outform DER -out signed.p7
+R="$O cms -sign -binary -in content.txt -signer inter.pem -inkey inter.key -outform DER"
+$R -nodetach -md sha1 -out signed-sha1.p7
+$R -nodetach -md sha256 -out signed-sha256.p7
+$R -nodetach -md sha512 -out signed-sha512.p7
+$R -nodetach -md sha256 -keyopt rsa_padding_mode:pss -keyopt rsa_pss_saltlen:32 -out signed-pss.p7
+$R -nodetach -md sha256 -noattr -out signed-noattr.p7
+$R -md sha256 -out signed-detached.p7
+$O cms -sign -nodetach -binary -in content.txt -signer inter.pem -inkey inter.key -signer leaf.pem -inkey leaf.key -outform DER -out signed-two.p7
 rm -f content.txt inter.csr leaf.csr sub.csr ext.cnf sub.key
