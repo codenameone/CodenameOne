@@ -208,7 +208,7 @@ jobs:
                           codenameone-build-hint-catalog codenameone-build-hint-tools \
                           codenameone-cil-translator codenameone-unity-compat \
                           codenameone-rive-runtime codenameone-rive-transcoder \
-                          codenameone-code-model codenameone-db-model codenameone-ui-model codenameone-backend-kotlin \
+                          codenameone-code-model codenameone-db-model codenameone-app-advisor codenameone-ui-model codenameone-backend-kotlin \
                           cn1app-archetype cn1lib-archetype \
                           cn1-app-kit-common cn1-app-kit-backend cn1-app-kit-lib; do
             url="${R2_BASE_URL}/com/codenameone/${artifact}/${GITHUB_REF_NAME}/${artifact}-${GITHUB_REF_NAME}.pom?cb=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -511,6 +511,38 @@ jobs:
           [ "$code" = "200" ] || { echo "MISSING on R2: codenameone-db-studio (HTTP $code)" >&2; exit 1; }
           echo "ok: codenameone-db-studio ${GITHUB_REF_NAME} on R2"
 
+      # --- App Advisor ---------------------------------------------------
+      # cn1:advisor resolves the window and the engine (codenameone-app-advisor,
+      # published by the core reactor) at the plugin's own version, like cn1:visualize.
+      - name: Build and stage the App Advisor
+        id: deploy_advisor
+        continue-on-error: true
+        if: >-
+          always() && (steps.deploy.outcome == 'success' ||
+          steps.r2_core.outcome == 'success')
+        run: |
+          export GPG_TTY=$(tty)
+          cd scripts/app-advisor
+          xvfb-run -a mvn -Pexecutable-jar -Pappadvisor-central deploy \
+            -DskipPublishing=true \
+            -Dcodename1.platform=javase \
+            -Dgpg.passphrase=$MAVEN_GPG_PASSPHRASE \
+            -Dcn1.version=$GITHUB_REF_NAME -Dcn1.plugin.version=$GITHUB_REF_NAME \
+            -Dmaven.test.skip=true
+        env:
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+
+      - name: Publish the App Advisor to R2
+        id: r2_advisor
+        continue-on-error: true
+        if: always() && steps.deploy_advisor.conclusion != 'skipped'
+        run: |
+          bash maven/scripts/r2/publish-staging-to-r2.sh scripts/app-advisor/target/central-staging
+          url="${R2_BASE_URL}/com/codenameone/codenameone-app-advisor-window/${GITHUB_REF_NAME}/codenameone-app-advisor-window-${GITHUB_REF_NAME}.pom?cb=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          code=$(curl -s -o /dev/null -w "%{http_code}" "$url")
+          [ "$code" = "200" ] || { echo "MISSING on R2: codenameone-app-advisor-window (HTTP $code)" >&2; exit 1; }
+          echo "ok: codenameone-app-advisor-window ${GITHUB_REF_NAME} on R2"
+
       # --- Flutter, Dart and Python runtimes ---------------------------------
       # codenameone-dart-runtime, codenameone-flutter-runtime and
       # codenameone-python-runtime compile at release 17, so the maven/ reactor
@@ -585,6 +617,8 @@ jobs:
           steps.deploy_settings.outcome == 'success' &&
           steps.deploy_guibuilder.outcome == 'success' &&
           steps.deploy_codevisualizer.outcome == 'success' &&
+          steps.deploy_dbstudio.outcome == 'success' &&
+          steps.deploy_advisor.outcome == 'success' &&
           steps.deploy_flutter.outcome == 'success' &&
           steps.r2_core.outcome == 'success' &&
           steps.r2_core_confirm.outcome == 'success' &&
@@ -593,6 +627,8 @@ jobs:
           steps.r2_settings.outcome == 'success' &&
           steps.r2_guibuilder.outcome == 'success' &&
           steps.r2_codevisualizer.outcome == 'success' &&
+          steps.r2_dbstudio.outcome == 'success' &&
+          steps.r2_advisor.outcome == 'success' &&
           steps.r2_flutter.outcome == 'success'
         run: bash maven/scripts/r2/mark-release-complete.sh "${GITHUB_REF_NAME}"
 
@@ -647,6 +683,8 @@ jobs:
           bad "${{ steps.deploy_settings.outcome }}" && fail "Settings build"
           bad "${{ steps.deploy_guibuilder.outcome }}" && fail "GUI Builder build"
           bad "${{ steps.deploy_codevisualizer.outcome }}" && fail "Code Visualizer build"
+          bad "${{ steps.deploy_dbstudio.outcome }}" && fail "DB Studio build"
+          bad "${{ steps.deploy_advisor.outcome }}" && fail "App Advisor build"
           bad "${{ steps.deploy_flutter.outcome }}" && fail "Flutter and Python runtimes build"
           bad "${{ steps.r2_core.outcome }}" && fail "core reactor -> R2"
           bad "${{ steps.r2_core_confirm.outcome }}" && fail "core artifacts missing on R2"
@@ -655,6 +693,8 @@ jobs:
           bad "${{ steps.r2_settings.outcome }}" && fail "Settings -> R2"
           bad "${{ steps.r2_guibuilder.outcome }}" && fail "GUI Builder -> R2"
           bad "${{ steps.r2_codevisualizer.outcome }}" && fail "Code Visualizer -> R2"
+          bad "${{ steps.r2_dbstudio.outcome }}" && fail "DB Studio -> R2"
+          bad "${{ steps.r2_advisor.outcome }}" && fail "App Advisor -> R2"
           bad "${{ steps.r2_flutter.outcome }}" && fail "Flutter and Python runtimes -> R2"
           bad "${{ steps.r2_mark_complete.outcome }}" && fail "marking the R2 release complete"
           bad "${{ steps.r2_metadata.outcome }}" && fail "R2 metadata regeneration"

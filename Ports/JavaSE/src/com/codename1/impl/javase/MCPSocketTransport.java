@@ -55,7 +55,8 @@ public final class MCPSocketTransport implements MCPTransport {
     private BufferedReader reader;
     private Writer writer;
 
-    MCPSocketTransport(int port) {
+    /// Public so that a desktop program can wrap it, to know when it listens.
+    public MCPSocketTransport(int port) {
         this.port = port;
     }
 

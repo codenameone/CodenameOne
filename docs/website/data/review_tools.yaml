@@ -28,3 +28,10 @@ tabs:
   alt: "DB Studio: findings for a database schema"
   width: 1440
   height: 900
+- eyebrow: Stores
+  title: App Advisor
+  text: "The permissions your app will ask for and what causes them, build hints that put a release at risk, and the store rules you'd fail, with a suggested fix for many of them."
+  img: /developer-guide/img/app-advisor-permissions.png
+  alt: "App Advisor: the permissions of a hiking app, each with its reason"
+  width: 1920
+  height: 1240

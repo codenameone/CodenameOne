@@ -118,6 +118,17 @@ public @interface Hint {
     /// Why this hint is deprecated, and what to use instead.
     String deprecated() default "";
 
+    /// What goes wrong in a store build that sets this hint, and what to do
+    /// instead. The App Advisor and the Settings editor show it.
+    String risk() default "";
+
+    /// The values [#risk] applies to, as a regular expression the whole value
+    /// must match. Empty means any value.
+    String riskWhen() default "";
+
+    /// Whether a build that takes the risk must not be published at all.
+    boolean riskBlocksRelease() default false;
+
     /// Documented here but read only by the build service, so nothing in this
     /// repository consumes it.
     boolean external() default false;

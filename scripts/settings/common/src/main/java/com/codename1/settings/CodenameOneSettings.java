@@ -103,6 +103,8 @@ public class CodenameOneSettings extends Lifecycle {
     /// hint name -> the annotation attribute that declares it, e.g. "@Ios(pods)".
     /// Empty when the project has not been built, or declares none.
     private java.util.Map<String, String> annotationOwnedHints = new java.util.HashMap<>();
+    /// What the last build's annotations set those hints to. A value changed since is known after a build.
+    private final java.util.Map<String, String> annotationHintValues = new java.util.HashMap<>();
     private Section section = Section.BASIC;
     private Form form;
     private Container page;
@@ -786,6 +788,19 @@ public class CodenameOneSettings extends Lifecycle {
             both.setFocusable(false);
             text.add(both);
         }
+        TextArea warning = new TextArea();
+        warning.setUIID("SettingsRowText");
+        warning.setEditable(false);
+        warning.setFocusable(false);
+        showRisk(warning, meta, active ? value : annotationHintValues.get(
+                com.codename1.build.shared.BuildHints.canonicalName(meta.name())));
+        if (ownedBy != null && !active && warning.isHidden() && annotationRiskUnknown(meta)) {
+            warning.setText("Before you publish: some values of this hint are a risk. Build the project, "
+                    + "and this row checks the one the annotation sets.");
+            warning.setVisible(true);
+            warning.setHidden(false);
+        }
+        text.add(warning);
         if (ownedBy != null) {
             // Set by an annotation on the main class. Editing it here would write a
             // second declaration and the next build would refuse the project, so the
@@ -818,7 +833,7 @@ public class CodenameOneSettings extends Lifecycle {
         } else if (active) {
             Container header = new Container(new BorderLayout());
             header.add(BorderLayout.CENTER, text);
-            header.add(BorderLayout.EAST, activeHintEditor(row, meta, value, effectiveType));
+            header.add(BorderLayout.EAST, activeHintEditor(row, meta, value, effectiveType, warning));
             row.add(header);
         } else {
             Container controls = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
@@ -907,14 +922,38 @@ public class CodenameOneSettings extends Lifecycle {
     /// button sits on a row that is not set yet. It used to be a band of its own
     /// below the name -- a full row of height whose left 72% was an empty
     /// spacer, which is a whole hint's worth of scrolling per active row.
+    /// Whether an annotation sets a hint that can be a risk, to a value no build has recorded.
+    private boolean annotationRiskUnknown(BuildHintMetadata meta) {
+        com.codename1.build.shared.BuildHints.Hint declared =
+                com.codename1.build.shared.BuildHints.byName(meta.name());
+        return declared != null && declared.risk() != null && !annotationHintValues.containsKey(
+                com.codename1.build.shared.BuildHints.canonicalName(meta.name()));
+    }
+
+    /// Says what publishing with this value risks, in the words the App Advisor has for it. `value` is
+    /// null when nothing sets the hint.
+    static void showRisk(TextArea warning, BuildHintMetadata meta, String value) {
+        com.codename1.build.shared.BuildHints.Hint declared =
+                com.codename1.build.shared.BuildHints.byName(meta.name());
+        String risk = declared == null || value == null ? null : declared.riskOf(value);
+        warning.setText(risk == null ? "" : "Before you publish: " + risk);
+        warning.setVisible(risk != null);
+        warning.setHidden(risk == null);
+    }
+
     private Component activeHintEditor(Container row, BuildHintMetadata meta, String value,
-            BuildHintType effectiveType) {
+            BuildHintType effectiveType, TextArea warning) {
         Container controls = new Container(new BorderLayout());
         controls.setUIID("SettingsHintEditor");
         if (effectiveType == BuildHintType.BOOLEAN) {
             Switch toggle = new Switch();
             toggle.setValue("true".equalsIgnoreCase(value));
-            toggle.addActionListener(e -> settings.setBuildHint(meta.name(), toggle.isValue() ? "true" : "false"));
+            toggle.addActionListener(e -> {
+                String next = toggle.isValue() ? "true" : "false";
+                settings.setBuildHint(meta.name(), next);
+                showRisk(warning, meta, next);
+                row.revalidateLater();
+            });
             controls.add(BorderLayout.CENTER,
                     new Container(new FlowLayout(Component.RIGHT, Component.CENTER)).add(toggle));
         } else {
@@ -936,6 +975,8 @@ public class CodenameOneSettings extends Lifecycle {
                     // the developer meant is unambiguous, and only one spelling of
                     // it works everywhere.
                     settings.setBuildHint(meta.name(), canonicalHintValue(meta, next));
+                    showRisk(warning, meta, next);
+                    row.revalidateLater();
                     valueField.setUIID("SettingsField");
                 } else {
                     valueField.setUIID("SettingsFieldError");
@@ -2256,6 +2297,10 @@ public class CodenameOneSettings extends Lifecycle {
                 Log.e(ex);
             }
         }
+        if (binding != null) {
+            // What the annotations set comes from a build, and that may have run since.
+            annotationOwnedHints = loadAnnotationOwnedHints();
+        }
         buildShell();
     }
 
@@ -2503,6 +2548,7 @@ public class CodenameOneSettings extends Lifecycle {
     /// An unbuilt project has no file and no annotation-owned hints, which is the
     /// same conservative answer this tool gave before.
     private java.util.Map<String, String> loadAnnotationOwnedHints() {
+        annotationHintValues.clear();
         java.util.Map<String, String> out = new java.util.HashMap<>();
         if (binding == null || binding.projectDir() == null) {
             return out;
@@ -2537,6 +2583,8 @@ public class CodenameOneSettings extends Lifecycle {
             }
             in = fs.openInputStream(url);
             String text = Util.readToString(in, "ISO-8859-1");
+            com.codename1.io.Properties built = new com.codename1.io.Properties();
+            built.load(new java.io.StringReader(text));
             String originPrefix = "cn1.buildHints.origin.";
             for (String line : com.codename1.util.StringUtil.tokenize(text, "\n")) {
                 String t = line.trim();
@@ -2553,6 +2601,10 @@ public class CodenameOneSettings extends Lifecycle {
                     // and is better than nothing.
                     if (fromSource == null || fromSource.containsKey(canonical)) {
                         out.put(canonical, t.substring(eq + 1).trim());
+                        String set = built.getProperty(SettingsProperties.fullBuildHintKey(hint));
+                        if (set != null) {
+                            annotationHintValues.put(canonical, set);
+                        }
                     }
                 }
             }

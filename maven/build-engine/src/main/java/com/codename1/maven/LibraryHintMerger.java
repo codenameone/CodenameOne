@@ -22,8 +22,10 @@
  */
 package com.codename1.maven;
 
+import com.codename1.build.BuildFailureException;
 import com.codename1.build.shared.BuildHints;
 
+import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import static com.codename1.build.shared.BuildHints.ARG_PREFIX;
@@ -195,5 +197,37 @@ public class LibraryHintMerger {
             }
         }
         return result;
+    }
+
+    /**
+     * Adds the hints of one cn1lib's {@code codenameone_library_appended.properties} to
+     * the settings a build is assembled from. The separator is decided by the hint and
+     * not by whatever the library baked into its own value.
+     */
+    public static void mergeAppended(Properties into, Properties appended) {
+        for (String name : appended.stringPropertyNames()) {
+            String value = appended.getProperty(name);
+            String existing = into.getProperty(name);
+            if (existing == null) {
+                into.setProperty(name, value);
+            } else if (!alreadyContains(name, existing, value)) {
+                into.setProperty(name, append(name, existing, value));
+            }
+        }
+    }
+
+    /**
+     * Adds the hints of one cn1lib's {@code codenameone_library_required.properties}.
+     *
+     * @return the merged settings
+     * @throws BuildFailureException when the project contradicts the library
+     */
+    public static Properties mergeRequired(String library, Properties required, Properties project)
+            throws BuildFailureException {
+        try {
+            return AppBuilder.mergeRequiredProperties(library, required, project);
+        } catch (AppBuilder.LibraryPropertiesException e) {
+            throw new BuildFailureException(library + ": " + e.getMessage(), e);
+        }
     }
 }
