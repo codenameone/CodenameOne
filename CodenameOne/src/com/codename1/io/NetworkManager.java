@@ -1480,10 +1480,12 @@ public final class NetworkManager {
             int i = request.getPriority();
             if (!retry) {
                 if (!request.isDuplicateSupported()) {
-                    ConnectionRequest currentRequest = networkThreads[0].getCurrentRequest();
+                    boolean underWay = false;
                     for (NetworkThread thread : networkThreads) {
+                        ConnectionRequest current = thread.getCurrentRequest();
                         // It is under way, and its thread says when it is over.
-                        known |= !request.complete && thread.getCurrentRequest() == request; //NOPMD CompareObjectsWithEquals - this very request
+                        known |= !request.complete && current == request; //NOPMD CompareObjectsWithEquals - this very request
+                        underWay |= current != null && !current.retrying && !current.isOver() && current.equals(request);
                     }
                     int queued = pending.indexOf(request);
                     if (queued >= 0) {
@@ -1492,8 +1494,7 @@ public final class NetworkManager {
                         for (int iter = queued; iter < pending.size(); iter++) {
                             known |= pending.elementAt(iter) == request; //NOPMD CompareObjectsWithEquals - this very request
                         }
-                    } else if (currentRequest != null && !currentRequest.retrying && !currentRequest.isOver()
-                            && currentRequest.equals(request)) {
+                    } else if (underWay) {
                         System.out.println("Duplicate entry detected");
                         dropped = true;
                     }

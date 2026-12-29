@@ -990,6 +990,37 @@ class SilentFailureTest extends UITestBase {
         }
     }
 
+    /// Whichever of the threads has the first one.
+    @EdtTest
+    void aDuplicateIsRefusedOnEveryThread() {
+        final AtomicBoolean go = new AtomicBoolean();
+        final java.util.concurrent.atomic.AtomicInteger running = new java.util.concurrent.atomic.AtomicInteger();
+        implementation.setNetworkMockHandler(connection -> {
+            running.incrementAndGet();
+            while (!go.get()) {
+                pause(5);
+            }
+            connection.respond(200, "OK", new byte[0]);
+        });
+        NetworkManager manager = NetworkManager.getInstance();
+        manager.updateThreadCount(3);
+        try {
+            for (int i = 0; i < 3; i++) {
+                manager.addToQueue(new ConnectionRequest(URL + "/" + i, false));
+            }
+            assertTrue(waitUntil(() -> running.get() == 3));
+            for (int i = 0; i < 3; i++) {
+                ConnectionRequest equal = new ConnectionRequest(URL + "/" + i, false);
+                equal.setDuplicateSupported(false);
+                com.codename1.util.AsyncResource<ConnectionRequest> refused = manager.addToQueueAsync(equal);
+                assertTrue(waitUntil(() -> refused.isDone()), "thread " + i);
+            }
+        } finally {
+            go.set(true);
+            manager.updateThreadCount(1);
+        }
+    }
+
     /// An equal one waits behind it when the one under way is queued once more.
     @EdtTest
     void theVeryRequestThatIsUnderWayIsNotComplete() {
