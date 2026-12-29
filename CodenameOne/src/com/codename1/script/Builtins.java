@@ -744,24 +744,30 @@ final class Builtins {
             return zero.toString();
         }
         int[] point = new int[1];
-        String all = Ops.digits(x, point);
+        boolean power = "1".equals(Ops.digits(x, point));
         int e = point[0] - 1;
-        int decimals = digits - 1 - e;
         String s;
-        if (decimals >= 0 && decimals <= 20) {
-            s = scaledDigits(x, decimals, true);
-        } else if (all.length() <= digits) {
-            StringBuilder sb = new StringBuilder(all);
-            while (sb.length() < digits) {
-                sb.append('0');
+        if (e < digits) {
+            s = scaledDigits(x, digits - 1 - e, true);
+            // 1e-7 is a little less than it is written as: 9.99999999999999954e-8
+            String below = power ? scaledDigits(x, digits - e, true) : "";
+            if (below.length() == digits) {
+                e--;
+                s = below;
             }
-            s = sb.toString();
         } else {
-            // outside what is computed exactly: rounds the shortest digits that name the value
-            boolean up = all.charAt(digits) >= '5';
+            // more digits before the point than are asked for: the exact ones are rounded
+            double whole = Math.floor(x);
+            String all = scaledDigits(whole, 0, true);
+            e = all.length() - 1;
+            char next = all.charAt(digits);
+            boolean more = x > whole;
+            for (int i = digits + 1; i < all.length() && !more; i++) {
+                more = all.charAt(i) != '0';
+            }
+            boolean up = next > '5' || next == '5' && (more || (all.charAt(digits - 1) & 1) == 1);
             char[] c = all.substring(0, digits).toCharArray();
-            int i = digits - 1;
-            for (; up && i >= 0; i--) {
+            for (int i = digits - 1; up && i >= 0; i--) {
                 up = c[i] == '9';
                 c[i] = up ? '0' : (char) (c[i] + 1);
             }
@@ -777,20 +783,20 @@ final class Builtins {
     }
 
     /// `d` in exponent form with `precision` digits after the point.
-    private static String scientific(double d, int precision) {
+    private static String scientific(double d, int precision, boolean alternate) {
         int[] exp = new int[1];
         String s = significant(Math.abs(d), precision + 1, exp);
         return (Double.doubleToLongBits(d) < 0 ? "-" : "") + s.charAt(0)
-                + (precision > 0 ? "." + s.substring(1) : "") + Ops.exponent(exp[0], true);
+                + (precision > 0 ? "." + s.substring(1) : alternate ? "." : "") + Ops.exponent(exp[0], true);
     }
 
     /// Python's `g`: `precision` significant digits, in exponent form when the exponent is
-    /// below -4 or from `limit` up, without trailing zeros.
-    private static String general(double d, int precision, int limit) {
+    /// below -4 or from `limit` up, without trailing zeros unless `alternate` keeps them.
+    private static String general(double d, int precision, int limit, boolean alternate) {
         int[] exp = new int[1];
         String s = significant(Math.abs(d), precision, exp);
         int n = s.length();
-        while (n > 1 && s.charAt(n - 1) == '0') {
+        while (!alternate && n > 1 && s.charAt(n - 1) == '0') {
             n--;
         }
         s = s.substring(0, n);
@@ -798,7 +804,7 @@ final class Builtins {
         int e = exp[0];
         if (e < -4 || e >= limit) {
             sb.append(s.charAt(0));
-            if (n > 1) {
+            if (n > 1 || alternate) {
                 sb.append('.').append(s.substring(1));
             }
             return sb.append(Ops.exponent(e, true)).toString();
@@ -815,6 +821,9 @@ final class Builtins {
                 sb.append('.');
             }
             sb.append(i < n ? s.charAt(i) : '0');
+        }
+        if (alternate && n <= e + 1) {
+            sb.append('.');
         }
         return sb.toString();
     }
@@ -1806,7 +1815,7 @@ final class Builtins {
                 return Long.valueOf(((Boolean) o).booleanValue() ? 1 : 0);
             }
             double d = Ops.toDouble(o, c, line);
-            if (Double.isNaN(d) || Double.isInfinite(d)) {
+            if (!fitsLong(d)) {
                 throw notWhole(c, d, line);
             }
             return Long.valueOf((long) d);
@@ -2037,7 +2046,7 @@ final class Builtins {
     private static Object round(Ctx c, Object v, Object digits, int line) {
         double d = Ops.toDouble(v, c, line);
         if (digits == null) {
-            if (Double.isNaN(d) || Double.isInfinite(d)) {
+            if (!Ops.isPyInt(v) && !fitsLong(d)) {
                 throw notWhole(c, d, line);
             }
             return Ops.isPyInt(v) ? Long.valueOf(Ops.toLong(v)) : Long.valueOf(roundHalfEven(d));
@@ -2060,7 +2069,16 @@ final class Builtins {
         return Ops.isPyInt(v) ? (Object) Long.valueOf((long) r) : Double.valueOf(r);
     }
 
+    /// Whether `d` has a whole part an integer can hold. A cast would answer the largest one
+    /// for what does not, which looks like a result.
+    private static boolean fitsLong(double d) {
+        return d >= -9223372036854775808.0 && d < 9223372036854775808.0;
+    }
+
     private static ScriptException notWhole(Ctx c, double d, int line) {
+        if (!Double.isNaN(d) && !Double.isInfinite(d)) {
+            return c.error("OverflowError", "float too large for a 64 bit integer", line);
+        }
         return c.error(Double.isNaN(d) ? "ValueError" : "OverflowError",
                 "cannot convert float " + (Double.isNaN(d) ? "NaN" : "infinity") + " to integer", line);
     }
@@ -2328,7 +2346,10 @@ final class Builtins {
         if ("floor".equals(fn) || "ceil".equals(fn) || "trunc".equals(fn)) {
             double r = "floor".equals(fn) ? Math.floor(x) : "ceil".equals(fn) ? Math.ceil(x)
                     : x < 0 ? Math.ceil(x) : Math.floor(x);
-            return py ? (Object) Long.valueOf((long) r) : Ops.num(r);
+            if (py && !Ops.isPyInt(a[0]) && !fitsLong(r)) {
+                throw notWhole(c, r, line);
+            }
+            return py ? (Object) Long.valueOf(Ops.isPyInt(a[0]) ? Ops.toLong(a[0]) : (long) r) : Ops.num(r);
         }
         if ("isnan".equals(fn)) {
             return Boolean.valueOf(Double.isNaN(x));
@@ -2510,6 +2531,8 @@ final class Builtins {
         }
         boolean plus = false;
         boolean space = false;
+        boolean minus = i < spec.length() && spec.charAt(i) == '-';
+        boolean fromSpec = align == '=';
         if (i < spec.length() && "+- ".indexOf(spec.charAt(i)) >= 0) {
             plus = spec.charAt(i) == '+';
             space = spec.charAt(i) == ' ';
@@ -2519,9 +2542,12 @@ final class Builtins {
         if (alternate) {
             i++;
         }
-        if (i < spec.length() && spec.charAt(i) == '0' && align == 0) {
-            fill = '0';
-            align = '=';
+        if (i < spec.length() && spec.charAt(i) == '0') {
+            // fills with zeros where the spec names no fill, after the sign unless it is aligned
+            if (align == 0 || spec.charAt(0) == align && (spec.length() < 2 || spec.charAt(1) != align)) {
+                fill = '0';
+            }
+            align = align != 0 ? align : v instanceof String ? '<' : '=';
             i++;
         }
         int width = 0;
@@ -2553,6 +2579,26 @@ final class Builtins {
             throw c.error("ValueError", "Unknown format code '" + type + "' for object of type '"
                     + Ops.typeName(v, true) + "'", line);
         }
+        // what has no meaning for the kind of value is refused, as leaving it out would format
+        // the value another way than the script says
+        String kind = type == 0 ? "" : String.valueOf(type);
+        boolean asInteger = Ops.isPyInt(v) && (type == 0 && (numeric || spec.length() > 0)
+                || type != 0 && "bcdoxX".indexOf(type) >= 0);
+        if (precision >= 0 && asInteger) {
+            throw c.error("ValueError", "Precision not allowed in integer format specifier", line);
+        }
+        if (comma && (type == 's' || type != 0 && "bcoxX".indexOf(type) >= 0 || v instanceof String)) {
+            throw c.error("ValueError", "Cannot specify ',' with '" + (kind.length() == 0 ? "s" : kind)
+                    + "'.", line);
+        }
+        if (type == 'c' && (alternate || plus || space || minus)) {
+            throw c.error("ValueError", "Sign or alternate form not allowed with integer format"
+                    + " specifier 'c'", line);
+        }
+        if (v instanceof String && (alternate || plus || space || minus || align == '=' && fromSpec)) {
+            throw c.error("ValueError", (align == '=' ? "'=' alignment" : alternate ? "Alternate form (#)"
+                    : "Sign") + " not allowed in string format specifier", line);
+        }
         double value = number ? Ops.toDouble(v, c, line) : 0;
         boolean special = Double.isNaN(value) || Double.isInfinite(value);
         if (precision > 100 && "eEgG".indexOf(type) >= 0) {
@@ -2561,15 +2607,14 @@ final class Builtins {
         if (special) {
             body = Ops.numStr(value, true) + (type == '%' ? "%" : "");
         } else if (type == 'e' || type == 'E') {
-            body = scientific(value, precision < 0 ? 6 : precision);
+            body = scientific(value, precision < 0 ? 6 : precision, alternate);
         } else if (type == 'g' || type == 'G' || numeric && type == 0 && precision >= 0) {
-            if (type == 0 && v instanceof Long) {
-                throw c.error("ValueError", "Precision not allowed in integer format specifier", line);
-            }
             int p = precision < 0 ? 6 : Math.min(100, Math.max(1, precision));
             // without a type a float keeps a digit after the point, and leaves room for it
-            body = general(value, p, type == 0 ? p - 1 : p);
-            if (type == 0 && body.indexOf('.') < 0 && body.indexOf('e') < 0) {
+            body = general(value, p, type == 0 ? p - 1 : p, alternate);
+            if (type == 0 && body.endsWith(".")) {
+                body += "0";
+            } else if (type == 0 && body.indexOf('.') < 0 && body.indexOf('e') < 0) {
                 body += ".0";
             }
             if (comma) {
@@ -2590,7 +2635,7 @@ final class Builtins {
                 throw c.error("ValueError", "precision too big", line);
             }
             c.charge(Math.max(0, precision), line);
-            body = fixed(d, precision < 0 ? 6 : precision, true);
+            body = fixed(d, precision < 0 ? 6 : precision, true) + (alternate && precision == 0 ? "." : "");
             if (comma) {
                 body = groups(body);
             }
@@ -2612,6 +2657,9 @@ final class Builtins {
             }
         } else {
             body = Ops.toStr(v, c.py, c);
+            if (alternate && numeric && body.indexOf('e') > 0 && body.indexOf('.') < 0) {
+                body = body.substring(0, body.indexOf('e')) + "." + body.substring(body.indexOf('e'));
+            }
             if (precision >= 0 && body.length() > precision) {
                 body = body.substring(0, precision);
             }
@@ -2625,17 +2673,20 @@ final class Builtins {
         if (comma && fill == '0' && align == '=' && !special && number) {
             // the zeros are part of the number, and are grouped with it
             int sign = body.length() > 0 && "-+ ".indexOf(body.charAt(0)) >= 0 ? 1 : 0;
-            String digits = replaceAll(body.substring(sign), ",", "");
+            String percent = body.endsWith("%") ? "%" : "";
+            String digits = replaceAll(body.substring(sign, body.length() - percent.length()), ",", "");
             Ops.chargeRepeat(c, line, 1, width - body.length());
             StringBuilder zeros = new StringBuilder();
             int point = digits.indexOf('.');
-            int whole = point < 0 ? digits.length() : point;
+            int exponent = Math.max(digits.indexOf('e'), digits.indexOf('E'));
+            int whole = point >= 0 ? point : exponent >= 0 ? exponent : digits.length();
+            // the sign's place is counted apart; what is left is the fraction and a percent
             int others = body.length() - sign - whole - (whole - 1) / 3;
             while (sign + others + whole + (whole - 1) / 3 < width) {
                 zeros.append('0');
                 whole++;
             }
-            return body.substring(0, sign) + groups(zeros + digits);
+            return body.substring(0, sign) + groups(zeros + digits) + percent;
         }
         if (body.length() >= width) {
             return body;
@@ -2655,20 +2706,52 @@ final class Builtins {
             int half = p.length() / 2;
             return p.substring(0, half) + body + p.substring(half);
         }
+        boolean prefixed = alternate && type != 0 && "bxXo".indexOf(type) >= 0;
         if (align == '=' && body.length() > 0 && "-+ ".indexOf(body.charAt(0)) >= 0) {
-            int at = alternate ? 3 : 1;
+            int at = prefixed ? 3 : 1;
             return body.substring(0, at) + p + body.substring(at);
         }
-        if (align == '=' && alternate && body.length() > 2) {
+        if (align == '=' && prefixed) {
             return body.substring(0, 2) + p + body.substring(2);
         }
         return p + body;
     }
 
+    /// `%8.3d`: an integer with at least so many digits, padded with spaces to a width.
+    private static String wholeDigits(Object v, String sign, boolean mark, String size, char type,
+            boolean left, boolean zero, Ctx c, int line) {
+        int width = 0;
+        int digits = 0;
+        int dot = size.indexOf('.');
+        for (int i = 0; i < size.length(); i++) {
+            if (i < dot) {
+                width = decimal(width, size.charAt(i));
+            } else if (i > dot && size.charAt(i) != '.') {
+                digits = decimal(digits, size.charAt(i));
+            }
+        }
+        boolean minus = Ops.toLong(v) < 0;
+        String plain = formatSpec(v, String.valueOf(type), c, line);
+        String body = minus ? plain.substring(1) : plain;
+        Ops.chargeRepeat(c, line, 1, Math.max(digits, width));
+        StringBuilder sb = new StringBuilder(minus ? "-" : sign);
+        if (mark && type != 'd') {
+            sb.append('0').append(type);
+        }
+        if (zero && !left) {
+            digits = Math.max(digits, width - sb.length());
+        }
+        for (int i = body.length(); i < digits; i++) {
+            sb.append('0');
+        }
+        return formatSpec(sb.append(body).toString(), (left ? "<" : ">") + (width == 0 ? "" : String.valueOf(width)),
+                c, line);
+    }
+
     private static String groups(String num) {
         int start = num.startsWith("-") ? 1 : 0;
         int dot = num.indexOf('.');
-        int e = num.indexOf('e');
+        int e = Math.max(num.indexOf('e'), num.indexOf('E'));
         int end = dot >= 0 ? dot : e >= 0 ? e : num.length();
         StringBuilder sb = new StringBuilder(num.substring(0, start));
         for (int i = start; i < end; i++) {
@@ -2827,16 +2910,19 @@ final class Builtins {
             }
             if (t == 'd' || t == 'i' || t == 'u') {
                 double d = Ops.toDouble(v, c, line);
-                if (Double.isNaN(d) || Double.isInfinite(d)) {
+                if (!Ops.isPyInt(v) && !fitsLong(d)) {
                     throw notWhole(c, d, line);
                 }
                 v = Long.valueOf(Ops.toLong(v));
                 t = 'd';
-                int dot = size.indexOf('.');
-                size = dot < 0 ? size : size.substring(0, dot);
+            }
+            if (Ops.isPyInt(v) && "dxXo".indexOf(t) >= 0 && size.indexOf('.') >= 0) {
+                // a precision is how many digits an integer has at least
+                Ops.append(c, line, sb, wholeDigits(v, sign, mark, size, t, left, zero, c, line));
+                continue;
             }
             Ops.append(c, line, sb, formatSpec(v, (left ? "<" : "") + sign
-                    + (mark && (t == 'x' || t == 'X' || t == 'o') ? "#" : "")
+                    + (mark && t != 'd' ? "#" : "")
                     + (zero && !left ? "0" : "") + size + t, c, line));
         }
         if (n < a.size() && named == null) {
