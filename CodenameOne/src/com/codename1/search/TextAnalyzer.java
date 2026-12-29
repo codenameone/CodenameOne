@@ -121,7 +121,8 @@ public final class TextAnalyzer {
             }
         } else if (c >= 0x100 && c <= 0x17F) {
             out.append(LATIN_A.charAt(c - 0x100));
-        } else {
+        } else if (c < 0x300 || c > 0x36F) {
+            // the range left out holds combining accents: `e` and U+0301 is the accented letter
             out.append(Character.toLowerCase(c));
         }
     }
@@ -203,25 +204,39 @@ public final class TextAnalyzer {
                 return w;
             }
         }
+        // the plural first, so that "settings" goes on to lose its "ing" as "setting" does
+        String s = w;
         if (w.endsWith("sses")) {
-            return w.substring(0, n - 2);
+            s = w.substring(0, n - 2);
+        } else if (w.endsWith("ies") && n > 4) {
+            s = w.substring(0, n - 3) + "y";
+        } else if (w.charAt(n - 1) == 's' && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is")) {
+            s = w.substring(0, n - 1);
         }
-        if (w.endsWith("ies") && n > 4) {
-            return w.substring(0, n - 3) + "y";
+        n = s.length();
+        if (s.endsWith("ied") && n > 4) {
+            return s.substring(0, n - 3) + "y";
         }
-        if (w.endsWith("ing") && n > 5) {
-            return dropE(undouble(w.substring(0, n - 3)));
+        if (s.endsWith("ing") && n > 5 && hasVowel(s, n - 3)) {
+            return dropE(undouble(s.substring(0, n - 3)));
         }
-        if (w.endsWith("ed") && n > 4) {
-            return dropE(undouble(w.substring(0, n - 2)));
+        if (s.endsWith("ed") && !s.endsWith("eed") && n > 4 && hasVowel(s, n - 2)) {
+            return dropE(undouble(s.substring(0, n - 2)));
         }
-        if (w.endsWith("ly") && n > 4) {
-            return w.substring(0, n - 2);
+        if (s.endsWith("ly") && n > 4) {
+            return s.substring(0, n - 2);
         }
-        if (w.charAt(n - 1) == 's' && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is")) {
-            return dropE(w.substring(0, n - 1));
+        return dropE(s);
+    }
+
+    /// Whether one of the first `n` letters is a vowel: "string" is not a form of "str".
+    private static boolean hasVowel(String s, int n) {
+        for (int i = 0; i < n; i++) {
+            if ("aeiouy".indexOf(s.charAt(i)) >= 0) {
+                return true;
+            }
         }
-        return dropE(w);
+        return false;
     }
 
     /// Without a final silent e, which endings replace: "making", "makes" and "make" meet at
@@ -233,7 +248,7 @@ public final class TextAnalyzer {
 
     private static String undouble(String s) {
         int n = s.length();
-        if (n > 2 && s.charAt(n - 1) == s.charAt(n - 2)) {
+        if (n > 3 && s.charAt(n - 1) == s.charAt(n - 2)) {
             char c = s.charAt(n - 1);
             if (c != 'l' && c != 's' && c != 'z' && "aeiou".indexOf(c) < 0) {
                 return s.substring(0, n - 1);

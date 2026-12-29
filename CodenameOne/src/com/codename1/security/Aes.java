@@ -119,40 +119,6 @@ public final class Aes {
         return new Aes(key).decryptCbc(null, data);
     }
 
-    /// Encrypts `data`, a whole number of blocks, with `key` in ECB mode: each
-    /// block on its own. ECB leaks which blocks are equal; it exists for formats
-    /// that fixed it long ago (Office's Standard Encryption). Runs in portable
-    /// Java on every platform.
-    ///
-    /// #### Throws
-    ///
-    /// - `IllegalArgumentException`: for a key or data of the wrong length
-    public static byte[] ecbEncrypt(byte[] key, byte[] data) {
-        check(key, null, data);
-        Aes a = new Aes(key);
-        byte[] out = new byte[data.length];
-        for (int b = 0; b < data.length; b += 16) {
-            a.encryptBlock(data, b, out, b);
-        }
-        return out;
-    }
-
-    /// Decrypts `data`, a whole number of blocks, with `key` in ECB mode; the
-    /// inverse of [#ecbEncrypt(byte[], byte[])].
-    ///
-    /// #### Throws
-    ///
-    /// - `IllegalArgumentException`: for a key or data of the wrong length
-    public static byte[] ecbDecrypt(byte[] key, byte[] data) {
-        check(key, null, data);
-        Aes a = new Aes(key);
-        byte[] out = new byte[data.length];
-        for (int b = 0; b < data.length; b += 16) {
-            a.decryptBlock(data, b, out, b);
-        }
-        return out;
-    }
-
     private static void check(byte[] key, byte[] iv, byte[] data) {
         if (key.length != 16 && key.length != 24 && key.length != 32) {
             throw new IllegalArgumentException("AES key of " + key.length + " bytes");

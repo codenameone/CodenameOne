@@ -456,4 +456,64 @@ class CollabEdgeCaseTest {
             d.redo();
         }
     }
+
+    /// Every character is an operation, so an emoji is two, and half of one has no UTF-8 form.
+    @Test
+    void emojiSurviveAnUtf8Wire() {
+        Peer a = new Peer("a");
+        String said = "x\ud83d\ude00y\\u0041";
+        a.doc.getText("t").insert(0, said);
+        CollabDocument b = new CollabDocument("b");
+        for (Op op : a.outbox) {
+            b.receive(OpCodec.decode(utf8(OpCodec.encode(op))));
+        }
+        assertEquals(said, b.getText("t").toString());
+        assertEquals(said, CollabDocument.fromSnapshot("c", utf8(a.doc.snapshot())).getText("t").toString());
+        assertThrows(IllegalArgumentException.class, () -> OpCodec.decode("0\ta:1\t1\tt\t~\t~\t\\u12"));
+    }
+
+    private static String utf8(String s) {
+        return new String(s.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /// What a listener edits in answer to an undo belongs to it: redo puts the text back.
+    @Test
+    void redoRestoresAStepAListenerAnswered() {
+        final CollabDocument d = new CollabDocument("a");
+        final SharedText t = d.getText("t");
+        final SharedMap m = d.getMap("m");
+        t.insert(0, "hello");
+        d.addListener(new CollabAdapter() {
+            @Override
+            public void deleted(SharedObject object, int index, String value, boolean remote) {
+                m.put("n", "1");
+            }
+        });
+        d.undo();
+        assertEquals("", t.toString());
+        assertEquals("1", m.get("n"));
+        d.redo();
+        assertEquals("hello", t.toString());
+        assertNull(m.get("n"));
+    }
+
+    @Test
+    void aLocalCreateReleasesWhatWaitedForIt() {
+        Peer a = new Peer("a");
+        a.doc.getMap("m");
+        Peer b = new Peer("b");
+        b.doc.receiveAll(a.outbox);
+        b.outbox.clear();
+        b.doc.getMap("m").put("k", "v");
+        assertEquals(1, b.outbox.size());
+        CollabDocument c = new CollabDocument("c");
+        c.receive(b.outbox.get(0));
+        assertEquals(1, c.getPendingCount());
+        assertEquals("v", c.getMap("m").get("k"));
+        assertEquals(0, c.getPendingCount());
+        c.receiveAll(a.outbox);
+        c.receiveAll(b.outbox);
+        assertEquals(0, c.getPendingCount());
+    }
 }

@@ -34,6 +34,9 @@ final class JsParser extends Parser {
     private static final String[] ASSIGN = {"=", "+=", "-=", "*=", "/=", "%=", "**=", "<<=",
         ">>=", ">>>=", "&=", "|=", "^=", "&&=", "||=", "??="};
 
+    /// The names the function being read declares with `var`, which exist from its start.
+    private List<String> vars = new ArrayList<String>();
+
     JsParser(String src) {
         this(src, start());
     }
@@ -83,7 +86,9 @@ final class JsParser extends Parser {
             body.add(statement());
         }
         checkDeclarations(body);
-        return new Node.Block(1, nodes(body), false);
+        Node.Block all = new Node.Block(1, nodes(body), false);
+        all.vars = vars.toArray(new String[vars.size()]);
+        return all;
     }
 
     private void end() {
@@ -97,7 +102,33 @@ final class JsParser extends Parser {
         throw error("unexpected " + t);
     }
 
-    private Node block() {
+    /// The block of a function, with the variables it declares.
+    private Node body() {
+        List<String> outer = vars;
+        vars = new ArrayList<String>();
+        try {
+            Node.Block b = block();
+            b.vars = vars.toArray(new String[vars.size()]);
+            return b;
+        } finally {
+            vars = outer;
+        }
+    }
+
+    private void hoist(String kind, Node target) {
+        if (!"var".equals(kind)) {
+            return;
+        }
+        if (target instanceof Node.Name) {
+            vars.add(((Node.Name) target).name);
+        } else if (target instanceof Node.ArrayLit) {
+            for (Node n : ((Node.ArrayLit) target).items) {
+                hoist(kind, n);
+            }
+        }
+    }
+
+    private Node.Block block() {
         int line = expect("{").line;
         List<Node> body = new ArrayList<Node>();
         while (!is("}")) {
@@ -221,6 +252,7 @@ final class JsParser extends Parser {
                 target = new Node.Name(line(), name());
             }
             targets.add(target);
+            hoist(kw.text, target);
             values.add(accept("=") ? assignment() : null);
         } while (accept(","));
         return new Node.Decl(kw.line, kw.text, nodes(targets), nodes(values), false);
@@ -252,6 +284,7 @@ final class JsParser extends Parser {
                 Node target = is("[") ? pattern() : new Node.Name(line(), name());
                 if (is("of") || is("in")) {
                     boolean keys = next().is("in");
+                    hoist(kind, target);
                     Node items = expression();
                     expect(")");
                     return new Node.ForEach(line, target, kind, items, statement(), keys, null);
@@ -338,7 +371,7 @@ final class JsParser extends Parser {
     }
 
     /// Parameters and body after the name of a function.
-    private Node function(int line, String n) {
+    private Node.FuncLit function(int line, String n) {
         functions++;
         expect("(");
         List<String> params = new ArrayList<String>();
@@ -356,7 +389,7 @@ final class JsParser extends Parser {
             }
         }
         expect(")");
-        Node body = block();
+        Node body = body();
         return new Node.FuncLit(line, n, params.toArray(new String[params.size()]),
                 nodes(defaults), rest, body, false, false);
     }
@@ -416,7 +449,7 @@ final class JsParser extends Parser {
         }
         expect("=>");
         boolean expr = !is("{");
-        Node body = expr ? nested() : block();
+        Node body = expr ? nested() : body();
         return new Node.FuncLit(line, null, params.toArray(new String[params.size()]),
                 nodes(defaults), rest, body, expr, true);
     }
@@ -655,7 +688,9 @@ final class JsParser extends Parser {
             }
             if ("function".equals(w)) {
                 String n = peek().type == Lexer.NAME ? name() : null;
-                return function(line, n);
+                Node.FuncLit f = function(line, n);
+                f.named = n != null;
+                return f;
             }
             return new Node.Name(line, w);
         }

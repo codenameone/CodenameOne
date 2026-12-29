@@ -207,10 +207,28 @@ public final class OpCodec {
                     sb.append("\\r");
                     break;
                 default:
-                    sb.append(c);
+                    if (lone(s, i)) {
+                        // each character of a text is an operation of its own, so an emoji
+                        // travels as two halves, and UTF-8 has no form for half of one
+                        sb.append("\\u").append(Integer.toHexString(c));
+                    } else {
+                        sb.append(c);
+                    }
                     break;
             }
         }
+    }
+
+    /// Whether the character at `i` is half of a surrogate pair without its other half.
+    private static boolean lone(String s, int i) {
+        char c = s.charAt(i);
+        if (c < 0xD800 || c > 0xDFFF) {
+            return false;
+        }
+        if (c < 0xDC00) {
+            return i + 1 >= s.length() || s.charAt(i + 1) < 0xDC00 || s.charAt(i + 1) > 0xDFFF;
+        }
+        return i == 0 || s.charAt(i - 1) < 0xD800 || s.charAt(i - 1) > 0xDBFF;
     }
 
     static List<String> split(String line) {
@@ -233,6 +251,12 @@ public final class OpCodec {
                     sb.append('\n');
                 } else if (e == 'r') {
                     sb.append('\r');
+                } else if (e == 'u') {
+                    if (i + 4 >= n) {
+                        throw new IllegalArgumentException("Not an operation: " + line);
+                    }
+                    sb.append((char) Integer.parseInt(line.substring(i + 1, i + 5), 16));
+                    i += 4;
                 } else {
                     sb.append(e);
                 }

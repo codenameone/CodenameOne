@@ -156,6 +156,14 @@ final class Ops {
         return seen > 0;
     }
 
+    /// The 32 bit integer JavaScript's bitwise operators work on: the value modulo 2^32.
+    static int toInt32(double d) {
+        if (Double.isNaN(d) || Double.isInfinite(d)) {
+            return 0;
+        }
+        return (int) (long) (Math.abs(d) < 9.2e18 ? d : d % 4294967296.0);
+    }
+
     static boolean isPyInt(Object v) {
         return v instanceof Long || v instanceof Boolean;
     }
@@ -275,6 +283,10 @@ final class Ops {
                 }
                 return Long.valueOf(r);
             }
+            if (a instanceof Boolean && b instanceof Boolean && ("&".equals(op) || "|".equals(op)
+                    || "^".equals(op))) {
+                return Boolean.valueOf(("&".equals(op) ? x & y : "|".equals(op) ? x | y : x ^ y) != 0);
+            }
             if ("&".equals(op)) {
                 return Long.valueOf(x & y);
             }
@@ -325,10 +337,18 @@ final class Ops {
             return num(Math.floor(x / y));
         }
         if ("**".equals(op)) {
-            return num(MathUtil.pow(x, y));
+            if (c.py && x == 0 && y < 0) {
+                throw c.error("ZeroDivisionError", "0.0 cannot be raised to a negative power", line);
+            }
+            double r = MathUtil.pow(x, y);
+            if (c.py && x < 0 && Double.isNaN(r) && !Double.isNaN(y)) {
+                throw c.error("ValueError", "a negative number to a fractional power is complex,"
+                        + " which is not supported", line);
+            }
+            return num(r);
         }
-        int ix = (int) (long) x;
-        int iy = (int) (long) y;
+        int ix = toInt32(x);
+        int iy = toInt32(y);
         if ("&".equals(op)) {
             return num(ix & iy);
         }
@@ -436,6 +456,15 @@ final class Ops {
             return dbl(a) == dbl(b);
         }
         if (!py && !strict) {
+            if (a instanceof Boolean || b instanceof Boolean) {
+                // `==` takes a boolean as the number 0 or 1 and compares again
+                return equal(a instanceof Boolean ? num(dbl(a)) : a,
+                        b instanceof Boolean ? num(dbl(b)) : b, false, c, line, nest);
+            }
+            if (isPrimitive(a) != isPrimitive(b)) {
+                return equal(isPrimitive(a) ? a : toStr(a, false, c),
+                        isPrimitive(b) ? b : toStr(b, false, c), false, c, line, nest);
+            }
             if (isNum(a) && b instanceof String) {
                 return dbl(a) == parseNumber(((String) b).trim());
             }
@@ -471,6 +500,12 @@ final class Ops {
                 }
             }
             return true;
+        }
+        if (py && a instanceof Range && b instanceof Range) {
+            Range x = (Range) a;
+            Range y = (Range) b;
+            return x.size() == y.size() && (x.size() == 0 || x.start == y.start
+                    && (x.size() == 1 || x.step == y.step));
         }
         if (a instanceof String) {
             c.scan(((String) a).length(), line);

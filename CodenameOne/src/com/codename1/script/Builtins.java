@@ -648,6 +648,9 @@ final class Builtins {
             double d = ((Double) self).doubleValue();
             if ("toFixed".equals(name)) {
                 int digits = integer(a, 0, 0, c, line);
+                if (digits < 0 || digits > 100) {
+                    throw c.error("RangeError", "toFixed() digits must be between 0 and 100", line);
+                }
                 // as JavaScript: from 1e21 up the number keeps its exponent form
                 if (Math.abs(d) >= 1e21) {
                     return Ops.numStr(d, false);
@@ -672,7 +675,7 @@ final class Builtins {
         if (Double.isNaN(d) || Double.isInfinite(d)) {
             return Ops.numStr(d, false);
         }
-        digits = Math.max(0, Math.min(20, digits));
+        digits = Math.max(0, Math.min(MAX_DIGITS, digits));
         boolean neg = py ? Double.doubleToLongBits(d) < 0 : d < 0;
         String s = scaledDigits(Math.abs(d), digits, py);
         if (digits > 0) {
@@ -816,13 +819,16 @@ final class Builtins {
         return sb.toString();
     }
 
+    /// The most digits after the point that are written, which is as far as a double has any.
+    private static final int MAX_DIGITS = 1074;
     private static final int LIMB = 1000000000;
 
     /// `x * 10^digits` rounded half up (half to even with `halfEven`), as decimal digits,
     /// computed exactly. A double is
     /// `m * 2^e` with an integer `m`, and the scaled value does not fit a long once
     /// `digits` is large (`(100).toFixed(20)`), so the arithmetic runs on base 10^9 limbs,
-    /// least significant first. 40 limbs hold the largest double times 10^20.
+    /// least significant first. 37 limbs hold twice the
+    /// largest double, and each nine digits asked for take one more.
     private static String scaledDigits(double x, int digits, boolean halfEven) {
         long bits = Double.doubleToLongBits(x);
         int biased = (int) ((bits >> 52) & 0x7ff);
@@ -833,7 +839,7 @@ final class Builtins {
             m |= 1L << 52;
         }
         int e = biased - 1075;
-        int[] n = new int[40];
+        int[] n = new int[37 + digits / 9 + 1];
         n[0] = (int) (m % LIMB);
         n[1] = (int) (m / LIMB);
         for (int i = 0; i < digits; i++) {
@@ -943,6 +949,26 @@ final class Builtins {
             pyInt(c, a[i], line);
         }
         return bound(a, i, def, len, c, line);
+    }
+
+    /// The replacement text for the match of `length` characters at `at`: `$&` is the match,
+    /// `$` and a backquote or quote what is before or after it, and `$$` a dollar sign.
+    private static String expand(Ctx c, int line, String to, String s, int at, int length) {
+        if (to.indexOf('$') < 0) {
+            return to;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < to.length(); i++) {
+            char n = i + 1 < to.length() ? to.charAt(i + 1) : 0;
+            if (to.charAt(i) != '$' || "$&`'".indexOf(n) < 0) {
+                sb.append(to.charAt(i));
+                continue;
+            }
+            i++;
+            Ops.append(c, line, sb, n == '$' ? "$" : n == '&' ? s.substring(at, at + length)
+                    : n == '`' ? s.substring(0, at) : s.substring(at + length));
+        }
+        return sb.toString();
     }
 
     private static String piece(Ctx c, int line, String s, int from, int to) {
@@ -1203,12 +1229,14 @@ final class Builtins {
                     return s;
                 }
                 String to = arg(a, 1) instanceof ScriptFunction
-                        ? Ops.toStr(call(c, a[1], line, from, Ops.num(i), s), false, c) : str(a, 1, c);
+                        ? Ops.toStr(call(c, a[1], line, from, Ops.num(i), s), false, c)
+                        : expand(c, line, str(a, 1, c), s, i, from.length());
                 Ops.chargeConcat(c, line, s.length() + (long) to.length());
                 return s.substring(0, i) + to + s.substring(i + from.length());
             }
             if ("replaceAll".equals(name)) {
-                if (arg(a, 1) instanceof ScriptFunction) {
+                boolean made = arg(a, 1) instanceof ScriptFunction;
+                if (made || str(a, 1, c).indexOf('$') >= 0) {
                     String from = str(a, 0, c);
                     read(c, line, s);
                     StringBuilder sb = new StringBuilder();
@@ -1216,8 +1244,9 @@ final class Builtins {
                     int i = s.indexOf(from);
                     while (i >= 0 && i <= len) {
                         sb.append(s.substring(at, i));
-                        Ops.append(c, line, sb,
-                                Ops.toStr(call(c, a[1], line, from, Ops.num(i), s), false, c));
+                        Ops.append(c, line, sb, made
+                                ? Ops.toStr(call(c, a[1], line, from, Ops.num(i), s), false, c)
+                                : expand(c, line, str(a, 1, c), s, i, from.length()));
                         at = i + from.length();
                         i = from.length() == 0 ? i + 1 : s.indexOf(from, at);
                     }
@@ -1965,10 +1994,22 @@ final class Builtins {
             return out;
         }
         if ("chr".equals(name)) {
-            return String.valueOf((char) pyInt(c, arg(a, 0), line));
+            long p = pyInt(c, arg(a, 0), line);
+            if (p < 0 || p > 0x10FFFF) {
+                throw c.error("ValueError", "chr() arg not in range(0x110000)", line);
+            }
+            if (p < 0x10000) {
+                return String.valueOf((char) p);
+            }
+            return new StringBuilder().append((char) (0xD800 + ((p - 0x10000) >> 10)))
+                    .append((char) (0xDC00 + ((p - 0x10000) & 0x3FF))).toString();
         }
         if ("ord".equals(name)) {
             String s = str(a, 0, c);
+            if (s.length() == 2 && s.charAt(0) >= 0xD800 && s.charAt(0) < 0xDC00
+                    && s.charAt(1) >= 0xDC00 && s.charAt(1) < 0xE000) {
+                return Long.valueOf(0x10000 + ((s.charAt(0) - 0xD800L) << 10) + s.charAt(1) - 0xDC00);
+            }
             if (s.length() != 1) {
                 throw c.error("TypeError", "ord() expected a character", line);
             }
@@ -2000,6 +2041,11 @@ final class Builtins {
     private static Object round(Ctx c, Object v, Object digits, int line) {
         double d = Ops.toDouble(v, c, line);
         if (digits == null) {
+            if (Double.isNaN(d) || Double.isInfinite(d)) {
+                throw c.error(Double.isNaN(d) ? "ValueError" : "OverflowError",
+                        "cannot convert float " + (Double.isNaN(d) ? "NaN" : "infinity")
+                        + " to integer", line);
+            }
             return Ops.isPyInt(v) ? Long.valueOf(Ops.toLong(v)) : Long.valueOf(roundHalfEven(d));
         }
         long n = pyInt(c, digits, line);
@@ -2107,7 +2153,7 @@ final class Builtins {
             }
             c.scan(s.length(), line);
             int i = 0;
-            while (i < s.length() && Character.digit(s.charAt(i), radix) >= 0) {
+            while (i < s.length() && s.charAt(i) < 0x80 && Character.digit(s.charAt(i), radix) >= 0) {
                 i++;
             }
             String run = s.substring(0, i);
@@ -2141,6 +2187,10 @@ final class Builtins {
             return null;
         }
         if ("JSON".equals(module) || "json".equals(module)) {
+            if (!c.py && arg(a, 1) != null) {
+                // refused, as leaving it out would write or read the wrong values
+                throw c.error("TypeError", "JSON." + fn + " takes no replacer or reviver here", line);
+            }
             if ("stringify".equals(fn) || "dumps".equals(fn)) {
                 if (!c.py && arg(a, 0) instanceof ScriptFunction) {
                     return null; // undefined, as for any value JSON has no form for
@@ -2194,7 +2244,23 @@ final class Builtins {
             if ("isArray".equals(fn)) {
                 return Boolean.valueOf(arg(a, 0) instanceof List);
             }
-            return Ops.iterate(arg(a, 0), c, line, false);
+            List<Object> l;
+            if (arg(a, 0) instanceof Map) {
+                // `{length: n}` with its elements under their numbers
+                Map<?, ?> from = (Map<?, ?>) a[0];
+                double n = Ops.toDouble(from.get("length"), c, line);
+                Ops.chargeRepeat(c, line, 1, (long) n);
+                l = new ArrayList<Object>();
+                for (int i = 0; i < n; i++) {
+                    l.add(from.get(String.valueOf(i)));
+                }
+            } else {
+                l = Ops.iterate(arg(a, 0), c, line, false);
+            }
+            for (int i = 0; arg(a, 1) != null && i < l.size(); i++) {
+                l.set(i, call(c, a[1], line, l.get(i), Ops.num(i)));
+            }
+            return l;
         }
         if ("random".equals(module)) {
             if ("random".equals(fn)) {
@@ -2276,6 +2342,9 @@ final class Builtins {
             r = Math.floor(x + 0.5);
         } else if ("pow".equals(fn)) {
             r = MathUtil.pow(x, y);
+            if (c.py && (x == 0 && y < 0 || x < 0 && Double.isNaN(r) && !Double.isNaN(y))) {
+                throw c.error("ValueError", "math domain error", line);
+            }
         } else if ("sqrt".equals(fn)) {
             r = Math.sqrt(x);
         } else if ("sin".equals(fn)) {
@@ -2439,6 +2508,10 @@ final class Builtins {
             space = spec.charAt(i) == ' ';
             i++;
         }
+        boolean alternate = i < spec.length() && spec.charAt(i) == '#';
+        if (alternate) {
+            i++;
+        }
         if (i < spec.length() && spec.charAt(i) == '0' && align == 0) {
             fill = '0';
             align = '=';
@@ -2502,6 +2575,10 @@ final class Builtins {
             if (type == '%') {
                 d *= 100;
             }
+            if (precision > MAX_DIGITS) {
+                throw c.error("ValueError", "precision too big", line);
+            }
+            c.charge(Math.max(0, precision), line);
             body = fixed(d, precision < 0 ? 6 : precision, true);
             if (comma) {
                 body = groups(body);
@@ -2518,6 +2595,10 @@ final class Builtins {
             long n = Ops.toLong(v);
             int radix = type == 'b' ? 2 : type == 'o' ? 8 : 16;
             body = Long.toString(n, radix);
+            if (alternate) {
+                String mark = type == 'b' ? "0b" : type == 'o' ? "0o" : "0x";
+                body = n < 0 ? "-" + mark + body.substring(1) : mark + body;
+            }
         } else {
             body = Ops.toStr(v, c.py, c);
             if (precision >= 0 && body.length() > precision) {
@@ -2549,7 +2630,11 @@ final class Builtins {
             return p.substring(0, half) + body + p.substring(half);
         }
         if (align == '=' && body.length() > 0 && "-+ ".indexOf(body.charAt(0)) >= 0) {
-            return body.charAt(0) + p.toString() + body.substring(1);
+            int at = alternate ? 3 : 1;
+            return body.substring(0, at) + p + body.substring(at);
+        }
+        if (align == '=' && alternate && body.length() > 2) {
+            return body.substring(0, 2) + p + body.substring(2);
         }
         return p + body;
     }
@@ -2665,11 +2750,13 @@ final class Builtins {
             }
             boolean left = false;
             boolean zero = false;
+            boolean mark = false;
             String sign = "";
             for (; j < s.length() && "-+ 0#".indexOf(s.charAt(j)) >= 0; j++) {
                 char flag = s.charAt(j);
                 left |= flag == '-';
                 zero |= flag == '0';
+                mark |= flag == '#';
                 if (flag == '+' || flag == ' ' && sign.length() == 0) {
                     sign = String.valueOf(flag);
                 }
@@ -2723,6 +2810,7 @@ final class Builtins {
                 size = dot < 0 ? size : size.substring(0, dot);
             }
             Ops.append(c, line, sb, formatSpec(v, (left ? "<" : "") + sign
+                    + (mark && (t == 'x' || t == 'X' || t == 'o') ? "#" : "")
                     + (zero && !left ? "0" : "") + size + t, c, line));
         }
         if (n < a.size() && named == null) {

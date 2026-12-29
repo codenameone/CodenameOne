@@ -75,7 +75,7 @@ and `random` modules.
 
 * There are no classes, generators, `async`, or regular expression literals.
 * In JavaScript, `null` and `undefined` are one value.
-* Destructuring covers plain lists of names: there are no object patterns, rest elements, or
-  defaults.
+* JavaScript destructuring covers plain lists of names: there are no object patterns, rest
+  elements, or defaults. `JSON` takes no replacer or reviver.
 * In Python, tuples and sets are lists, and an integer has 64 bits. A set keeps each value
   once, but comparing two sets compares their order as well.

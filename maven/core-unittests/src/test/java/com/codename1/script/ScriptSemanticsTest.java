@@ -482,4 +482,59 @@ class ScriptSemanticsTest {
         assertTrue(((java.util.Map<?, ?>) e.eval("{'a': range(2)}")).get("a") instanceof java.util.List);
         js("b,a,c", "['b', 'a', 'c'].sort((a, b) => a - b).join()");
     }
+
+    @Test
+    void numbersFollowTheirLanguagesAtTheEdges() {
+        js("NaN 1 NaN", "[parseInt('\\u0661'), parseInt('1\\u0662'), parseInt('\\uff11')].join(' ')");
+        js("NaN NaN 3 2", "[(-8)**0.5, Math.pow(-8, 1/3), Math.log10(1000), Math.log10(100)].join(' ')");
+        js("1661992960 0 2313682944 -5", "[1e20|0, Infinity|0, 1e19>>>0, ~4].join(' ')");
+        js("true true true false", "['0' == false, false == '', true == '1', null == false].join(' ')");
+        raises("ValueError", "(-8) ** 0.5");
+        raises("ZeroDivisionError", "0 ** -1");
+        raises("ValueError", "round(float('nan'))");
+        raises("OverflowError", "round(float('inf'))");
+        raises("ValueError", "chr(-1)");
+        py("[128512, 1, True]", "[ord(chr(128512)), len('a'), range(0, 3, 2) == range(0, 4, 2)]");
+        py("[False, True, 1]", "[True & False, True ^ False, True & 1]");
+        py("0.1000000000000000055511151|0xff|0b101|0x00ff",
+                "'{:.25f}|{:#x}|{:#b}|{:#06x}'.format(0.1, 255, 5, 255)");
+        py("0xff", "'%#x' % 255");
+    }
+
+    @Test
+    void javaScriptDeclaresNamesAsItShould() {
+        js("120", "var fact = function f(n) { return n < 2 ? 1 : n * f(n - 1) }; fact(5)");
+        js("undefined 6", "var x = 5, r; function f() { r = typeof x; if (true) { var x = 6 } return r + ' ' + x }; f()");
+        js("9", "function g(a) { var a; return a }; g(9)");
+    }
+
+    @Test
+    void javaScriptBuiltInsUseEveryArgument() {
+        js("[[0,1,2],[2,4],[null,null]]", "JSON.stringify([Array.from({length: 3}, (v, i) => i), "
+                + "Array.from([1, 2], v => v * 2), Array.from({length: 2})])");
+        js("a[X]b a$b a[aXb|b]b", "['aXb'.replace('X', '[$&]'), 'aXb'.replaceAll('X', '$$'), "
+                + "'aXb'.replace('X', \"[aXb|$']\")].join(' ')");
+        assertThrows(ScriptException.class, () -> ScriptEngine.javascript().eval("JSON.stringify({a: 1}, ['a'])"));
+        assertThrows(ScriptException.class, () -> ScriptEngine.javascript().eval("JSON.parse('1', v => v)"));
+        assertThrows(ScriptException.class, () -> ScriptEngine.javascript().eval("(1).toFixed(101)"));
+    }
+
+    @Test
+    void pythonImportsAndUnpacksLists() {
+        py("[1, [2, 3], 4]", "a, *b, c = [1, 2, 3, 4]\n[a, b, c]");
+        py("[1, []]", "a, *b = [1]\n[a, b]");
+        raises("ValueError", "a, *b, c = [1]");
+        py("[2.0, '[1]']", "import math, json\n[math.sqrt(4), json.dumps([1])]");
+    }
+
+    @Test
+    void errorsAndSmallObjectsCostWhatTheyTake() {
+        // how often each loop turns within the default budget
+        for (String src : new String[] {"try{a}catch(e){}", "x.push(()=>1)", "x.push({})"}) {
+            ScriptEngine e = ScriptEngine.javascript();
+            ends(e, "", "let x = []; let n = 0; while (1) { n++; " + src + " }");
+            double turns = ((Number) e.eval("n")).doubleValue();
+            assertTrue(turns < 1500000, src + " ran " + turns + " times");
+        }
+    }
 }

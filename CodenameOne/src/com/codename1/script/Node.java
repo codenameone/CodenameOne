@@ -369,7 +369,7 @@ abstract class Node {
                     }
                     return Long.valueOf(~Ops.toLong(v));
                 }
-                return Ops.num(~(int) (long) Ops.toDouble(v, c, line));
+                return Ops.num(~Ops.toInt32(Ops.toDouble(v, c, line)));
             }
             if ("void".equals(op)) {
                 return null;
@@ -406,6 +406,7 @@ abstract class Node {
 
         @Override
         Object eval(Ctx c, Scope s) {
+            c.made(56 + 8L * items.length, line);
             List<Object> l = new ArrayList<Object>(items.length);
             for (Node n : items) {
                 if (n instanceof Spread) {
@@ -446,6 +447,7 @@ abstract class Node {
         @Override
         @SuppressWarnings("unchecked")
         Object eval(Ctx c, Scope s) {
+            c.made(120 + 72L * keys.length, line);
             Map<Object, Object> m = Ops.newMap();
             for (int i = 0; i < keys.length; i++) {
                 if (keys[i] == null) {
@@ -509,6 +511,8 @@ abstract class Node {
         final Node body;
         final boolean expressionBody;
         final boolean arrow;
+        /// A function expression with a name, which the function itself can use.
+        boolean named;
 
         FuncLit(int line, String name, String[] params, Node[] defaults, String rest,
                 Node body, boolean expressionBody, boolean arrow) {
@@ -533,8 +537,15 @@ abstract class Node {
                     fixed[i] = defaults[i] == null ? null : defaults[i].eval(c, s);
                 }
             }
-            return new Closure(name, params, positional < 0 ? params.length : positional,
-                    defaults, fixed, rest, body, expressionBody, arrow, s, c, self);
+            // the function and the variables it keeps
+            c.made(300, line);
+            Scope where = named ? new Scope(s, false) : s;
+            Closure f = new Closure(name, params, positional < 0 ? params.length : positional,
+                    defaults, fixed, rest, body, expressionBody, arrow, where, c, self);
+            if (named) {
+                where.declare(name, f, false);
+            }
+            return f;
         }
     }
 
@@ -814,12 +825,26 @@ abstract class Node {
             } else if (target instanceof ArrayLit) {
                 Node[] ts = ((ArrayLit) target).items;
                 List<Object> vals = Ops.iterate(v, c, target.line, false);
+                int star = -1;
+                for (int i = 0; c.py && i < ts.length; i++) {
+                    star = ts[i] instanceof Spread ? i : star;
+                }
+                int after = ts.length - 1 - star;
+                if (star >= 0 && vals.size() >= ts.length - 1) {
+                    // `a, *b = v`: the starred name takes what the others leave
+                    int end = vals.size() - after;
+                    List<Object> middle = new ArrayList<Object>(vals.subList(star, end));
+                    List<Object> rest = new ArrayList<Object>(vals.subList(0, star));
+                    rest.add(middle);
+                    rest.addAll(vals.subList(end, vals.size()));
+                    vals = rest;
+                }
                 if (c.py && vals.size() != ts.length) {
                     throw c.error("ValueError", "expected " + ts.length + " values to unpack, got "
                             + vals.size(), target.line);
                 }
                 for (int i = 0; i < ts.length; i++) {
-                    bind(ts[i], i < vals.size() ? vals.get(i) : null, c, s, local);
+                    bind(ts[i] instanceof Spread ? ((Spread) ts[i]).e : ts[i], i < vals.size() ? vals.get(i) : null, c, s, local);
                 }
             } else {
                 throw c.error("SyntaxError", "cannot assign to this expression", target.line);
@@ -891,6 +916,9 @@ abstract class Node {
     static final class Block extends Node {
         final Node[] body;
         final boolean scoped;
+        /// For the body of a JavaScript function: the names it declares with `var` anywhere,
+        /// which are its own, and undefined, before the declaration runs.
+        String[] vars;
 
         Block(int line, Node[] body, boolean scoped) {
             super(line);
@@ -901,6 +929,14 @@ abstract class Node {
         @Override
         Object eval(Ctx c, Scope s) {
             Scope inner = scoped ? new Scope(s, false) : s;
+            if (vars != null) {
+                Scope fn = s.functionScope();
+                for (String v : vars) {
+                    if (!fn.vars.containsKey(v)) {
+                        fn.declare(v, null, false);
+                    }
+                }
+            }
             for (Node n : body) {
                 if (n instanceof Decl && ((Decl) n).hoist) {
                     n.eval(c, inner);
@@ -1231,6 +1267,8 @@ abstract class Node {
                     throw e;
                 }
                 c.depth = depth;
+                // an error is dear to make: Java fills in a stack trace
+                c.charge(50, line);
                 Object v = e.getValue() == null ? new ScriptError("Error", e.getMessage())
                         : e.getValue();
                 for (int i = 0; i < handlers.length; i++) {

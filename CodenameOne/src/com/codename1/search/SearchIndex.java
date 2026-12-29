@@ -338,7 +338,7 @@ public final class SearchIndex {
                 return Double.compare(b.getScore(), a.getScore());
             }
         });
-        while (out.size() > max) {
+        while (out.size() > Math.max(0, max)) {
             out.remove(out.size() - 1);
         }
         return out;

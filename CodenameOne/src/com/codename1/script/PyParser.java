@@ -317,9 +317,12 @@ final class PyParser extends Parser {
             }
             if ("import".equals(w)) {
                 next();
-                String m = name();
-                String alias = accept("as") ? name() : null;
-                return new Node.Import(line, m, alias, null, null);
+                List<Node> l = new ArrayList<Node>();
+                do {
+                    String m = name();
+                    l.add(new Node.Import(line, m, accept("as") ? name() : null, null, null));
+                } while (accept(","));
+                return new Node.Block(line, nodes(l), false);
             }
             if ("from".equals(w)) {
                 next();

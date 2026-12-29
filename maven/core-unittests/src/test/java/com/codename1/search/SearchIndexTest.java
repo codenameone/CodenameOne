@@ -206,4 +206,26 @@ class SearchIndexTest extends UITestBase {
         assertEquals(1, hits.size());
         assertEquals("a", hits.get(0).getDocumentId());
     }
+
+    @EdtTest
+    void endingsMeetWhereverTheWordStands() {
+        String[][] pairs = {{"setting", "settings"}, {"building", "buildings"}, {"add", "added"},
+            {"adding", "add"}, {"speed", "speeds"}, {"studied", "study"}, {"string", "strings"}};
+        for (String[] p : pairs) {
+            for (int i = 0; i < 2; i++) {
+                SearchIndex ix = new SearchIndex();
+                ix.put(new SearchDocument("d", "").add(null, "1", p[i]));
+                assertEquals(1, ix.search(p[1 - i] + " zzz", 5).size(), p[i] + "/" + p[1 - i]);
+            }
+        }
+    }
+
+    @EdtTest
+    void combiningAccentsMakeNoDifference() {
+        SearchIndex ix = new SearchIndex();
+        ix.put(new SearchDocument("d", "").add(null, "1", "cafe\u0301 noir"));
+        assertEquals(1, ix.search("caf\u00e9 zzz", 5).size());
+        assertEquals(1, ix.search("cafe zzz", 5).size());
+        assertEquals(0, ix.search("noir", -1).size());
+    }
 }

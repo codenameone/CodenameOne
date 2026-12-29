@@ -101,6 +101,8 @@ public final class CollabDocument {
     private List<Edit> group;
     private int groupDepth;
     private boolean remote;
+    /// The step an undo or redo under way records, once it has one.
+    private List<Edit> replayed;
     private boolean undoing;
     private boolean redoing;
     private int undoLimit = 200;
@@ -290,6 +292,14 @@ public final class CollabDocument {
             if (groupDepth == 0) {
                 flushRun();
             }
+            if (pendingCount > 0) {
+                // the object this edit created may be what a waiting operation needs
+                remote = true;
+                drainPending();
+                if (groupDepth == 0) {
+                    flushRun();
+                }
+            }
         } finally {
             remote = wasRemote;
         }
@@ -310,6 +320,15 @@ public final class CollabDocument {
     private void pushHistory(List<Edit> edits) {
         if (edits.isEmpty()) {
             return;
+        }
+        if (undoing || redoing) {
+            // what a listener edits in answer to an undo or redo is part of that step: as a
+            // step of its own it would be the one that the next redo or undo takes back
+            if (replayed != null) {
+                replayed.addAll(edits);
+                return;
+            }
+            replayed = edits;
         }
         if (undoing) {
             redoStack.add(edits);
@@ -381,13 +400,7 @@ public final class CollabDocument {
         if (undoStack.isEmpty()) {
             return;
         }
-        List<Edit> step = undoStack.remove(undoStack.size() - 1);
-        undoing = true;
-        try {
-            replay(step);
-        } finally {
-            undoing = false;
-        }
+        replay(undoStack.remove(undoStack.size() - 1), true);
     }
 
     /// Redoes the step most recently undone.
@@ -395,12 +408,24 @@ public final class CollabDocument {
         if (redoStack.isEmpty()) {
             return;
         }
-        List<Edit> step = redoStack.remove(redoStack.size() - 1);
-        redoing = true;
+        replay(redoStack.remove(redoStack.size() - 1), false);
+    }
+
+    /// Takes `step` back. The flags and the step being recorded are put back afterwards, as a
+    /// listener may undo or redo too while it hears of this one.
+    private void replay(List<Edit> step, boolean undo) {
+        boolean wasUndoing = undoing;
+        boolean wasRedoing = redoing;
+        List<Edit> outer = replayed;
+        undoing = undo;
+        redoing = !undo;
+        replayed = null;
         try {
             replay(step);
         } finally {
-            redoing = false;
+            undoing = wasUndoing;
+            redoing = wasRedoing;
+            replayed = outer;
         }
     }
 
@@ -496,6 +521,14 @@ public final class CollabDocument {
                 pendingCount++;
             }
             return;
+        }
+        Map<Long, Op> held = pending.get(op.getId().getReplica());
+        if (held != null && held.remove(Long.valueOf(op.getSeq())) != null) {
+            // sent again, and applied from here: the copy that waited is no longer pending
+            pendingCount--;
+            if (held.isEmpty()) {
+                pending.remove(op.getId().getReplica());
+            }
         }
         // restored rather than cleared: a listener may call receive while it handles a remote
         // change, and the outer change is still remote when that returns

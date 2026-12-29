@@ -77,14 +77,6 @@ public final class Pbkdf2 {
         return derive(Hash.SHA256, password, salt, iterations, length);
     }
 
-    /// PBKDF2 with HMAC-SHA-1, for formats that fixed it (ODF package
-    /// encryption); see [#hmacSha512] for the parameters. Always the Java
-    /// derivation: the platform engines take SHA-256 and SHA-512 only, and one
-    /// of them would quietly answer with SHA-256 for a name it does not know.
-    public static byte[] hmacSha1(byte[] password, byte[] salt, int iterations, int length) {
-        return derive(Hash.SHA1, password, salt, iterations, length);
-    }
-
     /// PBKDF2 (RFC 8018) with HMAC over any algorithm [Hmac#create(String, byte[])]
     /// accepts. SHA-256 and SHA-512 take the engine's native derivation when
     /// one is installed; see [#hmacSha512] for the other parameters.

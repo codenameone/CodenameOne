@@ -10,6 +10,7 @@ import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UtilStringsAndCallbacksTest extends UITestBase {
@@ -118,5 +119,23 @@ class UtilStringsAndCallbacksTest extends UITestBase {
 
         assertEquals(Double.doubleToLongBits(Math.scalb(2.0, 3)), Double.doubleToLongBits(MathUtil.scalb(2.0, 3)));
         assertEquals(Double.doubleToLongBits(Math.scalb(2.0, -3)), Double.doubleToLongBits(MathUtil.scalb(2.0, -3)));
+    }
+
+    @Test
+    void powersAndLogarithmsAtTheEdges() {
+        assertTrue(Double.isNaN(MathUtil.pow(-8, 0.5)));
+        assertTrue(Double.isNaN(MathUtil.pow(-1, 1.0 / 3)));
+        assertTrue(Double.isNaN(MathUtil.pow(1, Double.POSITIVE_INFINITY)));
+        assertEquals(-8, MathUtil.pow(-2, 3), 0);
+        double power = 1;
+        for (int i = 0; i <= 22; i++) {
+            assertEquals(i, MathUtil.log10(power), 0);
+            power *= 10;
+        }
+        for (double d : new double[] {0.001, 0.5, 2, 1e-300, 1e300, Double.MIN_VALUE, Double.MAX_VALUE, 0.999}) {
+            assertEquals(Math.log10(d), MathUtil.log10(d), Math.ulp(Math.log10(d)));
+        }
+        assertEquals(Double.NEGATIVE_INFINITY, MathUtil.log10(0), 0);
+        assertTrue(Double.isNaN(MathUtil.log10(-1)));
     }
 }
