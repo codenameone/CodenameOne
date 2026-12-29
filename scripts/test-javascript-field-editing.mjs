@@ -78,12 +78,17 @@ async function run(browser, label, options, cases) {
       });
       await page.goto(base);
       await page.waitForFunction(() => !document.getElementById('cn1-splash'), null, { timeout: 60000 });
+      // The splash goes before the worker has described the form, and a case can hold back what the
+      // worker says from its first line on.
+      await boxOf(page, 'textbox', LINES_DONE);
       await page.waitForTimeout(700);
       await body(page);
       console.log('PASS', label, name);
     } catch (e) {
       failures.push(label + ' ' + name);
-      console.log('FAIL', label, name + ':', String(e.message).split('\n').slice(0, 6).join(' '));
+      const line = /field-editing\.mjs:(\d+)/g, lines = [...String(e.stack).matchAll(line)].map(m => m[1]);
+      console.log('FAIL', label, name + ':', String(e.message).split('\n').slice(0, 6).join(' '),
+        lines.length ? 'at line ' + lines.join(', ') : '');
     } finally {
       await context.close();
     }
