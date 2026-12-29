@@ -21,6 +21,7 @@ fails or declines, rules over the technician's note and the equipment do."""
 import json
 import sys
 
+from fieldline import db
 from fieldline.ai import claude_client, manuals
 from fieldline.ai import words as w
 
@@ -69,7 +70,8 @@ def _ask(s, claude, job, data, mime, note):
                                             "media_type": "image/png" if mime == "image/png" else "image/jpeg",
                                             "data": data}},
                {"type": "text", "text": text}]
-    response = claude.message(request(SYSTEM, content, diagnosis_schema(), "high"))
+    asked = request(SYSTEM, content, diagnosis_schema(), "high")
+    response = db.while_away(s, lambda: claude.message(asked))
     if claude_client.stop_reason(response) == "refusal":
         return rule(job, note, "demo (model declined)")
     out = _parse(response)
@@ -92,13 +94,13 @@ def report(s, job):
     claude = claude_client.client()
     if claude.is_live():
         try:
-            return _draft(claude, job)
+            return _draft(s, claude, job)
         except IOError as failed:
             print("Report fell back to the template: %s" % failed, file=sys.stderr)
     return template(job)
 
 
-def _draft(claude, job):
+def _draft(s, claude, job):
     system = ("You write the service report a customer signs at the end of a visit. "
               "Plain, factual, past tense, no marketing. Use only what the record says; "
               "never invent a reading or a repair. findings are one line each, failures "
@@ -107,7 +109,8 @@ def _draft(claude, job):
     content = [{"type": "text", "text": job.describe()}]
     schema = _object({"summary": {"type": "string"}, "findings": {"type": "array", "items": {"type": "string"}},
                       "followUps": {"type": "array", "items": {"type": "string"}}})
-    response = claude.message(request(system, content, schema, "medium"))
+    asked = request(system, content, schema, "medium")
+    response = db.while_away(s, lambda: claude.message(asked))
     if claude_client.stop_reason(response) == "refusal":
         return template(job)
     out = _parse(response)

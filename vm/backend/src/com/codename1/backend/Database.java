@@ -1070,13 +1070,11 @@ public final class Database {
         }
     }
 
-    /// Runs body inside a transaction, committing when it returns and rolling back
-    /// if it throws.
-    ///
-    /// SQLite gets BEGIN IMMEDIATE, which takes the write lock up front rather than
-    /// discovering the conflict at the first write; the other two get a plain
-    /// BEGIN, which is what they support.
     private boolean managedTransaction;
+    /// The pool this connection belongs to, or null.
+    private DataSource pool;
+    /// What the open transaction runs at, or null for the default of the session.
+    private Isolation isolation;
     /// The [#caller] a transaction is reserved to, or null.
     private Object transactionOwner;
 
@@ -1261,6 +1259,7 @@ public final class Database {
 
     private void transactionFinished() {
         managedTransaction = false;
+        isolation = null;
         synchronized (gate) {
             transactionOwner = null;
             gate.notifyAll();
@@ -1289,6 +1288,10 @@ public final class Database {
             if (managedTransaction) {
                 throw new IOException("Transaction already active");
             }
+            if (isLowered()) {
+                beginTransaction(false, Isolation.READ_COMMITTED);
+                return;
+            }
             control(sqlite == null ? "BEGIN" : "BEGIN IMMEDIATE");
             managedTransaction = true;
             transactionOwner = caller();
@@ -1314,6 +1317,10 @@ public final class Database {
             awaitTransactionOwner();
             if (managedTransaction) {
                 throw new IOException("Transaction already active");
+            }
+            if (isLowered()) {
+                beginTransaction(true, Isolation.READ_COMMITTED);
+                return;
             }
             if (ownsTransactionControl()) {
                 engine.beginReadOnly();
@@ -1372,6 +1379,7 @@ public final class Database {
                 execute("BEGIN ISOLATION LEVEL " + isolation.name().replace('_', ' ')
                         + (readOnly ? " READ ONLY" : " READ WRITE"), null);
             }
+            this.isolation = isolation;
             managedTransaction = true;
             transactionOwner = caller();
         } finally {
@@ -1445,15 +1453,103 @@ public final class Database {
             if (!managedTransaction) {
                 throw new IOException("No active transaction");
             }
-            control("ROLLBACK");
+            try {
+                control("ROLLBACK");
+            } catch (IOException refused) {
+                // Still a failure: whoever ended it may have committed.
+                if (sqliteEndedTransaction()) {
+                    transactionFinished();
+                }
+                throw refused;
+            }
             transactionFinished();
         } finally {
             exit();
         }
     }
 
+    /// Whether SQLite has ended the transaction by itself, as it does for
+    /// `ON CONFLICT ROLLBACK`, `RAISE(ROLLBACK)` or a full disk, and so refuses
+    /// a `ROLLBACK`. Taken for open, it would keep every other thread waiting
+    /// for its owner. SQLite refuses a `BEGIN` while one is open, and a deferred
+    /// one takes no lock.
+    private boolean sqliteEndedTransaction() throws IOException {
+        if (sqlite == null) {
+            return false;
+        }
+        try {
+            execute("BEGIN DEFERRED", null);
+        } catch (IOException open) {
+            return false;
+        }
+        execute("ROLLBACK", null);
+        return true;
+    }
+
+    /// Runs body inside a transaction, committing when it returns and rolling back
+    /// if it throws. Its isolation is [Isolation#DEFAULT].
+    ///
+    /// SQLite gets BEGIN IMMEDIATE, which takes the write lock up front rather than
+    /// discovering the conflict at the first write.
     public Object transaction(Work body) throws Exception {
         return transaction(Isolation.DEFAULT, body);
+    }
+
+    /// Whether a transaction that names no isolation is to read what is
+    /// committed, which its engine would not have it do.
+    private boolean isLowered() {
+        return pool != null && pool.isReadCommitted();
+    }
+
+    DataSource pool() {
+        return pool;
+    }
+
+    /// What tells this database from another one: the pool the connection came
+    /// from, or the connection itself.
+    Object source() {
+        return pool == null ? this : pool.source();
+    }
+
+    /// Whether reads of the open transaction can show something else than what is
+    /// committed. MySQL at REPEATABLE_READ goes on showing what others have changed
+    /// since, although writes see it: PostgreSQL refuses such a write, and a
+    /// serializable transaction of MySQL locks what it reads. READ_UNCOMMITTED shows
+    /// what may yet be rolled back, on the engines that have it.
+    boolean readsUncertain() throws IOException {
+        String engine = dialect().getName();
+        if ("sqlserver".equals(engine)) {
+            // A pool can have set another level on the connection than the default.
+            return isolation == null ? isDirtyByDefault() : isolation == Isolation.READ_UNCOMMITTED;
+        }
+        return "mysql".equals(engine) && (isolation == null ? isUnfitByDefault()
+                : isolation == Isolation.REPEATABLE_READ || isolation == Isolation.READ_UNCOMMITTED);
+    }
+
+    /// Whether SQL Server runs what names no isolation on this connection at READ
+    /// UNCOMMITTED, which is the number 1 there. Every session may see itself.
+    private boolean isDirtyByDefault() throws IOException {
+        Map row = queryOne("SELECT transaction_isolation_level AS level FROM sys.dm_exec_sessions"
+                + " WHERE session_id = @@SPID", null);
+        return row != null && "1".equals(String.valueOf(row.values().iterator().next()));
+    }
+
+    /// Whether MySQL or MariaDB runs what names no isolation on this connection at
+    /// REPEATABLE READ or READ UNCOMMITTED. The variable has two names, and no
+    /// version knows both.
+    boolean isUnfitByDefault() throws IOException {
+        for (Object row : query("SHOW VARIABLES WHERE Variable_name IN ('transaction_isolation', 'tx_isolation')",
+                null)) {
+            if (((Map) row).values().contains("REPEATABLE-READ")
+                    || ((Map) row).values().contains("READ-UNCOMMITTED")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void belongsTo(DataSource owner) {
+        pool = owner;
     }
 
     /// Runs a connection-local transaction at the requested isolation. For scoped

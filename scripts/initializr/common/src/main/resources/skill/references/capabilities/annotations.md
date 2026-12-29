@@ -128,6 +128,9 @@ RouteParam |  | com.codename1.annotations.RouteParam | Binds a constructor or st
 Rpc |  | com.codename1.annotations.grpc.Rpc | Binds a method to a gRPC RPC: a GrpcClient interface method in an application or a backend, or a method of a backend @GrpcService. | 
 SettingVisibility |  | com.codename1.annotations.settings.SettingVisibility | Who sees a Preference in the generated settings screen. | 
 Subscription |  | com.codename1.annotations.graphql.Subscription | Declares a GraphQLClient method as a GraphQL subscription, streamed over a WebSocket using the graphql-transport-ws protocol. | 
+SyncConflict |  | com.codename1.annotations.db.SyncConflict | What happens when a device and the server changed the same field of a Synced entity independently. | 
+Synced | offline entity, replicated entity, syncable table, conflict resolution, last write wins, field level merge | com.codename1.annotations.db.Synced | Keeps an entity in step between the devices that use it and the server. | references/offline-sync.md
+SyncedFile |  | com.codename1.annotations.db.SyncedFile | Marks a String field of a @Synced entity that refers to a file: a photo, a signature, a recording. | 
 Temporal |  | com.codename1.annotations.db.Temporal | Stores a java.util.Date, java.time.Instant, LocalDate or LocalDateTime field in a native date or timestamp column instead of the portable default, a number in an integer column: epoch milliseconds, or epoch days for a... | 
 TemporalType |  | com.codename1.annotations.db.TemporalType | The native column a Temporal java.util.Date field is stored in. | 
 ThemeMode |  | com.codename1.annotations.buildhints.ThemeMode | The look a build asks the platform for. | 

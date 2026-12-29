@@ -125,13 +125,14 @@ CatalogClient.of(baseUrl).getProduct(req, response -> {
     if (response.isOk()) {
         Product p = response.getResponseData();
     } else {
-        Log.p("grpc-status " + response.getStatus() + ": " + response.getStatusMessage());
+        Log.p("grpc-status " + response.getResponseCode() + ": " + response.getResponseErrorMessage());
     }
 });
 ```
 
-`GrpcResponse<T>` carries the decoded message plus the gRPC `status`/`statusMessage`
-trailer and `isOk()`.
+`GrpcResponse<T>` carries the decoded message (`getResponseData()`), the gRPC status
+and message (`getResponseCode()`, `getResponseErrorMessage()`), the HTTP status
+(`getHttpCode()`) and `isOk()`.
 
 ## GraphQL
 
@@ -182,10 +183,10 @@ public interface CatalogGraphApi {
 
 // query/mutation — callback on the EDT
 CatalogGraphApi.of(endpoint).products(Category.TOOLS, "Bearer " + token, response -> {
-    if (response.isOk()) {                       // HTTP 2xx AND no GraphQL errors
-        ProductsData data = response.getData();
-    } else if (response.hasErrors()) {
-        Log.p(response.getResponseErrorMessage());   // first error message
+    ProductsData data = response.getData();      // may be null, or come with errors: a partial result
+    if (!response.isOk()) {
+        // the first GraphQL error, or why there was no answer (offline, HTTP 500)
+        Log.p(response.getResponseErrorMessage());
     }
 });
 
@@ -200,8 +201,8 @@ GraphQLSubscription sub = CatalogGraphApi.of(endpoint).onRated("p-1", new GraphQ
 
 `GraphQLResponse<T>` is unusual in that GraphQL can return **data and errors at
 once**: `getData()`, `getErrors()` (list of `GraphQLError`), `hasErrors()`,
-`getHttpCode()`, `getResponseErrorMessage()` (first error), and `isOk()` (HTTP
-2xx **and** no errors). Subscriptions need the WebSocket support in the runtime;
+`getResponseCode()` (the HTTP status), `getResponseErrorMessage()` (first error), and `isOk()` (a 2xx
+status and a readable answer without errors; the data can still be null). Subscriptions need the WebSocket support in the runtime;
 queries and mutations are plain HTTPS POST.
 
 ## End-to-end reference

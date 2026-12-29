@@ -56,17 +56,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class AndroidInviteNewIntentTest {
 
-    private static final String BUILDER =
-            "src/main/java/com/codename1/builders/AndroidGradleBuilder.java";
-
     /** The port source, relative to the plugin module the tests run in. */
     private static final String ANDROID_PORT =
             "../../Ports/Android/src/com/codename1/impl/android/AndroidImplementation.java";
 
     private String source() throws IOException {
-        File builder = new File(BUILDER);
-        assertTrue(builder.isFile(), "the builder must be readable: " + builder.getAbsolutePath());
-        return new String(Files.readAllBytes(builder.toPath()), StandardCharsets.UTF_8);
+        return BuilderSources.read("AndroidGradleBuilder");
     }
 
     @Test

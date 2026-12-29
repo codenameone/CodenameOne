@@ -22,6 +22,7 @@
  */
 package com.codename1.crypto.rpc;
 
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.NetworkManager;
 import java.io.IOException;
@@ -76,11 +77,15 @@ public class NetworkTransport implements RpcTransport {
             r.setRequestBody(body);
         }
         NetworkManager.getInstance().addToQueueAndWait(r);
-        if (r.failure != null) {
+        // A status the server refused with stands, also when its text was lost.
+        if (r.failure != null && r.errorCode == 0) {
             if (r.failure instanceof IOException) {
                 throw (IOException) r.failure;
             }
-            throw new IOException(String.valueOf(r.failure.getMessage()));
+            IOException failed = new IOException(
+                    r.failure.getMessage() == null ? r.failure.toString() : r.failure.getMessage());
+            failed.initCause(r.failure);
+            throw failed;
         }
         byte[] data = r.getResponseData();
         String text = data == null ? "" : new String(data, StandardCharsets.UTF_8);
@@ -92,7 +97,7 @@ public class NetworkTransport implements RpcTransport {
     }
 
     // Records what ConnectionRequest would otherwise show in a dialog.
-    private static final class Request extends ConnectionRequest {
+    private static final class Request extends ConnectionRequest implements HandlesSilentFailure {
         Exception failure;
         int errorCode;
 

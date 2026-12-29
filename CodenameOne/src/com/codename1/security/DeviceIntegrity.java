@@ -242,6 +242,38 @@ public final class DeviceIntegrity {
         return Display.getInstance().getEnabledAccessibilityServices();
     }
 
+    /// Returns the user-visible name of an enabled accessibility service, for example "TalkBack".
+    /// This is the label the device's accessibility settings list the service under. Use it to tell
+    /// the user which service to review:
+    ///
+    /// ```java
+    /// for (String id : DeviceIntegrity.getEnabledAccessibilityServices()) {
+    ///     String name = DeviceIntegrity.getAccessibilityServiceName(id);
+    ///     Log.p(name != null ? name : "Unknown accessibility service");
+    /// }
+    /// ```
+    ///
+    /// The name is for display only. The app that provides the service chooses it, so a malicious
+    /// service can call itself "TalkBack". Decide whether to trust a service by its package, with
+    /// [#hasUntrustedAccessibilityService(String...)].
+    ///
+    /// Android only; returns null on iOS and other ports.
+    ///
+    /// #### Parameters
+    ///
+    /// - `serviceId`: an id returned by [#getEnabledAccessibilityServices()]
+    ///
+    /// #### Returns
+    ///
+    /// the service's name, or null when the service isn't enabled or its name can't be read. Android
+    /// can withhold the name of a service that is switched on but not running, so always handle null
+    public static String getAccessibilityServiceName(String serviceId) {
+        if (serviceId == null || serviceId.length() == 0) {
+            return null;
+        }
+        return Display.getInstance().getAccessibilityServiceName(serviceId);
+    }
+
     /// Returns true when an accessibility service that is **not** in the supplied allow-list is
     /// currently enabled -- a strong indicator of accessibility-abusing malware on Android. Pass the
     /// package names your app explicitly trusts (for example a known screen reader the user relies on);

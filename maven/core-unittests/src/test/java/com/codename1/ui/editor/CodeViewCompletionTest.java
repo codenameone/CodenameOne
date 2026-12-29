@@ -176,4 +176,24 @@ class CodeViewCompletionTest extends UITestBase {
         answer(v);
         return v;
     }
+
+    @FormTest
+    void theProposalsStayInsideTheEditorAtTheEndOfALongLine() {
+        CodeView v = typed();
+        StringBuilder line = new StringBuilder();
+        while (v.getEditorFont().stringWidth(line.toString()) < v.getWidth() * 2) {
+            line.append("word ");
+        }
+        v.setText(line + "\n\n\n");
+        v.moveCaret(line.length(), false);
+        v.commitText("L");
+        v.showCompletions(request, Collections.singletonList(new CodeCompletion("LabelWithAnUnusuallyLongName")));
+        v.paint(Image.createImage(v.getWidth(), v.getHeight(), 0).getGraphics());
+        int half = v.getEditorFont().stringWidth("LabelWithAnUnusuallyLongName") / 2;
+        int x = v.getAbsoluteX() + v.getWidth() - half;
+        int y = v.getAbsoluteY() + v.getLineHeight() * 3 / 2;
+        v.pointerPressed(x, y);
+        v.pointerReleased(x, y);
+        assertTrue(v.getText().contains("LabelWithAnUnusuallyLongName"), "the tap falls on the proposal");
+    }
 }

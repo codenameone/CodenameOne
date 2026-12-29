@@ -1680,7 +1680,10 @@ public class Style {
         }
         //else
         if (cached_margin != null) {
-            setMargin(cached_margin[0], cached_margin[1], cached_margin[2], cached_margin[3]);
+            // By name: the array is indexed top, left, bottom, right, and setMargin takes
+            // top, bottom, left, right.
+            setMargin(cached_margin[Component.TOP], cached_margin[Component.BOTTOM],
+                    cached_margin[Component.LEFT], cached_margin[Component.RIGHT]);
             cached_margin = null;
         }
     }

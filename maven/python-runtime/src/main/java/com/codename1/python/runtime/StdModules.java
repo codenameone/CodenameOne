@@ -805,7 +805,12 @@ public final class StdModules {
                         throw Py.error(Py.OS_ERROR, "No driver for '" + scheme + "' databases in this build: "
                                 + "server databases need the Codename One backend (a server build)");
                     }
-                    c = db.open(target);
+                    int saved = Gil.release();
+                    try {
+                        c = db.open(target);
+                    } finally {
+                        Gil.restore(saved);
+                    }
                 } else {
                     c = PySql.get().open(target);
                 }
@@ -840,8 +845,18 @@ public final class StdModules {
                         ? Boolean.valueOf(ps[i] == Py.TRUE) : sqlParam(ps[i], i); //NOPMD CompareObjectsWithEquals - identity is meant
             }
             PySql.Result r;
+            String text = Py.toStr(a[1]);
+            boolean query = Py.isTrue(a[3]);
+            // A server's answer is a wait, and maybe one for a row lock that another
+            // Python thread has to run to give up. SQLite answers from this process,
+            // and may call back into Python.
             try {
-                r = c.run(Py.toStr(a[1]), params, Py.isTrue(a[3]));
+                int saved = server ? Gil.release() : 0;
+                try {
+                    r = c.run(text, params, query);
+                } finally {
+                    Gil.restore(saved);
+                }
             } catch (java.io.IOException e) {
                 throw Py.error(Py.OS_ERROR, String.valueOf(e.getMessage())); //NOPMD PreserveStackTrace - a Python exception has no Java cause
             }
@@ -890,10 +905,10 @@ public final class StdModules {
         if (!server) {
             sqliteFastPath(m);
         }
-        sqlControl(m, "begin", 0);
-        sqlControl(m, "commit", 1);
-        sqlControl(m, "rollback", 2);
-        sqlControl(m, "close", 3);
+        sqlControl(m, "begin", 0, server);
+        sqlControl(m, "commit", 1, server);
+        sqlControl(m, "rollback", 2, server);
+        sqlControl(m, "close", 3, server);
         m.setAttr("in_transaction", PyBuiltin.lending("in_transaction", 1, a -> {
             PySql.Connection c = sqlConnection(a[0]);
             try {
@@ -1374,19 +1389,26 @@ public final class StdModules {
         return d;
     }
 
-    private static void sqlControl(PyModule m, String name, int op) {
+    private static void sqlControl(PyModule m, String name, int op, boolean server) {
         m.setAttr(name, PyBuiltin.lending(name, 1, a -> {
             PySql.Connection c = sqlConnection(a[0]);
+            if (op == 3) {
+                SQL.remove(Py.asLong(a[0]));
+            }
             try {
-                if (op == 0) {
-                    c.begin();
-                } else if (op == 1) {
-                    c.commit();
-                } else if (op == 2) {
-                    c.rollback();
-                } else {
-                    SQL.remove(Py.asLong(a[0]));
-                    c.close();
+                int saved = server ? Gil.release() : 0;
+                try {
+                    if (op == 0) {
+                        c.begin();
+                    } else if (op == 1) {
+                        c.commit();
+                    } else if (op == 2) {
+                        c.rollback();
+                    } else {
+                        c.close();
+                    }
+                } finally {
+                    Gil.restore(saved);
                 }
             } catch (java.io.IOException e) {
                 throw Py.error(Py.OS_ERROR, String.valueOf(e.getMessage())); //NOPMD PreserveStackTrace - a Python exception has no Java cause

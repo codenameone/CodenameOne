@@ -503,6 +503,8 @@ At runtime you get the same information for granular control:
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/SecurityJava015Snippet.java[tag=security-java-015,indent=0]
 ----
 
+`getAccessibilityServiceName(id)` returns the name the user sees in the device's accessibility settings, such as TalkBack, or `null` when the name can't be read, so keep a generic text for that case. Use it only for display: the app that provides a service picks its name, so a malicious one can call itself TalkBack. Base the trust decision on the package, as `hasUntrustedAccessibilityService()` does.
+
 For the screens that actually matter (PIN entry, transfer confirmation), mark them secure so the OS blocks screenshots, screen recording, and accessibility screen scraping while they're displayed:
 
 [source,java]

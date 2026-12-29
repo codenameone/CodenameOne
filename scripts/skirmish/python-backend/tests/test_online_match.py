@@ -26,6 +26,7 @@ from api import get, ok, post, status_of
 from java.com.codenameone.examples.skirmish.rules import Replay
 
 from skirmish.game import rooms
+from skirmish.push import game_pushes
 
 
 def _profile(username):
@@ -118,3 +119,16 @@ def test_a_play_the_rules_refuse_is_not_stamped(client):
     replay = Replay.decode(stored["replay"])
     for c in replay.commands():
         assert int(c.player) == 1, "only the bot's plays were accepted"
+
+
+def test_a_guest_who_arrives_first_calls_the_host(client, monkeypatch):
+    host = api.player("awayhost")
+    guest = api.player("earlyguest")
+    code = ok(post(client, "/api/challenges", host))["code"]
+    told = []
+    monkeypatch.setattr(game_pushes, "challenge_accepted", lambda s, *args: told.append(args))
+    rooms.challenge(_profile(guest), None, code)
+    assert told == [(host, _profile(guest).display_name, code)]
+    rooms.challenge(_profile(host), None, code)
+    assert rooms.match_of(host) != ""
+    assert len(told) == 1

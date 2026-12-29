@@ -7,6 +7,11 @@ description: Select the Xcode scripts/lib/xcode.sh pins (CN1_XCODE_MAJOR, CN1_XC
 # which need not be Xcode 26 at all. Exporting DEVELOPER_DIR here makes every
 # step of the job use the pinned Xcode; scripts that source xcode.sh select the
 # same one again, since they read the same pin.
+#
+# Of those, the jobs that only compile, or test what is the same on every Mac,
+# are on macos-15-intel: the same Xcodes, but not the Apple silicon machines
+# GitHub is short of. Screenshots, timings and the desktop natives stay on Apple
+# silicon. The Intel image is macOS 15's; GitHub retires it in fall 2027.
 runs:
   using: composite
   steps:

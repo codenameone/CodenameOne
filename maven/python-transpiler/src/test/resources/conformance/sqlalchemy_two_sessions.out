@@ -1,0 +1,6 @@
+reads 1 stored ['live']
+live
+written [True]
+inner ended
+outer old
+both wrote True False

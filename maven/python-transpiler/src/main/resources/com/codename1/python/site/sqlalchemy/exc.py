@@ -29,6 +29,14 @@ class MultipleResultsFound(InvalidRequestError):
     pass
 
 
+class ResourceClosedError(InvalidRequestError):
+    pass
+
+
+class TimeoutError(SQLAlchemyError):
+    """No connection came free within ``pool_timeout``."""
+
+
 class NoSuchTableError(InvalidRequestError):
     pass
 
@@ -88,5 +96,7 @@ _BY_NAME = {
 def _wrap(e, statement, params, driver="sqlite3"):
     """Wraps a DB-API exception the way SQLAlchemy does, keeping the original as ``orig``."""
     cls = _BY_NAME.get(type(e).__name__, DBAPIError)
-    msg = "(%s.%s) %s\n[SQL: %s]" % (driver, type(e).__name__, e, statement)
+    msg = "(%s.%s) %s" % (driver, type(e).__name__, e)
+    if statement is not None:
+        msg += "\n[SQL: %s]" % statement
     return cls(msg, statement, params, e)

@@ -142,9 +142,9 @@ a certificate of its own. There is no setting that encrypts without verifying.
 
 ==== Typed columns
 
-PostgreSQL and MySQL send DECIMAL, NUMERIC, date and time values as text, and
-they come back as the `String` the server sent, so an exact amount keeps every
-digit. `Database.columnTypes` says which columns those are, so code that maps
+From every engine except SQLite, DECIMAL, NUMERIC, date and time values come back as
+a `String`, so an exact amount keeps every digit. On Oracle, a `NUMBER` that holds a whole number can come as a `Long`, so
+check which of the two you have. `Database.columnTypes` says which columns those are, so code that maps
 rows to objects can parse each value by its kind:
 
 [source,java,role=cn1-no-try]
@@ -152,8 +152,9 @@ rows to objects can parse each value by its kind:
 include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/DatabaseSnippets.java[tag=backend-database-column-types,indent=0]
 ----
 
-The kinds are `decimal`, `date`, `datetime` (no zone), `datetimetz`
-(PostgreSQL's timestamp with time zone) and `time`. Every other column is null,
+The kinds are `decimal`, `date`, `datetime` (no zone), `datetimetz` (with a time
+zone or an offset), `time` and PostgreSQL's `timetz`. An Oracle `DATE` holds a time
+as well, so it's a `datetime`. Every other column is null,
 because its value is already a `Long`, `Double`, `String` or `byte[]`. SQLite has
 no column types to report, so the call answers null there.
 
@@ -168,13 +169,14 @@ question mark that isn't a parameter is written `??`, which matters on
 PostgreSQL, whose `jsonb` operators are spelled `?`, `?|` and `?&`.
 
 A parameter count that doesn't match the statement is refused before the
-statement is sent. The three engines answer a mismatch three different ways, and
+statement is sent. The engines each answer a mismatch in their own way, and
 SQLite's answer is to bind the missing parameters to NULL and commit the row.
 
 The other thing the engines disagree about is the key an insert generated.
 `insert` asks whichever way this engine answers -- `last_insert_rowid()` on
-SQLite, `LAST_INSERT_ID()` on MySQL, and `INSERT ... RETURNING` on PostgreSQL,
-which has no last-insert-id concept at all:
+SQLite, `LAST_INSERT_ID()` on MySQL, `SCOPE_IDENTITY()` on SQL Server, and a
+`RETURNING` clause on PostgreSQL and Oracle, which have no last-insert-id concept
+at all:
 
 [source,java,role=cn1-no-try]
 ----
@@ -199,7 +201,7 @@ include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/D
 
 Quoting every identifier isn't caution. PostgreSQL folds an unquoted name to
 lower case while SQLite and MySQL preserve it, so a column called `createdAt`
-becomes `createdat` on one engine of the three, and code that reads rows by name
+becomes `createdat` on one engine and not on another, and code that reads rows by name
 stops finding it there.
 
 A `Database` -- one connection rather than a pool -- is still available through
@@ -304,14 +306,13 @@ that is, so it's a convenience for development and for tests rather than a
 migration tool; see <<backend-schema-migrations>> for that. And a boolean, a date and a char are stored as integers on every
 engine -- 0 or 1, epoch milliseconds, and the UTF-16 code unit -- because a
 native timestamp comes back as text whose format follows the server's own time
-zone and would not round-trip the same way on three engines, and because a char
+zone and would not round-trip the same way on every engine, and because a char
 that was never assigned holds NUL, which PostgreSQL refuses inside a text value.
 A field declared as a primitive gets a `NOT NULL` column, because a primitive has
 no null to read: a nullable column would load as `0`, `false` or `\0`, which is
 indistinguishable from a row that holds those. Declare the field as its boxed
 type -- `Integer` rather than `int` -- when the column can be empty.
 
-[[backend-schema-migrations]]
 === Multi-tenancy
 
 A server that hosts many customers in one deployment has to keep each customer's rows away from the others. Adding `WHERE tenant_id = ?` by hand to every query works until one query forgets it. The backend does that filtering itself, in the managed session, so a forgotten clause can't leak data.
@@ -392,6 +393,7 @@ A task submitted to an executor runs on another thread, which has no tenant. `Te
 include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/TenancySnippets.java[tag=backend-tenancy-decorator,indent=0]
 ----
 
+[[backend-schema-migrations]]
 === Schema migrations
 
 A schema changes for as long as the application does, and every database the
@@ -473,8 +475,8 @@ sets the default that tables created later inherit. Tables that already exist
 keep their collation, so convert each of them too. Give the script a new, higher
 version than any applied one. A database that has already applied later
 versions refuses a script that sorts before them. The same version then needs a
-script in the `sqlite` and `postgresql` directories too. Their text is already
-case-sensitive and NO PAD, so a `SELECT 1;` is all those scripts have to hold.
+script in the directory of every other engine the server runs on, which has
+nothing to do there: `SELECT 1;`, or `SELECT 1 FROM DUAL;` on Oracle.
 
 ==== What happens at start-up
 
@@ -483,8 +485,8 @@ script the database hasn't had. Each one runs in a transaction together with the
 row that records it, so a script that fails leaves no trace and the server
 doesn't start.
 
-MySQL and MariaDB are the exception, because they commit every schema change as
-it runs and can't take it back. A script that fails there may have left part of
+MySQL, MariaDB and Oracle are the exception, because they commit every schema change
+as it runs and can't take it back. A script that fails there may have left part of
 itself behind, so the server records it as failed and refuses to migrate again
 until someone has looked. Remove what the script left, fix it, and call
 `repair`:
@@ -810,9 +812,10 @@ does. `noRollbackFor = DataAccessException.class` restores plain commit-on-check
 One kind of failure isn't a fault in the statement or the data. When two
 transactions change the same rows, the database may end one of them: as the loser
 of a deadlock, after a lock wait that timed out, or because a row changed after the
-transaction first read it. PostgreSQL, MySQL and MariaDB each report that their own
-way, and every one arrives as `ConcurrencyFailureException`, a
-`DataAccessException`. The transaction rolls back like any other, and the code
+transaction first read it. Each database server reports that its own way, and every one
+arrives as `ConcurrencyFailureException`, a
+`DataAccessException`. SQLite lets one transaction write at a time instead; a wait for
+its lock that runs out is a plain `DataAccessException`. The transaction rolls back like any other, and the code
 that called the `@Transactional` method can run it again or answer that someone
 else made the change first. A session reports a database failure as an unchecked
 `PersistenceException`, so `ConcurrencyFailureException.isCauseOf(err)` looks for
@@ -842,12 +845,14 @@ questions about the calling thread.
 
 ==== Read-only transactions and timeouts
 
-`readOnly = true` begins a transaction the engine is told only reads. PostgreSQL
-and MySQL then refuse any write inside it, which turns a read path that writes by
-mistake into an error. SQLite accepts the flag and enforces nothing.
+`readOnly = true` begins a transaction the engine is told only reads. PostgreSQL,
+MySQL and Oracle then refuse any write inside it, which turns a read path that
+writes by mistake into an error. SQLite and SQL Server enforce nothing. On Oracle
+such a transaction reads the data as it was when it began, whatever isolation it
+asks for.
 
 To make such code fail on the development machine instead of on the first
-PostgreSQL deployment, the build follows the calls a read-only method makes in the
+deployment to PostgreSQL, the build follows the calls a read-only method makes in the
 application's own classes and rejects it when it can reach a database change: a repository
 `save` or `delete`, a `@Modifying` query, a `Session` update, or a read-write
 `@Transactional` method that joins the transaction. A read-only transaction also
@@ -873,7 +878,9 @@ how long any one query may run.
 
 `@Transactional(isolation = Isolation.SERIALIZABLE)` selects isolation for the
 physical transaction. Import `com.codename1.backend.annotations.Isolation`.
-`DEFAULT` preserves the database's configured default. An explicit isolation
+`DEFAULT` preserves the database's configured default. The one exception is a
+MySQL or MariaDB pool that <<offline-sync,offline sync>> runs on, where `DEFAULT` means
+`READ_COMMITTED` if the configured default is `REPEATABLE_READ` or `READ_UNCOMMITTED`. An explicit isolation
 request in a joined `REQUIRED`, `SUPPORTS`, `MANDATORY`, or `NESTED` call must match
 the outer transaction's explicit level. Joining a `DEFAULT` transaction with an
 explicit level fails, even if that database happens to use the requested default.
@@ -889,20 +896,27 @@ is rejected for that request. Other explicit levels are unsupported.
 `READ_UNCOMMITTED` is rejected instead of mapping it to `READ_COMMITTED`.
 | MySQL/MariaDB | `READ_UNCOMMITTED`, `READ_COMMITTED`, `REPEATABLE_READ`, `SERIALIZABLE`.
 Use transactional tables such as InnoDB.
+| SQL Server | `READ_UNCOMMITTED`, `READ_COMMITTED`, `REPEATABLE_READ`, `SERIALIZABLE`.
+| Oracle | `READ_COMMITTED`, `SERIALIZABLE`. Oracle has only these two:
+`REPEATABLE_READ` runs as `SERIALIZABLE`, and `READ_UNCOMMITTED` as `READ_COMMITTED`.
 |===
 
 Support is checked when the lazy transaction first borrows a connection, before
 application SQL executes. A failure to acquire a connection or start a transaction
 marks the scope rollback-only.
 PostgreSQL uses transaction-local `BEGIN` characteristics; MySQL uses a
-next-transaction setting. Neither changes the session default. SQLite's supported
+next-transaction setting, and Oracle a setting of the transaction. None of them
+changes the session default. On SQL Server the level belongs to the session, so
+the connection goes back to `READ_COMMITTED` when the transaction ends. SQLite's supported
 level requires no setting change. Commit and rollback therefore leave pooled
 connections with their original defaults; connections with uncertain state are
 discarded. This also applies to read-only transactions.
 
 These choices follow the engines' transaction controls:
 https://www.postgresql.org/docs/current/sql-set-transaction.html[PostgreSQL],
-https://dev.mysql.com/doc/refman/8.4/en/set-transaction.html[MySQL], and
+https://dev.mysql.com/doc/refman/8.4/en/set-transaction.html[MySQL],
+https://learn.microsoft.com/en-us/sql/t-sql/statements/set-transaction-isolation-level-transact-sql[SQL Server],
+https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/SET-TRANSACTION.html[Oracle], and
 https://www.sqlite.org/isolation.html[SQLite].
 
 For programmatic work, `Transactions.execute(Propagation.REQUIRED, false, -1,
@@ -980,7 +994,7 @@ savepoint. Here the annotation is part of the method, so the call gets its
 savepoint however it's made.
 
 The savepoints are named by the runtime and released when the method returns
-normally. All three engines support them.
+normally. Every engine supports them.
 
 [[backend-transaction-session]]
 ==== The transaction's session

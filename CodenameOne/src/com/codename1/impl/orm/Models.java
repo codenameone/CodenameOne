@@ -35,6 +35,8 @@ import java.util.Map;
 @com.codename1.impl.SharedWithBackend
 public final class Models {
     private static final Map<String, EntityModel<?>> REGISTRY = new LinkedHashMap<String, EntityModel<?>>();
+    private static RowObserver rowObserver;
+
     private Models() {
     }
     public static synchronized void register(EntityModel<?> model) {
@@ -43,6 +45,18 @@ public final class Models {
         }
         REGISTRY.put(model.type().getName(), model);
     }
+    /// Installs what records the writes to `@Synced` entities. On a device the
+    /// generated registration of such an entity calls it, so an application
+    /// without one carries no sync engine. On a server SyncServer does.
+    public static synchronized void observeRows(RowObserver observer) {
+        rowObserver = observer;
+    }
+
+    /// The observer every session an entity manager opens reports to, or null.
+    public static synchronized RowObserver rowObserver() {
+        return rowObserver;
+    }
+
     /// Removes the model of `type`, for tests that register generated models
     /// into this process-wide registry and must not leave them for the next.
     public static synchronized void unregister(Class type) {

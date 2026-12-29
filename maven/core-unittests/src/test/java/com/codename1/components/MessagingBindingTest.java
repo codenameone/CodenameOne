@@ -56,6 +56,8 @@ class MessagingBindingTest extends UITestBase {
         int loads;
         /// When set, a load waits for it, so a test can act while one is in flight.
         volatile java.util.concurrent.CountDownLatch gate;
+        /// The same for a send.
+        volatile java.util.concurrent.CountDownLatch sendGate;
 
         FakeAccount() {
             super("fake", Capability.HISTORY, Capability.EDIT);
@@ -81,10 +83,7 @@ class MessagingBindingTest extends UITestBase {
             return Collections.singletonList(conv);
         }
 
-        @Override
-        protected MessagePage doLoadMessages(Conversation c, String cursor, int limit) {
-            loads++;
-            java.util.concurrent.CountDownLatch g = gate;
+        private static void await(java.util.concurrent.CountDownLatch g) {
             if (g != null) {
                 try {
                     g.await(5, java.util.concurrent.TimeUnit.SECONDS);
@@ -92,6 +91,12 @@ class MessagingBindingTest extends UITestBase {
                     Thread.currentThread().interrupt();
                 }
             }
+        }
+
+        @Override
+        protected MessagePage doLoadMessages(Conversation c, String cursor, int limit) {
+            loads++;
+            await(gate);
             int end = cursor == null ? stored.size() : Integer.parseInt(cursor);
             int start = Math.max(0, end - limit);
             return new MessagePage(new ArrayList<ConversationMessage>(stored.subList(start, end)),
@@ -100,6 +105,7 @@ class MessagingBindingTest extends UITestBase {
 
         @Override
         protected ConversationMessage doSend(Conversation c, Draft d) throws java.io.IOException {
+            await(sendGate);
             if (offline) {
                 throw new java.io.IOException("offline");
             }
@@ -156,6 +162,61 @@ class MessagingBindingTest extends UITestBase {
         assertEquals("h0", v.getEntries().get(0).getId());
         assertEquals("h4", v.getEntries().get(4).getId());
         assertFalse(b.hasOlder());
+        b.unbind();
+    }
+
+    @FormTest
+    void aMessageThatArrivesWhileItsPageLoadsIsShownOnce() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        a.gate = new java.util.concurrent.CountDownLatch(1);
+        final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
+        ConversationMessage edited = a.msg("h4", "edited since");
+        a.push(edited);
+        until(() -> v.getEntries().size() == 1);
+        a.gate.countDown();
+        until(() -> v.getEntries().size() >= 3);
+        assertEquals(3, v.getEntries().size());
+        assertEquals("h2", v.getEntries().get(0).getId());
+        assertEquals("h4", v.getEntries().get(2).getId());
+        assertEquals("edited since", v.getEntries().get(2).getText());
+        assertTrue(b.hasOlder());
+        b.unbind();
+    }
+
+    @FormTest
+    void aPageKeepsItsOrderAroundWhatIsShown() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        a.gate = new java.util.concurrent.CountDownLatch(1);
+        final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
+        a.push(a.stored.get(3));
+        a.push(a.msg("h5", "newer than the page"));
+        until(() -> v.getEntries().size() == 2);
+        a.gate.countDown();
+        until(() -> v.getEntries().size() >= 4);
+        List<String> ids = new ArrayList<String>();
+        for (ChatEntry e : v.getEntries()) {
+            ids.add(e.getId());
+        }
+        assertEquals(java.util.Arrays.asList("h2", "h3", "h4", "h5"), ids);
+        b.unbind();
+    }
+
+    @FormTest
+    void aPageThatIsAllShownStillLeavesOlderHistory() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        a.gate = new java.util.concurrent.CountDownLatch(1);
+        final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 1);
+        a.push(a.stored.get(4));
+        until(() -> v.getEntries().size() == 1);
+        a.gate.countDown();
+        until(b::hasOlder);
+        assertEquals(1, v.getEntries().size());
+        v.reachedTop();
+        until(() -> v.getEntries().size() == 2);
+        assertEquals("h3", v.getEntries().get(0).getId());
         b.unbind();
     }
 
@@ -230,6 +291,71 @@ class MessagingBindingTest extends UITestBase {
         assertEquals("are you there", v.getEntries().get(0).getText());
         until(() -> v.getEntries().get(0).getStatus() == DeliveryStatus.FAILED);
         assertEquals(1, v.getEntries().size());
+    }
+
+    @FormTest
+    void anAnnouncedMessageGetsItsContentFromThePage() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        a.gate = new java.util.concurrent.CountDownLatch(1);
+        final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
+        a.push(a.msg("h4", ""));
+        until(() -> v.getEntries().size() == 1);
+        a.gate.countDown();
+        until(() -> v.getEntries().size() >= 3);
+        assertEquals(3, v.getEntries().size());
+        assertEquals("old 4", v.getEntries().get(2).getText());
+        // Announced once the page is shown, it takes nothing away.
+        a.push(a.msg("h4", ""));
+        flushSerialCalls();
+        assertEquals(3, v.getEntries().size());
+        assertEquals("old 4", v.getEntries().get(2).getText());
+        b.unbind();
+    }
+
+    @FormTest
+    void whatWasSentWhileTheHistoryLoadsIsShownOnce() {
+        for (int withClientId = 0; withClientId < 2; withClientId++) {
+            final ChatView v = new ChatView();
+            final FakeAccount a = new FakeAccount();
+            a.gate = new java.util.concurrent.CountDownLatch(1);
+            // Confirmed only after the echo was seen, or the confirmation tidies up instead.
+            a.sendGate = new java.util.concurrent.CountDownLatch(1);
+            final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
+            v.getInput().setText("on my way");
+            v.getInput().getSendButton().pressed();
+            v.getInput().getSendButton().released();
+            String clientId = v.getEntries().get(0).getId();
+            // The service has it before it confirms it: in the page, then as an echo.
+            ConversationMessage stored = a.msg("s0", "on my way");
+            if (withClientId == 1) {
+                stored.setClientId(clientId);
+            }
+            a.stored.add(stored);
+            a.gate.countDown();
+            until(() -> v.getEntries().size() >= 3);
+            ConversationMessage echo = a.msg("s0", "on my way");
+            echo.setClientId(clientId);
+            a.push(echo);
+            flushSerialCalls();
+            until(() -> v.getEntries().size() == 3);
+            assertEquals(1, shown(v, "on my way"));
+            a.sendGate.countDown();
+            until(() -> v.getEntries().get(2).getDirection() == Direction.OUTGOING);
+            assertEquals(3, v.getEntries().size());
+            assertEquals(1, shown(v, "on my way"));
+            b.unbind();
+        }
+    }
+
+    private static int shown(ChatView v, String text) {
+        int count = 0;
+        for (ChatEntry e : v.getEntries()) {
+            if (text.equals(e.getText())) {
+                count++;
+            }
+        }
+        return count;
     }
 
     @FormTest

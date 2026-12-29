@@ -185,6 +185,9 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
     /// Bulk DML bypasses cascades/callbacks. Managed entities stay managed with the
     /// values they had, as JPA's executeUpdate leaves the persistence context; a
     /// repository method asks for a clear with `@Modifying(clearAutomatically = true)`.
+    ///
+    /// The rows a statement changes in a `@Synced` entity are read first, whole, and
+    /// held until the commit: change very many of them in several transactions.
     @Override
     public int executeUpdate() {
         if (!plan.mutation) {
@@ -193,10 +196,42 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         if (limit >= 0 || offset > 0) {
             throw new IllegalArgumentException("Bulk mutation pagination is not supported");
         }
-        Bound bound = arguments();
+        if (!session.observesRows(plan.target)) {
+            Bound bound = arguments();
+            session.requireTransaction();
+            session.flush();
+            return session.write(bound.sql, bound.args);
+        }
+        // Both statements have to find the same rows: one reading of the clock,
+        // and of a collection that may only be read once.
+        Map<String, Object> given = new LinkedHashMap<String, Object>(parameters);
+        Bound bound;
+        Bound affected;
+        try {
+            for (Map.Entry<String, Object> parameter : parameters.entrySet()) {
+                if (parameter.getValue() instanceof Iterable
+                        && !(parameter.getValue() instanceof java.util.Collection)) {
+                    List<Object> items = new ArrayList<Object>();
+                    for (Object item : (Iterable) parameter.getValue()) {
+                        items.add(item);
+                    }
+                    parameter.setValue(items);
+                }
+            }
+            long now = System.currentTimeMillis();
+            bound = arguments(plan.keyed == null ? plan.sql : plan.keyed, now);
+            affected = arguments(plan.affected, now);
+        } finally {
+            // The next execution asks the caller's own object again.
+            parameters.putAll(given);
+        }
         session.requireTransaction();
         session.flush();
-        return session.write(bound.sql, bound.args);
+        if (plan.keyed != null) {
+            return session.writeNotedByKey(plan.target, affected.sql, affected.args, bound.sql, bound.args,
+                    plan.targetAlias, plan.readsTarget);
+        }
+        return session.writeNoted(plan.target, affected.sql, affected.args, bound.sql, bound.args);
     }
     private static final class Bound {
         final String sql;
@@ -207,12 +242,15 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         }
     }
     private Bound arguments() {
-        String template = plan.sql;
+        return arguments(plan.sql, System.currentTimeMillis());
+    }
+
+    private Bound arguments(String template, long now) {
         if (template == null) {
             throw new IllegalStateException("Query has no SQL plan");
         }
         List<Object> values = new ArrayList<Object>();
-        clockMillis = System.currentTimeMillis();
+        clockMillis = now;
         // SQL Server matches a GROUP BY term against the SELECT list by its
         // text, and @p1 and @p2 are different text even when equal; a named
         // parameter repeated there reuses the first occurrence's @p name.
@@ -583,6 +621,17 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
         int[] kinds = new int[0];
         EntityModel entity;
         boolean mutation;
+        /// What a bulk mutation writes to, and the SELECT of the rows it hits,
+        /// for an entity whose writes are recorded.
+        EntityModel target;
+        String affected;
+        /// The mutation without its WHERE, when that one asks other tables: their
+        /// rows are not locked, so it may answer differently the second time. Null
+        /// for any other statement.
+        String keyed;
+        String targetAlias;
+        /// Whether the values of an UPDATE are read from the table it changes.
+        boolean readsTarget;
         boolean singleRow;
         boolean guaranteedRow;
         final List<Object> bindings;
@@ -718,8 +767,13 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 if (filter.length() > 0) {
                     where = where.length() == 0 ? " WHERE " + filter : where + " AND " + filter;
                 }
-                plan.sql = session.updateTable(root.model.table(), root.rootAlias) + " SET " + assignments +
-                           session.updateFrom(root.model.table(), root.rootAlias) + where;
+                String update = session.updateTable(root.model.table(), root.rootAlias) + " SET " + assignments +
+                                session.updateFrom(root.model.table(), root.rootAlias);
+                plan.sql = update + where;
+                String table = session.q(root.model.table());
+                plan.readsTarget = assignments.indexOf("FROM " + table) >= 0
+                        || assignments.indexOf("JOIN " + table) >= 0;
+                affected(plan, update, where);
                 refuseImplicitBulkJoins();
                 return plan;
             }
@@ -733,7 +787,9 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 if (filter.length() > 0) {
                     where = where.length() == 0 ? " WHERE " + filter : where + " AND " + filter;
                 }
-                plan.sql = session.deleteFrom(root.model.table(), root.rootAlias) + where;
+                String delete = session.deleteFrom(root.model.table(), root.rootAlias);
+                plan.sql = delete + where;
+                affected(plan, delete, where);
                 refuseImplicitBulkJoins();
                 return plan;
             }
@@ -1028,6 +1084,20 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             }
             return result.toString();
         }
+        private void affected(Plan plan, String statement, String where) {
+            plan.target = root.model;
+            if (root.model.syncName() != null) {
+                // The table itself, which can be locked: `where` has the tenant.
+                plan.affected = "SELECT " + root.rootColumns() + " FROM " + session.q(root.model.table())
+                        + ' ' + root.rootAlias + where;
+                // On SQLite nobody else writes between the two.
+                if (where.indexOf("SELECT ") >= 0 && !"sqlite".equals(session.sqlDialect())) {
+                    plan.keyed = statement;
+                    plan.targetAlias = root.rootAlias;
+                }
+            }
+        }
+
         private void refuseImplicitBulkJoins() {
             if (root.from().indexOf(" JOIN ") >= 0) {
                 throw error("Use a subquery for relationship predicates in bulk mutations");

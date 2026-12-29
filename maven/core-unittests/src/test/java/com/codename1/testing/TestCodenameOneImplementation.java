@@ -1642,6 +1642,9 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     }
 
     public void reset() {
+        refusingImages = false;
+        renameDisabled = false;
+        unrenamable = null;
         dipScale = 1f;
         aesUnsupported = false;
         setFold(com.codename1.ui.DevicePosture.POSTURE_UNKNOWN,
@@ -2809,13 +2812,12 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         if (file == null) {
             throw new IOException("Missing file " + path);
         }
-        return TestImage.fromEncoded(file.content);
+        return decoded(file.content);
     }
 
     @Override
     public Object createImage(InputStream i) throws IOException {
-        byte[] data = Util.readInputStream(i);
-        return TestImage.fromEncoded(data);
+        return decoded(Util.readInputStream(i));
     }
 
     @Override
@@ -2823,8 +2825,25 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         return TestImage.mutable(width, height, fillColor);
     }
 
+    private volatile boolean refusingImages;
+
+    /// Has image data fail to decode, as a port does with what is no image.
+    public void setRefusingImages(boolean refusingImages) {
+        this.refusingImages = refusingImages;
+    }
+
+    private Object decoded(byte[] data) throws IOException {
+        if (refusingImages) {
+            throw new IOException("Not an image");
+        }
+        return TestImage.fromEncoded(data);
+    }
+
     @Override
     public Object createImage(byte[] bytes, int offset, int len) {
+        if (refusingImages) {
+            return null;
+        }
         byte[] data = Arrays.copyOfRange(bytes, offset, offset + len);
         return TestImage.fromEncoded(data);
     }
@@ -4280,9 +4299,17 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         return fileSystem.containsKey(file);
     }
 
+    /// The one file a rename does nothing for. Test-only.
+    private String unrenamable;
+
+    /// Has renaming this file fail, and no other; null for none.
+    public void setUnrenamable(String file) {
+        this.unrenamable = file;
+    }
+
     @Override
     public void rename(String file, String newName) {
-        if (renameDisabled) {
+        if (renameDisabled || file.equals(unrenamable)) {
             // A platform whose rename cannot replace, or a filesystem error.
             // Silent, because that is how the real one fails: File.renameTo
             // answers false and CodenameOneImplementation.rename returns
@@ -6129,8 +6156,26 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
             this.url = url;
         }
 
+        private IOException readFailure;
+
+        /// Loses the connection after the status and what there is of the content,
+        /// the next time that is read.
+        public void failReading(IOException failure) {
+            readFailure = failure;
+        }
+
         InputStream openInputStream() {
             byte[] data = inputData == null ? new byte[0] : inputData;
+            if (readFailure != null) {
+                final IOException failure = readFailure;
+                readFailure = null;
+                return new java.io.SequenceInputStream(new ByteArrayInputStream(data), new InputStream() {
+                    @Override
+                    public int read() throws IOException {
+                        throw failure;
+                    }
+                });
+            }
             return new ByteArrayInputStream(Arrays.copyOf(data, data.length));
         }
 
@@ -6267,6 +6312,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
                     ", outputOffset=" + outputOffset +
                     ", httpMethod='" + httpMethod + '\'' +
                     ", httpMethodException=" + httpMethodException +
+                    ", readFailure=" + readFailure +
                     '}';
         }
     }

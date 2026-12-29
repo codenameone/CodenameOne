@@ -545,8 +545,7 @@ class JavaScriptRuntimeFacadeTest {
         Method shouldInstallKeyboard = inputClass.getMethod("shouldInstallKeyboard", boolean.class);
         Method beginPointerRouting = inputClass.getMethod("beginPointerRouting", boolean.class, boolean.class);
         Method shouldIgnoreMousePress = inputClass.getMethod("shouldIgnoreMousePress", boolean.class, boolean.class, boolean.class);
-        Method resolveTouchStart = inputClass.getMethod("resolveTouchStart", boolean.class, boolean.class, boolean.class, boolean.class);
-        Method shouldCreatePreemptiveTextField = inputClass.getMethod("shouldCreatePreemptiveTextField", boolean.class, long.class, long.class, int.class, int.class, int.class, int.class);
+        Method resolveTouchStart = inputClass.getMethod("resolveTouchStart", boolean.class, boolean.class, boolean.class);
 
         assertEquals(Boolean.TRUE, shouldInstallKeyboard.invoke(null, true));
         assertEquals(Boolean.FALSE, shouldInstallKeyboard.invoke(null, false));
@@ -562,15 +561,13 @@ class JavaScriptRuntimeFacadeTest {
         assertEquals(Boolean.TRUE, shouldIgnoreMousePress.invoke(null, false, true, false));
         assertEquals(Boolean.FALSE, shouldIgnoreMousePress.invoke(null, false, false, false));
 
-        Object touch = resolveTouchStart.invoke(null, true, false, false, false);
+        Object touch = resolveTouchStart.invoke(null, true, false, false);
         assertEquals(Boolean.FALSE, touchDecisionClass.getMethod("shouldFirePointerPressed").invoke(touch));
         assertEquals(Boolean.TRUE, touchDecisionClass.getMethod("shouldCancelMouseTracking").invoke(touch));
         assertEquals(Boolean.FALSE, touchDecisionClass.getMethod("shouldIgnoreEvent").invoke(touch));
-        touch = resolveTouchStart.invoke(null, false, true, false, false);
+        touch = resolveTouchStart.invoke(null, false, true, false);
         assertEquals(Boolean.TRUE, touchDecisionClass.getMethod("shouldIgnoreEvent").invoke(touch));
 
-        assertEquals(Boolean.TRUE, shouldCreatePreemptiveTextField.invoke(null, true, 1000L, 1100L, 10, 10, 15, 15));
-        assertEquals(Boolean.FALSE, shouldCreatePreemptiveTextField.invoke(null, true, 1000L, 1300L, 10, 10, 15, 15));
     }
 
     @Test

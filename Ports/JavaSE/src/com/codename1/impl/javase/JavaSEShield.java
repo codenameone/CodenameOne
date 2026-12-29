@@ -172,6 +172,16 @@ public final class JavaSEShield {
         return new String[] {"com.example.malware/.OverlayService"};
     }
 
+    /** The display name of a service {@link #simAccessibility()} reports, null for any other id. */
+    public static String simAccessibilityName(String serviceId) {
+        for (String enabled : simAccessibility()) {
+            if (enabled.equals(serviceId)) {
+                return "Example Overlay Service";
+            }
+        }
+        return null;
+    }
+
     /** Resets every toggle. Used by the menu's reset item and by tests. */
     public static void reset() {
         attestOutcome = AttestOutcome.PASS;

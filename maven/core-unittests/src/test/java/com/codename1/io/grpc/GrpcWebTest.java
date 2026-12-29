@@ -6,9 +6,23 @@
  * published by the Free Software Foundation.  Codename One designates this
  * particular file as subject to the "Classpath" exception as provided
  * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
  */
 package com.codename1.io.grpc;
 
+import com.codename1.io.ConnectionRequest;
 import com.codename1.junit.UITestBase;
 import com.codename1.testing.TestCodenameOneImplementation;
 import com.codename1.ui.DisplayTest;
@@ -300,9 +314,18 @@ class GrpcWebTest extends UITestBase {
         TestCodenameOneImplementation.getInstance()
                 .addNetworkMockResponse(URL, 502, "Bad Gateway", utf8("upstream down"));
 
-        GrpcResponse<String> r = await("ping").get();
-        assertEquals(GrpcResponse.STATUS_TRANSPORT_FAILURE, r.getResponseCode());
-        assertEquals(502, r.getHttpCode());
+        // Also in an application that does not read what comes with an error.
+        boolean before = ConnectionRequest.isReadResponseForErrorsDefault();
+        try {
+            for (boolean reads : new boolean[] {true, false}) {
+                ConnectionRequest.setReadResponseForErrorsDefault(reads);
+                GrpcResponse<String> r = await("ping").get();
+                assertEquals(GrpcResponse.STATUS_TRANSPORT_FAILURE, r.getResponseCode());
+                assertEquals(502, r.getHttpCode());
+            }
+        } finally {
+            ConnectionRequest.setReadResponseForErrorsDefault(before);
+        }
     }
 
     @Test
@@ -313,6 +336,79 @@ class GrpcWebTest extends UITestBase {
 
         GrpcResponse<String> r = await("ping").get();
         assertEquals(GrpcResponse.STATUS_TRANSPORT_FAILURE, r.getResponseCode());
+    }
+
+    /** A captive portal answers with a page, and a page starts with any bytes. */
+    @Test
+    void whatIsNoFrameIsAFailure() {
+        for (byte[] body : new byte[][] {
+                {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF, '<', '!', 'D', 'O'},
+                {0, 0x7F, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, 1},
+                {0, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF}}) {
+            GrpcResponse<String> r = GrpcWeb.decode(body, 200, STRING_CODEC);
+            assertEquals(GrpcResponse.STATUS_TRANSPORT_FAILURE, r.getResponseCode());
+            assertTrue(r.getResponseErrorMessage().contains("Truncated"), r.getResponseErrorMessage());
+        }
+    }
+
+    @Test
+    void theMessageIsPercentDecoded() throws IOException {
+        String[][] cases = {{"caf%C3%A9", "caf\u00e9"}, {"100%", "100%"}, {"5%zz%2", "5%zz%2"}, {"a%25b", "a%b"}};
+        for (String[] one : cases) {
+            GrpcResponse<String> r = GrpcWeb.decode(trailerFrame("grpc-status:3\r\ngrpc-message:" + one[0] + "\r\n"),
+                    200, STRING_CODEC);
+            assertEquals(one[1], r.getResponseErrorMessage());
+        }
+    }
+
+    /** Without a message there may be nothing but headers. */
+    @Test
+    void aStatusInTheHeadersCounts() {
+        TestCodenameOneImplementation.getInstance().setNetworkMockHandler(connection -> {
+            connection.setHeader("grpc-status", "16");
+            connection.setHeader("grpc-message", "no%20auth");
+            connection.respond(200, "OK", new byte[0]);
+        });
+        GrpcResponse<String> r = await("ping").get();
+        assertEquals(GrpcResponse.STATUS_UNAUTHENTICATED, r.getResponseCode());
+        assertEquals("no auth", r.getResponseErrorMessage());
+        assertEquals(200, r.getHttpCode());
+    }
+
+    /** Success comes with a message, so here it was lost. */
+    @Test
+    void aSuccessInTheHeadersNeedsAMessage() {
+        TestCodenameOneImplementation.getInstance().setNetworkMockHandler(connection -> {
+            connection.setHeader("grpc-status", "0");
+            connection.respond(200, "OK", new byte[0]);
+        });
+        try {
+            GrpcResponse<String> r = await("ping").get();
+            assertEquals(GrpcResponse.STATUS_TRANSPORT_FAILURE, r.getResponseCode());
+        } finally {
+            TestCodenameOneImplementation.getInstance().clearNetworkMocks();
+        }
+    }
+
+    @Test
+    void aLostConnectionIsReported() {
+        try {
+            for (final int status : new int[] {0, 200}) {
+                TestCodenameOneImplementation.getInstance().setNetworkMockHandler(connection -> {
+                    if (status == 0) {
+                        throw new IllegalStateException("refused");
+                    }
+                    connection.respond(status, "OK", new byte[] {0});
+                    connection.failReading(new IOException("lost"));
+                });
+                GrpcResponse<String> r = await("ping").get();
+                assertEquals(GrpcResponse.STATUS_TRANSPORT_FAILURE, r.getResponseCode());
+                assertEquals(status, r.getHttpCode());
+                assertEquals(status == 0 ? "refused" : "lost", r.getResponseErrorMessage());
+            }
+        } finally {
+            TestCodenameOneImplementation.getInstance().clearNetworkMocks();
+        }
     }
 
     /** Fires invokeUnary and blocks (driving the EDT) until the callback runs. */

@@ -130,13 +130,17 @@ public @interface Ios {
     Toggle pgo() default Toggle.DEFAULT;
 
     /// entries to inject into the iOS plist file during build.
-    @Hint(appendable = true, kind = HintKind.XML)
+    @Hint(appendable = true, kind = HintKind.XML,
+            riskWhen = ".*<key>\\s*NSAllowsArbitraryLoads\\s*</key>\\s*<true.*",
+            risk = "App Transport Security is off, so any connection may be unencrypted. App Review asks for a "
+                    + "reason. Use https, or an exception for the one domain that has none.")
     String plistInject() default "";
 
     /// A comma separated list of https://cocoapods.org/[Cocoa Pods] that should be
     /// linked to the app to build it. For example, `MBProgressHUD ~> 1.2,
     /// ORStackView ~> 3.0, SwiftyJSON ~> 2.3`
-    @Hint(appendable = true, separator = ",")
+    @Hint(appendable = true, separator = ",", risk = "A pod collects its own data and may use permissions this "
+            + "report cannot see. Check that it ships a privacy manifest and list its data in the privacy labels.")
     String[] pods() default {};
 
     /// Sets the Cocoapods 'platform' for the Cocoapods. Some Cocoapods require a

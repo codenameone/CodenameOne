@@ -227,15 +227,17 @@ class PushDispatcherTest extends UITestBase {
             @Override
             public void run() {
                 PushContent c = PushContent.get();
-                log.add((c == null ? "none" : c.getBody()) + "/" + Display.getInstance().getProperty("pushType", null));
+                log.add((c == null ? "none" : c.getBody() + (c.isOpened() ? "*" : "")) + "/" + Display.getInstance().getProperty("pushType", null));
             }
         };
         PushDispatcher.blockingStarted();
         try {
             PushContent.setBody("first");
+            PushContent.setOpened(true);
             Display.getInstance().setProperty("pushType", "1");
             PushDispatcher.dispatch(reader);
             // the port writes the globals for the next push before the first is delivered
+            PushContent.reset();
             PushContent.setBody("second");
             Display.getInstance().setProperty("pushType", "2");
             PushDispatcher.dispatch(reader);
@@ -243,7 +245,7 @@ class PushDispatcherTest extends UITestBase {
             PushDispatcher.blockingEnded();
         }
         flushSerialCalls();
-        assertEquals("[first/1, second/2]", log.toString());
+        assertEquals("[first*/1, second/2]", log.toString());
         Display.getInstance().setProperty("pushType", null);
         PushContent.reset();
     }

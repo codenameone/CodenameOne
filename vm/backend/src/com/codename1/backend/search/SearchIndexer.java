@@ -25,11 +25,18 @@ package com.codename1.backend.search;
 import com.codename1.backend.log.Logger;
 import com.codename1.impl.backend.BackendAccess;
 import com.codename1.impl.orm.Attribute;
+import com.codename1.impl.orm.BackendSqlAccess;
 import com.codename1.impl.orm.CommitObserver;
 import com.codename1.impl.orm.EntityModel;
+import com.codename1.impl.orm.SessionImpl;
 import com.codename1.impl.orm.Values;
+import java.lang.ref.WeakReference;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /// Keeps the index of each `@Searchable` entity in step with what a session
 /// committed. The ORM installs one on every session it opens inside a server;
@@ -40,6 +47,8 @@ import java.util.Map;
 /// time it is written.
 public final class SearchIndexer implements CommitObserver {
     private static final Logger LOG = Logger.getLogger(SearchIndexer.class);
+
+    private static final AtomicLong ORDER = new AtomicLong();
 
     // Null: the engine of the server whose thread commits.
     private final SearchEngine engine;
@@ -63,21 +72,154 @@ public final class SearchIndexer implements CommitObserver {
         return new SearchIndexer(engine);
     }
 
+    /// The newest write of a document that was sent to an index. The writes that wait
+    /// hold it, and with the last of them it goes: nothing older can come then.
+    private static final class Published {
+        // Of WeakReference, which has no type parameter in the native runtime.
+        private static final Map<Published, Object> ALL = new WeakHashMap<Published, Object>();
+        private final List<Object> document;
+        private long newest;
+        private Runnable waiting;
+        private boolean busy;
+
+        private Published(List<Object> document) {
+            this.document = document;
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        static Published of(List<Object> document) {
+            synchronized (ALL) {
+                Published wanted = new Published(document);
+                Object there = ALL.get(wanted);
+                Published result = there == null ? null : (Published) ((WeakReference) there).get();
+                if (result == null) {
+                    result = wanted;
+                    // A key that is there already would stay, and go.
+                    ALL.remove(wanted);
+                    ALL.put(result, new WeakReference(result));
+                }
+                return result;
+            }
+        }
+
+        /// Runs `write`, unless one made later was first. While another thread is at
+        /// this document, that one does it when it is done: a lock held for as
+        /// long as the index takes would stop a carrier of virtual threads.
+        void write(long order, Runnable write) {
+            synchronized (this) {
+                if (order < newest) {
+                    return;
+                }
+                newest = order;
+                waiting = write;
+                if (busy) {
+                    return;
+                }
+                busy = true;
+            }
+            Throwable failure = null;
+            Runnable next = next();
+            while (next != null) {
+                try {
+                    next.run();
+                } catch (Error | RuntimeException err) {
+                    // Whoever left the next one here is gone, so that has its turn first.
+                    failure = failure == null ? err : failure;
+                }
+                next = next();
+            }
+            if (failure instanceof Error) {
+                throw (Error) failure;
+            }
+            if (failure instanceof RuntimeException) {
+                throw (RuntimeException) failure;
+            }
+        }
+
+        private synchronized Runnable next() {
+            Runnable result = waiting;
+            waiting = null;
+            busy = result != null;
+            return result;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Published && ((Published) other).document.equals(document);
+        }
+
+        @Override
+        public int hashCode() {
+            return document.hashCode();
+        }
+    }
+
+    /// When a write was made, and whether in a transaction somebody else commits.
+    private static final class Note {
+        final long order = ORDER.incrementAndGet();
+        final boolean joined;
+
+        Note(boolean joined) {
+            this.joined = joined;
+        }
+    }
+
+    @Override
+    public Object noted(SessionImpl session, EntityModel<?> model) {
+        if (model.searchIndex() == null) {
+            return null;
+        }
+        return new Note(session != null && session.sqlAccess() instanceof BackendSqlAccess
+                && ((BackendSqlAccess) session.sqlAccess()).isJoined());
+    }
+
     @Override
     @SuppressWarnings({"unchecked", "rawtypes"})
-    public void committed(EntityModel<?> model, Object entity, int event) {
+    public void committed(EntityModel<?> model, Object entity, int event, Object note) {
         String index = model.searchIndex();
         if (index == null) {
             return;
         }
-        String id = null;
         try {
-            id = documentId(model, ((EntityModel) model).identifier(entity));
+            final String id = documentId(model, ((EntityModel) model).identifier(entity));
+            // As the entity is now: it may be changed before it is written.
+            final Map<String, Object> document = event == REMOVED ? null : document(model, entity);
+            final String name = index;
+            final Note made = note instanceof Note ? (Note) note : new Note(false);
+            // Of all indexers: each session has its own.
+            // The server's engine is not asked for here: the first time that opens a
+            // database, which the transaction of this thread does not let it.
+            final Published published = Published.of(Arrays.<Object>asList(
+                    engine != null ? engine : BackendAccess.get().currentConfig(), index, id));
+            Runnable write = new Runnable() {
+                @Override
+                public void run() {
+                    // One made later may have been first, in a transaction that the
+                    // one of this write was set aside for.
+                    published.write(made.order, new Runnable() {
+                        @Override
+                        public void run() {
+                            write(name, id, document);
+                        }
+                    });
+                }
+            };
+            // Not inside a transaction of the calling thread: the index is no part
+            // of it, and may be on a connection that the transaction holds.
+            BackendAccess.get().afterTransaction(write, made.joined, made.order);
+        } catch (Exception e) {
+            LOG.error("could not update search index {} for {}", index, model.type().getName(), e);
+        }
+    }
+
+    /// Writes a document, or deletes it for null.
+    private void write(String index, String id, Map<String, Object> document) {
+        try {
             SearchEngine target = engine != null ? engine : SearchEngines.current();
-            if (event == REMOVED) {
+            if (document == null) {
                 target.delete(index, id);
             } else {
-                target.index(index, id, document(model, entity));
+                target.index(index, id, document);
             }
         } catch (Exception e) {
             LOG.error("could not update search index {} for {}", index, id, e);

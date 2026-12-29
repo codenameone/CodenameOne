@@ -20,6 +20,7 @@ import sys
 
 from flask import Blueprint, request
 
+from fieldline import db
 from fieldline.geo import geo
 from fieldline.web import Status, endpoint, query_number
 
@@ -35,7 +36,7 @@ def search(s):
     if len(text) < 3 or len(text) > 120:
         return []
     try:
-        return geo.geocoder().search(text, lat, lng)
+        return db.while_away(s, lambda: geo.geocoder().search(text, lat, lng))
     except IOError as failed:
         print("geocoder search failed: %s" % failed, file=sys.stderr)
         raise Status(502, "Search is unavailable right now")
@@ -49,7 +50,7 @@ def reverse(s):
     if not geo.is_point(lat, lng):
         raise Status(400, "That is not a point on the map")
     try:
-        found = geo.geocoder().reverse(lat, lng)
+        found = db.while_away(s, lambda: geo.geocoder().reverse(lat, lng))
     except IOError as failed:
         print("geocoder reverse failed: %s" % failed, file=sys.stderr)
         found = None

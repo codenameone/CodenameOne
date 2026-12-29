@@ -88,4 +88,6 @@ def verify(s, certificate_id):
 @bp.route("/api/tutor/reply", methods=["POST"])
 @endpoint(limit=(240, 3600, "principal"))
 def tutor_reply(s):
+    # A model may take a minute to answer, and SQLite is one connection.
+    s.commit()
     return tutor.reply(body())

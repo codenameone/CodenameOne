@@ -214,6 +214,15 @@ public final class BuildHintCodeGenerator {
             if (h.deprecated() != null) {
                 members.add(member("deprecated", h.deprecated()));
             }
+            if (h.risk() != null) {
+                members.add(member("risk", h.risk()));
+                if (h.riskWhen().length() > 0) {
+                    members.add(member("riskWhen", h.riskWhen()));
+                }
+                if (h.riskBlocksRelease()) {
+                    members.add("\"riskBlocksRelease\": true");
+                }
+            }
             if (h.isExternal()) {
                 members.add("\"external\": true");
             }

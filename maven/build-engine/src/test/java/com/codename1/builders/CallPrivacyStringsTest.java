@@ -24,9 +24,6 @@ package com.codename1.builders;
 
 import org.junit.jupiter.api.Test;
 
-import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -53,18 +50,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class CallPrivacyStringsTest {
 
-    /** The call block of the iOS builder, from its plist flag to the VPN one. */
+    /** The method of the iOS builder that decides a call's purpose strings. */
     private static String callBlock() throws Exception {
-        File f = new File(
-                "src/main/java/com/codename1/builders/IPhoneBuilder.java");
-        assertTrue(f.exists(), "builder source must be readable: "
-                + f.getAbsolutePath());
-        String src = new String(Files.readAllBytes(f.toPath()),
-                StandardCharsets.UTF_8);
-        int from = src.indexOf("callPlistWanted = true;");
-        assertTrue(from > 0, "the call block starts at callPlistWanted");
-        int to = src.indexOf("// VPN configuration management.", from);
-        assertTrue(to > from, "the call block ends where the VPN one begins");
+        String src = BuilderSources.read("IPhoneBuilder");
+        int from = src.indexOf("void callPurposeStrings(");
+        assertTrue(from > 0, "the call's purpose strings are decided in one method");
+        int to = src.indexOf("\n    }\n", from);
+        assertTrue(to > from, "the method has an end");
         return src.substring(from, to);
     }
 
