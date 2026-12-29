@@ -2093,6 +2093,7 @@
         // canvas. Mark the original before worker listeners see it to avoid
         // delivering both the original and the canvas relay.
         touch = { scrolling: true, multi: true };
+        Array.prototype.forEach.call(event.touches, function(t) { follow(t.target); });
         event.__cn1NativeTextGesture = true;
         event.preventDefault();
         relayTouch('touchstart', event);
@@ -2101,15 +2102,24 @@
       if (!el) return;
       touch = null;
       if (event.touches.length !== 1) return;
-      var selected = global.getSelection && global.getSelection();
-      if (/^(INPUT|TEXTAREA)$/.test(el.tagName)) {
-        if (doc.activeElement === el && el.selectionStart !== el.selectionEnd) return;
-      } else if (selected && !selected.isCollapsed
-          && (nativeSelectionElement(selected.anchorNode) === el || nativeSelectionElement(selected.focusNode) === el)) return;
+      // A finger moves the selection of a field. In a text that is only read it swipes over the
+      // selected word as over any other: the handles of a selection belong to the browser.
+      if (/^(INPUT|TEXTAREA)$/.test(el.tagName) && doc.activeElement === el
+          && el.selectionStart !== el.selectionEnd) return;
       var t = event.touches[0];
       touch = { x: t.clientX, y: t.clientY, at: Date.now(), start: event, scrolling: false };
+      follow(event.target);
     }, { passive: false, capture: true });
-    doc.addEventListener('touchmove', function(event) {
+    // While a page scrolls its texts are painted, and the one under the finger is taken out of the
+    // document. It still gets the rest of the touch, which nothing else hears of then.
+    function follow(el) {
+      if (el.__cn1Followed) return;
+      el.__cn1Followed = true;
+      [['touchmove', moveTouch], ['touchend', finishTouch], ['touchcancel', finishTouch]].forEach(function(on) {
+        el.addEventListener(on[0], function(event) { if (!doc.contains(el)) on[1](event); }, { passive: false });
+      });
+    }
+    function moveTouch(event) {
       if (event.__cn1TextTouchRelay) return;
       if (touch && touch.multi) {
         event.__cn1NativeTextGesture = true;
@@ -2117,7 +2127,8 @@
         relayTouch('touchmove', event);
         return;
       }
-      if (!touch || !nativeSelectionElement(event.target) || event.touches.length !== 1) return;
+      // A swipe lets go of the selection, and the text it began on is no longer marked then.
+      if (!touch || (!touch.scrolling && !nativeSelectionElement(event.target)) || event.touches.length !== 1) return;
       var t = event.touches[0];
       if (!touch.scrolling) {
         if (Date.now() - touch.at > 350) { touch = null; return; }
@@ -2127,9 +2138,10 @@
       }
       event.preventDefault();
       relayTouch('touchmove', event);
-    }, { passive: false, capture: true });
+    }
+    doc.addEventListener('touchmove', moveTouch, { passive: false, capture: true });
     function finishTouch(event) {
-      if (event.__cn1TextTouchRelay || !touch || (!touch.multi && !nativeSelectionElement(event.target))) return;
+      if (event.__cn1TextTouchRelay || !touch || (!touch.scrolling && !nativeSelectionElement(event.target))) return;
       if (touch.scrolling) {
         event.__cn1NativeTextGesture = true;
         event.preventDefault();

@@ -550,7 +550,7 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           await finger('touchEnd');
           await page.waitForTimeout(800);
           // The texts are still the page's own, not painted: they can be found and selected.
-          assert.ok(await top('Row number 1') < before - 10, 'the page scrolled by ' + (before - await top('Row number 3')));
+          assert.ok(await top('Row number 1') < before - 10, 'the page scrolled by ' + (before - await top('Row number 1')));
           await selected(page, '');
         }],
         ...[1000, 2000].map(duration => ['a press of ' + duration + ' ms selects a word when the answer comes late', async page => {
@@ -579,18 +579,25 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           const touch = await page.context().newCDPSession(page);
           const at = await letter(page, 'Row number 1', 5);
           const finger = (type, x) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at.y }] });
+          await page.evaluate(() => {
+            let from;
+            window.addEventListener('touchstart', event => { from = event.timeStamp; window.__movedAfter = null; }, true);
+            window.addEventListener('touchmove', event => { window.__movedAfter ??= event.timeStamp - from; }, true);
+          });
           // It has to move after the application answered and before the long press is over. On a
-          // busy machine the answer may be too late for that, and the finger tries again.
+          // busy machine either may be too late for that, and the finger tries again.
           for (let tries = 1; ; tries++) {
             await finger('touchStart', at.x);
             await page.waitForTimeout(350);
-            if (await page.evaluate(() => document.querySelectorAll('.cn1-text-held').length) > 0) break;
-            assert.ok(tries < 10, 'the application never answered in time');
+            const answered = await page.evaluate(() => document.querySelectorAll('.cn1-text-held').length > 0);
             await finger('touchMove', at.x + 40);
+            if (answered && await page.evaluate(() => window.__movedAfter < 450)) break;
+            assert.ok(tries < 10, 'the finger never moved in time');
             await finger('touchEnd');
+            // A press beside the texts lets go of what a long one selected.
+            await page.touchscreen.tap(at.x, 5);
             await page.waitForTimeout(1000);
           }
-          await finger('touchMove', at.x + 40);
           await page.waitForTimeout(900);
           await selected(page, '');
           await finger('touchEnd');
