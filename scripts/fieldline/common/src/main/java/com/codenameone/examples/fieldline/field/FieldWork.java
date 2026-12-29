@@ -290,6 +290,11 @@ public final class FieldWork {
     private static void leave(String name, String username) {
         try {
             FieldWork work = OPENED.get(name);
+            if (work != null && work.forgotten) {
+                // Noted as one to delete whatever is in it, which has to stay so.
+                work.left();
+                return;
+            }
             if (work == null) {
                 if (!Database.exists(name)) {
                     remember(name, null);

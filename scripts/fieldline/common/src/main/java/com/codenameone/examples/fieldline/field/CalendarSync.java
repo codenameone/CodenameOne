@@ -281,8 +281,9 @@ public final class CalendarSync {
                     events.put(job.id(), saved.getId() + '\t' + run.calendar + '\t' + job.plannedEnd());
                     store(events);
                     WRITTEN.put(job.id(), now);
-                } else if (id == null) {
-                    // Nobody would know of it.
+                } else if (!isKept(saved.getId())) {
+                    // Nobody would know of it. Also when an event was changed: iOS
+                    // saves one that the user deleted as another.
                     Set<String> left = lines(Prefs.calendarLeft());
                     left.add(saved.getId() + '\t' + run.calendar + '\t' + job.plannedEnd());
                     Prefs.setCalendarLeft(join(left));
@@ -291,6 +292,19 @@ public final class CalendarSync {
             }
             then.run();
         });
+    }
+
+    /// Whether the event is on record for the account the calendar's events are of,
+    /// which finds it there when it signs in again.
+    private static boolean isKept(String id) {
+        Set<String> kept = lines(Prefs.calendarPast());
+        kept.addAll(read().values());
+        for (String each : kept) {
+            if (id.equals(event(each))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isMissing(Throwable err) {

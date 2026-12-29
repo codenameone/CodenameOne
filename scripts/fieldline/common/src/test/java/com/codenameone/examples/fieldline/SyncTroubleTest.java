@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.fieldline;
 
+import com.codename1.io.Preferences;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
@@ -133,6 +134,10 @@ public class SyncTroubleTest extends E2e {
             FieldWork.forget(Session.owner());
             assertTrue(FieldWork.isForgetting(), "the database waits for the answer");
             assertFalse(FieldWork.hasCopy(Session.user()), "and is no copy to go on with");
+            // As when the account is closed: its session ends right after.
+            FieldWork.signedOut(Session.user());
+            assertTrue(Preferences.get("fieldline.work.left", "").contains("\t\n"),
+                    "it is deleted at the next start if the app is closed now");
             FieldWork.start();
             assertFalse(FieldWork.isLocal(), "nor is it opened again");
         });
