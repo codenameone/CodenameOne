@@ -131,7 +131,9 @@ fi
 DOWNLOAD_PLATFORMS="${DOWNLOAD_PLATFORMS:-false}"
 ri_log "XCODE_DOWNLOAD_PLATFORMS=${DOWNLOAD_PLATFORMS}"
 
-if ! printf '%s\n' "$SDK_LIST" | grep -q "iphonesimulator" || ! printf '%s\n' "$RUNTIME_LIST" | grep -q "iOS"; then
+# Not through a pipe: grep -q leaves at the first match, and with pipefail a list that is still
+# being written then counts as one without a match.
+if ! grep -q "iphonesimulator" <<< "$SDK_LIST" || ! grep -q "iOS" <<< "$RUNTIME_LIST"; then
   if [ "$DOWNLOAD_PLATFORMS" = "true" ]; then
     ri_log "Attempting to download missing iOS platform via $XCODEBUILD -downloadPlatform iOS"
     "$XCODEBUILD" -downloadPlatform iOS || true
@@ -142,13 +144,13 @@ if ! printf '%s\n' "$SDK_LIST" | grep -q "iphonesimulator" || ! printf '%s\n' "$
   fi
 fi
 
-if ! printf '%s\n' "$SDK_LIST" | grep -q "iphonesimulator"; then
+if ! grep -q "iphonesimulator" <<< "$SDK_LIST"; then
   ri_log "No iOS simulator SDKs detected in Xcode. Install the iOS platform in Xcode > Settings > Components (or set XCODE_DOWNLOAD_PLATFORMS=true)." >&2
   printf '%s\n' "$SDK_LIST" > "$ARTIFACTS_DIR/xcodebuild-showsdks.log"
   exit 3
 fi
 
-if ! printf '%s\n' "$RUNTIME_LIST" | grep -q "iOS"; then
+if ! grep -q "iOS" <<< "$RUNTIME_LIST"; then
   ri_log "No available iOS simulator runtimes detected. Install an iOS simulator runtime in Xcode > Settings > Components (or set XCODE_DOWNLOAD_PLATFORMS=true)." >&2
   printf '%s\n' "$RUNTIME_LIST" > "$ARTIFACTS_DIR/simctl-runtimes.log"
   exit 3
@@ -1129,7 +1131,7 @@ APP_PROCESS_NAME="${WRAPPER_NAME%.app}"
       # FrontBoard via launchctl - this forces a rescan. If that fails, we
       # fall back to reinstalling the .app bundle so the registration kicks
       # off again. Both are no-ops on the success path.
-      if printf '%s' "$output" | grep -q "unknown to FrontBoard"; then
+      if grep -q "unknown to FrontBoard" <<< "$output"; then
         ri_log "FrontBoard could not locate $BUNDLE_IDENTIFIER; bouncing FrontBoard + reinstalling app"
         xcrun simctl spawn "$target" launchctl kickstart -k system/com.apple.FrontBoard.systemappservices >/dev/null 2>&1 || true
         xcrun simctl uninstall "$target" "$BUNDLE_IDENTIFIER" >/dev/null 2>&1 || true
@@ -1468,7 +1470,7 @@ fi
 SWIFT_DIAG_LINE="$( (grep -h "CN1SS:INFO:swift_diag_status=" "$TEST_LOG" "$FALLBACK_LOG" || true) | tail -n 1 )"
 if [ -n "$SWIFT_DIAG_LINE" ]; then
   ri_log "Detected swift diagnostic status line: $SWIFT_DIAG_LINE"
-  if ! echo "$SWIFT_DIAG_LINE" | grep -q "swift_diag_status=OK "; then
+  if ! grep -q "swift_diag_status=OK " <<< "$SWIFT_DIAG_LINE"; then
     ri_log "STAGE:SWIFT_DIAG_FAILED -> $SWIFT_DIAG_LINE"
     exit 13
   fi
