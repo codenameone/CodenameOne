@@ -1611,47 +1611,7 @@ class WatchNativeBuilder {
         // works this way. A whitespace-only hint used to emit a blank
         // purpose string that satisfied the check below, producing an
         // entitled watch bundle whose disclosure said nothing.
-        // EVERY privacy description the project declares, not only the HealthKit pair. A watch app
-        // that uses location, the microphone or motion needs its own purpose string in ITS bundle:
-        // the phone's plist does not cover it, so authorization fails or watchOS terminates the app
-        // when the API is exercised, on a project that configured the hint correctly. Collected the
-        // same way the phone builder collects them, from every ios.NS*UsageDescription argument.
-        // ONE map, from both sources, resolved before anything is written. An explicit argument
-        // wins over the same key in ios.plistInject, so nothing is emitted twice, and the checks
-        // further down read the same map rather than re-deriving a narrower view of it -- which is
-        // how the HealthKit validation came to reject a purpose string the plist already carried.
-        java.util.Map<String, String> purposeStrings = new java.util.LinkedHashMap<String, String>();
-        for (String injectedKey : injectedPlistKeys(request)) {
-            if (injectedKey.startsWith("NS") && injectedKey.endsWith("UsageDescription")) {
-                String description = injectedPlistString(request, injectedKey);
-                if (description != null && description.length() > 0
-                        && !isPurposeStringOptOut(description)) {
-                    purposeStrings.put(injectedKey, description);
-                }
-            }
-        }
-        for (String arg : request.getArgs()) {
-            if (arg.startsWith("ios.NS") && arg.endsWith("UsageDescription")) {
-                String description = trimToNull(request.getArg(arg, null));
-                if (description != null && !isPurposeStringOptOut(description)) {
-                    purposeStrings.put(arg.substring(arg.lastIndexOf('.') + 1), description);
-                }
-            }
-        }
-        // The location FALLBACK too. ios.locationUsageDescription is a supported hint -- the phone
-        // builder even supplies one itself when it detects location use -- and the phone plist
-        // turns it into NSLocationWhenInUseUsageDescription later. The watch plist is written
-        // before that translation happens, so a loop over ios.NS* alone leaves the watch bundle
-        // with no purpose string while the project is configured correctly.
-        String locationFallback = trimToNull(request.getArg("ios.locationUsageDescription", null));
-        if (locationFallback != null
-                && !purposeStrings.containsKey("NSLocationWhenInUseUsageDescription")) {
-            // Only when nothing else supplied that key -- from an argument OR from the injected
-            // fragment. Checking arguments alone let the fallback be emitted a second time under a
-            // key the injection had already set, which both duplicates the entry and lets a default
-            // overwrite the developer's own disclosure.
-            purposeStrings.put("NSLocationWhenInUseUsageDescription", locationFallback);
-        }
+        java.util.Map<String, String> purposeStrings = watchPurposeStrings(request);
         for (java.util.Map.Entry<String, String> purpose : purposeStrings.entrySet()) {
             plistString(sb, purpose.getKey(), purpose.getValue());
         }
@@ -1664,7 +1624,7 @@ class WatchNativeBuilder {
         String healthUpdate = purposeStrings.get("NSHealthUpdateUsageDescription");
         // HKWorkoutSession keeps the app running while a workout records;
         // without this background mode watchOS suspends it mid-run.
-        if ("true".equalsIgnoreCase(workoutProcessingHint)) {
+        if (declaresWorkoutProcessing()) {
             sb.append("    <key>WKBackgroundModes</key>\n    <array>\n")
               .append("        <string>workout-processing</string>\n")
               .append("    </array>\n");
@@ -1674,14 +1634,9 @@ class WatchNativeBuilder {
         // out of HealthKit cannot be honoured either way round: the plist
         // still declares the workout-processing background mode while the
         // bundle goes unentitled, and the session fails at runtime.
-        if ("false".equalsIgnoreCase(healthHint)
-                && "true".equalsIgnoreCase(workoutProcessingHint)) {
-            owner.error("watchNative.health=false contradicts"
-                    + " watchNative.health.workoutProcessing=true. A"
-                    + " workout session is HealthKit, so the watch cannot"
-                    + " record one without the entitlement. Drop one of"
-                    + " the two hints.",
-                    new RuntimeException("contradictory watch health hints"));
+        String contradiction = contradiction();
+        if (contradiction != null) {
+            owner.error(contradiction, new RuntimeException("contradictory watch health hints"));
         }
         // The detected usage, not the purpose strings. A string can outlive the code that needed
         // it, and treating it as evidence entitled the watch bundle for an app that no longer
@@ -1719,6 +1674,57 @@ class WatchNativeBuilder {
         writeWatchAppIcon(request, appSrcDir);
         File plist = new File(appSrcDir, request.getMainClass() + "-Watch-Info.plist");
         owner.createFile(plist, sb.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /// The purpose strings of the watch application's own Info.plist.
+    static java.util.Map<String, String> watchPurposeStrings(BuildRequest request) {
+        // EVERY privacy description the project declares, not only the HealthKit pair. A watch app
+        // that uses location, the microphone or motion needs its own purpose string in ITS bundle:
+        // the phone's plist does not cover it, so authorization fails or watchOS terminates the app
+        // when the API is exercised, on a project that configured the hint correctly. Collected the
+        // same way the phone builder collects them, from every ios.NS*UsageDescription argument.
+        // ONE map, from both sources, resolved before anything is written. An explicit argument
+        // wins over the same key in ios.plistInject, so nothing is emitted twice, and the checks
+        // further down read the same map rather than re-deriving a narrower view of it -- which is
+        // how the HealthKit validation came to reject a purpose string the plist already carried.
+        java.util.Map<String, String> purposeStrings = new java.util.LinkedHashMap<String, String>();
+        for (String injectedKey : injectedPlistKeys(request)) {
+            if (injectedKey.startsWith("NS") && injectedKey.endsWith("UsageDescription")) {
+                String description = injectedPlistString(request, injectedKey);
+                if (description != null && description.length() > 0
+                        && !isPurposeStringOptOut(description)) {
+                    purposeStrings.put(injectedKey, description);
+                }
+            }
+        }
+        for (String arg : request.getArgs()) {
+            if (arg.startsWith("ios.NS") && arg.endsWith("UsageDescription")) {
+                String description = trimToNull(request.getArg(arg, null));
+                if (description != null && !isPurposeStringOptOut(description)) {
+                    purposeStrings.put(arg.substring(arg.lastIndexOf('.') + 1), description);
+                }
+            }
+        }
+        // The location FALLBACK too. ios.locationUsageDescription is a supported hint -- the phone
+        // builder even supplies one itself when it detects location use -- and the phone plist
+        // turns it into NSLocationWhenInUseUsageDescription later. The watch plist is written
+        // before that translation happens, so a loop over ios.NS* alone leaves the watch bundle
+        // with no purpose string while the project is configured correctly.
+        String locationFallback = trimToNull(request.getArg("ios.locationUsageDescription", null));
+        if (locationFallback != null && !"false".equalsIgnoreCase(locationFallback)
+                && !purposeStrings.containsKey("NSLocationWhenInUseUsageDescription")) {
+            // Only when nothing else supplied that key -- from an argument OR from the injected
+            // fragment. Checking arguments alone let the fallback be emitted a second time under a
+            // key the injection had already set, which both duplicates the entry and lets a default
+            // overwrite the developer's own disclosure.
+            purposeStrings.put("NSLocationWhenInUseUsageDescription", locationFallback);
+        }
+        return purposeStrings;
+    }
+
+    /// Whether the watch application declares the workout-processing background mode.
+    boolean declaresWorkoutProcessing() {
+        return "true".equalsIgnoreCase(workoutProcessingHint);
     }
 
     /// Names the string or strings this build is waiting for.
@@ -1951,6 +1957,15 @@ class WatchNativeBuilder {
                         surfacesAppGroup).getBytes(StandardCharsets.UTF_8));
     }
 
+    /// What is wrong with the two health hints together, or null.
+    String contradiction() {
+        return "false".equalsIgnoreCase(healthHint) && "true".equalsIgnoreCase(workoutProcessingHint)
+                ? "watchNative.health=false contradicts watchNative.health.workoutProcessing=true. A workout session"
+                        + " is HealthKit, so the watch cannot record one without the entitlement. Drop one of the two"
+                        + " hints."
+                : null;
+    }
+
     /// Whether the watch bundle needs an entitlements file at all.
     ///
     /// It started as "does it use HealthKit", which was the only capability the watch did not
@@ -2083,7 +2098,7 @@ class WatchNativeBuilder {
     /// a watchOS permission prompt -- and in the HealthKit case that string is also what the
     /// entitlement validation reads.
     private static boolean isPurposeStringOptOut(String description) {
-        return "false".equals(description);
+        return description != null && "false".equalsIgnoreCase(description.trim());
     }
 
     private static void plistString(StringBuilder sb, String key, String value) {

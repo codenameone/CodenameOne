@@ -654,6 +654,10 @@ public final class BuildHintAnnotationReader {
             if (values.containsKey("deprecated")) {
                 hint.deprecated(values.get("deprecated"));
             }
+            String risk = value("risk", "");
+            if (risk.length() > 0) {
+                hint.risk("true".equals(value("riskBlocksRelease", "false")), value("riskWhen", ""), risk);
+            }
             if ("true".equals(value("external", "false"))) {
                 hint.external();
             }

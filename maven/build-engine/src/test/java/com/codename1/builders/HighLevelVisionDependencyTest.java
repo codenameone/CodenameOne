@@ -155,8 +155,7 @@ class HighLevelVisionDependencyTest {
 
     @Test
     void aConvenienceClassIsAlsoAVisionFeatureOnIos() throws Exception {
-        String builder = read(new File(
-                "src/main/java/com/codename1/builders/IPhoneBuilder.java"));
+        String builder = BuilderSources.read("IPhoneBuilder");
         for (String[] pair : analyzerBuildingClasses()) {
             assertTrue(builder.contains(
                     "\"com/codename1/ai/vision/" + pair[0] + "\""),
@@ -255,8 +254,7 @@ class HighLevelVisionDependencyTest {
     @Test
     void aVisionClassThatOpensTheCameraSelectsTheCameraNatives()
             throws Exception {
-        String builder = read(new File(
-                "src/main/java/com/codename1/builders/IPhoneBuilder.java"));
+        String builder = BuilderSources.read("IPhoneBuilder");
         for (String simple : cameraOpeningClasses()) {
             assertTrue(builder.contains(
                     "\"com/codename1/ai/vision/" + simple + "\""),

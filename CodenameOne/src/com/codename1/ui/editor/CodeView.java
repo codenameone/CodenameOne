@@ -969,6 +969,8 @@ public class CodeView extends EditorView {
             }
         }
         boxW += f.charWidth('m') * 2;
+        // A caret near the right edge would leave the proposals cut off there.
+        px = Math.max(getX(), Math.min(px, getX() + getWidth() - boxW));
         int boxH = visible * itemH + 2;
         int boxY = top + lh;
         if (boxY + boxH > getY() + getHeight()) {

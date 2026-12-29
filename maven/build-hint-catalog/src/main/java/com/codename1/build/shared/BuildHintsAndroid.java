@@ -396,7 +396,10 @@ final class BuildHintsAndroid {
                 .type(HintType.BOOLEAN)
                 .def("false")
                 .platform("android")
-                .doc("Boolean true/false defaults to false. Disables the external storage (SD card) permission"));
+                .doc("Boolean true/false defaults to false. Disables the external storage (SD card) permission")
+                .risk(false, "true",
+                        "Removes WRITE_EXTERNAL_STORAGE, which Android 12 and older need to open the gallery and to "
+                        + "save shared files. The build already limits it to those versions."));
 
         h.add(new Hint("android.blockLabel")
                 .group(HintGroup.ANDROID)
@@ -1109,7 +1112,10 @@ final class BuildHintsAndroid {
                 .platform("android")
                 .doc("Boolean true/false defaults to false. Declares `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` "
                         + "and `READ_MEDIA_AUDIO` on API 33 and above even when the build detected no media "
-                        + "playback. `READ_MEDIA_IMAGES` is only ever added by this hint"));
+                        + "playback. `READ_MEDIA_IMAGES` is only ever added by this hint")
+                .risk(false, "true",
+                        "Asks for the whole photo and video library. Play allows that only when it is the "
+                        + "application's core purpose; Display.openGallery uses the system picker and needs none of it."));
 
         h.add(new Hint("android.rootCheck")
                 .group(HintGroup.ANDROID)
@@ -1222,7 +1228,10 @@ final class BuildHintsAndroid {
                 .group(HintGroup.ANDROID)
                 .type(HintType.BOOLEAN)
                 .def("false")
-                .platform("android"));
+                .platform("android")
+                .risk(false, "true",
+                        "Declares SCHEDULE_EXACT_ALARM. Android 14 grants it to no new install: the user has to allow it "
+                        + "in the system settings, and the widget uses inexact alarms until then."));
 
         h.add(new Hint("android.tapjackingGuard")
                 .group(HintGroup.ANDROID)
@@ -1440,7 +1449,10 @@ final class BuildHintsAndroid {
                 .type(HintType.XML)
                 .separator(" ")
                 .platform("android")
-                .doc("Allows injecting more attributes into the `application`` tag in the Android XML"));
+                .doc("Allows injecting more attributes into the `application`` tag in the Android XML")
+                .risk(true, ".*android\\\\?:debuggable\\s*\\\\?=\\s*\\\\?[\"\']true.*",
+                        "The application is debuggable, so anyone with a cable can read its memory and data, and "
+                        + "Play refuses the upload. Remove android:debuggable."));
 
         h.add(new Hint("android.xgradle_default_config")
                 .group(HintGroup.ANDROID)

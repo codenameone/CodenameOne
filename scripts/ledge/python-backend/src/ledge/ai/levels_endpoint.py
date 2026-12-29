@@ -28,4 +28,6 @@ bp = Blueprint("levels", __name__)
 @endpoint(limit=(20, 3600, "principal"))
 def generate(s):
     b = body()
+    # A model may take a minute to answer, and SQLite is one connection.
+    s.commit()
     return level_ai.generate(string(b, "prompt"), number(b, "seed"))

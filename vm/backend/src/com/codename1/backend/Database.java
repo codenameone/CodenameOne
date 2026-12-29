@@ -1445,11 +1445,37 @@ public final class Database {
             if (!managedTransaction) {
                 throw new IOException("No active transaction");
             }
-            control("ROLLBACK");
+            try {
+                control("ROLLBACK");
+            } catch (IOException refused) {
+                // Still a failure: whoever ended it may have committed.
+                if (sqliteEndedTransaction()) {
+                    transactionFinished();
+                }
+                throw refused;
+            }
             transactionFinished();
         } finally {
             exit();
         }
+    }
+
+    /// Whether SQLite has ended the transaction by itself, as it does for
+    /// `ON CONFLICT ROLLBACK`, `RAISE(ROLLBACK)` or a full disk, and so refuses
+    /// a `ROLLBACK`. Taken for open, it would keep every other thread waiting
+    /// for its owner. SQLite refuses a `BEGIN` while one is open, and a deferred
+    /// one takes no lock.
+    private boolean sqliteEndedTransaction() throws IOException {
+        if (sqlite == null) {
+            return false;
+        }
+        try {
+            execute("BEGIN DEFERRED", null);
+        } catch (IOException open) {
+            return false;
+        }
+        execute("ROLLBACK", null);
+        return true;
     }
 
     public Object transaction(Work body) throws Exception {

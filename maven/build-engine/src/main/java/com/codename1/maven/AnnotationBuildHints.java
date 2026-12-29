@@ -59,6 +59,7 @@ public final class AnnotationBuildHints {
     private final Properties settings;
     private final Properties userProperties;
     private final Sources sources;
+    private Properties manifest = new Properties();
 
     /**
      * Names the class that carries the build hint annotations when it is not the
@@ -106,6 +107,13 @@ public final class AnnotationBuildHints {
      */
     private static final String ANNOTATION_HINTS_RESOURCE =
             "META-INF/codenameone/build-hints.properties";
+
+    /// The manifest [#merge] took the hints from, with where each was declared; empty when there was none.
+    public Properties applied() {
+        Properties copy = new Properties();
+        copy.putAll(manifest);
+        return copy;
+    }
 
     /**
      * Overlays the build hints that came from annotations onto the settings the
@@ -185,6 +193,7 @@ public final class AnnotationBuildHints {
                 stale = mismatch;
                 continue;
             }
+            manifest = found;
             int applied = 0;
             for (String key : found.stringPropertyNames()) {
                 if (!key.startsWith("codename1.arg.")) {

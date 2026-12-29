@@ -1125,37 +1125,7 @@ public class MacOSNativeBuilder extends Executor {
         // something the class scan detects, it is inherited from the iOS
         // usage-description hints -- and whichever channel grants the
         // entitlement needs the descriptions in the one shared plist.
-        // Resolved the way the ENTITLEMENT is resolved, with the detected
-        // value as each channel's default rather than as a floor.
-        //
-        // Seeding with calendarDetected made the OR below unable to clear it,
-        // so macos.entitlements.personalInformation.calendars=false suppressed
-        // the entitlement -- MacOSXcodeProject asks overrides.calendars(detected)
-        // and gets false -- while this plist still declared every calendar and
-        // reminder usage description. That is the documented two-way override
-        // working in one direction only, and it spends the application a
-        // privacy review for access its own build hint switched off.
-        //
-        // resolve() is override == UNSET ? detected : override == ON, so
-        // passing calendarDetected is what makes an unset channel keep the
-        // scan's answer and an explicit false actually mean false. With no
-        // channels there is no override to consult and the scan's answer
-        // stands, which is what the old seed did for that case.
-        List<MacOSBuildHints.EntitlementOverrides> calendarChannels =
-                new ArrayList<MacOSBuildHints.EntitlementOverrides>();
-        for (String channel : hints.getChannels()) {
-            calendarChannels.add(hints.entitlementsFor(channel));
-        }
-        boolean calendarsGranted =
-                calendarUsageDescriptionsGranted(calendarChannels, calendarDetected);
-        plist.putAll(MacOSXcodeProject.privacyUsageDescriptions(
-                effectiveCapabilities(hints, caps), calendarsGranted,
-                new MacOSXcodeProject.UsageDescriptionResolver() {
-                    @Override
-                    public String get(String key) {
-                        return hints.getUsageDescription(key);
-                    }
-                }));
+        plist.putAll(purposeStrings(hints, caps, calendarDetected));
 
         List<Object> urlTypes = MacOSXcodeProject.urlTypes(hints.getBundleId(),
                 hints.getUrlSchemes());
@@ -1263,6 +1233,42 @@ public class MacOSNativeBuilder extends Executor {
             int px = size[0] * size[1];
             createIconFile(new File(iconSet, name), icon, px, px);
         }
+    }
+
+    /// The purpose strings of the bundle's Info.plist, before macos.plistInject is merged in.
+    static Map<String, Object> purposeStrings(final MacOSBuildHints hints,
+            MacOSXcodeProject.MacOSCapabilities caps, boolean calendarDetected) {
+        // Resolved the way the ENTITLEMENT is resolved, with the detected
+        // value as each channel's default rather than as a floor.
+        //
+        // Seeding with calendarDetected made the OR below unable to clear it,
+        // so macos.entitlements.personalInformation.calendars=false suppressed
+        // the entitlement -- MacOSXcodeProject asks overrides.calendars(detected)
+        // and gets false -- while this plist still declared every calendar and
+        // reminder usage description. That is the documented two-way override
+        // working in one direction only, and it spends the application a
+        // privacy review for access its own build hint switched off.
+        //
+        // resolve() is override == UNSET ? detected : override == ON, so
+        // passing calendarDetected is what makes an unset channel keep the
+        // scan's answer and an explicit false actually mean false. With no
+        // channels there is no override to consult and the scan's answer
+        // stands, which is what the old seed did for that case.
+        List<MacOSBuildHints.EntitlementOverrides> calendarChannels =
+                new ArrayList<MacOSBuildHints.EntitlementOverrides>();
+        for (String channel : hints.getChannels()) {
+            calendarChannels.add(hints.entitlementsFor(channel));
+        }
+        boolean calendarsGranted =
+                calendarUsageDescriptionsGranted(calendarChannels, calendarDetected);
+        return MacOSXcodeProject.privacyUsageDescriptions(
+                effectiveCapabilities(hints, caps), calendarsGranted,
+                new MacOSXcodeProject.UsageDescriptionResolver() {
+                    @Override
+                    public String get(String key) {
+                        return hints.getUsageDescription(key);
+                    }
+                });
     }
 
     /**
@@ -1816,7 +1822,7 @@ public class MacOSNativeBuilder extends Executor {
     /// Both fail the same silent way if they are missed: the code they guard is
     /// compiled to empty bodies, so the feature is simply absent from an
     /// otherwise green build.
-    private static final class NativeFeatureScanner implements Executor.ClassScanner {
+    static final class NativeFeatureScanner implements Executor.ClassScanner {
         private final boolean[] usesCrypto;
         private final boolean[] usesLocalNotifications;
 
@@ -1853,6 +1859,10 @@ public class MacOSNativeBuilder extends Executor {
         public void usesClass(String cls) {
             if (cls == null) {
                 return;
+            }
+            // It records by itself, and a scan reports no constructor as a method.
+            if ("com/codename1/components/AudioRecorderComponent".equals(cls)) {
+                usesMicrophone[0] = true;
             }
             // The whole com.codename1.notifications package, not just
             // LocalNotification. That package exists for nothing else, and the
@@ -2179,7 +2189,8 @@ public class MacOSNativeBuilder extends Executor {
         // stream. Matched by method for the same reason the Android builder
         // matches createMediaRecorder before adding RECORD_AUDIO.
         if (cls.startsWith("com/codename1/media/")) {
-            return method.indexOf("createMediaRecorder") > -1;
+            return method.indexOf("createMediaRecorder") > -1
+                    || "com/codename1/media/MediaRecorderBuilder".equals(cls) && "build".equals(method);
         }
         // Audio capture, and video capture, which records sound with the picture.
         if (cls.startsWith("com/codename1/capture/")) {
@@ -2404,7 +2415,7 @@ public class MacOSNativeBuilder extends Executor {
     }
 
     /** Maps class references onto the entitlements they require. */
-    private static final class CapabilityScanner implements Executor.ClassScanner {
+    static final class CapabilityScanner implements Executor.ClassScanner {
         private final MacOSXcodeProject.MacOSCapabilities caps;
         /// The class currently being read. Needed because the low level camera
         /// entry points have framework callers whose references are in every
@@ -2428,6 +2439,10 @@ public class MacOSNativeBuilder extends Executor {
         public void usesClass(String cls) {
             if (cls == null) {
                 return;
+            }
+            // It records by itself, and a scan reports no constructor as a method.
+            if ("com/codename1/components/AudioRecorderComponent".equals(cls)) {
+                caps.usesMicrophone = true;
             }
             // The FACADE class, not the package. This flag decides an
             // entitlement and an Info.plist usage description -- a claim of
@@ -2496,6 +2511,7 @@ public class MacOSNativeBuilder extends Executor {
                     || cls.equals("com/codename1/location/GeofenceManager")
                     || cls.startsWith("com/codename1/location/LocationManager$")
                     || cls.startsWith("com/codename1/location/GeofenceManager$")
+                    || cls.equals("com/codename1/location/LocationButton")
                     || cls.equals("com/codename1/maps/MapComponent")) {
                 caps.usesLocation = true;
             }

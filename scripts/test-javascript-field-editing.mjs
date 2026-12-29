@@ -12,13 +12,26 @@ import { createRequire } from 'node:module';
 const playwright = createRequire(import.meta.url)('playwright');
 const root = path.resolve(process.argv[2]);
 const types = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css' };
+// Lets a test pause the threads of the worker. What arrives meanwhile waits in its order, as it
+// does behind the work of a busy worker.
+function pausable(runtime) {
+  const drain = /\n  drain\(\) \{\n/;
+  assert.match(runtime, drain, 'the scheduler of parparvm_runtime.js has changed');
+  return `self.addEventListener('message', event => {
+  if (!event.data || event.data.cn1TestPause === undefined) return;
+  event.stopImmediatePropagation();
+  self.cn1TestPaused = event.data.cn1TestPause;
+  if (!self.cn1TestPaused) self.cn1TestScheduler.drain();
+});
+` + runtime.replace(drain, match => match + '    self.cn1TestScheduler = this;\n    if (self.cn1TestPaused) return;\n');
+}
 const server = http.createServer((req, res) => {
   const name = req.url.split('?')[0];
   const file = path.resolve(root, '.' + (name === '/' ? '/index.html' : name));
   if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
   fs.readFile(file, (error, data) => {
     res.writeHead(error ? 404 : 200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
-    res.end(error ? 'Not found' : data);
+    res.end(error ? 'Not found' : name === '/parparvm_runtime.js' ? pausable(String(data)) : data);
   });
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -72,6 +85,7 @@ async function run(browser, label, options, cases) {
         window.__focused = [];
         const Native = window.Worker;
         window.Worker = class extends Native {
+          constructor(...args) { super(...args); window.__worker = this; }
           postMessage(...args) {
             if (window.__lag) setTimeout(() => super.postMessage(...args), window.__lag);
             else super.postMessage(...args);
@@ -94,26 +108,30 @@ async function run(browser, label, options, cases) {
         }, true);
       });
       await page.goto(base);
-      // A tap is answered from the page's own description of the fields, which follows the first frame.
-      await page.waitForFunction(() => !document.getElementById('cn1-splash')
-        && document.querySelector('#cn1-accessibility-tree [role="textbox"]'), null, { timeout: 60000 });
+      await page.waitForFunction(() => !document.getElementById('cn1-splash'), null, { timeout: 60000 });
+      // The splash goes before the worker has described the form, and a case can hold back what the
+      // worker says from its first line on.
+      await boxOf(page, 'textbox', LINES_DONE);
       await page.waitForTimeout(700);
       await body(page);
       console.log('PASS', label, name);
     } catch (e) {
       failures.push(label + ' ' + name);
-      console.log('FAIL', label, name + ':', String(e.message).split('\n').slice(0, 6).join(' '));
+      const line = /field-editing\.mjs:(\d+)/g, lines = [...String(e.stack).matchAll(line)].map(m => m[1]);
+      console.log('FAIL', label, name + ':', String(e.message).split('\n').slice(0, 6).join(' '),
+        lines.length ? 'at line ' + lines.join(', ') : '');
     } finally {
       await context.close();
     }
   }));
 }
 
-const boxOf = (page, role, index) => page.evaluate(([role, index]) => {
+// The worker describes the form when it gets to it, which on a busy machine is after the splash went.
+const boxOf = async (page, role, index) => (await page.waitForFunction(([role, index]) => {
   const el = [...document.querySelectorAll(`#cn1-accessibility-tree [role="${role}"]`)][index];
-  const r = el.getBoundingClientRect();
-  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-}, [role, index]);
+  const r = el && el.getBoundingClientRect();
+  return r && r.width > 0 && { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+}, [role, index])).jsonValue();
 const FIRST = 0, UPPER = 1, LINES = 2, LINES_DONE = 3;
 const active = page => page.evaluate(() => {
   const el = document.activeElement;
@@ -162,6 +180,19 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
   };
   await run(browser, engine, { viewport: { width: 700, height: 900 } }, [
     ...typing(click),
+    ['a press right after a letter finds the letter, however busy the worker is', async page => {
+      await click(page, FIRST);
+      await editorOpen(page);
+      await page.keyboard.type('de');
+      await page.waitForTimeout(700);
+      const pause = on => page.evaluate(on => window.__worker.postMessage({ cn1TestPause: on }), on);
+      await pause(true);
+      await page.keyboard.type('f');
+      await press(page, 'Report fields');
+      await page.waitForTimeout(100);
+      await pause(false);
+      await status(page, 'First=def ');
+    }],
     ['a text the application changes reaches the field', async page => {
       await click(page, UPPER);
       await editorOpen(page);
@@ -376,6 +407,17 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           }
         }],
         ...device.startsWith('iPhone') ? [
+          ['a quick tap on a busy page is no long press', async page => {
+            // The finger is up at once, and the page hears of it 700ms later.
+            await page.evaluate(() => document.addEventListener('touchstart', () => {
+              const until = performance.now() + 700;
+              while (performance.now() < until);
+            }, { capture: true, once: true }));
+            await tap(page, FIRST);
+            await editorOpen(page);
+            assert.ok((await page.evaluate(() => window.__focused)).length > 0,
+              'something is focused while the finger lifts');
+          }],
           ['what is typed before the editor is open is not lost', async page => {
             await page.evaluate(() => { window.__lag = 15; });
             await tap(page, FIRST);
@@ -486,7 +528,9 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           await editorOpen(page);
           await page.keyboard.type('abc');
           await tap(page, LINES);
-          await page.waitForFunction(() => document.activeElement.tagName === 'TEXTAREA');
+          // The editor itself: letters typed before it is open wait for it, and the button below does not.
+          await page.waitForFunction(() => document.activeElement.tagName === 'TEXTAREA'
+            && document.activeElement.classList.contains('cn1-edit-string'));
           await page.keyboard.type('def');
           await press(page, 'Report fields');
           await status(page, 'First=abc upper= lines=def ');

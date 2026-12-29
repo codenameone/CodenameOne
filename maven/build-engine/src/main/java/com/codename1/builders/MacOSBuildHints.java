@@ -998,9 +998,15 @@ public class MacOSBuildHints {
      * nobody writes them twice.</p>
      */
     public String getUsageDescription(String key) {
-        return first(source.get("macos." + key, null),
-                source.get("macNative." + key, null),
-                source.get("ios." + key, null));
+        return first(text("macos." + key), text("macNative." + key), text("ios." + key),
+                // The general hint for location, which the phone build writes under this key too.
+                "NSLocationWhenInUseUsageDescription".equals(key) ? text("ios.locationUsageDescription") : null);
+    }
+
+    /// The text of a hint, or null when it is turned off.
+    private String text(String hint) {
+        String v = source.get(hint, null);
+        return v == null || "false".equalsIgnoreCase(v.trim()) ? null : v;
     }
 
     /// Tri-state as an int rather than a nullable Boolean: "unset" is a third

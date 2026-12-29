@@ -19708,6 +19708,69 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     }
 
     @Override
+    public String getAccessibilityServiceName(String serviceId) {
+        Context context = getContext();
+        if (context == null || serviceId == null) {
+            return null;
+        }
+        try {
+            // The setting may hold the long form of a component name where the service info has
+            // the short one, so compare components and not strings.
+            android.content.ComponentName wanted = android.content.ComponentName.unflattenFromString(serviceId);
+            AccessibilityManager am = (AccessibilityManager) context.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (wanted == null || am == null) {
+                return null;
+            }
+            String name = accessibilityServiceLabel(context, wanted, am.getEnabledAccessibilityServiceList(
+                    android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK));
+            if (name != null) {
+                return name;
+            }
+            // The enabled list holds only services that are running. One that is switched on but
+            // crashed or has not started yet is in the setting alone, which is where
+            // getEnabledAccessibilityServices() finds it, so look its label up among the installed
+            // ones. Android 11+ leaves packages this app cannot see out of that list.
+            String enabled = Settings.Secure.getString(context.getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (enabled != null) {
+                for (String id : enabled.split(":")) {
+                    if (wanted.equals(android.content.ComponentName.unflattenFromString(id))) {
+                        return accessibilityServiceLabel(context, wanted, am.getInstalledAccessibilityServiceList());
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            com.codename1.io.Log.e(t);
+        }
+        return null;
+    }
+
+    private static String accessibilityServiceLabel(Context context, android.content.ComponentName wanted,
+            java.util.List<android.accessibilityservice.AccessibilityServiceInfo> services) {
+        if (services == null) {
+            return null;
+        }
+        for (android.accessibilityservice.AccessibilityServiceInfo info : services) {
+            String id = info.getId();
+            android.content.pm.ResolveInfo resolved = info.getResolveInfo();
+            if (id == null || resolved == null || resolved.serviceInfo == null
+                    || !wanted.equals(android.content.ComponentName.unflattenFromString(id))) {
+                continue;
+            }
+            CharSequence label = resolved.loadLabel(context.getPackageManager());
+            String name = label == null ? "" : label.toString().trim();
+            // With no readable label Android answers the class or package name, which is exactly
+            // what a caller asking for a display name must not show.
+            if (name.length() == 0 || name.equals(resolved.serviceInfo.name)
+                    || name.equals(resolved.serviceInfo.packageName)) {
+                return null;
+            }
+            return name;
+        }
+        return null;
+    }
+
+    @Override
     public void setSecureScreen(final boolean secure) {
         final Activity act = getActivity();
         if(act == null) {

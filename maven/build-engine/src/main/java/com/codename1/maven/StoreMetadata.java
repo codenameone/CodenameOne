@@ -361,7 +361,8 @@ public final class StoreMetadata {
         }
     }
 
-    private static String ageRatingTemplate() {
+    /// The age rating file before anybody answered it.
+    public static String ageRatingTemplate() {
         return "# Apple age-rating content descriptors. Every app must answer both before\n"
                 + "# submitting (Apple requires them for all apps from 2027-01-12).\n"
                 + "# Answer true or false from what the app really does; a blank value is not\n"
