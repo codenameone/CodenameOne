@@ -246,6 +246,7 @@ public abstract class TimeZone implements java.io.Serializable {
         }
         // The ID of the system may be the rules of its zone, as TZ has them on Unix, and an
         // abbreviation in those can read like the start of an offset.
+        // It is the same zone for whoever asks for it by name: getTimeZone(getDefault().getID()) is the default.
         if (isOffsetIdAttempt(ID) && !(ID.indexOf(',') >= 0 && ID.equalsIgnoreCase(getTimezoneId()))) {
             // A malformed offset ID resolves to GMT, as it does on every other
             // port. Handing it to the platform instead was actively harmful:

@@ -464,12 +464,12 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
               'something is focused while the finger lifts');
           }],
           ['what is typed before the editor is open is not lost', async page => {
-            await page.evaluate(() => { window.__lag = 15; });
+            // The editor cannot open before all of it was typed.
+            await page.evaluate(() => { window.__held = []; });
             await tap(page, FIRST);
-            // The tap has been handled: a busy machine types before that.
-            await page.waitForFunction(() => /cn1-keyboard-keeper/.test(document.activeElement.className)
-              || document.activeElement.tagName === 'INPUT');
+            await page.waitForFunction(() => document.activeElement.className === 'cn1-keyboard-keeper');
             await page.keyboard.type('early');
+            await releaseWorker(page);
             await editorOpen(page);
             await page.waitForTimeout(1500);
             assert.deepEqual(await active(page), { value: 'early', tag: 'INPUT' });
@@ -541,7 +541,7 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
             .find(el => el.textContent === text)?.getBoundingClientRect().top, text);
           const before = await top('Row number 1');
           const finger = (type, y) => touch.send('Input.dispatchTouchEvent',
-            { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 300, y }] });
+            { type, touchPoints: type === 'touchEnd' ? [] : [{ x: at.x, y }] });
           await finger('touchStart', at.y);
           // Held at the end, so that the page does not glide on.
           for (let i = 1; i <= 6; i++) await finger('touchMove', at.y - i * 10);
