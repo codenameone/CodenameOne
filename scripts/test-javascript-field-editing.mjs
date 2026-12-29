@@ -4,6 +4,7 @@
 //   node scripts/test-javascript-field-editing.mjs <dist>
 // NODE_PATH may point to an existing Playwright installation; CN1_JS_CHROME names a Chrome to
 // use instead of Playwright's own; CN1_JS_BROWSERS is a comma separated list of engines.
+// CN1_JS_CASE runs only the cases with that in their name.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -69,9 +70,11 @@ async function selected(page, text) {
 }
 
 const failures = [];
+let ran = 0;
 async function run(browser, label, options, cases) {
   const only = process.env.CN1_JS_CASE;
   await Promise.all(cases.filter(([name]) => !only || name.includes(only)).map(async ([name, body]) => {
+    ran++;
     const context = await browser.newContext(options);
     try {
       const page = await context.newPage();
@@ -625,7 +628,8 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
   await browser.close();
 }
 server.close();
+if (!ran) failures.push('no case is called ' + process.env.CN1_JS_CASE);
 if (failures.length) {
-  console.log(failures.length + ' failed');
+  console.log(ran ? failures.length + ' failed' : failures[0]);
   process.exit(1);
 }

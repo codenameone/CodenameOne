@@ -244,7 +244,9 @@ public abstract class TimeZone implements java.io.Serializable {
         if (custom != null) {
             return custom;
         }
-        if (isOffsetIdAttempt(ID)) {
+        // The ID of the system may be the rules of its zone, as TZ has them on Unix, and an
+        // abbreviation in those can read like the start of an offset.
+        if (isOffsetIdAttempt(ID) && !(ID.indexOf(',') >= 0 && ID.equalsIgnoreCase(getTimezoneId()))) {
             // A malformed offset ID resolves to GMT, as it does on every other
             // port. Handing it to the platform instead was actively harmful:
             // the POSIX tz syntax the natives speak reads the sign the other way
@@ -415,11 +417,6 @@ public abstract class TimeZone implements java.io.Serializable {
      */
     private static boolean isOffsetIdAttempt(String ID) {
         int index;
-        if (ID.indexOf(',') >= 0) {
-            // The rules of a zone, as a Unix system has them in TZ. Only an
-            // abbreviation of theirs reads like the start of an offset.
-            return false;
-        }
         if (ID.regionMatches(true, 0, "GMT", 0, 3) || ID.regionMatches(true, 0, "UTC", 0, 3)) {
             index = 3;
         } else if (ID.regionMatches(true, 0, "UT", 0, 2)) {

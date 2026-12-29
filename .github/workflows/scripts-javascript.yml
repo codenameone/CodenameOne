@@ -211,6 +211,12 @@ jobs:
           # from Firefox, and the two engines composite the canvas and the text layer
           # differently enough that one passing says little about the other.
           npx playwright install firefox
+          # Without a sound device the clock of an AudioContext never starts in Firefox, so
+          # nothing plays or ends. The runner has none; this one plays to nobody.
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=cn1
+          pactl set-default-sink cn1
 
       # Placed here, before the workspace build, because it needs nothing from
       # it: the vault bridge is sliced straight out of browser_bridge.js and run
