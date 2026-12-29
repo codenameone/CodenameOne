@@ -244,8 +244,8 @@ jobs:
         # This step compiles the translated app before it tests it, and that
         # compile alone measured 11 to 20 minutes on hosted runners; the
         # StoreKit 2 leg then launches the tests twice, each bounded by the
-        # script (10 and 15 minutes).
-        timeout-minutes: 50
+        # script (10 and 15 minutes), and a first launch that hung once more.
+        timeout-minutes: 65
 
       - name: Capture hang diagnostics
         # A step that hit its timeout counts as failed, so this runs then too.
