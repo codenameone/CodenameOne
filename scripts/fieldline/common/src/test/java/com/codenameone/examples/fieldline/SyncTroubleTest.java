@@ -19,6 +19,7 @@
 package com.codenameone.examples.fieldline;
 
 import com.codename1.io.Preferences;
+import com.codename1.security.Hash;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
@@ -121,6 +122,7 @@ public class SyncTroubleTest extends E2e {
         check();
         assertEqual(403, refused);
         forgottenMeanwhile();
+        leftOver();
         signOut();
         return true;
     }
@@ -148,6 +150,32 @@ public class SyncTroubleTest extends E2e {
         check();
         assertTrue(ask(FieldWork::isLocal), "it is on the phone");
         settled();
+    }
+
+    /// A copy that was to be deleted and is still here is not what an account of the
+    /// same name goes on with.
+    private void leftOver() {
+        assertTrue(ask(() -> FieldWork.hasCopy(Session.user())), "there is a copy");
+        until(() -> !ask(() -> FieldWork.sync().isSyncing()), 30000, "nothing to be on its way");
+        onEdt(() -> {
+            // So that it is closed at once.
+            assertFalse(FieldWork.sync().isSyncing(), "nothing is on its way");
+            FieldWork.stop();
+            Preferences.set("fieldline.work.left", copyOf(Session.owner()) + "\t\n");
+            FieldWork.start();
+            assertFalse(FieldWork.isLocal(), "it starts with an empty one");
+            assertEqual("", Preferences.get("fieldline.work.left", ""), "and nothing is left to delete");
+        });
+        today = null;
+        onEdt(() -> FieldWork.today(got -> today = got, this::failed));
+        until(() -> today != null || failure != null, 30000, "the day");
+        check();
+        settled();
+    }
+
+    /// The name of an account's copy, as FieldWork makes it.
+    private static String copyOf(String owner) {
+        return "fieldline-" + Hash.toHex(Hash.sha256(owner.getBytes())).substring(0, 16);
     }
 
     /// The page of the Sync screen.

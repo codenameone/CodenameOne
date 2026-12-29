@@ -225,6 +225,14 @@ public final class FieldWork {
             work.again = true;
             return;
         }
+        if (work == null && "".equals(remembered().get(name))) {
+            // It was to go whatever is in it, and is not this account's day.
+            delete(name);
+            if (remembered().containsKey(name)) {
+                signedOut();
+                return;
+            }
+        }
         if (work == null) {
             try {
                 work = new FieldWork(name, user.username(), user.techId());
