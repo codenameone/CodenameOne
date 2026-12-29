@@ -43,6 +43,8 @@ TICK_MILLIS = 1000 // rules.TICKS_PER_SECOND
 MAX_CATCH_UP = 10
 BOT_NAME = "Training Bot"
 
+# Never held while a database session is opened: a request may have the only
+# connection and be waiting for this lock.
 _lock = threading.RLock()
 _by_id = {}
 _by_player = {}
@@ -142,12 +144,13 @@ def challenge(player, session, code):
         if other is None or other.profile.username == player.username:
             _challenge_waits[code] = Waiting(player, session, clock.now())
             send(session, messages.simple(protocol.QUEUED))
-            if host != player.username:
-                challenges.joined_while_away(code, host, player.display_name)
+        else:
+            del _challenge_waits[code]
+            challenges.used(code)
+            _start(other, Waiting(player, session, clock.now()))
             return
-        del _challenge_waits[code]
-        challenges.used(code)
-        _start(other, Waiting(player, session, clock.now()))
+    if host != player.username:
+        challenges.joined_while_away(code, host, player.display_name)
 
 
 def cancel(username):

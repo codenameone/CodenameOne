@@ -315,6 +315,9 @@ public final class BuildHints {
         private final String name;
         private String aliasOf;
         private String deprecated;
+        private String risk;
+        private String riskWhen = "";
+        private boolean riskBlocksRelease;
         private HintGroup group = HintGroup.NONE;
         private String attr;
         private HintType type = HintType.STRING;
@@ -351,6 +354,22 @@ public final class BuildHints {
         /** Records that this hint is deprecated, naming what replaces it. */
         public Hint deprecated(String reason) {
             this.deprecated = reason;
+            return this;
+        }
+
+        /**
+         * Records what goes wrong in a store build that sets this hint, for the
+         * App Advisor and the Settings editor to show beside the value.
+         *
+         * @param blocksRelease whether a build that sets it must not be published
+         * @param whenValue regular expression the whole value matches when the
+         *        risk applies, or an empty string for any value
+         * @param why the consequence and what to do instead
+         */
+        public Hint risk(boolean blocksRelease, String whenValue, String why) {
+            this.riskBlocksRelease = blocksRelease;
+            this.riskWhen = whenValue;
+            this.risk = why;
             return this;
         }
 
@@ -513,6 +532,19 @@ public final class BuildHints {
         public String name() { return name; }
         public String aliasOf() { return aliasOf; }
         public String deprecated() { return deprecated; }
+        /** What a store build risks by setting this hint, or null. */
+        public String risk() { return risk; }
+        /** The regular expression of the values the risk applies to; empty for all. */
+        public String riskWhen() { return riskWhen; }
+        /** Whether the risk is one that must be removed before publishing. */
+        public boolean riskBlocksRelease() { return riskBlocksRelease; }
+
+        /** The risk of setting this hint to a value, or null when there is none. What an XML comment holds is not set. */
+        public String riskOf(String value) {
+            return risk != null && value != null && (riskWhen.length() == 0
+                    || java.util.regex.Pattern.compile(riskWhen, java.util.regex.Pattern.DOTALL)
+                            .matcher(value.replaceAll("(?s)<!--.*?-->", "").trim()).matches()) ? risk : null;
+        }
         public HintGroup group() { return group; }
         public String attr() { return attr; }
         public HintType type() { return type; }
@@ -712,6 +744,11 @@ public final class BuildHints {
             String deprecated = str(o, "deprecated");
             if (deprecated != null) {
                 h.deprecated(deprecated);
+            }
+            String risk = str(o, "risk");
+            if (risk != null) {
+                String when = str(o, "riskWhen");
+                h.risk(o.containsKey("riskBlocksRelease"), when == null ? "" : when, risk);
             }
             if (o.containsKey("external")) {
                 h.external();

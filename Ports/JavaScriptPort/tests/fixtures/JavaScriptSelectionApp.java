@@ -229,6 +229,41 @@ public class JavaScriptSelectionApp extends Lifecycle {
             Button submit = new Button("Submit sign-in");
             submit.addActionListener(e -> status.setText("Submitted " + email.getText() + "|" + password.getText()));
             form.addAll(copyable, email, password, submit, status);
+        } else if (query.indexOf("review=fieldediting") >= 0) {
+            // A Done listener keeps a field on the editor made on demand, whatever the page
+            // asked of text selection. The status counts what the fields report.
+            final int[] ended = new int[1];
+            final TextField first = new TextField("", "First", 20, TextArea.ANY);
+            first.setName("editFirst");
+            first.setDoneListener(e -> status.setText("Done " + first.getText()));
+            first.addActionListener(e -> ended[0]++);
+            final TextField upper = new TextField("", "Upper", 20, TextArea.ANY);
+            upper.setName("editUpper");
+            upper.setDoneListener(e -> { });
+            upper.addDataChangedListener((type, index) -> {
+                String text = upper.getText();
+                if (!text.equals(text.toUpperCase())) upper.setText(text.toUpperCase());
+            });
+            final TextArea lines = new TextArea("", 3, 20);
+            lines.setHint("Lines");
+            lines.setName("editLines");
+            final TextArea linesDone = new TextArea("", 2, 20);
+            linesDone.setHint("Lines done");
+            linesDone.setName("editLinesDone");
+            linesDone.setDoneListener(e -> status.setText("Lines done " + linesDone.getText()));
+            Button report = new Button("Report fields");
+            report.addActionListener(e -> status.setText("First=" + first.getText() + " upper=" + upper.getText()
+                    + " lines=" + lines.getText() + " ended=" + ended[0]));
+            Button soon = new Button("Open and stop");
+            soon.addActionListener(e -> {
+                first.startEditingAsync();
+                com.codename1.ui.util.UITimer.timer(400, false, form, () -> {
+                    first.stopEditing();
+                    com.codename1.ui.util.UITimer.timer(200, false, form,
+                            () -> status.setText("Stopped editing=" + first.isEditing() + " ended=" + ended[0]));
+                });
+            });
+            form.addAll(new Button("Initial focus"), first, upper, lines, report, soon, linesDone, status);
         } else if (query.indexOf("review=multitouch") >= 0) {
             Label label = new Label("Pinch promoted label");
             TextArea area = new TextArea("Pinch native editor", 2, 24);

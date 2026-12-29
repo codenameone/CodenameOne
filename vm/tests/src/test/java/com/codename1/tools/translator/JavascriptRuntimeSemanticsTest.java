@@ -623,7 +623,7 @@ class JavascriptRuntimeSemanticsTest {
     void executesLocaleTimeZoneAndDateFormatInWorkerRuntime(CompilerHelper.CompilerConfig config) throws Exception {
         WorkerRunResult result = translateAndRunFixture(config, "JsLocaleTimeZoneApp.java", "JsLocaleTimeZoneApp");
 
-        assertEquals(4095, result.result, "Translated runtime should preserve browser-safe Locale/TimeZone/DateFormat semantics, including fixed GMT offsets and a date from Math.round");
+        assertEquals(16383, result.result, "Translated runtime should preserve browser-safe Locale/TimeZone/DateFormat semantics, including fixed GMT offsets, daylight saving time and a date from Math.round");
         assertTrue(result.errorMessage == null || result.errorMessage.isEmpty(), "Worker should not emit an error message");
     }
 
@@ -979,8 +979,8 @@ class JavascriptRuntimeSemanticsTest {
     void preservesPrimitiveArrayDefaultsLiteralsAndCopySemanticsInWorkerRuntime(CompilerHelper.CompilerConfig config) throws Exception {
         WorkerRunResult result = translateAndRunFixture(config, "JsPrimitiveArraySemanticsApp.java", "JsPrimitiveArraySemanticsApp");
 
-        assertEquals(32767, result.result,
-                "Translated runtime should preserve Java array defaults, primitive array literals, and overlapping System.arraycopy semantics. raw="
+        assertEquals(65535, result.result,
+                "Translated runtime should preserve Java array defaults, primitive array literals, clone() and overlapping System.arraycopy semantics. raw="
                         + result.rawMessage + " err=" + result.errorMessage);
         assertTrue(result.errorMessage == null || result.errorMessage.isEmpty(), "Worker should not emit an error message");
     }

@@ -1,12 +1,11 @@
 """``sqlalchemy.pool``: the pool classes, for code that names one.
 
-The Codename One engine keeps one DB-API connection per engine already --
-what SQLAlchemy's ``StaticPool`` and ``SingletonThreadPool`` do -- so an
-in-memory SQLite database is one database for every session. These classes
-exist so that ``create_engine(url, poolclass=StaticPool,
-connect_args={"check_same_thread": False})``, the line every CPython server
-and test needs for an in-memory database, runs unchanged here;
-``create_engine`` accepts and ignores them.
+``create_engine`` reads ``poolclass``, ``pool_size``, ``max_overflow`` and
+``pool_timeout``; ``Engine`` says how. SQLite always has one connection. Under
+``StaticPool`` it is everybody's at any time, transactions included, as in
+SQLAlchemy; under any other class threads take it in turn. ``QueuePool`` with
+``pool_size=1, max_overflow=0`` is that on CPython too, and is what a server
+on an in-memory database wants.
 """
 
 __all__ = ["Pool", "StaticPool", "SingletonThreadPool", "QueuePool", "NullPool", "AssertionPool"]

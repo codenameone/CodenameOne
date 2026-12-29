@@ -162,7 +162,7 @@ public class SettingsThemeTest {
         // was an empty spacer; that band cost a full row of height per active
         // row, which is height multiplied by the length of the catalog.
         assertFalse(source.contains("widthPercentage(72), new Container()"));
-        assertTrue(source.contains("header.add(BorderLayout.EAST, activeHintEditor(row, meta, value, effectiveType))"));
+        assertTrue(source.contains("header.add(BorderLayout.EAST, activeHintEditor(row, meta, value, effectiveType, warning))"));
         // The delete control is EAST of the editor. The button itself moved into
         // removeHintButton so the conflict row can reuse it -- what this asserts
         // is where it sits, which is unchanged.

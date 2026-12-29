@@ -46,6 +46,8 @@ MAX_CATCH_UP = 30
 QUICK_RUNNERS = 4
 BOT_NAMES = ("Pip", "Vector", "Juniper", "Bolt", "Mara")
 
+# Never held while a database session is opened: a request may have the only
+# connection and be waiting for this lock.
 _lock = threading.RLock()
 _by_id = {}
 _by_player = {}
@@ -199,8 +201,8 @@ def join(player, session, code):
         _remove_queued(player.username)
         party.members.append(Waiting(player, session, clock.now()))
         _party_of[player.username] = code
-        challenges.joined_while_away(code, party.host, player.display_name)
         _broadcast_party(party, _party_message(party))
+    challenges.joined_while_away(code, party.host, player.display_name)
 
 
 def go(username, level):
@@ -210,15 +212,20 @@ def go(username, level):
         party = _parties.get(_party_of.get(username))
         if party is None or party.host != username:
             return
-        if level is not None:
-            ref = levels.normalize(level)
-            if ref is not None:
-                party.level = ref
+        ref = None if level is None else levels.normalize(level)
+        if ref is None:
+            ref = party.level
+    resolved = _resolve(ref)
+    with _lock:
+        # Unless the party closed or started meanwhile.
+        if _parties.get(party.code) is not party:
+            return
+        party.level = ref
         del _parties[party.code]
         for w in party.members:
             _party_of.pop(w.profile.username, None)
         challenges.used(party.code)
-        _start(party.level, party.members, 2 if len(party.members) == 1 else len(party.members))
+        _start(resolved, party.members, 2 if len(party.members) == 1 else len(party.members))
 
 
 def _leave_party(username):
@@ -263,7 +270,7 @@ def quick(player, session, level):
             _queues[ref] = q
         q.append(Waiting(player, session, clock.now()))
         send(session, messages.simple(protocol.QUEUED))
-        _match(clock.now())
+    _match(clock.now())
 
 
 def cancel(username):
@@ -277,30 +284,46 @@ def _remove_queued(username):
         q[:] = [w for w in q if w.profile.username != username]
 
 
+def _due(now):
+    """The levels whose queue is full, or whose oldest player has waited
+    ``bot-after-ms``."""
+    for level in [k for k, q in _queues.items() if len(q) == 0]:
+        del _queues[level]
+    return [level for level, q in _queues.items()
+            if len(q) >= QUICK_RUNNERS or now - q[0].since >= _bot_after_millis()]
+
+
 def _match(now):
-    """Starts a queue's race once it is full, or once its oldest player has
-    waited ``bot-after-ms``, with bots in the empty lanes."""
-    for level in list(_queues.keys()):
-        q = _queues[level]
-        if len(q) == 0:
-            del _queues[level]
-            continue
-        if len(q) >= QUICK_RUNNERS or now - q[0].since >= _bot_after_millis():
+    """Starts a race for each queue that is due, with bots in the empty
+    lanes."""
+    with _lock:
+        due = _due(now)
+    if len(due) == 0:
+        return
+    resolved = {level: _resolve(level) for level in due}
+    with _lock:
+        # Another thread may have started one meanwhile.
+        for level in _due(now):
+            if level not in resolved:
+                continue
+            q = _queues[level]
             runners = []
             while len(q) > 0 and len(runners) < QUICK_RUNNERS:
                 runners.append(q.pop(0))
-            _start(level, runners, QUICK_RUNNERS)
+            _start(resolved[level], runners, QUICK_RUNNERS)
 
 
-def _start(level, humans, runners):
-    resolved = None
+def _resolve(level):
     s = db.session()
     try:
-        resolved = levels.resolve(s, level)
+        return levels.resolve(s, level)
     except Exception:
-        resolved = None
+        return None
     finally:
         s.close()
+
+
+def _start(resolved, humans, runners):
     if resolved is None:
         for w in humans:
             send(w.session, messages.error("That level is no longer available"))
@@ -499,8 +522,8 @@ def tick(now):
     """Advances every race to where the wall clock says it should be, then
     records the ones that ended. Tests call this with their own clock."""
     ended = []
+    _match(now)
     with _lock:
-        _match(now)
         for room in list(_by_id.values()):
             if now < room.started_at:
                 continue

@@ -364,6 +364,33 @@ public class ChatView extends Container {
         });
     }
 
+    /// Shows a page of history in the order of the page, keeping what the reader is looking at
+    /// in place. An entry that is shown already stays as it is, and the rest of the page goes
+    /// before and after it. Ends the request for older history like `prependMessages`.
+    void mergeHistory(final List<? extends ChatEntry> page) {
+        onEdt(new Runnable() {
+            @Override
+            public void run() {
+                loadingOlder = false;
+                int before = contentHeight();
+                int size = history.size();
+                int at = 0;
+                for (ChatEntry e : page) {
+                    int shown = indexOfId(e.getId());
+                    if (shown < 0) {
+                        insertNow(e, at, false);
+                        at++;
+                    } else {
+                        at = Math.max(at, shown + 1);
+                    }
+                }
+                if (history.size() > size) {
+                    keepPlace(before);
+                }
+            }
+        });
+    }
+
     /// Replaces the shown entry with the same id by `entry`: an edit, a
     /// receipt, a reaction. Safe from any thread.
     ///

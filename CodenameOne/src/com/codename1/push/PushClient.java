@@ -24,6 +24,7 @@
 package com.codename1.push;
 
 import com.codename1.impl.CodenameOneImplementation;
+import com.codename1.impl.PushDispatcher;
 import com.codename1.io.Log;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.NetworkManager;
@@ -68,7 +69,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /// @see PushRegistrationSink
 public final class PushClient {
     private static final int MAX_PENDING_MESSAGES = 100;
-    private static final List<String> pendingMessages = new ArrayList<String>();
+    private static final List<Pending> pendingMessages = new ArrayList<Pending>();
     private static final AtomicReference<PushClient> active =
             new AtomicReference<PushClient>();
 
@@ -130,7 +131,7 @@ public final class PushClient {
                     transport.getId() + " is unavailable", false));
             return;
         }
-        List<String> replay;
+        List<Pending> replay;
         synchronized (pendingMessages) {
             PushClient current = active.get();
             if (current != null && !current.equals(this)) {
@@ -146,11 +147,11 @@ public final class PushClient {
                 return;
             }
             CodenameOneImplementation.setPushCallback(compatibilityCallback);
-            replay = new ArrayList<String>(pendingMessages);
+            replay = new ArrayList<Pending>(pendingMessages);
             pendingMessages.clear();
         }
-        for (String message : replay) {
-            receive(message);
+        for (Pending message : replay) {
+            replay(message);
         }
         if (transport == null) {
             String persistedDeviceId = Preferences.get("push_key", null);
@@ -237,7 +238,8 @@ public final class PushClient {
                     if (pendingMessages.size() == MAX_PENDING_MESSAGES) {
                         pendingMessages.remove(0);
                     }
-                    pendingMessages.add(envelopeJson);
+                    pendingMessages.add(new Pending(envelopeJson,
+                            Display.isInitialized() ? PushContent.get() : null));
                     return;
                 }
             }
@@ -286,6 +288,27 @@ public final class PushClient {
         } catch (IOException ex) {
             Log.e(ex);
             fireError(new PushError("invalid_envelope", ex.getMessage(), false));
+        }
+    }
+
+    private void replay(final Pending message) {
+        if (!Display.getInstance().isEdt()) {
+            Display.getInstance().callSerially(new Runnable() {
+                @Override
+                public void run() {
+                    replay(message);
+                }
+            });
+            return;
+        }
+        PushContent waiting = PushContent.get();
+        PushDispatcher.restoreContent(message.content);
+        try {
+            receive(message.envelope);
+        } finally {
+            // A listener that did not ask for the content leaves it behind, and the next
+            // message would be taken for a tapped one.
+            PushDispatcher.restoreContent(waiting);
         }
     }
 
@@ -420,6 +443,18 @@ public final class PushClient {
         }
         if (listener != null) {
             listener.onError(error);
+        }
+    }
+
+    /// A message that came before a client did, with the content it came with: whether the user
+    /// opened it is known then and not at the replay.
+    private static final class Pending {
+        private final String envelope;
+        private final PushContent content;
+
+        Pending(String envelope, PushContent content) {
+            this.envelope = envelope;
+            this.content = content;
         }
     }
 

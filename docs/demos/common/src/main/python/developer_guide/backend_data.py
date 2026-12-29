@@ -6,7 +6,7 @@ import os
 
 from sqlalchemy import String, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import QueuePool
 
 
 class Base(DeclarativeBase):
@@ -29,7 +29,8 @@ def url_of(value):
 def make_engine():
     url = url_of(os.environ.get("DATABASE_URL"))
     if url.startswith("sqlite"):
-        engine = create_engine(url, poolclass=StaticPool, connect_args={"check_same_thread": False})
+        engine = create_engine(url, poolclass=QueuePool, pool_size=1, max_overflow=0,
+                               connect_args={"check_same_thread": False})
     else:
         engine = create_engine(url)
     Base.metadata.create_all(engine)

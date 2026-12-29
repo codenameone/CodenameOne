@@ -7,7 +7,7 @@ name: Source gates
 # Deliberately not a step in pr.yml, and deliberately with no paths filter:
 # pr.yml's filter excludes scripts/** and docs/**, so a PR touching only those
 # (or weakening one of these scripts) would skip the gates. Every step runs on
-# every PR; together they cost about a minute.
+# every PR; together they cost a few minutes.
 #
 # Steps use `if: !cancelled()` so one failing gate does not hide the others.
 
@@ -85,8 +85,6 @@ jobs:
         shell: bash
         run: scripts/check-android-port-excludes.py
 
-      # @author and @version swallow the text after them into the tag body,
-      # which the doclet then drops. See scripts/check-author-tags.py.
       # Every skip the screenshot suite can report needs an erratum in
       # port_status_supplement.json, and so does every skip in a checked-in
       # report. port-status-contract.yml runs the same check, but only for the
@@ -98,6 +96,8 @@ jobs:
         shell: bash
         run: python3 scripts/hellocodenameone/conformance/port_status.py validate > /dev/null
 
+      # @author and @version swallow the text after them into the tag body,
+      # which the doclet then drops. See scripts/check-author-tags.py.
       - name: Reject @author and @version in documentation comments
         if: ${{ !cancelled() }}
         shell: bash
@@ -203,19 +203,68 @@ jobs:
         shell: bash
         run: python3 scripts/sync-initializr-python.py
 
+      - name: Self-tests of the dependency gate and the review findings list
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          status=0
+          for gate in check-dependency-advisories list-review-findings; do
+            python3 "scripts/$gate.py" --self-test || status=1
+          done
+          exit "$status"
+
+      # Dependabot reads the default branch, so it reports a vulnerable version only
+      # after the pull request that added it was merged. Only what the change adds is
+      # judged, and a change that adds no dependency asks nobody anything.
+      - name: New dependencies are current and have no published advisory
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BASE_SHA: ${{ github.event.before }}
+        run: |
+          base_sha="$PR_BASE_SHA"
+          # The event can name an older base than this merge commit was made with. What
+          # master got in between is not this pull request's.
+          if [[ -n "$PR_HEAD_SHA" && "$(git rev-parse -q --verify HEAD^2)" == "$PR_HEAD_SHA" ]]; then
+            base_sha="HEAD^1"
+          fi
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            # A run started by hand has no "before": judge all the branch adds to master, or on master its last commit.
+            base_sha="$PUSH_BASE_SHA"
+            if [[ -z "$base_sha" || "$base_sha" == "0000000000000000000000000000000000000000" ]]; then
+              base_sha="$(git merge-base origin/master HEAD)"
+              if [[ "$base_sha" == "$(git rev-parse HEAD)" ]]; then
+                base_sha="$(git rev-parse HEAD^)"
+              fi
+            fi
+          fi
+          python3 scripts/check-dependency-advisories.py --base "$base_sha"
+
       - name: Validate added and modified source headers
         if: ${{ !cancelled() }}
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PUSH_BASE_SHA: ${{ github.event.before }}
         run: |
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
             base_sha="$PR_BASE_SHA"
+            # The base the merge commit was made with, as in the step above.
+            if [[ "$(git rev-parse -q --verify HEAD^2)" == "$PR_HEAD_SHA" ]]; then
+              base_sha="$(git rev-parse HEAD^1)"
+            fi
           elif [[ -n "$PUSH_BASE_SHA" && "$PUSH_BASE_SHA" != "0000000000000000000000000000000000000000" ]]; then
             base_sha="$PUSH_BASE_SHA"
           else
-            base_sha="$(git rev-parse HEAD^)"
+            # Started by hand: all the branch adds to master, or on master its last commit.
+            base_sha="$(git merge-base origin/master HEAD)"
+            if [[ "$base_sha" == "$(git rev-parse HEAD)" ]]; then
+              base_sha="$(git rev-parse HEAD^)"
+            fi
           fi
           scripts/check-copyright-headers.sh --base "$base_sha" --head "$GITHUB_SHA"

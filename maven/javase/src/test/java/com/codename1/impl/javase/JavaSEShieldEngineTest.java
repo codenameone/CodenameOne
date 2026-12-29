@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -207,5 +208,18 @@ class JavaSEShieldEngineTest {
         JavaSEShield.simUntrustedAccessibility = true;
         assertEquals(2, engine.collectSignals().length,
                 "the device-signal switches feed what the server is told");
+    }
+
+    @Test
+    void simulatedAccessibilityServiceHasADisplayName() {
+        JavaSEShield.simUntrustedAccessibility = true;
+        String[] enabled = JavaSEShield.simAccessibility();
+        assertEquals(1, enabled.length);
+        assertEquals("Example Overlay Service", JavaSEShield.simAccessibilityName(enabled[0]));
+        assertNull(JavaSEShield.simAccessibilityName("com.example.other/.Service"));
+
+        JavaSEShield.simUntrustedAccessibility = false;
+        assertNull(JavaSEShield.simAccessibilityName(enabled[0]),
+                "a service that is no longer enabled has no name");
     }
 }

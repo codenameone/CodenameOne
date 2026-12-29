@@ -20,26 +20,32 @@ description) is built with `store-launch.md`.
 
 ## How to run the review
 
-0. Run the audit from the project root:
-   `java .agent-skills/codename-one/tools/StoreAudit.java --checklist submission-checklist.md`.
-   It reads the build hints and scans the sources for most of the checks
-   below (purpose strings, restore, account deletion, Sign in with Apple, AI
-   consent, moderation, placeholders, local/staging/IPv4 backends, keys in the
-   client, insecure token storage, sensitive Android permissions, debuggable
-   builds, unused background modes, ATT, web wrappers, other-store mentions)
-   and writes a Markdown checklist: one line per finding, then the console
-   answers and listing items that depend on what the app uses. Add
-   `--network --url <privacy-url> --url <support-url>` once the listing URLs
-   exist: it fetches them and resolves the backend hosts. Exit status 1 means
-   a BLOCKER remains (`--strict` also fails on HIGH). It is a heuristic, so
-   step 3 still applies, and it cannot see what the sections below say is the
-   user's to answer.
+0. Run the App Advisor from the project root:
+   `./mvnw cn1:advisor -Dadvisor.headless=true -Dadvisor.report=md -Dadvisor.out=submission-checklist.md`
+   (Gradle: `./gradlew advisor` with the same names as `-P` properties;
+   `java .agent-skills/codename-one/tools/StoreAudit.java --checklist submission-checklist.md`
+   is a shorthand for either). It compiles the project and checks most of what
+   is below, from the compiled classes, the build hints and the listing:
+   every permission with the code that is the reason, purpose strings,
+   restore, account deletion, Sign in with Apple, AI consent, moderation,
+   placeholders, local/staging/IPv4 backends, keys in the client, insecure
+   token storage, sensitive Android permissions, debuggable builds, unused
+   background modes, ATT, web wrappers, other-store mentions. The
+   checklist has the findings (BLOCKER, WARNING, NOTE), the permissions with
+   their reasons, the build hints, what was not checked and why, what passed
+   with what was read, and what only the developer can confirm. The same
+   project always gets the same answer. Add `-Dadvisor.network=true
+   -Dadvisor.urls=<privacy-url>,<support-url>` once the listing URLs exist: it
+   fetches them and resolves the backend hosts. A BLOCKER fails the run
+   (`-Dadvisor.failOn=warning` also fails on a WARNING). `./mvnw cn1:advisor`
+   shows the same review to the user in a window. It cannot see what the
+   sections below say is the user's to answer, and step 3 still applies.
 1. List what the app uses: grep the sources for `Purchase`, `Capture`,
    `LocationManager`, `ContactsManager`, `Push`, `Login`/`AppleSignIn`,
    `Biometrics`, `BrowserComponent`, network calls to AI services, and every
    `ios.NS*UsageDescription` / `android.xpermissions` build hint.
 2. Walk the sections below for each one. Record each finding as BLOCKER (Apple
-   or Google rejects it), HIGH (often rejected) or NOTE.
+   or Google rejects it), WARNING (often rejected) or NOTE.
 3. Re-check every BLOCKER against the code before reporting it: a purchase
    flow that only sells physical goods does not need IAP, a permission that is
    requested nowhere does not need a purpose string. False alarms waste the
@@ -48,17 +54,17 @@ description) is built with `store-launch.md`.
    the output:
 
    ```
-   # <ID> [<path prefix>] -- <reason, written for the reviewer>
+   # <ID> [<path prefix, hint or permission>] -- <reason, written for the reviewer>
    IAP-NO-RESTORE common/src/main/java/com/example/MockPurchase.java -- Purchases are simulated for testing; nothing is sold.
    PURPOSE-UNUSED -- The camera description is used by the BarcodeScanner cn1lib.
    ```
 
    The reason is required. An accepted finding stops failing the run and is
-   listed apart, `--checklist` turns the reasons into a draft of the App Review
+   listed apart, the Markdown report turns the reasons into a draft of the App Review
    notes (a reviewer can trip over the same thing the scan did), and a line
    that no longer matches anything is reported as STALE-ACCEPT. Never accept a
    finding to make the run pass; only one you re-checked against the code.
-4. Fix BLOCKERs and HIGHs, rebuild, and give the user the list of console
+4. Fix BLOCKERs and WARNINGs, rebuild, and give the user the list of console
    answers (privacy labels, data safety, age rating, review notes) to approve.
 
 ## A. Payments (Apple 3.1.x, Google Payments policy)
@@ -96,9 +102,9 @@ description) is built with `store-launch.md`.
   `ios.NSPhotoLibraryUsageDescription`, `ios.NSMicrophoneUsageDescription`,
   `ios.NSLocationWhenInUseUsageDescription`,
   `ios.NSContactsUsageDescription`, `ios.NSFaceIDUsageDescription`,
-  `ios.NSBluetoothAlwaysUsageDescription`, `ios.NSCalendarsUsageDescription`.
+  `ios.NSBluetoothAlwaysUsageDescription`, `ios.NSCalendarsFullAccessUsageDescription`.
   A missing one crashes on first use and is an automatic rejection; one for an
-  API the app never calls is a HIGH (reviewers ask why).
+  API the app never calls is a NOTE (reviewers ask why).
 - **Privacy manifest**: the cloud iOS build writes `PrivacyInfo.xcprivacy`,
   including the required-reason entries for the APIs Codename One itself uses.
   An app that calls a required-reason API of its own through a native
@@ -205,7 +211,7 @@ and Dating and Relationships (rated 18+). Put the answers the user approves in
 `cn1-metadata/apple/age_rating.properties` (`sharedLocation`,
 `datingAndRelationships`, `true` or `false`) so `cn1:metadata-push` sends
 them (when the project pushes from another directory with `-DmetadataDir`, run
-StoreAudit with `--metadata-dir` naming it). Never fill in a value the code does not show. Do not put the app in the Kids category unless the user asks, which
+the advisor with `-Dadvisor.metadata` naming it). Never fill in a value the code does not show. Do not put the app in the Kids category unless the user asks, which
 also forbids third-party analytics and ads.
 
 US states with App Store Accountability Acts (Utah, Texas and others) make
@@ -277,7 +283,7 @@ claims has nothing to do here.
 
 An app that runs code it did not ship with -- an interpreter, a scripting
 engine, a class loader, a Codename One device runtime (`ios.interpHost`) -- is
-reviewed under rules of its own. The audit reports it as DYNAMIC-CODE (HIGH):
+reviewed under rules of its own. The advisor reports it as DYNAMIC-CODE (WARNING):
 whether it passes is a judgement, not a pattern.
 
 - Apple allows it only in an app that teaches, develops or lets people test
@@ -292,7 +298,7 @@ whether it passes is a judgement, not a pattern.
   but Play, and exempts code run by a virtual machine or interpreter with only
   indirect access to Android APIs.
 - Permission purpose strings for APIs only the user's programs call are
-  legitimate, but the audit cannot see those calls (PURPOSE-UNUSED); explain
+  legitimate, but the advisor cannot see those calls (PURPOSE-UNUSED); explain
   them in the notes and in the privacy policy.
 
 ## J. Security (Apple 2.5, Google Data security)
@@ -379,16 +385,16 @@ None of these is a code change, but each one blocks distribution:
 
 Do this for every store submission, not just the first:
 
-1. Run `StoreAudit.java --checklist submission-checklist.md` and fix every
-   BLOCKER and HIGH, re-checking each against the code. Re-run until it
-   exits 0 with `--strict`, or the remaining HIGHs are explained.
-2. Walk the sections above for each feature the audit lists under "Uses";
-   anything the tool cannot see (a paywall's wording, a purpose string that
+1. Run the App Advisor with `-Dadvisor.report=md` as in step 0 above and fix
+   every BLOCKER and WARNING, re-checking each against the code. Re-run until
+   it passes with `-Dadvisor.failOn=warning`, or the remaining ones are
+   accepted with a reason.
+2. Walk the sections above for each feature the app uses; anything the tool cannot see (a paywall's wording, a purpose string that
    describes the wrong feature) is yours to read.
-3. Go through the checklist's "Confirm with the developer" items with the
+3. Go through the checklist's "Confirm yourself" items with the
    user. They answer the console questions; you draft the answers from the
    code.
-4. Once the listing exists, run it again with `--network --url ...` for the
+4. Once the listing exists, run it again with `-Dadvisor.network=true` for the
    privacy, support and marketing URLs.
 5. Leave the completed checklist with the user and hand them the review
    notes (demo account, what to test). Then build the release with a higher
@@ -413,7 +419,7 @@ The short form, for a quick pass:
 - [ ] Age rating on the 2026 questionnaire, Shared Location and Dating and
       Relationships declared, content rating on Play, social-media question
       (E, F).
-- [ ] `StoreAudit.java` exits 0.
+- [ ] `cn1:advisor -Dadvisor.headless=true` passes.
 - [ ] The user approved the listing text, screenshots, privacy labels, Data
       safety answers and age rating.
 

@@ -2,7 +2,7 @@
 # Generates a sample application's Xcode project and builds it for the iOS
 # simulator, unsigned. One call per sample; samples-ios-nightly.yml runs several
 # in one macOS job so they share a warm runner (Maven repository, the restored
-# CN1 + iOS port tree, CocoaPods, XcodeGen) instead of each taking a runner of
+# CN1 + iOS port tree, CocoaPods) instead of each taking a runner of
 # its own -- macOS concurrency, not build time, is what the nightly waited on.
 #
 # Usage: scripts/ci/build-sample-ios-simulator.sh scripts/<sample> [--watch]

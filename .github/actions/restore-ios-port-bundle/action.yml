@@ -32,10 +32,11 @@ runs:
       uses: actions/cache@v5
       with:
         path: ${{ runner.temp }}/codenameone-tools
-        # The key every other macOS workflow uses for this directory.
-        key: ${{ runner.os }}-cn1-tools-${{ steps.setup_hash.outputs.hash }}
+        # The JDKs in it are the machine's own kind: Intel Macs keep their own,
+        # and the others share the key every other macOS workflow uses.
+        key: ${{ runner.os }}${{ runner.arch == 'X64' && '-intel' || '' }}-cn1-tools-${{ steps.setup_hash.outputs.hash }}
         restore-keys: |
-          ${{ runner.os }}-cn1-tools-
+          ${{ runner.os }}${{ runner.arch == 'X64' && '-intel' || '' }}-cn1-tools-
 
     - name: Restore built CN1 + iOS port tree and toolchain
       shell: bash

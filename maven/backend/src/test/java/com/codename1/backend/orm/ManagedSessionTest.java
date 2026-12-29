@@ -650,6 +650,109 @@ class ManagedSessionTest {
         }
     }
 
+    static class RequiredNameModel extends Model {
+        public String table() { return "managed_required_name"; }
+        public Attribute[] attributes() {
+            Attribute[] all=super.attributes().clone();all[3]=new Attribute("name","name",Attribute.TEXT,false,false,false,false,null);return all;
+        }
+    }
+    @Test void aTextComparesAlikeWhetherItsEntityWasFound() throws Exception {
+        Database db=Database.open(":memory:");try { assertOuterJoinedText(db); } finally { db.close(); }
+    }
+    /// Every row has a counter, the id of the row LEFT JOINed to it as `e`; the last one's is nobody's.
+    static void assertOuterJoinedText(Database db) {
+        java.util.Map<String,EntityModel<?>> models=new java.util.LinkedHashMap<String,EntityModel<?>>();models.put(Record.class.getName(),new RequiredNameModel());
+        Session s=new com.codename1.impl.orm.SessionImpl(new com.codename1.impl.orm.BackendSqlAccess(null,db,db.dialect()),models);
+        try {
+            s.createTables();s.beginTransaction();Record[] all=new Record[4];
+            for(int i=0;i<4;i++) { Record r=new Record();r.name=new String[]{"bob","amy","","none"}[i];r.bytes=new byte[]{1};s.persist(r);all[i]=r; }
+            s.flush();for(int i=0;i<3;i++) all[i].counter=all[i].id;all[3].counter=-1;s.commitTransaction();s.clear();
+            String from=" from ManagedSessionTest$Record r left join ManagedSessionTest$Record e on e.id = r.counter ";
+            // The condition, the parameter, and the names of the rows it keeps.
+            String[][] table={{"= :n","bob","bob"},{"= :n","","[]"},{"= 'bob'",null,"bob"},{"= ''",null,"[]"},
+                    {"<> :n","bob","amy,[],none"},{"<> :n","","bob,amy,none"},{"<> 'bob'",null,"amy,[],none"},{"<> ''",null,"bob,amy,none"}};
+            for(String[] row:table) for(boolean joined:new boolean[]{true,false}) for(boolean turned:new boolean[]{false,true}) {
+                String column=joined?"e.name":"r.name",value=row[0].substring(row[0].indexOf(' ')+1),op=row[0].substring(0,row[0].indexOf(' '));
+                String condition=turned?value+" "+op+" "+column:column+" "+op+" "+value;
+                String kept=joined?row[2].replace(",none",""):row[2];
+                assertEquals(kept,names(s,"select r.id"+from+"where "+condition+" order by r.id",row[1],all),condition);
+                assertEquals(kept,names(s,"select r.id"+from+"where case when "+condition+" then 1 else 0 end = 1 order by r.id",row[1],all),condition);
+                // The opposite keeps the others that have a name at all.
+                assertEquals(others(kept,joined),names(s,"select r.id"+from+"where not ("+condition+") order by r.id",row[1],all),"not "+condition);
+                for(String same:new String[]{"("+column+")","lower("+column+")","trim("+column+")"}) {
+                    String wrapped=turned?value+" "+op+" "+same:same+" "+op+" "+value;
+                    assertEquals(kept,names(s,"select r.id"+from+"where "+wrapped+" order by r.id",row[1],all),wrapped);
+                    wrapped=same+" "+op+" lower("+value+")";
+                    assertEquals(kept,names(s,"select r.id"+from+"where "+wrapped+" order by r.id",row[1],all),wrapped);
+                }
+                if(op.equals("=")) {
+                    String simple="case "+column+" when "+value+" then 1 else 0 end = 1";
+                    assertEquals(kept,names(s,"select r.id"+from+"where "+simple+" order by r.id",row[1],all),simple);
+                }
+            }
+            String[][] lists={{"('bob')",null,"bob"},{"('bob', '')",null,"bob,[]"},{"(:n)","bob","bob"},{"('amy', :n)","bob","bob,amy"},{"('bob', :n)","","bob,[]"},{"('amy', lower(:n))","bob","bob,amy"},
+                    {"(select i.name from ManagedSessionTest$Record i where i.name = 'bob')",null,"bob"}};
+            // The empty name is among those of the query, so it is never a name that is not.
+            for(String column:new String[]{"e.name","r.name"}) assertEquals("",names(s,"select r.id"+from+"where "+column+" not in (select i.name from ManagedSessionTest$Record i) order by r.id",null,all));
+            for(String same:new String[]{"r.name","(r.name)","lower(r.name)"})
+                assertEquals(3,s.createQuery("select r.name from ManagedSessionTest$Record r group by r.name having "+same+" <> 'bob'",Object.class).list().size(),same);
+            for(String[] row:lists) for(String column:new String[]{"e.name","r.name"}) {
+                // On its own the parameter is the whole list.
+                Object given=row[0].equals("(:n)")?java.util.Collections.singletonList(row[1]):row[1];
+                assertEquals(row[2],names(s,"select r.id"+from+"where "+column+" in "+row[0]+" order by r.id",given,all),column+" in "+row[0]);
+                for(String none:new String[]{column+" not in "+row[0],"not ("+column+" in "+row[0]+")"}) {
+                    String rest=others(row[2],column.startsWith("e"));
+                    // Oracle cannot tell whether the '' it keeps as NULL is in a list it has not seen.
+                    if(db.dialect()==com.codename1.db.sql.Dialect.ORACLE && !row[0].startsWith("('")) rest=rest.replace(",[]","");
+                    assertEquals(rest,names(s,"select r.id"+from+"where "+none+" order by r.id",given,all),none);
+                }
+            }
+            for(String none:new String[]{"r.name <> lower(null)","r.name not in ('bob', lower(null))","r.name = upper(null)"})
+                assertEquals("",names(s,"select r.id"+from+"where "+none,null,all),none);
+            assertEquals(java.util.Collections.emptyList(),s.createQuery("select r.id"+from+"where lower(null) = :n",Long.class).setParameter("n",null).list());
+            // Where nothing was joined there is no name, so null is not equal to it either.
+            assertEquals(java.util.Collections.emptyList(),s.createQuery("select r.id"+from+"where e.name = :n and r.counter < 0",Long.class).setParameter("n",null).list());
+            assertEquals(3L,((Number)s.createQuery("select sum(case when r.name <> :n then 1 else 0 end)"+from,Long.class).setParameter("n","bob").first()).longValue());
+        } finally { s.close(); }
+    }
+    private static String others(String kept,boolean joined) {
+        StringBuilder others=new StringBuilder();
+        for(String name:joined?new String[]{"bob","amy","[]"}:new String[]{"bob","amy","[]","none"}) {
+            if(!java.util.Arrays.asList(kept.split(",")).contains(name)) others.append(others.length()==0?"":",").append(name);
+        }
+        return others.toString();
+    }
+    private static String names(Session s,String query,Object parameter,Record[] all) {
+        com.codename1.orm.session.JpqlQuery<Long> q=s.createQuery(query,Long.class);if(parameter!=null) q.setParameter("n",parameter);
+        StringBuilder names=new StringBuilder();
+        for(Long id:q.list()) for(Record r:all) if(r.id==id) names.append(names.length()==0?"":",").append(r.name.length()==0?"[]":r.name);
+        return names.toString();
+    }
+
+    /// A converter that stores '' as something else is asked before '' is taken for Oracle's NULL.
+    @Test void aConvertedEmptyNameIsNoNullOnOracle() throws Exception {
+        java.util.List<String> statements=new java.util.ArrayList<String>();java.util.List<Object> bound=new java.util.ArrayList<Object>();
+        com.codename1.impl.orm.BackendSqlAccess adapter=new com.codename1.impl.orm.BackendSqlAccess(null,null,com.codename1.db.sql.Dialect.ORACLE);
+        com.codename1.impl.orm.SqlAccess access=(com.codename1.impl.orm.SqlAccess)java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),new Class[]{com.codename1.impl.orm.SqlAccess.class},(proxy,method,args)-> {
+            if(method.getName().equals("query")) { statements.add((String)args[0]);bound.addAll(java.util.Arrays.asList((Object[])args[1]));return java.util.Collections.emptyList(); }
+            return method.invoke(adapter,args);
+        });
+        for(boolean converted:new boolean[]{true,false}) {
+            java.util.Map<String,EntityModel<?>> models=new java.util.LinkedHashMap<String,EntityModel<?>>();models.put(Record.class.getName(),new Model() {
+                public Object parameter(int i,Object value) { return converted && i==3 && value!=null ? "x:"+value : super.parameter(i,value); }
+            });
+            Session s=new com.codename1.impl.orm.SessionImpl(access,models);
+            try {
+                for(String condition:new String[]{"r.name = ''","r.name in ('')","case r.name when '' then 1 else 0 end = 1"}) {
+                    statements.clear();bound.clear();
+                    s.createQuery("select r.id from ManagedSessionTest$Record r where "+condition,Object.class).list();
+                    assertEquals(!converted,statements.get(0).contains("\"NAME\" IS NULL"),statements.get(0));
+                    assertEquals(converted,bound.contains("x:"),condition);
+                }
+            } finally { s.close(); }
+        }
+    }
+
     /// Oracle keeps the '' of a required name as NULL, and `<>` still finds it: also in an
     /// entity a LEFT JOIN found, while where it found none there is no name at all.
     @Test void anEmptyNameOfAJoinedEntityDiffersOnOracle() throws Exception {
@@ -671,7 +774,7 @@ class ManagedSessionTest {
             Session s=new com.codename1.impl.orm.SessionImpl(access,models);
             try {
                 String joins=" from ManagedSessionTest$Record r left join r.peers p left join ManagedSessionTest$Record e on e.id = r.counter ";
-                String kept=" is null and ? is not null",key=" and [^ ]*\\.\"id\" is not null\\)";
+                String kept=" is not null or ",key="([^ ]*\\.\"id\") <> \\1\\)";
                 for(String of:new String[]{"p","e"}) {
                     String differs="case when "+of+".name <> :n then 1 else 0 end",inner=" from ManagedSessionTest$Record i ";
                     // What groups is the query the name belongs to, not one inside it or around it.
@@ -695,7 +798,7 @@ class ManagedSessionTest {
                             "select "+of+".name"+joins+"group by "+of+".name having "+of+".name <> :n"}) {
                         s.createQuery(rest,Object.class).setParameter("n","bob").list();
                         String sql=statements.get(statements.size()-1);
-                        java.util.regex.Matcher empty=java.util.regex.Pattern.compile("OR \\((\\w+)\\.\"name\" IS NULL AND \\? IS NOT NULL( AND (\\w+)\\.\"id\" IS NOT NULL)?\\)",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(sql);
+                        java.util.regex.Matcher empty=java.util.regex.Pattern.compile("AND \\((\\w+)\\.\"name\" IS NOT NULL( OR (\\w+)\\.\"id\" <> \\3\\.\"id\")?\\)",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(sql);
                         assertEquals(!nullable && (of.equals("r") || !rest.contains("group by")),empty.find(),sql);
                         if(!nullable && !rest.contains("group by")) assertEquals(of.equals("r")?null:empty.group(1),empty.group(3),sql);
                     }

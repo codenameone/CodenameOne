@@ -359,4 +359,38 @@ class TransactionsTest {
         assertNotSame(mine, other[0], "another thread was handed this thread's transaction");
         Transactions.commit(tx);
     }
+
+    @Test
+    @DisplayName("nobody waits for a transaction SQLite rolled back by itself once its owner has tried to")
+    void sqliteRolledBackByItself() throws Exception {
+        final Database db = Database.open(":memory:");
+        try {
+            db.execute("CREATE TABLE u (v TEXT UNIQUE)", null);
+            db.beginTransaction();
+            db.execute("INSERT INTO u VALUES ('a')", null);
+            assertThrows(IOException.class, () -> db.execute("INSERT OR ROLLBACK INTO u VALUES ('a')", null));
+            assertThrows(IOException.class, db::rollbackTransaction);
+            assertFalse(db.isInTransaction());
+
+            final Object[] seen = new Object[1];
+            Thread t = new Thread(() -> {
+                try {
+                    seen[0] = db.queryOne("SELECT COUNT(*) AS n FROM u", null).get("n");
+                } catch (IOException err) {
+                    seen[0] = err;
+                }
+            });
+            t.setDaemon(true);
+            t.start();
+            t.join(10000);
+            assertEquals("0", String.valueOf(seen[0]), "another thread waits for a transaction that has ended");
+
+            db.beginTransaction();
+            db.execute("INSERT INTO u VALUES ('b')", null);
+            db.rollbackTransaction();
+            assertThrows(IOException.class, db::rollbackTransaction);
+        } finally {
+            db.close();
+        }
+    }
 }

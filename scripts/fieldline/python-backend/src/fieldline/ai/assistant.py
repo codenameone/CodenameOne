@@ -21,7 +21,7 @@ a day, and for dispatchers re-planning; without one, rules over the
 message answer the common requests."""
 import sys
 
-from fieldline import clock
+from fieldline import clock, db
 from fieldline.ai import claude_client, manuals
 from fieldline.ai import words as w
 from fieldline.domain import Job, Site, Technician
@@ -163,7 +163,7 @@ def _converse(s, claude, user, request, turn):
     body = {"max_tokens": 16000, "system": _system(user), "thinking": {"type": "adaptive"},
             "output_config": {"effort": "medium"}, "tools": _tools(user), "messages": messages}
     for _ in range(MAX_ROUNDS):
-        response = claude.message(body)
+        response = db.while_away(s, lambda: claude.message(body))
         stop = claude_client.stop_reason(response)
         if stop == "refusal":
             return "I can't help with that one."

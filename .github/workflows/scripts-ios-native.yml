@@ -35,6 +35,10 @@ jobs:
     needs: [build-port]
     permissions:
       contents: read
+    # Not macos-15-intel: the hello app's TensorFlowLiteObjC pod is a git clone of
+    # TensorFlow, and there `pod install` ended without an error three times, in
+    # line with the builder's 5 minute limit on it. A failed job saves no pod
+    # cache, so the next one starts from nothing again.
     runs-on: macos-15
     env:
       # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
@@ -130,6 +134,9 @@ jobs:
 
       - name: Build sample iOS app
         id: build_ios_app
+        env:
+          # No watch app: these tests never start it, and the scheme would compile it.
+          IOS_DEPENDENCY_ARGS: '-Dcodename1.watchMain='
         run: ./scripts/build-ios-app.sh -q -DskipTests
         # 21-22 minutes on green runs; the same build timed out at 30 in packaging when
         # a runner translated slowly (see ios-packaging.yml).
@@ -144,11 +151,8 @@ jobs:
           ./scripts/run-ios-native-tests.sh \
             "${{ steps.build_ios_app.outputs.workspace }}" \
             "${{ steps.build_ios_app.outputs.scheme }}"
-        # 25 was enough while the sample built one app. It declares a watchMain now, so the app
-        # scheme carries an embedded watch app with a ParparVM translation of its own, and
-        # xcodebuild builds that before it can run a single test -- 16 of the 25 minutes went on
-        # compiling it. The packaging job already allows 65 for the same reason.
-        # Still compiling at 36 minutes once the hello app gained the Android compatibility gallery, its runtime and the Kotlin stdlib.
+        # Set when the build compiled the embedded watch app as well, and was still
+        # compiling at 36 minutes; the step above leaves that app out now.
         timeout-minutes: 70
 
       - name: Upload native iOS artifacts

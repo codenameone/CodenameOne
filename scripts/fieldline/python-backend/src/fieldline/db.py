@@ -20,15 +20,16 @@
 ``cn1.datasource.url`` (``DATABASE_URL`` in production) names it as the
 Java server takes it: ``:memory:`` for the test and dev profiles, a file
 path for SQLite, or a ``postgresql://`` / ``mysql://`` URL. An in-memory
-database must be one connection for every session, which ``StaticPool``
-says to CPython's SQLAlchemy; Codename One's keeps one connection per
-engine anyway and accepts the same arguments.
+database must be one connection for every session, and sessions on two
+threads must take it in turn, or one's rollback undoes the other's work: a
+pool of one says both.
 """
 import sys
+import threading
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import QueuePool
 
 from fieldline import config
 from fieldline.domain import Base
@@ -62,7 +63,8 @@ def engine():
     if _engine[0] is None:
         url = url_of(config.get("cn1.datasource.url"))
         if url.startswith("sqlite"):
-            e = create_engine(url, poolclass=StaticPool, connect_args={"check_same_thread": False})
+            e = create_engine(url, poolclass=QueuePool, pool_size=1, max_overflow=0,
+                              connect_args={"check_same_thread": False})
         else:
             e = create_engine(url)
         Base.metadata.create_all(e)
@@ -79,3 +81,41 @@ def reset_for_tests():
 
 def session():
     return Session(engine())
+
+
+# SQLite here is one connection. A request that has it and then waits for the
+# planner's lock would hold up the request that has the lock and needs the
+# connection, so each takes this before either. PostgreSQL and MySQL have a
+# connection for each.
+_sqlite = threading.Lock()
+_turn_of = [None]
+
+
+def begin_exclusive():
+    """Takes the request's turn on SQLite; answers whether one was taken, to
+    hand to ``end_exclusive``."""
+    if engine().url.get_backend_name() != "sqlite":
+        return False
+    _sqlite.acquire()
+    _turn_of[0] = threading.get_ident()
+    return True
+
+
+def end_exclusive(taken):
+    if taken:
+        _turn_of[0] = None
+        _sqlite.release()
+
+
+def while_away(s, call):
+    """Answers ``call()``, a request to another service, with ``s`` committed
+    and no connection or turn kept from the other requests meanwhile: a
+    model may take a minute to answer."""
+    s.commit()
+    taken = _turn_of[0] == threading.get_ident()
+    end_exclusive(taken)
+    try:
+        return call()
+    finally:
+        if taken:
+            begin_exclusive()

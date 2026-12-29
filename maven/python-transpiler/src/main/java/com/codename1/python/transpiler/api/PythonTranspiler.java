@@ -1422,14 +1422,13 @@ public final class PythonTranspiler {
                 // refuses a BEGIN while it is open. A deferred one takes no lock,
                 // and no statement comes between it and its ROLLBACK: sqlite3 runs
                 // every statement with the GIL held, as the caller holds it here.
-                // Asked only after a commit failed.
+                // Asked only after something failed, when SQLite may also have ended
+                // the transaction by itself: the Database is then told, or its owner
+                // would keep every other thread waiting.
                 + "        @Override\n"
                 + "        public boolean inTransaction() throws IOException {\n"
-                + "            if (db.isInTransaction()) {\n"
-                + "                return true;\n"
-                + "            }\n"
                 + "            if (!sqlite) {\n"
-                + "                return false;\n"
+                + "                return db.isInTransaction();\n"
                 + "            }\n"
                 + "            try {\n"
                 + "                db.execute(\"BEGIN DEFERRED\", null);\n"
@@ -1437,6 +1436,13 @@ public final class PythonTranspiler {
                 + "                return true;\n"
                 + "            }\n"
                 + "            db.execute(\"ROLLBACK\", null);\n"
+                + "            if (db.isInTransaction()) {\n"
+                + "                try {\n"
+                + "                    db.rollbackTransaction();\n"
+                + "                } catch (IOException ended) {\n"
+                + "                    return db.isInTransaction();\n"
+                + "                }\n"
+                + "            }\n"
                 + "            return false;\n"
                 + "        }\n\n"
                 + "        @Override\n"

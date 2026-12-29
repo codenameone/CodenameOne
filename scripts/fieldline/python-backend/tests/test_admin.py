@@ -17,11 +17,13 @@
 #
 """``AdminTest``: the admin console, suspensions, crew limits, the policy
 and the staffing report."""
+import threading
+
 from api import ADMIN, DEMO_PASSWORD, DISPATCHER, PASSWORD, get, ok, post, technician, token
 
 from fieldline import db
 from fieldline.account import accounts
-from fieldline.field import crew
+from fieldline.field import crew, planner
 
 
 def _dispatcher(client):
@@ -70,6 +72,50 @@ def test_a_suspended_account_is_turned_away_and_taken_off_the_plan(client):
         s.close()
     assert now["dispatcher"] is True
     assert now["suspended"] is False
+
+
+def test_two_requests_that_replan_do_not_wait_for_each_other(app, monkeypatch):
+    # One had the planner's lock and needed the connection, the other had the
+    # connection from its sign-in and needed the lock: both waited until the
+    # pool gave up.
+    username = technician("replanned")
+    asked = threading.Event()
+    answers = []
+
+    def optimize():
+        answers.append(post(app.test_client(), "/api/dispatch/optimize", DISPATCHER).status_code)
+
+    other = threading.Thread(target=optimize)
+    begin = db.begin_exclusive
+    publish = planner.publish
+    solve = planner.solve
+
+    def beginning():
+        # On SQLite it waits here, for the turn the first request has.
+        if threading.current_thread() is other and db._sqlite.locked():
+            asked.set()
+        return begin()
+
+    def publishing(s, body):
+        if threading.current_thread() is other:
+            asked.set()
+        return publish(s, body)
+
+    def solving(*args):
+        if threading.current_thread() is not other and other.ident is None:
+            other.start()
+            asked.wait(30)
+        return solve(*args)
+
+    monkeypatch.setattr(db, "begin_exclusive", beginning)
+    monkeypatch.setattr(planner, "publish", publishing)
+    monkeypatch.setattr(planner, "solve", solving)
+    changed = post(app.test_client(), "/api/admin/accounts", ADMIN, {
+        "username": username, "technician": True, "dispatcher": False, "admin": False, "suspended": True})
+    other.join(60)
+    assert asked.is_set(), "the requests did not overlap"
+    assert changed.status_code == 200
+    assert answers == [200]
 
 
 def test_an_admin_cannot_lock_themselves_out(client):

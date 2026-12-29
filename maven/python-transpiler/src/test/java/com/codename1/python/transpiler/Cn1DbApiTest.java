@@ -35,19 +35,30 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/// Runs `test_cn1dbapi.py` under CPython: the SQL scanning and value parsing
+/// Runs the scripts of `cn1dbapi/` under CPython. `test_cn1dbapi.py`: the SQL scanning and value parsing
 /// of the bundled `_cn1dbapi` driver, which needs a server database to run
 /// transpiled but whose pure functions import under CPython with a stub
 /// `_cn1db`. Skipped where no `python3` is installed, except on CI.
 class Cn1DbApiTest {
     @Test
     void pureFunctions() throws IOException, InterruptedException {
+        run("test_cn1dbapi.py");
+    }
+
+    /// Which session has which connection, when a commit fails, the server
+    /// restarts or a session changes threads: `test_pool.py`.
+    @Test
+    void connectionPool() throws IOException, InterruptedException {
+        run("test_pool.py");
+    }
+
+    private static void run(String script) throws IOException, InterruptedException {
         Path site = Paths.get("src/main/resources/com/codename1/python/site/sqlalchemy").toAbsolutePath();
         Path stubs = Paths.get("src/test/resources/cn1dbapi").toAbsolutePath();
         Path log = Files.createTempFile("cn1dbapi", ".log");
         Process p;
         try {
-            p = new ProcessBuilder("python3", "-B", stubs.resolve("test_cn1dbapi.py").toString(),
+            p = new ProcessBuilder("python3", "-B", stubs.resolve(script).toString(),
                     site.toString(), stubs.toString()).redirectErrorStream(true)
                     .redirectOutput(log.toFile()).start();
         } catch (IOException e) {

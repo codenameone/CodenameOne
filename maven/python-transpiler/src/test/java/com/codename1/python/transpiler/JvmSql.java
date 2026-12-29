@@ -158,6 +158,18 @@ public final class JvmSql extends PySql {
         }
 
         @Override
+        public boolean inTransaction() throws IOException {
+            // As the backend's bridge asks: SQLite refuses a BEGIN inside one.
+            try {
+                exec("BEGIN DEFERRED");
+            } catch (IOException open) {
+                return true;
+            }
+            exec("ROLLBACK");
+            return false;
+        }
+
+        @Override
         public void close() throws IOException {
             try {
                 c.close();

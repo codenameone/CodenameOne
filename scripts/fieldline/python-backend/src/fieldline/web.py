@@ -187,6 +187,7 @@ def endpoint(auth="user", limit=None):
                 if limiter is None:
                     limiter = RateLimiter(limit[0], limit[1])
                     _limiters[key] = limiter
+            taken = db.begin_exclusive()
             s = db.session()
             try:
                 if auth is not None:
@@ -211,6 +212,7 @@ def endpoint(auth="user", limit=None):
                 raise
             finally:
                 s.close()
+                db.end_exclusive(taken)
 
         run.__name__ = view.__name__
         return run
