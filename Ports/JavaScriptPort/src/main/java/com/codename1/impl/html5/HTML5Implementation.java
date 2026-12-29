@@ -1426,9 +1426,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 || !form.getTextSelection().isEnabled()) return;
         Component hit = form.getComponentAt(x, y);
         if (hit == null || !offersTextSelection(hit) || !textLayer.holdsTextOf(hit)) return;
+        // Before the next question on purpose. The framework's selection consumes a press, so a
+        // text the application listens on would never hear of one: it belongs to neither.
         quietSelection = form.getTextSelection();
         quietSelection.setIgnoreEvents(true);
-        // A text the application listens on keeps its presses, for the framework's selection too.
         if (!Accessor.allowsNativeTextSelection(hit)) return;
         selectingText = !touch;
         _selectText(clientX, clientY, touch, textLayer.selectableRuns(form, touch));

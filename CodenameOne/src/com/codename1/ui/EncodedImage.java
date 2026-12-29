@@ -80,6 +80,8 @@ public class EncodedImage extends Image {
     private int width = -1;
     private int height = -1;
     private boolean opaqueChecked = false;
+    /// What asyncLock() was given to draw until the image is decoded.
+    private Image placeholder;
     private boolean opaque = false;
     private Object cache;
     private Image hardCache;
@@ -422,16 +424,22 @@ public class EncodedImage extends Image {
         return getInternalImpl().getImage();
     }
 
-    private Image getInternalImpl() {
-        if (disposed) {
-            throw new IllegalStateException("EncodedImage was disposed");
-        }
+    /// Lets go of what was decoded for a density the device no longer has. To be asked before
+    /// getImageData(), which takes note of the density of now.
+    private void forgetOtherDensity() {
         if (imageData != null && imageData.length > 1 && lastTestedDPI != Display.getInstance().getDeviceDensity()) {
             hardCache = null;
             cache = null;
             width = -1;
             height = -1;
         }
+    }
+
+    private Image getInternalImpl() {
+        if (disposed) {
+            throw new IllegalStateException("EncodedImage was disposed");
+        }
+        forgetOtherDensity();
         if (hardCache != null) {
             return hardCache;
         }
@@ -497,6 +505,7 @@ public class EncodedImage extends Image {
                 }
             }
             hardCache = internal;
+            placeholder = internal;
             Display.getInstance().scheduleBackgroundTask(new Runnable() {
                 @Override
                 public void run() {
@@ -515,6 +524,7 @@ public class EncodedImage extends Image {
                                     hardCache = i;
                                 }
                                 cache = Display.getInstance().createSoftWeakRef(i);
+                                placeholder = null;
                                 // Every top level, not just the current form: an image
                                 // decoded asynchronously has no idea where it is being
                                 // displayed, and this is the only notification that its
@@ -772,8 +782,17 @@ public class EncodedImage extends Image {
             // One that loads its data later draws a placeholder until then, and what is so of that one is not kept.
             return getInternalImpl().isOpaque();
         }
+        forgetOtherDensity();
         // A JPEG has no transparency, so there is no need to decode it and look at all of its pixels.
-        opaque = isJpeg(getImageData()) || getInternalImpl().isOpaque();
+        if (!isJpeg(getImageData())) {
+            Image i = getInternalImpl();
+            if (i == placeholder) { //NOPMD CompareObjectsWithEquals - the very one that stands in for this image
+                return i.isOpaque();
+            }
+            opaque = i.isOpaque();
+        } else {
+            opaque = true;
+        }
         opaqueChecked = true;
         return opaque;
     }

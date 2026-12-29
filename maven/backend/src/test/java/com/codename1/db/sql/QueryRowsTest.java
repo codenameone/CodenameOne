@@ -37,6 +37,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class QueryRowsTest {
+    @Test void aColumnWithoutANameIsKeptAsAMapKeepsIt() {
+        for (String[] names : new String[][] {{"a", null}, {null, "a"}}) {
+            QueryRows rows = new QueryRows(2);
+            rows.setColumnNames(names);
+            Map row = rows.row(new Object[] {"1", "2"});
+            assertEquals(names[0] == null ? "2" : "1", row.get("a"));
+            assertEquals(names[0] == null ? "1" : "2", row.get(null));
+        }
+        QueryRows rows = new QueryRows(1);
+        rows.setColumnNames(new String[] {null});
+        assertNull(rows.row(new Object[] {"1"}).get("a"));
+    }
+
     @Test void projectionMetadataPreservesPublicListEquality() {
         QueryRows rows = new QueryRows(2);
         rows.add(Collections.singletonMap("duplicate_label", Long.valueOf(1)));

@@ -5992,10 +5992,16 @@ static void cn1_zone_state(long long seconds, int* offset, int* dst) {
     struct tm resolved;
     memset(&resolved, 0, sizeof(resolved));
     localtime_r(&epoch, &resolved);
-    /* No condition and no fallback. This once asked for __USE_MISC, a name inside glibc
+    /* No condition for a Unix and no fallback. This once asked for __USE_MISC, a name inside glibc
      * that musl does not have, and every zone was UTC on a static musl server. A C library
      * without the field has to fail the build, not answer 0. */
+#ifdef _WIN32
+    /* Compiled and never called: every caller asked cn1WinZoneOffsetMillis and has returned
+     * by now. The C library there has no such field. */
+    *offset = 0;
+#else
     *offset = (int)resolved.tm_gmtoff;
+#endif
     *dst = resolved.tm_isdst > 0;
 }
 

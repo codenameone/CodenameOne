@@ -343,6 +343,22 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
       await page.waitForTimeout(500);
       await selected(page, '');
     }],
+    ['a double click that is dragged on takes whole words', async page => {
+      await selectable(page);
+      const across = async (start, end, expected) => {
+        const from = await letter(page, 'Alpha beta gamma', start), to = await letter(page, 'Alpha beta gamma', end);
+        await page.mouse.click(from.x, from.y);
+        await page.mouse.down({ clickCount: 2 });
+        await selected(page, 'beta');
+        await page.mouse.move(to.x, to.y, { steps: 4 });
+        await selected(page, expected);
+        await page.mouse.up({ clickCount: 2 });
+        // The next click is not to be a third one.
+        await page.waitForTimeout(700);
+      };
+      await across(8, 13, 'beta gamma');
+      await across(8, 2, 'Alpha beta');
+    }],
     ['a selection does not move the page', async page => {
       await selectable(page);
       const before = await letter(page, 'Row number 3', 0);

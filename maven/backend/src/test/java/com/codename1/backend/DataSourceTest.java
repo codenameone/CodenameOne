@@ -157,6 +157,47 @@ class DataSourceTest {
     }
 
     @Test
+    @DisplayName("a connection that opens slowly does not keep an idle one from the next borrower")
+    void openingDoesNotHoldUpTheQueue(@TempDir File dir) throws Exception {
+        String path = new File(dir, "slow.db").getPath();
+        Database other = Database.open(path);
+        other.execute("CREATE TABLE opened (n INTEGER)", null);
+        DataSource pool = DataSource.open(path, 2, 20000, 3000, "INSERT INTO opened VALUES (1)");
+        final Database[] got = new Database[1];
+        try {
+            Database dead = pool.borrowFromPool();
+            Database fine = pool.borrowFromPool();
+            // A new connection writes as it opens, so it is not ready before this lets go.
+            other.execute("BEGIN IMMEDIATE", null);
+            Thread waiter = new Thread(() -> {
+                try {
+                    got[0] = pool.borrowFromPool();
+                } catch (IOException err) {
+                    got[0] = null;
+                }
+            });
+            waiter.start();
+            while (pool.getPendingCount() < 1) {
+                Thread.sleep(1);
+            }
+            dead.close();
+            pool.releaseToPool(dead);
+            Thread.sleep(300);
+            assertNull(got[0], "it is still opening");
+            pool.releaseToPool(fine);
+            assertSame(fine, pool.borrowFromPool());
+            other.execute("ROLLBACK", null);
+            waiter.join();
+            assertNotNull(got[0]);
+            pool.releaseToPool(got[0]);
+            pool.releaseToPool(fine);
+        } finally {
+            other.close();
+            pool.close();
+        }
+    }
+
+    @Test
     @DisplayName("one that gives up leaves the queue to those behind it")
     void givingUpLeavesTheQueue() throws Exception {
         DataSource pool = DataSource.open(":memory:", 1, 0, 300);

@@ -351,6 +351,12 @@ public final class DataSource {
                 if (served && url != null && all.size() + opening < maxSize) {
                     opening++;
                     reserved = true;
+                    // What it waited for is counted in `opening` from here on. In the
+                    // queue as well it would count twice, and keep the ones behind it
+                    // from a connection that is idle for as long as this one opens.
+                    if (leave(place) && !waiting.isEmpty()) {
+                        notifyAll();
+                    }
                 } else {
                     if (url == null && all.isEmpty()) {
                         // A pool made by of(): it wraps ONE connection somebody

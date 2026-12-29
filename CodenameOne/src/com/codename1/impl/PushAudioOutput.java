@@ -164,8 +164,9 @@ public abstract class PushAudioOutput implements AudioOutputPeer {
 
     @Override
     public void close() {
-        running.set(false);
+        // In this order, so that the loop never takes a close for a pause.
         alive.set(false);
+        running.set(false);
     }
 
     @Override

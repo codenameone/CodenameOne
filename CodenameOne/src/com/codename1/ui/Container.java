@@ -525,6 +525,19 @@ public class Container extends Component implements Iterable<Component> {
         return add(constraint, new Label(img));
     }
 
+    /// Whether a control of the platform may take the presses on a component is also up to
+    /// what that component is in, so it follows a change here as well.
+    @Override
+    void nativeOverlayChanged() {
+        super.nativeOverlayChanged();
+        // Asked by setters that the constructor of Component calls, when there are no children yet.
+        if (isInitialized()) {
+            for (Component child : components) {
+                child.nativeOverlayChanged();
+            }
+        }
+    }
+
     @Override
     void focusGainedInternal() {
         super.focusGainedInternal();

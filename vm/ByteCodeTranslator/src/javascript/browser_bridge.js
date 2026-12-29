@@ -2166,17 +2166,18 @@
   var textTouched = false;
   var textRuns = [];
 
+  function forgetTextRuns() {
+    textRuns.forEach(function(run) {
+      run.el.classList.remove('cn1-native-selection', 'cn1-text-held');
+      run.el.removeAttribute('data-cn1-native-selection');
+    });
+    textRuns = [];
+  }
+
   function installTextSelection(doc) {
-    function forget() {
-      textRuns.forEach(function(run) {
-        run.el.classList.remove('cn1-native-selection', 'cn1-text-held');
-        run.el.removeAttribute('data-cn1-native-selection');
-      });
-      textRuns = [];
-    }
     function clear() {
       if (textRuns.length) global.getSelection().removeAllRanges();
-      forget();
+      forgetTextRuns();
     }
     doc.addEventListener('mousedown', function(event) {
       if (!event.target || event.target.id !== 'codenameone-canvas') return;
@@ -2197,18 +2198,19 @@
     doc.addEventListener('touchstart', function(event) {
       if (!nativeSelectionElement(event.target)) clear();
       textPress = null;
-      textTouched = event.touches.length === 1;
+      textTouched = event.touches.length === 1
+        && { x: event.touches[0].clientX, y: event.touches[0].clientY };
     }, true);
     // A finger that was lifted without a long press leaves nothing behind.
     doc.addEventListener('touchend', function() {
       textTouched = false;
-      if (textRuns.length && global.getSelection().isCollapsed) forget();
+      if (textRuns.length && global.getSelection().isCollapsed) forgetTextRuns();
     }, true);
     // A touch is cancelled for a scroll of the page, but also for the selection a long press makes.
     doc.addEventListener('touchcancel', function() {
       textTouched = false;
       global.setTimeout(function() {
-        if (!textTouched && textRuns.length && global.getSelection().isCollapsed) forget();
+        if (!textTouched && textRuns.length && global.getSelection().isCollapsed) forgetTextRuns();
       }, 300);
     }, true);
     // The menu of the browser belongs to a selection, which has to be under the pointer for it.
@@ -2273,6 +2275,19 @@
     return best;
   }
 
+  function wordAt(place) {
+    var letters = /[0-9A-Za-z_\u00aa-\uffff]/, text = place.node.data;
+    var start = place.offset === text.length ? place.offset - 1 : place.offset, end = start;
+    while (start > 0 && letters.test(text.charAt(start - 1))) start--;
+    while (end < text.length && letters.test(text.charAt(end))) end++;
+    return { start: start, end: end };
+  }
+
+  function textIsBefore(one, other) {
+    if (one.node === other.node) return one.offset < other.offset;
+    return !!(one.node.compareDocumentPosition(other.node) & global.Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+
   function selectPressedText() {
     var press = textPress;
     // A hand that is not quite still has not dragged.
@@ -2284,13 +2299,12 @@
     if (!from || !to || !from.node.parentNode) return;
     var a = from.offset, b = to.offset;
     if (press.clicks === 2) {
-      var letters = /[0-9A-Za-z_\u00aa-\uffff]/, text = from.node.data;
-      if (from.offset === text.length) a--;
-      b = a;
-      while (a > 0 && letters.test(text.charAt(a - 1))) a--;
-      while (b < text.length && letters.test(text.charAt(b))) b++;
-      if (a === b) return;
-      to = from;
+      // From the word that was pressed to the one the pointer is on now, both of them whole.
+      var first = wordAt(from), last = to.node === from.node && to.offset === from.offset ? first : wordAt(to);
+      var back = textIsBefore(to, from);
+      a = back ? first.end : first.start;
+      b = back ? last.start : last.end;
+      if (from.node === to.node && a === b) return;
     } else if (press.clicks > 2) {
       var same = textRuns.filter(function(run) { return run.part === from.run.part && run.el.firstChild; });
       from = { node: same[0].el.firstChild };
@@ -2304,8 +2318,9 @@
   hostBridge.register('__cn1_select_text__', function(x, y, touch, runs) {
     var layer = global.document.getElementById('cn1-text-layer');
     // The answer may be to an earlier press than the last, or to a finger that was lifted already.
-    if (!layer || touch && !textTouched || !touch && (!textPress || Math.abs(textPress.x - x) > 1 || Math.abs(textPress.y - y) > 1)) return null;
-    textRuns = [];
+    var press = touch ? textTouched : textPress;
+    if (!layer || !press || Math.abs(press.x - x) > 1 || Math.abs(press.y - y) > 1) return null;
+    forgetTextRuns();
     String(runs).split(';').forEach(function(part, index) {
       part.replace(/(\d+)([snc]?)/g, function(all, id, after) {
         var el = layer.querySelector('[data-cn1-run="' + id + '"]');
@@ -6421,7 +6436,14 @@
       entry.paused = true;
       return entry.ctx.suspend();
     } else if (request.what === 'close') {
-      closeAudio(request.id);
+      // An application closes it when it hears that the sound has ended, and that is when the last of
+      // it was handed over here. It is still to be played.
+      var left = entry.paused || entry.ctx.state !== 'running' ? 0 : entry.end - entry.ctx.currentTime;
+      if (left > 0) {
+        global.setTimeout(function() { closeAudio(request.id); }, Math.ceil(left * 1000) + 20);
+      } else {
+        closeAudio(request.id);
+      }
     }
   });
 

@@ -643,7 +643,10 @@ async function media(name, browserType, blocked) {
         `${label}: with their rate and loop`, JSON.stringify(effects));
       await press('Play graph');
       check(await says('Graph ended'), `${label}: an audio graph plays to its end`);
+      await within(5000, () => page.evaluate(() => window.__cn1Audio.every((b) => b.ended)));
       const blocks = await heardBy();
+      check(blocks.every((b) => b.ended), `${label}: closing the context at the end cuts nothing off`,
+        `${blocks.filter((b) => !b.ended).length} of ${blocks.length} blocks`);
       const loud = blocks.filter((b) => b.loudest > 0.2).reduce((n, b) => n + b.seconds, 0);
       check(loud > 0.25 && loud < 0.36, `${label}: the page played all of the graph's sound`, `${loud} of 0.3 s`);
       const gaps = blocks.filter((b, i) => i > 0 && Math.abs(b.when - blocks[i - 1].when - blocks[i - 1].seconds) > 0.001).length;

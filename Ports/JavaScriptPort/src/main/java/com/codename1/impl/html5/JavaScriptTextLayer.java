@@ -671,14 +671,34 @@ public final class JavaScriptTextLayer {
         return run.atX != component.getAbsoluteX() || run.atY != component.getAbsoluteY();
     }
 
-    /** Whether the page holds the text of a component, and not the canvas. */
+    /** Whether the page holds text of a component that can be selected, and not the canvas. */
     boolean holdsTextOf(Component component) {
         ComponentRuns held = suspended ? null : byComponent.get(component);
         if (held == null) return false;
         for (Run run : held.runs) {
-            if (run.attached) return true;
+            if (isSelectable(run)) return true;
         }
         return false;
+    }
+
+    private static boolean isSelectable(Run run) {
+        return run.attached && run.content != null && !isIcon(run.content);
+    }
+
+    /**
+     * The texts of a component from the top down. The pool has them in the order they were first
+     * painted in, and a line that was scrolled into view later is behind the lines below it.
+     */
+    private static List<Run> inReadingOrder(ComponentRuns held) {
+        List<Run> out = new ArrayList<Run>();
+        for (Run run : held.runs) {
+            if (!isSelectable(run)) continue;
+            int at = out.size();
+            int top = run.coverY - run.atY;
+            while (at > 0 && out.get(at - 1).coverY - out.get(at - 1).atY > top) at--;
+            out.add(at, run);
+        }
+        return out;
     }
 
     /**
@@ -704,8 +724,7 @@ public final class JavaScriptTextLayer {
                     ? ((com.codename1.ui.TextArea) component).getText() : null;
             int at = 0;
             Run previous = null;
-            for (Run run : held.runs) {
-                if (!run.attached || run.content == null || isIcon(run.content)) continue;
+            for (Run run : inReadingOrder(held)) {
                 if (previous != null) {
                     char between = 's';
                     int found = text == null ? -1 : text.indexOf(run.content, at);

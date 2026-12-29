@@ -4812,7 +4812,10 @@ public class Component implements Animation, StyleListener, Editable {
         hasLead = !blockLead && getLeadComponent() != null;
         // Which descendants a merged lead node keeps depends on blockLead.
         accessibilityChanged(AccessibilityManager.CHANGE_ALL);
-        nativeOverlayChanged();
+        // It is drawn in its own state now, or in that of the component that leads it.
+        if (isInitialized()) {
+            repaint();
+        }
         if (tracker != null) {
             tracker.finishLeadChange(this);
         }

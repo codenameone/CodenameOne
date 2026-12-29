@@ -103,7 +103,9 @@ public final class QueryRows extends ArrayList {
     private boolean distinct(String[] names) {
         if (names != checked) { //NOPMD CompareObjectsWithEquals - the same array, looked through already
             distinct = true;
-            for (int i = 1; i < names.length && distinct; i++) {
+            for (int i = 0; i < names.length && distinct; i++) {
+                // A server can send a column without a name, and only a real map has a place for that.
+                distinct = names[i] != null;
                 for (int j = 0; j < i && distinct; j++) {
                     distinct = !names[i].equals(names[j]);
                 }

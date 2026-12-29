@@ -84,6 +84,57 @@ class EncodedImageTest extends UITestBase {
         assertTrue(decoded.get() > before, "what the placeholder was is not kept");
     }
 
+    /// Decodes to a picture whose opacity is that of its first byte.
+    private static class Told extends EncodedImage {
+        Told(byte[][] data) {
+            super(data);
+        }
+
+        @Override
+        protected Image getInternal() {
+            Image i = Image.createImage(3, 3);
+            i.setOpaque(getImageData()[0] == 1);
+            return i;
+        }
+    }
+
+    @FormTest
+    void testOpacityOfAPlaceholderIsNotThatOfTheImage() {
+        Told image = new Told(new byte[][]{{0, 9}});
+        Image placeholder = Image.createImage(3, 3);
+        placeholder.setOpaque(true);
+        image.asyncLock(placeholder);
+        assertTrue(image.isOpaque(), "what is drawn now is opaque");
+        image.unlock();
+        Told loaded = new Told(new byte[][]{{0, 9}});
+        assertFalse(loaded.isOpaque());
+        assertFalse(opacityIsKept(image), "the image itself was not looked at yet");
+        assertTrue(opacityIsKept(loaded));
+    }
+
+    private static boolean opacityIsKept(EncodedImage image) {
+        try {
+            Field checked = EncodedImage.class.getDeclaredField("opaqueChecked");
+            checked.setAccessible(true);
+            return checked.getBoolean(image);
+        } catch (ReflectiveOperationException err) {
+            throw new AssertionError(err);
+        }
+    }
+
+    @FormTest
+    void testOpacityIsThatOfTheDensityOfNow() throws Exception {
+        implementation.setDeviceDensity(Display.DENSITY_LOW);
+        Told image = new Told(new byte[][]{{1, 9}, {0, 9}});
+        Field dpis = EncodedImage.class.getDeclaredField("dpis");
+        dpis.setAccessible(true);
+        dpis.set(image, new int[]{Display.DENSITY_LOW, Display.DENSITY_VERY_HIGH});
+        image.lock();
+        image.getImage();
+        implementation.setDeviceDensity(Display.DENSITY_VERY_HIGH);
+        assertFalse(image.isOpaque(), "the one decoded for the old density was opaque");
+    }
+
     @FormTest
     void testCreateFromByteArrayReturnsSameData() {
         byte[] data = new byte[]{1, 2, 3, 4};

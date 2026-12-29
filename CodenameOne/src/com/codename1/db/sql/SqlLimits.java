@@ -43,7 +43,8 @@ import java.io.IOException;
 @com.codename1.impl.SharedWithBackend
 final class SqlLimits {
     /// Read once: this is asked for every message, and so for every row of an
-    /// answer, and reading the environment makes a string each time.
+    /// answer, and reading the environment makes a string each time. It cannot fail:
+    /// neither a device nor a backend has a SecurityManager to refuse it.
     private static final long MAX_MESSAGE_BYTES = readMaxMessageBytes();
 
     private SqlLimits() {

@@ -39,6 +39,39 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TextAreaTest extends UITestBase {
 
+    /// Whether a native control may take a press also depends on the containers above it.
+    @FormTest
+    void testNativeOverlayFollowsAChangeAboveIt() throws Exception {
+        final AtomicInteger repaints = new AtomicInteger();
+        TextArea area = new TextArea("text") {
+            @Override
+            public void repaint() {
+                repaints.incrementAndGet();
+                super.repaint();
+            }
+        };
+        Container above = new Container(BoxLayout.y());
+        above.add(area);
+        Form form = new Form("Overlay", BoxLayout.y());
+        form.add(above);
+        form.show();
+        java.lang.reflect.Field overlay = Component.class.getDeclaredField("nativeOverlay");
+        overlay.setAccessible(true);
+        for (boolean has : new boolean[]{false, true}) {
+            overlay.set(area, has ? new Object() : null);
+            Runnable[] changes = {
+                    () -> above.setDraggable(!above.isDraggable()),
+                    () -> form.addPointerPressedListener(e -> { }),
+                    () -> form.setFormBottomPaddingEditingMode(!form.isFormBottomPaddingEditingMode())};
+            for (int i = 0; i < changes.length; i++) {
+                repaints.set(0);
+                changes[i].run();
+                assertEquals(has ? 1 : 0, repaints.get(), "change " + i + " with an overlay: " + has);
+            }
+        }
+        overlay.set(area, null);
+    }
+
     @FormTest
     void testDefaultConstructor() {
         TextArea textArea = new TextArea();
